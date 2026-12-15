@@ -4,7 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.start.ArenaSelection;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 
 import org.bukkit.*;
@@ -18,14 +18,14 @@ class TNTRunPreloadTest {
     @Test
     void everyChunkOfSelectedCopiesIsRequestedWithoutIncludingOtherCopiesOrGaps() throws Exception {
         try (var f = new Fixture()) {
-            set(f.area, "arenaSelection", new ArenaSelection(List.of(1, 3)));
+            set(f.area, "activeSubArenas", List.of(1, 3));
             Set<Cell> expected = new HashSet<>();
             for (int copy : List.of(1, 3)) {
                 for (int x = -2 + copy * 12; x <= -1 + copy * 12; x++) {
                     for (int z = -2; z <= -1; z++) expected.add(new Cell(x, z));
                 }
             }
-            var points = f.area.getStartPreloadLocations();
+            var points = f.area.preloadLocations();
             assertEquals(
                     expected,
                     points.stream()
@@ -37,11 +37,11 @@ class TNTRunPreloadTest {
     }
 
     @Test
-    void automaticSelectionCoversAllCopiesAndMissingWorldDoesNotLoadIt() throws Exception {
+    void allSelectionCoversAllCopiesAndMissingWorldDoesNotLoadIt() throws Exception {
         try (var f = new Fixture()) {
-            assertEquals(16, f.area.getStartPreloadLocations().size());
+            assertEquals(16, f.area.preloadLocations().size());
             f.worldAvailable = false;
-            assertTrue(f.area.getStartPreloadLocations().isEmpty());
+            assertTrue(f.area.preloadLocations().isEmpty());
         }
     }
 
@@ -49,7 +49,7 @@ class TNTRunPreloadTest {
 
     static final class Fixture implements AutoCloseable {
         final Object previous = field(Bukkit.class, "server").get(null);
-        final TNTRunTeamArea area = allocate(TNTRunTeamArea.class);
+        final TNTRunSession area = InstanceFixture.isolated(TNTRunSession.class);
         final World world =
                 proxy(
                         World.class,
@@ -78,7 +78,8 @@ class TNTRunPreloadTest {
             config.setCopySize(new Vector(32, 100, 32));
             config.setCopyLayoutOrigin(new Vector(-32, 80, -32));
             config.setCopyLayoutStep(new Vector(192, 0, 0));
-            set(area, "gameConfig", config);
+            InstanceFixture.configure(area, config);
+            set(area, "activeSubArenas", List.of(0, 1, 2, 3));
         }
 
         public void close() throws Exception {

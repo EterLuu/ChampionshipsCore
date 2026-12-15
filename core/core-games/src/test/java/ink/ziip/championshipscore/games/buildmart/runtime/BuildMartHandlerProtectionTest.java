@@ -6,6 +6,9 @@ import static ink.ziip.championshipscore.support.TestObjects.proxy;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -36,21 +39,20 @@ class BuildMartHandlerProtectionTest {
                             });
     private static final Player PLAYER = proxy(Player.class, (p, m, a) -> null);
     private TestArea area;
-    private BuildMartHandler handler;
+    private BuildMartEvents handler;
 
     @BeforeEach
     void setup() throws Exception {
 
-        area = allocate(TestArea.class);
-        area.stage = GameStageEnum.PROGRESS;
+        area = InstanceFixture.isolated(TestArea.class, allocate(TestSlot.class));
+        InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
         handler =
-                new BuildMartHandler(null) {
+                new BuildMartEvents(area) {
                     @Override
                     protected ChampionshipTeam teamOf(Player player) {
                         return TEAM;
                     }
                 };
-        handler.setBuildMartArea(area);
     }
 
     @Test
@@ -77,7 +79,7 @@ class BuildMartHandlerProtectionTest {
                         GameStageEnum.PREPARATION,
                         GameStageEnum.COUNTDOWN,
                         GameStageEnum.PROGRESS)) {
-            area.stage = stage;
+            InstanceFixture.stage(area.slot(), stage);
             var fall = damage(PLAYER, EntityDamageEvent.DamageCause.FALL);
             handler.onMovementDamage(fall);
             assertTrue(fall.isCancelled(), stage.toString());
@@ -89,11 +91,11 @@ class BuildMartHandlerProtectionTest {
 
     @Test
     void fallProtectionDoesNotApplyToOutsidersOrOtherEntities() {
-        area.outsider = true;
+        ((TestSlot) area.slot()).outsider = true;
         var outsider = damage(PLAYER, EntityDamageEvent.DamageCause.FALL);
         handler.onMovementDamage(outsider);
         assertFalse(outsider.isCancelled());
-        area.outsider = false;
+        ((TestSlot) area.slot()).outsider = false;
         var entity = proxy(org.bukkit.entity.Entity.class, (p, m, a) -> null);
         var nonPlayer = damage(entity, EntityDamageEvent.DamageCause.FALL);
         handler.onMovementDamage(nonPlayer);
@@ -116,7 +118,7 @@ class BuildMartHandlerProtectionTest {
 
     @Test
     void unboundHandlerDoesNotProtectUnrelatedPlayers() {
-        handler.setBuildMartArea(null);
+        handler = new BuildMartEvents(null);
         var event = damage(PLAYER, EntityDamageEvent.DamageCause.FALL);
         handler.onMovementDamage(event);
         assertFalse(event.isCancelled());
@@ -217,14 +219,14 @@ class BuildMartHandlerProtectionTest {
 
     @Test
     void physicsIsFrozenOnlyForReferencesDuringCountdownAndProgress() {
-        area.stage = GameStageEnum.COUNTDOWN;
+        InstanceFixture.stage(area.slot(), GameStageEnum.COUNTDOWN);
         var reference = new BlockPhysicsEvent(block(20, 1, 0), null);
         handler.onReferencePhysics(reference);
         assertTrue(reference.isCancelled());
         var build = new BlockPhysicsEvent(block(0, 1, 0), null);
         handler.onReferencePhysics(build);
         assertFalse(build.isCancelled());
-        area.stage = GameStageEnum.WAITING;
+        InstanceFixture.stage(area.slot(), GameStageEnum.WAITING);
         reference = new BlockPhysicsEvent(block(20, 1, 0), null);
         handler.onReferencePhysics(reference);
         assertFalse(reference.isCancelled());
@@ -242,12 +244,12 @@ class BuildMartHandlerProtectionTest {
         assertEquals(1, area.harvests);
 
         material.setCancelled(false);
-        area.outsider = true;
+        ((TestSlot) area.slot()).outsider = true;
         handler.onMaterialBreak(material);
-        area.outsider = false;
-        area.stage = GameStageEnum.COUNTDOWN;
+        ((TestSlot) area.slot()).outsider = false;
+        InstanceFixture.stage(area.slot(), GameStageEnum.COUNTDOWN);
         handler.onMaterialBreak(material);
-        area.stage = GameStageEnum.END;
+        InstanceFixture.stage(area.slot(), GameStageEnum.END);
         handler.onMaterialBreak(material);
         assertEquals(1, area.harvests);
     }
@@ -325,24 +327,26 @@ class BuildMartHandlerProtectionTest {
         }
     }
 
-    private static final class TestArea extends BuildMartArea {
-        GameStageEnum stage;
-        int submissions;
-        int harvests;
+    private static final class TestSlot extends ArenaSlot<BuildMartConfig> {
         boolean outsider;
 
-        TestArea() {
-            super(null, null);
-        }
-
-        @Override
-        public GameStageEnum getGameStageEnum() {
-            return stage;
+        TestSlot() {
+            super(null, null, null, null);
         }
 
         @Override
         public boolean notAreaPlayer(Player player) {
             return outsider;
+        }
+    }
+
+    private static final class TestArea extends BuildMartSession {
+
+        int submissions;
+        int harvests;
+
+        TestArea() {
+            super(null);
         }
 
         @Override
@@ -367,8 +371,8 @@ class BuildMartHandlerProtectionTest {
         }
 
         @Override
-        public boolean notInArea(Location location) {
-            return location.getBlockX() < -10 || location.getBlockX() > 50;
+        public boolean inside(Location location) {
+            return location.getBlockX() >= -10 && location.getBlockX() <= 50;
         }
 
         @Override

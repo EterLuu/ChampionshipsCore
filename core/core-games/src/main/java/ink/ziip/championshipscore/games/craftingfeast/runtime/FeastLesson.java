@@ -23,7 +23,7 @@ import java.util.logging.Level;
  */
 final class FeastLesson implements AutoCloseable {
     private final RuntimePlugin plugin;
-    private final CraftingFeastArea area;
+    private final CraftingFeastSession area;
     private final long generation;
 
     /** Entity id per admitted connection; a new id means a reconnect that needs a fresh kitchen. */
@@ -33,10 +33,10 @@ final class FeastLesson implements AutoCloseable {
     private int ticks;
     private boolean closed;
 
-    FeastLesson(RuntimePlugin plugin, CraftingFeastArea area) {
+    FeastLesson(RuntimePlugin plugin, CraftingFeastSession area) {
         this.plugin = plugin;
         this.area = area;
-        generation = area.captureGameGeneration();
+        generation = area.slot().captureGameGeneration();
     }
 
     void start(RoundTasks tasks) {
@@ -67,14 +67,14 @@ final class FeastLesson implements AutoCloseable {
     private boolean current() {
         return !closed
                 && plugin.isLoaded()
-                && generation == area.captureGameGeneration()
+                && generation == area.slot().captureGameGeneration()
                 && area.lessonRunning();
     }
 
     private void tick() {
         ticks += 5;
         boolean second = ticks % 20 == 0;
-        for (UUID id : area.getParticipantUniqueIds()) {
+        for (UUID id : area.participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player == null || !admissible(player)) {
                 connections.remove(id);
@@ -89,7 +89,7 @@ final class FeastLesson implements AutoCloseable {
         return player.isOnline()
                 && Bukkit.getPlayer(player.getUniqueId()) == player
                 && area.isGameplayParticipant(player)
-                && plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) == area;
+                && plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) == area.slot();
     }
 
     /**
@@ -122,7 +122,7 @@ final class FeastLesson implements AutoCloseable {
             Player player = Bukkit.getPlayer(id);
             if (player != null
                     && Integer.valueOf(player.getEntityId()).equals(connections.get(id))
-                    && plugin.getGameManager().getBasePlayerArea(id) == area) {
+                    && plugin.getGameManager().getBasePlayerArea(id) == area.slot()) {
                 player.closeInventory();
                 player.resetTitle();
                 player.sendActionBar(Component.empty());

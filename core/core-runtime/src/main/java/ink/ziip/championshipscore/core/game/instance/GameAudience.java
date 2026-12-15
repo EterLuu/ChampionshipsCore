@@ -55,6 +55,14 @@ public class GameAudience {
         present(viewers(), viewer -> viewer.sendMessage(message));
     }
 
+    public void participantActionBar(String message) {
+        present(
+                area.getParticipantUniqueIds().stream()
+                        .filter(area::isGameplayParticipant)
+                        .toList(),
+                player -> player.sendActionBar(message));
+    }
+
     public void actionBar(String message) {
         present(viewers(), viewer -> viewer.sendActionBar(message));
     }

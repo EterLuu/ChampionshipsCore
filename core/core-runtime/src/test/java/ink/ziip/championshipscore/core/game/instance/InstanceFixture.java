@@ -11,11 +11,15 @@ import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import java.util.*;
-import java.util.ArrayList;
 
 /** Instance fields used by constructor-free game doubles. */
 public final class InstanceFixture {
     private InstanceFixture() {}
+
+    public static ink.ziip.championshipscore.core.game.start.ArenaSelection pendingSelection(
+            SlotLifecycle<?> slot) {
+        return slot.pendingSelection();
+    }
 
     public static void initialize(SlotLifecycle<?> area) throws ReflectiveOperationException {
         set(area, "run", new GameRun(area, GameRunMode.GAME));
@@ -140,5 +144,70 @@ public final class InstanceFixture {
                     @Override
                     public void resetParticipants() {}
                 });
+    }
+
+    /**
+     * Bind constructor-free mechanic doubles to the same run, phase graph and services as their
+     * slot.
+     */
+    public static <S extends MatchSession<?>> S isolated(Class<S> type)
+            throws ReflectiveOperationException {
+        return isolated(
+                type, ink.ziip.championshipscore.support.TestObjects.allocate(ArenaSlot.class));
+    }
+
+    public static <S extends MatchSession<?>> S isolated(Class<S> type, ArenaSlot<?> slot)
+            throws ReflectiveOperationException {
+        var session = ink.ziip.championshipscore.support.TestObjects.allocate(type);
+        set(session, "slot", slot);
+        set(session, "roster", new LinkedHashSet<UUID>());
+        set(session, "teams", List.of());
+        set(session, "activeSubArenas", List.of(0));
+        set(session, "flow", new ink.ziip.championshipscore.core.game.flow.SingleBoutFlow());
+        set(session, "run", slot.currentRun());
+        set(session, "context", slot.getExecutionContext());
+        set(session, "phases", slot.sessionResources().phases());
+        set(session, "tasks", slot.sessionResources().tasks());
+        set(session, "clock", slot.sessionResources().clock());
+        set(session, "timerBar", slot.sessionResources().timer());
+        set(session, "recovery", slot.recovery());
+        set(session, "audience", slot.audience());
+        set(session, "config", slot.getGameConfig());
+        set(session, "plugin", slot.plugin());
+        bind(session, GameStageEnum.WAITING);
+        return session;
+    }
+
+    public static void configure(MatchSession<?> session, BaseGameConfig config)
+            throws ReflectiveOperationException {
+        set(session.slot(), "gameConfig", config);
+        set(session, "config", config);
+    }
+
+    public static void plugin(
+            MatchSession<?> session, ink.ziip.championshipscore.core.RuntimePlugin plugin)
+            throws ReflectiveOperationException {
+        set(session.slot(), "plugin", plugin);
+        set(session, "plugin", plugin);
+    }
+
+    public static void roster(MatchSession<?> session, Collection<UUID> ids)
+            throws ReflectiveOperationException {
+        set(session, "roster", new LinkedHashSet<>(ids));
+    }
+
+    public static ParticipantRecovery recordingRecovery(
+            ArenaSlot<?> slot, Runnable mode, Runnable reset) {
+        return new ParticipantRecovery(slot) {
+            @Override
+            public void setMode(org.bukkit.GameMode ignored) {
+                mode.run();
+            }
+
+            @Override
+            public void resetParticipants() {
+                reset.run();
+            }
+        };
     }
 }

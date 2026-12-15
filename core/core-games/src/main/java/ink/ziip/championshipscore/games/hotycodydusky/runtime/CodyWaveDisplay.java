@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.hotycodydusky.runtime;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.HotyCodyDuskyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.hotycodydusky.mechanics.CodyWave;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -17,12 +16,12 @@ import org.bukkit.potion.PotionEffectType;
 import java.util.*;
 
 final class CodyWaveDisplay {
-    private final HotyCodyDuskyTeamArea area;
+    private final HotyCodyDuskySession area;
     private final RuntimePlugin plugin;
     private final ink.ziip.championshipscore.core.game.instance.GameTimerBar timerBar;
 
     CodyWaveDisplay(
-            HotyCodyDuskyTeamArea area,
+            HotyCodyDuskySession area,
             RuntimePlugin plugin,
             ink.ziip.championshipscore.core.game.instance.GameTimerBar timerBar) {
         this.area = area;
@@ -87,7 +86,7 @@ final class CodyWaveDisplay {
     }
 
     String getSidebarPhaseKey() {
-        GameStageEnum stage = area.getGameStageEnum();
+        GameStageEnum stage = area.stage();
         if (stage == GameStageEnum.END || stage == GameStageEnum.STOPPING) return "ended";
         if (stage != GameStageEnum.PROGRESS) return "waiting";
         if (area.wave.scattering()) return "scatter";
@@ -100,7 +99,7 @@ final class CodyWaveDisplay {
 
     String getSidebarStateKey(UUID viewer, boolean spectator) {
         if (spectator) return "spectator";
-        GameStageEnum stage = area.getGameStageEnum();
+        GameStageEnum stage = area.stage();
         if (stage == GameStageEnum.END || stage == GameStageEnum.STOPPING) return "ended";
         if (stage != GameStageEnum.PROGRESS) return "waiting";
         if (area.deathPlayer.contains(viewer)) return "eliminated";
@@ -112,7 +111,7 @@ final class CodyWaveDisplay {
 
     String getSidebarSkillDisplay(UUID viewer, boolean spectator) {
         if (spectator
-                || area.getGameStageEnum() != GameStageEnum.PROGRESS
+                || area.stage() != GameStageEnum.PROGRESS
                 || area.deathPlayer.contains(viewer)
                 || area.terrain == null) {
             return "&#bababa-";
@@ -186,7 +185,7 @@ final class CodyWaveDisplay {
                         case 2 -> 1.4f;
                         default -> 1.6f;
                     };
-            for (UUID id : area.getGamePlayers()) {
+            for (UUID id : area.participants()) {
                 Player player = Bukkit.getPlayer(id);
                 if (player != null) player.playSound(player, Sound.UI_BUTTON_CLICK, 0.8f, pitch);
             }
@@ -199,7 +198,7 @@ final class CodyWaveDisplay {
                         case 2 -> 1.75f;
                         default -> 1.5f;
                     };
-            for (UUID id : area.getGamePlayers()) {
+            for (UUID id : area.participants()) {
                 Player player = Bukkit.getPlayer(id);
                 if (player != null) player.playSound(player, Sound.UI_BUTTON_CLICK, 1, pitch);
             }
@@ -208,30 +207,5 @@ final class CodyWaveDisplay {
 
     void showSkill(Player player, PurpleArenaRun.Ability skill) {
         if (area.appearance != null) area.appearance.hotbar.show(player, skill);
-    }
-
-    void contributeSidebar(SidebarContribution sidebar) {
-        var viewer = sidebar.viewer();
-        boolean spectator = sidebar.spectator();
-        String phaseKey = getSidebarPhaseKey();
-        sidebar.put(
-                "hoty.phase",
-                sidebar.value("hoty.phase." + phaseKey, "-")
-                        .replace("{wave}", Integer.toString(area.getWaveNumber())));
-        String stateKey = getSidebarStateKey(viewer, spectator);
-        sidebar.put("hoty.state", sidebar.value("hoty.state." + stateKey, "-"));
-        sidebar.put("hoty.skill", getSidebarSkillDisplay(viewer, spectator));
-        sidebar.put("hoty.holder-count", Integer.toString(area.getCodyHolders(viewer).size()));
-        sidebar.put("hoty.alive-players", Integer.toString(area.getSurvivedPlayerNums()));
-        sidebar.put("hoty.alive-teams", Integer.toString(area.getSurvivedTeamNums()));
-        if (!sidebar.hasSlot("{hoty.holders}")) return;
-        sidebar.holders(
-                area.getCodyHolders(viewer),
-                id -> {
-                    var team = plugin.getTeamManager().getTeamByPlayer(id);
-                    return "  "
-                            + (team == null ? "&#ededed" : team.getColorCode())
-                            + plugin.getPlayerManager().getPlayerName(id);
-                });
     }
 }

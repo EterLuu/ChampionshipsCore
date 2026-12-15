@@ -1,12 +1,15 @@
 package ink.ziip.championshipscore.games.craftingfeast.runtime;
 
 import static ink.ziip.championshipscore.support.TestObjects.allocate;
+import static ink.ziip.championshipscore.support.TestObjects.proxy;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.games.craftingfeast.CraftingFeastManager;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
+import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,30 +21,31 @@ class CraftingFeastAreaTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 3, 4, 5})
     void acceptsNonEmptyTeamsWithoutAFourPlayerRequirement(int size) throws Exception {
-        assertTrue(CraftingFeastArea.validRoster(List.of(team(size)), 8));
+        assertTrue(CraftingFeastSession.validRoster(List.of(team(size)), 8));
     }
 
     @Test
     void preservesCapacityAndUniqueNonEmptyRosterRequirements() throws Exception {
         var first = team(2);
         var second = team(3);
-        assertTrue(CraftingFeastArea.validRoster(List.of(first, second), 2));
-        assertFalse(CraftingFeastArea.validRoster(List.of(first, second), 1));
-        assertFalse(CraftingFeastArea.validRoster(List.of(team(0)), 8));
-        assertFalse(CraftingFeastArea.validRoster(List.of(), 8));
+        assertTrue(CraftingFeastSession.validRoster(List.of(first, second), 2));
+        assertFalse(CraftingFeastSession.validRoster(List.of(first, second), 1));
+        assertFalse(CraftingFeastSession.validRoster(List.of(team(0)), 8));
+        assertFalse(CraftingFeastSession.validRoster(List.of(), 8));
         set(second, "members", Set.of(first.getMembers().iterator().next(), UUID.randomUUID()));
-        assertFalse(CraftingFeastArea.validRoster(List.of(first, second), 8));
+        assertFalse(CraftingFeastSession.validRoster(List.of(first, second), 8));
     }
 
     @Test
     void onlyInteractiveFeastIntroductionUsesThreeMinutes() throws Exception {
-        var area = allocate(CraftingFeastArea.class);
+        var plugin = allocate(TestPlugin.class);
+        set(plugin, "server", proxy(org.bukkit.Server.class, (p, method, args) -> null));
         var config = allocate(CraftingFeastConfig.class);
-        set(area, "gameConfig", config);
+        var area = new CraftingFeastManager(plugin).createSlot(config);
         set(config, "tutorialEnabled", true);
-        assertEquals(180, area.getIntroductionDurationSeconds());
+        assertEquals(180, area.introductionSeconds());
         set(config, "tutorialEnabled", false);
-        assertEquals(90, area.getIntroductionDurationSeconds());
+        assertEquals(90, area.introductionSeconds());
     }
 
     private static ChampionshipTeam team(int size) throws Exception {

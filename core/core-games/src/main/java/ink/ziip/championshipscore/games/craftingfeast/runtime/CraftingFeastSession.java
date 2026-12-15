@@ -1,16 +1,16 @@
 package ink.ziip.championshipscore.games.craftingfeast.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.instance.multiteam.BaseMultiTeamGameInstance;
+import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.game.venue.TeamLaneVenue;
+import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
+import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastOrderSequence;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastPace;
-import ink.ziip.championshipscore.games.craftingfeast.model.FeastTutorial;
+import ink.ziip.championshipscore.games.craftingfeast.presentation.CraftingFeastSidebar;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
-import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
 
 import org.bukkit.*;
 import org.bukkit.Location;
@@ -24,7 +24,7 @@ import java.util.*;
 import java.util.List;
 import java.util.Map;
 
-public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
+public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFeastConfig> {
     private final List<FeastRestaurant> restaurants = new ArrayList<>();
     private final FeastEnclosure enclosure = new FeastEnclosure();
     private final FeastRecipeBook recipeBook = new FeastRecipeBook();
@@ -33,63 +33,22 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     private int ticks;
     private int nextArrival;
     private boolean rush;
-    private int flow;
+    private int flowPercent;
     private FeastPace pace;
     private FeastLesson lesson;
 
-    public CraftingFeastArea(RuntimePlugin plugin, CraftingFeastConfig config) {
-        super(plugin, GameTypeEnum.CraftingFeast, new CraftingFeastHandler(plugin), config);
-        getGameHandler().attach(this);
-    }
-
-    public void initialize() {
-        transitionTo(GameStageEnum.WAITING);
-    }
-
     @Override
-    public CraftingFeastConfig getGameConfig() {
-        return (CraftingFeastConfig) gameConfig;
-    }
-
-    @Override
-    public CraftingFeastHandler getGameHandler() {
-        return (CraftingFeastHandler) gameHandler;
-    }
-
-    @Override
-    public int getTimer() {
+    public int remainingSeconds() {
         return timer;
     }
 
     @Override
-    public Location getSpectatorSpawnLocation() {
-        Location point = getGameConfig().getSpectatorSpawnPoint();
+    public Location spectatorSpawn() {
+        Location point = config.getSpectatorSpawnPoint();
         return point == null ? null : point.clone();
     }
 
-    @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams) {
-        if (!validRoster(teams, selectedRestaurants().size()) || !getGameConfig().isPrepareReady())
-            return false;
-        return super.tryStartGame(teams);
-    }
-
-    @Override
-    public boolean tryStartGame(List<ChampionshipTeam> teams, List<UUID> players) {
-        if (!validRoster(teams, selectedRestaurants().size())
-                || !getGameConfig().isPrepareReady()
-                || players == null
-                || players.size() != teams.stream().mapToInt(t -> t.getMembers().size()).sum()
-                || !new HashSet<>(players)
-                        .equals(
-                                teams.stream()
-                                        .flatMap(t -> t.getMembers().stream())
-                                        .collect(java.util.stream.Collectors.toSet())))
-            return false;
-        return super.tryStartGame(teams, players);
-    }
-
-    static boolean validRoster(List<ChampionshipTeam> teams, int restaurants) {
+    public static boolean validRoster(List<ChampionshipTeam> teams, int restaurants) {
         if (teams == null || teams.isEmpty() || teams.size() > restaurants) return false;
         Set<UUID> members = new HashSet<>();
         for (ChampionshipTeam team : teams) {
@@ -103,23 +62,33 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     /** Read-only destinations for the restaurants actually assigned to this run. */
     public Map<Integer, Location> spectatorRestaurantLocations() {
         Map<Integer, Location> result = new java.util.LinkedHashMap<>();
-        CraftingFeastConfig config = getGameConfig();
+
         for (FeastRestaurant restaurant : restaurants)
             result.put(restaurant.index, config.at(config.getSpawn(), restaurant.index));
         return result;
     }
 
-    private List<Integer> selectedRestaurants() {
-        return getSelectedArenaIndices(getGameConfig().getRestaurants());
+    private List<Integer> assignedLanes = List.of();
+
+    @Override
+    protected TeamLaneVenue createVenue() {
+        var layout = (TeamLaneVenue) slot.venue();
+        var assignment = layout.assign(teams(), activeSubArenas);
+        assignedLanes = teams().stream().map(assignment::get).toList();
+        return layout;
     }
 
     @Override
-    protected Collection<Location> getStartPreloadLocations() {
-        ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes
-                .validateMounted(getGameConfig());
+    public boolean inside(Location at) {
+        return venue().contains(at, assignedLanes);
+    }
+
+    @Override
+    public Collection<Location> preloadLocations() {
+        FeastVanillaRecipes.validateMounted(config);
         List<Location> points = new ArrayList<>();
-        CraftingFeastConfig config = getGameConfig();
-        for (int index : selectedRestaurants().subList(0, gameTeams.size())) {
+
+        for (int index : assignedLanes) {
             var origin = config.grid().origin(index);
             for (int x = (origin.getBlockX() - 1) >> 4;
                     x <= (origin.getBlockX() + config.getCopySize().getBlockX()) >> 4;
@@ -138,15 +107,15 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    protected void prepareArena() {
-        CraftingFeastConfig config = getGameConfig();
-        for (int index : selectedRestaurants().subList(0, gameTeams.size()))
+    public void prepareArena() {
+
+        for (int index : assignedLanes)
             enclosure.enclose(
                     config.getSpawn().getWorld(),
                     config.grid().origin(index),
                     config.getCopySize());
         openRestaurants(false);
-        for (UUID id : gamePlayers) {
+        for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null && isGameplayParticipant(player)) {
                 recipeBook.enter(player);
@@ -156,18 +125,19 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    protected void startFormalPreparation() {
-        resetParticipants();
-        setParticipantMode(GameMode.SURVIVAL);
-        for (UUID id : gamePlayers) {
+    public void prepareBout(int bout) {
+        recovery.resetParticipants();
+        recovery.setMode(GameMode.SURVIVAL);
+        for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
                 spawn(player);
                 equip(player);
             }
         }
-        announceGamePreparation(FeastKitchen.text("start-preparation"));
+        audience.preparation(FeastKitchen.text("start-preparation"));
         startFinalCountdown(
+                5,
                 FeastKitchen.text("preparing"),
                 FeastKitchen.text("start"),
                 FeastKitchen.text("start-hint"),
@@ -177,61 +147,49 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     /** Replaces every restaurant; a lesson restaurant never survives into the real game. */
     private void openRestaurants(boolean lesson) {
         discardRestaurants();
-        var selected = selectedRestaurants();
-        for (int i = 0; i < gameTeams.size(); i++)
-            restaurants.add(new FeastRestaurant(this, gameTeams.get(i), selected.get(i), lesson));
+
+        for (int i = 0; i < teams().size(); i++)
+            restaurants.add(
+                    new FeastRestaurant(this, teams().get(i), assignedLanes.get(i), lesson));
         restaurants.forEach(FeastRestaurant::open);
     }
 
     // ------------------------------------------------------------- beginner lesson
 
     @Override
-    protected int getIntroductionDurationSeconds() {
-        return getGameConfig().isTutorialEnabled()
-                ? FeastTutorial.DURATION_SECONDS
-                : super.getIntroductionDurationSeconds();
+    public boolean interactiveIntroduction() {
+        return config.isTutorialEnabled() && !restaurants.isEmpty();
     }
 
     @Override
-    protected boolean isInteractiveIntroduction() {
-        return getGameConfig().isTutorialEnabled() && !restaurants.isEmpty();
-    }
-
-    @Override
-    protected GameMode participantIntroductionMode() {
-        return lessonRunning() ? GameMode.SURVIVAL : super.participantIntroductionMode();
-    }
-
-    @Override
-    protected void onIntroductionStarted() {
-        if (!isInteractiveIntroduction()) return;
+    public void onIntroductionStarted() {
+        if (!interactiveIntroduction()) return;
         openRestaurants(true);
         lesson = new FeastLesson(plugin, this);
         lesson.start(roundTasks());
     }
 
     @Override
-    protected void onIntroductionStopped() {
+    public void onIntroductionStopped() {
         if (lesson == null) return;
         lesson.close();
         lesson = null;
         // Discard every lesson guest, station item and dropped dish, then open clean restaurants
         // so the real game starts from the same state as a game without the lesson.
         discardRestaurants();
-        if (!isDisposed() && getGameStageEnum() == GameStageEnum.PREPARATION)
-            openRestaurants(false);
+        if (!slot.isDisposed() && stage() == GameStageEnum.PREPARATION) openRestaurants(false);
     }
 
     void failLesson(Throwable failure) {
-        failCurrentRun(failure);
+        slot.failCurrentRun(failure);
     }
 
     /** True while the rule-introduction lesson owns the restaurants. */
-    boolean lessonRunning() {
+    public boolean lessonRunning() {
         return lesson != null
-                && !isDisposed()
-                && getGameStageEnum() == GameStageEnum.PREPARATION
-                && isIntroductionPhase();
+                && !slot.isDisposed()
+                && stage() == GameStageEnum.PREPARATION
+                && slot.isIntroductionPhase();
     }
 
     /** Kitchens, guests and deliveries work in the real game and during the lesson. */
@@ -246,45 +204,38 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
 
     @Override
     public boolean managesRecipeBook(Player player) {
-        return isCurrentParticipantConnection(captureGameGeneration(), player)
+        return slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player)
                 && isGameplayParticipant(player);
     }
 
-    @Override
-    protected boolean restoreIntroductionParticipant(Player player) {
+    public boolean restoreIntroductionParticipant(Player player) {
         if (managesRecipeBook(player)) recipeBook.enter(player);
         if (!lessonRunning() || !isGameplayParticipant(player)) return false;
         lesson.admit(player);
         return true;
     }
 
-    @Override
-    protected void afterPreGameRestore(Player player) {
+    public void afterPreGameRestore(Player player) {
         if (!managesRecipeBook(player)) return;
         FeastRestaurant restaurant = restaurant(player.getUniqueId());
         if (restaurant != null) wearUniform(player, restaurant.team);
     }
 
-    @Override
-    public void teleportAllPlayers(Location location) {
-        if (lesson == null) {
-            super.teleportAllPlayers(location);
-            return;
-        }
+    public void admitLesson() {
         // Each team learns in its own restaurant instead of the shared introduction point.
-        for (UUID id : gamePlayers) {
+        for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) lesson.admit(player);
         }
     }
 
     private void begin() {
-        CraftingFeastConfig config = getGameConfig();
+
         timer = config.getTimer();
         ticks = 0;
         rush = false;
         pace = config.pace();
-        flow = pace.percent(0);
+        flowPercent = pace.percent(0);
         nextArrival = pace.interval(0);
         sequence =
                 new FeastOrderSequence(
@@ -300,7 +251,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                         "timer",
                         ink.ziip.championshipscore.core.presentation.text.CoreMessages.bossBarTime(
                                 timer),
-                        flow),
+                        flowPercent),
                 timer,
                 config.getTimer());
         roundTasks()
@@ -314,24 +265,23 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                             if (second) {
                                 timer--;
                                 if (timer <= 0) {
-                                    endGame();
+                                    finishBout();
                                     return;
                                 }
                                 int elapsed = config.getTimer() - timer;
                                 int percent = pace.percent(elapsed);
                                 if (!rush && pace.peak(elapsed)) {
                                     rush = true;
-                                    audience()
-                                            .title(
-                                                    FeastKitchen.text("rush-title"),
-                                                    FeastKitchen.text("rush-subtitle"));
-                                    audience().participantSound(Sound.EVENT_RAID_HORN, 0.6f, 1.4f);
+                                    audience.title(
+                                            FeastKitchen.text("rush-title"),
+                                            FeastKitchen.text("rush-subtitle"));
+                                    audience.participantSound(Sound.EVENT_RAID_HORN, 0.6f, 1.4f);
                                 }
-                                if (percent > flow) {
-                                    flow = percent;
+                                if (percent > flowPercent) {
+                                    flowPercent = percent;
                                     nextArrival = Math.min(nextArrival, pace.interval(elapsed));
                                     if (!rush)
-                                        audience().actionBar(FeastKitchen.text("flow-up", percent));
+                                        audience.actionBar(FeastKitchen.text("flow-up", percent));
                                 }
                                 String formattedTime =
                                         ink.ziip.championshipscore.core.presentation.text
@@ -378,13 +328,13 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
             Player player = Bukkit.getPlayer(id);
             if (player != null
                     && isGameplayParticipant(player)
-                    && plugin.getGameManager().getBasePlayerArea(id) == this) players.add(player);
+                    && plugin.getGameManager().getBasePlayerArea(id) == slot) players.add(player);
         }
         return players;
     }
 
     boolean running() {
-        return !isDisposed() && getGameStageEnum() == GameStageEnum.PROGRESS;
+        return !slot.isDisposed() && stage() == GameStageEnum.PROGRESS;
     }
 
     boolean canPlay(Player player) {
@@ -393,8 +343,8 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
                 && player.isOnline()
                 && !player.isDead()
                 && isGameplayParticipant(player)
-                && plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) == this
-                && getWorldName().equals(player.getWorld().getName())
+                && plugin.getGameManager().getBasePlayerArea(player.getUniqueId()) == slot
+                && slot.getWorldName().equals(player.getWorld().getName())
                 && inside(player, player.getLocation());
     }
 
@@ -432,7 +382,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
 
     public double score(UUID player) {
         FeastRestaurant r = restaurant(player);
-        return r == null ? 0 : getTeamPoints(r.team);
+        return r == null ? 0 : slot.getTeamPoints(r.team);
     }
 
     boolean inside(Player player, Location location) {
@@ -440,33 +390,34 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
         if (r == null
                 || location == null
                 || location.getWorld() == null
-                || !getWorldName().equals(location.getWorld().getName())) return false;
-        var origin = getGameConfig().grid().origin(r.index);
-        return BoundingBox.of(origin, origin.clone().add(getGameConfig().getCopySize()))
+                || !slot.getWorldName().equals(location.getWorld().getName())) return false;
+        var origin = config.grid().origin(r.index);
+        return BoundingBox.of(origin, origin.clone().add(config.getCopySize()))
                 .contains(location.toVector());
     }
 
     void spawn(Player player) {
         FeastRestaurant r = restaurant(player.getUniqueId());
-        if (r != null && !isManagedSpectator(player)) {
+        if (r != null && !slot.isManagedSpectator(player)) {
             Location kitchen = r.playerSpawn(player.getUniqueId());
             if (kitchen == null) return;
-            player.teleport(lessonRunning() ? kitchen : getPreparationTeleportLocation(kitchen));
+            player.teleport(
+                    lessonRunning() ? kitchen : slot.getPreparationTeleportLocation(kitchen));
             player.setFallDistance(0);
             player.setFoodLevel(20);
         }
     }
 
     private void restoreKitchenSpawn(Player player) {
-        if (isDisposed() || !isGameplayParticipant(player)) return;
+        if (slot.isDisposed() || !isGameplayParticipant(player)) return;
         if (lessonRunning()) {
             lesson.admit(player);
             return;
         }
-        if (!isIntroductionPhase()
-                && (getGameStageEnum() == GameStageEnum.PREPARATION
-                        || getGameStageEnum() == GameStageEnum.COUNTDOWN
-                        || getGameStageEnum() == GameStageEnum.PROGRESS)) {
+        if (!slot.isIntroductionPhase()
+                && (stage() == GameStageEnum.PREPARATION
+                        || stage() == GameStageEnum.COUNTDOWN
+                        || stage() == GameStageEnum.PROGRESS)) {
             player.setGameMode(GameMode.SURVIVAL);
             spawn(player);
             equip(player);
@@ -522,37 +473,38 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void endGame() {
-        if (getGameStageEnum() == GameStageEnum.WAITING || getGameStageEnum() == GameStageEnum.END)
-            return;
-        stopRuntime();
-        beginPostGameSettlement();
-        setParticipantMode(GameMode.ADVENTURE);
-        resetParticipants();
+    protected void beforeSettlement() {
 
-        finishGameSettlement(
-                () -> {
-                    announceGameEnd(FeastKitchen.text("end"), FeastKitchen.text("end-hint"));
-                    audience().message(getTeamPointsRank());
-                    // Read-only result: also reaches members who became spectators during the game.
-                    for (FeastRestaurant restaurant : restaurants) {
-                        String summary =
-                                FeastKitchen.text(
-                                        "summary",
-                                        restaurant.completed,
-                                        restaurant.missed,
-                                        restaurant.bestStreak(),
-                                        restaurant.stars(),
-                                        restaurant.delivered(),
-                                        restaurant.deliveryLost());
-                        for (UUID id : restaurant.team.getMembers()) {
-                            Player player = Bukkit.getPlayer(id);
-                            if (player != null
-                                    && plugin.getGameManager().getBasePlayerArea(id) == this)
-                                FeastKitchen.message(player, summary);
-                        }
-                    }
-                });
+        stopRuntime();
+    }
+
+    @Override
+    public void onSettlementStarted() {
+        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
+    }
+
+    @Override
+    protected void publishResult() {
+        audience.end(FeastKitchen.text("end"), FeastKitchen.text("end-hint"));
+        audience.message(slot.getTeamPointsRank());
+        // Read-only result: also reaches members who became spectators during the game.
+        for (FeastRestaurant restaurant : restaurants) {
+            String summary =
+                    FeastKitchen.text(
+                            "summary",
+                            restaurant.completed,
+                            restaurant.missed,
+                            restaurant.bestStreak(),
+                            restaurant.stars(),
+                            restaurant.delivered(),
+                            restaurant.deliveryLost());
+            for (UUID id : restaurant.team.getMembers()) {
+                Player player = Bukkit.getPlayer(id);
+                if (player != null && plugin.getGameManager().getBasePlayerArea(id) == slot)
+                    FeastKitchen.message(player, summary);
+            }
+        }
     }
 
     private void stopRuntime() {
@@ -573,19 +525,18 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
 
     private void closeRestaurants() {
         if (restaurants.isEmpty()) return;
-        for (UUID id : gamePlayers) {
+        for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
-            if (player != null && plugin.getGameManager().getBasePlayerArea(id) == this)
+            if (player != null && plugin.getGameManager().getBasePlayerArea(id) == slot)
                 player.closeInventory();
         }
         restaurants.forEach(FeastRestaurant::close);
-        World world = Bukkit.getWorld(getWorldName());
+        World world = Bukkit.getWorld(slot.getWorldName());
         if (world != null) {
             for (FeastRestaurant restaurant : restaurants) {
-                var origin = getGameConfig().grid().origin(restaurant.index);
+                var origin = config.grid().origin(restaurant.index);
                 world.getNearbyEntities(
-                                BoundingBox.of(
-                                        origin, origin.clone().add(getGameConfig().getCopySize())),
+                                BoundingBox.of(origin, origin.clone().add(config.getCopySize())),
                                 entity -> entity instanceof Item)
                         .forEach(Entity::remove);
             }
@@ -593,7 +544,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void resetArea() {
+    public void resetArena() {
         stopRuntime();
         restaurants.clear();
         sequence = null;
@@ -602,9 +553,8 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     }
 
     @Override
-    public void dispose() {
+    protected void onClose() {
         stopRuntime();
-        super.dispose();
     }
 
     @Override
@@ -614,7 +564,7 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
         event.setKeepInventory(true);
         event.getDrops().clear();
         event.setDroppedExp(0);
-        scheduleParticipantRespawn(player, () -> restoreKitchenSpawn(player));
+        slot.scheduleParticipantRespawn(player, () -> restoreKitchenSpawn(player));
     }
 
     @Override
@@ -632,32 +582,31 @@ public final class CraftingFeastArea extends BaseMultiTeamGameInstance {
     @Override
     public void handlePlayerJoin(Player player) {
         if (managesRecipeBook(player)) recipeBook.enter(player);
-        if (isManagedSpectator(player)) {
-            handleSpectatorJoin(player);
+        if (slot.isManagedSpectator(player)) {
+            slot.handleSpectatorJoin(player);
             return;
         }
-        scheduleParticipantRecovery(player, () -> restoreKitchenSpawn(player), 1L);
-    }
-
-    @Override
-    public SubArenaPolicy subArenaPolicy() {
-        return SubArenaPolicy.TEAM_LANE;
-    }
-
-    @Override
-    public int subArenaCount() {
-        return getGameConfig().getRestaurants();
-    }
-
-    @Override
-    public void validateSubArenas(List<Integer> selected, int teams) {
-        if (selected.size() < teams)
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("crafting-feast.capacity", teams, selected.size()));
+        slot.scheduleParticipantRecovery(player, () -> restoreKitchenSpawn(player), 1L);
     }
 
     @Override
     public Map<Integer, Location> spectatorArenaLocations() {
         return spectatorRestaurantLocations();
+    }
+
+    @Override
+    public void contributeSidebar(SidebarContribution sidebar) {
+        CraftingFeastSidebar.contribute(this, sidebar);
+    }
+
+    private final CraftingFeastEvents bindings = new CraftingFeastEvents(this);
+
+    @Override
+    protected void onOpen() {
+        bindings.open(events);
+    }
+
+    public CraftingFeastSession(SessionContext<CraftingFeastConfig> request) {
+        super(request);
     }
 }

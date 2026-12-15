@@ -23,14 +23,14 @@ import java.util.*;
 import java.util.List;
 
 final class RobotSampling {
-    private final RobotArea area;
+    private final RobotSession area;
 
-    RobotSampling(RobotArea area) {
+    RobotSampling(RobotSession area) {
         this.area = area;
     }
 
     /** Every present member met the quota and no holder is still finishing a round. */
-    private boolean sliderCleared(RobotArea.Lane lane) {
+    private boolean sliderCleared(RobotSession.Lane lane) {
         if (lane.sliders().stream().allMatch(st -> st.state.complete())) return true;
         var needed = area.requiredMembers(lane);
         return !needed.isEmpty()
@@ -46,7 +46,7 @@ final class RobotSampling {
                 && lane.sliders().stream().allMatch(st -> st.state.holder() == null);
     }
 
-    void sample(RobotArea.Lane lane, int tick) {
+    void sample(RobotSession.Lane lane, int tick) {
         var run = lane.run();
         if (!area.liveLane(lane) || run.finished()) return;
         if (run.room() == Room.ENTRY) {
@@ -138,9 +138,10 @@ final class RobotSampling {
             lane.warehouse().finish(lane.members());
             area.opened(lane, Room.WAREHOUSE);
         } else if (run.crossFinish(needed > 0 && atFinish == needed, tick)) {
-            String elapsed = RobotArea.seconds(tick);
-            area.audience()
-                    .message(RobotArea.text("finish", lane.team().getColoredName(), elapsed));
+            String elapsed = RobotSession.seconds(tick);
+            area.slot()
+                    .audience()
+                    .message(RobotSession.text("finish", lane.team().getColoredName(), elapsed));
             for (Player player : presentMembers(lane)) {
                 player.playSound(
                         player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.1F);
@@ -167,7 +168,7 @@ final class RobotSampling {
         }
     }
 
-    private List<Player> presentMembers(RobotArea.Lane lane) {
+    private List<Player> presentMembers(RobotSession.Lane lane) {
         return lane.members().stream()
                 .map(Bukkit::getPlayer)
                 .filter(Objects::nonNull)
@@ -176,7 +177,7 @@ final class RobotSampling {
                 .toList();
     }
 
-    private void sampleEntrance(RobotArea.Lane lane, int tick) {
+    private void sampleEntrance(RobotSession.Lane lane, int tick) {
         Room room = lane.run().room();
         if (room == Room.SLIDER) for (var station : lane.sliders()) station.maintain(tick);
         var present = presentMembers(lane);
@@ -197,13 +198,13 @@ final class RobotSampling {
             if (tick % 20 < 2) {
                 String names =
                         String.join(
-                                RobotArea.text("wait-separator"),
+                                RobotSession.text("wait-separator"),
                                 missing.stream().map(Player::getName).toList());
                 for (Player p : present) {
                     String message =
                             missing.contains(p)
-                                    ? RobotArea.text("approach-" + RobotArea.key(room))
-                                    : RobotArea.text("wait-members", names);
+                                    ? RobotSession.text("approach-" + RobotSession.key(room))
+                                    : RobotSession.text("wait-members", names);
                     p.sendActionBar(LegacyText.component(message));
                 }
             }
@@ -256,7 +257,7 @@ final class RobotSampling {
         p.sendActionBar(LegacyText.component(MessageConfig.codeText(key)));
     }
 
-    void sendUnoccupiedConsoleClues(RobotArea.Lane lane, Collection<Player> recipients) {
+    void sendUnoccupiedConsoleClues(RobotSession.Lane lane, Collection<Player> recipients) {
         for (int consoleSlot : new int[] {0, 3}) {
             if (lane.hasSlot(consoleSlot)) continue;
             Component clue = lane.warehouse().consoleClue(consoleSlot);
@@ -266,11 +267,11 @@ final class RobotSampling {
         }
     }
 
-    void equipMiner(RobotArea.Lane lane, Player p, int slot) {
+    void equipMiner(RobotSession.Lane lane, Player p, int slot) {
         if (WarehouseRoom.miner(slot) && area.warehousePlayer(lane, p)) lane.warehouse().equip(p);
     }
 
-    private void assignSliders(RobotArea.Lane lane, List<Player> present) {
+    private void assignSliders(RobotSession.Lane lane, List<Player> present) {
         // Claim in roster order before announcing, so both halves of a pair see each other.
         for (Player p : present) {
             if (lane.assignment().track(p.getUniqueId()) == null) {
@@ -281,7 +282,7 @@ final class RobotSampling {
                 if (partnerId != null && area.announcedRooms.get(partnerId) == Room.SLIDER) {
                     Player teammate = Bukkit.getPlayer(partnerId);
                     if (teammate != null && area.admitted(teammate) && area.inWorld(teammate))
-                        RobotArea.tell(
+                        RobotSession.tell(
                                 teammate,
                                 "slider-partner",
                                 partner.name(),
@@ -296,22 +297,23 @@ final class RobotSampling {
             var station = lane.sliders().get(hall.ordinal());
             p.showTitle(
                     Title.title(
-                            LegacyText.component(RobotArea.text("slider")),
+                            LegacyText.component(RobotSession.text("slider")),
                             LegacyText.component(
-                                    RobotArea.text(
+                                    RobotSession.text(
                                             "slider-assigned",
                                             station.color(),
                                             hall.name(),
-                                            RobotArea.text(
-                                                    "slider-place-" + RobotArea.key(hall))))));
+                                            RobotSession.text(
+                                                    "slider-place-" + RobotSession.key(hall))))));
             var partner = SliderAssignment.partner(hall);
             String name = lane.sliders().get(partner.ordinal()).ownerName();
-            if (name == null) RobotArea.tell(p, "slider-no-partner", hall.name(), partner.name());
-            else RobotArea.tell(p, "slider-partner", hall.name(), name, partner.name());
+            if (name == null)
+                RobotSession.tell(p, "slider-no-partner", hall.name(), partner.name());
+            else RobotSession.tell(p, "slider-partner", hall.name(), name, partner.name());
         }
     }
 
-    private void sampleSlider(RobotArea.Lane lane, Player p, Vector position, int tick) {
+    private void sampleSlider(RobotSession.Lane lane, Player p, Vector position, int tick) {
         if (!liveSlider(lane)) return;
         var id = p.getUniqueId();
         if (area.announcedRooms.get(id) != Room.SLIDER) assignSliders(lane, presentMembers(lane));
@@ -322,11 +324,12 @@ final class RobotSampling {
         if (!done && tick % 20 < 2 && assigned.holdingColumn(x, y, z) < 0)
             p.sendActionBar(
                     LegacyText.component(
-                            RobotArea.text(
+                            RobotSession.text(
                                     "slider-guide",
                                     assigned.name(),
-                                    RobotArea.text("slider-place-" + RobotArea.key(assigned)),
-                                    RobotArea.text("slider-line-" + RobotArea.key(assigned)))));
+                                    RobotSession.text("slider-place-" + RobotSession.key(assigned)),
+                                    RobotSession.text(
+                                            "slider-line-" + RobotSession.key(assigned)))));
         var hall = SliderHall.station(x, y, z);
         if (hall != null)
             lane.sliders()
@@ -334,7 +337,7 @@ final class RobotSampling {
                     .sample(p, tick, area.required(lane) == 1, done, assigned);
     }
 
-    private void sampleEntry(RobotArea.Lane lane, int tick) {
+    private void sampleEntry(RobotSession.Lane lane, int tick) {
         for (int i = 0; i < lane.members().size(); i++) {
             int slot = lane.slots()[i];
             Player player = Bukkit.getPlayer(lane.members().get(i));
@@ -353,7 +356,7 @@ final class RobotSampling {
                             SoundCategory.PLAYERS,
                             0.8f,
                             1.0f + 0.15f * reached);
-                    RobotArea.tell(player, "checkpoint");
+                    RobotSession.tell(player, "checkpoint");
                 }
                 if (track.atFinish(x, y, z) && lane.run().arrive(slot, tick)) {
                     player.playSound(
@@ -364,7 +367,7 @@ final class RobotSampling {
                             1.25f);
                     area.teamMessage(
                             lane,
-                            RobotArea.text(
+                            RobotSession.text(
                                     "arrival",
                                     player.getName(),
                                     lane.run().arrivalCount(),
@@ -378,22 +381,22 @@ final class RobotSampling {
         }
     }
 
-    boolean liveJoint(RobotArea.Lane lane) {
+    boolean liveJoint(RobotSession.Lane lane) {
         return area.liveLane(lane) && lane.run().room() == Room.JOINT && lane.run().begun();
     }
 
-    void removeJointTools(RobotArea.Lane lane) {
+    void removeJointTools(RobotSession.Lane lane) {
         for (UUID id : lane.members()) {
             Player p = Bukkit.getPlayer(id);
             if (p != null) lane.joint().tools.remove(p);
         }
     }
 
-    boolean liveSlider(RobotArea.Lane lane) {
+    boolean liveSlider(RobotSession.Lane lane) {
         return area.liveLane(lane) && lane.run().room() == Room.SLIDER && lane.run().begun();
     }
 
-    void leaveStations(RobotArea.Lane lane, Player p) {
+    void leaveStations(RobotSession.Lane lane, Player p) {
         for (var station : lane.sliders()) station.leave(p.getUniqueId(), p);
     }
 }

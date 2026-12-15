@@ -3,10 +3,12 @@ package ink.ziip.championshipscore.games.buildmart.presentation;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.BaseGamePlaceholder;
+import ink.ziip.championshipscore.games.buildmart.BuildMartManager;
 import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartBlueprint;
-import ink.ziip.championshipscore.games.buildmart.runtime.BuildMartArea;
+import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
+import ink.ziip.championshipscore.games.buildmart.runtime.BuildMartSession;
 import ink.ziip.championshipscore.games.buildmart.state.TeamBuildState;
 import ink.ziip.championshipscore.games.registry.GameModule;
 
@@ -14,7 +16,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-public class BuildMartExpansion extends BaseGamePlaceholder<BuildMartArea> {
+public class BuildMartExpansion extends BaseGamePlaceholder<ArenaSlot<BuildMartConfig>> {
     public BuildMartExpansion(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -25,19 +27,19 @@ public class BuildMartExpansion extends BaseGamePlaceholder<BuildMartArea> {
     }
 
     @Override
-    protected BaseGameInstanceManager<BuildMartArea> getManager() {
+    protected BuildMartManager getManager() {
         return plugin.getGameManager().manager(GameModule.BUILD_MART);
     }
 
     @Override
     protected String onGameRequest(OfflinePlayer offlinePlayer, String params) {
         if (params.startsWith("area_golden_blueprint_")) {
-            BuildMartArea area = resolveArea(params, "area_golden_blueprint_", offlinePlayer);
+            BuildMartSession area = resolveSession(params, "area_golden_blueprint_", offlinePlayer);
             BuildMartBlueprint blueprint = area == null ? null : area.getCurrentGolden();
             return blueprint == null ? ScoreMessages.PLACEHOLDER_NONE : blueprint.getDisplayName();
         }
         if (params.startsWith("area_golden_countdown_")) {
-            BuildMartArea area = resolveArea(params, "area_golden_countdown_", offlinePlayer);
+            BuildMartSession area = resolveSession(params, "area_golden_countdown_", offlinePlayer);
             return area == null
                     ? ScoreMessages.PLACEHOLDER_NONE
                     : String.valueOf(area.goldenSecondsRemaining());
@@ -61,10 +63,17 @@ public class BuildMartExpansion extends BaseGamePlaceholder<BuildMartArea> {
 
     private TeamBuildState resolvePlayerTeamState(
             String params, String prefix, OfflinePlayer offlinePlayer) {
-        BuildMartArea area = resolveArea(params, prefix, offlinePlayer);
+        BuildMartSession area = resolveSession(params, prefix, offlinePlayer);
         Player player = offlinePlayer.getPlayer();
-        if (area == null || player == null || area.notAreaPlayer(player)) return null;
+        if (area == null || player == null || area.slot().notAreaPlayer(player)) return null;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         return team == null ? null : area.teamStateOf(team);
+    }
+
+    private BuildMartSession resolveSession(String params, String prefix, OfflinePlayer player) {
+        var slot = resolveArea(params, prefix, player);
+        return slot != null && slot.activeSession() instanceof BuildMartSession session
+                ? session
+                : null;
     }
 }

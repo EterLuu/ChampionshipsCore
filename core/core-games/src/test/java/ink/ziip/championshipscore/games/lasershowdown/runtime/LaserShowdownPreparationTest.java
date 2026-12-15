@@ -7,13 +7,15 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.instance.GameInstanceHandler;
+import ink.ziip.championshipscore.core.game.event.MatchProtectionTrait;
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
-import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.schedule.FormalRoundFixture;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.runtime.LaserChoices;
+import ink.ziip.championshipscore.games.lasershowdown.LaserShowdownManager;
 import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -38,24 +40,24 @@ import java.util.UUID;
 class LaserShowdownPreparationTest {
     @Test
     void firstPreparationUsesFifteenSecondsAndOnlyOneEquipmentReset() throws Exception {
-        var area = allocate(TestArea.class);
-        set(area, "gameStageEnum", GameStageEnum.PREPARATION);
-        set(area, "arenaSelection", ArenaSelection.all());
+        var area = InstanceFixture.isolated(TestArea.class, allocate(LaserSlot.class));
+        InstanceFixture.stage(area.slot(), GameStageEnum.PREPARATION);
+
         set(
                 area,
                 "areaLocations",
                 new ArrayList<>(List.of(new ArrayList<>(List.of(new Location(null, 0, 0, 0))))));
-        set(area, "gameTeams", List.of());
-        set(area, "gamePlayers", List.of());
+        set(area, "teams", List.of());
+        InstanceFixture.roster(area, List.of());
         var id = UUID.randomUUID();
         var plugin = allocate(TestPlugin.class);
-        set(area, "plugin", plugin);
-        set(area, "gameTypeEnum", GameTypeEnum.LaserShowdown);
+        InstanceFixture.plugin(area, plugin);
+        set(area.slot(), "gameTypeEnum", GameTypeEnum.LaserShowdown);
         var series = new FormalRoundFixture(plugin, GameTypeEnum.LaserShowdown);
 
-        area.startGamePreparation();
+        area.startFixture();
         assertEquals(15, area.countdownSeconds);
-        assertEquals(GameStageEnum.COUNTDOWN, area.getGameStageEnum());
+        assertEquals(GameStageEnum.COUNTDOWN, area.stage());
         assertTrue(field(area.getClass(), "firstRoundGunSelectionWindow").getBoolean(area));
         assertEquals(1, area.equipmentResets);
         assertEquals(1, area.modeChanges);
@@ -68,9 +70,9 @@ class LaserShowdownPreparationTest {
                         GameRunMode.TEST_EVENT,
                         GameRunMode.DAILY)) {
             area.fixtureStage(GameStageEnum.WAITING);
-            area.prepareRunMode(mode);
+            area.slot().prepareRunMode(mode);
             area.fixtureStage(GameStageEnum.PREPARATION);
-            area.startGamePreparation();
+            area.startFixture();
             assertEquals(15, area.countdownSeconds);
             assertEquals(LaserGun.RIFLE, choices(area).selected(id));
             choices(area).select(id, LaserGun.SMG);
@@ -78,10 +80,10 @@ class LaserShowdownPreparationTest {
 
         for (int round : List.of(1, 2, 3, 1)) {
             area.fixtureStage(GameStageEnum.WAITING);
-            area.prepareRunMode(GameRunMode.EVENT);
-            area.applyExecutionContext(round == 1 ? series.reopen() : series.round(round));
+            area.slot().prepareRunMode(GameRunMode.EVENT);
+            area.slot().applyExecutionContext(round == 1 ? series.reopen() : series.round(round));
             area.fixtureStage(GameStageEnum.PREPARATION);
-            area.startGamePreparation();
+            area.startFixture();
             assertEquals(round == 1 ? 15 : 5, area.countdownSeconds);
             assertEquals(round == 1 ? LaserGun.RIFLE : LaserGun.SMG, choices(area).selected(id));
             choices(area).select(id, LaserGun.SMG);
@@ -97,7 +99,7 @@ class LaserShowdownPreparationTest {
     void configuredSpawnListsCanBeShuffledForBothLegacyAndGeneratedMaps() throws Exception {
         withFixture(
                 fixture -> {
-                    var config = fixture.area.getGameConfig();
+                    var config = fixture.area.slot().getGameConfig();
                     var doc =
                             (YamlConfiguration)
                                     field(config.getClass(), "configuration").get(config);
@@ -105,16 +107,13 @@ class LaserShowdownPreparationTest {
                             "player-spawn-points.area1",
                             List.of("laser:5:20:5:0:0", "laser:6:20:5:0:0"));
                     config.setPlayerSpawnPoints(doc.getConfigurationSection("player-spawn-points"));
-                    set(fixture.area, "gameTeams", List.of());
-                    set(fixture.area, "gamePlayers", List.of());
+                    set(fixture.area, "teams", List.of());
+                    InstanceFixture.roster(fixture.area, List.of());
                     set(fixture.area, "areaLocations", new ArrayList<>());
-                    set(fixture.area, "arenaSelection", ArenaSelection.all());
-                    var refresh =
-                            LaserShowdownTeamArea.class.getDeclaredMethod("refreshArenaLocations");
-                    refresh.setAccessible(true);
+
                     for (boolean generated : List.of(true, false)) {
                         if (!generated) config.setCopyLayoutOrigin(null);
-                        refresh.invoke(fixture.area);
+                        fixture.area.onWorldsReady();
                         fixture.area.assignSpawnLocations();
                         @SuppressWarnings("unchecked")
                         var arenas =
@@ -156,7 +155,7 @@ class LaserShowdownPreparationTest {
             throws Exception {
         withFixture(
                 fixture -> {
-                    set(fixture.area, "introductionPhase", true);
+                    set(fixture.area.slot(), "introductionPhase", true);
                     for (int y = 40; y > 25; y--) {
                         var event =
                                 new PlayerMoveEvent(
@@ -168,7 +167,7 @@ class LaserShowdownPreparationTest {
                         assertFalse(event.isCancelled());
                     }
                     assertEquals(0, fixture.area.teleports);
-                    set(fixture.area, "introductionPhase", false);
+                    set(fixture.area.slot(), "introductionPhase", false);
                     fixture.game.handleRoutedPlayerMoveHigh(
                             new PlayerMoveEvent(
                                     fixture.player,
@@ -201,8 +200,8 @@ class LaserShowdownPreparationTest {
             TestArea area,
             Player player,
             World world,
-            GameInstanceHandler common,
-            LaserShowdownHandler game) {}
+            MatchProtectionTrait common,
+            LaserShowdownEvents game) {}
 
     private static void withFixture(CheckedConsumer action) throws Exception {
         var serverField = field(Bukkit.class, "server");
@@ -242,10 +241,10 @@ class LaserShowdownPreparationTest {
             var manager = allocate(GameManager.class);
             set(plugin, "gameManager", manager);
             set(manager, "spectatorManager", new SpectatorManager(plugin, manager));
-            var area = allocate(TestArea.class);
-            set(area, "plugin", plugin);
-            set(area, "gamePlayers", List.of(id));
-            set(area, "gameStageEnum", GameStageEnum.PREPARATION);
+            var area = InstanceFixture.isolated(TestArea.class, allocate(LaserSlot.class));
+            InstanceFixture.plugin(area, plugin);
+            InstanceFixture.roster(area, List.of(id));
+            InstanceFixture.stage(area.slot(), GameStageEnum.PREPARATION);
             var config = allocate(LaserShowdownConfig.class);
             set(config, "configuration", new YamlConfiguration());
             config.bindConfiguredWorld("laser");
@@ -254,15 +253,20 @@ class LaserShowdownPreparationTest {
             config.setCopyLayoutOrigin(new Vector(0, 0, 0));
             config.setCopyLayoutStep(new Vector(100, 0, 100));
             config.setCopySize(new Vector(20, 30, 20));
-            set(area, "gameConfig", config);
+            InstanceFixture.configure(area, config);
+            config.ensurePlayerSpawnPoints().set("area1", List.of("laser:5:20:5:0:0"));
             var spawn = new Location(world, 5, 20, 5);
             set(area, "areaLocations", List.of(List.of(spawn)));
-            set(area, "arenaSelection", ArenaSelection.all());
+
             set(area, "assignments", new LaserArenaAssignments());
-            var game = new LaserShowdownHandler(plugin);
-            game.setLaserShowdownTeamArea(area);
+            var game = new LaserShowdownEvents(area);
             action.accept(
-                    new Fixture(area, player, world, new GameInstanceHandler(plugin, area), game));
+                    new Fixture(
+                            area,
+                            player,
+                            world,
+                            new MatchProtectionTrait(plugin, area.slot(), null),
+                            game));
         } finally {
             serverField.set(null, previous);
         }
@@ -272,51 +276,33 @@ class LaserShowdownPreparationTest {
         void accept(Fixture fixture) throws Exception;
     }
 
-    private static class TestArea extends LaserShowdownTeamArea {
-        boolean introductionPhase;
-
-        @Override
-        public boolean isIntroductionPhase() {
-            return introductionPhase;
-        }
-
+    private static class TestArea extends LaserShowdownSession {
         int countdownSeconds, equipmentResets, modeChanges, teleports, respawns;
 
         private TestArea() {
-            super(null, null);
+            super(null);
         }
 
         void fixtureStage(GameStageEnum stage) {
-            try {
-                ink.ziip.championshipscore.support.TestObjects.set(this, "gameStageEnum", stage);
-            } catch (ReflectiveOperationException ex) {
-                throw new AssertionError(ex);
-            }
+            InstanceFixture.stage(slot(), stage);
         }
 
-        @Override
-        protected void startGameIntroduction(Runnable onComplete) {
-            onComplete.run();
-        }
-
-        @Override
-        public void setParticipantMode(GameMode mode) {
-            modeChanges++;
-        }
-
-        @Override
-        public void resetParticipants() {
-            equipmentResets++;
-        }
-
-        @Override
-        protected void announceGamePreparation(String message, String title, String subtitle) {}
-
-        @Override
-        protected void startFinalCountdown(
-                int seconds, String title, String startTitle, String subtitle, Runnable onStart) {
-            countdownSeconds = seconds;
-            fixtureStage(GameStageEnum.COUNTDOWN);
+        void startFixture() throws Exception {
+            set(this, "run", slot.currentRun());
+            set(this, "context", slot.getExecutionContext());
+            set(
+                    this,
+                    "recovery",
+                    InstanceFixture.recordingRecovery(
+                            slot, () -> modeChanges++, () -> equipmentResets++));
+            set(
+                    this,
+                    "audience",
+                    new ink.ziip.championshipscore.core.game.instance.GameAudience(slot) {
+                        @Override
+                        public void preparation(String message) {}
+                    });
+            prepare();
         }
 
         @Override
@@ -327,6 +313,31 @@ class LaserShowdownPreparationTest {
         @Override
         public void returnToArena(Player player) {
             respawns++;
+        }
+    }
+
+    private static class LaserSlot extends ArenaSlot<LaserShowdownConfig> {
+        boolean introductionPhase;
+
+        @Override
+        protected void startFinalCountdown(
+                int seconds, String title, String startTitle, String subtitle, Runnable onStart) {
+            ((TestArea) activeSession()).countdownSeconds = seconds;
+            InstanceFixture.stage(this, GameStageEnum.COUNTDOWN);
+        }
+
+        LaserSlot() {
+            super(null, null, null, null);
+        }
+
+        @Override
+        public boolean isIntroductionPhase() {
+            return introductionPhase;
+        }
+
+        @Override
+        public ink.ziip.championshipscore.core.game.venue.VenueLayout venue() {
+            return LaserShowdownManager.layout(getGameConfig());
         }
     }
 }

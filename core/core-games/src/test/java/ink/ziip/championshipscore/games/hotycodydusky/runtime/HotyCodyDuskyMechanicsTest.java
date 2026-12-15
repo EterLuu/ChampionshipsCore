@@ -17,13 +17,13 @@ class HotyCodyDuskyMechanicsTest {
     @Test
     void hurtAnimationYawMatchesVanillaDirectionalTiltConvention() {
         // Victim facing South (yaw=0, +Z); attacker directly in front (+Z) -> relative yaw 0.
-        assertEquals(0f, HotyCodyDuskyTeamArea.hurtAnimationYaw(0, 2, 0, 0, 0f), 1e-4f);
+        assertEquals(0f, HotyCodyDuskySession.hurtAnimationYaw(0, 2, 0, 0, 0f), 1e-4f);
         // Attacker to the victim's right (-X when facing +Z) -> relative yaw +90.
-        assertEquals(90f, HotyCodyDuskyTeamArea.hurtAnimationYaw(-2, 0, 0, 0, 0f), 1e-4f);
+        assertEquals(90f, HotyCodyDuskySession.hurtAnimationYaw(-2, 0, 0, 0, 0f), 1e-4f);
         // Attacker behind victim (-Z when facing +Z) -> relative yaw -180.
-        assertEquals(-180f, HotyCodyDuskyTeamArea.hurtAnimationYaw(0, -2, 0, 0, 0f), 1e-4f);
+        assertEquals(-180f, HotyCodyDuskySession.hurtAnimationYaw(0, -2, 0, 0, 0f), 1e-4f);
         // Victim facing West (yaw=90, -X); attacker directly in front (-X) -> relative yaw 0.
-        assertEquals(0f, HotyCodyDuskyTeamArea.hurtAnimationYaw(-2, 0, 0, 0, 90f), 1e-4f);
+        assertEquals(0f, HotyCodyDuskySession.hurtAnimationYaw(-2, 0, 0, 0, 90f), 1e-4f);
     }
 
     @Test

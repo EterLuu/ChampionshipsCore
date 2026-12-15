@@ -14,10 +14,10 @@ import org.bukkit.potion.PotionEffectType;
 import java.util.*;
 
 final class CodyFishPass {
-    private final HotyCodyDuskyTeamArea area;
+    private final HotyCodyDuskySession area;
     private final RuntimePlugin plugin;
 
-    CodyFishPass(HotyCodyDuskyTeamArea area, RuntimePlugin plugin) {
+    CodyFishPass(HotyCodyDuskySession area, RuntimePlugin plugin) {
         this.area = area;
         this.plugin = plugin;
     }
@@ -34,7 +34,7 @@ final class CodyFishPass {
 
     void passFish(Player from, Player to, Location impactOrigin) {
         UUID source = from.getUniqueId(), target = to.getUniqueId();
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS
+        if (area.stage() != GameStageEnum.PROGRESS
                 || !area.isGameplayParticipant(from)
                 || !area.isGameplayParticipant(to)
                 || area.deathPlayer.contains(source)
@@ -99,11 +99,12 @@ final class CodyFishPass {
         from.addPotionEffect(
                 new PotionEffect(
                         PotionEffectType.SPEED,
-                        HotyCodyDuskyTeamArea.PASSER_ESCAPE_SPEED_TICKS,
+                        HotyCodyDuskySession.PASSER_ESCAPE_SPEED_TICKS,
                         1,
                         false,
                         false));
-        area.audience()
+        area.slot()
+                .audience()
                 .actionBar(
                         HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GIVE_CODY_TO_PLAYER
                                 .replace("%from%", CoreMessages.formatPlayerName(plugin, from))
@@ -115,7 +116,7 @@ final class CodyFishPass {
     private void applyPassImpact(Player from, Player to, Location origin, double knockback) {
         Location targetLoc = to.getLocation();
         to.playHurtAnimation(
-                HotyCodyDuskyTeamArea.hurtAnimationYaw(
+                HotyCodyDuskySession.hurtAnimationYaw(
                         origin.getX(),
                         origin.getZ(),
                         targetLoc.getX(),
@@ -160,7 +161,7 @@ final class CodyFishPass {
                         BasinParticles.COD);
         if (fromPass) {
             area.pendingHolderSpeedTicks.put(
-                    id, area.runTicks + HotyCodyDuskyTeamArea.RECEIVER_SPEED_DELAY_TICKS);
+                    id, area.runTicks + HotyCodyDuskySession.RECEIVER_SPEED_DELAY_TICKS);
         } else {
             area.pendingHolderSpeedTicks.remove(id);
             area.applyHolderSpeed(player);

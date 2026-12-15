@@ -1,15 +1,17 @@
 package ink.ziip.championshipscore.games.craftingfeast.presentation;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.BaseGamePlaceholder;
-import ink.ziip.championshipscore.games.craftingfeast.runtime.CraftingFeastArea;
+import ink.ziip.championshipscore.games.craftingfeast.CraftingFeastManager;
+import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
+import ink.ziip.championshipscore.games.craftingfeast.runtime.CraftingFeastSession;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.OfflinePlayer;
 
-public class CraftingFeastExpansion extends BaseGamePlaceholder<CraftingFeastArea> {
+public class CraftingFeastExpansion extends BaseGamePlaceholder<ArenaSlot<CraftingFeastConfig>> {
     public CraftingFeastExpansion(RuntimePlugin plugin) {
         super(plugin);
     }
@@ -20,7 +22,7 @@ public class CraftingFeastExpansion extends BaseGamePlaceholder<CraftingFeastAre
     }
 
     @Override
-    protected BaseGameInstanceManager<CraftingFeastArea> getManager() {
+    protected CraftingFeastManager getManager() {
         return plugin.getGameManager().manager(GameModule.CRAFTING_FEAST);
     }
 
@@ -31,9 +33,9 @@ public class CraftingFeastExpansion extends BaseGamePlaceholder<CraftingFeastAre
                 new String[] {"score", "completed", "missed", "delivered", "rating", "streak"}) {
             String prefix = "player_" + metric + "_";
             if (!params.startsWith(prefix)) continue;
-            CraftingFeastArea area = resolveArea(params, prefix, player);
+            CraftingFeastSession area = resolveSession(params, prefix, player);
             org.bukkit.entity.Player online = player.getPlayer();
-            if (area == null || online == null || area.notAreaPlayer(online)) {
+            if (area == null || online == null || area.slot().notAreaPlayer(online)) {
                 return ink.ziip.championshipscore.core.config.message.ScoreMessages
                         .PLACEHOLDER_NONE;
             }
@@ -47,5 +49,13 @@ public class CraftingFeastExpansion extends BaseGamePlaceholder<CraftingFeastAre
             };
         }
         return null;
+    }
+
+    private CraftingFeastSession resolveSession(
+            String params, String prefix, OfflinePlayer player) {
+        var slot = resolveArea(params, prefix, player);
+        return slot != null && slot.activeSession() instanceof CraftingFeastSession session
+                ? session
+                : null;
     }
 }

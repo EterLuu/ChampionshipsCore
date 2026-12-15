@@ -102,12 +102,12 @@ final class PurpleCorruption {
         }
     }
 
-    private final HotyCodyDuskyTeamArea area;
+    private final HotyCodyDuskySession area;
     private final Map<Block, Patch> patches = new HashMap<>();
     private final Map<UUID, Integer> exposure = new HashMap<>();
     private final List<Meteor> meteors = new ArrayList<>();
 
-    PurpleCorruption(HotyCodyDuskyTeamArea area) {
+    PurpleCorruption(HotyCodyDuskySession area) {
         this.area = area;
     }
 
@@ -179,7 +179,7 @@ final class PurpleCorruption {
     }
 
     void launch(int arena, List<Vector> occupied, int now) {
-        var config = area.getGameConfig();
+        var config = area.slot().getGameConfig();
         if (config.getMeteorSpawns().isEmpty()) return;
         int activeInArena = 0;
         for (Meteor meteor : meteors) if (meteor.arena == arena) activeInArena++;
@@ -196,7 +196,7 @@ final class PurpleCorruption {
                                         .get(rng.nextInt(config.getMeteorSpawns().size())));
         Vector direction =
                 origin.add(targets.get(rng.nextInt(targets.size()))).subtract(start).normalize();
-        World world = Bukkit.getWorld(area.getWorldName());
+        World world = Bukkit.getWorld(area.slot().getWorldName());
         if (world == null) return;
         Location startLoc = start.toLocation(world);
         ItemDisplay display = spawnMeteorDisplay(startLoc);

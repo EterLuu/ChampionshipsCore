@@ -19,9 +19,9 @@ import org.bukkit.util.Vector;
 import java.util.*;
 
 final class FrostbiteAbilities {
-    private final FrostbiteArea area;
+    private final FrostbiteSession area;
 
-    FrostbiteAbilities(FrostbiteArea area) {
+    FrostbiteAbilities(FrostbiteSession area) {
         this.area = area;
     }
 
@@ -168,7 +168,9 @@ final class FrostbiteAbilities {
                 for (Player enemy : area.opponents(p.getUniqueId(), p.getLocation(), 6))
                     area.freeze(p.getUniqueId(), enemy);
                 area.round.selfFreeze(
-                        p.getUniqueId(), area.tick, area.getGameConfig().getFreezeSeconds() * 20);
+                        p.getUniqueId(),
+                        area.tick,
+                        area.slot().getGameConfig().getFreezeSeconds() * 20);
                 area.clearCombat(p);
                 area.applyFrozenState(p);
             }
@@ -180,7 +182,7 @@ final class FrostbiteAbilities {
         Snowball ball = p.launchProjectile(Snowball.class, velocity);
         area.shots.put(
                 ball.getUniqueId(),
-                new FrostbiteArea.Shot(
+                new FrostbiteSession.Shot(
                         p.getUniqueId(), type, area.arena(p.getUniqueId()), area.tick + 100));
     }
 
@@ -192,7 +194,7 @@ final class FrostbiteAbilities {
         }
         area.shots.put(
                 e.getProjectile().getUniqueId(),
-                new FrostbiteArea.Shot(
+                new FrostbiteSession.Shot(
                         p.getUniqueId(),
                         FrostbiteItem.BOW,
                         area.arena(p.getUniqueId()),
@@ -207,31 +209,34 @@ final class FrostbiteAbilities {
                             ? 40
                             : p.getInventory().getHeldItemSlot();
             ItemStack firedBow = e.getBow().clone();
-            area.scheduleGameplayAction(
-                    p,
-                    () -> {
-                        if (!area.acting(p)
-                                || !firedBow.isSimilar(p.getInventory().getItem(bowSlot))) return;
-                        ItemStack arrows = p.getInventory().getItem(8);
-                        if (arrows == null
-                                || arrows.getType() != Material.ARROW
-                                || arrows.getAmount() <= 0) p.getInventory().setItem(bowSlot, null);
-                    },
-                    1L);
+            area.slot()
+                    .scheduleGameplayAction(
+                            p,
+                            () -> {
+                                if (!area.acting(p)
+                                        || !firedBow.isSimilar(p.getInventory().getItem(bowSlot)))
+                                    return;
+                                ItemStack arrows = p.getInventory().getItem(8);
+                                if (arrows == null
+                                        || arrows.getType() != Material.ARROW
+                                        || arrows.getAmount() <= 0)
+                                    p.getInventory().setItem(bowSlot, null);
+                            },
+                            1L);
         }
         area.reveal(p);
     }
 
     void hit(ProjectileHitEvent e) {
-        FrostbiteArea.Shot shot = area.shots.remove(e.getEntity().getUniqueId());
+        FrostbiteSession.Shot shot = area.shots.remove(e.getEntity().getUniqueId());
         if (shot == null) return;
         e.setCancelled(true);
         Location l = e.getEntity().getLocation();
         e.getEntity().remove();
-        if (area.getGameStageEnum() != GameStageEnum.PROGRESS
+        if (area.stage() != GameStageEnum.PROGRESS
                 || !area.round.active(shot.owner())
                 || !area.isGameplayParticipant(shot.owner())
-                || !area.getGameConfig().contains(l, shot.arena())) return;
+                || !area.slot().getGameConfig().contains(l, shot.arena())) return;
         switch (shot.item()) {
             case BOW -> {
                 if (e.getHitEntity() instanceof Player p) area.freeze(shot.owner(), p);
@@ -259,7 +264,7 @@ final class FrostbiteAbilities {
 
     private void place(Player p, FrostbiteItem type) {
         if (type == FrostbiteItem.BLAZE) {
-            FrostbiteArea.Prop old = camp(p.getUniqueId());
+            FrostbiteSession.Prop old = camp(p.getUniqueId());
             if (old != null) remove(old);
         }
         Location location = p.getLocation();
@@ -287,7 +292,7 @@ final class FrostbiteAbilities {
                                     d.setPersistent(false);
                                 });
         area.props.add(
-                new FrostbiteArea.Prop(
+                new FrostbiteSession.Prop(
                         p.getUniqueId(),
                         type,
                         area.arena(p.getUniqueId()),
@@ -297,21 +302,21 @@ final class FrostbiteAbilities {
                         area.tick + 600));
     }
 
-    FrostbiteArea.Prop camp(UUID owner) {
+    FrostbiteSession.Prop camp(UUID owner) {
         return area.props.stream()
                 .filter(p -> p.owner.equals(owner) && p.type == FrostbiteItem.BLAZE)
                 .findFirst()
                 .orElse(null);
     }
 
-    void remove(FrostbiteArea.Prop p) {
+    void remove(FrostbiteSession.Prop p) {
         p.entity.remove();
         p.display.remove();
         area.props.remove(p);
     }
 
     void removeOwnedProps(UUID id) {
-        for (FrostbiteArea.Prop p : List.copyOf(area.props)) if (p.owner.equals(id)) remove(p);
+        for (FrostbiteSession.Prop p : List.copyOf(area.props)) if (p.owner.equals(id)) remove(p);
     }
 
     boolean prop(Entity entity) {
@@ -321,7 +326,7 @@ final class FrostbiteAbilities {
 
     void strikeProp(Player player, Entity entity) {
         if (!area.acting(player)) return;
-        for (FrostbiteArea.Prop p : List.copyOf(area.props))
+        for (FrostbiteSession.Prop p : List.copyOf(area.props))
             if (p.entity.getUniqueId().equals(entity.getUniqueId())
                     && area.round.enemies(player.getUniqueId(), p.owner)) {
                 remove(p);
@@ -329,7 +334,7 @@ final class FrostbiteAbilities {
     }
 
     void tickProps() {
-        for (FrostbiteArea.Prop p : List.copyOf(area.props)) {
+        for (FrostbiteSession.Prop p : List.copyOf(area.props)) {
             if (area.tick >= p.expires || !p.entity.isValid() || !p.display.isValid()) {
                 remove(p);
                 continue;
@@ -362,11 +367,11 @@ final class FrostbiteAbilities {
                                     effect.setPersistent(false);
                                 });
         area.avalancheClouds.put(
-                cloud.getUniqueId(), new FrostbiteArea.AvalancheCloud(owner, arena, cloud));
+                cloud.getUniqueId(), new FrostbiteSession.AvalancheCloud(owner, arena, cloud));
     }
 
     void areaEffectCloud(AreaEffectCloudApplyEvent event) {
-        FrostbiteArea.AvalancheCloud cloud =
+        FrostbiteSession.AvalancheCloud cloud =
                 area.avalancheClouds.get(event.getEntity().getUniqueId());
         if (cloud == null || area.round == null) return;
         event.getAffectedEntities()
@@ -413,7 +418,7 @@ final class FrostbiteAbilities {
                 }
         }
         area.zones.add(
-                new FrostbiteArea.Zone(
+                new FrostbiteSession.Zone(
                         owner,
                         type,
                         arena,
@@ -423,30 +428,31 @@ final class FrostbiteAbilities {
                         displays));
     }
 
-    void removeZone(FrostbiteArea.Zone zone) {
+    void removeZone(FrostbiteSession.Zone zone) {
         zone.displays().forEach(Entity::remove);
         area.zones.remove(zone);
     }
 
     void createPickups() {
         ItemStack mask = new ItemStack(Material.GOLD_BLOCK);
-        for (int arena : area.getSelectedArenaIndices(4)) {
+        for (int arena : area.activeSubArenas()) {
             area.pickupArenaOffsets.put(arena, area.pickups.size());
-            for (String text : area.getGameConfig().getItemPoints()) {
-                Location point = area.getGameConfig().point(text, arena);
+            for (String text : area.slot().getGameConfig().getItemPoints()) {
+                Location point = area.slot().getGameConfig().point(text, arena);
                 var display =
                         new GamePickup(
                                 point.clone().add(0, .8, 0),
                                 mask,
                                 GamePickup.Motion.FLOAT_AND_SPIN,
                                 false);
-                area.pickups.add(new FrostbiteArea.SupplyPoint(point, display));
+                area.pickups.add(new FrostbiteSession.SupplyPoint(point, display));
             }
         }
     }
 
     void collect(Player p) {
-        int a = area.arena(p.getUniqueId()), count = area.getGameConfig().getItemPoints().size();
+        int a = area.arena(p.getUniqueId()),
+                count = area.slot().getGameConfig().getItemPoints().size();
         Integer offset = area.pickupArenaOffsets.get(a);
         if (offset == null) return;
         for (int i = offset; i < offset + count; i++) {
@@ -466,7 +472,9 @@ final class FrostbiteAbilities {
                     return;
                 }
                 point.display()
-                        .hideUntil(area.tick + area.getGameConfig().getItemRespawnSeconds() * 20);
+                        .hideUntil(
+                                area.tick
+                                        + area.slot().getGameConfig().getItemRespawnSeconds() * 20);
                 if (area.random.nextInt(15) == 0) give(p, FrostbiteItem.ICICLE);
                 else giveRandom(p, null);
                 return;

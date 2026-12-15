@@ -244,7 +244,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
             TestTelemetryPublisher.publish(plugin, slot(), player, telemetryRound());
     }
 
-    protected final void publishTestState() {
+    public final void publishTestState() {
         if (!Boolean.TRUE.equals(CCConfig.TEST_ENABLED)
                 || plugin == null
                 || !isTestRun()

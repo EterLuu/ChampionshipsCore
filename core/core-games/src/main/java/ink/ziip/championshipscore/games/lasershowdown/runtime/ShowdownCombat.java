@@ -22,10 +22,10 @@ import org.bukkit.util.Vector;
 import java.util.*;
 
 final class ShowdownCombat {
-    private final LaserShowdownTeamArea area;
+    private final LaserShowdownSession area;
     private final RuntimePlugin plugin;
 
-    ShowdownCombat(LaserShowdownTeamArea area, RuntimePlugin plugin) {
+    ShowdownCombat(LaserShowdownSession area, RuntimePlugin plugin) {
         this.area = area;
         this.plugin = plugin;
     }
@@ -60,7 +60,7 @@ final class ShowdownCombat {
         Set<Player> candidates = new LinkedHashSet<>();
         for (Player viewer : area.players())
             if (area.sameArena(shooter, viewer)) candidates.add(viewer);
-        for (UUID uuid : area.getSpectatorUniqueIds()) {
+        for (UUID uuid : area.slot().getSpectatorUniqueIds()) {
             Player viewer = Bukkit.getPlayer(uuid);
             if (viewer != null) candidates.add(viewer);
         }
@@ -69,7 +69,7 @@ final class ShowdownCombat {
                 LaserBeam.viewers(
                         eye.getWorld(), eye, eye.getDirection(), weapon.range(), candidates);
         LaserWeaponState shootingWeapons = area.weapons;
-        long generation = area.captureGameGeneration();
+        long generation = area.slot().captureGameGeneration();
         LaserShotEngine.fire(
                 shooter,
                 weapon,
@@ -79,7 +79,7 @@ final class ShowdownCombat {
 
                     public boolean current() {
                         return area.weapons == shootingWeapons
-                                && area.captureGameGeneration() == generation
+                                && area.slot().captureGameGeneration() == generation
                                 && area.active(shooter);
                     }
 
@@ -167,7 +167,7 @@ final class ShowdownCombat {
         victim.getInventory().clear();
         victim.setLevel(0);
         victim.setExp(0F);
-        area.recoveryMechanic().eliminate(victim, null);
+        area.slot().recoveryMechanic().eliminate(victim, null);
         if (victimState.respawnAt() != null) {
             LaserCombatMessages.showDeathBeat(
                     victim,
@@ -184,36 +184,37 @@ final class ShowdownCombat {
                     region == LaserGun.HitRegion.HEAD);
         int kills = area.scores.elimination(attacker.getUniqueId(), killerTeam);
         area.addPlayerPoints(attacker.getUniqueId(), 4);
-        long feedbackGeneration = area.captureGameGeneration();
+        long feedbackGeneration = area.slot().captureGameGeneration();
         UUID attackerId = attacker.getUniqueId();
         LaserKillFeedback.play(
                 attacker,
                 kills,
                 plugin,
                 () -> isKillFeedbackCurrent(feedbackGeneration, attackerId));
-        area.audience()
+        area.slot()
+                .audience()
                 .message(
                         LaserCombatMessages.elimination(
-                                area.getGameTypeEnum().toString(),
+                                area.slot().getGameTypeEnum().toString(),
                                 region,
                                 CoreMessages.formatPlayerName(plugin, attacker),
                                 CoreMessages.formatPlayerName(plugin, victim),
                                 LaserGunItems.gunName(weapon)));
-        if (reachedKillTarget(kills, area.getTeamScore(attackerTeam))) area.endGame();
+        if (reachedKillTarget(kills, area.getTeamScore(attackerTeam))) area.finishBout();
         return true;
     }
 
     boolean isKillFeedbackCurrent(long generation, UUID player) {
-        GameStageEnum stage = area.getGameStageEnum();
-        return area.captureGameGeneration() == generation
-                && !area.isDisposed()
+        GameStageEnum stage = area.stage();
+        return area.slot().captureGameGeneration() == generation
+                && !area.slot().isDisposed()
                 && (stage == GameStageEnum.PROGRESS || stage == GameStageEnum.END)
-                && area.getGamePlayers().contains(player);
+                && area.participants().contains(player);
     }
 
     boolean reachedKillTarget(int individualKills, int teamKills) {
-        return area.getRunMode() == GameRunMode.DAILY
-                ? individualKills >= LaserShowdownTeamArea.DAILY_KILL_TARGET
+        return area.slot().getRunMode() == GameRunMode.DAILY
+                ? individualKills >= LaserShowdownSession.DAILY_KILL_TARGET
                 : teamKills >= 100;
     }
 

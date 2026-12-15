@@ -53,7 +53,10 @@ final class LaserArenaAssignments {
         for (int index : selected) pools.add(new Pool(index, layout.get(index)));
         if (pools.isEmpty()) throw new IllegalArgumentException("No laser arena selected");
         for (var team : teams) {
+            // Stable sorting preserves random tie breaking. A full pass adds one seat to
+            // every pool, so this order remains least-loaded first on subsequent passes.
             Collections.shuffle(pools);
+            pools.sort(Comparator.comparingInt(pool -> pool.next));
             int next = 0;
             for (var id : team.getMembers()) {
                 if (!remaining.remove(id)) continue;

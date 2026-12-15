@@ -40,7 +40,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
     private static final int LESSON_PICKUP_TICKS = 3 * 20;
 
     private final FeastRestaurant restaurant;
-    private final CraftingFeastArea area;
+    private final CraftingFeastSession area;
     private final CraftingFeastConfig config;
     private final FeastDelivery delivery;
     private final IntFunction<FeastRequest> orders;
@@ -59,13 +59,13 @@ final class FeastDeliveryDesk implements AutoCloseable {
      */
     FeastDeliveryDesk(
             FeastRestaurant restaurant,
-            CraftingFeastArea area,
+            CraftingFeastSession area,
             FeastDelivery.Timing timing,
             IntFunction<FeastRequest> orders) {
         this.restaurant = restaurant;
         this.orders = orders;
         this.area = area;
-        config = area.getGameConfig();
+        config = area.slot().getGameConfig();
         route = config.deliveryRouteLocations().stream().map(restaurant::at).toList();
         double length = 0;
         for (int i = 1; i < route.size(); i++) length += route.get(i - 1).distance(route.get(i));

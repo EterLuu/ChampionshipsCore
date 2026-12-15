@@ -1,10 +1,10 @@
 package ink.ziip.championshipscore.games.lasershowdown.runtime;
 
-import static ink.ziip.championshipscore.support.TestObjects.allocate;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.junit.jupiter.api.Test;
@@ -17,10 +17,10 @@ class LaserShowdownKillFeedbackTest {
     void decisiveKillMelodyCanFinishDuringSettlement() throws Exception {
         var area = area();
         UUID id = UUID.randomUUID();
-        set(area, "gamePlayers", List.of(id));
-        set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+        InstanceFixture.roster(area, List.of(id));
+        InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
         assertTrue(area.isKillFeedbackCurrent(7, id));
-        set(area, "gameStageEnum", GameStageEnum.END);
+        InstanceFixture.stage(area.slot(), GameStageEnum.END);
         assertTrue(area.isKillFeedbackCurrent(7, id), "a 40th kill must finish all four notes");
     }
 
@@ -28,30 +28,30 @@ class LaserShowdownKillFeedbackTest {
     void resetNewRunDisposeAndLeavingInvalidateOldNotes() throws Exception {
         var area = area();
         UUID id = UUID.randomUUID();
-        set(area, "gamePlayers", List.of(id));
+        InstanceFixture.roster(area, List.of(id));
         for (GameStageEnum stage :
                 List.of(
                         GameStageEnum.WAITING,
                         GameStageEnum.PREPARATION,
                         GameStageEnum.COUNTDOWN)) {
-            set(area, "gameStageEnum", stage);
+            InstanceFixture.stage(area.slot(), stage);
             assertFalse(area.isKillFeedbackCurrent(7, id));
         }
-        set(area, "gameStageEnum", GameStageEnum.PROGRESS);
-        set(area, "startGeneration", 8L);
+        InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
+        set(area.slot(), "startGeneration", 8L);
         assertFalse(area.isKillFeedbackCurrent(7, id));
-        set(area, "startGeneration", 7L);
-        set(area, "disposed", true);
+        set(area.slot(), "startGeneration", 7L);
+        set(area.slot(), "disposed", true);
         assertFalse(area.isKillFeedbackCurrent(7, id));
-        set(area, "disposed", false);
-        set(area, "gamePlayers", List.of());
+        set(area.slot(), "disposed", false);
+        InstanceFixture.roster(area, List.of());
         assertFalse(area.isKillFeedbackCurrent(7, id));
     }
 
-    private static LaserShowdownTeamArea area() throws Exception {
+    private static LaserShowdownSession area() throws Exception {
 
-        var area = allocate(LaserShowdownTeamArea.class);
-        set(area, "startGeneration", 7L);
+        var area = InstanceFixture.isolated(LaserShowdownSession.class);
+        set(area.slot(), "startGeneration", 7L);
         return area;
     }
 }

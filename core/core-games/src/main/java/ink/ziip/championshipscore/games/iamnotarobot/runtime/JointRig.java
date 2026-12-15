@@ -287,7 +287,7 @@ final class JointRig {
                         target.getZ() - origin.getBlockZ())) return false;
         if (!state.press()) {
             if (state.phase() == Phase.CARVING || state.phase() == Phase.TESTING)
-                player.sendActionBar(LegacyText.component(RobotArea.text("joint-locked")));
+                player.sendActionBar(LegacyText.component(RobotSession.text("joint-locked")));
             return true;
         }
         startPress(player, tick);
@@ -390,7 +390,7 @@ final class JointRig {
                             failure);
             if (!judged)
                 result = new JointFit.Result(JointFit.Outcome.BLOCKED, piston.extension(), 0);
-            feedback.accept(RobotArea.text("joint-reset"));
+            feedback.accept(RobotSession.text("joint-reset"));
             restore();
         }
     }
@@ -400,7 +400,7 @@ final class JointRig {
         panel(false);
         if (state.demo())
             feedback.accept(
-                    RobotArea.text("joint-demo-done", result.distance(), JointPlaza.STROKE));
+                    RobotSession.text("joint-demo-done", result.distance(), JointPlaza.STROKE));
         state.finish(token, result.outcome(), clock.getAsInt());
         operator = null;
         judged = false;
@@ -500,10 +500,10 @@ final class JointRig {
     private void maintain() {
         if (retired || suspended || !live.getAsBoolean() || state.phase() == Phase.DORMANT) return;
         if (title == null || !title.isValid())
-            title = label(JointPlaza.TITLE, RobotArea.text("joint-title"));
+            title = label(JointPlaza.TITLE, RobotSession.text("joint-title"));
         if (status == null || !status.isValid()) status = label(JointPlaza.STATUS, statusText);
         if (buttonLabel == null || !buttonLabel.isValid())
-            buttonLabel = label(JointPlaza.BUTTON_LABEL, RobotArea.text("joint-button"));
+            buttonLabel = label(JointPlaza.BUTTON_LABEL, RobotSession.text("joint-button"));
         int distance = piston.extension();
         String color =
                 !judged
@@ -520,7 +520,7 @@ final class JointRig {
     }
 
     private void setStatus(String key, Object... args) {
-        statusText = RobotArea.text(key, args);
+        statusText = RobotSession.text(key, args);
         if (status != null && status.isValid()) labelText(status, JointPlaza.STATUS, statusText);
     }
 

@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -83,9 +84,9 @@ class TNTRunRainLifecycleTest {
         }
     }
 
-    private static final class Area extends TNTRunTeamArea {
+    private static final class Area extends TNTRunSession {
         Area() {
-            super(null, null, false, "test");
+            super(null);
         }
 
         @Override
@@ -94,14 +95,14 @@ class TNTRunRainLifecycleTest {
         }
 
         @Override
-        public boolean notInArea(Location location) {
-            return false;
+        public boolean inside(Location location) {
+            return true;
         }
     }
 
     private static final class Fixture implements AutoCloseable {
         final Object previous = field(Bukkit.class, "server").get(null);
-        final Area area = allocate(Area.class);
+        final Area area = InstanceFixture.isolated(Area.class);
         final List<Runnable> commits = new ArrayList<>(), trackers = new ArrayList<>();
         Runnable generator;
         boolean asynchronous;
@@ -190,10 +191,11 @@ class TNTRunRainLifecycleTest {
             set(config, "copyLayoutOrigin", new Vector(-50, 0, -50));
             set(config, "copyLayoutStep", new Vector(192, 0, 0));
             config.setCopySpawn(new Location(world, 0, 50, 0));
-            set(area, "plugin", plugin);
-            set(area, "scheduler", scheduler);
-            set(area, "gameConfig", config);
-            set(area, "gameStageEnum", GameStageEnum.PROGRESS);
+            set(plugin, "server", Bukkit.getServer());
+            InstanceFixture.plugin(area, plugin);
+            set(area.slot(), "scheduler", scheduler);
+            InstanceFixture.configure(area, config);
+            InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
         }
 
         void start() throws Exception {
@@ -205,7 +207,7 @@ class TNTRunRainLifecycleTest {
         }
 
         void invoke(String name) throws Exception {
-            var m = TNTRunTeamArea.class.getDeclaredMethod(name);
+            var m = TNTRunSession.class.getDeclaredMethod(name);
             m.setAccessible(true);
             m.invoke(area);
         }

@@ -2,16 +2,18 @@ package ink.ziip.championshipscore.games.hotycodydusky.presentation;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.BaseGamePlaceholder;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.games.hotycodydusky.runtime.HotyCodyDuskyTeamArea;
+import ink.ziip.championshipscore.games.hotycodydusky.HotyCodyDuskyManager;
+import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
+import ink.ziip.championshipscore.games.hotycodydusky.runtime.HotyCodyDuskySession;
 import ink.ziip.championshipscore.games.registry.GameModule;
 
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
 
-public class HotyCodyDuskyExpansion extends BaseGamePlaceholder<HotyCodyDuskyTeamArea> {
+public class HotyCodyDuskyExpansion extends BaseGamePlaceholder<ArenaSlot<HotyCodyDuskyConfig>> {
     public HotyCodyDuskyExpansion(RuntimePlugin championshipsCore) {
         super(championshipsCore);
     }
@@ -22,7 +24,7 @@ public class HotyCodyDuskyExpansion extends BaseGamePlaceholder<HotyCodyDuskyTea
     }
 
     @Override
-    protected BaseGameInstanceManager<HotyCodyDuskyTeamArea> getManager() {
+    protected HotyCodyDuskyManager getManager() {
         return plugin.getGameManager().manager(GameModule.HOTY_CODY_DUSKY);
     }
 
@@ -32,29 +34,29 @@ public class HotyCodyDuskyExpansion extends BaseGamePlaceholder<HotyCodyDuskyTea
         /* Non-Player required placeholders */
 
         if (params.startsWith("area_survived_players_")) {
-            HotyCodyDuskyTeamArea hotyCodyDuskyTeamArea =
-                    resolveArea(params, "area_survived_players_", offlinePlayer);
-            if (hotyCodyDuskyTeamArea == null) {
+            HotyCodyDuskySession session =
+                    resolveSession(params, "area_survived_players_", offlinePlayer);
+            if (session == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
-            return String.valueOf(hotyCodyDuskyTeamArea.getSurvivedPlayerNums());
+            return String.valueOf(session.getSurvivedPlayerNums());
         }
         if (params.startsWith("area_survived_teams_")) {
-            HotyCodyDuskyTeamArea hotyCodyDuskyTeamArea =
-                    resolveArea(params, "area_survived_teams_", offlinePlayer);
-            if (hotyCodyDuskyTeamArea == null) {
+            HotyCodyDuskySession session =
+                    resolveSession(params, "area_survived_teams_", offlinePlayer);
+            if (session == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
-            return String.valueOf(hotyCodyDuskyTeamArea.getSurvivedTeamNums());
+            return String.valueOf(session.getSurvivedTeamNums());
         }
         if (params.startsWith("area_cody_holder_")) {
-            HotyCodyDuskyTeamArea hotyCodyDuskyTeamArea =
-                    resolveArea(params, "area_cody_holder_", offlinePlayer);
-            if (hotyCodyDuskyTeamArea == null) {
+            HotyCodyDuskySession session =
+                    resolveSession(params, "area_cody_holder_", offlinePlayer);
+            if (session == null) {
                 return ScoreMessages.PLACEHOLDER_NONE;
             }
             var holders =
-                    hotyCodyDuskyTeamArea.getCodyHolders(
+                    session.getCodyHolders(
                             offlinePlayer == null ? null : offlinePlayer.getUniqueId());
             if (holders.isEmpty()) return ScoreMessages.PLACEHOLDER_NONE;
             return holders.stream()
@@ -64,5 +66,13 @@ public class HotyCodyDuskyExpansion extends BaseGamePlaceholder<HotyCodyDuskyTea
 
         // Placeholder is unknown by the Expansion
         return null;
+    }
+
+    private HotyCodyDuskySession resolveSession(
+            String params, String prefix, OfflinePlayer player) {
+        var slot = resolveArea(params, prefix, player);
+        return slot != null && slot.activeSession() instanceof HotyCodyDuskySession session
+                ? session
+                : null;
     }
 }

@@ -275,6 +275,10 @@ public abstract class MatchSession<C extends BaseGameConfig>
     }
 
     /** Recheck play eligibility in delayed callbacks and spatial scans. */
+    public final boolean isGameplayParticipant(UUID id) {
+        return current() && slot.isGameplayParticipant(id);
+    }
+
     public final boolean isGameplayParticipant(Player player) {
         return current() && slot.isGameplayParticipant(player);
     }

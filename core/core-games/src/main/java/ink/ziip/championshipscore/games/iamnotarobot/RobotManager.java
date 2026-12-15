@@ -1,10 +1,13 @@
 package ink.ziip.championshipscore.games.iamnotarobot;
 
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.manager.BaseGameInstanceManager;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
+import ink.ziip.championshipscore.core.game.venue.*;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.world.template.TemplateGeometry;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
@@ -13,7 +16,7 @@ import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
-import ink.ziip.championshipscore.games.iamnotarobot.runtime.RobotArea;
+import ink.ziip.championshipscore.games.iamnotarobot.runtime.RobotSession;
 import ink.ziip.championshipscore.games.iamnotarobot.runtime.SliderMaps;
 import ink.ziip.championshipscore.games.prepare.RobotPrepareFlow;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -21,13 +24,17 @@ import ink.ziip.championshipscore.spi.world.MapTemplateId;
 import ink.ziip.championshipscore.spi.world.TemplateConsumptionMode;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.*;
 import java.util.List;
+import java.util.logging.Level;
 
-public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
+public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<RobotConfig>> {
     private static final String PRESET = "verification";
     private static final String PRESET_WORLD = "robot_verification";
 
@@ -183,7 +190,7 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
                         ? MessageConfig.codeText("robot-manager.poll-enabled", interval, setting)
                         : MessageConfig.codeText("robot-manager.poll-disabled", interval, setting);
         logger.log(
-                interval > 0 ? java.util.logging.Level.WARNING : java.util.logging.Level.INFO,
+                interval > 0 ? Level.WARNING : Level.INFO,
                 LogText.formatModuleLog(
                         "Robot", MessageConfig.codeText("robot-manager.slider"), detail));
     }
@@ -193,11 +200,10 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
         try {
             config.initializeActiveTemplate(GameTypeEnum.IAmNotARobot);
         } catch (java.io.UncheckedIOException e) {
-            plugin.getLogger()
-                    .log(java.util.logging.Level.SEVERE, "Invalid verification map " + name, e);
+            plugin.getLogger().log(Level.SEVERE, "Invalid verification map " + name, e);
             return;
         }
-        registerMapInstances(name, List.of(new RobotArea(plugin, config, sliderMaps)));
+        registerMapInstances(name, List.of(createSlot(config)));
     }
 
     @Override
@@ -223,7 +229,7 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
                                 .resolve(name))
                 || (!world.isBlank() && !loadArenaWorld(world))) return false;
         if (!createTemplateDraft(GameTypeEnum.IAmNotARobot, config, world)) return false;
-        registerMapInstances(name, List.of(new RobotArea(plugin, config, sliderMaps)));
+        registerMapInstances(name, List.of(createSlot(config)));
         return true;
     }
 
@@ -232,5 +238,72 @@ public final class RobotManager extends BaseGameInstanceManager<RobotArea> {
         if (areas.containsKey(name)) return false;
         loadDefinition(name);
         return areas.containsKey(name);
+    }
+
+    private static TeamLaneVenue layout(RobotConfig config) {
+        var grid = VerificationCourse.VENUE_GRID;
+        var size = VerificationCourse.VENUE_SIZE;
+        var origin = grid.origin(0);
+        var source =
+                new SingleArenaVenue(
+                        List.of(),
+                        null,
+                        at ->
+                                size != null
+                                        && at.getWorld() != null
+                                        && at.getWorld().getName().equals(config.runtimeWorldName())
+                                        && at.toVector()
+                                                .isInAABB(origin, origin.clone().add(size)));
+        return new TeamLaneVenue(grid, config.getLanes(), source);
+    }
+
+    public ArenaSlot<RobotConfig> createSlot(RobotConfig config) {
+        return new ArenaSlot<>(
+                plugin,
+                GameTypeEnum.IAmNotARobot,
+                config,
+                0,
+                RobotManager::layout,
+                request -> new RobotSession(request, sliderMaps)) {
+            @Override
+            public boolean tryStartGame(List<ChampionshipTeam> teams, List<UUID> players) {
+                return getGameConfig().isPrepareReady()
+                        && teams != null
+                        && teams.stream().noneMatch(Objects::isNull)
+                        && players != null
+                        && teams.stream()
+                                .allMatch(
+                                        t -> {
+                                            long active =
+                                                    t.getMembers().stream()
+                                                            .filter(players::contains)
+                                                            .count();
+                                            return active >= 1 && active <= EntryTrack.COUNT;
+                                        })
+                        && super.tryStartGame(teams, players);
+            }
+
+            @Override
+            public void onWorldMounted() {
+                checkMapInterval(getWorld());
+            }
+
+            @Override
+            protected Location resolveParticipantIntroductionSpawn(Player player) {
+                if (activeSession() instanceof RobotSession session) {
+                    var point = session.entrySpawn(player);
+                    if (point != null) return point;
+                }
+                return super.resolveParticipantIntroductionSpawn(player);
+            }
+
+            @Override
+            protected void teleportIntroductionParticipants(Location spawn) {
+                if (activeSession() instanceof RobotSession session
+                        && getGameConfig().getIntroductionSpawnPoint() == null)
+                    session.teleportToEntries();
+                else super.teleportIntroductionParticipants(spawn);
+            }
+        };
     }
 }
