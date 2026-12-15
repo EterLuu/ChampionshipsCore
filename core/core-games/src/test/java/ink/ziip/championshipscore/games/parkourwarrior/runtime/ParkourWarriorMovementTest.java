@@ -25,6 +25,7 @@ import ink.ziip.championshipscore.games.parkourwarrior.model.PKWFinalCheckPointT
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.support.BundledYaml;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.*;
@@ -41,6 +42,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.nio.file.Path;
 import java.util.*;
+import java.util.Map;
 import java.util.logging.Level;
 
 class ParkourWarriorMovementTest {
@@ -99,10 +101,7 @@ class ParkourWarriorMovementTest {
             throws Exception {
         try (var f = new Fixture(directory)) {
             var config = f.slot.getGameConfig();
-            config.setPoints3(20);
-            config.setPoints4(30);
-            config.setPoints5(40);
-            config.setPointsGradient(5);
+
             f.checkpoints.add(f.checkpoint("second", "second", PKWCheckPointTypeEnum.sub, 30, 3));
             f.checkpoints.add(f.checkpoint("third", "third", PKWCheckPointTypeEnum.sub, 40, 3));
             f.move(0);
@@ -488,8 +487,21 @@ class ParkourWarriorMovementTest {
             var config = new ParkourWarriorConfig(plugin, "test");
             config.setSpectatorSpawnPoint(new Location(world, -50, 0, 0));
             config.setPlayerSpawnPoint(new Location(world, -100, 0, 0));
-            config.setPoints2(10);
-            config.setFinalPointsHard(0.5D);
+            BundledYaml.settings(
+                    config,
+                    Map.of(
+                            "ParkourWarrior.scoring.2star",
+                            10,
+                            "ParkourWarrior.scoring.3star",
+                            20,
+                            "ParkourWarrior.scoring.4star",
+                            30,
+                            "ParkourWarrior.scoring.5star",
+                            40,
+                            "ParkourWarrior.scoring.gradient",
+                            5,
+                            "ParkourWarrior.scoring.final-multipliers.hard",
+                            0.5D));
             slot = new Track(plugin, config);
             area =
                     new Area(

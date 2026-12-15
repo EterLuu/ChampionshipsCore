@@ -1,0 +1,29 @@
+dont-edit-this:
+  version: 1
+prepare:
+  published: false
+  dirty: true
+  revision: 0
+  published-at:
+  world-built: false
+timer: null
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
+replication:
+  origin: null
+  step: null
+  size: null
+  count: 8
+wool-pos1:
+wool-pos2:
+left-spawn-point:
+right-spawn-point:
+potion-spawn-points: [ ]
+left-prepare-spot:
+right-prepare-spot:
+name: area

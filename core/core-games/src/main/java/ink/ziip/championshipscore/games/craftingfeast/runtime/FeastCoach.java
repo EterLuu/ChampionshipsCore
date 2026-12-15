@@ -29,6 +29,7 @@ final class FeastCoach implements AutoCloseable {
 
     private final FeastRestaurant restaurant;
     private final FeastTutorial tutorial;
+    private final int guestPatience;
     private final List<FeastRequest> menu;
     private final FeastRequest crafted;
     private final FeastRequest cooked;
@@ -46,6 +47,8 @@ final class FeastCoach implements AutoCloseable {
     FeastCoach(FeastRestaurant restaurant, CraftingFeastSession area, boolean delivery) {
         this.restaurant = restaurant;
         tutorial = new FeastTutorial(delivery);
+        guestPatience =
+                area.slot().getGameConfig().games().craftingFeast().rules().tutorialSeconds() + 60;
         menu = List.copyOf(area.slot().getGameConfig().menu());
         crafted = FeastTutorial.craftDish(menu);
         cooked = FeastTutorial.cookDish(menu);
@@ -123,15 +126,14 @@ final class FeastCoach implements AutoCloseable {
                     new FeastGuest(ticket, request, vip, null),
                     ticket == FeastTutorial.FAILURE_TICKET
                             ? FeastTutorial.FAILURE_PATIENCE_SECONDS
-                            : FeastTutorial.PATIENCE_SECONDS);
+                            : guestPatience);
     }
 
     private void practice() {
         if (--practiceCountdown > 0 || restaurant.customerCount() >= PRACTICE_TABLES) return;
         practiceCountdown = PRACTICE_INTERVAL;
         FeastRequest request = menu.get(ThreadLocalRandom.current().nextInt(menu.size()));
-        restaurant.arrive(
-                new FeastGuest(nextTicket++, request, false, null), FeastTutorial.PATIENCE_SECONDS);
+        restaurant.arrive(new FeastGuest(nextTicket++, request, false, null), guestPatience);
     }
 
     private record Guidance(String action, List<String> rows) {

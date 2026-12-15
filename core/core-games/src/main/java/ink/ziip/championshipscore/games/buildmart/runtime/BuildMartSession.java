@@ -14,7 +14,6 @@ import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.util.Enchants;
 import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartBlueprint;
-import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartOrderPool;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.buildmart.geometry.BuildMartMapGeometry;
 import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartMaterialDisplays;
@@ -647,11 +646,11 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         return submissions.pointsForCompletion(stars);
     }
 
-    /** Per-star rate: 10 before minute 5, 15 from minute 5, and 20 from minute 10. */
-    static int pointsPerStar(int minutes) {
-        if (minutes < 5) return 10;
-        if (minutes < 10) return 15;
-        return 20;
+    int pointsPerStar(int minutes) {
+        var scoring = config.games().buildMart().scoring();
+        if (minutes < scoring.midStageMinute()) return scoring.pointsPerStarEarly();
+        if (minutes < scoring.lateStageMinute()) return scoring.pointsPerStarMid();
+        return scoring.pointsPerStarLate();
     }
 
     /** Minutes elapsed since the round began, derived from the countdown timer. */
@@ -779,19 +778,18 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                 blueprint.completionRatio(ReferenceBuilder.buildOrigin(slot.getBuildAnchor()));
         if (ratio <= 0) return;
         int scoringStars =
-                slot.isGolden() ? BuildMartOrderPool.GOLDEN_SCORE_STARS : blueprint.getStars();
+                slot.isGolden()
+                        ? config.games().buildMart().scoring().goldenScoreStars()
+                        : blueprint.getStars();
         int points = (int) Math.round(pointsForCompletion(scoringStars) * ratio);
         if (points > 0) this.slot.addPlayerPointsToAllTeamMembers(team, points);
     }
 
-    /**
-     * Gives the {@code +25/+15/+5} award bonus to the top three teams of a ranking and announces
-     * #1.
-     */
+    /** Gives the configured bonuses to the leading teams of a ranking and announces #1. */
     private void awardAndAnnounce(List<TeamBuildState> ranking, String awardMessage) {
-        for (int i = 0; i < ranking.size() && i < BuildMartScorer.AWARD_POINTS.length; i++) {
-            slot.addPlayerPointsToAllTeamMembers(
-                    ranking.get(i).getTeam(), BuildMartScorer.AWARD_POINTS[i]);
+        var bonuses = config.games().buildMart().scoring().rankingBonuses();
+        for (int i = 0; i < ranking.size() && i < bonuses.size(); i++) {
+            slot.addPlayerPointsToAllTeamMembers(ranking.get(i).getTeam(), bonuses.get(i));
         }
         if (!ranking.isEmpty()) {
             audience.message(

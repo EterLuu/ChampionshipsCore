@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.laserbox.runtime;
 
+import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponSelection;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponState;
@@ -11,10 +12,20 @@ import java.util.UUID;
 /** Pure match state. Tick deadlines prevent cooldown/respawn races across disconnects. */
 final class LaserBoxRound {
     private static final int RESPAWN_TICKS = 80;
-    static final int INITIAL_SCORE = 50;
+
     static final int INITIAL_TRANSFER = 5;
-    private static final int TOTAL_SCORE = INITIAL_SCORE * 2;
-    private int right = INITIAL_SCORE;
+    private final int totalScore;
+    private int right;
+
+    LaserBoxRound() {
+        this(GamesConfig.defaults().laserBox().rules().initialSideScore());
+    }
+
+    LaserBoxRound(int initialScore) {
+        right = initialScore;
+        totalScore = 2 * initialScore;
+    }
+
     private int tick;
     private boolean finished;
     private final LaserWeaponState weapons = new LaserWeaponState();
@@ -39,7 +50,7 @@ final class LaserBoxRound {
     }
 
     int left() {
-        return TOTAL_SCORE - right;
+        return totalScore - right;
     }
 
     int tick() {
@@ -168,7 +179,7 @@ final class LaserBoxRound {
         shields.remove(victim);
         respawns.put(victim, tick + RESPAWN_TICKS);
         if (transferScore)
-            right = Math.clamp(right + (victimOnRight ? -transfer() : transfer()), 0, TOTAL_SCORE);
+            right = Math.clamp(right + (victimOnRight ? -transfer() : transfer()), 0, totalScore);
         if (attacker != null && !attacker.equals(victim)) kills.merge(attacker, 1, Integer::sum);
         return DamageResult.ELIMINATED;
     }
@@ -238,6 +249,6 @@ final class LaserBoxRound {
     }
 
     void forfeit(boolean rightLost) {
-        right = rightLost ? 0 : TOTAL_SCORE;
+        right = rightLost ? 0 : totalScore;
     }
 }

@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.parkourwarrior.config;
 
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.games.parkourwarrior.model.*;
 import ink.ziip.championshipscore.games.parkourwarrior.model.CCSelection;
 import ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckPointTypeEnum;
@@ -72,8 +73,8 @@ public final class ParkourCourseLoader {
     }
 
     private static CCSelection selection(ConfigurationSection parent, String key, World world) {
-        var min = parent.getVector(key + ".pos1");
-        var max = parent.getVector(key + ".pos2");
+        var min = VectorConfig.read(parent.get(key + ".pos1"));
+        var max = VectorConfig.read(parent.get(key + ".pos2"));
         if (min == null || max == null)
             throw new IllegalArgumentException(
                     "Missing bounds at " + parent.getCurrentPath() + "." + key);

@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.acerace.config;
 
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.acerace.geometry.AceRaceRespawnBindings;
 import ink.ziip.championshipscore.games.acerace.mechanics.AceRaceEquipment;
@@ -71,8 +72,8 @@ public final class AceRaceCourseLoader {
         for (String key : root.getKeys(false)) {
             ConfigurationSection section = root.getConfigurationSection(key);
             if (section == null) continue;
-            Vector pos1 = section.getVector("pos1");
-            Vector pos2 = section.getVector("pos2");
+            Vector pos1 = VectorConfig.read(section.get("pos1"));
+            Vector pos2 = VectorConfig.read(section.get("pos2"));
             if (pos1 == null || pos2 == null) {
                 warning.accept(
                         MessageConfig.codeText("ace-race-area.load-course-points-1"),

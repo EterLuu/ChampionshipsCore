@@ -369,9 +369,17 @@ final class BuildMartSubmission {
             TeamBuildState state,
             BuildSlot slot,
             BuildMartBlueprint blueprint) {
-        int points = pointsForCompletion(BuildMartOrderPool.GOLDEN_SCORE_STARS);
+        int points =
+                pointsForCompletion(
+                        area.slot()
+                                .getGameConfig()
+                                .games()
+                                .buildMart()
+                                .scoring()
+                                .goldenScoreStars());
         area.slot().addPlayerPointsToAllTeamMembers(team, points);
-        state.recordCompletion(BuildMartOrderPool.GOLDEN_SCORE_STARS);
+        state.recordCompletion(
+                area.slot().getGameConfig().games().buildMart().scoring().goldenScoreStars());
 
         if (slot.getBuildAnchor() != null) ReferenceBuilder.clearBuildArea(slot.getBuildAnchor());
         // Clear only this team's golden slot so they can't re-score; other teams keep building it.
@@ -390,6 +398,6 @@ final class BuildMartSubmission {
     }
 
     int pointsForCompletion(int stars) {
-        return stars * BuildMartSession.pointsPerStar(area.elapsedMinutes());
+        return stars * area.pointsPerStar(area.elapsedMinutes());
     }
 }

@@ -338,7 +338,7 @@ public class PrepareSessionManager extends BaseManager
                     var yaml = TemplateEditorTarget.read(document);
                     yaml.set("prepare.published", false);
                     yaml.set("prepare.dirty", true);
-                    TemplateConfigNormalizer.normalizeMapYaml(yaml, base);
+                    TemplateConfigNormalizer.normalizeMapYaml(game, yaml, base);
                     Path file = stage.resolve("map.yml");
                     yaml.save(file.toFile());
                     if (game == GameTypeEnum.BuildMart

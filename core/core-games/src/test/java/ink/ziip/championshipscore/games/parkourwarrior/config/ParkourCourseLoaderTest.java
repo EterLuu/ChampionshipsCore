@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckpoint;
 
 import org.bukkit.Location;
@@ -23,10 +24,10 @@ class ParkourCourseLoaderTest {
         for (String key : List.of("late", "fallback", "tie")) {
             var row = root.createSection(key);
             row.set("type", "main");
-            row.set("enter.pos1", new Vector(5, 6, 7));
-            row.set("enter.pos2", new Vector(6, 7, 8));
-            row.set("sub-checkpoints.one.pos1", new Vector(7, 8, 9));
-            row.set("sub-checkpoints.one.pos2", new Vector(8, 9, 10));
+            VectorConfig.write(row, "enter.pos1", new Vector(5, 6, 7));
+            VectorConfig.write(row, "enter.pos2", new Vector(6, 7, 8));
+            VectorConfig.write(row, "sub-checkpoints.one.pos1", new Vector(7, 8, 9));
+            VectorConfig.write(row, "sub-checkpoints.one.pos2", new Vector(8, 9, 10));
         }
         root.set("late.order", 10);
         root.set("tie.order", 2);
@@ -35,7 +36,7 @@ class ParkourCourseLoaderTest {
         assertEquals(
                 ParkourCourseLoader.orderedKeys(root),
                 first.stream().map(PKWCheckpoint::getOriginName).toList());
-        root.getVector("late.enter.pos1").setX(40);
+        root.set("late.enter.pos1", java.util.Map.of("x", 40, "y", 6, "z", 7));
         root.set("late.order", 1);
         var second = ParkourCourseLoader.load(config);
         assertEquals("late", second.getFirst().getOriginName());

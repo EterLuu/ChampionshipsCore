@@ -61,7 +61,7 @@ class LaserBoxEventStartTest {
                     for (int lane = 0; lane < 4; lane++)
                         source.set(
                                 "player-spawn-points.lane" + lane, List.of("laserbox:4:2:4:0:0"));
-                    source.set("spectator-spawn-point", "laserbox:3:2:3:0:0");
+                    source.set("spawns.spectator", "laserbox:3:2:3:0:0");
                     set(lesson, "definitions", Map.of("lesson", source));
                     lesson.bind(Bukkit.getWorld("laserbox"));
 

@@ -1,8 +1,6 @@
 dont-edit-this:
-  version: 4
+  version: 1
 name: "area"
-area-pos1:
-area-pos2:
 spectator-area-pos1:
 spectator-area-pos2:
 platform-pos1:
@@ -19,7 +17,6 @@ right-spawn-points: [ ]
 left-spawn-points: [ ]
 right-arrow-spawn-point:
 left-arrow-spawn-point:
-spectator-spawn-point:
 round-restart-delay: 10
 shots-per-shrink: 6
 max-shrink-levels: 8
@@ -29,8 +26,11 @@ prepare:
   revision: 0
   published-at:
   world-built: false
-countdown-block-disappearance:
-  pos1:
-  pos2:
-  mode: RANDOM
-introduction-spawn-point:
+timer: null
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE

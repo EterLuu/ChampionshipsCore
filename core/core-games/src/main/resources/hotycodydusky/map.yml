@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 4
+  version: 1
 name: area
 prepare:
   published: false
@@ -7,17 +7,22 @@ prepare:
   revision: 0
   published-at:
   world-built: false
-countdown-block-disappearance:
-  pos1:
-  pos2:
-  mode: RANDOM
-area-pos1:
-area-pos2:
-spectator-spawn-point:
-copies: 0
-copy-size:
-copy-layout: {}
-copy-bounds: []
+timer: null
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
+replication:
+  origin: null
+  step: null
+  origins: null
+  count: 0
+  size:
+  bounds: []
+  spawn:
 spawn-points: []
 item-spawns: []
 safe-floor-offset:
@@ -27,6 +32,3 @@ quicksand: []
 escape-rope:
 meteor-spawns: []
 elevator-base:
-copy-spawn:
-
-introduction-spawn-point:

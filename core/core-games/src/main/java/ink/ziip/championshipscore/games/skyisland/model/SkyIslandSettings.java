@@ -32,10 +32,23 @@ public record SkyIslandSettings(
                                 config.getShrinkTime()),
                         config.getTimeDisableHealthRegain(),
                         spawn),
-                new SkyIslandScoring(
-                        config.getKillPoints(),
-                        config.getSurvivalPoints(),
-                        config.getPlayerEliminationSurvivalPoints(),
-                        config.getTeamEliminationSurvivalPoints()));
+                scoring(config));
+    }
+
+    private static SkyIslandScoring scoring(SkyIslandConfig config) {
+        if (config.getGame() == GameTypeEnum.SkyWars) {
+            var score = config.games().skyWars().scoring();
+            return new SkyIslandScoring(
+                    score.kill(),
+                    score.survive(),
+                    score.playerEliminationSurvival(),
+                    score.teamEliminationSurvival());
+        }
+        var score = config.games().skyBlockle().scoring();
+        return new SkyIslandScoring(
+                score.kill(),
+                score.survive(),
+                score.playerEliminationSurvival(),
+                score.teamEliminationSurvival());
     }
 }

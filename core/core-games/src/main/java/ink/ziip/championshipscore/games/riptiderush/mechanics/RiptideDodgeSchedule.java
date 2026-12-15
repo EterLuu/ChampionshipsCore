@@ -128,6 +128,22 @@ public final class RiptideDodgeSchedule {
 
     public static List<Spawn> generate(
             String variant, long seed, int width, int length, Settings settings) {
+        return generate(variant, seed, width, length, settings, DURATION_TICKS);
+    }
+
+    static List<Spawn> generate(
+            String variant, long seed, int width, int length, int stage, int duration) {
+        return generate(
+                variant,
+                seed,
+                width,
+                length,
+                settingsFor(width, length, stage, resolveMob(variant, random(seed))),
+                duration);
+    }
+
+    private static List<Spawn> generate(
+            String variant, long seed, int width, int length, Settings settings, int duration) {
         if (width < 3 || length < 3)
             throw new IllegalArgumentException("deck spans must be at least three");
         Random random = random(seed);
@@ -142,8 +158,8 @@ public final class RiptideDodgeSchedule {
         double speed = speed(mob) * settings.speedMultiplier();
         List<Spawn> generated = new ArrayList<>();
         List<Integer> departures = new ArrayList<>();
-        for (int tick = INITIAL_DELAY_TICKS;
-                tick < DURATION_TICKS;
+        for (int tick = Math.min(INITIAL_DELAY_TICKS, duration - 1);
+                tick < duration;
                 tick +=
                         settings.minimumInterval()
                                 + random.nextInt(

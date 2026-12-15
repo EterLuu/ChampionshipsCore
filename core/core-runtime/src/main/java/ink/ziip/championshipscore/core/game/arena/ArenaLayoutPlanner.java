@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.core.game.arena;
 
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 
 import org.bukkit.util.Vector;
@@ -13,32 +14,11 @@ public final class ArenaLayoutPlanner {
     private ArenaLayoutPlanner() {}
 
     public static @NotNull Vector readVector(Object value) {
-        if (value instanceof Vector vector) {
-            if (!Double.isFinite(vector.getX())
-                    || !Double.isFinite(vector.getY())
-                    || !Double.isFinite(vector.getZ()))
-                throw new IllegalArgumentException(
-                        MessageConfig.codeText("arena-layout-planner.read-vector-1"));
-            return vector.clone();
-        }
-        java.util.Map<?, ?> values;
-        if (value instanceof org.bukkit.configuration.ConfigurationSection section)
-            values = section.getValues(false);
-        else if (value instanceof java.util.Map<?, ?> map) values = map;
-        else
+        Vector vector = VectorConfig.read(value);
+        if (vector == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("arena-layout-planner.read-vector-2"));
-        double[] coordinates = new double[3];
-        String[] axes = {"x", "y", "z"};
-        for (int i = 0; i < axes.length; i++) {
-            if (!(values.get(axes[i]) instanceof Number number)
-                    || !Double.isFinite(number.doubleValue())) {
-                throw new IllegalArgumentException(
-                        MessageConfig.codeText("arena-layout-planner.read-vector-3", axes[i]));
-            }
-            coordinates[i] = number.doubleValue();
-        }
-        return new Vector(coordinates[0], coordinates[1], coordinates[2]);
+        return vector;
     }
 
     public static @NotNull Vector rowStep(@NotNull Vector copySize) {

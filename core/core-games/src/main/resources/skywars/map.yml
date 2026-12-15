@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 6
+  version: 1
 name: area
 prepare:
   published: false
@@ -7,15 +7,15 @@ prepare:
   revision: 0
   published-at:
   world-built: false
-countdown-block-disappearance:
-  pos1:
-  pos2:
-  mode: RANDOM
 timer: 240
-area-pos1:
-area-pos2:
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
 boundary-center-point:
-spectator-spawn-point:
 team-spawn-points: [ ]
 glass-cage: true
 # 以中心平台站立高度为闭合高度。缩圈格式为 剩余开始秒:结束秒:目标半径:目标上限。
@@ -28,10 +28,3 @@ shrink-time:
 - "210:5:0:142"
 time:
   disable-health-regain: 20
-scoring:
-  kill: 40
-  survive: 50
-  player-elimination-survival: 8
-  team-elimination-survival: 4
-
-introduction-spawn-point:

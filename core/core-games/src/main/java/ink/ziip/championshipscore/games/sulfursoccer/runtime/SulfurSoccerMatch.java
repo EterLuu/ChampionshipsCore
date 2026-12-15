@@ -1,22 +1,29 @@
 package ink.ziip.championshipscore.games.sulfursoccer.runtime;
 
+import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.sulfursoccer.model.SulfurSoccerSide;
 
 /** Goal totals are local to the finale and never contribute leaderboard points. */
 public final class SulfurSoccerMatch {
-    public static final int REGULATION_SECONDS = 12 * 60;
+    public static final int REGULATION_SECONDS =
+            GamesConfig.defaults().sulfurSoccer().rules().regulationSeconds();
     private final int goalsToWin;
     private int rightGoals;
     private int leftGoals;
     private boolean playing;
     private int warmupTicks;
-    private int regulationTicks = REGULATION_SECONDS * 20;
+    private int regulationTicks;
     private boolean regulationStarted;
     private boolean shootout;
     private SulfurSoccerSide winner;
 
     public SulfurSoccerMatch(int goalsToWin) {
+        this(goalsToWin, REGULATION_SECONDS);
+    }
+
+    public SulfurSoccerMatch(int goalsToWin, int duration) {
+        regulationTicks = Math.multiplyExact(duration, 20);
         if (goalsToWin < 1)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("sulfur-soccer-match.constructor-1"));

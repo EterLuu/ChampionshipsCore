@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 4
+  version: 1
 name: "area"
 prepare:
   published: false
@@ -7,16 +7,20 @@ prepare:
   revision: 0
   published-at:
   world-built: false
+timer: null
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
 countdown-block-disappearance:
   pos1:
   pos2:
   mode: RANDOM
-timer: 90
 #地图装备类型：BOAT=橡木船，ROAD=钻石镐+队伍混凝土，NONE=无物品，ELYTRA=不可破坏鞘翅。
 area-type:
-spectator-spawn-point:
-area-pos1:
-area-pos2:
 monster-spawn-points: [ ]
 #鸡/玩家均在对应WorldEdit单层选区的上方一格随机生成；玩家会统一使用设置区域时记录的朝向。
 chicken-spawn-area-pos1:
@@ -25,5 +29,3 @@ player-spawn-area-pos1:
 player-spawn-area-pos2:
 player-spawn-yaw:
 player-spawn-pitch:
-
-introduction-spawn-point:

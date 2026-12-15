@@ -194,9 +194,13 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         // stopwatch in the same bar, so replace it with one bar per viewer before the live timer
         // starts.
         timerBar.clear();
+        startRaceClock(config.getTimer());
+    }
+
+    private void startRaceClock(int duration) {
         roundClock()
                 .start(
-                        config.getTimer(),
+                        duration,
                         seconds -> {
                             equipment.refreshEnvironmentalEffects();
                             presentation.updateAceRaceTimerBossBars(seconds);
@@ -422,12 +426,17 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         if (raceProgress.isFinished(uuid)) return;
         launchPads.cancelPlayer(uuid);
         int place = raceProgress.finish(uuid);
+        var settings = config.games().aceRace();
+        if (place == 1 && remainingSeconds() > settings.rules().postFirstFinishSeconds())
+            startRaceClock(settings.rules().postFirstFinishSeconds());
+        var scoring = settings.scoring();
+        int tier = place <= 3 ? place - 1 : place <= 9 ? 3 : place <= 14 ? 4 : place <= 19 ? 5 : -1;
+        int bonus = tier >= 0 && tier < scoring.bonuses().size() ? scoring.bonuses().get(tier) : 0;
         int points =
                 Math.max(
-                                config.getMinimumFinishPoints(),
-                                config.getFirstPlacePoints()
-                                        - (place - 1) * config.getPlacementDecrement())
-                        + config.getPlacementBonus(place);
+                                scoring.minimumFinish(),
+                                scoring.firstPlace() - (place - 1) * scoring.placementDecrement())
+                        + bonus;
         addPlayerPoints(uuid, points);
         audience.message(
                 AceRaceMessages.ACE_RACE_FINISHED

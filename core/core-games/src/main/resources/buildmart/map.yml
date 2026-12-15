@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 17
+  version: 1
 name: "area"
 prepare:
   published: false
@@ -7,31 +7,22 @@ prepare:
   revision: 0
   published-at:
   world-built: false
-countdown-block-disappearance:
-  pos1:
-  pos2:
-  mode: RANDOM
-# Round duration in seconds. Default 15 minutes.
-timer: 900
-# Preparation countdown before the round starts, in seconds.
-prepare-time: 10
-# Number of playable team bases stamped from the single base template. Copy 0 stays as the editable template;
-# team bases occupy copies 1..N.
-base-count: 8
-# Filled by prepare from the resource-hub boundary and base.schem. The resource hub is hand-built in place and
-# never saved or replayed as a schematic.
-copy-layout:
+timer: null
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
+replication:
+  count: 8
   # Build Mart places the playable team bases in a chunk-aligned row; prepare fills the coordinates below.
   type: ROW
   source-origin:
-  generated-origin:
+  origin:
   step:
-  base-size:
-# Optional explicit spectator viewpoint; defaults to the hub portal point / world spawn when unset.
-spectator-spawn-point:
-# Hub bounding box. Inside it, flight is disabled and block placement is blocked.
-hub-pos1:
-hub-pos2:
+  size:
 # Landing point used when players enter a team-base Nether portal. Set this beside the resource-hub portal,
 # not inside its purple portal block.
 hub-portal-point:
@@ -58,5 +49,3 @@ material-islands: []
 
 # 可选材料区。每项保存一个 WorldEdit 方块快照；被采集后连续 20 秒无人再次采集，才按选区原样补货。
 material-zones: []
-
-introduction-spawn-point:

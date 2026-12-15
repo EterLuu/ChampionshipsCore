@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -20,8 +21,9 @@ class HotyCodyDuskyConfigTest {
         var plugin = allocate(TestPlugin.class);
         var config = new HotyCodyDuskyConfig(plugin, "area");
         var yaml = new YamlConfiguration();
-        var layout = yaml.createSection("copy-layout");
-        layout.set(
+        var layout = yaml.createSection("replication");
+        VectorConfig.writeList(
+                layout,
                 "origins",
                 List.of(
                         new Vector(-32, 60, -36),
@@ -58,6 +60,10 @@ class HotyCodyDuskyConfigTest {
     }
 
     private static Map<String, Object> bounds(int x, int z, int y) {
-        return Map.of("pos1", new Vector(x, 60, z), "pos2", new Vector(x + 61, y, z + 65));
+        return Map.of(
+                "pos1",
+                VectorConfig.toMap(new Vector(x, 60, z)),
+                "pos2",
+                VectorConfig.toMap(new Vector(x + 61, y, z + 65)));
     }
 }

@@ -223,8 +223,8 @@ class FourArenaPrepareFlowTest {
         YamlConfiguration saved =
                 YamlConfiguration.loadConfiguration(
                         directory.resolve(config.getFolderName() + "map-a.yml").toFile());
-        assertEquals(new Vector(176, 0, 176), VectorConfig.read(saved.get("copy-layout.step")));
-        assertTrue(saved.getBoolean("copy-layout.generated"));
+        assertEquals(new Vector(176, 0, 176), VectorConfig.read(saved.get("replication.step")));
+        assertTrue(saved.getBoolean("replication.generated"));
         FourArenaConfig reloaded =
                 game == GameTypeEnum.FrostbiteFrenzy
                         ? new FrostbiteConfig(plugin, "map-a")
@@ -345,8 +345,8 @@ class FourArenaPrepareFlowTest {
             assertEquals(new Vector(358, 30, 248), frostbite.getAreaPos2());
         } else {
             LaserShowdownConfig laser = (LaserShowdownConfig) config;
-            laser.setAreaPos1(new Vector(-400, -40, -300));
-            laser.setAreaPos2(new Vector(400, 120, 300));
+            laser.setArenaMin(new Vector(-400, -40, -300));
+            laser.setArenaMax(new Vector(400, 120, 300));
             laser.ensurePlayerSpawnPoints().set("area1", List.of("arena-world:72.5:22:-38.5:0:0"));
             laser.ensurePlayerSpawnPoints()
                     .set("area2", List.of("arena-world:-75.5:22:138.5:90:0"));

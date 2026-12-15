@@ -2,6 +2,8 @@ package ink.ziip.championshipscore.games.decarnival.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.GamesConfig;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -58,7 +60,7 @@ class DragonEggCarnivalRulesTest {
     @Test
     void victoryNeedsTwoOfTheThreeVanillaEndAdvancements() {
         // Advancement keys are matched against vanilla events; a typo silently prevents wins.
-        assertEquals(2, DragonEggCarnivalSession.ADVANCEMENTS_TO_WIN);
+        assertEquals(2, GamesConfig.defaults().dragonEggCarnival().rules().advancementsToWin());
         assertEquals(
                 java.util.Set.of("end/kill_dragon", "end/dragon_egg", "end/enter_end_gateway"),
                 DragonEggCarnivalSession.VICTORY_ADVANCEMENTS);

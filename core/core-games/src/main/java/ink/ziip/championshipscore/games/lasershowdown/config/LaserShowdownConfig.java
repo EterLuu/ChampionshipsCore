@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.FourArenaConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -20,28 +21,24 @@ import java.util.List;
 @Getter
 @Setter
 public class LaserShowdownConfig extends FourArenaConfig {
-    private final String resourceName = "lasershowdown/area.yml";
-    private final String folderName = "lasershowdown/";
+    private final String resourceName = "lasershowdown/map.yml";
+    private final String folderName = "games/lasershowdown/";
 
     public LaserShowdownConfig(RuntimePlugin championshipsCore, String areaName) {
         super(championshipsCore, areaName);
     }
 
     @Override
-    public int getLatestVersion() {
-        return 3;
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.LaserShowdown;
     }
 
-    @ConfigOption(path = "timer")
-    private int timer;
+    @Override
+    public int getLatestVersion() {
+        return 1;
+    }
 
-    @ConfigOption(path = "area-pos1")
-    private Vector areaPos1;
-
-    @ConfigOption(path = "area-pos2")
-    private Vector areaPos2;
-
-    @ConfigOption(path = "spectator-spawn-point")
+    @ConfigOption(path = "spawns.spectator")
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -99,19 +96,19 @@ public class LaserShowdownConfig extends FourArenaConfig {
 
     @Override
     public Vector getAreaPos1() {
-        return hasCopyLayout() ? getCopyGrid().origin(0) : areaPos1;
+        return hasCopyLayout() ? getCopyGrid().origin(0) : getArenaMin();
     }
 
     @Override
     public Vector getAreaPos2() {
         return hasCopyLayout()
                 ? getCopyGrid().origin(3).add(getCopySize()).subtract(new Vector(1, 1, 1))
-                : areaPos2;
+                : getArenaMax();
     }
 
     public void validate() {
         validateCopies();
-        if (timer < 1 || templateSpawns().isEmpty() || templateSpawns().size() > 128)
+        if (getTimer() < 1 || templateSpawns().isEmpty() || templateSpawns().size() > 128)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-showdown-config.invalid-spawns"));
         for (String raw : templateSpawns()) {

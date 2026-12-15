@@ -391,7 +391,12 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                 .start(
                         config.getTimer(),
                         seconds -> {
-                            int suddenDeathWarning = seconds - config.getSuddenDeath();
+                            int suddenDeathWarning =
+                                    seconds
+                                            - config.games()
+                                                    .parkourWarrior()
+                                                    .rules()
+                                                    .suddenDeathSeconds();
                             if (suddenDeathWarning >= 1 && suddenDeathWarning <= 10) {
                                 audience.actionBar(
                                         ParkourWarriorMessages
@@ -400,7 +405,11 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                                                         "%time%",
                                                         String.valueOf(suddenDeathWarning)));
                             }
-                            if (seconds == config.getSuddenDeath()) {
+                            if (seconds
+                                    == config.games()
+                                            .parkourWarrior()
+                                            .rules()
+                                            .suddenDeathSeconds()) {
                                 audience.actionBar(
                                         ParkourWarriorMessages.PARKOUR_WARRIOR_START_SUDDEN_DEATH);
                                 audience.title(
@@ -412,7 +421,11 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                             }
 
                             String timerTemplate =
-                                    seconds <= config.getSuddenDeath()
+                                    seconds
+                                                    <= config.games()
+                                                            .parkourWarrior()
+                                                            .rules()
+                                                            .suddenDeathSeconds()
                                             ? ParkourWarriorMessages
                                                     .PARKOUR_WARRIOR_SUDDEN_DEATH_COUNT_DOWN
                                             : ParkourWarriorMessages

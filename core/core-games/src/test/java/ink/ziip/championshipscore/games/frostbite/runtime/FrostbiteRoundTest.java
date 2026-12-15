@@ -2,6 +2,8 @@ package ink.ziip.championshipscore.games.frostbite.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.GamesConfig;
+
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -417,14 +419,17 @@ class FrostbiteRoundTest {
         @Test
         void bundledConfigurationUsesSixPointsPerKillAndTheStandardRankTable() throws Exception {
             var resource =
-                    getClass().getClassLoader().getResourceAsStream("frostbite-showdown/area.yml");
+                    getClass().getClassLoader().getResourceAsStream("frostbite-showdown/map.yml");
             assertNotNull(resource);
             YamlConfiguration configuration;
             try (var reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
                 configuration = YamlConfiguration.loadConfiguration(reader);
             }
-            assertEquals(6, configuration.getInt("points-per-kill"));
-            assertEquals(RANK_POINTS, configuration.getIntegerList("rank-points-per-player"));
+            assertFalse(configuration.contains("points-per-kill"));
+            assertFalse(configuration.contains("rank-points-per-player"));
+            var scoring = GamesConfig.defaults().frostbiteFrenzy().scoring();
+            assertEquals(6, scoring.kill());
+            assertEquals(RANK_POINTS, scoring.rankPointsPerPlayer());
         }
 
         @Test

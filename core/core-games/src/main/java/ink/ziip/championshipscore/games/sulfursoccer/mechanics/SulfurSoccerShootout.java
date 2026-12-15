@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.sulfursoccer.mechanics;
 
+import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.sulfursoccer.model.SulfurSoccerSide;
 
@@ -8,7 +9,7 @@ import java.util.UUID;
 
 /** Alternating attempts, with each roster rotating through both shooting and keeping. */
 public final class SulfurSoccerShootout {
-    static final int ATTEMPTS_PER_SIDE = 4;
+    private final int attemptsPerSide;
     static final int PREPARATION_TICKS = 3 * 20;
     static final int AIM_TICKS = 15 * 20;
     static final int FLIGHT_TICKS = 8 * 20;
@@ -23,6 +24,11 @@ public final class SulfurSoccerShootout {
     private SulfurSoccerSide winner;
 
     public SulfurSoccerShootout(List<UUID> right, List<UUID> left) {
+        this(right, left, GamesConfig.defaults().sulfurSoccer().rules().shootoutAttempts());
+    }
+
+    public SulfurSoccerShootout(List<UUID> right, List<UUID> left, int attemptsPerSide) {
+        this.attemptsPerSide = attemptsPerSide;
         if (right == null
                 || left == null
                 || right.isEmpty()
@@ -130,7 +136,7 @@ public final class SulfurSoccerShootout {
         }
         completed++;
         // All eight initial attempts are played. Sudden death is decided only after equal attempts.
-        if (completed >= ATTEMPTS_PER_SIDE * 2 && completed % 2 == 0 && rightGoals != leftGoals)
+        if (completed >= attemptsPerSide * 2 && completed % 2 == 0 && rightGoals != leftGoals)
             winner = rightGoals > leftGoals ? SulfurSoccerSide.RIGHT : SulfurSoccerSide.LEFT;
         elapsed = 0;
         flightTicks = 0;

@@ -49,14 +49,14 @@ final class ConquestObjectives {
 
     ConquestSession.Phase phase() {
         if (area.round.overtime()) return ConquestSession.Phase.OVERTIME;
-        if (area.tick >= ConquestRound.FAST) return ConquestSession.Phase.FAST;
-        if (area.tick >= ConquestRound.CORE) return ConquestSession.Phase.CENTRAL;
-        if (area.tick >= ConquestRound.SEAL) return ConquestSession.Phase.INNER;
+        if (area.tick >= area.round.timing.fast()) return ConquestSession.Phase.FAST;
+        if (area.tick >= area.round.timing.core()) return ConquestSession.Phase.CENTRAL;
+        if (area.tick >= area.round.timing.seal()) return ConquestSession.Phase.INNER;
         return ConquestSession.Phase.OUTER;
     }
 
     private int phaseSeconds() {
-        return (phase().endTick - area.tick + 19) / 20;
+        return (phase().endTick(area.round.timing) - area.tick + 19) / 20;
     }
 
     private int nextEventSeconds() {
@@ -177,7 +177,9 @@ final class ConquestObjectives {
             String rateUnit =
                     "+"
                             + control.rate()
-                            + (site < 12 && area.tick >= ConquestRound.CORE && area.teams.size() > 8
+                            + (site < 12
+                                            && area.tick >= area.round.timing.core()
+                                            && area.teams.size() > 8
                                     ? "/2s"
                                     : "/s");
             Location center = area.objectives.get(site);

@@ -246,7 +246,11 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     protected void calculatePoints() {
         List<UUID> alivePlayers = new ArrayList<>(participants());
         alivePlayers.removeAll(deathPlayer);
-        HotyCodyDuskyScoring.rankingBonuses(playerDeadTimes, alivePlayers, eliminationBatch + 1)
+        HotyCodyDuskyScoring.rankingBonuses(
+                        playerDeadTimes,
+                        alivePlayers,
+                        eliminationBatch + 1,
+                        config.games().hotyCodyDusky().scoring().rankingBonuses())
                 .forEach(this::addPlayerPoints);
     }
 
@@ -321,6 +325,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         terrain = new PurpleArenaRun(this, plugin);
         items = new BasinItemRun(this, plugin.getGlowingEntities());
         if (!startScatter()) return;
+        roundClock().start(config.getTimer(), ignored -> {}, this::finishBout);
         eachGameTick(
                 1L,
                 () -> {
@@ -399,7 +404,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             Player player = Bukkit.getPlayer(id);
             if (player == null) continue;
             fishPass().equipFish(player, false);
-            addPlayerPoints(id, 10);
+            addPlayerPoints(id, config.games().hotyCodyDusky().scoring().roundSurvive());
         }
         waveDisplay.displayClock();
         invalidateSidebar();
@@ -803,7 +808,9 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             }
         }
         for (UUID id : participants()) {
-            if (awards > 0 && !deathPlayer.contains(id)) addPlayerPoints(id, 15 * awards);
+            if (awards > 0 && !deathPlayer.contains(id))
+                addPlayerPoints(
+                        id, config.games().hotyCodyDusky().scoring().waveSurvive() * awards);
         }
         invalidateSidebar();
     }

@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.world.template.TemplateConfigNormalizer;
 
 import lombok.Getter;
 
@@ -14,7 +15,7 @@ import org.bukkit.Location;
 @Getter
 public final class RiptideIntroductionConfig extends BaseConfigurationFile {
     private final String fileName = PluginPaths.RELATIVE.riptideIntroductionFile().toString();
-    private final String resourceName = "riptiderush/introduction/arena.yml";
+    private final String resourceName = "riptiderush/introduction.yml";
 
     @ConfigOption(path = "enabled")
     private boolean enabled = true;
@@ -24,6 +25,12 @@ public final class RiptideIntroductionConfig extends BaseConfigurationFile {
 
     public Location getSpawn() {
         return resolveLocation(spawn);
+    }
+
+    @Override
+    protected void beforeValidateVersion(org.bukkit.configuration.file.YamlConfiguration document) {
+        if (Integer.valueOf(1).equals(document.get("dont-edit-this.version")))
+            TemplateConfigNormalizer.normalizeMapYaml(document);
     }
 
     public RiptideIntroductionConfig(RuntimePlugin plugin) {

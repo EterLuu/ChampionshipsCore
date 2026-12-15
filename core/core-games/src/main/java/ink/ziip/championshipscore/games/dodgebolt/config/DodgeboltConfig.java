@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -17,22 +18,27 @@ import java.util.List;
 @Getter
 @Setter
 public final class DodgeboltConfig extends BaseGameConfig {
-    private final String resourceName = "dodgebolt/area.yml";
-    private final String folderName = "dodgebolt/";
+    private final String resourceName = "dodgebolt/map.yml";
+    private final String folderName = "games/dodgebolt/";
 
     public DodgeboltConfig(RuntimePlugin plugin, String areaName) {
         super(plugin, areaName);
     }
 
     @Override
-    public int getLatestVersion() {
-        return 4;
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.Dodgebolt;
     }
 
-    @ConfigOption(path = "area-pos1")
+    @Override
+    public int getLatestVersion() {
+        return 1;
+    }
+
+    @ConfigOption(path = "bounds.min")
     private Vector areaPos1;
 
-    @ConfigOption(path = "area-pos2")
+    @ConfigOption(path = "bounds.max")
     private Vector areaPos2;
 
     @ConfigOption(path = "spectator-area-pos1")
@@ -88,7 +94,7 @@ public final class DodgeboltConfig extends BaseGameConfig {
     @ConfigOption(path = "left-arrow-spawn-point")
     private String leftArrowSpawnPoint;
 
-    @ConfigOption(path = "spectator-spawn-point")
+    @ConfigOption(path = "spawns.spectator")
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {

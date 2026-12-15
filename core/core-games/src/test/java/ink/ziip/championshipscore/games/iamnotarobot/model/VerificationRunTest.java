@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.iamnotarobot.model;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse.Room;
 
 import org.junit.jupiter.api.Test;
@@ -187,7 +188,8 @@ class VerificationRunTest {
         assertEquals(1, run.passSlider(b));
         assertTrue(run.completeSlider(60));
         assertEquals(1, run.passSlider(b));
-        assertEquals(VerificationRun.SLIDER_PASSES, run.sliderPasses(a));
+        assertEquals(
+                GamesConfig.defaults().iAmNotARobot().rules().sliderPasses(), run.sliderPasses(a));
     }
 
     @Test

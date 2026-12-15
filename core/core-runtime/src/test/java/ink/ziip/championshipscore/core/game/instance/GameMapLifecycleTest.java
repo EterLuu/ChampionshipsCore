@@ -470,6 +470,11 @@ class GameMapLifecycleTest {
     }
 
     private static final class Config extends BaseGameConfig {
+        @Override
+        public GameTypeEnum gameType() {
+            return GameTypeEnum.ParkourTag;
+        }
+
         boolean ready = true;
         boolean bindingPending;
         boolean reloadsSucceed = true;

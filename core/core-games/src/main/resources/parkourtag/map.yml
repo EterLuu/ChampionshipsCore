@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 8
+  version: 1
 name: area
 prepare:
   published: false
@@ -7,16 +7,19 @@ prepare:
   revision: 0
   published-at:
   world-built: false
-countdown-block-disappearance:
-  pos1:
-  pos2:
-  mode: RANDOM
-timer: 60
-copy-count: 8
-# Filled by prepare from arena.schem. PKT always keeps a 512-block pitch between complete two-track match units.
-copy-layout: {}
-area-pos1:
-area-pos2:
+timer: null
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
+replication:
+  origin: null
+  step: null
+  size: null
+  count: 8
 # One match copy contains two mirrored tracks running simultaneously:
 # slot A chases on right-area while slot B escapes; slot B chases on left-area while slot A escapes.
 left-prepare-spot:  # slot B team preparation point
@@ -31,12 +34,9 @@ left-area:
   area-pos2:
   chaser-spawn-point:
   escapee-spawn-points: [ ]
-spectator-spawn-point:
 right-area:
   # Track 1: slot A chaser versus slot B escapees
   area-pos1:
   area-pos2:
   chaser-spawn-point:
   escapee-spawn-points: [ ]
-
-introduction-spawn-point:

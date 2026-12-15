@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.core.game.arena.ArenaLayoutPlanner;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -29,39 +30,41 @@ public final class LaserBoxConfig extends BaseGameConfig {
 
     @Override
     public String getResourceName() {
-        return "laserbox/area.yml";
+        return "laserbox/map.yml";
     }
 
     @Override
     public String getFolderName() {
-        return "laserbox/";
+        return "games/laserbox/";
+    }
+
+    @Override
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.LaserBox;
     }
 
     @Override
     public int getLatestVersion() {
-        return 5;
+        return 1;
     }
 
-    @ConfigOption(path = "timer")
-    private int timer = 90;
-
     /** Number of independently runnable arenas using this map's geometry. */
-    @ConfigOption(path = "copy-count")
+    @ConfigOption(path = "replication.count")
     private int copyCount = 1;
 
-    @ConfigOption(path = "copy-layout.origin", nullable = true)
+    @ConfigOption(path = "replication.origin", nullable = true)
     private Vector copyLayoutOrigin;
 
-    @ConfigOption(path = "copy-layout.step", nullable = true)
+    @ConfigOption(path = "replication.step", nullable = true)
     private Vector copyLayoutStep;
 
-    @ConfigOption(path = "copy-layout.size", nullable = true)
+    @ConfigOption(path = "replication.size", nullable = true)
     private Vector copySize;
 
-    @ConfigOption(path = "area-pos1", nullable = true)
+    @ConfigOption(path = "bounds.min", nullable = true)
     private Vector areaPos1;
 
-    @ConfigOption(path = "area-pos2", nullable = true)
+    @ConfigOption(path = "bounds.max", nullable = true)
     private Vector areaPos2;
 
     @ConfigOption(path = "right-spawn-point", nullable = true)
@@ -86,7 +89,7 @@ public final class LaserBoxConfig extends BaseGameConfig {
         this.leftSpawnPoint = captureLocation(value);
     }
 
-    @ConfigOption(path = "spectator-spawn-point", nullable = true)
+    @ConfigOption(path = "spawns.spectator", nullable = true)
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -99,18 +102,6 @@ public final class LaserBoxConfig extends BaseGameConfig {
 
     @ConfigOption(path = "supply-points")
     private List<String> supplyPoints = List.of();
-
-    @ConfigOption(path = "shield-hits")
-    private int shieldHits = 1;
-
-    @ConfigOption(path = "scoring.kill")
-    private int killPoints = 15;
-
-    @ConfigOption(path = "scoring.win")
-    private int winPoints = 40;
-
-    @ConfigOption(path = "scoring.draw")
-    private int drawPoints = 15;
 
     public ArenaGrid getCopyGrid() {
         Vector origin =
@@ -196,13 +187,7 @@ public final class LaserBoxConfig extends BaseGameConfig {
     }
 
     public void validate() {
-        if (timer < 1
-                || copyCount < 1
-                || shieldHits < 1
-                || shieldHits > 100
-                || killPoints < 0
-                || winPoints < 0
-                || drawPoints < 0)
+        if (getTimer() < 1 || copyCount < 1)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-box-config.validate-1"));
         if (!inside(rightSpawnPoint) || !inside(leftSpawnPoint) || !inside(spectatorSpawnPoint))

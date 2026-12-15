@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.prepare.step;
 
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.GuiText;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
@@ -127,8 +128,8 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
             Map<String, String> placeholders =
                     Map.of(
                             "order", String.valueOf(progressPoint.getInt("order")),
-                            "pos1", format(progressPoint.getVector("pos1")),
-                            "pos2", format(progressPoint.getVector("pos2")),
+                            "pos1", format(VectorConfig.read(progressPoint.get("pos1"))),
+                            "pos2", format(VectorConfig.read(progressPoint.get("pos2"))),
                             "fall", String.valueOf(progressPoint.getInt("fall-y")),
                             "equipment", equipment.displayName());
             entries.add(
@@ -324,8 +325,8 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
             int fallY,
             @NotNull AceRaceEquipment equipment) {
         progressPoint.set("order", order);
-        progressPoint.set("pos1", gate.pos1());
-        progressPoint.set("pos2", gate.pos2());
+        VectorConfig.write(progressPoint, "pos1", gate.pos1());
+        VectorConfig.write(progressPoint, "pos2", gate.pos2());
         progressPoint.set("fall-y", fallY);
         progressPoint.set("equipment", equipment.configValue());
         progressPoint.set("block", null);

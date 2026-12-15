@@ -101,7 +101,7 @@ class RiptideRushConfigTest {
             var yaml = new YamlConfiguration();
             try (var reader =
                     new java.io.InputStreamReader(
-                            getClass().getResourceAsStream("/riptiderush/area.yml"),
+                            getClass().getResourceAsStream("/riptiderush/map.yml"),
                             java.nio.charset.StandardCharsets.UTF_8)) {
                 yaml.load(reader);
             }

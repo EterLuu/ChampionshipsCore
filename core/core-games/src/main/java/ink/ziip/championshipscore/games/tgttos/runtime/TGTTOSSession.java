@@ -198,11 +198,16 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
             ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(player);
             if (championshipTeam == null) return;
 
+            var scoring = config.games().tgttos().scoring();
             int placement = arrivedPlayers.size();
-            addPlayerPoints(uuid, Math.max(0, 64 - placement));
+            addPlayerPoints(uuid, Math.max(0, scoring.individualBase() - placement));
 
-            if (placement < 12) {
-                addPlayerPoints(uuid, 80 - 5 * placement);
+            if (placement < scoring.topBonusPlaces()) {
+                addPlayerPoints(
+                        uuid,
+                        Math.max(
+                                0,
+                                scoring.topBonusBase() - scoring.topBonusDecrement() * placement));
             }
 
             arrivedPlayers.add(uuid);
@@ -242,8 +247,14 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
                 championshipTeam, teamArrivedPlayers.getOrDefault(championshipTeam, 0) + 1);
         int finishedPlayerCount = teamArrivedPlayers.get(championshipTeam);
         if (finishedPlayerCount == championshipTeam.getMembers().size()) {
-            if (arrivedTeamNumbers < 4) {
-                slot.addPlayerPointsToAllTeamMembers(championshipTeam, 24 - 6 * arrivedTeamNumbers);
+            var teamScore = config.games().tgttos().scoring();
+            if (arrivedTeamNumbers < teamScore.teamBonusPlaces()) {
+                slot.addPlayerPointsToAllTeamMembers(
+                        championshipTeam,
+                        Math.max(
+                                0,
+                                teamScore.teamBonusBase()
+                                        - teamScore.teamBonusDecrement() * arrivedTeamNumbers));
                 audience.message(
                         TGTTOSMessages.TGTTOS_TEAM_ARRIVED_AT_POINT.replace(
                                 "%team%", championshipTeam.getColoredName()));

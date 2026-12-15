@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.bingo;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.GamesConfigSnapshot.BingoRules;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.bingo.BingoArenaProvider;
@@ -82,7 +83,7 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
     private volatile DailyVoteSettings dailyVoteSettings;
 
     private BingoRules globalRules() {
-        return plugin.getConfigurationManager().getGamesConfig().snapshot().bingo().rules();
+        return GamesConfig.settings(plugin).bingo().rules();
     }
 
     public BingoManager(RuntimePlugin championshipsCore) {

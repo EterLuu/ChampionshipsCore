@@ -30,8 +30,8 @@ public class SkyIslandConfig extends BaseGameConfig {
         if (game != GameTypeEnum.SkyWars && game != GameTypeEnum.SkyBlockle)
             throw new IllegalArgumentException(game.name());
         this.game = game;
-        folderName = game.commandName() + "/";
-        resourceName = folderName + "area.yml";
+        folderName = "games/" + game.commandName() + "/";
+        resourceName = game.commandName() + "/map.yml";
     }
 
     @Override
@@ -44,20 +44,22 @@ public class SkyIslandConfig extends BaseGameConfig {
     private SkyIslandSettings settings;
 
     @Override
-    public int getLatestVersion() {
-        return 6;
+    public GameTypeEnum gameType() {
+        return game;
     }
 
-    @ConfigOption(path = "timer")
-    private int timer;
+    @Override
+    public int getLatestVersion() {
+        return 1;
+    }
 
-    @ConfigOption(path = "area-pos1")
+    @ConfigOption(path = "bounds.min")
     private Vector areaPos1;
 
-    @ConfigOption(path = "area-pos2")
+    @ConfigOption(path = "bounds.max")
     private Vector areaPos2;
 
-    @ConfigOption(path = "spectator-spawn-point")
+    @ConfigOption(path = "spawns.spectator")
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -105,18 +107,6 @@ public class SkyIslandConfig extends BaseGameConfig {
 
     @ConfigOption(path = "time.spawn-happy-ghast", nullable = true)
     private Integer spawnHappyGhast;
-
-    @ConfigOption(path = "scoring.kill")
-    private int killPoints = 40;
-
-    @ConfigOption(path = "scoring.survive")
-    private int survivalPoints = 50;
-
-    @ConfigOption(path = "scoring.player-elimination-survival")
-    private int playerEliminationSurvivalPoints = 8;
-
-    @ConfigOption(path = "scoring.team-elimination-survival")
-    private int teamEliminationSurvivalPoints = 4;
 
     public @NotNull SkyIslandMapGeometry resolveMapGeometry() {
         return SkyIslandMapGeometry.from(this);

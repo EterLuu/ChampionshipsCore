@@ -280,7 +280,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                             sweep,
                             stations,
                             new SliderAssignment(),
-                            new VerificationRun(laneMembers.size()),
+                            new VerificationRun(laneMembers.size(), config.games().iAmNotARobot()),
                             new JointRig(
                                     world, origin, joints, maps.jointWork, props, this::elapsed));
             lanes.add(lane);

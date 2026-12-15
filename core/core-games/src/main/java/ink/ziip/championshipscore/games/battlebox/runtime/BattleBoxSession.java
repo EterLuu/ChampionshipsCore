@@ -273,16 +273,20 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
         String message;
         if (rightWool > leftWool) {
             matchWinner = right;
-            for (UUID uuid : right.getMembers()) addPlayerPoints(uuid, 40);
+            for (UUID uuid : right.getMembers())
+                addPlayerPoints(uuid, config.games().battleBox().scoring().win());
             message = BattleBoxMessages.BATTLE_BOX_WIN.replace("%team%", right.getColoredName());
         } else if (leftWool > rightWool) {
             matchWinner = left;
-            for (UUID uuid : left.getMembers()) addPlayerPoints(uuid, 40);
+            for (UUID uuid : left.getMembers())
+                addPlayerPoints(uuid, config.games().battleBox().scoring().win());
             message = BattleBoxMessages.BATTLE_BOX_WIN.replace("%team%", left.getColoredName());
         } else {
             matchWinner = null;
-            for (UUID uuid : right.getMembers()) addPlayerPoints(uuid, 15);
-            for (UUID uuid : left.getMembers()) addPlayerPoints(uuid, 15);
+            for (UUID uuid : right.getMembers())
+                addPlayerPoints(uuid, config.games().battleBox().scoring().draw());
+            for (UUID uuid : left.getMembers())
+                addPlayerPoints(uuid, config.games().battleBox().scoring().draw());
             message = BattleBoxMessages.BATTLE_BOX_DRAW;
         }
 
@@ -322,7 +326,8 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 ChampionshipTeam playerTeam = plugin.getTeamManager().getTeamByPlayer(player);
                 ChampionshipTeam killerTeam = plugin.getTeamManager().getTeamByPlayer(killer);
                 if (playerTeam != null && killerTeam != null) {
-                    addPlayerPoints(killer.getUniqueId(), 15);
+                    addPlayerPoints(
+                            killer.getUniqueId(), config.games().battleBox().scoring().kill());
                     event.deathMessage(null);
                     killer.playSound(killer, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1F);
                     audience.message(

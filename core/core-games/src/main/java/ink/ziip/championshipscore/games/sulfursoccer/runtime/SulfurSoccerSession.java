@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.sulfursoccer.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.SulfurSoccerMessages;
@@ -51,7 +52,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         return penalties;
     }
 
-    static final int WARMUP_SECONDS = 180;
+    static final int WARMUP_SECONDS = GamesConfig.defaults().sulfurSoccer().rules().warmupSeconds();
     static final int PEARL_COOLDOWN_TICKS = 160;
     private final NamespacedKey ballKey;
     final Map<UUID, Location> spawns = new LinkedHashMap<>();
@@ -231,7 +232,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         champion = null;
         openingKickoff = true;
         pitchFloorY = layout.floorY();
-        match = new SulfurSoccerMatch(config.getGoalsToWin());
+        match = new SulfurSoccerMatch(config.getGoalsToWin(), config.getTimer());
         shootout = null;
         try {
             rightPenalty =
@@ -397,7 +398,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
     }
 
     private void beginWarmup() {
-        match.startWarmup(WARMUP_SECONDS);
+        match.startWarmup(config.games().sulfurSoccer().rules().warmupSeconds());
         paused = manuallyPaused || !everyoneOnline();
         recovery.resetParticipants();
         for (Player player : players()) restorePlayer(player);
@@ -637,8 +638,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
     }
 
     String regulationTime() {
-        int seconds =
-                match == null ? SulfurSoccerMatch.REGULATION_SECONDS : match.regulationSeconds();
+        int seconds = match == null ? config.getTimer() : match.regulationSeconds();
         return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60);
     }
 
@@ -848,6 +848,10 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
     @Override
     protected void beforeSettlement() {
         if (stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END) return;
+        if (champion != null) {
+            int points = config.games().sulfurSoccer().scoring().championTeamPoints();
+            if (points > 0) slot.addPlayerPointsToAllTeamMembers(champion, points);
+        }
         slot.cancelIntroduction();
         slot.cancelFinalCountdown();
         cleanup();

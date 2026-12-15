@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 15
+  version: 1
 name: area
 prepare:
   published: false
@@ -7,20 +7,28 @@ prepare:
   revision: 0
   published-at:
   world-built: false
-countdown-block-disappearance:
-  pos1:
-  pos2:
-  mode: RANDOM
+timer: null
+vip-bonus-percent: null
+delivery-bonus-percent: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
+replication:
+  count: 8
+  origin:
+  step:
+    x: 64.0
+    y: 0.0
+    z: 0.0
+  size:
 # 规则介绍阶段在各队自己的餐厅进行新手教学（不计分，开赛前重置餐厅）；false 恢复聊天规则播报。
 tutorial-enabled: true
-timer: 600
-restaurants: 8
 arrival-seconds: 12
 patience-seconds: 75
 maximum-tip: 40
 vip-every: 5
 vip-patience-percent: 70
-vip-bonus-percent: 50
 # 客流从 arrival-start-percent 逐步（每档10%）升到 arrival-peak-percent，最后 arrival-peak-seconds 秒为晚高峰。
 arrival-start-percent: 80
 arrival-peak-percent: 150
@@ -32,14 +40,6 @@ delivery-order-seconds: 20
 delivery-max-orders: 4
 delivery-wait-seconds: 30
 delivery-cooldown-seconds: 20
-delivery-bonus-percent: 25
-copy-origin:
-copy-step:
-  ==: Vector
-  x: 64.0
-  y: 0.0
-  z: 0.0
-copy-size:
 spawn:
 entrance:
 aisle:
@@ -49,7 +49,6 @@ delivery-board:
 delivery-slots: []
 delivery-route: []
 queue: []
-spectator-spawn-point:
 seats: []
 private-seats: []
 resources: {}
@@ -58,4 +57,3 @@ workstations: {}
 requests: {}
 special-guests: {}
 vip-guests: {}
-introduction-spawn-point:

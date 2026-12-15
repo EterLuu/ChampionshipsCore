@@ -219,7 +219,8 @@ final class RiptideCourseStops implements AutoCloseable {
                         stage.contentSeed(),
                         geometry.raftWidth(),
                         geometry.raftLength(),
-                        phase);
+                        phase,
+                        area.slot().getGameConfig().games().riptideRush().rules().dodgeTicks());
         dodgeEntities = new RiptideDodgeEntities(geometry, completedSteps);
         area.logChallenge(
                 Level.INFO,
@@ -265,9 +266,7 @@ final class RiptideCourseStops implements AutoCloseable {
     void showDodge() {
         if (!dodging()) return;
         Component base =
-                LegacyText.component(
-                        RiptidePresentation.dodgeActionbar(
-                                RiptideDodgeRun.DURATION_TICKS - dodgeRun.tickNumber()));
+                LegacyText.component(RiptidePresentation.dodgeActionbar(dodgeRun.remainingTicks()));
         for (Player player : area.coursePlayers()) {
             player.sendActionBar(
                     RiptidePresentation.floorActionbar(

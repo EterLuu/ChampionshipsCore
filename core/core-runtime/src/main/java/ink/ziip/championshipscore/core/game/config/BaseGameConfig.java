@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.core.game.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.GamesConfig;
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
@@ -44,6 +46,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     public final BaseGameConfig runtimeView(String world, int dx, int dz) {
         try {
             var view = (BaseGameConfig) super.clone();
+            view.matchSettings = games();
             view.activeRuntimeWorldName = java.util.Objects.requireNonNull(world);
             view.gridDeltaX = dx;
             view.gridDeltaZ = dz;
@@ -63,9 +66,69 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     }
 
     @Override
-    protected void beforeLoadFileOptions() {
-        if (isTemplateBacked() && configuration != null)
-            TemplateConfigNormalizer.normalizeMapYaml(configuration);
+    protected void beforeSaveDocument(YamlConfiguration document) {
+        if (isTemplateBacked() || gameType() == GameTypeEnum.Bingo)
+            TemplateConfigNormalizer.normalizeMapYaml(gameType(), document, null);
+    }
+
+    @Override
+    protected void beforeValidateVersion(YamlConfiguration document) {
+        if (!(document.get("dont-edit-this.version") instanceof Integer version)
+                || version < 1
+                || version > TemplateConfigNormalizer.legacyMaxVersion(gameType())
+                || !TemplateConfigNormalizer.hasLegacyMapSchema(gameType(), document)) return;
+        // Standalone editor documents can still own a physical world during a bind / rollback.
+        String binding = isTemplateBacked() ? null : document.getString("world-name");
+        TemplateConfigNormalizer.normalizeMapYaml(gameType(), document, null);
+        if (binding != null) document.set("world-name", binding);
+    }
+
+    /** Test-only generic definitions may omit a game identity. */
+    public abstract GameTypeEnum gameType();
+
+    // A bundled track can have its own authored duration. Other tracks inherit games.yml.
+    @Override
+    protected boolean useBundledDefault(String path) {
+        return !path.equals("timer");
+    }
+
+    private GamesConfigSnapshot matchSettings;
+
+    public GamesConfigSnapshot games() {
+        return matchSettings == null ? GamesConfig.settings(plugin) : matchSettings;
+    }
+
+    @Setter
+    @ConfigOption(path = "timer", nullable = true)
+    private Integer timer;
+
+    public int getTimer() {
+        if (timer != null) return timer;
+        var games = games();
+        return switch (gameType()) {
+            case Bingo -> games.bingo().rules().defaultTimer();
+            case ParkourTag -> games.parkourTag().rules().defaultTimer();
+            case BattleBox -> games.battleBox().rules().defaultTimer();
+            case TNTRun -> games.tntRun().rules().defaultTimer();
+            case LaserShowdown -> games.laserShowdown().rules().defaultTimer();
+            case SkyWars -> games.skyWars().rules().defaultTimer();
+            case SkyBlockle -> games.skyBlockle().rules().defaultTimer();
+            case TGTTOS -> games.tgttos().rules().defaultTimer();
+            case ParkourWarrior -> games.parkourWarrior().rules().defaultTimer();
+            case HotyCodyDusky -> games.hotyCodyDusky().rules().defaultTimer();
+            case BuildMart -> games.buildMart().rules().defaultTimer();
+            case AceRace -> games.aceRace().rules().defaultTimer();
+            case RiptideRush -> games.riptideRush().rules().defaultTimer();
+            case FrostbiteFrenzy -> games.frostbiteFrenzy().rules().defaultTimer();
+            case FrostbiteConquest -> games.frostbiteConquest().rules().roundLimitSeconds();
+            case LaserBox -> games.laserBox().rules().defaultTimer();
+            case CraftingFeast -> games.craftingFeast().rules().defaultServiceSeconds();
+            case IAmNotARobot -> games.iAmNotARobot().rules().defaultTimer();
+            case Dodgebolt -> games.dodgebolt().rules().defaultTimer();
+            case DragonEggCarnival -> games.dragonEggCarnival().rules().defaultRoundTimer();
+            case SulfurSoccer -> games.sulfurSoccer().rules().regulationSeconds();
+            case null -> 0;
+        };
     }
 
     public final String serializeCoordinate(Location location) {
@@ -410,7 +473,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
      * rules broadcast, then move to the normal preparation spawn. When empty, the spectator spawn
      * is used.
      */
-    @ConfigOption(path = "introduction-spawn-point", nullable = true)
+    @ConfigOption(path = "spawns.introduction", nullable = true)
     protected ConfiguredLocation introductionSpawnPoint;
 
     public Location getIntroductionSpawnPoint() {
@@ -418,7 +481,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     }
 
     /** Per-map movement mode used only during the optional rule-introduction phase. */
-    @ConfigOption(path = "introduction-game-mode", nullable = true)
+    @ConfigOption(path = "spawns.introduction-game-mode", nullable = true)
     protected String introductionGameModeName = "ADVENTURE";
 
     /**
@@ -426,15 +489,12 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
      * WorldEdit endpoints in this map's world; replica-based games translate them per copy at
      * runtime.
      */
-    @ConfigOption(path = "countdown-block-disappearance.pos1", nullable = true)
-    protected Vector countdownBlockDisappearancePos1;
+    private Vector countdownBlockDisappearancePos1;
 
-    @ConfigOption(path = "countdown-block-disappearance.pos2", nullable = true)
-    protected Vector countdownBlockDisappearancePos2;
+    private Vector countdownBlockDisappearancePos2;
 
     /** RANDOM, DOOR_EAST_WEST, DOOR_NORTH_SOUTH, DOOR_VERTICAL or DIRECT. */
-    @ConfigOption(path = "countdown-block-disappearance.mode", nullable = true)
-    protected String countdownBlockDisappearanceMode = "RANDOM";
+    private String countdownBlockDisappearanceMode = "RANDOM";
 
     public void setIntroductionSpawnPoint(Location introductionSpawnPoint) {
         this.introductionSpawnPoint = captureLocation(introductionSpawnPoint);
@@ -456,12 +516,12 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     }
 
     public void clearCountdownBlockDisappearanceBounds() {
-        countdownBlockDisappearancePos1 = null;
-        countdownBlockDisappearancePos2 = null;
+        setCountdownBlockDisappearanceBounds(null, null);
     }
 
     public boolean hasCountdownBlockDisappearance() {
-        return countdownBlockDisappearancePos1 != null && countdownBlockDisappearancePos2 != null;
+        return getCountdownBlockDisappearancePos1() != null
+                && getCountdownBlockDisappearancePos2() != null;
     }
 
     public void setCountdownBlockDisappearanceMode(String mode) {

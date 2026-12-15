@@ -255,7 +255,8 @@ public final class MapTemplateMigrator {
             Path output = null;
             if (map.config() != null) {
                 output = stage.resolve("map.yml");
-                TemplateConfigNormalizer.normalizeMapYaml(map.config(), store.nextRevision(id));
+                TemplateConfigNormalizer.normalizeMapYaml(
+                        id.game(), map.config(), store.nextRevision(id));
                 map.config().save(output.toFile());
             }
             Path material = assets.resolve("material-manifest.yml");

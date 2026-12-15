@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.frostbiteconquest.mechanics;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
-import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestSupply;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
@@ -30,7 +29,10 @@ public final class ConquestSupplies {
     private final int[] readyAt;
     private final Map<Integer, GamePickup> visuals = new HashMap<>();
 
-    public ConquestSupplies(RuntimePlugin plugin, List<Location> anchors) {
+    private final int fast;
+
+    public ConquestSupplies(RuntimePlugin plugin, List<Location> anchors, int fast) {
+        this.fast = fast;
         this.anchors = anchors;
         supplyKey = new NamespacedKey(plugin, "conquest_supply_charges");
         readyAt = new int[anchors.size()];
@@ -58,11 +60,11 @@ public final class ConquestSupplies {
         return stack;
     }
 
-    static int nextRefresh(int tick) {
-        if (tick >= ConquestRound.FAST) return tick + FAST_COOLDOWN;
-        int remaining = tick + NORMAL_COOLDOWN - ConquestRound.FAST;
+    static int nextRefresh(int tick, int fast) {
+        if (tick >= fast) return tick + FAST_COOLDOWN;
+        int remaining = tick + NORMAL_COOLDOWN - fast;
         if (remaining <= 0) return tick + NORMAL_COOLDOWN;
-        return ConquestRound.FAST + Math.ceilDiv(remaining * FAST_COOLDOWN, NORMAL_COOLDOWN);
+        return fast + Math.ceilDiv(remaining * FAST_COOLDOWN, NORMAL_COOLDOWN);
     }
 
     public void refresh(int tick) {
@@ -105,7 +107,7 @@ public final class ConquestSupplies {
                         && team.applyAsInt(closest) != team.applyAsInt(p)) closest = null;
             }
             if (closest == null) continue;
-            readyAt[site] = nextRefresh(tick);
+            readyAt[site] = nextRefresh(tick, fast);
             giveRandom(closest, null);
             e.getValue().remove();
             entries.remove();

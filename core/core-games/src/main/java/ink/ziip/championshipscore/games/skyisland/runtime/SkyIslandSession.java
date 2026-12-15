@@ -114,8 +114,11 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         events.onMove(org.bukkit.event.EventPriority.LOW, bindings::handleRoutedPlayerMoveLow);
     }
 
+    private SkyIslandSettings matchSettings;
+
     private SkyIslandSettings settings() {
-        return config.getSettings();
+        if (matchSettings == null) matchSettings = SkyIslandSettings.from(config);
+        return matchSettings;
     }
 
     String message(String template) {

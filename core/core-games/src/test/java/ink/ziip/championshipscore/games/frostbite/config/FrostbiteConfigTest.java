@@ -68,9 +68,9 @@ class FrostbiteConfigTest {
     @Test
     void frostbiteDefaultTemplatesUseAdventureIntroductionMode() {
         for (String resource :
-                List.of("frostbite-conquest/area.yml", "frostbite-showdown/area.yml")) {
+                List.of("frostbite-conquest/map.yml", "frostbite-showdown/map.yml")) {
             YamlConfiguration area = BundledYaml.load(resource);
-            assertEquals("ADVENTURE", area.getString("introduction-game-mode"), resource);
+            assertEquals("ADVENTURE", area.getString("spawns.introduction-game-mode"), resource);
         }
     }
 }

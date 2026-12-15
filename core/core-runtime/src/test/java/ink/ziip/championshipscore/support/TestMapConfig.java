@@ -2,11 +2,17 @@ package ink.ziip.championshipscore.support;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Location;
 import org.bukkit.util.Vector;
 
 public class TestMapConfig extends BaseGameConfig {
+    @Override
+    public GameTypeEnum gameType() {
+        return null;
+    }
+
     public TestMapConfig(RuntimePlugin plugin, String name) {
         super(plugin, name);
     }

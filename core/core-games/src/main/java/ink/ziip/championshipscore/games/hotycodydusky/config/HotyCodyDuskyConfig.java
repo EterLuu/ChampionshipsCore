@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.hotycodydusky.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.*;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
@@ -11,6 +12,7 @@ import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
 import ink.ziip.championshipscore.core.game.arena.ConfiguredArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -28,25 +30,30 @@ import java.util.Map;
 @Getter
 @Setter
 public class HotyCodyDuskyConfig extends BaseGameConfig {
-    private final String resourceName = "hotycodydusky/template.yml";
-    private final String folderName = "hotycodydusky/";
+    private final String resourceName = "hotycodydusky/map.yml";
+    private final String folderName = "games/hotycodydusky/";
 
     public HotyCodyDuskyConfig(RuntimePlugin plugin, String name) {
         super(plugin, name);
     }
 
     @Override
-    public int getLatestVersion() {
-        return 4;
+    public GameTypeEnum gameType() {
+        return GameTypeEnum.HotyCodyDusky;
     }
 
-    @ConfigOption(path = "area-pos1", nullable = true)
+    @Override
+    public int getLatestVersion() {
+        return 1;
+    }
+
+    @ConfigOption(path = "bounds.min", nullable = true)
     private Vector areaPos1;
 
-    @ConfigOption(path = "area-pos2", nullable = true)
+    @ConfigOption(path = "bounds.max", nullable = true)
     private Vector areaPos2;
 
-    @ConfigOption(path = "spectator-spawn-point", nullable = true)
+    @ConfigOption(path = "spawns.spectator", nullable = true)
     private ConfiguredLocation spectatorSpawnPoint;
 
     public Location getSpectatorSpawnPoint() {
@@ -57,7 +64,7 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
         this.spectatorSpawnPoint = captureLocation(value);
     }
 
-    @ConfigOption(path = "copy-spawn", nullable = true)
+    @ConfigOption(path = "replication.spawn", nullable = true)
     private ConfiguredLocation copySpawn;
 
     public Location getCopySpawn() {
@@ -68,14 +75,29 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
         this.copySpawn = captureLocation(value);
     }
 
-    @ConfigOption(path = "copies")
+    @ConfigOption(path = "replication.count")
     private int copies;
 
-    @ConfigOption(path = "copy-size", nullable = true)
+    @ConfigOption(path = "replication.size", nullable = true)
     private Vector copySize;
 
-    @ConfigOption(path = "copy-layout", nullable = true)
-    private ConfigurationSection copyLayout;
+    @ConfigOption(path = "replication.origin", nullable = true)
+    private Vector copyLayoutOrigin;
+
+    @ConfigOption(path = "replication.step", nullable = true)
+    private Vector copyLayoutStep;
+
+    @ConfigOption(path = "replication.origins", nullable = true)
+    private List<Vector> origins;
+
+    public void setCopyLayout(ConfigurationSection layout) {
+        copyLayoutOrigin = VectorConfig.read(layout.get("origin"));
+        copyLayoutStep = VectorConfig.read(layout.get("step"));
+        origins =
+                layout.isList("origins")
+                        ? layout.getList("origins").stream().map(VectorConfig::read).toList()
+                        : null;
+    }
 
     @ConfigOption(path = "spawn-points")
     private List<String> spawnPoints = new ArrayList<>();
@@ -104,17 +126,13 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
     @ConfigOption(path = "ceiling-offset", nullable = true)
     private Integer ceilingOffset;
 
-    @ConfigOption(path = "copy-bounds")
+    @ConfigOption(path = "replication.bounds")
     private List<Map<String, Object>> copyBounds = new ArrayList<>();
 
     public ArenaGrid getCopyGrid() {
-        if (copyLayout != null && copyLayout.isList("origins")) {
-            var entries = copyLayout.getList("origins");
-            return new ConfiguredArenaGrid(
-                    entries.stream().map(ArenaLayoutPlanner::readVector).toList());
-        }
-        Vector origin = copyLayout == null ? null : copyLayout.getVector("origin");
-        Vector step = copyLayout == null ? null : copyLayout.getVector("step");
+        if (origins != null) return new ConfiguredArenaGrid(origins);
+        Vector origin = copyLayoutOrigin;
+        Vector step = copyLayoutStep;
         if (origin == null)
             origin =
                     areaPos1 == null || areaPos2 == null
@@ -131,10 +149,9 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
                 areaPos1 == null || areaPos2 == null
                         ? new Vector()
                         : Vector.getMinimum(areaPos1, areaPos2);
-        configuration.set("copy-layout", null);
-        copyLayout = configuration.createSection("copy-layout");
-        copyLayout.set("origin", origin);
-        copyLayout.set("step", ArenaLayoutPlanner.rowStep(size));
+        origins = null;
+        copyLayoutOrigin = origin;
+        copyLayoutStep = ArenaLayoutPlanner.rowStep(size);
         copyBounds = new ArrayList<>();
         spawnPoints = new ArrayList<>();
         return getCopyGrid();
@@ -149,8 +166,13 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
             return copyBounds.stream()
                     .map(
                             row -> {
-                                Vector first = ArenaLayoutPlanner.readVector(row.get("pos1")),
-                                        second = ArenaLayoutPlanner.readVector(row.get("pos2"));
+                                Vector
+                                        first =
+                                                ArenaLayoutPlanner.readVector(
+                                                        row.getOrDefault("pos1", row.get("min"))),
+                                        second =
+                                                ArenaLayoutPlanner.readVector(
+                                                        row.getOrDefault("pos2", row.get("max")));
                                 Vector min = Vector.getMinimum(first, second),
                                         max =
                                                 Vector.getMaximum(first, second)
@@ -198,10 +220,10 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
             throw new IllegalArgumentException(
                     MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-1"));
         }
-        if (copyLayout == null)
+        if (origins == null && copyLayoutOrigin == null && copyLayoutStep == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-2"));
-        if (copyLayout.isList("origins") && copyLayout.getList("origins").size() != copies)
+        if (origins != null && origins.size() != copies)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-3"));
         if (!spawnPoints.isEmpty() && spawnPoints.size() != copies)

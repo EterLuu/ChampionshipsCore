@@ -90,7 +90,7 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
             var config = fresh(plugin, id);
             Path working = root.resolve("map.yml");
             var yaml = read(document);
-            TemplateConfigNormalizer.normalizeMapYaml(yaml);
+            TemplateConfigNormalizer.normalizeMapYaml(id.game(), yaml, null);
             yaml.set("name", live.getAreaName());
             yaml.set("prepare.published", false);
             yaml.set("prepare.dirty", true);
@@ -191,7 +191,7 @@ final class TemplateEditorTarget implements SetupTarget, AutoCloseable {
             Path assets = config.mapAssetsDir().toPath();
             var yaml = read(file);
             TemplateConfigNormalizer.normalizeMapYaml(
-                    yaml, publish ? store.nextRevision(id) : base);
+                    id.game(), yaml, publish ? store.nextRevision(id) : base);
             if (publish) {
                 yaml.set("prepare.published", true);
                 yaml.set("prepare.dirty", false);
