@@ -153,7 +153,8 @@ public final class LaserBoxConfig extends BaseGameConfig {
     }
 
     public static Vector parseSupplyPoint(Object raw, String worldName) {
-        ConfiguredLocation point = ConfiguredLocation.read(raw);
+        ConfiguredLocation point =
+                raw instanceof ConfiguredLocation typed ? typed : ConfiguredLocation.read(raw);
         if (point == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-box-config.parse-supply-point-1"));

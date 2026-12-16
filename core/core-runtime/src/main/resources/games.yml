@@ -19,10 +19,14 @@ games:
       card-width: 5
       prepare-time: 10
       locale: zh_CN
+      prefix: ""
       cards:
+        tierlist: default
         selected: default
         difficulty-weights: [3, 5, 2, 1, 0]
       filters:
+        exclude: []
+        caps: {}
         blocked-materials: []
         blocked-entities: []
         blocked-advancements: []

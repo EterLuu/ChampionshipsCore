@@ -30,7 +30,7 @@ public class GameManagerHandler extends BaseListener {
         super(plugin);
     }
 
-    // Avoids spamming the log when the lobby location is misconfigured (e.g. a stale world_key).
+    // Avoids spamming the log when the lobby location is misconfigured (e.g. an unloaded world).
     private boolean lobbyBrokenWarned = false;
 
     private boolean lobbyAvailable() {

@@ -56,10 +56,10 @@ class CraftingFeastConfigTest {
                         "order-board",
                         "spawns.spectator",
                         "spawns.introduction")) {
-            yaml.set(key, "2:64:2:90:0");
+            yaml.set(key, java.util.Map.of("x", 2, "y", 64, "z", 2, "yaw", 90, "pitch", 0));
         }
-        yaml.set("seats", List.of("3:64:4:0:0"));
-        yaml.set("workstations.CRAFTING_TABLE", List.of("feast:5:64:4:0:0"));
+        yaml.set("seats", List.of(java.util.Map.of("x", 3, "y", 64, "z", 4, "yaw", 0, "pitch", 0)));
+        yaml.set("workstations.CRAFTING_TABLE", List.of(java.util.Map.of("x", 5, "y", 64, "z", 4)));
         yaml.set("requests.bread.material", "BREAD");
         yaml.set("requests.bread.points", 15);
         config.loadFromConfiguration(yaml);
@@ -78,9 +78,9 @@ class CraftingFeastConfigTest {
                     (java.util.function.Supplier<org.bukkit.inventory.ItemType>)
                             () -> proxy(org.bukkit.inventory.ItemType.class, (p, m, a) -> 64));
             config.validate();
-            config.setSeats(List.of(ConfiguredLocation.read("outside:3:64:4:0:0")));
+            config.setSeats(List.of(new ConfiguredLocation("outside", 3, 64, 4, 0f, 0f)));
             assertThrows(IllegalArgumentException.class, config::validate);
-            config.setSeats(List.of(ConfiguredLocation.read("3:64:4:0:0")));
+            config.setSeats(List.of(new ConfiguredLocation(null, 3, 64, 4, 0f, 0f)));
         } finally {
             block.set(Material.CRAFTING_TABLE, oldBlock);
             item.set(Material.BREAD, oldItem);

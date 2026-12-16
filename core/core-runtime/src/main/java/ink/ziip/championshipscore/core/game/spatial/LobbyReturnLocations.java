@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.core.game.spatial;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 
 import org.bukkit.Location;
@@ -26,7 +27,17 @@ public final class LobbyReturnLocations {
                 .set(
                         LAST_LOBBY_LOCATION,
                         PersistentDataType.STRING,
-                        LocationConfig.asString(location));
+                        location.getWorld().getName()
+                                + ":"
+                                + location.getX()
+                                + ":"
+                                + location.getY()
+                                + ":"
+                                + location.getZ()
+                                + ":"
+                                + location.getYaw()
+                                + ":"
+                                + location.getPitch());
     }
 
     public static @Nullable Location resolve(@NotNull Player player, @Nullable Location lobby) {
@@ -36,7 +47,9 @@ public final class LobbyReturnLocations {
                         .get(LAST_LOBBY_LOCATION, PersistentDataType.STRING);
         if (saved != null) {
             try {
-                Location location = LocationConfig.readLocation(saved, player.getServer());
+                Location location =
+                        decode(saved)
+                                .resolve(id -> LocationConfig.resolveWorld(player.getServer(), id));
                 if (location != null && lobby.getWorld().equals(location.getWorld()))
                     return location;
             } catch (IllegalArgumentException invalid) {
@@ -44,5 +57,20 @@ public final class LobbyReturnLocations {
             }
         }
         return TeleportPositions.getScatteredLobbyLocation(lobby, player);
+    }
+
+    // PDC is a separate wire format. A world name may itself contain colons.
+    static ConfiguredLocation decode(String saved) {
+        String[] fields = saved.split(":", -1);
+        int i = fields.length - 5;
+        if (i < 1 || fields[0].isBlank())
+            throw new IllegalArgumentException("Invalid lobby return point");
+        return new ConfiguredLocation(
+                String.join(":", java.util.Arrays.copyOf(fields, i)),
+                Double.parseDouble(fields[i]),
+                Double.parseDouble(fields[i + 1]),
+                Double.parseDouble(fields[i + 2]),
+                Float.parseFloat(fields[i + 3]),
+                Float.parseFloat(fields[i + 4]));
     }
 }

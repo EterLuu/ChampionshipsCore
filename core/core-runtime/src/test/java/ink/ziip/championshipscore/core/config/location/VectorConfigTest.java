@@ -10,18 +10,20 @@ import java.util.*;
 
 class VectorConfigTest {
     @Test
-    void readsOldAndPlainFormatsWithFiniteCoordinates() {
+    void readsOnlyStructuredFormatsWithFiniteCoordinates() {
         assertNull(VectorConfig.read(null));
         var v = new Vector(-1, 2.5, 3);
-        assertNotSame(v, VectorConfig.read(v));
-        var map = Map.of("==", "Vector", "x", -1, "y", 2.5, "z", 3);
+        assertThrows(IllegalArgumentException.class, () -> VectorConfig.read(v));
+        var map = Map.of("x", -1, "y", 2.5, "z", 3);
         var section = new YamlConfiguration().createSection("position", map);
-        for (var raw : List.of(v, map, section, "-1:2.5:3", "-1,2.5,3"))
-            assertEquals(v, VectorConfig.read(raw));
+        for (var raw : List.of(map, section)) assertEquals(v, VectorConfig.read(raw));
         section.set("y", null);
         for (var invalid :
                 List.of(
                         section,
+                        "-1:2.5:3",
+                        "-1,2.5,3",
+                        Map.of("==", "Vector", "x", 1, "y", 2, "z", 3),
                         Map.of("x", 1, "z", 2),
                         Map.of("x", "1", "y", 2, "z", 3),
                         new Vector(Double.NaN, 1, 1),

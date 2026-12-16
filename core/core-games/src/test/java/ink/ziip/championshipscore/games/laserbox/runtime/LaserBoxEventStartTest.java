@@ -61,8 +61,13 @@ class LaserBoxEventStartTest {
                     var source = new YamlConfiguration();
                     for (int lane = 0; lane < 4; lane++)
                         source.set(
-                                "player-spawn-points.lane" + lane, List.of("laserbox:4:2:4:0:0"));
-                    source.set("spawns.spectator", "laserbox:3:2:3:0:0");
+                                "player-spawn-points.lane" + lane,
+                                List.of(
+                                        java.util.Map.of(
+                                                "x", 4, "y", 2, "z", 4, "yaw", 0, "pitch", 0)));
+                    source.set(
+                            "spawns.spectator",
+                            java.util.Map.of("x", 3, "y", 2, "z", 3, "yaw", 0, "pitch", 0));
                     set(lesson, "definitions", Map.of("lesson", source));
                     lesson.bind(Bukkit.getWorld("laserbox"));
 
@@ -396,7 +401,7 @@ class LaserBoxEventStartTest {
             config.setRightSpawnPoint(new Location(world, 1, 2, 1));
             config.setLeftSpawnPoint(new Location(world, 2, 2, 2));
             config.setSpectatorSpawnPoint(new Location(world, 3, 2, 3));
-            config.setSupplyPoints(List.of(ConfiguredLocation.read("laserbox:4:2:4:0:0")));
+            config.setSupplyPoints(List.of(new ConfiguredLocation("laserbox", 4, 2, 4, 0f, 0f)));
             set(config, "preparePublished", true);
             set(config, "prepareDirty", false);
             List<ArenaSlot<LaserBoxConfig>> copies = new ArrayList<>();

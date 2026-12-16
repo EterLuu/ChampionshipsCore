@@ -15,16 +15,11 @@ public final class AuthProxyConfig {
     public static void migrateIfNeeded(Path configFile) throws IOException {
         var provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
         var yaml = provider.load(configFile.toFile());
-        if (yaml.contains(ConfigUpgrade.VERSION)) {
-            ConfigUpgrade.requireVersion(yaml.get(ConfigUpgrade.VERSION), 1);
-            return;
-        }
-        if (yaml.contains("messages.not-bound")) {
-            if (!yaml.contains("messages.unbound"))
-                yaml.set("messages.unbound", yaml.get("messages.not-bound"));
-            yaml.set("messages.not-bound", null);
-        }
-        yaml.set(ConfigUpgrade.VERSION, 1);
+        // Append future v1 -> v2 edits here. Current files are never re-emitted.
+        if (!ConfigUpgrade.upgrade(
+                yaml.get(ConfigUpgrade.VERSION),
+                1,
+                version -> yaml.set(ConfigUpgrade.VERSION, version))) return;
         var output = new StringWriter();
         provider.save(yaml, output);
         ConfigUpgrade.replace(configFile, output.toString());

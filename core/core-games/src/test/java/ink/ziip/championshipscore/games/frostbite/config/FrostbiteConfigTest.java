@@ -14,30 +14,78 @@ import java.util.List;
 class FrostbiteConfigTest {
     @Test
     void canonicalPointsPreserveEveryCoordinateAndPositiveNegativeOrFractionalRotation() {
-        record Example(String world, String raw, Location expected) {}
+        record Example(String world, Object raw, Location expected) {}
         var examples =
                 java.util.List.of(
                         new Example(
                                 "frostbite_sample_a",
-                                "frostbite_sample_a:1024.5:13:-2048.5:180:0",
+                                java.util.Map.of(
+                                        "world",
+                                        "frostbite_sample_a",
+                                        "x",
+                                        1024.5,
+                                        "y",
+                                        13,
+                                        "z",
+                                        -2048.5,
+                                        "yaw",
+                                        180,
+                                        "pitch",
+                                        0),
                                 new Location(null, 1024.5, 13, -2048.5, 180F, 0F)),
                         new Example(
                                 "frostbite_sample_b",
-                                "frostbite_sample_b:150.5:124:850.5:0:0",
+                                java.util.Map.of(
+                                        "world",
+                                        "frostbite_sample_b",
+                                        "x",
+                                        150.5,
+                                        "y",
+                                        124,
+                                        "z",
+                                        850.5,
+                                        "yaw",
+                                        0,
+                                        "pitch",
+                                        0),
                                 new Location(null, 150.5, 124, 850.5, 0F, 0F)),
                         new Example(
                                 "frostbite_sample_b",
-                                "frostbite_sample_b:100.5:124:900.5:-130:0",
+                                java.util.Map.of(
+                                        "world",
+                                        "frostbite_sample_b",
+                                        "x",
+                                        100.5,
+                                        "y",
+                                        124,
+                                        "z",
+                                        900.5,
+                                        "yaw",
+                                        -130,
+                                        "pitch",
+                                        0),
                                 new Location(null, 100.5, 124, 900.5, -130F, 0F)),
                         new Example(
                                 "frostbite",
-                                "frostbite:78.5:91.0:36.5:90.135254:2.604332",
+                                java.util.Map.of(
+                                        "world",
+                                        "frostbite",
+                                        "x",
+                                        78.5,
+                                        "y",
+                                        91.0,
+                                        "z",
+                                        36.5,
+                                        "yaw",
+                                        90.135254,
+                                        "pitch",
+                                        2.604332),
                                 new Location(null, 78.5, 91.0, 36.5, 90.135254F, 2.604332F)));
         for (Example example : examples) {
             assertEquals(
                     example.expected(),
                     FrostbiteConfig.parsePoint(example.raw(), example.world()),
-                    example.raw());
+                    example.raw().toString());
         }
     }
 

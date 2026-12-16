@@ -294,10 +294,11 @@ class FeastVanillaRecipesTest {
             throws Exception {
         var config = allocate(CraftingFeastConfig.class);
         var yaml = new YamlConfiguration();
-        yaml.set("resources." + resource.name(), List.of("feast:0:64:0:0:0"));
-        yaml.set("workstations.CRAFTING_TABLE", List.of("feast:1:64:0:0:0"));
+        yaml.set(
+                "resources." + resource.name(), List.of(java.util.Map.of("x", 0, "y", 64, "z", 0)));
+        yaml.set("workstations.CRAFTING_TABLE", List.of(java.util.Map.of("x", 1, "y", 64, "z", 0)));
         if (Arrays.stream(recipes).anyMatch(FurnaceRecipe.class::isInstance))
-            yaml.set("workstations.FURNACE", List.of("feast:2:64:0:0:0"));
+            yaml.set("workstations.FURNACE", List.of(java.util.Map.of("x", 2, "y", 64, "z", 0)));
         String id = request.name().toLowerCase(Locale.ROOT);
         yaml.set("requests." + id + ".material", request.name());
         yaml.set("requests." + id + ".points", 10);

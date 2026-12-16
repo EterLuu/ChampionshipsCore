@@ -251,8 +251,10 @@ class ParkourTagPreparationTest {
         config.setLeftPrepareSpot(new Location(null, 101, 64, 1));
         config.setRightAreaChaserSpawnPoint(new Location(null, 10, 64, 10));
         config.setLeftAreaChaserSpawnPoint(new Location(null, 110, 64, 10));
-        config.setRightAreaEscapeeSpawnPoints(List.of(ConfiguredLocation.read("110:64:20:0:0")));
-        config.setLeftAreaEscapeeSpawnPoints(List.of(ConfiguredLocation.read("10:64:20:0:0")));
+        config.setRightAreaEscapeeSpawnPoints(
+                List.of(new ConfiguredLocation(null, 110, 64, 20, 0f, 0f)));
+        config.setLeftAreaEscapeeSpawnPoints(
+                List.of(new ConfiguredLocation(null, 10, 64, 20, 0f, 0f)));
         config.setAreaPos1(new Vector());
         config.setAreaPos2(new Vector(200, 100, 100));
         config.setLeftAreaAreaPos1(new Vector());

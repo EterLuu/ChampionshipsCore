@@ -9,33 +9,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Plain coordinates on disk, including when reading old Bukkit serialized vectors. */
+/** Canonical three-axis YAML vectors. */
 public final class VectorConfig {
     private VectorConfig() {}
 
     public static Vector read(Object raw) {
         if (raw == null) return null;
-        if (raw instanceof ConfiguredLocation point) return point.toVector();
-        if (raw instanceof Vector vector) {
-            finite(vector.getX());
-            finite(vector.getY());
-            finite(vector.getZ());
-            return vector.clone();
-        }
         if (raw instanceof ConfigurationSection section) raw = section.getValues(false);
-        if (raw instanceof Map<?, ?> map)
-            return new Vector(finite(map.get("x")), finite(map.get("y")), finite(map.get("z")));
-        if (raw instanceof String text) {
-            String[] parts = text.split(text.contains(":") ? ":" : ",", -1);
-            if (parts.length > 3 && text.contains(":"))
-                return ConfiguredLocation.read(text).toVector();
-            if (parts.length == 3)
-                return new Vector(
-                        finite(Double.parseDouble(parts[0])),
-                        finite(Double.parseDouble(parts[1])),
-                        finite(Double.parseDouble(parts[2])));
-        }
+        if (raw instanceof Map<?, ?> map && map.size() == 3) return position(map);
         throw new IllegalArgumentException("Expected three vector coordinates");
+    }
+
+    static Vector position(Map<?, ?> map) {
+        return new Vector(finite(map.get("x")), finite(map.get("y")), finite(map.get("z")));
     }
 
     private static double finite(Object value) {

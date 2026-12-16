@@ -25,7 +25,7 @@ class WorkerConfigTest {
         var config = YamlConfiguration.loadConfiguration(file.toFile());
         assertEquals(1, config.get("dont-edit-this.version"));
         assertEquals("bingo-1", WorkerConfig.load(config).workerId());
-        config.set("dont-edit-this", null);
+
         config.set("worker-id", "custom");
         config.set("world-pool", java.util.List.of("alpha", "beta"));
         config.set("worlds.overworld", "match");
@@ -49,7 +49,7 @@ class WorkerConfigTest {
 
     @Test
     void rejectsUnsupportedVersions(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        for (String version : java.util.List.of("0", "2", "1.5", "'1'")) {
+        for (String version : java.util.List.of("null", "0", "2", "1.5", "'1'")) {
             String original = "dont-edit-this: {version: " + version + "}";
             var file = Files.writeString(dir.resolve("config.yml"), original);
             assertThrows(IllegalArgumentException.class, () -> WorkerConfig.migrateIfNeeded(file));

@@ -135,7 +135,7 @@ Core 将完整玩家样式冻结为 manifest 的 `presentation.player.*` 字段�
 
 BossBar 时间统一使用 common 的 `DurationText` 算法，保留大于 60 秒才切换分钟及秒余数的规则。Core 通过 `CoreMessages.bossBarTime` 读取 `config/message.yml` 的 `code-text.duration.seconds` / `minutes-seconds`。普通游戏、正式赛与大厅沿用该入口。Bingo 投票保留所选语言的 `vote.bossbar-time` 模板。新远端对局将 Core 的两个模板冻结到 presentation，Worker 不读取本地可变语言配置。旧持久化 manifest 同时缺少两键时，仅使用 common 的 `presentation/legacy-bossbar.properties` 历史兼容模板，不补写原快照、不改变其 hash。仅缺一键属于不完整的新快照，应报错。该历史资源不能当作新玩法的默认文案入口。
 
-AuthBridge 与 AuthProxy 的准入、在线踢出封禁文案复用 common 的 `BanPresentation`，由各自 `config.yml` 的完整消息模板及 `ban-presentation` 配置提供默认原因、未知到期时间、日期格式和时区。`expiry-format: raw` 保留 Bridge 原有时间值，Proxy 默认沿用既有日期样式。`expiry-zone: system` 表示服务器时区，也可明确指定 ZoneId。玩家原因和时间只插值一次。旧配置缺键继承插件内置资源，显式空文案保留。升级只增量补键，不能覆盖自定义消息或凭据。Bridge 旧 `access.uuid-maintenance-message` 仅在用户未显式配置新键时继续生效。
+AuthBridge 与 AuthProxy 的准入、在线踢出封禁文案复用 common 的 `BanPresentation`，由各自 `config.yml` 的完整消息模板及 `ban-presentation` 配置提供默认原因、未知到期时间、日期格式和时区。`expiry-format: raw` 保留 Bridge 原有时间值，Proxy 默认沿用既有日期样式。`expiry-zone: system` 表示服务器时区，也可明确指定 ZoneId。玩家原因和时间只插值一次。准入消息统一从各自 v1 的 `messages` 读取。保留显式空文案、自定义消息和凭据。
 
 ## 世界文字与玩法道具
 

@@ -110,7 +110,7 @@ Bingo 每图只有 `games/bingo/areas/<地图>.yml` 一份登记配置。**保�
 
 ## 人机验证地图版本
 
-人机验证与其他游戏共用 `map.yml` v1。旧版的结构版本和实际赛道建设进度要分别核对。兼容转换不会重建世界，已发布版只在内存转换。先在草稿核查主场地、`replication.count` 与各赛道，再校验并发布新版本。不要只改版本号。
+人机验证与其他游戏共用 `map.yml` v1。结构版本和实际赛道建设进度要分别核对。先在草稿核查主场地、`replication.count` 与各赛道，再校验并发布新版本。不要只改版本号。
 
 新建人机验证草稿后，在“副本与场地拓扑”设置赛道总数并点击“一键同步副本”。只有创建时明确登记过的草稿才允许从结构模板初始化主场地（副本 0）。缺少建场记录的旧文件不会触发自动建场。此后只编辑主场地，调整赛道数量时仅清理或生成其他副本。
 
@@ -146,7 +146,7 @@ Riptide 的关卡配置和试玩见 [关卡指南](06-riptide-stage-mechanics.md
 /cc map blueprints preview all [地图] [页码]
 ```
 
-插件会忽略空气，把方块保存为相对选区最小角的偏移并立即重载蓝图库。蓝图长、宽、高均不能超过 7 格，文件位于 `games/buildmart/blueprints/<名称>.yml`；目录为空时会写出三个示例蓝图。`state/cache/buildmart-blueprints/<名称>.ccbp` 是[二进制蓝图缓存](../04-development/05-world-templates-and-virtualization.md#离线提取与蓝图缓存)。
+插件会忽略空气，把方块保存为相对选区最小角的偏移并立即重载蓝图库。蓝图长、宽、高均不能超过 7 格，文件位于 `games/buildmart/blueprints/<名称>.yml`；目录为空时会写出三个示例蓝图。`state/cache/buildmart-blueprints/<名称>.ccbp` 是[二进制蓝图缓存](../04-development/05-world-templates-and-virtualization.md#模板版本与蓝图缓存)。
 
 蓝图不应包含只用于展示的整片地形底板；船底、篮底、表盘、站台、舞池、主体台基及植物必需的局部基质属于建筑结构，应保留。材料、支撑与判定审查方法见 [BuildMart 蓝图检查指南](../05-validation/04-buildmart-blueprint-validation.md)。
 

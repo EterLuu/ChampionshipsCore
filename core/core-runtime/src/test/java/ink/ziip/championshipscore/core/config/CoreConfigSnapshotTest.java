@@ -24,7 +24,6 @@ class CoreConfigSnapshotTest {
                         new InputStreamReader(
                                 getClass().getResourceAsStream("/config.yml"),
                                 StandardCharsets.UTF_8));
-        doc.set("lobby.location.world", null);
         String secret = "&c#123456&#abcdef";
         doc.set("database.password", secret);
         doc.set("database.ssl-root-cert", secret);

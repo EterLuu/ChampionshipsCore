@@ -85,7 +85,7 @@ FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 
 
    - PostgreSQL 通常使用 `port: 5432`。预先创建 `schema`（默认 `public`），名称仅含 ASCII 字母、数字和下划线，以字母或下划线开头，最多 63 个字符。
    - SQLite 使用 `sqlite-file: state/championships.db`，相对路径从插件数据目录开始，也支持绝对路径。父目录自动创建。SQLite 使用单连接和 WAL，适合单个 Core 实例的本地磁盘。多节点共享数据请使用数据库服务器。
-   - 网络数据库的 `connect-timeout-seconds` 和 `socket-timeout-seconds` 默认分别为 20 和 30，最小为 1。可选 `ssl-mode` 为 `disable`、`prefer`、`require`、`verify-ca`、`verify-full`。留空时按旧 `tls` 选择，开启对应 `verify-full`，关闭对应 `disable`。远程连接建议使用 `verify-full`。可用 `ssl-root-cert` 指定 PostgreSQL 或 MariaDB 的 CA 文件路径，MySQL 使用 PKCS12 信任库路径。
+   - 网络数据库的 `connect-timeout-seconds` 和 `socket-timeout-seconds` 默认分别为 20 和 30，最小为 1。`ssl-mode` 的可选值 为 `disable`、`prefer`、`require`、`verify-ca`、`verify-full`。默认值为 `disable`，请明确指定模式。远程连接建议使用 `verify-full`。可用 `ssl-root-cert` 指定 PostgreSQL 或 MariaDB 的 CA 文件路径，MySQL 使用 PKCS12 信任库路径。
 
    Core 的数据库独立于 cc-web。跨主机部署只配置 [赛事同步](docs/03-reference/01-commands.md#正式赛事建议流程)的 HTTPS 地址和 HMAC 凭据，不需要访问网页端数据库。
 

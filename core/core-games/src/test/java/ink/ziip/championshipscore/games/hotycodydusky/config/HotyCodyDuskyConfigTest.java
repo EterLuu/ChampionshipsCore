@@ -54,15 +54,15 @@ class HotyCodyDuskyConfigTest {
         c.setCopyBounds(List.of(bounds(0, 0, 84), bounds(0, 100, 81)));
         c.setSpawnPoints(
                 List.of(
-                        ConfiguredLocation.read("5:65:5:0:0"),
-                        ConfiguredLocation.read("5:65:105:0:0")));
+                        new ConfiguredLocation(null, 5, 65, 5, 0f, 0f),
+                        new ConfiguredLocation(null, 5, 65, 105, 0f, 0f)));
         assertTrue(c.isPrebuilt());
         assertDoesNotThrow(c::validateLayout);
         assertEquals(new Vector(0, 0, 100), c.getCopyGrid().delta(1));
         c.setSpawnPoints(
                 List.of(
-                        ConfiguredLocation.read("5:65:5:0:0"),
-                        ConfiguredLocation.read("5:65:5:0:0")));
+                        new ConfiguredLocation(null, 5, 65, 5, 0f, 0f),
+                        new ConfiguredLocation(null, 5, 65, 5, 0f, 0f)));
         assertThrows(IllegalArgumentException.class, c::validateLayout);
     }
 

@@ -35,11 +35,11 @@ public record WorkerConfig(
         } catch (InvalidConfigurationException invalid) {
             throw new IOException("Invalid config.yml", invalid);
         }
-        if (yaml.isSet(ConfigUpgrade.VERSION)) {
-            ConfigUpgrade.requireVersion(yaml.get(ConfigUpgrade.VERSION), 1);
-            return;
-        }
-        yaml.set(ConfigUpgrade.VERSION, 1);
+        // Append future v1 -> v2 edits here. Current files are never re-emitted.
+        if (!ConfigUpgrade.upgrade(
+                yaml.get(ConfigUpgrade.VERSION),
+                1,
+                version -> yaml.set(ConfigUpgrade.VERSION, version))) return;
         ConfigUpgrade.replace(configFile, yaml.saveToString());
     }
 

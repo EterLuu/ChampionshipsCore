@@ -21,15 +21,15 @@ public final class LocationConfig {
     }
 
     public static Location readLocation(Object value, Server server) {
-        ConfiguredLocation coordinates = ConfiguredLocation.read(value);
+        ConfiguredLocation coordinates =
+                value instanceof ConfiguredLocation point ? point : ConfiguredLocation.read(value);
         return coordinates == null
                 ? null
                 : coordinates.resolve(identifier -> resolveWorld(server, identifier));
     }
 
     public static World resolveWorld(Server server, String identifier) {
-        identifier = normalizeWorldName(identifier);
-        if (identifier == null) return null;
+        if (identifier == null || identifier.isBlank()) return null;
         if (!identifier.contains(":") || identifier.indexOf(':') != identifier.lastIndexOf(':'))
             return server.getWorld(identifier);
         NamespacedKey key = NamespacedKey.fromString(identifier);
@@ -49,16 +49,8 @@ public final class LocationConfig {
                         location.getPitch());
     }
 
-    public static String asLocalString(Location location) {
-        return captureLocal(location).asLocalString();
-    }
-
     public static void writeLocal(ConfigurationSection parent, String path, Location location) {
         writeCoordinates(parent, path, captureLocal(location));
-    }
-
-    public static String asString(Location location) {
-        return capture(location, null).asString();
     }
 
     /** Writes a raw section, retaining its configured world if that world has not loaded yet. */
@@ -78,22 +70,14 @@ public final class LocationConfig {
         else parent.createSection(path, toMap(coordinates));
     }
 
-    public static String normalizeWorldName(String name) {
-        if (name == null || name.isBlank()) return null;
-        return switch (name) {
-            case "minecraft:overworld" -> "world";
-            case "minecraft:the_nether" -> "world_nether";
-            case "minecraft:the_end" -> "world_the_end";
-            default -> name.startsWith("minecraft:") ? name.substring("minecraft:".length()) : name;
-        };
-    }
-
     public static ConfiguredLocation lobby(Object raw) {
-        var point = ConfiguredLocation.read(raw);
-        return point == null || point.world() != null
-                ? point
-                : new ConfiguredLocation(
-                        "world", point.x(), point.y(), point.z(), point.yaw(), point.pitch());
+        var point =
+                raw instanceof ConfiguredLocation location
+                        ? location
+                        : ConfiguredLocation.read(raw);
+        if (point != null && point.world() == null)
+            throw new IllegalArgumentException("lobby.location requires world");
+        return point;
     }
 
     public static Number angle(Number value) {
@@ -138,10 +122,6 @@ public final class LocationConfig {
                 location.getZ(),
                 location.getYaw(),
                 location.getPitch());
-    }
-
-    public static Location safeLocation(String configured) {
-        return safeLocation((Object) configured);
     }
 
     public static Location safeLocation(Object configured) {

@@ -132,8 +132,7 @@ public class TGTTOSConfig extends BaseGameConfig {
     protected org.bukkit.Location configuredPlayerSpawn() {
         Vector first = this.getPlayerSpawnAreaPos1();
         Vector second = this.getPlayerSpawnAreaPos2();
-        if (first == null || second == null)
-            return GameSpawnResolver.firstPoint(getLegacyPlayerSpawnPoints());
+        if (first == null || second == null) return null;
         World world = GameSpawnResolver.world(this);
         if (world == null) return null;
         double x =
@@ -187,20 +186,6 @@ public class TGTTOSConfig extends BaseGameConfig {
         return runtimePoints(monsterSpawnPoints);
     }
 
-    public List<ConfiguredLocation> getLegacyPlayerSpawnPoints() {
-        return legacyPoints("legacy-player-spawn-points");
-    }
-
-    public List<ConfiguredLocation> getLegacyChickenSpawnPoints() {
-        return legacyPoints("legacy-chicken-spawn-points");
-    }
-
-    private List<ConfiguredLocation> legacyPoints(String key) {
-        return configuration == null
-                ? List.of()
-                : runtimePoints(LocationConfig.readList(configuration.get(key)));
-    }
-
     @Override
     public List<Location> roundPreloadLocations() {
         var points = new java.util.ArrayList<>(super.roundPreloadLocations());
@@ -212,11 +197,6 @@ public class TGTTOSConfig extends BaseGameConfig {
                         getChickenSpawnAreaPos1(),
                         getChickenSpawnAreaPos2()))
             if (point != null) points.add(point.toLocation(world));
-        for (var list : List.of(getLegacyPlayerSpawnPoints(), getLegacyChickenSpawnPoints()))
-            for (var raw : list)
-                points.add(
-                        ink.ziip.championshipscore.core.config.location.LocationConfig.readLocation(
-                                raw));
         return points;
     }
 }

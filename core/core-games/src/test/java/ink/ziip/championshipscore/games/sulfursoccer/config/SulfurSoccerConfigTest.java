@@ -23,25 +23,52 @@ class SulfurSoccerConfigTest {
     @Test
     void rejectsWrongCountsDuplicatesWrongWorldAndCrossHalfSpawns() throws Exception {
         var config = config();
-        for (List<String> values :
+        for (List<?> values :
                 List.of(
                         List.<String>of(),
-                        List.of("soccer:4:1:0:0:0"),
                         List.of(
-                                "soccer:4:1:0:0:0",
-                                "soccer:4:1:0:90:0",
-                                "soccer:6:1:0:0:0",
-                                "soccer:8:1:0:0:0"),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 4, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0)),
                         List.of(
-                                "other:4:1:0:0:0",
-                                "soccer:6:1:0:0:0",
-                                "soccer:8:1:0:0:0",
-                                "soccer:10:1:0:0:0"),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 4, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 4, "y", 1, "z", 0, "yaw", 90,
+                                        "pitch", 0),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 6, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 8, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0)),
                         List.of(
-                                "soccer:-4:1:0:0:0",
-                                "soccer:6:1:0:0:0",
-                                "soccer:8:1:0:0:0",
-                                "soccer:10:1:0:0:0"))) {
+                                java.util.Map.of(
+                                        "world", "other", "x", 4, "y", 1, "z", 0, "yaw", 0, "pitch",
+                                        0),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 6, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 8, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 10, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0)),
+                        List.of(
+                                java.util.Map.of(
+                                        "world", "soccer", "x", -4, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 6, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 8, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0),
+                                java.util.Map.of(
+                                        "world", "soccer", "x", 10, "y", 1, "z", 0, "yaw", 0,
+                                        "pitch", 0)))) {
             config.setRightSpawnPoints(LocationConfig.readList(values));
             assertThrows(IllegalArgumentException.class, config::validate);
         }
@@ -66,12 +93,13 @@ class SulfurSoccerConfigTest {
     @Test
     void rejectsMalformedCoordinatesAndInvalidMatchSettings() throws Exception {
         var config = config();
-        for (String raw :
+        for (Object raw :
                 List.of(
                         "soccer:NaN:1:0:0:0",
                         "soccer:4:1:0:Infinity:0",
                         "soccer:4:1:0:0",
-                        "other:4:1:0:0:0"))
+                        java.util.Map.of(
+                                "world", "other", "x", 4, "y", 1, "z", 0, "yaw", 0, "pitch", 0)))
             assertThrows(IllegalArgumentException.class, () -> config.parseSpawn(raw));
         config.setGoalsToWin(0);
         assertThrows(IllegalArgumentException.class, config::validate);
@@ -100,8 +128,13 @@ class SulfurSoccerConfigTest {
         config.setLeftTeamColorBlocks(List.of(new Vector(24, 0, -8)));
         assertThrows(IllegalArgumentException.class, config::validate);
         config.setLeftTeamColorBlocks(List.of());
-        for (List<String> blocks :
-                List.of(List.of("24:0:-8", "24:0:-8"), List.of("0:0:0"), List.of("0:-1:0"))) {
+        for (List<?> blocks :
+                List.of(
+                        List.of(
+                                java.util.Map.of("x", 24, "y", 0, "z", -8),
+                                java.util.Map.of("x", 24, "y", 0, "z", -8)),
+                        List.of(java.util.Map.of("x", 0, "y", 0, "z", 0)),
+                        List.of(java.util.Map.of("x", 0, "y", -1, "z", 0)))) {
             config.setRightTeamColorBlocks(blocks.stream().map(VectorConfig::read).toList());
             assertThrows(IllegalArgumentException.class, config::validate);
         }

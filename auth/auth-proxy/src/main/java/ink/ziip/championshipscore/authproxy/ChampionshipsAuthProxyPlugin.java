@@ -17,9 +17,7 @@ import net.md_5.bungee.event.EventPriority;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.UUID;
 
@@ -29,7 +27,6 @@ import java.util.UUID;
  */
 public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listener {
     private static final String STATE_FILE_NAME = "state.properties";
-    private static final String LEGACY_STATE_FILE_NAME = "ban-state.properties";
 
     private ProxyIdentityClient identities;
     private ProxyLoginResolver loginResolver;
@@ -66,15 +63,6 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
                             config.getString("bot.username-prefix", "autobot"),
                             config.getStringList("bot.allowed-cidrs"));
             maintenanceMessage = config.getString("messages.maintenance");
-            if (migrateLegacyStateFile(getDataFolder())) {
-                getLogger()
-                        .info(
-                                "Migrated auth proxy state from "
-                                        + LEGACY_STATE_FILE_NAME
-                                        + " to "
-                                        + STATE_FILE_NAME
-                                        + ".");
-            }
             accessState = new ProxyAccessState(new File(getDataFolder(), STATE_FILE_NAME));
             long maxStaleHours = config.getLong("offline-cache.max-stale-hours", 0);
             if (maxStaleHours < 0)
@@ -223,19 +211,6 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
         AuthProxyConfig.migrateIfNeeded(file.toPath());
         var provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
         return provider.load(file, provider.load(defaults));
-    }
-
-    static boolean migrateLegacyStateFile(File dataDirectory) throws IOException {
-        File stateFile = new File(dataDirectory, STATE_FILE_NAME);
-        File legacyFile = new File(dataDirectory, LEGACY_STATE_FILE_NAME);
-        if (stateFile.exists() || !legacyFile.isFile()) return false;
-        Files.createDirectories(dataDirectory.toPath());
-        try {
-            Files.move(legacyFile.toPath(), stateFile.toPath(), StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException ignored) {
-            Files.move(legacyFile.toPath(), stateFile.toPath());
-        }
-        return true;
     }
 
     private void reject(PreLoginEvent event, String status, String reason, String message) {

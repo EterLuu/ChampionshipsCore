@@ -236,9 +236,9 @@ public final class StudioReplication {
                     boxes.set(
                             0,
                             java.util.Map.of(
-                                    "min",
+                                    "pos1",
                                     VectorConfig.toMap(min),
-                                    "max",
+                                    "pos2",
                                     VectorConfig.toMap(max)));
                     c.setCopyBounds(boxes);
                 } else if (c.getCopies() == 1) useSingleArena(c);

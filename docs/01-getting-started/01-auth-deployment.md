@@ -21,7 +21,7 @@ mvn -B -ntp -pl auth/auth-bridge,auth/auth-proxy -am clean package
 
 ## 配置
 
-`ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml` 均为 v1。首次启动会在读取默认值前迁移无版本头的旧文件并原子替换。显式版本必须是整数 1。下面是两端共用的片段，填写各自的地址、客户端名和密钥，保留其他设置。
+`ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml` 均为 v1。启动时在读取默认值前检查版本头。缺少版本或版本不是整数 1 时拒绝加载。下面是两端共用的片段，填写各自的地址、客户端名和密钥，保留其他设置。
 
 ```yaml
 dont-edit-this:
@@ -95,7 +95,7 @@ Core 与 AuthBridge 使用同一版本的确认入口。更新时从同一份源
 
 Proxy 持久状态位于其数据目录的 `state.properties`，Bridge 位于 `state.yml`。保留这些文件以支持重启后的游标、准入和封禁恢复。
 
-Proxy 在 `state.properties` 不存在且 `ban-state.properties` 存在时，原子迁移该兼容状态文件；已有 `state.properties` 时不覆盖。此行为只处理本地状态，不替代 UUID 数据迁移。
+Proxy 使用 `state.properties` 保存本地状态。更新插件时保留该文件，UUID 数据迁移按身份协议单独执行。
 
 ## 代理转发凭据
 

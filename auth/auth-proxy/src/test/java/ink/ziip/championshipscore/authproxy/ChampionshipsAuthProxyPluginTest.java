@@ -16,9 +16,13 @@ class ChampionshipsAuthProxyPluginTest {
     @TempDir Path tempDirectory;
 
     @Test
-    void olderConfigurationInheritsNewDefaultsAndPreservesExplicitMessages() throws Exception {
+    void versionedConfigurationInheritsNewDefaultsAndPreservesExplicitMessages() throws Exception {
         Path file = tempDirectory.resolve("config.yml");
-        String original = "messages:\n  banned: '&c%reason%/%expires%'\n  not-bound: ''\n";
+        String original =
+                "dont-edit-this: {version: 1}\n"
+                        + "messages:\n"
+                        + "  banned: '&c%reason%/%expires%'\n"
+                        + "  unbound: ''\n";
         Files.writeString(file, original);
         try (var defaults = getClass().getResourceAsStream("/config.yml")) {
             var config = ChampionshipsAuthProxyPlugin.loadConfiguration(file.toFile(), defaults);
@@ -58,11 +62,12 @@ class ChampionshipsAuthProxyPluginTest {
                 Files.writeString(
                         tempDirectory.resolve("config.yml"),
                         """
+                        dont-edit-this: {version: 1}
                         api: {base-url: 'https://example.org/', hmac-secret: '0123456'}
                         forwarding-ticket: {hmac-secret: 'ticket'}
                         offline-cache: {max-stale-hours: 18}
                         backend-routing: {resolve-on-connect: [cc, bingo]}
-                        messages: {not-bound: 'unbound!', maintenance: 'CUSTOM'}
+                        messages: {unbound: 'unbound!', maintenance: 'CUSTOM'}
                         """);
         AuthProxyConfig.migrateIfNeeded(file);
         var config =
@@ -83,7 +88,7 @@ class ChampionshipsAuthProxyPluginTest {
 
     @Test
     void unsupportedVersionsCannotInheritBundledVersion() throws Exception {
-        for (String version : java.util.List.of("0", "2", "1.5", "'1'")) {
+        for (String version : java.util.List.of("null", "0", "2", "1.5", "'1'")) {
             String original = "dont-edit-this: {version: " + version + "}";
             var file = Files.writeString(tempDirectory.resolve("config.yml"), original);
             try (var defaults = getClass().getResourceAsStream("/config.yml")) {
@@ -95,31 +100,6 @@ class ChampionshipsAuthProxyPluginTest {
             }
             assertEquals(original, Files.readString(file));
         }
-    }
-
-    @Test
-    void migratesLegacyStateFileWithoutLosingContent() throws Exception {
-        Path legacy = tempDirectory.resolve("ban-state.properties");
-        Path current = tempDirectory.resolve("state.properties");
-        Files.writeString(legacy, "ban-event-cursor=42\nmaintenance=false\n");
-
-        assertTrue(ChampionshipsAuthProxyPlugin.migrateLegacyStateFile(tempDirectory.toFile()));
-
-        assertFalse(Files.exists(legacy));
-        assertEquals("ban-event-cursor=42\nmaintenance=false\n", Files.readString(current));
-    }
-
-    @Test
-    void neverOverwritesExistingStateFileWithLegacyState() throws Exception {
-        Path legacy = tempDirectory.resolve("ban-state.properties");
-        Path current = tempDirectory.resolve("state.properties");
-        Files.writeString(legacy, "ban-event-cursor=old\n");
-        Files.writeString(current, "ban-event-cursor=current\n");
-
-        assertFalse(ChampionshipsAuthProxyPlugin.migrateLegacyStateFile(tempDirectory.toFile()));
-
-        assertEquals("ban-event-cursor=current\n", Files.readString(current));
-        assertEquals("ban-event-cursor=old\n", Files.readString(legacy));
     }
 
     @Test

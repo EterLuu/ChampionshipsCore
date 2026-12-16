@@ -53,7 +53,7 @@ class ProxyBanSynchronizerTest {
         try {
             List<String> kicked = new ArrayList<>();
             ProxyAccessState state =
-                    new ProxyAccessState(tempDirectory.resolve("ban-state.properties").toFile());
+                    new ProxyAccessState(tempDirectory.resolve("state.properties").toFile());
             ProxyBanSynchronizer synchronizer =
                     new ProxyBanSynchronizer(
                             client(server),

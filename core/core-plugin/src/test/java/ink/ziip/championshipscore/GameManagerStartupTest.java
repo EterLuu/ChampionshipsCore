@@ -95,7 +95,6 @@ class GameManagerStartupTest {
             set(plugin, "worldManager", new WorldManager(plugin));
             var config = new ConfigurationManager(plugin);
             var document = BundledYaml.load("config.yml");
-            document.set("lobby.location.world", null);
             var catalog = BundledYaml.load("games.yml");
             var enabled =
                     List.of(

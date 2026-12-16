@@ -9,19 +9,16 @@ import org.junit.jupiter.api.Test;
 class LocationConfigTest {
     @Test
     void localCoordinatesRoundTripWithoutAnImplicitWorld() {
-        var point = ConfiguredLocation.read("-1.25:64:2e1:90:-0.5");
+        var point =
+                ConfiguredLocation.read(
+                        java.util.Map.of("x", -1.25, "y", 64, "z", 20, "yaw", 90, "pitch", -0.5));
         assertNull(point.world());
         assertSame(point, point.withoutWorld());
         assertSame(point, point.acceptWorld("edit_map"));
-        assertEquals("-1.25:64.0:20.0:90.0:-0.5", point.asLocalString());
-        assertEquals(point.asLocalString(), point.asCoordinateString());
-        assertEquals(point, ConfiguredLocation.read(point.asCoordinateString()));
-        assertThrows(IllegalStateException.class, point::asString);
         var yaml = new YamlConfiguration();
-        yaml.set("spawn.world_key", "minecraft:old");
+
         var location = point.resolve(name -> fail("Unexpected lookup"));
         assertEquals(point, LocationConfig.captureLocal(location));
-        assertEquals(point.asLocalString(), LocationConfig.asLocalString(location));
         LocationConfig.writeLocal(yaml, "spawn", location);
         assertEquals(point, ConfiguredLocation.read(yaml.get("spawn")));
         LocationConfig.writeLocal(yaml, "spawn", null);
@@ -31,12 +28,15 @@ class LocationConfigTest {
     @Test
     void explicitWorldIsCheckedOnlyWhenBound() {
         for (String world : new String[] {"arena", "minecraft:arena"}) {
-            var point = ConfiguredLocation.read(world + ":1:2:3:4:5");
+            var point = new ConfiguredLocation(world, 1, 2, 3, 4, 5);
             assertSame(point, point.acceptWorld(null));
             assertSame(point, point.acceptWorld(" "));
             assertSame(point, point.acceptWorld(world));
-            assertEquals("arena:1.0:2.0:3.0:4.0:5.0", point.asCoordinateString());
-            assertEquals(ConfiguredLocation.read("1:2:3:4:5"), point.withoutWorld());
+
+            assertEquals(
+                    ConfiguredLocation.read(
+                            java.util.Map.of("x", 1, "y", 2, "z", 3, "yaw", 4, "pitch", 5)),
+                    point.withoutWorld());
             assertThrows(IllegalArgumentException.class, () -> point.acceptWorld("other"));
         }
     }
@@ -47,7 +47,7 @@ class LocationConfigTest {
         document.loadFromString(
                 """
                 spawn:
-                  world_key: minecraft:unloaded_arena
+                  world: unloaded_arena
                   x: 1.5
                   y: -64
                   z: 3
@@ -61,13 +61,13 @@ class LocationConfigTest {
         assertEquals(90F, unresolved.getYaw());
         assertEquals(-12.5F, unresolved.getPitch());
         assertEquals("unloaded_arena", coordinates.world());
-        assertEquals(coordinates, ConfiguredLocation.read(coordinates.asString()));
+        assertEquals(coordinates, ConfiguredLocation.read(LocationConfig.toMap(coordinates)));
     }
 
     @Test
     void savingAnUnloadedLocationRetainsWorldAndAvoidsBukkitSerialization() throws Exception {
         var document = new YamlConfiguration();
-        document.loadFromString("spawn: {world: unloaded, x: 1, y: 2, z: 3}\n");
+        document.loadFromString("spawn: {world: unloaded, x: 1, y: 2, z: 3, yaw: 0, pitch: 0}\n");
         LocationConfig.write(document, "spawn", new Location(null, 4.5D, -12D, 6D, 45F, -30F));
         String saved = document.saveToString();
         assertFalse(saved.contains("==:"));
@@ -81,20 +81,23 @@ class LocationConfigTest {
     }
 
     @Test
-    void bothStoredRepresentationsPreserveCoordinatesAndRotation() throws Exception {
-        var document = new YamlConfiguration();
-        document.loadFromString(
-                "spawn: {world: arena, x: 1.25, y: 2, z: -3, yaw: 90, pitch: 30}\n");
-        assertEquals(
-                ConfiguredLocation.read("arena:1.25:2:-3:90:30"),
-                ConfiguredLocation.read(document.get("spawn")));
-        assertEquals("arena", ConfiguredLocation.read("minecraft:arena:1:2:3:0:0").world());
+    void rejectsStringAliasesAndBukkitMarkers() {
+        for (String alias : java.util.List.of("world_key", "==", "world-name"))
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () ->
+                            ConfiguredLocation.read(
+                                    java.util.Map.of(
+                                            alias, "world", "x", 1, "y", 2, "z", 3, "yaw", 0,
+                                            "pitch", 0)));
+        for (String raw : java.util.List.of("1:2:3", "1,2,3", "1:2:3:4:5", "world:1:2:3:4:5"))
+            assertThrows(IllegalArgumentException.class, () -> ConfiguredLocation.read(raw));
     }
 
     @Test
     void rejectsInvalidCoordinatesInsteadOfSilentlyUsingZero() throws Exception {
         var document = new YamlConfiguration();
-        document.loadFromString("spawn: {world: arena, x: typo, y: 2, z: 3}\n");
+        document.loadFromString("spawn: {world: arena, x: typo, y: 2, z: 3, yaw: 0, pitch: 0}\n");
         assertThrows(
                 IllegalArgumentException.class,
                 () -> ConfiguredLocation.read(document.get("spawn")));
@@ -119,52 +122,9 @@ class LocationConfigTest {
     }
 
     @Test
-    void readsSuffixesAndNormalizesOnlyMinecraftWorlds() {
-        for (var entry :
-                java.util.Map.of(
-                                "minecraft:overworld",
-                                "world",
-                                "minecraft:the_nether",
-                                "world_nether",
-                                "minecraft:the_end",
-                                "world_the_end",
-                                "minecraft:bingo",
-                                "bingo",
-                                "custom:ns:world",
-                                "custom:ns:world")
-                        .entrySet()) {
-            var point = ConfiguredLocation.read(entry.getKey() + ":1:2:3:4:5");
-            assertEquals(entry.getValue(), point.world());
-            assertSame(point, ConfiguredLocation.read(point));
-            assertEquals(point, ConfiguredLocation.read(point.asString()));
-            assertEquals(point, ConfiguredLocation.read(LocationConfig.toMap(point)));
-            assertEquals(
-                    new ConfiguredLocation(entry.getValue(), 1, 2, 3, 0, 0),
-                    ConfiguredLocation.read(entry.getKey() + ":1:2:3"));
-        }
-        assertNull(ConfiguredLocation.read("1:2:3").world());
-        assertEquals(
-                "world",
-                ConfiguredLocation.read(
-                                java.util.Map.of(
-                                        "world",
-                                        "minecraft:overworld",
-                                        "world_key",
-                                        "other",
-                                        "x",
-                                        1,
-                                        "y",
-                                        2,
-                                        "z",
-                                        3))
-                        .world());
-    }
-
-    @Test
     void paperEmitsPlainNumbersInSectionsAndLists() throws Exception {
         var yaml = new YamlConfiguration();
-        var point =
-                new ConfiguredLocation("minecraft:bingo", 0.0001, -0.0, 128, 29.5f, -2.8935075E-4f);
+        var point = new ConfiguredLocation("bingo", 0.0001, -0.0, 128, 29.5f, -2.8935075E-4f);
         LocationConfig.writeCoordinates(yaml, "spawn", point);
         LocationConfig.writeList(
                 yaml,

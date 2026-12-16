@@ -70,6 +70,7 @@ class DraftCreationTest {
             assertEquals(plugin.paths().bingoAreasDir().resolve("custom.yml"), draft.configFile());
             assertFalse(config(plugin, game).createDraft(folder, null));
             assertTrue(loaded.initializeConfigurationChecked(folder));
+            assertNull(loaded.getSpectatorSpawnPoint());
         } else {
             var store = new MapTemplateStore(folder);
             var id = new MapTemplateId(game, "custom");
@@ -145,7 +146,8 @@ class DraftCreationTest {
 
     @ParameterizedTest
     @EnumSource(GameTypeEnum.class)
-    void oldMapsLoadAndRoundTripWithoutRewritingTheirSource(GameTypeEnum game) throws Exception {
+    void canonicalMapsLoadAndRoundTripWithoutRewritingTheirSource(GameTypeEnum game)
+            throws Exception {
         var plugin = allocate(ChampionshipsCore.class);
         set(plugin, "dataFolder", folder.toFile());
         set(plugin, "classLoader", getClass().getClassLoader());
@@ -158,22 +160,20 @@ class DraftCreationTest {
                 map.getFolderName());
         assertEquals(1, map.getLatestVersion());
         var yaml = BundledYaml.load(map.getResourceName());
-        assertFalse(TemplateConfigNormalizer.hasLegacyMapSchema(game, yaml));
-        yaml.set("dont-edit-this.version", TemplateConfigNormalizer.legacyMaxVersion(game));
         yaml.set("timer", 985);
-        yaml.set("spectator-spawn-point", "5:6:7:8:9");
+        yaml.createSection(
+                "spawns.spectator", java.util.Map.of("x", 5, "y", 6, "z", 7, "yaw", 8, "pitch", 9));
         if (yaml.isSet("bounds")) {
-            yaml.set("bounds", null);
-            yaml.createSection("area-pos1", java.util.Map.of("x", 1, "y", 2, "z", 3));
-            yaml.createSection("area-pos2", java.util.Map.of("x", 11, "y", 12, "z", 13));
+            yaml.createSection("bounds.min", java.util.Map.of("x", 1, "y", 2, "z", 3));
+            yaml.createSection("bounds.max", java.util.Map.of("x", 11, "y", 12, "z", 13));
         }
         if (game == GameTypeEnum.LaserShowdown)
             for (int i = 1; i <= 4; i++)
-                yaml.set("player-spawn-points.area" + i, java.util.List.of(i + ":2:3:0:0"));
-        if (game == GameTypeEnum.FrostbiteFrenzy) {
-            yaml.set("replication.spacing", null);
-            yaml.set("copy-spacing", 320);
-        }
+                yaml.set(
+                        "player-spawn-points.area" + i,
+                        java.util.List.of(
+                                java.util.Map.of("x", i, "y", 2, "z", 3, "yaw", 0, "pitch", 0)));
+        if (game == GameTypeEnum.FrostbiteFrenzy) yaml.set("replication.spacing", 320);
         Path file =
                 game == GameTypeEnum.Bingo
                         ? folder.resolve(map.getFileName())

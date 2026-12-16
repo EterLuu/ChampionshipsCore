@@ -106,7 +106,12 @@ class LaserShowdownPreparationTest {
                     var doc =
                             (YamlConfiguration)
                                     field(config.getClass(), "configuration").get(config);
-                    doc.set("player-spawn-points.area1", List.of("5:20:5:0:0", "6:20:5:0:0"));
+                    doc.set(
+                            "player-spawn-points.area1",
+                            List.of(
+                                    java.util.Map.of("x", 5, "y", 20, "z", 5, "yaw", 0, "pitch", 0),
+                                    java.util.Map.of(
+                                            "x", 6, "y", 20, "z", 5, "yaw", 0, "pitch", 0)));
                     config.setPlayerSpawnPoints(doc.getConfigurationSection("player-spawn-points"));
                     set(fixture.area, "teams", List.of());
                     InstanceFixture.roster(fixture.area, List.of());
@@ -124,7 +129,14 @@ class LaserShowdownPreparationTest {
                         assertEquals(generated ? 4 : 1, arenas.size());
                         assertTrue(arenas.stream().allMatch(spawns -> spawns.size() == 2));
                         assertEquals(
-                                LocationConfig.readList(List.of("5:20:5:0:0", "6:20:5:0:0")),
+                                LocationConfig.readList(
+                                        List.of(
+                                                java.util.Map.of(
+                                                        "x", 5, "y", 20, "z", 5, "yaw", 0, "pitch",
+                                                        0),
+                                                java.util.Map.of(
+                                                        "x", 6, "y", 20, "z", 5, "yaw", 0, "pitch",
+                                                        0))),
                                 config.templateSpawns());
                         LocationConfig.writeList(
                                 doc, "player-spawn-points.area1", config.templateSpawns());
@@ -258,7 +270,12 @@ class LaserShowdownPreparationTest {
             config.setCopyLayoutStep(new Vector(100, 0, 100));
             config.setCopySize(new Vector(20, 30, 20));
             InstanceFixture.configure(area, config);
-            config.ensurePlayerSpawnPoints().set("area1", List.of("laser:5:20:5:0:0"));
+            config.ensurePlayerSpawnPoints()
+                    .set(
+                            "area1",
+                            List.of(
+                                    java.util.Map.of(
+                                            "x", 5, "y", 20, "z", 5, "yaw", 0, "pitch", 0)));
             var spawn = new Location(world, 5, 20, 5);
             set(area, "areaLocations", List.of(List.of(spawn)));
 

@@ -9,7 +9,8 @@ prepare:
   world-built: false
 timer: null
 spawns:
-  spectator: null
+  # Sample viewpoint only. New areas start with no explicit viewpoint.
+  spectator: {world: bingo, x: 0.5, y: 80, z: 0.5, yaw: 0, pitch: 0}
   introduction: null
   introduction-game-mode: ADVENTURE
 # LOCAL uses a disc around spawn at zero jitter and a ring at positive jitter (blocks).

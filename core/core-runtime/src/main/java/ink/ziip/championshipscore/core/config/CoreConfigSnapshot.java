@@ -33,7 +33,6 @@ public record CoreConfigSnapshot(
             String name,
             String username,
             String password,
-            boolean tls,
             int poolSize) {
         @Override
         public String toString() {
@@ -182,7 +181,6 @@ public record CoreConfigSnapshot(
                         (String) values.get("database.name"),
                         (String) values.get("database.username"),
                         (String) values.get("database.password"),
-                        (boolean) values.get("database.tls"),
                         (int) values.get("database.pool-size")),
                 new RedisConfig(
                         (Boolean) values.get("redis.enabled"),

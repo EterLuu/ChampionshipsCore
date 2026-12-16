@@ -64,8 +64,8 @@ class AceRaceCourseLoaderTest {
                 Arrays.asList(
                         null,
                         ConfiguredLocation.read(f.position(0)),
-                        ConfiguredLocation.read("other:0:70:40:0:0"),
-                        ConfiguredLocation.read("missing:0:70:40:0:0"),
+                        new ConfiguredLocation("other", 0, 70, 40, 0f, 0f),
+                        new ConfiguredLocation("missing", 0, 70, 40, 0f, 0f),
                         ConfiguredLocation.read(f.position(62)),
                         null,
                         null));
@@ -145,7 +145,8 @@ class AceRaceCourseLoaderTest {
         f.worldLoaded = false;
         f.gate("first", 1, 20, "none");
         f.config.setRespawnPoints(
-                java.util.Collections.nCopies(294, ConfiguredLocation.read("acerace:0:70:22:0:0")));
+                java.util.Collections.nCopies(
+                        294, new ConfiguredLocation("acerace", 0, 70, 22, 0f, 0f)));
         var course =
                 AceRaceCourseLoader.load(
                         f.config, "acerace", f.server, (action, detail) -> f.warnings.add(detail));
@@ -155,7 +156,7 @@ class AceRaceCourseLoaderTest {
         assertTrue(f.warnings.isEmpty());
         assertEquals(0, f.lookups);
         f.config.setRespawnPoints(
-                Arrays.asList(null, ConfiguredLocation.read("otherworld:0:70:22:0:0")));
+                Arrays.asList(null, new ConfiguredLocation("otherworld", 0, 70, 22, 0f, 0f)));
         AceRaceCourseLoader.load(
                 f.config, "acerace", f.server, (action, detail) -> f.warnings.add(detail));
         assertEquals(2, f.warnings.size());
@@ -235,8 +236,9 @@ class AceRaceCourseLoaderTest {
             return section;
         }
 
-        String position(int z) {
-            return "course:0:70:" + z + ":0:0";
+        Object position(int z) {
+            return java.util.Map.of(
+                    "world", "course", "x", 0, "y", 70, "z", z, "yaw", 0, "pitch", 0);
         }
 
         AceRaceCourse load() {
