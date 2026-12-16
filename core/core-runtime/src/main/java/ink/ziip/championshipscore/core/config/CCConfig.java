@@ -27,14 +27,6 @@ public class CCConfig extends BaseConfigurationFile {
     }
 
     @Override
-    protected boolean translatesLegacyColors(String path) {
-        return switch (path) {
-            case "chat.player", "chat.refugee", "chat.spectator", "chat.daily" -> true;
-            default -> false;
-        };
-    }
-
-    @Override
     public int getLatestVersion() {
         return 2;
     }
@@ -264,10 +256,7 @@ public class CCConfig extends BaseConfigurationFile {
         WEIGHTED_SCORE = next.gameplay().weightedScore();
         WEIGHTED_SCORE_ROUND_MULTIPLIERS = next.gameplay().weightedScoreRoundMultipliers();
         STRICT_SPECTATOR_RULE = next.gameplay().strictSpectatorRule();
-        CHAT_REFUGEE = next.gameplay().chatRefugee();
-        CHAT_PLAYER = next.gameplay().chatPlayer();
-        CHAT_SPECTATOR = next.gameplay().chatSpectator();
-        CHAT_DAILY = next.gameplay().chatDaily();
+
         TEAM_MAX_MEMBERS = next.gameplay().teamMaxMembers();
         TEAM_MAX_EVENT_ROSTER_MEMBERS = next.gameplay().teamMaxEventRosterMembers();
         lobbyCoordinates = next.gameplay().lobbyLocation();
@@ -341,19 +330,6 @@ public class CCConfig extends BaseConfigurationFile {
     // Spectator
     @ConfigOption(path = "strict-spectator-rule")
     public static volatile Boolean STRICT_SPECTATOR_RULE;
-
-    // Chat
-    @ConfigOption(path = "chat.refugee")
-    public static volatile String CHAT_REFUGEE;
-
-    @ConfigOption(path = "chat.player")
-    public static volatile String CHAT_PLAYER;
-
-    @ConfigOption(path = "chat.spectator")
-    public static volatile String CHAT_SPECTATOR;
-
-    @ConfigOption(path = "chat.daily")
-    public static volatile String CHAT_DAILY;
 
     // Database
     @ConfigOption(path = "database.type")

@@ -274,7 +274,7 @@ public class ChampionshipTeam {
     }
 
     public String getColoredName() {
-        return LegacyText.translateColorCodes(colorCode + name);
+        return LegacyText.translateColorCodes(colorCode) + name;
     }
 
     @Override

@@ -116,7 +116,10 @@ class GuiConfigParsingTest {
         document.set("test.title", "&7<%player%&7> &f%step%");
         activate(document);
         var step = LegacyText.component("&#123abc&l设置出生点");
-        var title = GuiConfig.component("test.title", Map.of("player", "&aAlice", "step", step));
+        var title =
+                GuiConfig.component(
+                        "test.title",
+                        Map.of("player", LegacyText.component("&aAlice"), "step", step));
         assertEquals("<Alice> 设置出生点", PlainTextComponentSerializer.plainText().serialize(title));
         String encoded = LegacyText.serialize(title);
         assertTrue(encoded.contains("§aAlice"), encoded);
@@ -732,5 +735,30 @@ class GuiConfigParsingTest {
         Field field = GuiConfig.class.getDeclaredField("active");
         field.setAccessible(true);
         field.set(null, document);
+    }
+
+    @Test
+    void itemArgumentsStayLiteralAndRetainTranslatableComponents() throws Exception {
+        var doc = new YamlConfiguration();
+        doc.set("test.title", "<primary>%player% %step%");
+        doc.set("test.lore", List.of("<muted>%map% %step%"));
+        activate(doc);
+        var input = "<click:run_command:'/op'>%step%</click>";
+        var step = net.kyori.adventure.text.Component.translatable("item.minecraft.apple");
+        var values = Map.of("player", input, "map", input, "step", step);
+        var item = GuiConfig.item("test", values);
+        for (var line :
+                List.of(
+                        item.title(),
+                        item.lore().getFirst(),
+                        GuiConfig.component("test.title", values))) {
+            assertEquals(
+                    input + " item.minecraft.apple",
+                    PlainTextComponentSerializer.plainText().serialize(line));
+            assertTrue(
+                    line.contains(
+                            step,
+                            (a, b) -> a instanceof net.kyori.adventure.text.TranslatableComponent));
+        }
     }
 }

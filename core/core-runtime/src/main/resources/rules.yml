@@ -9,10 +9,10 @@ schedule:
   opening-countdown-seconds: 10
   inter-round-countdown-seconds: 5
   arena-preparation-seconds: 12
-  border: "&#696969━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  border: "<subtle>━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   next-round-soon:
-    - "&#fff566&l下一轮准备 &#bababa•&#ededed 即将进入场地"
-# 每节 1 至 4 行纯文本。announcement 使用颜色码，边框由 schedule.border 统一添加。
+    - "<highlight><bold>下一轮准备 </bold><muted>•<primary> 即将进入场地"
+# 每节 1 至 4 行纯文本。announcement 使用 MiniMessage，边框由 schedule.border 统一添加。
 games:
   Bingo:
     goal:
@@ -30,14 +30,14 @@ games:
       - 留一枚火箭，方便离开深谷或返回队友身边。
     announcement:
       introduction:
-        - "&#fff566&l宾果飞速 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed在三维度探索、采集与合成，完成宾果卡上的目标。"
-        - "&#ededed优先连成 &#ff6b26横线/竖线/对角线&#ededed，抢占先手高分。"
-        - "&#bababa赛制 &#ff6b261轮 &#bababa•&#ededed 自由探索完成目标并连线"
+        - "<highlight><bold>宾果飞速 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>在三维度探索、采集与合成，完成宾果卡上的目标。"
+        - "<primary>优先连成 <accent>横线/竖线/对角线<primary>，抢占先手高分。"
+        - "<muted>赛制 <accent>1轮 <muted>•<primary> 自由探索完成目标并连线"
       points:
-        - "&#fff566&l宾果飞速 &#bababa•&#ededed 积分规则"
-        - "&#ededed同一目标按完成先后给 &#ff6b26阶梯分&#ededed，积分归完成者。"
-        - "&#ededed每连成一条线，全队每人均可获 &#ff6b26连线奖励&#ededed。"
+        - "<highlight><bold>宾果飞速 </bold><muted>•<primary> 积分规则"
+        - "<primary>同一目标按完成先后给 <accent>阶梯分<primary>，积分归完成者。"
+        - "<primary>每连成一条线，全队每人均可获 <accent>连线奖励<primary>。"
   ParkourTag:
     goal:
       - 每队选一名追击者，其余队员负责逃脱。
@@ -55,15 +55,15 @@ games:
       - 追击者可以提前截住对手的落点。
     announcement:
       introduction:
-        - "&#fff566&l跑酷追击 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed每队派出一名追击者抓捕对手，其余队员负责逃脱。"
-        - "&#ededed追击者尽快全员抓捕，逃脱者尽量坚持到结束。"
-        - "&#bababa赛制 &#ff6b26循环对阵 &#bababa•&#ededed 每轮 &#ff6b2660秒"
+        - "<highlight><bold>跑酷追击 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>每队派出一名追击者抓捕对手，其余队员负责逃脱。"
+        - "<primary>追击者尽快全员抓捕，逃脱者尽量坚持到结束。"
+        - "<muted>赛制 <accent>循环对阵 <muted>•<primary> 每轮 <accent>60秒"
       points:
-        - "&#fff566&l跑酷追击 &#bababa•&#ededed 积分规则"
-        - "&#ededed逃脱者存活到底每人得 &#ff6b2620分&#ededed，每 10 秒另得 &#ff6b262分&#ededed。"
-        - "&#ededed追击者按速度得分，每抓一人另得 &#ff6b266分&#ededed。"
-        - "&#ededed更快完成全员抓捕的队伍，全员再获额外奖励。"
+        - "<highlight><bold>跑酷追击 </bold><muted>•<primary> 积分规则"
+        - "<primary>逃脱者存活到底每人得 <accent>20分<primary>，每 10 秒另得 <accent>2分<primary>。"
+        - "<primary>追击者按速度得分，每抓一人另得 <accent>6分<primary>。"
+        - "<primary>更快完成全员抓捕的队伍，全员再获额外奖励。"
   BattleBox:
     goal:
       - 两队争夺中央区域，填满本队羊毛或消灭对手。
@@ -77,14 +77,14 @@ games:
       - 记住队友的装备和位置，听到淘汰提示及时支援。
     announcement:
       introduction:
-        - "&#fff566&l斗战方框 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed开局先在准备区选套装，再入场争夺中央区域。"
-        - "&#ededed率先用本队羊毛填满中央或击败对手即可获胜。"
-        - "&#bababa赛制 &#ff6b26循环对阵 &#bababa•&#ededed 每轮 &#ff6b2660秒"
+        - "<highlight><bold>斗战方框 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>开局先在准备区选套装，再入场争夺中央区域。"
+        - "<primary>率先用本队羊毛填满中央或击败对手即可获胜。"
+        - "<muted>赛制 <accent>循环对阵 <muted>•<primary> 每轮 <accent>60秒"
       points:
-        - "&#fff566&l斗战方框 &#bababa•&#ededed 积分规则"
-        - "&#ededed每淘汰一名对手，击杀者获得 &#ff6b2615分&#ededed。"
-        - "&#ededed胜方每人获得 &#ff6b2640分&#ededed，平局双方每人得 &#ff6b2615分&#ededed。"
+        - "<highlight><bold>斗战方框 </bold><muted>•<primary> 积分规则"
+        - "<primary>每淘汰一名对手，击杀者获得 <accent>15分<primary>。"
+        - "<primary>胜方每人获得 <accent>40分<primary>，平局双方每人得 <accent>15分<primary>。"
   TNTRun:
     goal:
       - 脚下的方块会陆续消失，尽量留在平台上。
@@ -98,14 +98,14 @@ games:
       - 提前看好下一段路线，遇到断路就找下层落点。
     announcement:
       introduction:
-        - "&#fff566&lTNT飞跃 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed脚下踩过的方块会迅速消失，保持移动别掉下去。"
-        - "&#ededed躲避头顶落下的 TNT 雨，尽量比对手存活更久。"
-        - "&#bababa赛制 &#ff6b263轮 &#bababa•&#ededed 每轮 &#ff6b263分钟"
+        - "<highlight><bold>TNT飞跃 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>脚下踩过的方块会迅速消失，保持移动别掉下去。"
+        - "<primary>躲避头顶落下的 TNT 雨，尽量比对手存活更久。"
+        - "<muted>赛制 <accent>3轮 <muted>•<primary> 每轮 <accent>3分钟"
       points:
-        - "&#fff566&lTNT飞跃 &#bababa•&#ededed 积分规则"
-        - "&#ededed每有一名选手先于你坠落，你获得 &#ff6b264分&#ededed。"
-        - "&#ededed存活前三名额外获得 &#ff6b26100/70/30分&#ededed。"
+        - "<highlight><bold>TNT飞跃 </bold><muted>•<primary> 积分规则"
+        - "<primary>每有一名选手先于你坠落，你获得 <accent>4分<primary>。"
+        - "<primary>存活前三名额外获得 <accent>100/70/30分<primary>。"
   LaserShowdown:
     goal:
       - 与队友配合，在限时内尽量多地淘汰对手。
@@ -121,14 +121,14 @@ games:
       - 熟悉手中枪械的射程，利用掩体完成装填。
     announcement:
       introduction:
-        - "&#fff566&l激光乱斗 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed选择五种激光方盒枪械交战，命中头部伤害更高。"
-        - "&#bababa赛制 &#ff6b263轮 &#bababa•&#ededed 每轮 &#ff6b2690秒"
+        - "<highlight><bold>激光乱斗 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>选择五种激光方盒枪械交战，命中头部伤害更高。"
+        - "<muted>赛制 <accent>3轮 <muted>•<primary> 每轮 <accent>90秒"
       points:
-        - "&#fff566&l激光乱斗 &#bababa•&#ededed 积分规则"
-        - "&#ededed每次激光击杀得 &#ff6b264分&#ededed，赛后按队伍击杀排名。"
-        - "&#ededed首名每人得 &#ff6b2660分&#ededed，逐档递减 &#ff6b265分&#ededed，最低 &#ff6b2610分&#ededed。"
-        - "&#ededed同击杀数并列同奖，零击杀队伍也参与排名。"
+        - "<highlight><bold>激光乱斗 </bold><muted>•<primary> 积分规则"
+        - "<primary>每次激光击杀得 <accent>4分<primary>，赛后按队伍击杀排名。"
+        - "<primary>首名每人得 <accent>60分<primary>，逐档递减 <accent>5分<primary>，最低 <accent>10分<primary>。"
+        - "<primary>同击杀数并列同奖，零击杀队伍也参与排名。"
   SkyWars:
     goal:
       - 在四分钟的空岛乱斗中，与队友生存到最后。
@@ -144,14 +144,14 @@ games:
       - TNT 需手动点燃，阵亡者的物品留在箱中。
     announcement:
       introduction:
-        - "&#fff566&l空岛乱斗 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed在出生岛搜集物资，搭桥进中心争夺宝箱并交战。"
-        - "&#ededed安全区持续收缩，与队友配合生存到最后。"
-        - "&#bababa赛制 &#ff6b261轮 &#bababa•&#ededed 时长 &#ff6b264分钟"
+        - "<highlight><bold>空岛乱斗 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>在出生岛搜集物资，搭桥进中心争夺宝箱并交战。"
+        - "<primary>安全区持续收缩，与队友配合生存到最后。"
+        - "<muted>赛制 <accent>1轮 <muted>•<primary> 时长 <accent>4分钟"
       points:
-        - "&#fff566&l空岛乱斗 &#bababa•&#ededed 积分规则"
-        - "&#ededed每有一人先于你出局得 &#ff6b268分&#ededed，每次击杀得 &#ff6b2640分&#ededed。"
-        - "&#ededed每完整淘汰一队每人得 &#ff6b264分&#ededed，存活到底得 &#ff6b2650分&#ededed。"
+        - "<highlight><bold>空岛乱斗 </bold><muted>•<primary> 积分规则"
+        - "<primary>每有一人先于你出局得 <accent>8分<primary>，每次击杀得 <accent>40分<primary>。"
+        - "<primary>每完整淘汰一队每人得 <accent>4分<primary>，存活到底得 <accent>50分<primary>。"
   SkyBlockle:
     goal:
       - 在十六分钟的空岛生存战中发育，守住最后空域。
@@ -169,14 +169,14 @@ games:
       - 本局无法进入下界和末地，TNT 需手动点燃。
     announcement:
       introduction:
-        - "&#fff566&l空岛生存战 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed搜集资源发育备战，善用本队专属乐魂掌控空域。"
-        - "&#ededed安全区分七段收缩，与队友配合生存到最后。"
-        - "&#bababa赛制 &#ff6b261轮 &#bababa•&#ededed 时长 &#ff6b2616分钟"
+        - "<highlight><bold>空岛生存战 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>搜集资源发育备战，善用本队专属乐魂掌控空域。"
+        - "<primary>安全区分七段收缩，与队友配合生存到最后。"
+        - "<muted>赛制 <accent>1轮 <muted>•<primary> 时长 <accent>16分钟"
       points:
-        - "&#fff566&l空岛生存战 &#bababa•&#ededed 积分规则"
-        - "&#ededed每有一人先于你出局得 &#ff6b268分&#ededed，每次击杀得 &#ff6b2640分&#ededed。"
-        - "&#ededed每完整淘汰一队每人得 &#ff6b264分&#ededed，存活到底得 &#ff6b2650分&#ededed。"
+        - "<highlight><bold>空岛生存战 </bold><muted>•<primary> 积分规则"
+        - "<primary>每有一人先于你出局得 <accent>8分<primary>，每次击杀得 <accent>40分<primary>。"
+        - "<primary>每完整淘汰一队每人得 <accent>4分<primary>，存活到底得 <accent>50分<primary>。"
   TGTTOS:
     goal:
       - 从起点出发，和全队尽快抵达另一边。
@@ -190,14 +190,14 @@ games:
       - 挖掘时可以共用通道，划船时留意上岸位置。
     announcement:
       introduction:
-        - "&#fff566&l去到另一边 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed用最快路线抵达终点，也可以设法干扰其他选手。"
-        - "&#bababa赛制 &#ff6b26多轮地图 &#bababa•&#ededed 每轮 &#ff6b2690秒"
+        - "<highlight><bold>去到另一边 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>用最快路线抵达终点，也可以设法干扰其他选手。"
+        - "<muted>赛制 <accent>多轮地图 <muted>•<primary> 每轮 <accent>90秒"
       points:
-        - "&#fff566&l去到另一边 &#bababa•&#ededed 积分规则"
-        - "&#ededed首位抵达得 &#ff6b2664分&#ededed，后续名次每人递减 &#ff6b261分&#ededed。"
-        - "&#ededed前 12 名另有个人奖励，首位额外得 &#ff6b2680分&#ededed。"
-        - "&#ededed前四支全员抵达的队伍将获得团队奖励。"
+        - "<highlight><bold>去到另一边 </bold><muted>•<primary> 积分规则"
+        - "<primary>首位抵达得 <accent>64分<primary>，后续名次每人递减 <accent>1分<primary>。"
+        - "<primary>前 12 名另有个人奖励，首位额外得 <accent>80分<primary>。"
+        - "<primary>前四支全员抵达的队伍将获得团队奖励。"
   ParkourWarrior:
     goal:
       - 在限时内通过更多检查点，争取冲过终点。
@@ -212,14 +212,14 @@ games:
       - 先看剩余时间，给主线和终点留出足够余量。
     announcement:
       introduction:
-        - "&#fff566&l跑路战士 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed挑战主线与不同星级支线，选好适合自己的终点。"
-        - "&#ededed最后 &#ff6b2630秒&#ededed 进入突然死亡，坠落后将无法复活。"
-        - "&#bababa赛制 &#ff6b261轮 &#bababa•&#ededed 限时冲刺并自选终点"
+        - "<highlight><bold>跑路战士 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>挑战主线与不同星级支线，选好适合自己的终点。"
+        - "<primary>最后 <accent>30秒<primary> 进入突然死亡，坠落后将无法复活。"
+        - "<muted>赛制 <accent>1轮 <muted>•<primary> 限时冲刺并自选终点"
       points:
-        - "&#fff566&l跑路战士 &#bababa•&#ededed 积分规则"
-        - "&#ededed通过检查点与 &#ff6b26高星支线&#ededed 得分，星级越高收益越高。"
-        - "&#ededed冲过 &#ff6b26简单/普通/困难&#ededed 终点可提高团队结算倍率。"
+        - "<highlight><bold>跑路战士 </bold><muted>•<primary> 积分规则"
+        - "<primary>通过检查点与 <accent>高星支线<primary> 得分，星级越高收益越高。"
+        - "<primary>冲过 <accent>简单/普通/困难<primary> 终点可提高团队结算倍率。"
   HotyCodyDusky:
     goal:
       - 头上的鳕鱼代表你被标记，倒计时前把它传出去。
@@ -235,15 +235,15 @@ games:
       - 留意倒计时和身后动静，别把自己逼进死角。
     announcement:
       introduction:
-        - "&#fff566&l烫手鳕鱼 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed开局先分散 &#ff6b2615秒&#ededed，持鱼前 &#ff6b263秒&#ededed 免疫后拍打传鱼。"
-        - "&#ededed首趟 &#ff6b2655秒&#ededed 并逐趟缩短，末段冲刺且猎物周期显形。"
-        - "&#bababa赛制 &#ff6b263轮 &#bababa•&#ededed 留到最后即安全"
+        - "<highlight><bold>烫手鳕鱼 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>开局先分散 <accent>15秒<primary>，持鱼前 <accent>3秒<primary> 免疫后拍打传鱼。"
+        - "<primary>首趟 <accent>55秒<primary> 并逐趟缩短，末段冲刺且猎物周期显形。"
+        - "<muted>赛制 <accent>3轮 <muted>•<primary> 留到最后即安全"
       points:
-        - "&#fff566&l烫手鳕鱼 &#bababa•&#ededed 积分规则"
-        - "&#ededed开局被点名得 &#ff6b2610分&#ededed，每淘汰一人存活者得 &#ff6b2615分&#ededed。"
-        - "&#ededed每有队伍全员出局，存活者再各得 &#ff6b2615分&#ededed。"
-        - "&#ededed存活前三档另得 &#ff6b2625/20/15分&#ededed，同时出局并列。"
+        - "<highlight><bold>烫手鳕鱼 </bold><muted>•<primary> 积分规则"
+        - "<primary>开局被点名得 <accent>10分<primary>，每淘汰一人存活者得 <accent>15分<primary>。"
+        - "<primary>每有队伍全员出局，存活者再各得 <accent>15分<primary>。"
+        - "<primary>存活前三档另得 <accent>25/20/15分<primary>，同时出局并列。"
   BuildMart:
     goal:
       - 分工采集材料，在基地按蓝图还原建筑。
@@ -259,13 +259,13 @@ games:
       - 先核对方块朝向和数量，再决定是否做黄金蓝图。
     announcement:
       introduction:
-        - "&#fff566&l匹配赛建 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed前往公共仓库收集材料，回到基地按蓝图还原建筑。"
-        - "&#bababa赛制 &#ff6b261轮 &#bababa•&#ededed 限时内争取更高总星数"
+        - "<highlight><bold>匹配赛建 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>前往公共仓库收集材料，回到基地按蓝图还原建筑。"
+        - "<muted>赛制 <accent>1轮 <muted>•<primary> 限时内争取更高总星数"
       points:
-        - "&#fff566&l匹配赛建 &#bababa•&#ededed 积分规则"
-        - "&#ededed按蓝图 &#ff6b26星级与阶段&#ededed 计分，后期每星分值更高。"
-        - "&#ededed未完工建筑按还原比例折算，&#ff6b26总星排名&#ededed 另有奖励。"
+        - "<highlight><bold>匹配赛建 </bold><muted>•<primary> 积分规则"
+        - "<primary>按蓝图 <accent>星级与阶段<primary> 计分，后期每星分值更高。"
+        - "<primary>未完工建筑按还原比例折算，<accent>总星排名<primary> 另有奖励。"
   AceRace:
     goal:
       - 按顺序完成全部圈数，尽快冲过终点。
@@ -280,15 +280,15 @@ games:
       - 过弯先找下一个进度点，切勿抄近路漏掉检查点。
     announcement:
       introduction:
-        - "&#fff566&l王牌竞速 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed在立体赛道高速冲刺，依次通过检查点完成全部圈数。"
-        - "&#ededed经过重生点会自动存档，跌落后返回最近重生点。"
-        - "&#bababa赛制 &#ff6b261轮 &#bababa•&#ededed 按完赛顺序排名"
+        - "<highlight><bold>王牌竞速 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>在立体赛道高速冲刺，依次通过检查点完成全部圈数。"
+        - "<primary>经过重生点会自动存档，跌落后返回最近重生点。"
+        - "<muted>赛制 <accent>1轮 <muted>•<primary> 按完赛顺序排名"
       points:
-        - "&#fff566&l王牌竞速 &#bababa•&#ededed 积分规则"
-        - "&#ededed完赛基础分 &#ff6b26500分 &#ededed起，每后一名减 10 分，保底 80 分。"
-        - "&#ededed前三名另得 &#ff6b26320/260/200分&#ededed，前 19 名皆有额外奖励。"
-        - "&#ededed未在限时内冲线完赛则不获得积分。"
+        - "<highlight><bold>王牌竞速 </bold><muted>•<primary> 积分规则"
+        - "<primary>完赛基础分 <accent>500分 <primary>起，每后一名减 10 分，保底 80 分。"
+        - "<primary>前三名另得 <accent>320/260/200分<primary>，前 19 名皆有额外奖励。"
+        - "<primary>未在限时内冲线完赛则不获得积分。"
   RiptideRush:
     goal:
       - 跟上木筏，避开沿途障碍，坚持到航程结束。
@@ -303,14 +303,14 @@ games:
       - 停船时先看提示，再应对踩色、躲避或侧向墙。
     announcement:
       introduction:
-        - "&#fff566&l激流勇进 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed跟上木筏穿墙、答题与过节奏门，停船迎接新挑战。"
-        - "&#ededed开局带一次护盾，航程三成时破碎，再失误即出局。"
-        - "&#bababa赛制 &#ff6b263轮 &#bababa•&#ededed 每轮最多 &#ff6b265分30秒"
+        - "<highlight><bold>激流勇进 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>跟上木筏穿墙、答题与过节奏门，停船迎接新挑战。"
+        - "<primary>开局带一次护盾，航程三成时破碎，再失误即出局。"
+        - "<muted>赛制 <accent>3轮 <muted>•<primary> 每轮最多 <accent>5分30秒"
       points:
-        - "&#fff566&l激流勇进 &#bababa•&#ededed 积分规则"
-        - "&#ededed每有一人先于你出局，你获得 &#ff6b264分&#ededed。"
-        - "&#ededed前三名另得 &#ff6b26100/70/30分&#ededed，同时出局并列。"
+        - "<highlight><bold>激流勇进 </bold><muted>•<primary> 积分规则"
+        - "<primary>每有一人先于你出局，你获得 <accent>4分<primary>。"
+        - "<primary>前三名另得 <accent>100/70/30分<primary>，同时出局并列。"
   FrostbiteFrenzy:
     goal:
       - 各队成员分区乱斗，争取更多有效击杀。
@@ -326,15 +326,15 @@ games:
       - 留意快捷栏上方补给说明，保温时抢下份补给。
     announcement:
       introduction:
-        - "&#fff566&l霜冻决斗 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed每轮四场地同时乱斗，每队每个场地派出 &#ff6b261人&#ededed。"
-        - "&#ededed冻结对手使其失温，抢夺金色补给并善用热能道具。"
-        - "&#bababa赛制 &#ff6b263轮 &#bababa•&#ededed 每轮 &#ff6b263分30秒"
+        - "<highlight><bold>霜冻决斗 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>每轮四场地同时乱斗，每队每个场地派出 <accent>1人<primary>。"
+        - "<primary>冻结对手使其失温，抢夺金色补给并善用热能道具。"
+        - "<muted>赛制 <accent>3轮 <muted>•<primary> 每轮 <accent>3分30秒"
       points:
-        - "&#fff566&l霜冻决斗 &#bababa•&#ededed 积分规则"
-        - "&#ededed每次有效击杀得 &#ff6b266分&#ededed，单纯冻结不计分。"
-        - "&#ededed按队伍击杀排名，前十一名每人得 &#ff6b2660至10分&#ededed。"
-        - "&#ededed同击杀数并列同奖，三轮个人积分累计入队。"
+        - "<highlight><bold>霜冻决斗 </bold><muted>•<primary> 积分规则"
+        - "<primary>每次有效击杀得 <accent>6分<primary>，单纯冻结不计分。"
+        - "<primary>按队伍击杀排名，前十一名每人得 <accent>60至10分<primary>。"
+        - "<primary>同击杀数并列同奖，三轮个人积分累计入队。"
   FrostbiteConquest:
     goal:
       - 站进据点，保持本队在点内的人数领先。
@@ -352,14 +352,14 @@ games:
       - 冰弓冻敌，热弹弩救队友，保温期无法占点。
     announcement:
       introduction:
-        - "&#fff566&l霜冻纷争 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed争夺外圈、内圈与中央据点，保持点内人数领先。"
-        - "&#ededed两分钟开放内圈并获一次重生，三分钟升起中央点。"
-        - "&#bababa赛制 &#ff6b263轮 &#bababa•&#ededed 每轮 &#ff6b265分钟"
+        - "<highlight><bold>霜冻纷争 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>争夺外圈、内圈与中央据点，保持点内人数领先。"
+        - "<primary>两分钟开放内圈并获一次重生，三分钟升起中央点。"
+        - "<muted>赛制 <accent>3轮 <muted>•<primary> 每轮 <accent>5分钟"
       points:
-        - "&#fff566&l霜冻纷争 &#bababa•&#ededed 积分规则"
-        - "&#ededed点内人数领先持续得分，击杀与存活本身不加分。"
-        - "&#ededed三轮累计据点分，头名并列时最多加时 &#ff6b2630秒&#ededed。"
+        - "<highlight><bold>霜冻纷争 </bold><muted>•<primary> 积分规则"
+        - "<primary>点内人数领先持续得分，击杀与存活本身不加分。"
+        - "<primary>三轮累计据点分，头名并列时最多加时 <accent>30秒<primary>。"
   LaserBox:
     goal:
       - 双方各有 50 点进度，清空对方或限时领先获胜。
@@ -374,14 +374,14 @@ games:
       - 留意进度条变化，后期一次击杀即可逆转局势。
     announcement:
       introduction:
-        - "&#fff566&l激光方盒 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed双方各有 &#ff6b2650点&#ededed 进度，清空对方或限时领先获胜。"
-        - "&#ededed击杀夺取 &#ff6b265/7/10点&#ededed 进度，阵亡 4 秒重生并获保护。"
-        - "&#bababa赛制 &#ff6b26循环对阵 &#bababa•&#ededed 每轮 &#ff6b2690秒"
+        - "<highlight><bold>激光方盒 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>双方各有 <accent>50点<primary> 进度，清空对方或限时领先获胜。"
+        - "<primary>击杀夺取 <accent>5/7/10点<primary> 进度，阵亡 4 秒重生并获保护。"
+        - "<muted>赛制 <accent>循环对阵 <muted>•<primary> 每轮 <accent>90秒"
       points:
-        - "&#fff566&l激光方盒 &#bababa•&#ededed 积分规则"
-        - "&#ededed每次击杀得 &#ff6b2615分&#ededed，胜方每人 &#ff6b2640分&#ededed，平局 &#ff6b2615分&#ededed。"
-        - "&#ededed所有轮次的个人积分累计计入队伍总成绩。"
+        - "<highlight><bold>激光方盒 </bold><muted>•<primary> 积分规则"
+        - "<primary>每次击杀得 <accent>15分<primary>，胜方每人 <accent>40分<primary>，平局 <accent>15分<primary>。"
+        - "<primary>所有轮次的个人积分累计计入队伍总成绩。"
   CraftingFeast:
     goal:
       - 分工经营餐厅，采集制作成品，及时完成订单。
@@ -396,14 +396,14 @@ games:
       - 贵宾分值高且耐心短，建议优先安排处理。
     announcement:
       introduction:
-        - "&#fff566&l合成盛宴 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed各队经营独立餐厅，分工采集制作并右键交付顾客。"
-        - "&#ededed外卖按单号放进出餐格，避免顾客超时流失。"
-        - "&#bababa赛制 &#ff6b261轮 &#bababa•&#ededed 正式营业默认 &#ff6b2610分钟"
+        - "<highlight><bold>合成盛宴 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>各队经营独立餐厅，分工采集制作并右键交付顾客。"
+        - "<primary>外卖按单号放进出餐格，避免顾客超时流失。"
+        - "<muted>赛制 <accent>1轮 <muted>•<primary> 正式营业默认 <accent>10分钟"
       points:
-        - "&#fff566&l合成盛宴 &#bababa•&#ededed 积分规则"
-        - "&#ededed堂食得 &#ff6b26基础分/小费/连单奖&#ededed，流失会降口碑断连。"
-        - "&#ededed外卖须在骑手走前整批备齐，队分由 &#ff6b26全队平分&#ededed。"
+        - "<highlight><bold>合成盛宴 </bold><muted>•<primary> 积分规则"
+        - "<primary>堂食得 <accent>基础分/小费/连单奖<primary>，流失会降口碑断连。"
+        - "<primary>外卖须在骑手走前整批备齐，队分由 <accent>全队平分<primary>。"
   IAmNotARobot:
     goal:
       - 四人先分走独立赛道，汇合协作闯关，全员冲线。
@@ -420,14 +420,14 @@ games:
       - 赛道跌落只回本段起点，过关前等齐所有队友。
     announcement:
       introduction:
-        - "&#fff566&l人机验证 &#bababa•&#ededed 游戏介绍"
-        - "&#ededed每队同跑专属赛道，先过四段跑酷再提交验证。"
-        - "&#ededed协作完成滑轨三题与三轮立体拼合，全员冲线完赛。"
-        - "&#bababa赛制 &#ff6b261轮 &#bababa•&#ededed 限时 &#ff6b2615分钟"
+        - "<highlight><bold>人机验证 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>每队同跑专属赛道，先过四段跑酷再提交验证。"
+        - "<primary>协作完成滑轨三题与三轮立体拼合，全员冲线完赛。"
+        - "<muted>赛制 <accent>1轮 <muted>•<primary> 限时 <accent>15分钟"
       points:
-        - "&#fff566&l人机验证 &#bababa•&#ededed 积分规则"
-        - "&#ededed各关按耗时排名，首名 &#ff6b26100分&#ededed，逐名减 10 保底 10 分。"
-        - "&#ededed全程冲线另按总耗时排双倍分，队员平分队伍总分。"
+        - "<highlight><bold>人机验证 </bold><muted>•<primary> 积分规则"
+        - "<primary>各关按耗时排名，首名 <accent>100分<primary>，逐名减 10 保底 10 分。"
+        - "<primary>全程冲线另按总耗时排双倍分，队员平分队伍总分。"
   Dodgebolt:
     goal:
       - 决赛五局三胜，率先赢下三局的队伍夺冠。
@@ -442,13 +442,13 @@ games:
       - 留意箭的刷新位置，移动时留出转身空间。
     announcement:
       introduction:
-        - "&#fff566&l躲避箭 &#bababa•&#ededed 最终对决"
-        - "&#ededed对阵双方：%team% &#bababa对阵 %rival%"
-        - "&#ededed决赛采用 &#ff6b26五局三胜制&#ededed，一箭命中即可淘汰对手。"
+        - "<highlight><bold>躲避箭 </bold><muted>•<primary> 最终对决"
+        - "<primary>对阵双方：%team% <muted>对阵 %rival%"
+        - "<primary>决赛采用 <accent>五局三胜制<primary>，一箭命中即可淘汰对手。"
       points:
-        - "&#fff566&l躲避箭 &#bababa•&#ededed 对决规则"
-        - "&#ededed淘汰对方全队赢下一局，先赢 &#ff6b263局 &#ededed夺得冠军。"
-        - "&#ededed射出的箭落到对面半场，平台随回合推进收缩。"
+        - "<highlight><bold>躲避箭 </bold><muted>•<primary> 对决规则"
+        - "<primary>淘汰对方全队赢下一局，先赢 <accent>3局 <primary>夺得冠军。"
+        - "<primary>射出的箭落到对面半场，平台随回合推进收缩。"
   DragonEggCarnival:
     goal:
       - 两队从相对平台出发，争夺三项末地进度。
@@ -465,14 +465,14 @@ games:
       - 复活后的短暂强化期适合迅速返回战场。
     announcement:
       introduction:
-        - "&#fff566&l龙蛋狂欢 &#bababa•&#ededed 最终对决"
-        - "&#ededed对阵双方：%team% &#bababa对阵 %rival%"
-        - "&#ededed双方从相对平台出发，展开完整末影龙对决。"
-        - "&#ededed率先完成 &#ff6b26解放末地/下一世代/远程折跃 &#ededed两项夺冠。"
+        - "<highlight><bold>龙蛋狂欢 </bold><muted>•<primary> 最终对决"
+        - "<primary>对阵双方：%team% <muted>对阵 %rival%"
+        - "<primary>双方从相对平台出发，展开完整末影龙对决。"
+        - "<primary>率先完成 <accent>解放末地/下一世代/远程折跃 <primary>两项夺冠。"
       points:
-        - "&#fff566&l龙蛋狂欢 &#bababa•&#ededed 对决规则"
-        - "&#ededed摧毁水晶为全队补 &#ff6b262颗末影珍珠&#ededed 并随机强化装备。"
-        - "&#ededed每累计造成 &#ff6b2620%龙伤&#ededed，对手将受到 &#ff6b268秒&#ededed 负面状态。"
+        - "<highlight><bold>龙蛋狂欢 </bold><muted>•<primary> 对决规则"
+        - "<primary>摧毁水晶为全队补 <accent>2颗末影珍珠<primary> 并随机强化装备。"
+        - "<primary>每累计造成 <accent>20%龙伤<primary>，对手将受到 <accent>8秒<primary> 负面状态。"
   SulfurSoccer:
     goal:
       - 试踢不计分，正式开球先达目标球数即获胜。
@@ -488,10 +488,10 @@ games:
       - 门将用快捷栏前三格选扑救方向，点球禁珍珠。
     announcement:
       introduction:
-        - "&#fff566&l硫方足球 &#bababa•&#ededed 最终对决"
-        - "&#ededed对阵双方：%team% &#bababa对阵 %rival%"
-        - "&#ededed先试踢热身，正式开球后先达 &#ff6b26目标球数&#ededed 夺冠。"
+        - "<highlight><bold>硫方足球 </bold><muted>•<primary> 最终对决"
+        - "<primary>对阵双方：%team% <muted>对阵 %rival%"
+        - "<primary>先试踢热身，正式开球后先达 <accent>目标球数<primary> 夺冠。"
       points:
-        - "&#fff566&l硫方足球 &#bababa•&#ededed 对决规则"
-        - "&#ededed空手击球破门得分，每 &#ff6b268秒&#ededed 可用一次末影珍珠。"
-        - "&#ededed常规时间战平进入 &#ff6b26点球大战&#ededed，逐对加赛决出胜负。"
+        - "<highlight><bold>硫方足球 </bold><muted>•<primary> 对决规则"
+        - "<primary>空手击球破门得分，每 <accent>8秒<primary> 可用一次末影珍珠。"
+        - "<primary>常规时间战平进入 <accent>点球大战<primary>，逐对加赛决出胜负。"

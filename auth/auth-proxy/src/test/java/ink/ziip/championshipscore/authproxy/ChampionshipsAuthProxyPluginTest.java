@@ -21,17 +21,17 @@ class ChampionshipsAuthProxyPluginTest {
         String original =
                 "dont-edit-this: {version: 2}\n"
                         + "messages:\n"
-                        + "  banned: '&c%reason%/%expires%'\n"
+                        + "  banned: '<danger>%reason%/%expires%'\n"
                         + "  unbound: ''\n";
         Files.writeString(file, original);
         try (var defaults = getClass().getResourceAsStream("/config.yml")) {
             var config = ChampionshipsAuthProxyPlugin.loadConfiguration(file.toFile(), defaults);
-            assertEquals("&c%reason%/%expires%", config.getString("messages.banned"));
+            assertEquals("<danger>%reason%/%expires%", config.getString("messages.banned"));
             assertEquals("", config.getString("messages.unbound"));
             assertFalse(config.contains("messages.not-bound"));
             assertEquals(2, config.get("dont-edit-this.version"));
             var presentation = BanPresentation.from(config::getString, "messages.banned");
-            assertEquals("&c违反服务器规则/请查看账号页面", presentation.render(null, null));
+            assertEquals("<danger>违反服务器规则/请查看账号页面", presentation.render(null, null));
             assertTrue(config.getString("messages.unavailable").contains("账号服务"));
             var once = Files.readString(file);
             AuthProxyConfig.migrateIfNeeded(file);
@@ -46,6 +46,11 @@ class ChampionshipsAuthProxyPluginTest {
             Files.copy(defaults, file);
         }
         var original = Files.readString(file);
+        assertTrue(original.contains("<accent><bold>"));
+        assertFalse(
+                java.util.regex.Pattern.compile("(?i)§|&[#0-9a-fklmnorx]")
+                        .matcher(original)
+                        .find());
         try (var defaults = getClass().getResourceAsStream("/config.yml")) {
             var config = ChampionshipsAuthProxyPlugin.loadConfiguration(file.toFile(), defaults);
             assertEquals(2, config.get("dont-edit-this.version"));
@@ -126,5 +131,15 @@ class ChampionshipsAuthProxyPluginTest {
                     ChampionshipsAuthProxyPlugin.rejectionLog(example[0], example[1], example[2]),
                     "player=" + example[0]);
         }
+    }
+
+    @Test
+    void serializesExactHexAndLeavesUserTagsLiteral() {
+        var ban =
+                new BanPresentation(
+                        "<accent>%reason% %expires%", "default", "unknown", "raw", "UTC");
+        assertEquals(
+                "§x§f§f§6§b§2§6<red> <brand>", ProxyText.format(ban.render("<red>", "<brand>")));
+        assertTrue(ProxyText.format("<prefix:admin>").contains("管理"));
     }
 }

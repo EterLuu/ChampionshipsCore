@@ -29,13 +29,17 @@ public abstract class BaseConfigurationManager extends BaseManager {
     @Override
     public void unload() {}
 
+    protected boolean loadConfiguration(BaseConfigurationFile file) {
+        return file.initializeConfigurationChecked(plugin.getFolder());
+    }
+
     public boolean reload() {
         Map<BaseConfigurationFile, String> snapshots = new IdentityHashMap<>();
         for (BaseConfigurationFile configurationFile : configs)
             snapshots.put(configurationFile, configurationFile.captureRuntimeConfiguration());
 
         for (BaseConfigurationFile baseConfigurationFile : configs) {
-            if (baseConfigurationFile.initializeConfigurationChecked(plugin.getFolder())) continue;
+            if (loadConfiguration(baseConfigurationFile)) continue;
             snapshots.forEach(BaseConfigurationFile::restoreRuntimeConfiguration);
             return false;
         }

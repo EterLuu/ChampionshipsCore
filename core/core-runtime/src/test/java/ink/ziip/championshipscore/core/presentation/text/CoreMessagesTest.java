@@ -48,6 +48,9 @@ class CoreMessagesTest {
         config.loadFromConfiguration(document);
         var team = new ChampionshipTeam(1, "Team%arg1%", "red", "&c", null) {};
         assertEquals(
+                LegacyText.translateColorCodes("&#ededed") + "<brand>",
+                CoreMessages.formatPlayerNameOnly("<brand>"));
+        assertEquals(
                 LegacyText.translateColorCodes("&#edededAlice"),
                 CoreMessages.formatPlayerName("Alice", null));
         assertEquals(

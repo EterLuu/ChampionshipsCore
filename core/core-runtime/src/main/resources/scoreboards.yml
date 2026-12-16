@@ -1,7 +1,7 @@
 dont-edit-this:
   version: 2
 # ChampionshipsCore owns every sidebar shown by the event server and remote Bingo worker.
-# Unified modern Hex palette (&#RRGGBB only; no § or bare #RRGGBB). Max 15 rendered lines.
+# MiniMessage templates. Max 15 rendered lines.
 
 settings:
   enabled: true
@@ -10,121 +10,121 @@ settings:
 
 presentation:
   map-status:
-    entry: '  {map.game-color}{map.game} &#696969/ {map.publish-glyph}&#ededed{map.name}'
-    runtime-separator: '&#bababa / '
-    game-colors: ['&#ff7373', '&#24abff', '&#31e061', '&#ae70ff', '&#ffb830', '&#3fb2ba']
-    ready-glyph: '&#31e061✓ '
-    published-glyph: '&#fff566⚠ '
-    unpublished-glyph: '&#ff5555✗ '
+    entry: '  {map.game-color}{map.game} <subtle>/ {map.publish-glyph}<primary>{map.name}'
+    runtime-separator: '<muted> / '
+    game-colors: ['<#ff7373>', '<#24abff>', '<#31e061>', '<#ae70ff>', '<#ffb830>', '<#3fb2ba>']
+    ready-glyph: '<success>✓ '
+    published-glyph: '<highlight>⚠ '
+    unpublished-glyph: '<danger>✗ '
   map-edit:
-    progress-complete: '&#31e061'
-    progress-incomplete: '&#fff566'
-    errors-complete: '&#31e061'
-    errors-incomplete: '&#ff5555'
+    progress-complete: '<success>'
+    progress-incomplete: '<highlight>'
+    errors-complete: '<success>'
+    errors-incomplete: '<danger>'
 
 values:
   map-publish:
-    ready: "&#31e061已发布"
-    published: "&#fff566有未发布修改"
-    unpublished: "&#ff5555尚未发布"
-    all-ready: "&#31e061全部已发布"
-    any-unpublished: "&#fff566存在草稿或未保存修改"
+    ready: "<success>已发布"
+    published: "<highlight>有未发布修改"
+    unpublished: "<danger>尚未发布"
+    all-ready: "<success>全部已发布"
+    any-unpublished: "<highlight>存在草稿或未保存修改"
   map-status:
-    runtime-unknown: "&#bababa未知"
+    runtime-unknown: "<muted>未知"
   map-edit:
-    world-unbound: "&#ff5555大厅编辑"
-    world-correct: "&#31e061正确"
-    world-wrong: "&#ff5555错误"
-    world-invalid: "&#ff5555&l✗ 当前不在编辑世界，无法安全捕获配置"
-    incomplete: "&#ff5555&l✗ 地图配置尚未完成"
-    dirty: "&#ff6b26&l⚠ 修改尚未发布，不能用于比赛"
-    complete: "&#31e061&l✓ 配置完整且已发布"
+    world-unbound: "<danger>大厅编辑"
+    world-correct: "<success>正确"
+    world-wrong: "<danger>错误"
+    world-invalid: "<danger><bold>✗ 当前不在编辑世界，无法安全捕获配置</bold>"
+    incomplete: "<danger><bold>✗ 地图配置尚未完成</bold>"
+    dirty: "<accent><bold>⚠ 修改尚未发布，不能用于比赛</bold>"
+    complete: "<success><bold>✓ 配置完整且已发布</bold>"
   game:
     role-spectator: "观战"
     role-participant: "参赛"
-    spectator: "&#bababa观战者"
-    round-event: "&#bababa轮次：&#ff6b26{round}&#bababa/{total}"
-    round-daily: "&#bababa模式：&#24abff日常局"
-    round-manual: "&#bababa模式：&#ededed练习局"
+    spectator: "<muted>观战者"
+    round-event: "<muted>轮次：<accent>{round}<muted>/{total}"
+    round-daily: "<muted>模式：<info>日常局"
+    round-manual: "<muted>模式：<primary>练习局"
     status:
-      waiting: "&#bababa等待中"
-      loading: "&#bababa加载中"
-      introduction: "&#24abff规则介绍"
-      interactive-intro: "&#24abff互动教学"
-      preparation: "&#fff566准备中"
-      countdown: "&#fff566倒计时"
-      progress: "&#31e061进行中"
-      stopping: "&#ff6b26结算中"
-      end: "&#ff6b26已结束"
+      waiting: "<muted>等待中"
+      loading: "<muted>加载中"
+      introduction: "<info>规则介绍"
+      interactive-intro: "<info>互动教学"
+      preparation: "<highlight>准备中"
+      countdown: "<highlight>倒计时"
+      progress: "<success>进行中"
+      stopping: "<accent>结算中"
+      end: "<accent>已结束"
   match:
-    undecided: "&#bababa待定"
+    undecided: "<muted>待定"
   riptide:
     challenge:
-      waiting: "&#bababa等待开始"
-      ended: "&#bababa已结束"
-      moving: "&#ededed行进"
-      pass: "&#ededed穿越"
-      math: "&#ededed解题"
-      rhythm: "&#ededed节奏"
-      side-sweep: "&#ededed侧向"
-      side-math: "&#ededed侧向+解题"
-      color-floor: "&#fff566踩色 {round}"
-      dodge: "&#ff6b26躲避"
-      departing: "&#fff566准备启程"
+      waiting: "<muted>等待开始"
+      ended: "<muted>已结束"
+      moving: "<primary>行进"
+      pass: "<primary>穿越"
+      math: "<primary>解题"
+      rhythm: "<primary>节奏"
+      side-sweep: "<primary>侧向"
+      side-math: "<primary>侧向+解题"
+      color-floor: "<highlight>踩色 {round}"
+      dodge: "<accent>躲避"
+      departing: "<highlight>准备启程"
   frostbite:
     state:
-      waiting: "&#bababa等待开始"
-      ended: "&#bababa已结束"
-      spectator: "&#bababa观战者"
-      active: "&#31e061行动中"
-      frozen: "&#24abff被冻结"
-      heated: "&#ff6b26保温中"
+      waiting: "<muted>等待开始"
+      ended: "<muted>已结束"
+      spectator: "<muted>观战者"
+      active: "<success>行动中"
+      frozen: "<info>被冻结"
+      heated: "<accent>保温中"
   hoty:
     phase:
-      waiting: "&#bababa等待开始"
-      ended: "&#bababa已结束"
-      scatter: "&#24abff开局散开"
-      immunity: "&#8a70ff第 {wave} 趟 • 免疫"
-      chase: "&#fff566第 {wave} 趟 • 追逐"
-      frenzy: "&#ff5555&l第 {wave} 趟 • 冲刺"
-      frozen: "&#24abff第 {wave} 趟 • 冻结"
-      intermission: "&#31e061休整换趟"
+      waiting: "<muted>等待开始"
+      ended: "<muted>已结束"
+      scatter: "<info>开局散开"
+      immunity: "<special>第 {wave} 趟 • 免疫"
+      chase: "<highlight>第 {wave} 趟 • 追逐"
+      frenzy: "<danger><bold>第 {wave} 趟 • 冲刺</bold>"
+      frozen: "<info>第 {wave} 趟 • 冻结"
+      intermission: "<success>休整换趟"
     state:
-      waiting: "&#bababa准备中"
-      ended: "&#bababa已结束"
-      spectator: "&#bababa观战者"
-      eliminated: "&#bababa已出局"
-      scatter: "&#24abff散开就位"
-      intermission: "&#31e061安全休整"
-      holder: "&#ff5555&l持鱼中"
-      holder-frenzy: "&#ff5555&l持鱼 • 冲刺"
-      runner: "&#31e061安全躲避"
-      runner-protected: "&#ff6b26护身躲避"
+      waiting: "<muted>准备中"
+      ended: "<muted>已结束"
+      spectator: "<muted>观战者"
+      eliminated: "<muted>已出局"
+      scatter: "<info>散开就位"
+      intermission: "<success>安全休整"
+      holder: "<danger><bold>持鱼中</bold>"
+      holder-frenzy: "<danger><bold>持鱼 • 冲刺</bold>"
+      runner: "<success>安全躲避"
+      runner-protected: "<accent>护身躲避"
   ranking:
-    none: "&#bababa暂无排行"
-    bingo-daily-row: "{rank.team-color}{rank.position}. {rank.team} &#bababa({rank.tasks}项)"
-    bingo-daily-own-row: "{rank.team-color}&l▶ {rank.position}. {rank.team} &#bababa({rank.tasks}项)"
+    none: "<muted>暂无排行"
+    bingo-daily-row: "{rank.team-color}{rank.position}. {rank.team} <muted>({rank.tasks}项)"
+    bingo-daily-own-row: "{rank.team-color}<bold>▶ {rank.position}. {rank.team} </bold><muted>({rank.tasks}项)"
 
 style:
-  title: '&#ffb830&l联&#ffa026&l合&#ff881d&l锦&#ff7015&l标&#ff580e&l赛'
-  separator: '&#696969━━━━━━━━━━━━━━━━'
-  footer: '&#31e061HAMMER&#ededed x &#ff5555RIA&#ededed x &#ae70ffINF&#ededed x &#24abff&lHS'
+  title: '<gradient:#ffb830:#ff580e><bold>联合锦标赛</bold></gradient>'
+  separator: '<subtle>━━━━━━━━━━━━━━━━'
+  footer: '<success>HAMMER<primary> x <danger>RIA<primary> x <special>INF<primary> x <info><bold>HS</bold>'
 
 boards:
   lobby:
     title: '{style.title}'
     lines:
       - '{style.separator}'
-      - '&#bababa赛程轮次：&#ff6b26{lobby.round-total}&#bababa/{lobby.round-max}'
-      - '&#bababa下轮加权：&#fff566{lobby.round-weight}x'
+      - '<muted>赛程轮次：<accent>{lobby.round-total}<muted>/{lobby.round-max}'
+      - '<muted>下轮加权：<highlight>{lobby.round-weight}x'
       - ''
-      - '&#bababa所属队伍：{viewer.team}'
+      - '<muted>所属队伍：{viewer.team}'
       - ''
-      - '&#bababa个人积分：&#ff6b26{lobby.player-points}'
-      - '&#bababa个人排名：&#24abff#{lobby.player-rank}'
+      - '<muted>个人积分：<accent>{lobby.player-points}'
+      - '<muted>个人排名：<info>#{lobby.player-rank}'
       - ''
-      - '&#bababa团队积分：&#ff6b26{lobby.team-points}'
-      - '&#bababa团队排名：&#8a70ff#{lobby.team-rank}'
+      - '<muted>团队积分：<accent>{lobby.team-points}'
+      - '<muted>团队排名：<special>#{lobby.team-rank}'
       - ''
       - '{style.footer}'
 
@@ -132,61 +132,61 @@ boards:
     title: '{style.title}'
     lines:
       - '{style.separator}'
-      - '&#bababa当前游戏：&#fff566{daily.selected-game}'
-      - '&#bababa当前状态：&#31e061{daily.queue-state}'
+      - '<muted>当前游戏：<highlight>{daily.selected-game}'
+      - '<muted>当前状态：<success>{daily.queue-state}'
       - ''
-      - '&#bababa小队队长：&#24abff{daily.party-leader}'
-      - '&#bababa小队人数：&#ff6b26{daily.party-size}'
+      - '<muted>小队队长：<info>{daily.party-leader}'
+      - '<muted>小队人数：<accent>{daily.party-size}'
       - ''
-      - '&#bababa等候人数：&#ff6b26{daily.queue-players}'
-      - '&#bababa启程倒计时：&#ff6b26{daily.countdown}'
+      - '<muted>等候人数：<accent>{daily.queue-players}'
+      - '<muted>启程倒计时：<accent>{daily.countdown}'
       - ''
       - '{style.footer}'
 
   map-status:
-    title: '&#24abff&l地图状态'
+    title: '<info><bold>地图状态</bold>'
     lines:
       - '{style.separator}'
-      - '&#bababa世界：&#ededed{world.name}'
-      - '&#bababa关联地图：&#ededed{map.count}'
+      - '<muted>世界：<primary>{world.name}'
+      - '<muted>关联地图：<primary>{map.count}'
       - '{map.entries}'
       - ''
-      - '&#bababa发布状态：{map.publish-status}'
-      - '&#bababa运行状态：{map.runtime-status}'
-      - '&#bababa版本：&#ededed{map.revision}'
+      - '<muted>发布状态：{map.publish-status}'
+      - '<muted>运行状态：{map.runtime-status}'
+      - '<muted>版本：<primary>{map.revision}'
       - ''
-      - '&#ff6b26&l⚠ 当前不是地图编辑模式'
-      - '&#bababa直接修改可能不会进入已发布模板'
-      - '&#bababa请使用 &#ededed/cc map edit <游戏>'
+      - '<accent><bold>⚠ 当前不是地图编辑模式</bold>'
+      - '<muted>直接修改可能不会进入已发布模板'
+      - '<muted>请使用 <primary>/cc map edit <游戏>'
 
   map-edit:
-    title: '&#ffb830&l地图编辑'
+    title: '<accent><bold>地图编辑</bold>'
     lines:
       - '{style.separator}'
-      - '&#bababa游戏：&#fff566{edit.game}'
-      - '&#bababa地图：&#ededed{edit.map}'
-      - '&#bababa世界：&#ededed{edit.world}'
-      - '&#bababa当前位置：{edit.world-status}'
+      - '<muted>游戏：<highlight>{edit.game}'
+      - '<muted>地图：<primary>{edit.map}'
+      - '<muted>世界：<primary>{edit.world}'
+      - '<muted>当前位置：{edit.world-status}'
       - ''
-      - '&#bababa配置进度：{edit.progress-color}{edit.done}/{edit.total}'
-      - '&#bababa尚缺配置：{edit.error-color}{edit.errors}'
-      - '&#bababa发布状态：{edit.publish-status}'
-      - '&#bababa版本：&#ededed{edit.revision}'
+      - '<muted>配置进度：{edit.progress-color}{edit.done}/{edit.total}'
+      - '<muted>尚缺配置：{edit.error-color}{edit.errors}'
+      - '<muted>发布状态：{edit.publish-status}'
+      - '<muted>版本：<primary>{edit.revision}'
       - ''
       - '{edit.warning}'
-      - '&#bababa潜行 + F 打开工作室菜单'
+      - '<muted>潜行 + F 打开工作室菜单'
 
   games:
     BattleBox:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa对阵：{match.right} &#bababa对阵 {match.left}'
-        - '&#bababa所选套装：&#ff6b26{battlebox.kit}'
+        - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
+        - '<muted>所选套装：<accent>{battlebox.kit}'
         - ''
         - '{style.footer}'
 
@@ -194,12 +194,12 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa对阵：{match.right} &#bababa对阵 {match.left}'
-        - '&#bababa本轮角色：&#ff6b26{parkourtag.role}'
+        - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
+        - '<muted>本轮角色：<accent>{parkourtag.role}'
         - ''
         - '{style.footer}'
 
@@ -207,11 +207,11 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa剩余存活：&#ff6b26{tntrun.alive}&#bababa人'
+        - '<muted>剩余存活：<accent>{tntrun.alive}<muted>人'
         - ''
         - '{style.footer}'
 
@@ -219,13 +219,13 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa边界距离：&#ff5555{skyisland.border-distance}&#bababa格'
-        - '&#bababa存活队伍：&#ff6b26{skyisland.teams}&#bababa队'
-        - '&#bababa存活玩家：&#ff6b26{skyisland.alive}&#bababa人'
+        - '<muted>边界距离：<danger>{skyisland.border-distance}<muted>格'
+        - '<muted>存活队伍：<accent>{skyisland.teams}<muted>队'
+        - '<muted>存活玩家：<accent>{skyisland.alive}<muted>人'
         - ''
         - '{style.footer}'
 
@@ -233,13 +233,13 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa边界距离：&#ff5555{skyisland.border-distance}&#bababa格'
-        - '&#bababa存活队伍：&#ff6b26{skyisland.teams}&#bababa队'
-        - '&#bababa存活玩家：&#ff6b26{skyisland.alive}&#bababa人'
+        - '<muted>边界距离：<danger>{skyisland.border-distance}<muted>格'
+        - '<muted>存活队伍：<accent>{skyisland.teams}<muted>队'
+        - '<muted>存活玩家：<accent>{skyisland.alive}<muted>人'
         - ''
         - '{style.footer}'
 
@@ -247,16 +247,16 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa当前阶段：{hoty.phase}'
-        - '&#bababa我的状态：{hoty.state}'
-        - '&#bababa持鱼招数：&#ededed{hoty.skill}'
+        - '<muted>当前阶段：{hoty.phase}'
+        - '<muted>我的状态：{hoty.state}'
+        - '<muted>持鱼招数：<primary>{hoty.skill}'
         - ''
-        - '&#bababa剩余存活：&#ff6b26{hoty.alive-players}&#bababa人 &#696969• &#ff6b26{hoty.alive-teams}&#bababa队'
-        - '&#8a70ff持鱼目标 &#bababa({hoty.holder-count})'
+        - '<muted>剩余存活：<accent>{hoty.alive-players}<muted>人 <subtle>• <accent>{hoty.alive-teams}<muted>队'
+        - '<special>持鱼目标 <muted>({hoty.holder-count})'
         - '{hoty.holders}'
         - ''
         - '{style.footer}'
@@ -265,29 +265,29 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa本轮地图：&#ededed{game.map}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>本轮地图：<primary>{game.map}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa已抵达终点：&#ff6b26{tgttos.arrived}'
-        - '&#bababa本队未抵达：&#ff6b26{tgttos.team-remaining}'
+        - '<muted>已抵达终点：<accent>{tgttos.arrived}'
+        - '<muted>本队未抵达：<accent>{tgttos.team-remaining}'
         - ''
         - '{style.footer}'
 
     LaserShowdown:
       title: '{style.title}'
-      ranking-line: '{rank.team-color}{rank.position}. {rank.team} &#ededed{rank.score}'
-      own-ranking-line: '{rank.team-color}&l▶ {rank.position}. {rank.team} &#fff566&l{rank.score}'
+      ranking-line: '{rank.team-color}{rank.position}. {rank.team} <primary>{rank.score}'
+      own-ranking-line: '{rank.team-color}<bold>▶ {rank.position}. {rank.team} </bold><highlight><bold>{rank.score}</bold>'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa个人击杀：&#ff6b26{lasershowdown.kills}'
+        - '<muted>个人击杀：<accent>{lasershowdown.kills}'
         - ''
-        - '&#8a70ff乱斗总榜'
+        - '<special>乱斗总榜'
         - '{ranking}'
         - ''
         - '{style.footer}'
@@ -296,14 +296,14 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#8a70ff达成关卡'
-        - '&#bababa主线：&#ff6b265-{parkourwarrior.main-total}'
-        - '&#bababa支线：&#ededed1-{parkourwarrior.sub1}/2-{parkourwarrior.sub2}/3-{parkourwarrior.sub3}/4-{parkourwarrior.sub4}'
-        - '&#bababa星级：&#ff6b262☆:{parkourwarrior.star2} &#ededed3☆:{parkourwarrior.star3} &#fff5664☆:{parkourwarrior.star4} &#ffd8665☆:{parkourwarrior.star5}'
+        - '<special>达成关卡'
+        - '<muted>主线：<accent>5-{parkourwarrior.main-total}'
+        - '<muted>支线：<primary>1-{parkourwarrior.sub1}/2-{parkourwarrior.sub2}/3-{parkourwarrior.sub3}/4-{parkourwarrior.sub4}'
+        - '<muted>星级：<accent>2☆:{parkourwarrior.star2} <primary>3☆:{parkourwarrior.star3} <highlight>4☆:{parkourwarrior.star4} <highlight>5☆:{parkourwarrior.star5}'
         - ''
         - '{style.footer}'
 
@@ -311,27 +311,27 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#ffd866最终对决：&#fff566&l{game.name}'
-        - '&#bababa场地状态：{game.status}'
+        - '<highlight>最终对决：<highlight><bold>{game.name}</bold>'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '{decarnival.team} &#bababa: &#ff6b26{decarnival.team-wins}&#bababa/2'
-        - '{decarnival.rival} &#bababa: &#ff6b26{decarnival.rival-wins}&#bababa/2'
+        - '{decarnival.team} <muted>: <accent>{decarnival.team-wins}<muted>/2'
+        - '{decarnival.rival} <muted>: <accent>{decarnival.rival-wins}<muted>/2'
         - ''
         - '{style.footer}'
 
     Bingo:
       title: '{style.title}'
-      ranking-line: '{rank.team-color}{rank.position}. {rank.team} &#ededed{rank.score} &#bababa({rank.tasks})'
-      own-ranking-line: '{rank.team-color}&l▶ {rank.position}. {rank.team} &#fff566&l{rank.score} &#bababa({rank.tasks})'
+      ranking-line: '{rank.team-color}{rank.position}. {rank.team} <primary>{rank.score} <muted>({rank.tasks})'
+      own-ranking-line: '{rank.team-color}<bold>▶ {rank.position}. {rank.team} </bold><highlight><bold>{rank.score} </bold><muted>({rank.tasks})'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa本队任务：&#ff6b26{viewer.tasks}'
+        - '<muted>本队任务：<accent>{viewer.tasks}'
         - ''
-        - '&#8a70ff积分总榜'
+        - '<special>积分总榜'
         - '{ranking}'
         - ''
         - '{style.footer}'
@@ -340,12 +340,12 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa所属队伍：{viewer.team}'
-        - '&#bababa当前关卡：&#24abff{robot.room}'
+        - '<muted>所属队伍：{viewer.team}'
+        - '<muted>当前关卡：<info>{robot.room}'
         - ''
         - '{style.footer}'
 
@@ -353,15 +353,15 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa本队积分：&#ff6b26{craftingfeast.score}'
-        - '&#bababa订单：&#31e061{craftingfeast.completed} &#696969• &#bababa流失：&#ff5555{craftingfeast.missed}'
-        - '&#bababa外卖送出：&#24abff{craftingfeast.delivered}'
-        - '&#bababa口碑：{craftingfeast.rating}'
-        - '&#bababa连单：&#fff566{craftingfeast.streak}'
+        - '<muted>本队积分：<accent>{craftingfeast.score}'
+        - '<muted>订单：<success>{craftingfeast.completed} <subtle>• <muted>流失：<danger>{craftingfeast.missed}'
+        - '<muted>外卖送出：<info>{craftingfeast.delivered}'
+        - '<muted>口碑：{craftingfeast.rating}'
+        - '<muted>连单：<highlight>{craftingfeast.streak}'
         - ''
         - '{style.footer}'
 
@@ -369,13 +369,13 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa完成建筑：&#ff6b26{buildmart.completed}'
-        - '&#bababa累计星数：&#ff6b26{buildmart.stars}'
-        - '&#ffd866黄金蓝图：&#fff566{buildmart.golden-blueprint}'
+        - '<muted>完成建筑：<accent>{buildmart.completed}'
+        - '<muted>累计星数：<accent>{buildmart.stars}'
+        - '<highlight>黄金蓝图：<highlight>{buildmart.golden-blueprint}'
         - ''
         - '{style.footer}'
 
@@ -383,13 +383,13 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#ffd866最终对决：&#fff566&l{game.name}'
-        - '&#bababa当前局数：&#ff6b26{dodgebolt.round}&#bababa/5'
-        - '&#bababa场地状态：{game.status}'
+        - '<highlight>最终对决：<highlight><bold>{game.name}</bold>'
+        - '<muted>当前局数：<accent>{dodgebolt.round}<muted>/5'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '{dodgebolt.right-team} &#bababa: &#ff6b26{dodgebolt.right-wins}&#bababa局 &#696969• &#fff566{dodgebolt.right-alive}&#bababa人'
-        - '{dodgebolt.left-team} &#bababa: &#ff6b26{dodgebolt.left-wins}&#bababa局 &#696969• &#fff566{dodgebolt.left-alive}&#bababa人'
-        - '&#bababa本场射箭：&#ededed{dodgebolt.shots}'
+        - '{dodgebolt.right-team} <muted>: <accent>{dodgebolt.right-wins}<muted>局 <subtle>• <highlight>{dodgebolt.right-alive}<muted>人'
+        - '{dodgebolt.left-team} <muted>: <accent>{dodgebolt.left-wins}<muted>局 <subtle>• <highlight>{dodgebolt.left-alive}<muted>人'
+        - '<muted>本场射箭：<primary>{dodgebolt.shots}'
         - ''
         - '{style.footer}'
 
@@ -397,15 +397,15 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa当前名次：&#ff6b26{acerace.position}'
-        - '&#bababa当前圈数：&#ff6b26{acerace.lap}'
-        - '&#bababa检查点：&#ededed{acerace.checkpoint}'
-        - '&#bababa圈速：&#fff566{acerace.lap-times}'
-        - '&#bababa已完赛：&#ededed{acerace.finished}'
+        - '<muted>当前名次：<accent>{acerace.position}'
+        - '<muted>当前圈数：<accent>{acerace.lap}'
+        - '<muted>检查点：<primary>{acerace.checkpoint}'
+        - '<muted>圈速：<highlight>{acerace.lap-times}'
+        - '<muted>已完赛：<primary>{acerace.finished}'
         - ''
         - '{style.footer}'
 
@@ -413,29 +413,29 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa航线进度：&#ff6b26{riptide.progress}'
-        - '&#bababa剩余参赛：&#ff6b26{riptide.alive}&#bababa人'
-        - '&#bababa当前挑战：{riptide.challenge}'
+        - '<muted>航线进度：<accent>{riptide.progress}'
+        - '<muted>剩余参赛：<accent>{riptide.alive}<muted>人'
+        - '<muted>当前挑战：{riptide.challenge}'
         - ''
         - '{style.footer}'
 
     FrostbiteConquest:
       title: '{style.title}'
-      ranking-line: '{rank.team-color}{rank.position}. {rank.team} &#ededed{rank.score}'
-      own-ranking-line: '{rank.team-color}&l▶ {rank.position}. {rank.team} &#fff566&l{rank.score}'
+      ranking-line: '{rank.team-color}{rank.position}. {rank.team} <primary>{rank.score}'
+      own-ranking-line: '{rank.team-color}<bold>▶ {rank.position}. {rank.team} </bold><highlight><bold>{rank.score}</bold>'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa玩家状态：{conquest.state} &#696969• &#ff6b26{conquest.score}'
+        - '<muted>玩家状态：{conquest.state} <subtle>• <accent>{conquest.score}'
         - ''
-        - '&#8a70ff积分总榜'
+        - '<special>积分总榜'
         - '{ranking}'
         - ''
         - '{style.footer}'
@@ -444,12 +444,12 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa本局击杀：&#ff6b26{frostbite.kills}'
-        - '&#bababa玩家状态：{frostbite.state}'
+        - '<muted>本局击杀：<accent>{frostbite.kills}'
+        - '<muted>玩家状态：{frostbite.state}'
         - ''
         - '{style.footer}'
 
@@ -457,13 +457,13 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#bababa当前游戏：&#fff566&l{game.name}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
-        - '&#bababa场地状态：{game.status}'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa对阵：{match.right} &#bababa对阵 {match.left}'
-        - '&#bababa比分：&#ff6b26{laserbox.right-progress} &#bababa: &#ff6b26{laserbox.left-progress}'
-        - '&#bababa本局击杀：&#ff6b26{laserbox.kills}'
+        - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
+        - '<muted>比分：<accent>{laserbox.right-progress} <muted>: <accent>{laserbox.left-progress}'
+        - '<muted>本局击杀：<accent>{laserbox.kills}'
         - ''
         - '{style.footer}'
 
@@ -471,12 +471,12 @@ boards:
       title: '{style.title}'
       lines:
         - '{style.separator}'
-        - '&#ffd866最终对决：&#fff566&l{game.name}'
-        - '&#bababa场地状态：{game.status}'
+        - '<highlight>最终对决：<highlight><bold>{game.name}</bold>'
+        - '<muted>场地状态：{game.status}'
         - ''
-        - '&#bababa对阵：{match.right} &#bababa对阵 {match.left}'
-        - '&#bababa比分：&#ff6b26{sulfursoccer.right-goals} &#bababa: &#ff6b26{sulfursoccer.left-goals}'
-        - '&#bababa获胜目标：&#ff6b26{sulfursoccer.target}&#bababa球'
-        - '&#bababa赛况：&#ededed{sulfursoccer.state}'
+        - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
+        - '<muted>比分：<accent>{sulfursoccer.right-goals} <muted>: <accent>{sulfursoccer.left-goals}'
+        - '<muted>获胜目标：<accent>{sulfursoccer.target}<muted>球'
+        - '<muted>赛况：<primary>{sulfursoccer.state}'
         - ''
         - '{style.footer}'

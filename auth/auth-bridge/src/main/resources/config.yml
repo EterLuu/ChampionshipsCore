@@ -22,46 +22,46 @@ access:
   fail-closed-before-first-sync: true
 messages:
   unbound: |-
-    &#ff6b26你还没有获得服务器准入资格，请加入 QQ 群 785674678 申请获取准入资格。
+    <accent>你还没有获得服务器准入资格，请加入 QQ 群 785674678 申请获取准入资格。
   banned: |-
-    &#ff6b26你已被服务器封禁。
+    <accent>你已被服务器封禁。
   maintenance: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l暂时无法连接
-    &#ededed
-    &#ededed服务器正在维护账号资料
-    &#bababa请稍后重新连接；维护期间请不要重复尝试登录。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>暂时无法连接</bold>
+
+    <primary>服务器正在维护账号资料
+    <muted>请稍后重新连接；维护期间请不要重复尝试登录。
+    <subtle><strikethrough>--------------------------------</strikethrough>
   unavailable: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l暂时无法连接
-    &#ededed
-    &#ededed账号服务暂时不可用
-    &#bababa请稍后重新连接；如果问题持续，请联系管理员。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>暂时无法连接</bold>
+
+    <primary>账号服务暂时不可用
+    <muted>请稍后重新连接；如果问题持续，请联系管理员。
+    <subtle><strikethrough>--------------------------------</strikethrough>
   uuid-mismatch: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l身份验证失败
-    &#ededed
-    &#ededed当前玩家身份与网站记录不一致
-    &#bababa请通过指定代理重新连接，不要使用直连地址。
-    &#bababa如果仍然无法进入，请联系管理员。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>身份验证失败</bold>
+
+    <primary>当前玩家身份与网站记录不一致
+    <muted>请通过指定代理重新连接，不要使用直连地址。
+    <muted>如果仍然无法进入，请联系管理员。
+    <subtle><strikethrough>--------------------------------</strikethrough>
   username-updated: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l账号信息已更新
-    &#ededed
-    &#ededed旧玩家名：&#bababa%old%
-    &#ededed新玩家名：&#fff566%new%
-    &#bababa请重新连接服务器以继续游戏。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>账号信息已更新</bold>
+
+    <primary>旧玩家名：<muted>%old%
+    <primary>新玩家名：<highlight>%new%
+    <muted>请重新连接服务器以继续游戏。
+    <subtle><strikethrough>--------------------------------</strikethrough>
   revoked: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l无法继续游戏
-    &#ededed
-    &#ededed你的服务器准入资格已被撤销
-    &#bababa请加入 QQ 群 785674678，申请恢复准入资格。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>无法继续游戏</bold>
+
+    <primary>你的服务器准入资格已被撤销
+    <muted>请加入 QQ 群 785674678，申请恢复准入资格。
+    <subtle><strikethrough>--------------------------------</strikethrough>
 ban-presentation:
   default-reason: "违反服务器规则"
   unknown-expiry: "请查看账号页面"
@@ -73,9 +73,9 @@ forwarding-ticket:
   hmac-secret: ""
   ttl-seconds: 60
   rejected-message: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l身份验证失败
-    &#ededed
-    &#ededed代理转发凭据无效或已过期
-    &#bababa请通过指定代理重新连接，不要使用直连地址。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>身份验证失败</bold>
+
+    <primary>代理转发凭据无效或已过期
+    <muted>请通过指定代理重新连接，不要使用直连地址。
+    <subtle><strikethrough>--------------------------------</strikethrough>

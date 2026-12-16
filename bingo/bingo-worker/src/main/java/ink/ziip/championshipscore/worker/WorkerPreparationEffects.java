@@ -111,7 +111,8 @@ final class WorkerPreparationEffects implements WorkerPreparation.Host {
             forEachPreparationPlayer(
                     current,
                     (player, snapshot) -> {
-                        WorkerPresentationService.sendSection(player, lines);
+                        WorkerPresentationService.sendSection(
+                                player, lines, manifest.runtimeRules().presentation());
                         player.playSound(
                                 player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1F, 1F);
                     });

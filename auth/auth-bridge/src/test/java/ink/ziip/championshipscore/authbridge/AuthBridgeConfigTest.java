@@ -20,6 +20,11 @@ class AuthBridgeConfigTest {
             Files.copy(in, file);
         }
         var original = Files.readString(file);
+        assertTrue(original.contains("<accent><bold>"));
+        assertFalse(
+                java.util.regex.Pattern.compile("(?i)§|&[#0-9a-fklmnorx]")
+                        .matcher(original)
+                        .find());
         AuthBridgeConfig.migrateIfNeeded(file);
         assertEquals(original, Files.readString(file));
         var yaml = YamlConfiguration.loadConfiguration(file.toFile());
@@ -48,5 +53,17 @@ class AuthBridgeConfigTest {
                     IllegalArgumentException.class, () -> AuthBridgeConfig.migrateIfNeeded(file));
             assertEquals(original, Files.readString(file));
         }
+    }
+
+    @Test
+    void rendersThemeAndKeepsBanFieldsLiteral() {
+        var ban =
+                new ink.ziip.championshipscore.auth.BanPresentation(
+                        "<prefix:cc><accent>%reason% %until%", "default", "unknown", "raw", "UTC");
+        var component = BridgeText.component(ban.render("<red>%until%</red>", "<brand>"));
+        assertEquals(
+                "[CC] <red>%until%</red> <brand>",
+                net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                        .serialize(component));
     }
 }

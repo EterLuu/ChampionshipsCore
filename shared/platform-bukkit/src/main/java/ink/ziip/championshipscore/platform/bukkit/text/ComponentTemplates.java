@@ -12,12 +12,28 @@ import java.util.regex.Pattern;
 
 /** One substitution pass preserves rich and translatable arguments, including literal tokens. */
 public final class ComponentTemplates {
-    private static final Pattern TOKEN = Pattern.compile("%[^%\\s]+%");
+    private static final Pattern TOKEN = Pattern.compile("%[\\w.-]+%|\\{[\\w.-]+}");
 
     private ComponentTemplates() {}
 
     public static Component render(String template, Map<String, Component> values) {
         return render(template, values, false);
+    }
+
+    public static Map<String, Component> arguments(Map<String, ?> placeholders) {
+        var result = new java.util.HashMap<String, Component>();
+        placeholders.forEach(
+                (key, value) ->
+                        result.put(
+                                "%" + key + "%",
+                                value instanceof Component c
+                                        ? c
+                                        : Component.text(String.valueOf(value))));
+        return result;
+    }
+
+    public static Component render(Component template, Map<String, Component> values) {
+        return renderNode(template, Style.empty(), values, false);
     }
 
     /** Task state titles may deliberately recolour and strike through every rich name child. */

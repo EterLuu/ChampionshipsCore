@@ -1,8 +1,8 @@
 package ink.ziip.championshipscore.platform.bukkit.gui;
 
+import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.InventoryItemTemplate;
-import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -17,7 +17,22 @@ public final class InventoryItems {
     private InventoryItems() {}
 
     public static Component text(String template, Map<String, String> values) {
-        return LegacyText.component(MessageTemplate.render(template, values))
+        var args = new java.util.HashMap<String, Component>();
+        values.forEach(
+                (key, value) ->
+                        args.put(
+                                key,
+                                switch (key) {
+                                    case "%prefix%", "%card-title%", "%win-hint%", "%click-hint%" ->
+                                            LegacyText.component(value);
+                                    case "%player%",
+                                            "%formatted-player%",
+                                            "%team-label%",
+                                            "%title%" ->
+                                            LegacyText.legacyComponent(value);
+                                    default -> Component.text(value);
+                                }));
+        return ComponentTemplates.render(template, args)
                 .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 

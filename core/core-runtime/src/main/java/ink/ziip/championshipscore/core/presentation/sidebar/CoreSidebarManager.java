@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.SharedSidebar;
+import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.RankingWindow;
 import ink.ziip.championshipscore.spi.game.EditorSession;
@@ -467,14 +468,27 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         values.put("edit.done", Integer.toString(session.configDone()));
         values.put("edit.total", Integer.toString(session.configTotal()));
         values.put("edit.errors", Integer.toString(errors.size()));
-        values.put("edit.progress-color", config.mapPresentation().progressColor(complete));
-        values.put("edit.error-color", config.mapPresentation().errorColor(complete));
+
         values.put(
                 "edit.revision",
                 Integer.toString(Objects.requireNonNullElse(map.getPrepareRevision(), 0)));
         values.put("edit.publish-status", publishStatus(config, map));
         values.put("edit.warning", editWarning(config, map, complete, correctWorld));
-        return renderTemplate(player, config.mapEdit(), values);
+        var template = config.mapEdit();
+        var lines =
+                template.lines().stream()
+                        .map(
+                                line ->
+                                        line.replace(
+                                                        "{edit.progress-color}",
+                                                        config.mapPresentation()
+                                                                .progressColor(complete))
+                                                .replace(
+                                                        "{edit.error-color}",
+                                                        config.mapPresentation()
+                                                                .errorColor(complete)))
+                        .toList();
+        return renderRaw(player, template.title(), lines, values, config.papiFallback());
     }
 
     private RenderedSidebar renderMapStatus(
@@ -500,7 +514,10 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                         .distinct()
                         .reduce(
                                 (left, right) ->
-                                        left + config.mapPresentation().runtimeSeparator() + right)
+                                        left
+                                                + LegacyText.translateColorCodes(
+                                                        config.mapPresentation().runtimeSeparator())
+                                                + right)
                         .orElse(
                                 config.value(
                                         "map-status.runtime-unknown",
@@ -517,13 +534,14 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             if ("{map.entries}".equals(raw)) {
                 for (MapDescriptor descriptor : maps.stream().limit(maxMapEntries).toList()) {
                     lines.add(
-                            LegacyText.component(
+                            ComponentTemplates.render(
                                     config.mapPresentation()
                                             .mapEntry(
                                                     descriptor.game(),
-                                                    descriptor.mapName(),
+                                                    "{map.name}",
                                                     descriptor.config().isPrepareReady(),
-                                                    descriptor.config().isPreparePublished())));
+                                                    descriptor.config().isPreparePublished()),
+                                    Map.of("{map.name}", Component.text(descriptor.mapName()))));
                 }
                 continue;
             }
@@ -589,36 +607,34 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             List<String> rawLines,
             Map<String, String> values,
             boolean papi) {
-        Map<String, String> effectiveValues = withViewerValues(player, values);
-        StringBuilder batch = new StringBuilder(replaceValues(title, effectiveValues));
-        for (String line : rawLines)
-            batch.append('\u0000').append(replaceValues(line, effectiveValues));
-        String renderedBatch = batch.toString();
-        if (papi && renderedBatch.indexOf('%') >= 0) {
-            renderedBatch = PlaceholderAPI.setPlaceholders(player, renderedBatch);
+        var args = sidebarArguments(withViewerValues(player, values));
+        var renderedTitle = ComponentTemplates.render(title, args);
+        var lines = rawLines.stream().map(line -> ComponentTemplates.render(line, args)).toList();
+        if (!papi
+                || (title.indexOf('%') < 0
+                        && rawLines.stream().noneMatch(line -> line.indexOf('%') >= 0))) {
+            return normalize(renderedTitle, lines);
         }
-        String[] parts = renderedBatch.split(Character.toString(0), -1);
-        Component renderedTitle = LegacyText.component(parts[0]);
-        List<Component> lines = new ArrayList<>(rawLines.size());
-        for (int index = 1; index < parts.length; index++)
-            lines.add(LegacyText.component(parts[index]));
-        return normalize(renderedTitle, lines);
+        // PAPI is a legacy String boundary. Never reparse expansion output as MiniMessage.
+        var batch = new StringBuilder(LegacyText.serialize(renderedTitle));
+        for (var line : lines) batch.append('\u0000').append(LegacyText.serialize(line));
+        String[] parts =
+                PlaceholderAPI.setPlaceholders(player, batch.toString())
+                        .split(Character.toString(0), -1);
+        return normalize(
+                LegacyText.legacyComponent(parts[0]),
+                java.util.Arrays.stream(parts).skip(1).map(LegacyText::legacyComponent).toList());
     }
 
-    private static String replaceValues(String raw, Map<String, String> values) {
-        String value = raw;
-        for (Map.Entry<String, String> entry : values.entrySet()) {
-            value =
-                    value.replace(
-                            "{" + entry.getKey() + "}", Objects.toString(entry.getValue(), ""));
-        }
-        return value;
+    private static Map<String, Component> sidebarArguments(Map<String, String> values) {
+        var result = new LinkedHashMap<String, Component>();
+        values.forEach(
+                (key, value) -> result.put("{" + key + "}", LegacyText.legacyComponent(value)));
+        return result;
     }
 
     private Component resolve(Player player, String raw, Map<String, String> values, boolean papi) {
-        String value = replaceValues(raw, withViewerValues(player, values));
-        if (papi && value.indexOf('%') >= 0) value = PlaceholderAPI.setPlaceholders(player, value);
-        return LegacyText.component(value);
+        return renderRaw(player, raw, List.of(), values, papi).title();
     }
 
     private Map<String, String> withViewerValues(Player player, Map<String, String> values) {

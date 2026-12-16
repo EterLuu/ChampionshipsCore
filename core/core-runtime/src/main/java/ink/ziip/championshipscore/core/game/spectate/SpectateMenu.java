@@ -262,9 +262,9 @@ public final class SpectateMenu {
         Map<String, Object> summary =
                 Map.of(
                         "game",
-                        holder.area.getGameTypeEnum().toString(),
+                        styledLabel(style.color(), holder.area.getGameTypeEnum().toString()),
                         "game_color",
-                        style.color(),
+                        "",
                         "venue",
                         manager.getSpectatorDisplayName(holder.area));
         setConfigured(holder, "summary", summary, null, style.material());
@@ -428,8 +428,7 @@ public final class SpectateMenu {
             Material material =
                     Material.getMaterial(team.getColorName().toUpperCase(Locale.ROOT) + "_WOOL");
             if (material == null) material = Material.WHITE_WOOL;
-            Map<String, Object> values =
-                    Map.of("team", team.getName(), "team_color", legacyColor(teamColor(team)));
+            Map<String, Object> values = Map.of("team", teamName(team), "team_color", "");
             GuiConfig.ItemSpec configured =
                     GuiConfig.item(
                             MenuId.SPECTATOR_BUILD_MART_SELECTOR.item("team-base"),
@@ -510,19 +509,21 @@ public final class SpectateMenu {
         Map<String, Object> values =
                 Map.of(
                         "game",
-                        instance.getGameTypeEnum().toString(),
+                        styledLabel(style.color(), instance.getGameTypeEnum().toString()),
                         "game_color",
-                        style.color(),
+                        "",
                         "venue",
                         manager.getSpectatorDisplayName(instance),
                         "stage",
-                        instance.getGameStageEnum().toString(),
+                        styledLabel(
+                                GuiConfig.text(
+                                        "spectator.styles.stages."
+                                                + instance.getGameStageEnum()
+                                                        .name()
+                                                        .toLowerCase(Locale.ROOT)),
+                                instance.getGameStageEnum().toString()),
                         "stage_color",
-                        GuiConfig.text(
-                                "spectator.styles.stages."
-                                        + instance.getGameStageEnum()
-                                                .name()
-                                                .toLowerCase(Locale.ROOT)),
+                        "",
                         "audience",
                         instance.getOnlineSpectators().size());
         String path = MenuId.SPECTATOR_VENUE_SELECTOR.item("match");
@@ -552,14 +553,9 @@ public final class SpectateMenu {
                     GuiConfig.component(
                             "spectator.menus.venue-selector.items.match.states.paired.title"));
             lore.add(
-                    LegacyText.component(
-                            GuiConfig.text(
-                                    "spectator.menus.venue-selector.items.match.states.paired-line.title",
-                                    Map.of(
-                                            "right",
-                                            legacyTeamName(right),
-                                            "left",
-                                            legacyTeamName(left)))));
+                    GuiConfig.component(
+                            "spectator.menus.venue-selector.items.match.states.paired-line.title",
+                            Map.of("right", teamName(right), "left", teamName(left))));
             return;
         } else {
             List<ChampionshipTeam> teams = instance.getGameTeams();
@@ -585,25 +581,19 @@ public final class SpectateMenu {
                                             "right",
                                             teamName(teams.get(index + 1)),
                                             "separator",
-                                            GuiConfig.text("spectator.presentation.separator")));
+                                            GuiConfig.component(
+                                                    "spectator.presentation.separator")));
                 }
                 lore.add(line);
             }
         }
     }
 
-    private static String legacyTeamName(ChampionshipTeam team) {
-        return team == null
-                ? GuiConfig.text(
-                        "spectator.menus.venue-selector.items.match.states.undecided.title")
-                : String.join("", legacyColor(teamColor(team)), team.getName());
-    }
-
     private static Component teamName(ChampionshipTeam team) {
         if (team == null)
             return GuiConfig.component(
                     "spectator.menus.venue-selector.items.match.states.undecided.title");
-        return LegacyText.component(team.getName(), teamColor(team));
+        return Component.text(team.getName(), teamColor(team));
     }
 
     private static TextColor teamColor(@NotNull ChampionshipTeam team) {
@@ -689,8 +679,8 @@ public final class SpectateMenu {
         for (int slot : holder.layout.border()) holder.inventory.setItem(slot, border);
     }
 
-    private static String legacyColor(@NotNull TextColor color) {
-        return "&" + color.asHexString();
+    private static Component styledLabel(String color, String name) {
+        return Component.text(name).style(LegacyText.component(color + "x").style());
     }
 
     private static ItemStack item(

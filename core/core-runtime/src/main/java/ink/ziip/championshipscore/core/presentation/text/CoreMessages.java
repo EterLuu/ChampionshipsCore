@@ -91,15 +91,17 @@ public final class CoreMessages {
     public static String formatPlayerName(@NotNull String name, @Nullable ChampionshipTeam team) {
         return team == null
                 ? formatPlayerNameOnly(name)
-                : LegacyText.translateColorCodes(
-                        MessageConfig.codeText(
-                                "core-messages.player-with-team", name, team.getColoredName()));
+                : MessageTemplate.render(
+                        LegacyText.translateColorCodes(
+                                MessageConfig.codeText("core-messages.player-with-team")),
+                        Map.of("%arg1%", name, "%arg2%", team.getColoredName()));
     }
 
     /** Neutral player name for messages which already display the team separately. */
     public static String formatPlayerNameOnly(@NotNull String name) {
-        return LegacyText.translateColorCodes(
-                MessageConfig.codeText("core-messages.player-name", name));
+        return MessageTemplate.render(
+                LegacyText.translateColorCodes(MessageConfig.codeText("core-messages.player-name")),
+                Map.of("%arg1%", name));
     }
 
     public static String getMessage(List<String> messages) {

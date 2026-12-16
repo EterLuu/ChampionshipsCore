@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.core.daily.DailyStatSnapshot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.platform.bukkit.text.ChampionshipTabText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
@@ -113,7 +114,8 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
         var format = MessageConfig.playerTextFormat();
         org.bukkit.entity.Player online = player.getPlayer();
         if (online != null && online.hasPermission("cc.admin")) {
-            return ChampionshipTabText.bracketedPrefix(format, format.adminLabel());
+            return ChampionshipTabText.bracketedPrefix(
+                    format, LegacyText.translateColorCodes(format.adminLabel()));
         }
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         String name = team == null ? ScoreMessages.PLACEHOLDER_SPECTATOR : team.getColoredName();
@@ -223,10 +225,11 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
                 entry.duration()
                         ? DailyMessages.DAILY_LEADERBOARD_ROW_TIME
                         : DailyMessages.DAILY_LEADERBOARD_ROW_COUNT;
-        return LegacyText.translateColorCodes(
-                template.replace("%rank%", Integer.toString(rank))
-                        .replace("%player%", entry.name())
-                        .replace("%value%", value));
+        return MessageTemplate.render(
+                LegacyText.translateColorCodes(template),
+                java.util.Map.of(
+                        "%rank%",
+                        Integer.toString(rank), "%player%", entry.name(), "%value%", value));
     }
 
     /**

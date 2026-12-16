@@ -373,7 +373,7 @@ public class PlayerListener extends BaseListener {
         var format = MessageConfig.playerTextFormat();
         String label =
                 player.hasPermission("cc.admin")
-                        ? format.adminLabel()
+                        ? LegacyText.translateColorCodes(format.adminLabel())
                         : team == null
                                 ? ScoreMessages.PLACEHOLDER_SPECTATOR
                                 : team.getColoredName();

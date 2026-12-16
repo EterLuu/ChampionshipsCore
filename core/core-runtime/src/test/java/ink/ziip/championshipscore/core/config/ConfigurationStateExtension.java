@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.config;
 
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.AfterEachCallback;
@@ -35,7 +36,7 @@ public final class ConfigurationStateExtension
         context.getStore(NAMESPACE).put(context.getUniqueId(), original);
         for (Class<?> type :
                 new Class<?>[] {
-                    CCConfig.class, MessageConfig.class, GuiConfig.class,
+                    CCConfig.class, MessageConfig.class, GuiConfig.class, RichMessageFormat.class,
                 }) {
             var fields =
                     new java.util.LinkedHashSet<Field>(java.util.List.of(type.getDeclaredFields()));

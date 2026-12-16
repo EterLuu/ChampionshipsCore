@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.worker;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.protocol.BingoPresentation;
 import ink.ziip.championshipscore.protocol.MatchState;
@@ -164,5 +165,32 @@ class WorkerPresentationServiceTest {
                 () ->
                         WorkerPresentationService.sidebarStatus(
                                 new BingoPresentation(Map.of()), MatchState.RUNNING));
+    }
+
+    @Test
+    void concurrentPresentationsUseTheirOwnThemeAndLiteralArguments() {
+        var first =
+                new BingoPresentation(
+                        Map.of(
+                                "presentation.theme.brand",
+                                "A",
+                                "presentation.theme.palette.primary",
+                                "#abcdef",
+                                "message",
+                                "<prefix:cc><primary>%player%"));
+        var other = new BingoPresentation(Map.of("message", "<prefix:cc><primary>%player%"));
+        var plain = PlainTextComponentSerializer.plainText();
+        for (var p : List.of(first, other, first)) {
+            var text = WorkerPresentationService.message(p, "message", "%player%", "<brand>");
+            assertEquals(p == first ? "[A] <brand>" : "[CC] <brand>", plain.serialize(text));
+            var hex = p == first ? "§x§a§b§c§d§e§f" : "§x§e§d§e§d§e§d";
+            assertTrue(
+                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.serialize(text)
+                            .contains(hex));
+            assertEquals(
+                    p == first ? "[A] %player%" : "[CC] %player%",
+                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.plainText(
+                            WorkerTheme.templates(p).message("message")));
+        }
     }
 }

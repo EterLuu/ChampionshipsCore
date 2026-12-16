@@ -49,13 +49,6 @@ weighted-score:
   round-multipliers: [1.0, 1.2, 1.2, 1.5, 1.5, 1.8]
 strict-spectator-rule: false
 
-chat:
-  # Player identity is rendered with the same [prefix] coloured-name contract as TAB.
-  daily: "%s &#696969» &#ededed%s"
-  refugee: "%s &#696969» &#ededed%s"
-  player: "%s &#696969» &#ededed%s"
-  spectator: "%s &#696969» &#ededed%s"
-
 # Storage and network services
 database:
   # MARIADB, MYSQL, POSTGRESQL (POSTGRES) or SQLITE. Set port to 5432 for PostgreSQL.

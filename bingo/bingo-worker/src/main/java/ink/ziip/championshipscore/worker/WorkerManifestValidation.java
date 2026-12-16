@@ -15,7 +15,9 @@ final class WorkerManifestValidation {
         var board = new WorkerBoard(manifest);
         ink.ziip.championshipscore.shared.presentation.PlayerTextFormat.from(
                 manifest.runtimeRules().presentation().messages());
-        var controls = SpectatorControlsPresentation.from(manifest.runtimeRules().presentation());
+        var controls =
+                SpectatorControlsPresentation.from(
+                        WorkerTheme.templates(manifest.runtimeRules().presentation()));
         controls.items().values().forEach(InventoryItems::material);
         var cardMenu = board.menu();
         cardMenu.layout(manifest.scoring().cardWidth());

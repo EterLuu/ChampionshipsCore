@@ -18,6 +18,20 @@
 
 ## 文本与侧栏
 
+`ThemePalette.DEFAULT` 统一定义 `<primary>`、`<muted>`、`<subtle>`、`<highlight>`、`<accent>`、`<success>`、`<info>`、`<danger>`、`<special>` 九种语义色。`<brand>` 插入品牌，`<prefix:cc>` 插入带方括号和尾随空格的前缀。其他内置前缀为 `admin`、`daily`、`team`、`spectator`、`event` 和 `studio`。
+
+Core 可在 `config/message.yml` 根级按需覆盖下列字段。颜色值必须是带引号的六位十六进制字符串。前缀可引用颜色与品牌。聊天模板由 `presentation.player.chat` 和 `presentation.player.daily-chat` 管理。
+
+```yaml
+palette:
+  accent: "#ff6b26"
+brand: "<gradient:#ffb830:#ff6b26><bold>CC</bold></gradient>"
+prefixes:
+  local: "<muted>[<accent>本地</accent>]</muted> "
+```
+
+Core 在开局时将主题写入 `presentation.theme.*`。Worker 按本局快照解析，旧清单缺少主题时使用默认值，保留原始字节和摘要。AuthBridge 与 AuthProxy 使用内置主题。
+
 `LegacyText.component` 通过 `RichMessageFormat` 识别受信任的 MiniMessage 模板。无富文本标签时解析传统颜色码，支持 `&` 和 `&#RRGGBB`。先解析模板，再把用户名、聊天等外部值作为组件插入，禁止重新解析玩家输入。保留可翻译组件、点击事件和悬停内容。
 
 `SidebarConfiguration` 校验大厅、DAILY、地图状态、编辑和游戏模板，每个侧栏最多 15 行。`bingoWorkerFields()` 将共享字段交给 manifest，Worker 使用本局快照。重载不得改写已冻结的对局展示。

@@ -5,10 +5,10 @@ import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.game.model.LaserEquipment;
 import ink.ziip.championshipscore.core.gui.MenuId;
+import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.BingoTaskPresentation;
 import ink.ziip.championshipscore.shared.presentation.InventoryItemTemplate;
-import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -639,12 +639,13 @@ public final class GuiConfig extends BaseConfigurationFile {
         String configuredTitle = stateValueString(statePath, path, "title", null);
         List<String> configuredLore = stateValueLines(statePath, path, "lore");
         boolean glint = stateValueBoolean(statePath, path, "glint", template.glint());
+        var arguments = ComponentTemplates.arguments(placeholders);
         return new ItemSpec(
                 slot,
                 material,
                 configuredTitle == null
                         ? template.title()
-                        : LegacyText.component(replace(configuredTitle, placeholders))
+                        : ComponentTemplates.render(configuredTitle, arguments)
                                 .decorationIfAbsent(
                                         TextDecoration.ITALIC, TextDecoration.State.FALSE),
                 configuredLore == null
@@ -652,7 +653,7 @@ public final class GuiConfig extends BaseConfigurationFile {
                         : configuredLore.stream()
                                 .map(
                                         line ->
-                                                LegacyText.component(replace(line, placeholders))
+                                                ComponentTemplates.render(line, arguments)
                                                         .decorationIfAbsent(
                                                                 TextDecoration.ITALIC,
                                                                 TextDecoration.State.FALSE))
@@ -667,20 +668,14 @@ public final class GuiConfig extends BaseConfigurationFile {
 
     public static @NotNull Component component(
             @NotNull String path, @NotNull Map<String, ?> placeholders) {
-        return LegacyText.component(text(path, placeholders))
+        return ComponentTemplates.render(text(path), ComponentTemplates.arguments(placeholders))
                 .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 
     private static @NotNull String replace(
             @NotNull String value, @NotNull Map<String, ?> placeholders) {
-        Map<String, String> replacements = new HashMap<>();
-        for (Map.Entry<String, ?> entry : placeholders.entrySet())
-            replacements.put(
-                    "%" + entry.getKey() + "%",
-                    entry.getValue() instanceof Component component
-                            ? LegacyText.serialize(component)
-                            : String.valueOf(entry.getValue()));
-        return MessageTemplate.render(value, replacements);
+        return LegacyText.serialize(
+                ComponentTemplates.render(value, ComponentTemplates.arguments(placeholders)));
     }
 
     private static int stateValueInt(String statePath, String basePath, String leaf, int fallback) {

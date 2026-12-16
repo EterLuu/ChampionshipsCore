@@ -229,6 +229,7 @@ public final class BingoManifestFactory {
     BingoPresentation presentation(GameRunMode runMode, BingoVariantRules variant) {
         MessageService lang = MessageService.global();
         Map<String, String> messages = new java.util.LinkedHashMap<>();
+        messages.putAll(MessageConfig.theme().attributes());
         messages.put("card.win_hint", BingoRuleText.winHint(lang, variant));
         messages.put("duration.seconds", MessageConfig.codeText("duration.seconds"));
         messages.put(

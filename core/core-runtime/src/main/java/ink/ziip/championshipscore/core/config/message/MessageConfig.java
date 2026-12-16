@@ -6,7 +6,9 @@ import ink.ziip.championshipscore.core.config.ConfigSections;
 import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.presentation.display.TextDisplayStyle;
 import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 import ink.ziip.championshipscore.shared.presentation.PlayerTextFormat;
+import ink.ziip.championshipscore.shared.presentation.ThemePalette;
 
 import lombok.Getter;
 
@@ -107,6 +109,34 @@ public class MessageConfig extends BaseConfigurationFile {
         return PlayerTextFormat.from(values);
     }
 
+    public static ThemePalette theme() {
+        return RichMessageFormat.active().theme();
+    }
+
+    private static ThemePalette readTheme(
+            org.bukkit.configuration.file.YamlConfiguration document) {
+        var values = new java.util.LinkedHashMap<String, String>();
+        for (String path : java.util.List.of("palette", "prefixes")) {
+            if (!document.isSet(path)) continue;
+            var section = document.getConfigurationSection(path);
+            if (section == null) throw new IllegalArgumentException(path + " must be a section");
+            section.getValues(false)
+                    .forEach(
+                            (key, value) -> {
+                                if (!(value instanceof String text))
+                                    throw new IllegalArgumentException(
+                                            path + "." + key + " must be text");
+                                values.put(ThemePalette.PREFIX + path + "." + key, text);
+                            });
+        }
+        if (document.isSet("brand")) {
+            if (!(document.get("brand") instanceof String brand))
+                throw new IllegalArgumentException("brand must be text");
+            values.put(ThemePalette.PREFIX + "brand", brand);
+        }
+        return ThemePalette.from(values);
+    }
+
     public static PlayerTextFormat playerTextFormat() {
         return presentation.playerText();
     }
@@ -138,7 +168,14 @@ public class MessageConfig extends BaseConfigurationFile {
         var playerText = loadPlayerText(document, PLAYER_TEXT_DEFAULTS);
         var materialDisplay = MaterialDisplayFormat.read(document, MATERIAL_DISPLAY_DEFAULTS);
         var displayStyles = WorldTextStyles.read(document, DEFAULT_DOCUMENT);
-        super.loadFromConfiguration(document);
+        var theme = readTheme(document);
+        var format =
+                theme.equals(ThemePalette.DEFAULT)
+                        ? RichMessageFormat.DEFAULT
+                        : new RichMessageFormat(theme);
+        publishValues(readValues(document, format));
+        if (loadingDefaults) return;
+        RichMessageFormat.install(format);
         presentation =
                 new Presentation(
                         java.util.Map.copyOf(messages), playerText, materialDisplay, displayStyles);

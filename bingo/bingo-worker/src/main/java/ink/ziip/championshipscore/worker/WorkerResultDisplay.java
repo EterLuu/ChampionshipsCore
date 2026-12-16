@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.worker;
 
 import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamColor;
 
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.MatchState;
 import ink.ziip.championshipscore.protocol.ParticipantRole;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
@@ -54,7 +53,7 @@ final class WorkerResultDisplay {
         Component teamName =
                 team == null
                         ? Component.text(player.username())
-                        : LegacyText.component(team.name(), teamColor(team));
+                        : Component.text(team.name(), teamColor(team));
         Component banner =
                 session.message("bingo.line-completed", "%points%", Integer.toString(linePoints))
                         .replaceText(
@@ -94,7 +93,7 @@ final class WorkerResultDisplay {
                                         builder ->
                                                 builder.matchLiteral("%team%")
                                                         .replacement(
-                                                                LegacyText.component(
+                                                                Component.text(
                                                                         winner.name(),
                                                                         teamColor(winner))));
         Component endTitle = session.message("game.completion-title");

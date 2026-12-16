@@ -14,6 +14,11 @@
 
     <dependencies>
         <dependency>
+            <groupId>net.kyori</groupId>
+            <artifactId>adventure-text-minimessage</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
             <groupId>ink.ziip</groupId>
             <artifactId>championships-common</artifactId>
         </dependency>

@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.protocol.BingoPresentation;
 import ink.ziip.championshipscore.protocol.MatchCommand;
@@ -178,7 +179,7 @@ final class WorkerMatchRegistry {
     private CompletionStage<Boolean> activate(WorkerMatchSession next) {
         progressChecks.clear();
         active = next;
-        latestPresentation = next.manifest().runtimeRules().presentation();
+        latestPresentation = WorkerTheme.templates(next.manifest().runtimeRules().presentation());
         latestDaily = next.dailyMode();
         try {
             return next.prepare();
@@ -426,7 +427,7 @@ final class WorkerMatchRegistry {
                         : plugin.getServer().getPlayer(playerId);
         String label =
                 !latestDaily && online != null && online.hasPermission("cc.admin")
-                        ? format.adminLabel()
+                        ? LegacyText.translateColorCodes(format.adminLabel())
                         : latestPresentation == null
                                 ? ""
                                 : latestPresentation.message("papi.spectator");

@@ -91,8 +91,14 @@ public final class ChampionshipTabText {
             String teamColorCode,
             boolean activePlayer,
             String playerName) {
-        return LegacyText.component(
-                playerIdentity(format, coloredLabel, teamColorCode, activePlayer, playerName));
+        return ComponentTemplates.render(
+                format.identity(),
+                Map.of(
+                        "%prefix%",
+                                LegacyText.legacyComponent(bracketedPrefix(format, coloredLabel)),
+                        "%label%", LegacyText.legacyComponent(coloredLabel),
+                        "%player%", coloredName(format, teamColorCode, activePlayer, playerName),
+                        "%player_name%", Component.text(playerName)));
     }
 
     public static Component chatLine(
@@ -122,7 +128,8 @@ public final class ChampionshipTabText {
         return ComponentTemplates.render(
                 daily ? format.dailyChat() : format.chat(),
                 Map.of(
-                        "%prefix%", LegacyText.component(bracketedPrefix(format, coloredLabel)),
+                        "%prefix%",
+                                LegacyText.legacyComponent(bracketedPrefix(format, coloredLabel)),
                         "%identity%",
                                 playerIdentityComponent(
                                         format,
@@ -130,16 +137,27 @@ public final class ChampionshipTabText {
                                         teamColorCode,
                                         activePlayer,
                                         playerName),
-                        "%label%", LegacyText.component(coloredLabel),
-                        "%player%",
-                                LegacyText.component(
-                                        playerNameColor(format, teamColorCode, activePlayer)
-                                                + playerName),
+                        "%label%", LegacyText.legacyComponent(coloredLabel),
+                        "%player%", coloredName(format, teamColorCode, activePlayer, playerName),
                         "%player_name%", Component.text(playerName),
                         "%message%", message));
     }
 
+    private static Component coloredName(
+            PlayerTextFormat format,
+            String teamColorCode,
+            boolean activePlayer,
+            String playerName) {
+        var style =
+                LegacyText.legacyComponent(
+                                playerNameColor(format, teamColorCode, activePlayer) + "x")
+                        .style();
+        return Component.text(playerName).style(style);
+    }
+
     private static String text(String template, Map<String, String> values) {
-        return LegacyText.translateColorCodes(MessageTemplate.render(template, values));
+        var args = new java.util.HashMap<String, String>();
+        values.forEach((key, value) -> args.put(key, LegacyText.translateLegacy(value)));
+        return MessageTemplate.render(LegacyText.translateColorCodes(template), args);
     }
 }

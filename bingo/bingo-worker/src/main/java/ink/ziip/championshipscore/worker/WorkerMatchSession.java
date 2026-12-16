@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.protocol.BingoIntroductionMode;
 import ink.ziip.championshipscore.protocol.BingoManifestHasher;
@@ -421,11 +422,11 @@ final class WorkerMatchSession {
         boolean daily = manifest.runMode() == MatchRunMode.DAILY;
         var format =
                 ink.ziip.championshipscore.shared.presentation.PlayerTextFormat.from(
-                        manifest.runtimeRules().presentation().messages());
+                        WorkerTheme.templates(manifest.runtimeRules().presentation()).messages());
         String spectator = manifest.runtimeRules().presentation().message("papi.spectator");
         String label =
                 !daily && isAdmin(playerId)
-                        ? format.adminLabel()
+                        ? LegacyText.translateColorCodes(format.adminLabel())
                         : team == null
                                 ? daily
                                         ? ink.ziip.championshipscore.shared.presentation
