@@ -150,7 +150,9 @@ public final class LaserShowdownEvents {
     }
 
     public void respawn(PlayerRespawnEvent event) {
-        if (participant(event.getPlayer())) event.setRespawnLocation(session.spectatorSpawn());
+        if (!participant(event.getPlayer()) || session.stage() == GameStageEnum.LOADING) return;
+        var target = session.spectatorSpawn();
+        if (target != null && target.getWorld() != null) event.setRespawnLocation(target);
     }
 
     public void handleRoutedPlayerMoveHigh(PlayerMoveEvent event) {

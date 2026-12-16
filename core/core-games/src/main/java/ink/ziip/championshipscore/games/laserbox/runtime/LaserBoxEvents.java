@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.laserbox.runtime;
 
 import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunMenu;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import io.papermc.paper.event.entity.EntityLungeEvent;
 import io.papermc.paper.event.player.PlayerArmSwingEvent;
@@ -231,11 +232,12 @@ record LaserBoxEvents(LaserBoxSession session) {
     }
 
     private void respawn(PlayerRespawnEvent event) {
-        if (participant(event.getPlayer()))
-            event.setRespawnLocation(
-                    session.isIntroductionCombat()
-                            ? session.introductionRespawn(event.getPlayer())
-                            : session.spectatorSpawn());
+        if (!participant(event.getPlayer()) || session.stage() == GameStageEnum.LOADING) return;
+        var target =
+                session.isIntroductionCombat()
+                        ? session.introductionRespawn(event.getPlayer())
+                        : session.spectatorSpawn();
+        if (target != null && target.getWorld() != null) event.setRespawnLocation(target);
     }
 
     private void move(PlayerMoveEvent event) {

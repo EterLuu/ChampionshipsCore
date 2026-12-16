@@ -38,7 +38,7 @@ class ChaosInjector {
       const key = [name, action, transition.game, transition.round, phase].join('/');
       if (!selected?.includes(phase) || this.sent.has(key)) continue;
       this.sent.add(key);
-      const event = { name, phase, action, round: transition.round, role: transition.role,
+      const event = { name, phase, action, game: transition.game, round: transition.round, role: transition.role,
         serverTick: transition.serverTick, at: Date.now() };
       this.events.push(event);
       const command = action === 'death' ? `minecraft:kill ${name}` : `execute at ${name} run tp ${name} ~ -70 ~`;
@@ -55,4 +55,29 @@ class ChaosInjector {
   }
 }
 
-module.exports = { phases, trigger, disconnectTarget, disconnectAt, ChaosInjector };
+// A fault belongs to a particular seat and bout. Its evidence survives a new TCP connection.
+function beginFault(state, action, transition, extra = {}) {
+  const phase = trigger(transition);
+  const { game, round, role, serverTick, totalRounds } = transition;
+  const faults = state.faultRecoveries ??= [];
+  if (faults.some(f => f.action === action && f.phase === phase && f.game === game &&
+    f.round === round && f.serverTick === serverTick)) return;
+  const inventory = Object.values(state.inventorySlots || {}).map(i => i?.name).filter(Boolean);
+  const fault = { action, phase, game, map: transition.map, round, role, serverTick, totalRounds, inventoryBefore: inventory,
+    at: Date.now(), attempt: state.attempts, deaths: state.deaths || 0, ...extra };
+  faults.push(fault);
+  return fault;
+}
+
+function expectCommands(settings, index, transition, state, paused) {
+  if (transition.source !== 'telemetry') return;
+  const offset = index - (settings.rosterStartIndex ?? settings.startIndex ?? 0);
+  if (offset < 0 || offset >= (settings.chaosBotLimit ?? 1)) return;
+  for (const [action, phases] of [['death', settings.deathPhases], ['void', settings.voidPhases]]) {
+    if (!phases?.includes(trigger(transition))) continue;
+    if (!state.faultRecoveries?.some(f => f.game === transition.game && f.round === transition.round
+        && f.phase === trigger(transition) && f.action === action)) beginFault(state, action, transition, { paused });
+  }
+}
+
+module.exports = { phases, trigger, disconnectTarget, disconnectAt, ChaosInjector, beginFault, expectCommands };

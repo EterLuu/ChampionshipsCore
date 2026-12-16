@@ -43,6 +43,13 @@ import java.util.concurrent.atomic.AtomicReference;
 class ParkourTagPreparationTest {
     @Test
     void selectionRemindersShowTheAvailableQuotaOnceWithoutSpendingIt() throws Exception {
+        loadMessages();
+        for (int used : new int[] {0, 3, 4}) {
+            checkRemaining(used);
+        }
+    }
+
+    private void loadMessages() throws Exception {
         CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES = 4;
         try (var reader =
                 new InputStreamReader(
@@ -50,37 +57,37 @@ class ParkourTagPreparationTest {
             new MessageConfig(allocate(TestPlugin.class))
                     .loadFromConfiguration(YamlConfiguration.loadConfiguration(reader));
         }
-        for (int used : new int[] {0, 3, 4}) {
-            Fixture fixture = fixture();
-            UUID uuid = new UUID(1, 1);
-            for (int i = 0; i < used; i++) fixture.match.getRotation().record(uuid);
-            List<String> messages = new ArrayList<>();
-            Player player =
-                    (Player)
-                            Proxy.newProxyInstance(
-                                    Player.class.getClassLoader(),
-                                    new Class<?>[] {Player.class},
-                                    (proxy, method, arguments) ->
-                                            switch (method.getName()) {
-                                                case "getUniqueId" -> uuid;
-                                                case "sendMessage" -> {
-                                                    messages.add((String) arguments[0]);
-                                                    yield null;
-                                                }
-                                                default ->
-                                                        throw new AssertionError(method.getName());
-                                            });
-            fixture.right.onlinePlayers = List.of(player);
-            fixture.area.startGamePreparation();
-            assertEquals(1, messages.size());
-            String expected = used == 0 ? "4次" : used == 3 ? "最后一次" : "你已无追击次数，请其他队友担任";
-            assertTrue(messages.getFirst().contains(expected), messages.toString());
-            assertFalse(messages.getFirst().contains("%times%"));
-            fixture.tick.get().run();
-            assertEquals(1, messages.size());
-            assertEquals(4 - used, fixture.match.getRotation().remaining(uuid));
-            assertNull(fixture.match.getRightAreaChaser());
-        }
+    }
+
+    private void checkRemaining(int used) throws Exception {
+        Fixture fixture = fixture();
+        UUID uuid = new UUID(1, 1);
+        for (int i = 0; i < used; i++) fixture.match.getRotation().record(uuid);
+        List<String> messages = new ArrayList<>();
+        Player player =
+                (Player)
+                        Proxy.newProxyInstance(
+                                Player.class.getClassLoader(),
+                                new Class<?>[] {Player.class},
+                                (proxy, method, arguments) ->
+                                        switch (method.getName()) {
+                                            case "getUniqueId" -> uuid;
+                                            case "sendMessage" -> {
+                                                messages.add((String) arguments[0]);
+                                                yield null;
+                                            }
+                                            default -> throw new AssertionError(method.getName());
+                                        });
+        fixture.right.onlinePlayers = List.of(player);
+        fixture.area.startGamePreparation();
+        assertEquals(1, messages.size());
+        String expected = used == 0 ? "4次" : used == 3 ? "最后一次" : "你已无追击次数，请其他队友担任";
+        assertTrue(messages.getFirst().contains(expected), messages.toString());
+        assertFalse(messages.getFirst().contains("%times%"));
+        fixture.tick.get().run();
+        assertEquals(1, messages.size());
+        assertEquals(4 - used, fixture.match.getRotation().remaining(uuid));
+        assertNull(fixture.match.getRightAreaChaser());
     }
 
     @Test
@@ -160,6 +167,7 @@ class ParkourTagPreparationTest {
 
     @Test
     void aReconnectDuringSelectionReturnsToTheTeamPreparationSpot() throws Exception {
+        loadMessages();
         Fixture fixture = fixture();
         List<Location> teleports = new ArrayList<>();
         List<GameMode> modes = new ArrayList<>();
@@ -171,6 +179,7 @@ class ParkourTagPreparationTest {
                                 (proxy, method, arguments) ->
                                         switch (method.getName()) {
                                             case "getUniqueId" -> new UUID(1, 1);
+                                            case "sendMessage" -> null;
                                             case "teleport" -> {
                                                 teleports.add((Location) arguments[0]);
                                                 yield true;
@@ -188,6 +197,7 @@ class ParkourTagPreparationTest {
         InstanceFixture.stage(fixture.area, GameStageEnum.COUNTDOWN);
         fixture.area.handlePlayerJoin(player);
         assertEquals(fixture.match.getRightAreaChaserSpawn(), teleports.getLast());
+        assertSame(player, fixture.area.equipped);
     }
 
     private record Fixture(
@@ -273,6 +283,11 @@ class ParkourTagPreparationTest {
                                                 left.getMembers().stream())
                                         .toList())) {
                     @Override
+                    void giveItemToPlayer(Player player) {
+                        area.equipped = player;
+                    }
+
+                    @Override
                     protected void startGameProgress() {
                         area.start(currentMatch());
                     }
@@ -283,6 +298,7 @@ class ParkourTagPreparationTest {
     }
 
     private static final class TestArea extends ArenaSlot<ParkourTagConfig> {
+        Player equipped;
         int starts;
         UUID rightChoice, leftChoice;
         List<Integer> countdowns;

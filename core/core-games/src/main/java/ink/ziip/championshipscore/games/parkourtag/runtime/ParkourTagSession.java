@@ -438,37 +438,26 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         }
     }
 
+    void giveItemToPlayer(Player player) {
+        boolean chaser = isChaser(player);
+        ItemStack item = new ItemStack(chaser ? Material.FEATHER : Material.ENDER_EYE);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(
+                    LegacyText.component(
+                                    chaser
+                                            ? ParkourTagMessages.PARKOUR_TAG_KITS_FEATHER
+                                            : ParkourTagMessages.PARKOUR_TAG_KITS_ENDER_EYE)
+                            .decoration(TextDecoration.ITALIC, false));
+            item.setItemMeta(meta);
+        }
+        player.getInventory().setItem(0, item);
+    }
+
     private void giveItemToMatch(ParkourTagMatch match) {
-        ItemStack feather = new ItemStack(Material.FEATHER);
-        ItemMeta featherMeta = feather.getItemMeta();
-        if (featherMeta != null) {
-            featherMeta.displayName(
-                    LegacyText.component(ParkourTagMessages.PARKOUR_TAG_KITS_FEATHER)
-                            .decoration(TextDecoration.ITALIC, false));
-            feather.setItemMeta(featherMeta);
-        }
-
-        Player rightChaser = match.getRightAreaChaserPlayer();
-        if (rightChaser != null) rightChaser.getInventory().setItem(0, feather.clone());
-        Player leftChaser = match.getLeftAreaChaserPlayer();
-        if (leftChaser != null) leftChaser.getInventory().setItem(0, feather.clone());
-
-        ItemStack enderEye = new ItemStack(Material.ENDER_EYE);
-        ItemMeta enderEyeMeta = enderEye.getItemMeta();
-        if (enderEyeMeta != null) {
-            enderEyeMeta.displayName(
-                    LegacyText.component(ParkourTagMessages.PARKOUR_TAG_KITS_ENDER_EYE)
-                            .decoration(TextDecoration.ITALIC, false));
-            enderEye.setItemMeta(enderEyeMeta);
-        }
-
-        for (Player player : match.getRightAreaEscapees()) {
-            player.getInventory().setItem(0, enderEye.clone());
-            // player.getInventory().setItem(1, windCharge.clone());
-        }
-        for (Player player : match.getLeftAreaEscapees()) {
-            player.getInventory().setItem(0, enderEye.clone());
-            // player.getInventory().setItem(1, windCharge.clone());
+        for (UUID id : participants()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) giveItemToPlayer(player);
         }
         parkourTagGlowsActive = true;
         syncAllParkourTagGlows();
@@ -753,7 +742,15 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
     }
 
     @Override
-    public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {}
+    public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
+        Player player = event.getEntity();
+        if (slot.notAreaPlayer(player)) return;
+        event.setKeepInventory(true);
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        if (stage() == GameStageEnum.PROGRESS && !isChaser(player)) handleEscapeeQuit(player);
+        slot.scheduleParticipantRespawn(player, () -> handlePlayerJoin(player));
+    }
 
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
@@ -783,6 +780,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
 
         if (stage() == GameStageEnum.PREPARATION) {
             teleportPlayerToPrepareSpotLocation(player);
+            if (match != null) remindChaserSelection(player);
             return;
         }
 
@@ -790,6 +788,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
             Location spawn = match.cageSpawn(player.getUniqueId());
             if (spawn != null) player.teleport(spawn);
             player.setGameMode(GameMode.ADVENTURE);
+            giveItemToPlayer(player);
             return;
         }
         if (stage() == GameStageEnum.PROGRESS && isChaser(player)) {
@@ -797,13 +796,8 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                     player.getUniqueId().equals(match.getRightAreaChaser())
                             ? match.getRightAreaChaserSpawn()
                             : match.getLeftAreaChaserSpawn());
-            slot.scheduleGameplayAction(
-                    player,
-                    () -> {
-                        if (stage() == GameStageEnum.PROGRESS && isChaser(player))
-                            player.setGameMode(GameMode.ADVENTURE);
-                    },
-                    1L);
+            player.setGameMode(GameMode.ADVENTURE);
+            giveItemToPlayer(player);
             return;
         }
 

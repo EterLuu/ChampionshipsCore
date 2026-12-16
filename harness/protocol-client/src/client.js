@@ -1,7 +1,7 @@
-const { registerTelemetry } = require('./packets');
+const { registerTelemetry, swing } = require('./packets');
 const { Probes, append } = require('./probes');
 const { spectatorProbe } = require('./profiles/spectator-probe');
-const { disconnectAt, trigger } = require('./chaos');
+const { beginFault, expectCommands, disconnectAt, trigger } = require('./chaos');
 const { ClientMovement, TickLoop } = require('./movement');
 const { VerificationPickaxe } = require('./profiles/verification-pickaxe');
 const { actionProfile, announcedGame, runProfileTick } = require('./profiles');
@@ -99,6 +99,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       return;
     }
     if (key === 'actionTypes') {
+      if (state.stage === 'PROGRESS' && state.role === 'PLAYER' && value !== 'look') state.playActions = (state.playActions || 0) + 1;
       state.actionTypes[value] = (state.actionTypes[value] || 0) + 1;
       const phases = state.actionPhases[value] || (state.actionPhases[value] = {});
       const phase = state.phase || 'WAITING';
@@ -175,8 +176,11 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     state.targetBlock = null;
     state.recentBlocks = [];
     state.entities.clear();
-    state.hotbar = new Array(9).fill(null);
-    state.inventorySlots = {};
+    // A dimension respawn doesn't necessarily send a full inventory snapshot.
+    if (!preservePhase || disconnecting) {
+      state.hotbar = new Array(9).fill(null);
+      state.inventorySlots = {};
+    }
     memory = {};
     if (preservePhase && phaseTracker.source === 'telemetry' && !disconnecting) return;
     if (automatic && !disconnecting && (!preservePhase || movement.worldName !== state.gameWorld)) {
@@ -290,21 +294,39 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         || (profile.kind === 'look' && step % 10 === 0))
       ) result.actionPackets += 1;
     }
-    if (settings.verifyUxProbes && !spectator && ['HELD_INTERMISSION', 'COUNTDOWN'].includes(state.stage)
-        && (!movement.destination || probeStart)) {
+    const recovering = state.stage === 'PROGRESS' && state.faultRecoveries?.some(f => {
+      if (f.closed || f.game !== state.game || (f.round !== state.round && f.round + 1 !== state.round)) return false;
+      const run = f.round === state.round ? f.play : f.nextRound;
+      // A short follow-through gives the server time to accept the walk after a
+      // busy spawn. Stop at the next correction, death or mode transition.
+      return !run?.verified || (run.epoch === state.teleportEpoch && tick - run.tick < 34);
+    });
+    if (recovering && !refereePaused && !spectator && !probeStart) probeStart = { tick, ...position };
+    if (!refereePaused && !spectator && (recovering || settings.verifyUxProbes
+        && ['END', 'HELD_INTERMISSION', 'COUNTDOWN'].includes(state.stage)
+        && (!movement.destination || probeStart))) {
       // One short walk is enough to sample displacement. Holding forward through
       // a full countdown can run the bot off the starting platform before GO.
-      movement.destination = null;
-      if (movement.player.onGround) {
+      if (!recovering) movement.destination = null;
+      if (movement.player?.onGround || movement.flying || (recovering && probeStart)) {
         probeStart ??= { tick, ...position };
-        const angle = (probeStart.yaw + 90) * Math.PI / 180;
+        const elapsed = tick - probeStart.tick;
+        const turn = recovering ? Math.floor(elapsed / 16) * Math.PI / 2 : 0;
+        const angle = (probeStart.yaw + 90) * Math.PI / 180 + turn;
         const path = movement.walkingHeading(angle, index % 2 ? -1 : 1);
-        if (tick - probeStart.tick < 20 && path && !path.jump) {
+        if (recovering && path && elapsed % 8 === 0 && settings.action === 'game') {
+          swing(movement);
+          record('actionTypes', 'swing');
+          result.actionPackets += 1;
+        }
+        if ((recovering || elapsed < 20) && path && (recovering || !path.jump)) {
+          if (path.jump) movement.intent.jump = true;
           movement.write('position_look', { ...position, yaw: path.angle * 180 / Math.PI - 90,
             x: position.x + Math.cos(path.angle), z: position.z + Math.sin(path.angle) });
         }
       }
     }
+    probes.recovery(tick, position, movement.worldName, movement.bounds?.minY);
     probes.movement(tick, position, movement.keys.forward, movement.unobstructed);
     const { x, z } = position;
     movement.tick(position, state.hotbar[state.heldSlot], state.inventorySlots[45]);
@@ -643,7 +665,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     state.phase = phaseTracker.phase;
     if (packetName === 'custom_payload' && phaseTracker.source === 'telemetry') {
       const { stage, ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen } = phaseTracker;
-      Object.assign(state, { stage, ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen });
+      Object.assign(state, { stage: stage || phaseTracker.phase, ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen });
       const sample = phaseTracker.timerSamples.at(-1);
       if (sample && sample !== state.timerSamples.at(-1)) {
         // A role-only frame often precedes the first remaining-time sample.
@@ -659,7 +681,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       const { game, map, role, round } = transition;
       if (currentReconnect && !currentReconnect.roleAfter)
         Object.assign(currentReconnect, { roleAfter: role, roundAfter: round });
-      Object.assign(state, { game, map, role, round, phaseSource: 'telemetry' });
+      Object.assign(state, { game, map, role, round, server: transition.server, stage: transition.stage || transition.to, phaseSource: 'telemetry' });
       if (automatic) {
         profile = actionProfile({ ...settings, game });
         state.detectedGame = game;
@@ -670,6 +692,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       probeStart = null;
       if (state.stage !== 'PROGRESS') refereePaused = false;
       probes.phaseChanged();
+      expectCommands(settings, index, transition, state, refereePaused);
       settings.onTransition?.({ name: state.name, transition });
       cadenceLeft = 0;
       movement.pendingAction = null;
@@ -686,8 +709,9 @@ function attachClient(client, settings, index, result, state, timers = globalThi
           disconnectTimer = null;
           if (state.stopRequested || !state.active || trigger(state) !== phase) return;
           state.injectedDisconnectPhases.add(phase);
+          beginFault(state, 'disconnect', transition, { paused: refereePaused });
           state.injectedPhase = phase;
-          state.chaosEvents.push({ action: 'disconnect', phase, tick, round: state.round, role: state.role, at: Date.now() });
+          state.chaosEvents.push({ action: 'disconnect', game: state.game, phase, tick, round: state.round, role: state.role, at: Date.now() });
           increment('injectedDisconnects');
           client.end('harness phase disconnect');
         }, settings.disconnectDelayMs || 0);

@@ -431,16 +431,11 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
             return;
         }
 
-        if (stage() == GameStageEnum.PREPARATION) {
-            slot.scheduleParticipantRespawn(
-                    player,
-                    () -> {
-                        if (!isGameplayParticipant(player)) return;
-                        if (!recovery.beforeStart(event.getEntity())) {
-                            teleportPlayerToAssignedTeamSpawn(event.getEntity());
-                            event.getEntity().setGameMode(GameMode.ADVENTURE);
-                        }
-                    });
+        if (stage() == GameStageEnum.PREPARATION || stage() == GameStageEnum.COUNTDOWN) {
+            event.setKeepInventory(true);
+            event.getDrops().clear();
+            event.setDroppedExp(0);
+            slot.scheduleParticipantRespawn(player, () -> handlePlayerJoin(player));
             return;
         }
 
@@ -671,12 +666,27 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
                             .toList();
             for (int i = 0; i < onlinePlayers.size(); i++) {
                 Player player = onlinePlayers.get(i);
-                Location spawn = location.clone();
-                spawn.setX(spawn.getX() + (i % 2 == 0 ? -1 : 1));
-                spawn.setZ(spawn.getZ() + (i < 2 ? -1 : 1));
-                player.teleport(spawn);
+                player.teleport(teamSpawn(location, i));
             }
         }
+    }
+
+    static Location teamSpawn(Location center, int index) {
+        int dx = index % 2 == 0 ? -1 : 1;
+        int dz = index < 2 ? -1 : 1;
+        Location diagonal = center.clone().add(dx, 0, dz);
+        // Some islands have a cross-shaped canopy. An unsupported corner drops
+        // the player into a fenced recess before the countdown has finished.
+        if (supportedSpawn(diagonal)) return diagonal;
+        Location side = dx == dz ? center.clone().add(dx, 0, 0) : center.clone().add(0, 0, dz);
+        return supportedSpawn(side) ? side : center.clone();
+    }
+
+    private static boolean supportedSpawn(Location point) {
+        var feet = point.getBlock();
+        return !feet.getRelative(0, -1, 0).isPassable()
+                && feet.isPassable()
+                && feet.getRelative(0, 1, 0).isPassable();
     }
 
     public void teleportPlayerToAssignedTeamSpawn(@NotNull Player player) {

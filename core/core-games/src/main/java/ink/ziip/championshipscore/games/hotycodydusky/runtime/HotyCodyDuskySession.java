@@ -834,7 +834,11 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                         prepareKit(player);
                         if (terrain != null && holdsFish(player))
                             fishPass().equipFish(player, false);
-                        player.teleport(slot.getPreparationTeleportLocation(playerSpawn(id)));
+                        player.setGameMode(GameMode.ADVENTURE);
+                        player.teleport(
+                                stage() == GameStageEnum.PREPARATION
+                                        ? slot.getPreparationTeleportLocation(playerSpawn(id))
+                                        : playerSpawn(id));
                     } else if (deathPlayer.contains(id)) {
                         respawns.eliminate(player, spectatorSpawn());
                     }
@@ -869,7 +873,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         }
 
         if (stage() == GameStageEnum.COUNTDOWN) {
-            excludeBeforeStart(player.getUniqueId());
+
             if (appearance != null) appearance.clearKit(player);
             return;
         }

@@ -429,36 +429,37 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && !deathPlayer.contains(uuid) && isGameplayParticipant(player)) {
-                ItemStack elytra = new ItemStack(Material.ELYTRA);
-                elytra.addEnchantment(Enchants.get(EnchantmentKeys.UNBREAKING), 1);
-                var meta = elytra.getItemMeta();
-                if (meta != null) {
-                    meta.displayName(
-                            LegacyText.component(MessageConfig.codeText("ux-p3.tntrun-elytra-name"))
-                                    .decoration(
-                                            net.kyori.adventure.text.format.TextDecoration.ITALIC,
-                                            false));
-                    meta.lore(
-                            List.of(
-                                    LegacyText.component(
-                                                    MessageConfig.codeText(
-                                                            "ux-p3.tntrun-elytra-lore"))
-                                            .decoration(
-                                                    net.kyori.adventure.text.format.TextDecoration
-                                                            .ITALIC,
-                                                    false)));
-                    elytra.setItemMeta(meta);
-                }
-
-                ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(player);
-                if (championshipTeam != null) {
-                    player.getInventory().setChestplate(championshipTeam.getChestPlate());
-                    player.getInventory().setBoots(championshipTeam.getBoots());
-                }
-
-                player.getInventory().addItem(elytra.clone());
+                restoreKit(player);
             }
         }
+    }
+
+    private void restoreKit(Player player) {
+        if (slot.isIntroductionPhase()) return;
+        ItemStack elytra = new ItemStack(Material.ELYTRA);
+        elytra.addEnchantment(Enchants.get(EnchantmentKeys.UNBREAKING), 1);
+        var meta = elytra.getItemMeta();
+        if (meta != null) {
+            meta.displayName(
+                    LegacyText.component(MessageConfig.codeText("ux-p3.tntrun-elytra-name"))
+                            .decoration(
+                                    net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+            meta.lore(
+                    List.of(
+                            LegacyText.component(MessageConfig.codeText("ux-p3.tntrun-elytra-lore"))
+                                    .decoration(
+                                            net.kyori.adventure.text.format.TextDecoration.ITALIC,
+                                            false)));
+            elytra.setItemMeta(meta);
+        }
+
+        ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(player);
+        if (championshipTeam != null) {
+            player.getInventory().setChestplate(championshipTeam.getChestPlate());
+            player.getInventory().setBoots(championshipTeam.getBoots());
+        }
+
+        if (!player.getInventory().contains(Material.ELYTRA)) player.getInventory().addItem(elytra);
     }
 
     public Block getBlockUnderLocation(Location location, double bias) {
@@ -568,6 +569,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                 () -> {
                     player.setFallDistance(0f);
                     if (preGameDeath) {
+                        restoreKit(player);
                         teleportPlayerToSpawnPoint(player);
                         player.setGameMode(GameMode.ADVENTURE);
                     } else if (stage == GameStageEnum.PROGRESS) {
@@ -609,6 +611,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         }
         if (stage() == GameStageEnum.PREPARATION || stage() == GameStageEnum.COUNTDOWN) {
             teleportPlayerToSpawnPoint(player);
+            restoreKit(player);
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }

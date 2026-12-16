@@ -165,6 +165,17 @@ public final class MatchProtectionTrait implements Listener, MechanicTrait<GameS
                                     baseArea.getSpectatorSpawnLocation()));
             return;
         }
+        // A frozen countdown must not pin a rescued connection below the build limit.
+        if (event.getTo() != null
+                && event.getTo().getY() < event.getTo().getWorld().getMinHeight()
+                && (isCountdownParticipant(player)
+                        || baseArea.getGameStageEnum() == GameStageEnum.PREPARATION
+                                && !baseArea.notAreaPlayer(player))) {
+            player.setFallDistance(0);
+            plugin.getMovementAuthority().setVelocity(player, new org.bukkit.util.Vector(), 5);
+            baseArea.handlePlayerJoin(player);
+            return;
+        }
         if (isCountdownMovementFrozen(player)
                 && baseArea.getGameTypeEnum()
                         == ink.ziip.championshipscore.spi.game.GameTypeEnum.Bingo) {

@@ -660,17 +660,21 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
         if (!slot.isCurrentParticipantConnection(generation, player)
                 || !isGameplayParticipant(player)) return;
         GameStageEnum stage = stage();
-        if (stage != GameStageEnum.PREPARATION && stage != GameStageEnum.PROGRESS) return;
+        if (stage != GameStageEnum.PREPARATION
+                && stage != GameStageEnum.COUNTDOWN
+                && stage != GameStageEnum.PROGRESS) return;
         if (respawnRecovery == null) respawnRecovery = new PlayerRespawnRecovery(plugin);
         java.util.function.BooleanSupplier current =
                 () ->
                         slot.isCurrentParticipantConnection(generation, player)
                                 && isGameplayParticipant(player)
                                 && (stage() == GameStageEnum.PREPARATION
+                                        || stage() == GameStageEnum.COUNTDOWN
                                         || stage() == GameStageEnum.PROGRESS);
         Runnable restore =
                 () -> {
-                    if (stage() == GameStageEnum.PROGRESS) ensureKitAndCard(player);
+                    if (stage() == GameStageEnum.PROGRESS || stage() == GameStageEnum.COUNTDOWN)
+                        ensureKitAndCard(player);
                 };
         java.util.function.Supplier<Location> destination =
                 () ->

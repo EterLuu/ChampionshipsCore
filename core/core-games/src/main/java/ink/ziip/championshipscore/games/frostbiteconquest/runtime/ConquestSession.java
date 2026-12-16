@@ -634,7 +634,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         Location target = deathLoc != null ? deathLoc : spectatorSpawn();
         if (round.seat(p.getUniqueId()).state() == State.ACTIVE) {
             slot.recoveryMechanic().eliminate(p, target);
-            pendingRespawns.put(p.getUniqueId(), tick + DEATH_RESPAWN_TICKS);
+            pendingRespawns.putIfAbsent(p.getUniqueId(), tick + DEATH_RESPAWN_TICKS);
         } else {
             slot.recoveryMechanic().eliminate(p, target);
         }
@@ -831,40 +831,43 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent e) {
-        if (!eligible(e.getEntity())) return;
-        UUID id = e.getEntity().getUniqueId();
-        round.lose(id, tick);
+        Player p = e.getEntity();
+        if (!member(p)) return;
+        e.setKeepInventory(true);
         e.getDrops().clear();
         e.setDroppedExp(0);
+        boolean live = inProgress();
+        if (live) {
+            UUID id = p.getUniqueId();
+            round.lose(id, tick);
+            // A quit can be delivered before the next-tick respawn callback.
+            if (round.seat(id).state() == State.ACTIVE)
+                pendingRespawns.putIfAbsent(id, tick + DEATH_RESPAWN_TICKS);
+        }
+        slot.scheduleParticipantRespawn(
+                p,
+                () -> {
+                    if (!member(p)) return;
+                    if (live) spectate(p);
+                    else spawn(p);
+                });
     }
 
     void onRespawn(PlayerRespawnEvent e) {
-        if (!inProgress() || !member(e.getPlayer())) return;
+        if (!member(e.getPlayer())) return;
         var seat = round.seat(e.getPlayer().getUniqueId());
-        e.setRespawnLocation(
-                seat.state() == State.ACTIVE
-                        ? spawns.get(round.start(seat.team))
-                        : spectatorSpawn());
-        Player p = e.getPlayer();
-        slot.scheduleParticipantRecovery(
-                p,
-                () -> {
-                    if (!inProgress()) return;
-                    if (round.seat(p.getUniqueId()).state() == State.ACTIVE) spawn(p);
-                    else spectate(p);
-                },
-                1L);
+        e.setRespawnLocation(inProgress() ? spectatorSpawn() : spawns.get(round.start(seat.team)));
     }
 
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         if (round != null && round.seat(id) != null) {
-            pendingRespawns.remove(id);
             removeDecoys(d -> d.owner().equals(id));
             floorPlan.remove(e.getPlayer());
             clearScout(id);
-            round.connect(id, false, tick);
+            if (pendingRespawns.containsKey(id)) round.connectDuringRespawn(id, false);
+            else round.connect(id, false, tick);
             clearIce(e.getPlayer());
             clearSpeed(e.getPlayer());
         }
@@ -875,6 +878,11 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         if (round == null
                 || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), p)
                 || stage() == GameStageEnum.END) return;
+        if (pendingRespawns.containsKey(p.getUniqueId())) {
+            round.connectDuringRespawn(p.getUniqueId(), true);
+            slot.recoveryMechanic().eliminate(p, spectatorSpawn());
+            return;
+        }
         round.connect(p.getUniqueId(), true, tick);
         if (round.seat(p.getUniqueId()).state() == State.ACTIVE) spawn(p);
         else spectate(p);

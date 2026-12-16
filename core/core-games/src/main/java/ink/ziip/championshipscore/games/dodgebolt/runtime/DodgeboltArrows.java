@@ -107,18 +107,21 @@ final class DodgeboltArrows {
     void giveBowsToAlivePlayers() {
         for (UUID uuid : area.seats.alive()) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player == null) continue;
-            ItemStack bow = new ItemStack(Material.BOW);
-            ItemMeta meta = bow.getItemMeta();
-            meta.setUnbreakable(true);
-            meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
-            meta.displayName(
-                    LegacyText.component(
-                            MessageConfig.codeText("dodgebolt-area.give-bows-to-alive-players-1")));
-            bow.setItemMeta(meta);
-            player.getInventory().setItem(0, bow);
-            player.getInventory().setHeldItemSlot(0);
+            if (player != null) giveBow(player);
         }
+    }
+
+    void giveBow(Player player) {
+        ItemStack bow = new ItemStack(Material.BOW);
+        ItemMeta meta = bow.getItemMeta();
+        meta.setUnbreakable(true);
+        meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
+        meta.displayName(
+                LegacyText.component(
+                        MessageConfig.codeText("dodgebolt-area.give-bows-to-alive-players-1")));
+        bow.setItemMeta(meta);
+        player.getInventory().setItem(0, bow);
+        player.getInventory().setHeldItemSlot(0);
     }
 
     private boolean hasTokenArrow(@NotNull Player player, @Nullable DodgeboltSide side) {

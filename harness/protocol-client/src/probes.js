@@ -22,7 +22,7 @@ class Probes {
     this.state = state;
     for (const key of ['teleportHistory', 'doubleTeleportAnomalies', 'setbackStormAnomalies',
       'movementLockAnomalies', 'movementProbes', 'bossBarSamples', 'timerSamples', 'stageHistory',
-      'chaosEvents', 'timerAnomalies']) state[key] ??= [];
+      'chaosEvents', 'survivorTransitions', 'timerAnomalies']) state[key] ??= [];
     state.spectatorProbeStats ??= { bodyPassThroughs: 0, entityAttacksAttempted: 0,
       entityInteractsAttempted: 0, happyGhastInteractsAttempted: 0,
       blockInteractsAttempted: 0, blockBreaksAttempted: 0 };
@@ -36,6 +36,28 @@ class Probes {
     const s = this.state;
     this.window = null;
     this.corrections.length = 0;
+    // Remember the actual last role, including an elimination just before settlement.
+    if (s.stage === 'END' && this.lastPlay?.game === s.game && this.lastPlay.round === s.round
+        && this.lastPlay.role === 'PLAYER') {
+      this.handoff = { ...this.lastPlay, endDistance: 0, holdDistance: 0, arrivals: [] };
+      append(s.survivorTransitions, this.handoff);
+      this.lastPlay = null;
+    }
+    if (s.stage === 'PROGRESS') {
+      if (this.handoff?.game === s.game && this.handoff.round + 1 === s.round)
+        this.handoff.roleAfter = s.role;
+      this.handoff = null;
+      this.lastPlay = { game: s.game, round: s.round, role: s.role, serverTick: s.serverTick };
+    }
+    const released = s.stage === 'WAITING' && s.stageHistory.at(-1) === 'END';
+    if (released) {
+      this.handoff = null;
+      s.arena = null;
+    }
+    for (const fault of s.faultRecoveries || []) {
+      if (released || (s.game && s.game !== fault.game) || s.round > fault.round + 1
+          || s.stage === 'END' && s.round === fault.round + 1) fault.closed = true;
+    }
     if (s.stage && s.stageHistory.at(-1) !== s.stage) append(s.stageHistory, s.stage, 512);
     // The same hold is published on both sides of the schedule countdown.
     // The second frame already carries the incoming round number.
@@ -77,17 +99,86 @@ class Probes {
       timerRemaining: remaining, id: packet.entityUUID }, 512);
   }
 
+  recovery(tick, position, world, minHeight) {
+    const s = this.state;
+    if (!s.worldReady || s.dead || !world || !Number.isFinite(minHeight) || position.y < minHeight) return;
+    const worker = s.server === 'bingo' && s.game === 'bingo';
+    if (!worker && /^(?:minecraft:)?(?:world|overworld)$/.test(world)) return;
+    const handoff = this.handoff;
+    if (handoff && handoff.game === s.game && !s.movementFrozen
+        && ['END', 'HELD_INTERMISSION', 'SCHEDULE_COUNTDOWN'].includes(s.stage)) {
+      const key = s.stage === 'END' ? 'endDistance' : 'holdDistance';
+      const anchor = this.handoffStart;
+      if (!anchor || anchor.key !== key || anchor.world !== world || anchor.epoch !== s.teleportEpoch)
+        this.handoffStart = { key, world, epoch: s.teleportEpoch, ...point(position) };
+      else handoff[key] = Math.max(handoff[key], horizontal(position, anchor));
+    }
+    if (s.stage === 'COUNTDOWN') s.arena = { game: s.game, round: s.round, world };
+    const expectedWorld = !worker && s.arena?.game === s.game && s.arena?.round === s.round
+      ? s.arena.world : undefined;
+    const actions = s.playActions || 0;
+    for (const f of s.faultRecoveries || []) {
+      if (f.closed || f.game !== s.game || s.round < f.round || s.round > f.round + 1) continue;
+      if (f.action === 'disconnect' && !(s.attempts > f.attempt)) continue;
+      if (f.action === 'death' && !(s.deaths > f.deaths)) continue;
+      if (f.action === 'void' && f.voidAt == null) continue;
+      const sample = () => ({ ...context(s), roleAfter: s.role, world, expectedWorld, server: s.server, minHeight, position: point(position),
+        dead: s.dead, tick, inventory: Object.values(s.inventorySlots).map(i => i?.name).filter(Boolean) });
+      f.landing ??= sample();
+      if (s.stage !== 'PROGRESS') continue;
+      if (s.role === 'SPECTATOR') {
+        if (s.round === f.round) f.spectator ??= sample();
+        continue;
+      }
+      if (s.role !== 'PLAYER') continue;
+      const key = s.round === f.round ? 'play' : 'nextRound';
+      if (f[key]?.verified) continue;
+      if (s.movementFrozen) continue;
+      if (!f[key] || f[key].epoch !== s.teleportEpoch || f[key].world !== world) {
+        f[key] = { ...sample(), epoch: s.teleportEpoch, startActions: actions };
+      }
+      const run = f[key];
+      // Keep short-lived gear (e.g. the single-use chaser feather) before it is consumed.
+      if (tick - run.tick <= 40)
+        run.inventory = [...new Set([...run.inventory, ...sample().inventory])];
+      run.displacement = horizontal(position, run.position);
+      run.actions = actions - run.startActions;
+      if (run.displacement < 1) delete run.movedAt;
+      else run.movedAt ??= tick;
+      // Allow corrections to invalidate a predicted step before accepting it.
+      if (tick - run.movedAt >= 10 && run.actions > 0) {
+        run.end = point(position);
+        run.verifiedAt = tick;
+        run.verified = true;
+      }
+    }
+  }
+
   teleport(tick, from, to, previousWorld, world, moving) {
     const s = this.state;
     const distance = from ? Math.hypot(from.x - to.x, from.y - to.y, from.z - to.z) : 0;
     const sameWorld = !from || previousWorld === world;
     const event = { tick, ...context(s), from: from && point(from), to: point(to), distance, sameWorld, world };
     append(s.teleportHistory, event);
+    s.teleportEpoch = (s.teleportEpoch || 0) + 1;
+    // Match only the injected vertical drop and its first recovery. Keep unrelated macros.
+    const fault = s.faultRecoveries?.findLast(f => f.game === s.game && f.round === s.round
+      && f.action === 'void' && !f.rescued && Date.now() - f.at < 5000);
+    if (fault && fault.voidAt == null && to.y === -70) {
+      fault.voidAt = tick;
+      fault.voidWorld = world;
+      event.fault = 'void-drop';
+    } else if (fault?.voidAt != null && fault.voidWorld === previousWorld && sameWorld && from && from.y <= -64 && to.y > -64) {
+      fault.rescued = true;
+      event.fault = 'void-rescue';
+    }
     if (!from) return;
     if (!sameWorld || distance >= 4) {
       this.window = null;
       this.corrections.length = 0;
-      if (['HELD_INTERMISSION', 'SCHEDULE_COUNTDOWN', 'LOADING', 'PREPARATION', 'COUNTDOWN'].includes(s.stage)
+      if (!event.fault && this.handoff && this.handoff.game === s.game
+          && s.stage !== 'END') append(this.handoff.arrivals, event);
+      if (!event.fault && ['HELD_INTERMISSION', 'SCHEDULE_COUNTDOWN', 'LOADING', 'PREPARATION', 'COUNTDOWN'].includes(s.stage)
           && (s.round >= 2 || s.stage === 'HELD_INTERMISSION') && !this.introduction) {
         if (this.macros.length < 2) {
           this.macros.push(event);
@@ -111,7 +202,7 @@ class Probes {
   movement(tick, position, forward, unobstructed) {
     const s = this.state;
     const locked = s.stage === 'COUNTDOWN' && s.movementFrozen === true;
-    const free = s.movementFrozen === false && ['HELD_INTERMISSION', 'COUNTDOWN', 'PROGRESS'].includes(s.stage);
+    const free = s.movementFrozen === false && ['END', 'HELD_INTERMISSION', 'COUNTDOWN', 'PROGRESS'].includes(s.stage);
     if ((!locked && !(free && forward && unobstructed)) || s.role === 'SPECTATOR') {
       this.window = null;
       return;
@@ -126,7 +217,7 @@ class Probes {
     else start.outsideSince = null;
     const escaped = start.outsideSince != null && tick - start.outsideSince >= 15;
     if (ticks < 15 && !(escaped && !start.flagged)) return;
-    const sample = { ...context(s), tick, ticks, displacement, furthest: start.furthest, movementFrozen: locked };
+    const sample = { ...context(s), role: s.role, game: s.game, tick, ticks, displacement, furthest: start.furthest, movementFrozen: locked };
     append(s.movementProbes, sample);
     if (locked ? escaped : start.furthest < 0.10) {
       if (!start.flagged) append(s.movementLockAnomalies, sample);

@@ -563,16 +563,8 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         launchPads.cancelPlayer(player.getUniqueId());
         event.setKeepInventory(true);
         event.getDrops().clear();
-        slot.scheduleParticipantRespawn(
-                player,
-                () -> {
-                    if (stage() == GameStageEnum.PROGRESS && isGameplayParticipant(player)) {
-                        player.setGameMode(GameMode.ADVENTURE);
-                        returnToLatestRespawnPoint(player);
-                        equipment.restoreRacerEquipment(player);
-                        equipment.applyBaseSpeed(player, true);
-                    }
-                });
+        event.setDroppedExp(0);
+        slot.scheduleParticipantRespawn(player, () -> handlePlayerJoin(player));
     }
 
     @Override
@@ -598,7 +590,9 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
                 respawns.eliminate(player, spectatorSpawn());
             } else {
                 player.setGameMode(GameMode.ADVENTURE);
-                returnToLatestRespawnPoint(player);
+                if (stage() == GameStageEnum.COUNTDOWN)
+                    player.teleport(config.getStartSpawnPoint());
+                else returnToLatestRespawnPoint(player);
                 equipment.restoreRacerEquipment(player);
                 equipment.applyBaseSpeed(player, true);
             }

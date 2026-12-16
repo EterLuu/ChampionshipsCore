@@ -51,6 +51,51 @@ import java.util.logging.Level;
  */
 public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
     private final int copyIndex;
+
+    private record Hit(UUID enemy, int tick) {}
+
+    private record Loadout(double health, ItemStack[] contents) {}
+
+    private final java.util.Set<UUID> eliminatedPlayers = new java.util.HashSet<>();
+    private final java.util.Map<UUID, Hit> lastEnemyDamager = new java.util.HashMap<>();
+    private final java.util.Map<UUID, Loadout> disconnected = new java.util.HashMap<>();
+
+    private void resetCombat() {
+        eliminatedPlayers.clear();
+        lastEnemyDamager.clear();
+        disconnected.clear();
+    }
+
+    private boolean opponents(Player victim, Player enemy) {
+        if (enemy == null || !enemy.isOnline() || matchOf(victim) == null || matchOf(enemy) == null)
+            return false;
+        return match.getRight().getMembers().contains(victim.getUniqueId())
+                != match.getRight().getMembers().contains(enemy.getUniqueId());
+    }
+
+    void enemyHit(Player victim, Player enemy) {
+        if (stage() == GameStageEnum.PROGRESS
+                && isGameplayParticipant(victim)
+                && isGameplayParticipant(enemy)
+                && opponents(victim, enemy))
+            lastEnemyDamager.put(
+                    victim.getUniqueId(), new Hit(enemy.getUniqueId(), Bukkit.getCurrentTick()));
+    }
+
+    private void creditKill(Player victim, Player killer) {
+        if (!opponents(victim, killer)) return;
+        addPlayerPoints(killer.getUniqueId(), config.games().battleBox().scoring().kill());
+        announceKill(victim, killer);
+    }
+
+    void announceKill(Player victim, Player killer) {
+        killer.playSound(killer, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1F);
+        audience.message(
+                BattleBoxMessages.BATTLE_BOX_KILL_PLAYER
+                        .replace("%player%", CoreMessages.formatPlayerName(plugin, victim))
+                        .replace("%killer%", CoreMessages.formatPlayerName(plugin, killer)));
+    }
+
     private List<String> postSettlementMessages = List.of();
     private BattleBoxMatch match;
     private ChampionshipTeam matchWinner;
@@ -128,6 +173,7 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
         match = null;
         matchWinner = null;
         playerWeaponKit.clear();
+        resetCombat();
     }
 
     /**
@@ -136,6 +182,7 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
      */
     @Override
     public void prepareBout(int index) {
+        resetCombat();
         bindings.preparation(phaseEvents(GameStageEnum.PREPARATION));
         recovery.setMode(GameMode.ADVENTURE);
         if (match != null) {
@@ -314,28 +361,17 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
         Player player = event.getEntity();
         if (slot.notAreaPlayer(player)) return;
 
-        if (stage() == GameStageEnum.PROGRESS) {
-            Player killer = player.getKiller();
-            if (killer != null) {
-                ChampionshipTeam playerTeam = plugin.getTeamManager().getTeamByPlayer(player);
-                ChampionshipTeam killerTeam = plugin.getTeamManager().getTeamByPlayer(killer);
-                if (playerTeam != null && killerTeam != null) {
-                    addPlayerPoints(
-                            killer.getUniqueId(), config.games().battleBox().scoring().kill());
-                    event.deathMessage(null);
-                    killer.playSound(killer, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1F);
-                    audience.message(
-                            BattleBoxMessages.BATTLE_BOX_KILL_PLAYER
-                                    .replace(
-                                            "%player%",
-                                            CoreMessages.formatPlayerName(plugin, player))
-                                    .replace(
-                                            "%killer%",
-                                            CoreMessages.formatPlayerName(plugin, killer)));
-                }
-            }
+        if (stage() != GameStageEnum.PROGRESS) {
+            event.setKeepInventory(true);
+            event.getDrops().clear();
+            event.setDroppedExp(0);
+            slot.scheduleParticipantRespawn(player, () -> handlePlayerJoin(player));
+            return;
         }
-
+        if (eliminatedPlayers.add(player.getUniqueId()) && opponents(player, player.getKiller())) {
+            event.deathMessage(null);
+            creditKill(player, player.getKiller());
+        }
         BattleBoxMatch match = matchOf(player);
         Location respawn =
                 match != null && match.getSpectatorSpawn() != null
@@ -353,12 +389,25 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
         if (slot.notAreaPlayer(player) || stage() != GameStageEnum.PROGRESS) return;
-        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
-        if (team != null) {
+        UUID id = player.getUniqueId();
+        if (eliminatedPlayers.contains(id) || match == null || match.isFinished()) return;
+        var hit = lastEnemyDamager.remove(id);
+        if (hit != null
+                && (Bukkit.getCurrentTick() - hit.tick() <= 200
+                        || player.getHealth() < player.getMaxHealth())) {
+            eliminatedPlayers.add(id);
             audience.message(
                     BattleBoxMessages.BATTLE_BOX_PLAYER_LEAVE.replace(
                             "%player%", CoreMessages.formatPlayerName(plugin, player)));
+            creditKill(player, Bukkit.getPlayer(hit.enemy()));
+            return;
         }
+        // Snapshot the exact remaining stacks, including used potions and arrows.
+        var contents =
+                java.util.Arrays.stream(player.getInventory().getContents())
+                        .map(stack -> stack == null ? null : stack.clone())
+                        .toArray(ItemStack[]::new);
+        disconnected.put(id, new Loadout(player.getHealth(), contents));
     }
 
     @Override
@@ -370,7 +419,12 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
             return;
         }
 
-        if (stage() == GameStageEnum.COUNTDOWN || stage() == GameStageEnum.PREPARATION) {
+        if (stage() == GameStageEnum.COUNTDOWN
+                || stage() == GameStageEnum.PREPARATION
+                || (stage() == GameStageEnum.PROGRESS
+                        && match != null
+                        && !match.isFinished()
+                        && !eliminatedPlayers.contains(player.getUniqueId()))) {
             BattleBoxMatch match = matchOf(player);
             ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
             if (match != null && team != null) {
@@ -385,6 +439,12 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 }
                 player.teleport(right ? match.getRightSpawn() : match.getLeftSpawn());
                 player.setGameMode(GameMode.SURVIVAL);
+                var saved = disconnected.remove(player.getUniqueId());
+                if (saved == null) setWeaponKit(player);
+                else {
+                    player.getInventory().setContents(saved.contents());
+                    player.setHealth(Math.min(player.getHealth(), saved.health()));
+                }
                 return;
             }
         }

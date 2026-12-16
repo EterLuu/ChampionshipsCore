@@ -23,6 +23,24 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 class ParticipantCallbacksTest {
     @Test
+    void admissionReleasesOfflineSpectatorEvenWhenQuitAlreadyDetachedTheSession() throws Exception {
+        try (var f = new Fixture()) {
+            var presence = f.plugin.getGameManager().presence();
+            presence.participantSpectating(f.id, f.area, true);
+            f.current = null;
+            assertTrue(
+                    presence.presenceOf(f.id).role()
+                            == ink.ziip.championshipscore.core.game.presence.ActorPresence.Role
+                                    .COMPETITOR_SPECTATING);
+            f.area.recovery().resumeForAdmission();
+            assertFalse(
+                    presence.presenceOf(f.id).role()
+                            == ink.ziip.championshipscore.core.game.presence.ActorPresence.Role
+                                    .COMPETITOR_SPECTATING);
+        }
+    }
+
+    @Test
     void validActionRunsOnlyOnce() throws Exception {
         try (var f = new Fixture()) {
             AtomicInteger calls = new AtomicInteger();

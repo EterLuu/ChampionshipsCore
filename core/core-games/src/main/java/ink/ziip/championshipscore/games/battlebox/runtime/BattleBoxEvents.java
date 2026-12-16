@@ -64,6 +64,18 @@ record BattleBoxEvents(BattleBoxSession session) {
     }
 
     void progress(EventScope events) {
+        events.on(
+                EntityDamageByEntityEvent.class,
+                EventPriority.MONITOR,
+                true,
+                event -> {
+                    if (event.isCancelled()
+                            || event.getFinalDamage() <= 0
+                            || !(event.getEntity() instanceof Player victim)) return;
+                    if (event.getDamageSource().getCausingEntity() instanceof Player enemy)
+                        session.enemyHit(victim, enemy);
+                });
+
         events.on(BlockPlaceEvent.class, EventPriority.LOWEST, false, this::onPlayerPlaceBlock);
         events.on(BlockBreakEvent.class, EventPriority.LOWEST, false, this::onPlayerBreakBlock);
     }
@@ -230,7 +242,18 @@ record BattleBoxEvents(BattleBoxSession session) {
                     }
                     return;
                 }
-                event.setCancelled(true);
+                // Cancelling a move with an invalid origin traps the player below the map.
+                if (event.getFrom().getY() < player.getWorld().getMinHeight()
+                        && session.isGameplayParticipant(player)) {
+                    var match = session.matchOf(player);
+                    if (match != null && !match.isFinished()) {
+                        player.setFallDistance(0);
+                        event.setTo(
+                                match.getRight().getMembers().contains(player.getUniqueId())
+                                        ? match.getRightSpawn()
+                                        : match.getLeftSpawn());
+                    }
+                } else event.setCancelled(true);
             }
             return;
         }
