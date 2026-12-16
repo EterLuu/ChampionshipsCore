@@ -82,7 +82,7 @@ public class AceRaceConfig extends BaseGameConfig {
     private ConfigurationSection progressPoints;
 
     @ConfigOption(path = "respawn-points")
-    private List<String> respawnPoints;
+    private List<ConfiguredLocation> respawnPoints;
 
     /**
      * Zero-based progress point reached after each respawn marker; -1 means the start segment, and
@@ -111,12 +111,12 @@ public class AceRaceConfig extends BaseGameConfig {
         return progressPoints;
     }
 
-    public List<String> ensureRespawnPoints() {
+    public List<ConfiguredLocation> ensureRespawnPoints() {
         if (respawnPoints == null) respawnPoints = new ArrayList<>();
         return respawnPoints;
     }
 
-    public void setRespawnPoints(List<String> respawnPoints) {
+    public void setRespawnPoints(List<ConfiguredLocation> respawnPoints) {
         this.respawnPoints =
                 respawnPoints == null ? new ArrayList<>() : new ArrayList<>(respawnPoints);
         ensureRespawnProgressPoints();
@@ -145,7 +145,7 @@ public class AceRaceConfig extends BaseGameConfig {
         ensureRespawnProgressPoints().set(index, binding);
     }
 
-    public void addRespawnPoint(String location) {
+    public void addRespawnPoint(ConfiguredLocation location) {
         ensureRespawnPoints().add(location);
         ensureRespawnProgressPoints();
     }
@@ -160,9 +160,9 @@ public class AceRaceConfig extends BaseGameConfig {
                 || index >= ensureRespawnPoints().size()
                 || newOrder < 1
                 || newOrder > ensureRespawnPoints().size()) return;
-        List<String> locations = ensureRespawnPoints();
+        List<ConfiguredLocation> locations = ensureRespawnPoints();
         List<Integer> bindings = ensureRespawnProgressPoints();
-        String location = locations.remove(index);
+        ConfiguredLocation location = locations.remove(index);
         Integer binding = bindings.remove(index);
         locations.add(newOrder - 1, location);
         bindings.add(newOrder - 1, binding);

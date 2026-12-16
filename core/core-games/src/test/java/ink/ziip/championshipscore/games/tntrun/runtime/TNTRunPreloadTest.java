@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 
@@ -23,7 +24,7 @@ class TNTRunPreloadTest {
         var safe = new Location(world, 10, 114, 20);
         org.mockito.Mockito.when(config.getSpectatorSpawnPoint()).thenReturn(safe);
         org.mockito.Mockito.when(config.getPlayerSpawnPoints())
-                .thenReturn(List.of("arena:1:80:3:0:0"));
+                .thenReturn(List.of(ConfiguredLocation.read("arena:1:80:3:0:0")));
         InstanceFixture.configure(session, config);
         assertSame(safe, session.spectatorSpawn());
         org.mockito.Mockito.verify(config, org.mockito.Mockito.never()).getPlayerSpawnPoints();

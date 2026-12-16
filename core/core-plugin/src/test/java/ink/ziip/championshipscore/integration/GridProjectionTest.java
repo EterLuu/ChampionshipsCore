@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
@@ -102,7 +103,7 @@ class GridProjectionTest {
         map.setAreaPos1(new Vector(1, 60, 2));
         map.setAreaPos2(new Vector(10, 80, 20));
         map.setSpectatorSpawnPoint(original);
-        map.setMonsterSpawnPoints(List.of(RAW));
+        map.setMonsterSpawnPoints(List.of(ConfiguredLocation.read(RAW)));
         map.setPlayerSpawnAreaPos1(new Vector(1, 60, 2));
         map.setPlayerSpawnAreaPos2(new Vector(5, 60, 7));
         map.setChickenSpawnAreaPos1(new Vector(6, 72, 9));
@@ -118,7 +119,7 @@ class GridProjectionTest {
             assertPoint(
                     ink.ziip.championshipscore.core.config.location.LocationConfig.readLocation(
                             points.getFirst()));
-        assertEquals(List.of(RAW), map.getMonsterSpawnPoints());
+        assertEquals(List.of(ConfiguredLocation.read(RAW)), map.getMonsterSpawnPoints());
         assertTrue(view.roundPreloadLocations().stream().allMatch(p -> p.getWorld() == mounted));
     }
 
@@ -149,12 +150,12 @@ class GridProjectionTest {
             map.setAreaPos2(new Vector(10, 80, 20));
             map.setSpectatorSpawnPoint(original);
             map.setBoundaryCenterPoint(original);
-            map.setTeamSpawnPoints(List.of(RAW));
+            map.setTeamSpawnPoints(List.of(ConfiguredLocation.read(RAW)));
             var view = (SkyIslandConfig) project(map);
             assertPoint(view.resolveMapGeometry().getBoundaryCenter());
             assertPoint(view.getGameSpawnPoint());
             assertEquals(view.getAreaPos1(), view.resolveMapGeometry().getBoundaryMin());
-            assertEquals(List.of(RAW), map.getTeamSpawnPoints());
+            assertEquals(List.of(ConfiguredLocation.read(RAW)), map.getTeamSpawnPoints());
         }
     }
 }

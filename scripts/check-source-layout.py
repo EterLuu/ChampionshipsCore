@@ -63,18 +63,47 @@ VECTOR_MARKER = re.compile(
 )
 
 
+LEGACY_WORLD = re.compile(r"""\bworld_key['"]?\s*:""")
+NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+LEGACY_POINT = re.compile(rf"{NUMBER}(?::{NUMBER}){{4}}")
+ANGLE_KEY = re.compile(r"""(?:^|[,{\s])['"]?(yaw|pitch)['"]?\s*:""")
+
+
+def coordinate_errors(text: str) -> list[str]:
+    problems = []
+    previous = None
+    for number, line in enumerate(text.splitlines(), 1):
+        code = line.partition("#")[0]
+        if LEGACY_POINT.search(code):
+            problems.append(f"line {number}: use a coordinate mapping")
+        for angle in ANGLE_KEY.findall(code):
+            if angle == "pitch" and previous != "yaw":
+                problems.append(f"line {number}: yaw must precede pitch")
+            previous = angle
+    return problems
+
+
 def resource_errors(relative: Path, text: str, game_resource: bool) -> list[str]:
     errors = []
     if relative.name == "schedule-message.yml" or relative.parts[-2:] == ("bingo", "config.yml"):
         errors.append("retired resource, use games.yml or rules.yml")
     if game_resource and relative.name in {"area.yml", "template.yml"}:
         errors.append("bundled game defaults must use <game_slug>/map.yml")
+    if LEGACY_WORLD.search(text):
+        errors.append("use world and a Bukkit world name")
+    if relative.name in {"map.yml", "introduction.yml", "config.yml"}:
+        errors.extend(coordinate_errors(text))
     if VECTOR_MARKER.search(text):
         errors.append("Vector must be a raw coordinate section")
     return errors
 
 
 def test_resource_errors() -> None:
+    assert coordinate_errors("point: {x: 1, y: 2, z: 3, pitch: 0, yaw: 0}")
+    assert coordinate_errors("  pitch: 0\n  yaw: 0")
+    assert coordinate_errors("- 'custom:world:-1.1:2:3:4:5e-2'")
+    assert not coordinate_errors("  yaw: 0\n  pitch: 0\n- 210:5:0:142")
+    assert resource_errors(Path("bingo/map.yml"), "world_key: old", True)
     for retired in ("schedule-message.yml", "config/schedule-message.yml", "bingo/config.yml"):
         assert resource_errors(Path(retired), "", False)
     for legacy in ("area.yml", "template.yml"):
@@ -286,6 +315,9 @@ def check(root: Path) -> tuple[int, list[str]]:
             errors.append(f"{file.relative_to(root)}: game introductions belong in rules.yml")
         if re.search(r"^\s*==:\s*['\"]?org\.bukkit\.Location", text, re.MULTILINE):
             errors.append(f"{file.relative_to(root)}: Location must be a raw coordinate section")
+    for file in [root / "README.md", *(root / "docs").rglob("*.md")]:
+        if LEGACY_WORLD.search(file.read_text(encoding="utf-8")):
+            errors.append(f"{file.relative_to(root)}: use world and a Bukkit world name")
     return count, errors
 
 

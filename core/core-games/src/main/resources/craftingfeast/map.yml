@@ -18,9 +18,9 @@ replication:
   count: 8
   origin:
   step:
-    x: 64.0
-    y: 0.0
-    z: 0.0
+    x: 64
+    y: 0
+    z: 0
   size:
 # 规则介绍阶段在各队自己的餐厅进行新手教学（不计分，开赛前重置餐厅）；false 恢复聊天规则播报。
 tutorial-enabled: true

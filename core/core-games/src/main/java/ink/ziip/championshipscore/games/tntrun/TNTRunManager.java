@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.tntrun;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
@@ -107,7 +108,7 @@ public class TNTRunManager extends ArenaSlotManager<TNTRunConfig, ArenaSlot<TNTR
                 plugin, GameTypeEnum.TNTRun, config, 0, TNTRunManager::layout, TNTRunSession::new) {
             @Override
             public Location getAdminTeleportLocation() {
-                List<String> configured = getGameConfig().getPlayerSpawnPoints();
+                List<ConfiguredLocation> configured = getGameConfig().getPlayerSpawnPoints();
                 if (configured != null && !configured.isEmpty()) {
                     Location copyZero = LocationConfig.readLocation(configured.getFirst());
                     if (copyZero != null && copyZero.getWorld() != null) return copyZero;

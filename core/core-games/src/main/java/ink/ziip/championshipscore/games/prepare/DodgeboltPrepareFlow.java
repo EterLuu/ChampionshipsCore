@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.prepare;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
@@ -139,7 +140,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                                 "map-editor.menus.step-list.games.dodgebolt.items.right-arrow.title"),
                         Material.ARROW,
                         t -> hasPoint(cfg(t).getRightArrowSpawnPoint()),
-                        (t, l) -> cfg(t).setRightArrowSpawnPoint(cfg(t).serializeCoordinate(l))));
+                        (t, l) -> cfg(t).setRightArrowSpawnPoint(cfg(t).capturePoint(l))));
         steps.add(
                 location(
                         "left_arrow",
@@ -147,7 +148,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                                 "map-editor.menus.step-list.games.dodgebolt.items.left-arrow.title"),
                         Material.SPECTRAL_ARROW,
                         t -> hasPoint(cfg(t).getLeftArrowSpawnPoint()),
-                        (t, l) -> cfg(t).setLeftArrowSpawnPoint(cfg(t).serializeCoordinate(l))));
+                        (t, l) -> cfg(t).setLeftArrowSpawnPoint(cfg(t).capturePoint(l))));
         return steps;
     }
 
@@ -224,8 +225,8 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
             String key,
             String name,
             Material icon,
-            java.util.function.Function<SetupTarget, List<String>> getter,
-            java.util.function.BiConsumer<SetupTarget, List<String>> setter) {
+            java.util.function.Function<SetupTarget, List<ConfiguredLocation>> getter,
+            java.util.function.BiConsumer<SetupTarget, List<ConfiguredLocation>> setter) {
         return new ListStep(
                 key,
                 LegacyText.component(name),
@@ -238,7 +239,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 setter,
                 t -> values(getter.apply(t)).isEmpty(),
                 (t, value) -> {
-                    List<String> list = values(getter.apply(t));
+                    List<ConfiguredLocation> list = values(getter.apply(t));
                     list.add(value);
                     setter.accept(t, list);
                 },
@@ -247,7 +248,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
     }
 
     private static void requireCount(
-            List<String> errors, String name, List<String> values, int minimum) {
+            List<String> errors, String name, List<ConfiguredLocation> values, int minimum) {
         int count = values == null ? 0 : values.size();
         if (count < minimum)
             errors.add(
@@ -257,7 +258,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                             .replace("%count%", String.valueOf(count)));
     }
 
-    private static void requirePoint(List<String> errors, String name, String value) {
+    private static void requirePoint(List<String> errors, String name, ConfiguredLocation value) {
         if (!hasPoint(value))
             errors.add(MapEditorMessages.MAP_EDITOR_DODGEBOLT_POINT_UNSET.replace("%name%", name));
     }
@@ -277,11 +278,11 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 && location.toVector().isInAABB(pos1, pos2);
     }
 
-    private static boolean hasPoint(String value) {
-        return value != null && !value.isBlank();
+    private static boolean hasPoint(ConfiguredLocation value) {
+        return value != null;
     }
 
-    private static List<String> values(List<String> values) {
+    private static List<ConfiguredLocation> values(List<ConfiguredLocation> values) {
         return values == null ? new ArrayList<>() : new ArrayList<>(values);
     }
 

@@ -100,7 +100,7 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "spawn-points")
-    private List<String> spawnPoints = new ArrayList<>();
+    private List<ConfiguredLocation> spawnPoints = new ArrayList<>();
 
     @ConfigOption(path = "item-spawns")
     private List<Vector> itemSpawns = new ArrayList<>();
@@ -258,10 +258,7 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
                     throw new IllegalArgumentException(
                             MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-5"));
             if (!spawnPoints.isEmpty()) {
-                var point =
-                        ink.ziip.championshipscore.core.config.location.ConfiguredLocation.read(
-                                        spawnPoints.get(i))
-                                .acceptWorld(runtimeWorldName());
+                var point = spawnPoints.get(i).acceptWorld(runtimeWorldName());
                 if (!box.contains(new Vector(point.x(), point.y(), point.z())))
                     throw new IllegalArgumentException(
                             MessageConfig.codeText(

@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -395,7 +396,7 @@ class LaserBoxEventStartTest {
             config.setRightSpawnPoint(new Location(world, 1, 2, 1));
             config.setLeftSpawnPoint(new Location(world, 2, 2, 2));
             config.setSpectatorSpawnPoint(new Location(world, 3, 2, 3));
-            config.setSupplyPoints(List.of("laserbox:4:2:4:0:0"));
+            config.setSupplyPoints(List.of(ConfiguredLocation.read("laserbox:4:2:4:0:0")));
             set(config, "preparePublished", true);
             set(config, "prepareDirty", false);
             List<ArenaSlot<LaserBoxConfig>> copies = new ArrayList<>();

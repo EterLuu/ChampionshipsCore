@@ -82,7 +82,7 @@ public class SkyIslandConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "team-spawn-points")
-    private List<String> teamSpawnPoints;
+    private List<ConfiguredLocation> teamSpawnPoints;
 
     @ConfigOption(path = "glass-cage")
     private boolean glassCage;
@@ -114,7 +114,7 @@ public class SkyIslandConfig extends BaseGameConfig {
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
-        return GameSpawnResolver.firstString(this.getTeamSpawnPoints());
+        return GameSpawnResolver.firstPoint(this.getTeamSpawnPoints());
     }
 
     public Vector getAreaPos1() {
@@ -126,11 +126,11 @@ public class SkyIslandConfig extends BaseGameConfig {
     }
 
     /** Editable local values. Never feed a projected list back into the template. */
-    public List<String> templateTeamSpawnPoints() {
+    public List<ConfiguredLocation> templateTeamSpawnPoints() {
         return teamSpawnPoints;
     }
 
-    public List<String> getTeamSpawnPoints() {
+    public List<ConfiguredLocation> getTeamSpawnPoints() {
         return runtimePoints(teamSpawnPoints);
     }
 

@@ -100,11 +100,11 @@ team:
 lobby:
   location:
     world: world
-    x: 0.0
-    y: 60.0
-    z: 0.0
-    pitch: 0.0
-    yaw: 0.0
+    x: 0
+    y: 60
+    z: 0
+    yaw: 0
+    pitch: 0
 bingo:
   # LOCAL keeps the current in-process game. REMOTE enables the dedicated Folia worker control plane.
   execution-mode: "LOCAL"

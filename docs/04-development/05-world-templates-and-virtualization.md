@@ -29,7 +29,7 @@ templates/<game-slug>/<map>/
 
 ## 模板局部坐标
 
-`templates/` 内草稿与每版 `map.yml` 只保存 `{x, y, z, yaw, pitch}` 或 `x:y:z:yaw:pitch`。禁止 `world-name`、`world`、`world_key` 及字符串中的世界名前缀。BuildMart 的 `assets/material-manifest.yml` 保留地图名和材料统计，省略世界名。激流教学场地的出生点也使用局部坐标。配置中显式世界只用于 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml`。玩家 PDC 返回点另存完整世界标识。
+`templates/` 内草稿与每版 `map.yml` 只保存 `{x, y, z, yaw, pitch}` 或向量 `{x, y, z}`。禁止 `world-name`、`world`、`world_key` 及字符串中的世界名前缀。BuildMart 的 `assets/material-manifest.yml` 保留地图名和材料统计，省略世界名。激流教学场地的出生点也使用局部坐标。配置中显式世界只用于 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml`。玩家 PDC 返回点另存完整世界标识。
 
 `BaseGameConfig.runtimeView(world, dx, dz)` 为每个副本或网格单元创建独立视图。仅在解析时把 `(x, y, z)` 转为 `(x + dx, y, z + dz)`，保留朝向。Map Studio 不提供世界选择或确认步骤。`TemplateEditorTarget` 通过 `bindActiveRuntimeWorld` 在内存中解析当前沙盒，偏移为零。读取旧版时 `TemplateConfigNormalizer` 只清理内存中的配置。导入、存草稿和发布时清理工作副本，历史版本保持原样。
 

@@ -8,6 +8,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
@@ -200,7 +201,7 @@ class LaserBoxPrepareFlowTest {
         config.setRightSpawnPoint(new Location(world, 72.5, 22, -38.5));
         config.setLeftSpawnPoint(new Location(world, 98.5, 22, -12.5));
         config.setSpectatorSpawnPoint(new Location(world, 80.5, 28, -30.5));
-        config.setSupplyPoints(List.of("shared-world:75:22:-35:0:0"));
+        config.setSupplyPoints(List.of(ConfiguredLocation.read("shared-world:75:22:-35:0:0")));
         LaserBoxGeometry geometry =
                 new ReplicatedSpatialLayout<>(
                                 LaserBoxGeometry.from(config),
@@ -223,7 +224,7 @@ class LaserBoxPrepareFlowTest {
         config.setRightSpawnPoint(new Location(world, 72.5, 22, -38.5));
         config.setLeftSpawnPoint(new Location(world, 98.5, 22, -12.5));
         config.setSpectatorSpawnPoint(new Location(world, 80.5, 28, -30.5));
-        config.setSupplyPoints(List.of("75:22:-35:0:0"));
+        config.setSupplyPoints(List.of(ConfiguredLocation.read("75:22:-35:0:0")));
         session.replication().selectSource(worldEdit.selection[0], worldEdit.selection[1]);
         session.replication().changeCount(4);
         StudioReplication.syncReplicas(session, player);

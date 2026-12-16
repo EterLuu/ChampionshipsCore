@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastOrderSequence;
 
@@ -77,9 +78,9 @@ class CraftingFeastConfigTest {
                     (java.util.function.Supplier<org.bukkit.inventory.ItemType>)
                             () -> proxy(org.bukkit.inventory.ItemType.class, (p, m, a) -> 64));
             config.validate();
-            config.setSeats(List.of("outside:3:64:4:0:0"));
+            config.setSeats(List.of(ConfiguredLocation.read("outside:3:64:4:0:0")));
             assertThrows(IllegalArgumentException.class, config::validate);
-            config.setSeats(List.of("3:64:4:0:0"));
+            config.setSeats(List.of(ConfiguredLocation.read("3:64:4:0:0")));
         } finally {
             block.set(Material.CRAFTING_TABLE, oldBlock);
             item.set(Material.BREAD, oldItem);

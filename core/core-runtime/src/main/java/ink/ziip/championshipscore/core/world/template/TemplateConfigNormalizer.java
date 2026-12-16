@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.core.world.template;
 
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -23,7 +24,6 @@ public final class TemplateConfigNormalizer {
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9_./-]+");
     private static final Pattern NUMBER = Pattern.compile("[-+]?\\d+(\\.\\d+)?([eE][-+]?\\d+)?");
 
-    private static final Object REMOVE = new Object();
     private boolean changed;
 
     private final boolean local;
@@ -48,7 +48,7 @@ public final class TemplateConfigNormalizer {
                         .allMatch(key -> key.equals("world-name") || key.equals("dont-edit-this")))
             return;
         remove(yaml, "world-name");
-        normalizeSection(yaml);
+        normalizeSection(yaml, "");
         if (game != null) upgrade(game, yaml);
     }
 
@@ -219,99 +219,192 @@ public final class TemplateConfigNormalizer {
         return true;
     }
 
-    private static boolean isLocation(Map<?, ?> values) {
-        return !values.containsKey("==")
-                && values.get("x") instanceof Number
-                && values.get("y") instanceof Number
-                && values.get("z") instanceof Number;
+    private static final Set<String> LOCATION_PATHS =
+            Set.of(
+                    "spawns.spectator",
+                    "spawns.introduction",
+                    "spectator-spawn",
+                    "replication.spawn",
+                    "copy-spawn",
+                    "spawn",
+                    "queue",
+                    "seats",
+                    "private-seats",
+                    "delivery-slots",
+                    "delivery-route",
+                    "objectives",
+                    "entrance",
+                    "aisle",
+                    "order-counter",
+                    "order-board",
+                    "delivery-board",
+                    "start-point",
+                    "finish-point",
+                    "left-prepare-spot",
+                    "right-prepare-spot",
+                    "left-chaser-button",
+                    "right-chaser-button");
+
+    static boolean locationPath(String path) {
+        return LOCATION_PATHS.contains(path)
+                || path.endsWith("spawn-point")
+                || path.endsWith("spawn-points")
+                || path.equals("item-points")
+                || path.equals("supply-points")
+                || path.startsWith("player-spawn-points.area")
+                || path.startsWith("base.")
+                || path.endsWith(".spawn")
+                || path.endsWith(".location")
+                || path.endsWith("-display-point")
+                || path.endsWith("-portal-point")
+                || path.equals("boundary-center-point");
     }
 
-    private void normalizeSection(ConfigurationSection section) {
-        var values = section.getValues(false);
-        if ("Vector".equals(values.get("=="))) {
-            if (inspectOnly) {
-                changed = true;
-                return;
+    static boolean blockPath(String path) {
+        return path.equals("item-spawns")
+                || path.equals("meteor-spawns")
+                || path.equals("quicksand")
+                || path.equals("elevator-base")
+                || path.equals("escape-rope")
+                || path.startsWith("resources.")
+                || path.startsWith("workstations.")
+                || path.endsWith("-team-color-blocks")
+                || path.endsWith("pos1")
+                || path.endsWith("pos2")
+                || path.endsWith(".min")
+                || path.endsWith(".max")
+                || path.endsWith(".origin")
+                || path.endsWith(".origins")
+                || path.endsWith(".step")
+                || path.endsWith(".size")
+                || path.endsWith(".source-origin")
+                || path.endsWith(".center");
+    }
+
+    // The coordinate shape is shared by standalone sections and ordinary maps inside lists.
+    static boolean coordinateMap(Map<?, ?> map) {
+        return map.get("x") instanceof Number
+                && map.get("y") instanceof Number
+                && map.get("z") instanceof Number
+                && map.keySet().stream()
+                        .allMatch(
+                                k -> AXES.contains(k) || WORLD_KEYS.contains(k) || "==".equals(k));
+    }
+
+    private static final Set<String> AXES = Set.of("x", "y", "z", "yaw", "pitch");
+
+    static boolean oriented(String path, Object raw) {
+        if (blockPath(path)) return false;
+        if (locationPath(path)) return true;
+        if (raw instanceof Map<?, ?> map)
+            return map.containsKey("yaw")
+                    || map.containsKey("pitch")
+                    || map.containsKey("world")
+                    || map.containsKey("world_key");
+        if (raw instanceof String text)
+            return ConfiguredLocation.read(text).world() != null || text.split(":", -1).length == 5;
+        return raw instanceof ConfiguredLocation;
+    }
+
+    static boolean coordinateString(String path, String text) {
+        if (path.equals("shrink-time") || path.equals("permanent-effects")) return false;
+        if (locationPath(path) || blockPath(path)) {
+            if (!text.contains(":") && !(blockPath(path) && text.contains(","))) return false;
+            try {
+                VectorConfig.read(text);
+                return true;
+            } catch (IllegalArgumentException invalid) {
+                return false;
             }
-            var vector = VectorConfig.toMap(VectorConfig.read(values));
-            for (String key : values.keySet()) section.set(key, null);
-            vector.forEach(section::set);
-            changed = true;
-            return;
         }
-        boolean location = isLocation(values);
-        for (var entry : values.entrySet()) {
+        String[] parts = text.split(":", -1);
+        if (parts.length < 3) return false;
+        int start = parts.length;
+        while (start > 0 && NUMBER.matcher(parts[start - 1]).matches()) start--;
+        if (parts.length - start != 5 && parts.length - start != 3) return false;
+        for (int i = 0; i < start; i++) if (!IDENTIFIER.matcher(parts[i]).matches()) return false;
+        try {
+            ConfiguredLocation.read(text);
+            return true;
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+    }
+
+    private Map<String, ?> coordinates(String path, Object raw) {
+        if (!oriented(path, raw)
+                || (raw instanceof Map<?, ?> map && "Vector".equals(map.get("=="))))
+            return VectorConfig.toMap(VectorConfig.read(raw));
+        var point = ConfiguredLocation.read(raw);
+        return LocationConfig.toMap(local ? point.withoutWorld() : point);
+    }
+
+    static boolean normalizeCoordinates(YamlConfiguration yaml, GameTypeEnum game) {
+        var normalizer = new TemplateConfigNormalizer(game);
+        normalizer.normalizeSection(yaml, "");
+        return normalizer.changed;
+    }
+
+    private void normalizeSection(ConfigurationSection section, String parent) {
+        for (var entry : section.getValues(false).entrySet()) {
             String key = entry.getKey();
+            if (WORLD_KEYS.contains(key)) continue;
             Object value = entry.getValue();
-            Object replacement = normalizeEntry(location, key, value);
-            if (replacement != value) {
-                if (!inspectOnly) {
-                    if (replacement instanceof Map<?, ?> map && value instanceof Vector)
-                        section.createSection(key, map);
-                    else section.set(key, replacement == REMOVE ? null : replacement);
-                }
-                changed = true;
+            String path = parent.isEmpty() ? key : parent + "." + key;
+            Object replacement = normalizeValue(path, value);
+            if (replacement == value) continue;
+            changed = true;
+            if (!inspectOnly) {
+                if (replacement instanceof Map<?, ?> map) section.createSection(key, map);
+                else section.set(key, replacement);
             }
         }
     }
 
-    private Object normalizeEntry(boolean location, Object key, Object value) {
-        if (local && location && ("world".equals(key) || "world_key".equals(key))) return REMOVE;
-        if (key instanceof String name && WORLD_KEYS.contains(name)) return value;
-        return normalizeValue(value);
-    }
-
-    // Collections inside YAML lists can be immutable. Only replace containers with changed entries.
-    private Object normalizeValue(Object value) {
-        if (value instanceof Vector v) return VectorConfig.toMap(v);
-        if (local && value instanceof String text) return localString(text);
-        if (value instanceof ConfigurationSection section) {
-            normalizeSection(section);
-        } else if (value instanceof List<?> list) {
+    private Object normalizeValue(String path, Object value) {
+        if (value instanceof Number number
+                && (path.equals("player-spawn-yaw") || path.equals("player-spawn-pitch"))) {
+            var rounded = LocationConfig.angle(number);
+            return rounded.equals(value) ? value : rounded;
+        }
+        if (value instanceof Vector
+                || value instanceof ConfiguredLocation
+                || value instanceof String text && coordinateString(path, text))
+            return coordinates(path, value);
+        if (value instanceof List<?> list) {
             ArrayList<Object> copy = null;
-            int index = 0;
-            for (Object item : list) {
-                Object replacement = normalizeValue(item);
-                if (replacement != item) {
-                    if (copy == null) copy = new ArrayList<>(list);
-                    copy.set(index, replacement);
-                }
-                index++;
+            for (int i = 0; i < list.size(); i++) {
+                var item = list.get(i);
+                var replacement = normalizeValue(path, item);
+                if (item == replacement) continue;
+                if (copy == null) copy = new ArrayList<>(list);
+                copy.set(i, replacement);
             }
-            if (copy != null) return copy;
-        } else if (value instanceof Map<?, ?> map) {
-            if ("Vector".equals(map.get("=="))) return VectorConfig.toMap(VectorConfig.read(map));
-            boolean location = isLocation(map);
+            return copy == null ? value : copy;
+        }
+        Object raw =
+                value instanceof ConfigurationSection section ? section.getValues(false) : value;
+        if (raw instanceof Map<?, ?> map && coordinateMap(map)) {
+            var result = coordinates(path, map);
+            if (result.equals(map)
+                    && new ArrayList<>(result.keySet()).equals(new ArrayList<>(map.keySet())))
+                return value;
+            return result;
+        }
+        if (value instanceof ConfigurationSection section) normalizeSection(section, path);
+        else if (value instanceof Map<?, ?> map) {
             LinkedHashMap<Object, Object> copy = null;
             for (var entry : map.entrySet()) {
                 Object key = entry.getKey();
-                Object item = entry.getValue();
-                Object replacement = normalizeEntry(location, key, item);
-                if (replacement != item) {
-                    if (copy == null) copy = new LinkedHashMap<>(map);
-                    if (replacement == REMOVE) copy.remove(key);
-                    else copy.put(key, replacement);
-                }
+                if (WORLD_KEYS.contains(key)) continue;
+                var item = entry.getValue();
+                var replacement = normalizeValue(path + "." + key, item);
+                if (item == replacement) continue;
+                if (copy == null) copy = new LinkedHashMap<>(map);
+                copy.put(key, replacement);
             }
             if (copy != null) return copy;
         }
         return value;
-    }
-
-    private static String localString(String text) {
-        String[] parts = text.split(":", -1);
-        if (parts.length != 6 && parts.length != 7) return text;
-        int start = parts.length - 5;
-        for (int i = 0; i < start; i++) {
-            if (!IDENTIFIER.matcher(parts[i]).matches() || NUMBER.matcher(parts[i]).matches())
-                return text;
-        }
-        try {
-            // Reuse the finite double/float checks, but retain the author's numeric spelling.
-            ConfiguredLocation.read(text);
-            return String.join(":", java.util.Arrays.copyOfRange(parts, start, parts.length));
-        } catch (IllegalArgumentException ignored) {
-            return text;
-        }
     }
 }

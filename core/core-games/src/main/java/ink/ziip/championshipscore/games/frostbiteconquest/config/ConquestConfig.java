@@ -33,15 +33,15 @@ public final class ConquestConfig extends BaseGameConfig {
 
     @Setter
     @ConfigOption(path = "spawn-points")
-    private List<String> spawnPoints;
+    private List<ConfiguredLocation> spawnPoints;
 
     @Setter
     @ConfigOption(path = "objectives")
-    private List<String> objectives;
+    private List<ConfiguredLocation> objectives;
 
     @Setter
     @ConfigOption(path = "supply-points")
-    private List<String> supplyPoints;
+    private List<ConfiguredLocation> supplyPoints;
 
     @ConfigOption(path = "bounds.min", nullable = true)
     private Vector areaPos1;
@@ -83,20 +83,18 @@ public final class ConquestConfig extends BaseGameConfig {
         return 1;
     }
 
-    public List<Location> locations(List<String> values, int expected) {
+    public List<Location> locations(List<ConfiguredLocation> values, int expected) {
         return points(values, expected).stream().map(this::resolveLocation).toList();
     }
 
-    private List<ConfiguredLocation> points(List<String> values, int expected) {
+    private List<ConfiguredLocation> points(List<ConfiguredLocation> values, int expected) {
         if (values == null
                 || values.size() != expected
                 || values.stream().anyMatch(java.util.Objects::isNull)
                 || new java.util.HashSet<>(values).size() != expected)
             throw new IllegalArgumentException(
                     "Expected " + expected + " map anchors in " + areaName);
-        return values.stream()
-                .map(s -> ConfiguredLocation.read(s).acceptWorld(runtimeWorldName()))
-                .toList();
+        return values.stream().map(s -> s.acceptWorld(runtimeWorldName())).toList();
     }
 
     public Vector getAreaPos1() {

@@ -5,6 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.games.sulfursoccer.config.SulfurSoccerConfig;
 
 import org.bukkit.Location;
@@ -42,16 +43,16 @@ public final class SulfurSoccerTestFixtures {
         config.setLeftGoalPos2(new Vector(-18, 3, 2));
         config.setRightSpawnPoints(
                 List.of(
-                        "soccer:4:1:0:90:0",
-                        "soccer:6:1:0:90:0",
-                        "soccer:8:1:0:90:0",
-                        "soccer:10:1:0:90:0"));
+                        ConfiguredLocation.read("soccer:4:1:0:90:0"),
+                        ConfiguredLocation.read("soccer:6:1:0:90:0"),
+                        ConfiguredLocation.read("soccer:8:1:0:90:0"),
+                        ConfiguredLocation.read("soccer:10:1:0:90:0")));
         config.setLeftSpawnPoints(
                 List.of(
-                        "soccer:-4:1:0:-90:0",
-                        "soccer:-6:1:0:-90:0",
-                        "soccer:-8:1:0:-90:0",
-                        "soccer:-10:1:0:-90:0"));
+                        ConfiguredLocation.read("soccer:-4:1:0:-90:0"),
+                        ConfiguredLocation.read("soccer:-6:1:0:-90:0"),
+                        ConfiguredLocation.read("soccer:-8:1:0:-90:0"),
+                        ConfiguredLocation.read("soccer:-10:1:0:-90:0")));
         config.setBallSpawnPoint(new Location(null, 0, 1, 0));
         config.setSpectatorSpawnPoint(new Location(null, 0, 10, 0));
         return config;

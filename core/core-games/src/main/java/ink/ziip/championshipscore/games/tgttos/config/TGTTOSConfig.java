@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.tgttos.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -99,7 +100,7 @@ public class TGTTOSConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "monster-spawn-points")
-    private List<String> monsterSpawnPoints;
+    private List<ConfiguredLocation> monsterSpawnPoints;
 
     @ConfigOption(path = "chicken-spawn-area-pos1", nullable = true)
     private Vector chickenSpawnAreaPos1;
@@ -119,12 +120,20 @@ public class TGTTOSConfig extends BaseGameConfig {
     @ConfigOption(path = "player-spawn-pitch", nullable = true)
     private Float playerSpawnPitch;
 
+    public void setPlayerSpawnYaw(Float value) {
+        playerSpawnYaw = value == null ? null : LocationConfig.angle(value).floatValue();
+    }
+
+    public void setPlayerSpawnPitch(Float value) {
+        playerSpawnPitch = value == null ? null : LocationConfig.angle(value).floatValue();
+    }
+
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
         Vector first = this.getPlayerSpawnAreaPos1();
         Vector second = this.getPlayerSpawnAreaPos2();
         if (first == null || second == null)
-            return GameSpawnResolver.firstString(getLegacyPlayerSpawnPoints());
+            return GameSpawnResolver.firstPoint(getLegacyPlayerSpawnPoints());
         World world = GameSpawnResolver.world(this);
         if (world == null) return null;
         double x =
@@ -170,24 +179,26 @@ public class TGTTOSConfig extends BaseGameConfig {
     }
 
     /** Editable local values. Never feed a projected list back into the template. */
-    public List<String> templateMonsterSpawnPoints() {
+    public List<ConfiguredLocation> templateMonsterSpawnPoints() {
         return monsterSpawnPoints;
     }
 
-    public List<String> getMonsterSpawnPoints() {
+    public List<ConfiguredLocation> getMonsterSpawnPoints() {
         return runtimePoints(monsterSpawnPoints);
     }
 
-    public List<String> getLegacyPlayerSpawnPoints() {
+    public List<ConfiguredLocation> getLegacyPlayerSpawnPoints() {
         return legacyPoints("legacy-player-spawn-points");
     }
 
-    public List<String> getLegacyChickenSpawnPoints() {
+    public List<ConfiguredLocation> getLegacyChickenSpawnPoints() {
         return legacyPoints("legacy-chicken-spawn-points");
     }
 
-    private List<String> legacyPoints(String key) {
-        return configuration == null ? List.of() : runtimePoints(configuration.getStringList(key));
+    private List<ConfiguredLocation> legacyPoints(String key) {
+        return configuration == null
+                ? List.of()
+                : runtimePoints(LocationConfig.readList(configuration.get(key)));
     }
 
     @Override

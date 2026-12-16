@@ -127,6 +127,12 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         };
     }
 
+    public final ConfiguredLocation capturePoint(Location location) {
+        return captureLocation(location);
+    }
+
+    /** For string consumers only. YAML writers use writeCoordinate or typed lists. */
+    @Deprecated
     public final String serializeCoordinate(Location location) {
         return isTemplateBacked()
                 ? LocationConfig.asLocalString(location)
@@ -172,13 +178,9 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
                 : resolveRuntimeLocation(ConfiguredLocation.read(raw));
     }
 
-    protected final List<String> runtimePoints(List<String> points) {
+    protected final List<ConfiguredLocation> runtimePoints(List<ConfiguredLocation> points) {
         if (points == null || activeRuntimeWorldName == null) return points;
-        return points.stream()
-                .map(ConfiguredLocation::read)
-                .map(this::runtimeCoordinates)
-                .map(ConfiguredLocation::asString)
-                .toList();
+        return points.stream().map(this::runtimeCoordinates).toList();
     }
 
     public final Vector resolveRuntimeVector(Vector point) {
@@ -310,6 +312,11 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         return Boolean.FALSE.equals(document.get("prepare.published"))
                 && (field.getType() == Vector.class
                         || field.getType() == ConfiguredLocation.class
+                        || (field.getGenericType()
+                                        instanceof java.lang.reflect.ParameterizedType list
+                                && list.getRawType() == List.class
+                                && (list.getActualTypeArguments()[0] == ConfiguredLocation.class
+                                        || list.getActualTypeArguments()[0] == Vector.class))
                         || draftOption(field.getAnnotation(ConfigOption.class).path()));
     }
 

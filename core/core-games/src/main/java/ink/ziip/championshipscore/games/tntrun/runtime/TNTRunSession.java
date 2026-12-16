@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.tntrun.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.TNTRunMessages;
@@ -51,8 +52,8 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     private TNTRunRain rain;
     private int terrainGeneration;
 
-    private List<String> selectedSpawnPoints() {
-        List<String> configured = config.getPlayerSpawnPoints();
+    private List<ConfiguredLocation> selectedSpawnPoints() {
+        List<ConfiguredLocation> configured = config.getPlayerSpawnPoints();
         if (configured == null || configured.isEmpty()) return List.of();
         return activeSubArenas.stream().map(configured::get).toList();
     }
@@ -60,9 +61,9 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     @Override
     public Collection<Location> preloadLocations() {
         List<Location> locations = new ArrayList<>();
-        List<String> configured = selectedSpawnPoints();
+        List<ConfiguredLocation> configured = selectedSpawnPoints();
         if (configured != null) {
-            for (String raw : configured) {
+            for (var raw : configured) {
                 Location location = LocationConfig.readLocation(raw);
                 if (location != null) locations.add(location);
             }
@@ -124,9 +125,9 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
             return configuredSpectatorSpawn;
 
         List<Location> validSpawns = new ArrayList<>();
-        List<String> configuredSpawns = selectedSpawnPoints();
+        List<ConfiguredLocation> configuredSpawns = selectedSpawnPoints();
         if (configuredSpawns != null) {
-            for (String configuredSpawn : configuredSpawns) {
+            for (var configuredSpawn : configuredSpawns) {
                 try {
                     Location location = LocationConfig.readLocation(configuredSpawn);
                     if (location != null && location.getWorld() != null) validSpawns.add(location);

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.games.acerace.geometry.AceRaceRespawnBindings;
 import ink.ziip.championshipscore.games.acerace.mechanics.AceRaceEquipment;
@@ -61,13 +62,13 @@ class AceRaceCourseLoaderTest {
         f.gate("second", 2, 60, "none");
         f.config.setRespawnPoints(
                 Arrays.asList(
-                        "broken",
-                        f.position(0),
-                        "other:0:70:40:0:0",
-                        "missing:0:70:40:0:0",
-                        f.position(62),
                         null,
-                        "course:NaN:70:0:0:0"));
+                        ConfiguredLocation.read(f.position(0)),
+                        ConfiguredLocation.read("other:0:70:40:0:0"),
+                        ConfiguredLocation.read("missing:0:70:40:0:0"),
+                        ConfiguredLocation.read(f.position(62)),
+                        null,
+                        null));
         f.config.setRespawnProgressPoints(List.of(1, -1, 0, 0, 1, 0, 0));
         AceRaceCourse course = f.load();
         assertEquals(List.of(1, 4), course.respawns().stream().map(m -> m.configIndex()).toList());
@@ -85,7 +86,11 @@ class AceRaceCourseLoaderTest {
         Fixture f = new Fixture();
         f.gate("first", 1, 20, "none");
         f.gate("second", 2, 60, "none");
-        f.config.setRespawnPoints(List.of(f.position(0), f.position(22), f.position(62)));
+        f.config.setRespawnPoints(
+                List.of(
+                        ConfiguredLocation.read(f.position(0)),
+                        ConfiguredLocation.read(f.position(22)),
+                        ConfiguredLocation.read(f.position(62))));
         f.config.setRespawnProgressPoints(Arrays.asList(-2, null, 999));
         AceRaceCourse course = f.load();
         List<Integer> expected =
@@ -106,7 +111,11 @@ class AceRaceCourseLoaderTest {
         Fixture f = new Fixture();
         f.gate("first", 1, 20, "none");
         f.gate("second", 2, 60, "none");
-        f.config.setRespawnPoints(List.of(f.position(62), f.position(22), f.position(0)));
+        f.config.setRespawnPoints(
+                List.of(
+                        ConfiguredLocation.read(f.position(62)),
+                        ConfiguredLocation.read(f.position(22)),
+                        ConfiguredLocation.read(f.position(0))));
         f.config.setRespawnProgressPoints(List.of(-1, 1, 0));
         AceRaceCourse course = f.load();
         assertEquals(List.of(-1, 1, 0), course.respawns().stream().map(m -> m.binding()).toList());
@@ -123,7 +132,7 @@ class AceRaceCourseLoaderTest {
         assertEquals(AceRaceCourse.EMPTY, f.load());
         assertNull(f.config.getRespawnPoints());
         assertNull(f.config.getRespawnProgressPoints());
-        f.config.setRespawnPoints(List.of(f.position(0)));
+        f.config.setRespawnPoints(List.of(ConfiguredLocation.read(f.position(0))));
         AceRaceCourse course = f.load();
         assertTrue(course.progressPoints().isEmpty());
         assertEquals(-1, course.respawns().getFirst().binding());
@@ -135,7 +144,8 @@ class AceRaceCourseLoaderTest {
         Fixture f = new Fixture();
         f.worldLoaded = false;
         f.gate("first", 1, 20, "none");
-        f.config.setRespawnPoints(java.util.Collections.nCopies(294, "acerace:0:70:22:0:0"));
+        f.config.setRespawnPoints(
+                java.util.Collections.nCopies(294, ConfiguredLocation.read("acerace:0:70:22:0:0")));
         var course =
                 AceRaceCourseLoader.load(
                         f.config, "acerace", f.server, (action, detail) -> f.warnings.add(detail));
@@ -144,7 +154,8 @@ class AceRaceCourseLoaderTest {
         assertTrue(course.respawns().stream().allMatch(marker -> marker.binding() == 0));
         assertTrue(f.warnings.isEmpty());
         assertEquals(0, f.lookups);
-        f.config.setRespawnPoints(List.of("broken", "otherworld:0:70:22:0:0"));
+        f.config.setRespawnPoints(
+                Arrays.asList(null, ConfiguredLocation.read("otherworld:0:70:22:0:0")));
         AceRaceCourseLoader.load(
                 f.config, "acerace", f.server, (action, detail) -> f.warnings.add(detail));
         assertEquals(2, f.warnings.size());
@@ -154,12 +165,12 @@ class AceRaceCourseLoaderTest {
     void priorSnapshotDoesNotChangeWhenConfigurationIsEditedAndReloaded() throws Exception {
         Fixture f = new Fixture();
         ConfigurationSection gate = f.gate("first", 1, 20, "trident");
-        f.config.setRespawnPoints(List.of(f.position(22)));
+        f.config.setRespawnPoints(List.of(ConfiguredLocation.read(f.position(22))));
         AceRaceCourse original = f.load();
         gate.set("equipment", "elytra");
         VectorConfig.write(gate, "pos1", new Vector(-10, 70, 50));
         VectorConfig.write(gate, "pos2", new Vector(10, 70, 50));
-        f.config.setRespawnPoints(List.of(f.position(52)));
+        f.config.setRespawnPoints(List.of(ConfiguredLocation.read(f.position(52))));
         AceRaceCourse replacement = f.load();
         assertEquals(AceRaceEquipment.TRIDENT, original.progressPoints().getFirst().equipment());
         assertEquals(20, original.progressPoints().getFirst().pos1().getZ());
@@ -173,7 +184,11 @@ class AceRaceCourseLoaderTest {
     void malformedRowDoesNotRequireServerLookup() throws Exception {
         Fixture f = new Fixture();
         f.gate("first", 1, 20, "none");
-        f.config.setRespawnPoints(List.of(f.position(22), "broken", f.position(25)));
+        f.config.setRespawnPoints(
+                Arrays.asList(
+                        ConfiguredLocation.read(f.position(22)),
+                        null,
+                        ConfiguredLocation.read(f.position(25))));
         f.failLookupAfter = 0;
         assertEquals(2, f.load().respawns().size());
         assertEquals(1, f.warnings.size());

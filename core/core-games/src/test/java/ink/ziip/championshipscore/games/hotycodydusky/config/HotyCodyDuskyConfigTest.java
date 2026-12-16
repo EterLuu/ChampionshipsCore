@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -51,11 +52,17 @@ class HotyCodyDuskyConfigTest {
         var c = new HotyCodyDuskyConfig(allocate(TestPlugin.class), "prebuilt");
         c.setCopies(2);
         c.setCopyBounds(List.of(bounds(0, 0, 84), bounds(0, 100, 81)));
-        c.setSpawnPoints(List.of("5:65:5:0:0", "5:65:105:0:0"));
+        c.setSpawnPoints(
+                List.of(
+                        ConfiguredLocation.read("5:65:5:0:0"),
+                        ConfiguredLocation.read("5:65:105:0:0")));
         assertTrue(c.isPrebuilt());
         assertDoesNotThrow(c::validateLayout);
         assertEquals(new Vector(0, 0, 100), c.getCopyGrid().delta(1));
-        c.setSpawnPoints(List.of("5:65:5:0:0", "5:65:5:0:0"));
+        c.setSpawnPoints(
+                List.of(
+                        ConfiguredLocation.read("5:65:5:0:0"),
+                        ConfiguredLocation.read("5:65:5:0:0")));
         assertThrows(IllegalArgumentException.class, c::validateLayout);
     }
 

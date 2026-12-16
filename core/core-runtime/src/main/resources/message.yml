@@ -1789,6 +1789,9 @@ code-text:
     build-steps-7: "球场外观战点"
     build-steps-8: "右队 4 个出生点"
     build-steps-9: "左队 4 个出生点"
+    right-blocks: "右队换色方块"
+    left-blocks: "左队换色方块"
+    color-blocks: "可选。站在换色方块上采点，记录脚下方块的整数坐标。"
     selection-1: "使用 WorldEdit 选区设置；球门只选门框内的进球空间"
     selection-2: "%arg1%已设置"
     point-1: "站在目标位置点击设置"
@@ -2254,7 +2257,7 @@ code-text:
     validate-start-teams-6: "没有参赛队伍"
   game-manager-handler:
     warn-lobby-unavailable-1: "大厅"
-    warn-lobby-unavailable-2: "大厅世界不可用，请检查 config.yml 的 lobby.location.world_key/world；修复并重载前将跳过大厅传送"
+    warn-lobby-unavailable-2: "大厅世界不可用，请检查 config.yml 的 lobby.location.world；修复并重载前将跳过大厅传送"
   parkour-tag-area:
     no-chaser: "队伍 %arg1% 的登记名册可用追击次数不足以完成赛程，请检查队员人数及次数上限。"
     try-start-game-1: "启动"
@@ -2520,7 +2523,7 @@ code-text:
     for-game-1: "该游戏每次选择一个运行副本"
   sulfur-soccer-config:
     parse-color-block-1: "队伍换色方块不能为空"
-    parse-color-block-2: "换色方块格式必须为整数 x:y:z"
+    parse-color-block-2: "换色方块格式必须为整数 {x, y, z}"
     parse-color-block-3: "换色方块必须使用世界范围内的整数坐标"
     parse-spawn-1: "出生点不能为空"
     validate-1: "请先绑定球场世界"

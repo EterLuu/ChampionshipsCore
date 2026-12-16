@@ -25,10 +25,10 @@ public final class FrostbiteConfig extends FourArenaConfig {
     private int copySpacing = 256;
 
     @ConfigOption(path = "spawn-points")
-    private List<String> spawnPoints = List.of();
+    private List<ConfiguredLocation> spawnPoints = List.of();
 
     @ConfigOption(path = "item-points")
-    private List<String> itemPoints = List.of();
+    private List<ConfiguredLocation> itemPoints = List.of();
 
     @ConfigOption(path = "spawns.spectator", nullable = true)
     private ConfiguredLocation spectatorSpawnPoint;
@@ -76,13 +76,13 @@ public final class FrostbiteConfig extends FourArenaConfig {
                 new Vector((arena % 2) * copySpacing, 0, (arena / 2) * copySpacing));
     }
 
-    public Location point(String text, int arena) {
+    public Location point(ConfiguredLocation text, int arena) {
         Location location = parsePoint(text, runtimeWorldName());
         location.setWorld(Bukkit.getWorld(runtimeWorldName()));
         return location.add(offset(arena));
     }
 
-    static Location parsePoint(String text, String worldName) {
+    static Location parsePoint(Object text, String worldName) {
         ConfiguredLocation point = ConfiguredLocation.read(text);
         if (point == null)
             throw new IllegalArgumentException(
@@ -126,10 +126,10 @@ public final class FrostbiteConfig extends FourArenaConfig {
                 || itemPoints.size() > 128)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("frostbite-config.validate-4"));
-        for (String p :
+        for (var p :
                 java.util.stream.Stream.concat(spawnPoints.stream(), itemPoints.stream())
                         .toList()) {
-            var point = ConfiguredLocation.read(p).acceptWorld(runtimeWorldName());
+            var point = p.acceptWorld(runtimeWorldName());
             if (!point.toVector().isInAABB(arenaMin, arenaMax))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText("frostbite-config.validate-5", p));

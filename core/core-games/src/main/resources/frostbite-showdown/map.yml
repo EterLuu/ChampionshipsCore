@@ -24,6 +24,6 @@ replication:
   template-captured: false
 # 保存第一场地模板时记录边界；生成后记录实际地图复制布局。
 # 坐标均位于第一张地图；新副本按 replication 平移，旧预置地图沿用 replication.spacing。
-# 坐标列表统一使用 x:y:z:yaw:pitch，由地图编辑器写入。
+# 坐标列表统一使用 {x, y, z, yaw, pitch}，由地图编辑器写入。
 spawn-points: []
 item-points: []

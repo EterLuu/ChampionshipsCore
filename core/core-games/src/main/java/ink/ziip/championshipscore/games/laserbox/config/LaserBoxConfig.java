@@ -101,7 +101,7 @@ public final class LaserBoxConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "supply-points")
-    private List<String> supplyPoints = List.of();
+    private List<ConfiguredLocation> supplyPoints = List.of();
 
     public ArenaGrid getCopyGrid() {
         Vector origin =
@@ -152,7 +152,7 @@ public final class LaserBoxConfig extends BaseGameConfig {
                 .toList();
     }
 
-    public static Vector parseSupplyPoint(String raw, String worldName) {
+    public static Vector parseSupplyPoint(Object raw, String worldName) {
         ConfiguredLocation point = ConfiguredLocation.read(raw);
         if (point == null)
             throw new IllegalArgumentException(
@@ -193,8 +193,7 @@ public final class LaserBoxConfig extends BaseGameConfig {
         if (!inside(rightSpawnPoint) || !inside(leftSpawnPoint) || !inside(spectatorSpawnPoint))
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-box-config.validate-2"));
-        if (supplyPoints.isEmpty()
-                || supplyPoints.stream().map(ConfiguredLocation::read).anyMatch(p -> !inside(p)))
+        if (supplyPoints.isEmpty() || supplyPoints.stream().anyMatch(p -> !inside(p)))
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-box-config.validate-3"));
     }

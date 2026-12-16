@@ -93,24 +93,17 @@ public final class AceRaceCourseLoader {
     }
 
     private static List<RespawnMarker> loadRespawns(
-            List<String> configured, String worldName, BiConsumer<String, String> warning) {
+            List<ConfiguredLocation> configured,
+            String worldName,
+            BiConsumer<String, String> warning) {
         List<RespawnMarker> loaded = new ArrayList<>();
         if (configured == null) return loaded;
         for (int configIndex = 0; configIndex < configured.size(); configIndex++) {
-            String serialized = configured.get(configIndex);
-            ConfiguredLocation location;
-            try {
-                location = ConfiguredLocation.read(serialized);
-            } catch (IllegalArgumentException exception) {
-                warning.accept(
-                        MessageConfig.codeText("ace-race-area.load-course-points-3"),
-                        MessageConfig.codeText("ace-race-area.load-course-points-4", serialized));
-                continue;
-            }
+            ConfiguredLocation location = configured.get(configIndex);
             if (location == null) {
                 warning.accept(
                         MessageConfig.codeText("ace-race-area.load-course-points-3"),
-                        MessageConfig.codeText("ace-race-area.load-course-points-4", serialized));
+                        MessageConfig.codeText("ace-race-area.load-course-points-4", location));
                 continue;
             }
             if (location.world() != null
@@ -119,7 +112,7 @@ public final class AceRaceCourseLoader {
                     && !worldName.equals(location.world())) {
                 warning.accept(
                         MessageConfig.codeText("ace-race-area.load-course-points-3"),
-                        MessageConfig.codeText("ace-race-area.load-course-points-5", serialized));
+                        MessageConfig.codeText("ace-race-area.load-course-points-5", location));
                 continue;
             }
             loaded.add(new RespawnMarker(new AceRaceRespawnPoint(location), configIndex, -1));

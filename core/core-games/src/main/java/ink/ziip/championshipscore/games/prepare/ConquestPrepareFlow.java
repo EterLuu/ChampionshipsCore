@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.prepare;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
@@ -62,8 +63,8 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
             String name,
             int count,
             Material icon,
-            Supplier<List<String>> get,
-            Consumer<List<String>> set) {
+            Supplier<List<ConfiguredLocation>> get,
+            Consumer<List<ConfiguredLocation>> set) {
         return new ListStep(
                 key,
                 Component.text(name),

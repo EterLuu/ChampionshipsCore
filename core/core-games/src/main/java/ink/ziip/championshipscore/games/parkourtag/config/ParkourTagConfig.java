@@ -156,7 +156,7 @@ public class ParkourTagConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "left-area.escapee-spawn-points")
-    private List<String> leftAreaEscapeeSpawnPoints;
+    private List<ConfiguredLocation> leftAreaEscapeeSpawnPoints;
 
     @ConfigOption(path = "right-area.area-pos1")
     private Vector rightAreaAreaPos1;
@@ -176,14 +176,14 @@ public class ParkourTagConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "right-area.escapee-spawn-points")
-    private List<String> rightAreaEscapeeSpawnPoints;
+    private List<ConfiguredLocation> rightAreaEscapeeSpawnPoints;
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
         return GameSpawnResolver.first(
                 this.getRightAreaChaserSpawnPoint(),
                 this.getLeftAreaChaserSpawnPoint(),
-                GameSpawnResolver.firstString(this, this.getRightAreaEscapeeSpawnPoints()),
-                GameSpawnResolver.firstString(this, this.getLeftAreaEscapeeSpawnPoints()));
+                GameSpawnResolver.firstPoint(this, this.getRightAreaEscapeeSpawnPoints()),
+                GameSpawnResolver.firstPoint(this, this.getLeftAreaEscapeeSpawnPoints()));
     }
 }

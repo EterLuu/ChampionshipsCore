@@ -2,7 +2,9 @@
 
 ## 区分数据来源
 
-20 个本地游戏的草稿和发布版采用相同格式。`templates/<game>/<map>/` 中的 `draft/map.yml` 与 `revisions/rev_<N>/map.yml` 只保存 `{x, y, z, yaw, pitch}` 和 `x:y:z:yaw:pitch`。其中不能有 `world-name`、`world`、`world_key`、物理世界名前缀或运行偏移。BuildMart 的 `assets/material-manifest.yml` 也省略世界名。保留世界目录、地形、版本清单与同版资产。
+20 个本地游戏的草稿和发布版采用相同格式。`templates/<game>/<map>/` 中的 `draft/map.yml` 与 `revisions/rev_<N>/map.yml` 只保存 `{x, y, z, yaw, pitch}` 和向量 `{x, y, z}`。其中不能有 `world-name`、`world`、`world_key`、物理世界名前缀或运行偏移。BuildMart 的 `assets/material-manifest.yml` 也省略世界名。保留世界目录、地形、版本清单与同版资产。
+
+离线迁移工具 `ink.ziip.championshipscore.core.world.template.PluginConfigLocationMigrator` 需要 Core 运行时及其 Paper 依赖。使用 `--dry-run <插件数据目录>` 核对大厅、Bingo、激流教学、地图草稿与所有历史版本的坐标。工具重新解析输出，逐项检查三轴误差不超过 0.0001、朝向误差不超过 0.01°。只有显式执行 `--apply <插件数据目录>` 才会原地替换文件，包括已发布版本。全部文件预检通过后逐个原子替换，整个目录不具备事务回滚。常规启动和编辑不会调用此工具。
 
 内置的 21 份 `<game_slug>/map.yml` 使用 v1 结构。升级先按[配置参考](01-configuration-reference.md)检查游戏开关、规则公告、原生侧栏和配套插件版本，再核对地图的结构版本和发布序号。
 

@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.prepare;
 
-import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
 
 import org.bukkit.Color;
@@ -46,9 +45,9 @@ public final class StudioVisualizer {
                     || key.equals("introduction_spawn")) continue;
             try {
                 if (step instanceof ListStep list) {
-                    for (String raw : list.coordinates(session)) {
+                    for (var point : list.coordinates(session)) {
                         if (view.remaining <= 0) break;
-                        var point = ConfiguredLocation.read(raw);
+
                         if (point != null) view.dot(point.toVector(), ORANGE);
                     }
                 } else if (step.captureType() == StepCaptureType.STAND_AND_RUN

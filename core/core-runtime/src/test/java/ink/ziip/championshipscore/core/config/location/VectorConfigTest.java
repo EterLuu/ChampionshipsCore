@@ -37,7 +37,7 @@ class VectorConfigTest {
     void writesCompactOrderedNumbersAndClearsNulls() {
         var map = VectorConfig.toMap(new Vector(Integer.MIN_VALUE, 0.5, 2147483648D));
         assertEquals(List.of("x", "y", "z"), List.copyOf(map.keySet()));
-        assertEquals(List.of(Integer.MIN_VALUE, 0.5, 2147483648D), List.copyOf(map.values()));
+        assertEquals(List.of(Integer.MIN_VALUE, 0.5, 2147483648L), List.copyOf(map.values()));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> VectorConfig.toMap(new Vector(0, Double.NaN, 0)));

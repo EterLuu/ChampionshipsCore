@@ -55,7 +55,7 @@ public final class BattleBoxGeometry implements SpatialTemplate<BattleBoxGeometr
     public static @NotNull BattleBoxGeometry from(@NotNull BattleBoxConfig config) {
         List<Location> potions = new ArrayList<>();
         if (config.getPotionSpawnPoints() != null) {
-            for (String raw : config.getPotionSpawnPoints()) {
+            for (var raw : config.getPotionSpawnPoints()) {
                 Location location = config.runtimePoint(raw);
                 if (location != null) potions.add(location);
             }

@@ -7,6 +7,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.core.game.event.MatchProtectionTrait;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
@@ -122,7 +123,11 @@ class LaserShowdownPreparationTest {
                                                 .get(fixture.area);
                         assertEquals(generated ? 4 : 1, arenas.size());
                         assertTrue(arenas.stream().allMatch(spawns -> spawns.size() == 2));
-                        assertEquals(List.of("5:20:5:0:0", "6:20:5:0:0"), config.templateSpawns());
+                        assertEquals(
+                                LocationConfig.readList(List.of("5:20:5:0:0", "6:20:5:0:0")),
+                                config.templateSpawns());
+                        LocationConfig.writeList(
+                                doc, "player-spawn-points.area1", config.templateSpawns());
                     }
                 });
     }

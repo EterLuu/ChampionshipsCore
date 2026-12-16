@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.craftingfeast.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
@@ -151,7 +152,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "queue", nullable = true)
-    private List<String> queue = new ArrayList<>();
+    private List<ConfiguredLocation> queue = new ArrayList<>();
 
     @ConfigOption(path = "delivery-board", nullable = true)
     private ConfiguredLocation deliveryBoard;
@@ -166,11 +167,11 @@ public final class CraftingFeastConfig extends BaseGameConfig {
 
     /** Numbered delivery shelf barrels, in slot order; an empty list disables delivery. */
     @ConfigOption(path = "delivery-slots", nullable = true)
-    private List<String> deliverySlots = new ArrayList<>();
+    private List<ConfiguredLocation> deliverySlots = new ArrayList<>();
 
     /** Rider waypoints: the first is where the rider appears, the last the pickup window. */
     @ConfigOption(path = "delivery-route", nullable = true)
-    private List<String> deliveryRoute = new ArrayList<>();
+    private List<ConfiguredLocation> deliveryRoute = new ArrayList<>();
 
     @ConfigOption(path = "delivery-first-seconds")
     private int deliveryFirstSeconds;
@@ -211,10 +212,10 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "seats", nullable = true)
-    private List<String> seats = new ArrayList<>();
+    private List<ConfiguredLocation> seats = new ArrayList<>();
 
     @ConfigOption(path = "private-seats", nullable = true)
-    private List<String> privateSeats = new ArrayList<>();
+    private List<ConfiguredLocation> privateSeats = new ArrayList<>();
 
     @ConfigOption(path = "resources", nullable = true)
     private ConfigurationSection resources;
@@ -267,8 +268,9 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     /** Main-hall seats followed by private-room seats; see {@link #privateSeatCount()}. */
     public List<Location> seatLocations() {
         List<Location> result = new ArrayList<>();
-        if (seats != null) seats.stream().map(this::livePoint).forEach(result::add);
-        if (privateSeats != null) privateSeats.stream().map(this::livePoint).forEach(result::add);
+        if (seats != null) seats.stream().map(this::resolveLocation).forEach(result::add);
+        if (privateSeats != null)
+            privateSeats.stream().map(this::resolveLocation).forEach(result::add);
         return List.copyOf(result);
     }
 
@@ -278,7 +280,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
 
     public List<Location> queueLocations() {
         if (queue == null) return List.of();
-        return queue.stream().map(this::livePoint).toList();
+        return queue.stream().map(this::resolveLocation).toList();
     }
 
     public boolean isDeliveryEnabled() {
@@ -287,12 +289,12 @@ public final class CraftingFeastConfig extends BaseGameConfig {
 
     public List<Location> deliverySlotLocations() {
         if (deliverySlots == null) return List.of();
-        return deliverySlots.stream().map(this::livePoint).toList();
+        return deliverySlots.stream().map(this::resolveLocation).toList();
     }
 
     public List<Location> deliveryRouteLocations() {
         if (deliveryRoute == null) return List.of();
-        return deliveryRoute.stream().map(this::livePoint).toList();
+        return deliveryRoute.stream().map(this::resolveLocation).toList();
     }
 
     public FeastDelivery.Timing deliveryTiming() {
@@ -305,19 +307,15 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                 deliveryCooldownSeconds);
     }
 
-    private Location livePoint(String text) {
-        return resolveLocation(ConfiguredLocation.read(text));
-    }
-
     public Location supplyLocation(FeastSupply supply) {
         return resolveLocation(supply.location());
     }
 
-    public Map<Material, List<ConfiguredLocation>> resourcePoints() {
+    public Map<Material, List<Vector>> resourcePoints() {
         return blockPoints(resources);
     }
 
-    public Map<Material, List<ConfiguredLocation>> workstationPoints() {
+    public Map<Material, List<Vector>> workstationPoints() {
         return blockPoints(workstations);
     }
 
@@ -329,26 +327,28 @@ public final class CraftingFeastConfig extends BaseGameConfig {
         return liveBlocks(workstationPoints());
     }
 
-    private Map<Material, List<Location>> liveBlocks(
-            Map<Material, List<ConfiguredLocation>> points) {
+    private Map<Material, List<Location>> liveBlocks(Map<Material, List<Vector>> points) {
         Map<Material, List<Location>> result = new LinkedHashMap<>();
         points.forEach(
                 (material, locations) ->
                         result.put(
-                                material, locations.stream().map(this::resolveLocation).toList()));
+                                material,
+                                locations.stream()
+                                        .map(CraftingFeastConfig::blockPoint)
+                                        .map(this::resolveLocation)
+                                        .toList()));
         return result;
     }
 
-    private static Map<Material, List<ConfiguredLocation>> blockPoints(
-            ConfigurationSection section) {
+    private static Map<Material, List<Vector>> blockPoints(ConfigurationSection section) {
         if (section == null) return Map.of();
-        Map<Material, List<ConfiguredLocation>> result = new LinkedHashMap<>();
+        Map<Material, List<Vector>> result = new LinkedHashMap<>();
         for (String key : section.getKeys(false)) {
             Material material = Material.matchMaterial(key);
             if (material == null || !material.isBlock() || material.isAir())
                 throw new IllegalArgumentException("Invalid workspace block: " + key);
-            List<ConfiguredLocation> points =
-                    section.getStringList(key).stream().map(ConfiguredLocation::read).toList();
+            List<Vector> points =
+                    section.getList(key, List.of()).stream().map(VectorConfig::read).toList();
             if (points.isEmpty())
                 throw new IllegalArgumentException("Missing workspace points: " + key);
             result.put(material, points);
@@ -474,8 +474,12 @@ public final class CraftingFeastConfig extends BaseGameConfig {
         }
     }
 
-    private static List<ConfiguredLocation> points(List<String> rows) {
-        return rows == null ? List.of() : rows.stream().map(ConfiguredLocation::read).toList();
+    private static List<ConfiguredLocation> points(List<ConfiguredLocation> rows) {
+        return rows == null ? List.of() : rows;
+    }
+
+    private static ConfiguredLocation blockPoint(Vector v) {
+        return new ConfiguredLocation(null, v.getX(), v.getY(), v.getZ(), 0, 0);
     }
 
     private static Vector blockPosition(ConfiguredLocation point) {
@@ -552,8 +556,14 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                             "Customer queue points must be 1.5 blocks apart");
         Set<org.bukkit.util.Vector> occupied = new HashSet<>();
         List<ConfiguredLocation> blocks = new ArrayList<>();
-        resourcePoints().values().forEach(blocks::addAll);
-        workstationPoints().values().forEach(blocks::addAll);
+        resourcePoints().values().stream()
+                .flatMap(List::stream)
+                .map(CraftingFeastConfig::blockPoint)
+                .forEach(blocks::add);
+        workstationPoints().values().stream()
+                .flatMap(List::stream)
+                .map(CraftingFeastConfig::blockPoint)
+                .forEach(blocks::add);
         supplyBarrels().forEach(s -> blocks.add(s.location()));
         if (isDeliveryEnabled()) {
             if (deliveryBoard == null

@@ -28,6 +28,11 @@ public final class RiptideIntroductionConfig extends BaseConfigurationFile {
     }
 
     @Override
+    protected void beforeSaveDocument(org.bukkit.configuration.file.YamlConfiguration document) {
+        TemplateConfigNormalizer.normalizeMapYaml(document);
+    }
+
+    @Override
     protected void beforeValidateVersion(org.bukkit.configuration.file.YamlConfiguration document) {
         if (Integer.valueOf(1).equals(document.get("dont-edit-this.version")))
             TemplateConfigNormalizer.normalizeMapYaml(document);

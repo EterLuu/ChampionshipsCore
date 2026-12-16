@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.core.world.template;
 
-import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.world.template.AnvilGridComposer.ChunkExclusionBox;
 import ink.ziip.championshipscore.core.world.template.MapTemplateManifest.Bounds;
@@ -116,8 +115,6 @@ public final class TemplateGeometry {
     }
 
     private static Vector point(Object raw) {
-        if (raw instanceof String text && text.split(":", -1).length >= 5)
-            return ConfiguredLocation.read(text).toVector();
         return VectorConfig.read(raw);
     }
 

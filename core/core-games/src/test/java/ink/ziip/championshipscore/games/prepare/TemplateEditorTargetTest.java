@@ -5,6 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -218,7 +219,8 @@ class TemplateEditorTargetTest {
             assertEquals(1, saves);
             var working = (LaserBoxConfig) target.config();
             working.setCopyCount(3);
-            working.setSupplyPoints(List.of(id.editWorldName() + ":1:2:3:0:0"));
+            working.setSupplyPoints(
+                    List.of(ConfiguredLocation.read(id.editWorldName() + ":1:2:3:0:0")));
             Files.createDirectories(region.getParent());
             Files.writeString(region, "terrain");
             Path asset = working.mapAssetsDir().toPath().resolve(schematic);
@@ -239,7 +241,7 @@ class TemplateEditorTargetTest {
             assertEquals("terrain", Files.readString(region));
             var working = (LaserBoxConfig) target.config();
             assertEquals(3, working.getCopyCount());
-            assertEquals(List.of("1:2:3:0:0"), working.getSupplyPoints());
+            assertEquals(List.of(ConfiguredLocation.read("1:2:3:0:0")), working.getSupplyPoints());
             assertSame(mounted.get(id.editWorldName()), working.supplies().getFirst().getWorld());
             assertEquals(1, target.persist(true));
             assertTrue(target.config().isPrepareReady());
@@ -271,7 +273,8 @@ class TemplateEditorTargetTest {
         try (var target = TemplateEditorTarget.open(plugin, id, live)) {
             var working = (LaserBoxConfig) target.config();
             assertEquals(1, working.getPrepareRevision());
-            assertEquals("1:2:3:0:0", working.getSupplyPoints().getFirst());
+            assertEquals(
+                    ConfiguredLocation.read("1:2:3:0:0"), working.getSupplyPoints().getFirst());
             working.setCopyCount(2);
             Files.writeString(working.mapAssetsDir().toPath().resolve(schematic), "two");
             Files.writeString(region, "changed");
@@ -359,8 +362,9 @@ class TemplateEditorTargetTest {
         assertLocal(draft);
         assertLocal(index);
         assertEquals(
-                "12.25:74.0:-5.5:90.0:-10.0",
-                TemplateEditorTarget.read(draft).getString("base.portal"));
+                ConfiguredLocation.read("12.25:74.0:-5.5:90.0:-10.0"),
+                ConfiguredLocation.read(
+                        TemplateEditorTarget.read(draft).getConfigurationSection("base.portal")));
         try (var target = TemplateEditorTarget.open(plugin, id, live)) {
             assertEquals(id.editWorldName(), target.config().runtimeWorldName());
             assertEquals(1, target.persist(true));

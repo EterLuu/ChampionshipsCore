@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.prepare;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
@@ -89,7 +90,7 @@ public final class SkyIslandPrepareFlow extends SnapshotMapPrepareFlow {
                         (t, values) -> cfg(t).setTeamSpawnPoints(values),
                         t -> list(t).isEmpty(),
                         (t, s) -> {
-                            List<String> l = list(t);
+                            List<ConfiguredLocation> l = list(t);
                             l.add(s);
                             cfg(t).setTeamSpawnPoints(l);
                         },
@@ -114,8 +115,8 @@ public final class SkyIslandPrepareFlow extends SnapshotMapPrepareFlow {
         return (SkyIslandConfig) target.config();
     }
 
-    private static List<String> list(SetupTarget target) {
-        List<String> list = cfg(target).templateTeamSpawnPoints();
+    private static List<ConfiguredLocation> list(SetupTarget target) {
+        List<ConfiguredLocation> list = cfg(target).templateTeamSpawnPoints();
         return list == null ? new ArrayList<>() : new ArrayList<>(list);
     }
 }

@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.laserbox.runtime;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
@@ -152,8 +153,8 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
         for (String key :
                 groups.getKeys(false).stream().sorted(String.CASE_INSENSITIVE_ORDER).toList()) {
             List<Location> spawns = new ArrayList<>();
-            for (String serialized : groups.getStringList(key)) {
-                Location location = toLocal(ConfiguredLocation.read(serialized), localWorld);
+            for (var configured : LocationConfig.readList(groups.get(key))) {
+                Location location = toLocal(configured, localWorld);
                 if (location != null) spawns.add(location);
             }
             if (spawns.isEmpty()) continue;

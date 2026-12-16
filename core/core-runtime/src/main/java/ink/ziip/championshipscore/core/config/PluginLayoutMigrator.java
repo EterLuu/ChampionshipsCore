@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.config;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.manager.GameIntroductions;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarConfiguration;
@@ -322,6 +323,8 @@ public final class PluginLayoutMigrator {
                             "leaderboard-sync.enabled-games",
                             "parkourtag")) root.set(key, null);
             root.set(VERSION, 27);
+            LocationConfig.writeCoordinates(
+                    root, "lobby.location", LocationConfig.lobby(root.get("lobby.location")));
             saveUpgrade(file, root);
         }
     }

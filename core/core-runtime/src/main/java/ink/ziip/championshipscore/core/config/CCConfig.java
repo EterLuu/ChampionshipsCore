@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
@@ -167,7 +168,13 @@ public class CCConfig extends BaseConfigurationFile {
                         (field, value) ->
                                 values.put(field.getAnnotation(ConfigOption.class).path(), value));
         return CoreConfigSnapshot.from(
-                values, (ConfiguredLocation) values.get("lobby.location"), games);
+                values, LocationConfig.lobby(values.get("lobby.location")), games);
+    }
+
+    @Override
+    protected void beforeSaveDocument(YamlConfiguration document) {
+        LocationConfig.writeCoordinates(
+                document, "lobby.location", LocationConfig.lobby(document.get("lobby.location")));
     }
 
     public void setMaxPlayers(int count) {

@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.prepare.battlebox;
 
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
@@ -239,19 +240,19 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                         a -> cfg(a).getPotionSpawnPoints(),
                         (a, values) -> cfg(a).setPotionSpawnPoints(values),
                         a -> {
-                            List<String> l = cfg(a).getPotionSpawnPoints();
+                            List<ConfiguredLocation> l = cfg(a).getPotionSpawnPoints();
                             return l == null || l.isEmpty();
                         },
                         (a, s) -> {
                             BattleBoxConfig c = cfg(a);
-                            List<String> l = c.getPotionSpawnPoints();
+                            List<ConfiguredLocation> l = c.getPotionSpawnPoints();
                             if (l == null) l = new ArrayList<>();
                             l.add(s);
                             c.setPotionSpawnPoints(l);
                         },
                         a -> cfg(a).setPotionSpawnPoints(new ArrayList<>()),
                         a -> {
-                            List<String> l = cfg(a).getPotionSpawnPoints();
+                            List<ConfiguredLocation> l = cfg(a).getPotionSpawnPoints();
                             return l == null ? 0 : l.size();
                         }));
 

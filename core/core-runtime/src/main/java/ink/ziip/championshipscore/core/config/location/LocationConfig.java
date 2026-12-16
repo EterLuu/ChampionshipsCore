@@ -7,6 +7,11 @@ import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 /** The single conversion boundary between persisted coordinates and Bukkit runtime locations. */
 public final class LocationConfig {
     private LocationConfig() {}
@@ -23,7 +28,10 @@ public final class LocationConfig {
     }
 
     public static World resolveWorld(Server server, String identifier) {
-        if (!identifier.contains(":")) return server.getWorld(identifier);
+        identifier = normalizeWorldName(identifier);
+        if (identifier == null) return null;
+        if (!identifier.contains(":") || identifier.indexOf(':') != identifier.lastIndexOf(':'))
+            return server.getWorld(identifier);
         NamespacedKey key = NamespacedKey.fromString(identifier);
         if (key == null) throw new IllegalArgumentException("Invalid world key: " + identifier);
         return server.getWorld(key);
@@ -65,18 +73,58 @@ public final class LocationConfig {
 
     public static void writeCoordinates(
             ConfigurationSection parent, String path, ConfiguredLocation coordinates) {
-        parent.set(path, null);
-        if (coordinates == null) return;
-        ConfigurationSection section = parent.createSection(path);
-        if (coordinates.world() != null) {
-            section.set(
-                    coordinates.world().contains(":") ? "world_key" : "world", coordinates.world());
+
+        if (coordinates == null) parent.set(path, null);
+        else parent.createSection(path, toMap(coordinates));
+    }
+
+    public static String normalizeWorldName(String name) {
+        if (name == null || name.isBlank()) return null;
+        return switch (name) {
+            case "minecraft:overworld" -> "world";
+            case "minecraft:the_nether" -> "world_nether";
+            case "minecraft:the_end" -> "world_the_end";
+            default -> name.startsWith("minecraft:") ? name.substring("minecraft:".length()) : name;
+        };
+    }
+
+    public static ConfiguredLocation lobby(Object raw) {
+        var point = ConfiguredLocation.read(raw);
+        return point == null || point.world() != null
+                ? point
+                : new ConfiguredLocation(
+                        "world", point.x(), point.y(), point.z(), point.yaw(), point.pitch());
+    }
+
+    public static Number angle(Number value) {
+        return VectorConfig.rounded(value, 2);
+    }
+
+    public static Map<String, Object> toMap(ConfiguredLocation point) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (point.world() != null) result.put("world", point.world());
+        result.putAll(VectorConfig.toMap(point.toVector()));
+        result.put("yaw", angle(point.yaw()));
+        result.put("pitch", angle(point.pitch()));
+        return result;
+    }
+
+    public static List<ConfiguredLocation> readList(Object raw) {
+        var result = new ArrayList<ConfiguredLocation>();
+        if (raw == null) return result;
+        if (!(raw instanceof List<?> list))
+            throw new IllegalArgumentException("Expected location list");
+        for (var item : list) {
+            if (item == null) throw new IllegalArgumentException("Empty location in list");
+            result.add(ConfiguredLocation.read(item));
         }
-        section.set("x", coordinates.x());
-        section.set("y", coordinates.y());
-        section.set("z", coordinates.z());
-        section.set("yaw", coordinates.yaw());
-        section.set("pitch", coordinates.pitch());
+        return result;
+    }
+
+    public static void writeList(
+            ConfigurationSection parent, String path, List<ConfiguredLocation> points) {
+        parent.set(
+                path, points == null ? null : points.stream().map(LocationConfig::toMap).toList());
     }
 
     public static ConfiguredLocation capture(Location location, String unresolvedWorld) {
@@ -93,6 +141,10 @@ public final class LocationConfig {
     }
 
     public static Location safeLocation(String configured) {
+        return safeLocation((Object) configured);
+    }
+
+    public static Location safeLocation(Object configured) {
         try {
             Location location = LocationConfig.readLocation(configured);
             return location != null && location.getWorld() != null ? location : null;

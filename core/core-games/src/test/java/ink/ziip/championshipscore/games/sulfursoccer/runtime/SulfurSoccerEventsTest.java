@@ -446,8 +446,8 @@ class SulfurSoccerEventsTest {
 
             var plugin = allocate(TestPlugin.class);
             config = new SulfurSoccerConfig(plugin, "soccer");
-            config.setRightTeamColorBlocks(List.of("-24:88:-8"));
-            config.setLeftTeamColorBlocks(List.of("24:88:8"));
+            config.setRightTeamColorBlocks(List.of(new Vector(-24, 88, -8)));
+            config.setLeftTeamColorBlocks(List.of(new Vector(24, 88, 8)));
             blocks.put("-24:88:-8", Material.LIGHT_GRAY_CONCRETE);
             blocks.put("24:88:8", Material.LIGHT_GRAY_CONCRETE);
             blocks.put("-24:89:-8", Material.OAK_STAIRS);
@@ -511,7 +511,11 @@ class SulfurSoccerEventsTest {
 
         @Test
         void skipsRemovedAccentsAndNeverReplacesWoodenStairs() {
-            config.setRightTeamColorBlocks(List.of("-24:88:-8", "-24:89:-8", "-25:88:-8"));
+            config.setRightTeamColorBlocks(
+                    List.of(
+                            new Vector(-24, 88, -8),
+                            new Vector(-24, 89, -8),
+                            new Vector(-25, 88, -8)));
             SulfurSoccerSession.applyTeamColors(world, config, "lime", "red");
             assertEquals(Material.OAK_STAIRS, blocks.get("-24:89:-8"));
             assertFalse(blocks.containsKey("-25:88:-8"));

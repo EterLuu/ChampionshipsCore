@@ -2,6 +2,8 @@ package ink.ziip.championshipscore.core.world.template;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -65,18 +67,22 @@ class TemplateConfigNormalizerTest {
                                         "test/map-1.2:10:20:30:40:50"))));
         assertTrue(TemplateConfigNormalizer.normalizeMapYaml(yaml));
         assertFalse(yaml.contains("world-name"));
+
         assertEquals(
-                Map.of("x", 2, "y", 64, "z", 3.5, "yaw", 45),
-                yaml.getConfigurationSection("spawn").getValues(false));
-        assertEquals("-0.00:1.50:3E2:45.0:-2", yaml.getString("nested.target"));
-        assertEquals(List.of("1:2:3:4:5", "6:7:8:9:0"), yaml.getStringList("nested.points"));
+                point("2:64:3.5:45:0"), yaml.getConfigurationSection("spawn").getValues(false));
         assertEquals(
-                List.of(
-                        Map.of(
-                                "points",
-                                List.of(Map.of("x", 1, "y", 2, "z", 3), "10:20:30:40:50"))),
+                point("0:1.5:300:45:-2"),
+                yaml.getConfigurationSection("nested.target").getValues(false));
+        assertEquals(
+                List.of(point("1:2:3:4:5"), point("6:7:8:9:0")), yaml.getList("nested.points"));
+        assertEquals(
+                List.of(Map.of("points", List.of(point("1:2:3:0:0"), point("10:20:30:40:50")))),
                 yaml.getList("rows"));
         assertFalse(TemplateConfigNormalizer.normalizeMapYaml(yaml));
+    }
+
+    private static Map<String, Object> point(String raw) {
+        return LocationConfig.toMap(ConfiguredLocation.read(raw));
     }
 
     @Test
@@ -128,6 +134,32 @@ class TemplateConfigNormalizerTest {
         assertEquals("shopping", yaml.getString("map"));
         assertEquals(42, yaml.getInt("totals.materials.minecraft:stone"));
         assertFalse(TemplateConfigNormalizer.normalizeBuildMartMaterialManifest(yaml));
+    }
+
+    @Test
+    void preservesRulesAndNormalizesOrientationByUse() throws Exception {
+        var yaml = new YamlConfiguration();
+        yaml.loadFromString(
+                """
+                player-spawn-yaw: 0.005
+                player-spawn-pitch: -2.8935075E-4
+                monster-spawn-points: ['custom:ns:world:0.0001:2:3:4.555:-0.001']
+                bounds:
+                  min: '1:2:3'
+                shrink-time: ['210:5:0:142']
+                permanent-effects: ['night_vision:1']
+                """);
+        assertTrue(TemplateConfigNormalizer.normalizeMapYaml(GameTypeEnum.TGTTOS, yaml, null));
+        assertEquals(0.01, yaml.getDouble("player-spawn-yaw"));
+        assertEquals(0, yaml.getInt("player-spawn-pitch"));
+        assertEquals(List.of(point("0.0001:2:3:4.56:0")), yaml.getList("monster-spawn-points"));
+        assertEquals(
+                List.of("x", "y", "z"),
+                List.copyOf(yaml.getConfigurationSection("bounds.min").getKeys(false)));
+        assertEquals(List.of("210:5:0:142"), yaml.getList("shrink-time"));
+        assertEquals(List.of("night_vision:1"), yaml.getList("permanent-effects"));
+        assertFalse(yaml.saveToString().contains("E-"));
+        assertFalse(TemplateConfigNormalizer.normalizeMapYaml(GameTypeEnum.TGTTOS, yaml, null));
     }
 
     private static final String VERSION = "dont-edit-this.version";
@@ -239,8 +271,8 @@ class TemplateConfigNormalizerTest {
         }
         assertEquals("SPECTATOR", yaml.getString("spawns.introduction-game-mode"));
         assertEquals(
-                game == GameTypeEnum.Bingo ? "old:1:2:3:45:5" : "1:2:3:45:5",
-                yaml.getString("spawns.introduction"));
+                point(game == GameTypeEnum.Bingo ? "old:1:2:3:45:5" : "1:2:3:45:5"),
+                yaml.getConfigurationSection("spawns.introduction").getValues(false));
         assertEquals(game == GameTypeEnum.Bingo, yaml.contains("spawns.spectator.world"));
         assertEquals(game == GameTypeEnum.TGTTOS, yaml.contains("countdown-block-disappearance"));
         for (String key :
@@ -275,7 +307,7 @@ class TemplateConfigNormalizerTest {
                         "legacy-player-spawn-points")) assertFalse(yaml.contains(key), key);
         switch (game) {
             case BattleBox ->
-                    assertEquals(List.of("2:4:6:0:0"), yaml.getStringList("potion-spawn-points"));
+                    assertEquals(List.of(point("2:4:6:0:0")), yaml.getList("potion-spawn-points"));
             case LaserBox -> assertFalse(yaml.contains("potion-spawn-points"));
             case BuildMart -> {
                 assertEquals(90, yaml.getInt("replication.origin.x"));
@@ -289,7 +321,9 @@ class TemplateConfigNormalizerTest {
                 assertEquals(329, TemplateGeometry.bounds(game, yaml).maxX());
             }
             case TNTRun, HotyCodyDusky ->
-                    assertEquals("0:1:2:3:4", yaml.getString("replication.spawn"));
+                    assertEquals(
+                            point("0:1:2:3:4"),
+                            yaml.getConfigurationSection("replication.spawn").getValues(false));
             default -> {}
         }
         if (yaml.isSet("replication") && !arena) assertEquals(3, yaml.getInt("replication.count"));

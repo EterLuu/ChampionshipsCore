@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.skyisland.geometry;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
 
 import lombok.Getter;
@@ -20,14 +21,14 @@ public final class SkyIslandMapGeometry {
     private final Vector boundaryMax;
     private final Location boundaryCenter;
     private final Location spectatorSpawn;
-    private final List<String> teamSpawns;
+    private final List<ConfiguredLocation> teamSpawns;
 
     private SkyIslandMapGeometry(
             Vector boundaryMin,
             Vector boundaryMax,
             Location boundaryCenter,
             Location spectatorSpawn,
-            List<String> teamSpawns) {
+            List<ConfiguredLocation> teamSpawns) {
         this.boundaryMin = boundaryMin;
         this.boundaryMax = boundaryMax;
         this.boundaryCenter = boundaryCenter;
