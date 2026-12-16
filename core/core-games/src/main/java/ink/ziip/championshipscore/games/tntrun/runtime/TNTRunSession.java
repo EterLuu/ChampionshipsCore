@@ -119,6 +119,10 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
 
     @Override
     public Location spectatorSpawn() {
+        Location configuredSpectatorSpawn = config.getSpectatorSpawnPoint();
+        if (configuredSpectatorSpawn != null && configuredSpectatorSpawn.getWorld() != null)
+            return configuredSpectatorSpawn;
+
         List<Location> validSpawns = new ArrayList<>();
         List<String> configuredSpawns = selectedSpawnPoints();
         if (configuredSpawns != null) {
@@ -134,10 +138,6 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         }
         if (!validSpawns.isEmpty())
             return validSpawns.get(ThreadLocalRandom.current().nextInt(validSpawns.size()));
-
-        Location configuredSpectatorSpawn = config.getSpectatorSpawnPoint();
-        if (configuredSpectatorSpawn != null && configuredSpectatorSpawn.getWorld() != null)
-            return configuredSpectatorSpawn;
 
         World arenaWorld = Bukkit.getWorld(slot.getWorldName());
         if (arenaWorld != null) return arenaWorld.getSpawnLocation();
@@ -472,14 +472,6 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         cancelTerrainTasks();
 
         calculatePoints();
-    }
-
-    @Override
-    public void onSettlementStarted() {
-
-        recovery.setMode(GameMode.ADVENTURE);
-
-        recovery.resetParticipants();
     }
 
     @Override

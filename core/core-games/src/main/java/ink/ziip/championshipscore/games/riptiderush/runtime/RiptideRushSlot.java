@@ -36,19 +36,8 @@ public final class RiptideRushSlot extends ArenaSlot<RiptideRushConfig> implemen
     private CourseReservation upcomingCourse;
 
     @Override
-    public boolean retainsParticipantSpectatorsForNextRound() {
-        return true;
-    }
-
-    @Override
     public boolean hasPendingPreparation() {
         return upcomingCourse != null;
-    }
-
-    @Override
-    public void prepareParticipantForNextRound(@NotNull Player player) {
-        plugin.getGameManager().getSpectatorManager().prepareParticipantTransition(player, this);
-        teleportSpectatorAsync(player, roundWaitingSpawn());
     }
 
     @Override

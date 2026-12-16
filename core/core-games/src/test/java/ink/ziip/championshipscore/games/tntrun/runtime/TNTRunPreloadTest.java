@@ -16,6 +16,20 @@ import java.util.*;
 
 class TNTRunPreloadTest {
     @Test
+    void spectatorPointTakesPriorityOverTheDestructibleStartingFloor() throws Exception {
+        var session = InstanceFixture.isolated(TNTRunSession.class);
+        var config = org.mockito.Mockito.mock(TNTRunConfig.class);
+        var world = proxy(World.class, (p, m, args) -> null);
+        var safe = new Location(world, 10, 114, 20);
+        org.mockito.Mockito.when(config.getSpectatorSpawnPoint()).thenReturn(safe);
+        org.mockito.Mockito.when(config.getPlayerSpawnPoints())
+                .thenReturn(List.of("arena:1:80:3:0:0"));
+        InstanceFixture.configure(session, config);
+        assertSame(safe, session.spectatorSpawn());
+        org.mockito.Mockito.verify(config, org.mockito.Mockito.never()).getPlayerSpawnPoints();
+    }
+
+    @Test
     void everyChunkOfSelectedCopiesIsRequestedWithoutIncludingOtherCopiesOrGaps() throws Exception {
         try (var f = new Fixture()) {
             set(f.area, "activeSubArenas", List.of(1, 3));

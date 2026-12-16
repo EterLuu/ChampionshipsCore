@@ -170,18 +170,13 @@ public class GameManagerHandler extends BaseListener {
     public void onLobbyFall(PlayerMoveEvent event) {
         if (!positionChanged(event)) return;
         Player moving = event.getPlayer();
-        if (!(event instanceof PlayerTeleportEvent)
-                && plugin.getGameManager().isWaitingForNextRound(moving.getUniqueId())
-                && !plugin.getGameManager()
-                        .getSpectatorManager()
-                        .isGameSpectator(moving.getUniqueId())) {
-            // A terrain reset may remove the block beneath a waiting player. Keep the round-end
-            // position until the next arena adopts them, without returning them to the lobby.
-            org.bukkit.Location waiting = event.getFrom().clone();
-            waiting.setYaw(event.getTo().getYaw());
-            waiting.setPitch(event.getTo().getPitch());
-            event.setTo(waiting);
-            moving.setFallDistance(0F);
+        if (plugin.getGameManager().isWaitingForNextRound(moving.getUniqueId())) {
+            if (!(event instanceof PlayerTeleportEvent)
+                    && moving.getWorld() != null
+                    && event.getTo().getY() < moving.getWorld().getMinHeight()) {
+                var held = plugin.getGameManager().getNextRoundHoldArea(moving.getUniqueId());
+                if (held != null) held.recovery().rescueFromVoid(moving);
+            }
             return;
         }
         if (plugin.getGameManager().getEventRouter().activeArea(moving.getUniqueId()) != null)

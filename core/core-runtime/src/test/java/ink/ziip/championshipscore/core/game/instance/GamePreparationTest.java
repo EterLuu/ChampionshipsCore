@@ -63,6 +63,53 @@ class GamePreparationTest {
     }
 
     @Test
+    void skippedIntroductionProtectsCagesUntilTheFiveTitles() throws Exception {
+        try (var f = new Fixture(directory)) {
+            f.configurePacing();
+            var blocks = org.mockito.Mockito.mock(CountdownBlockDisappearance.class);
+            set(f.area, "countdownBlockDisappearance", blocks);
+            AtomicInteger starts = new AtomicInteger();
+            f.area.startGameIntroduction(() -> f.countdown(5, true, starts::incrementAndGet));
+            var task = f.last();
+            f.ticks(task, 12);
+            assertEquals(12, f.area.bars.size());
+            assertEquals("17/17", f.area.bars.getFirst());
+            assertEquals("6/17", f.area.bars.getLast());
+            assertTrue(f.area.titles.isEmpty());
+            assertEquals(0, f.area.notes);
+            org.mockito.Mockito.verifyNoInteractions(blocks);
+            task.tick.run();
+            org.mockito.Mockito.verify(blocks).start(5);
+            f.ticks(task, 4);
+            assertEquals(List.of("5", "4", "3", "2", "1"), f.area.titles);
+            assertEquals(5, f.area.notes);
+            assertEquals(0, starts.get());
+            task.tick.run();
+            assertEquals(1, starts.get());
+            org.mockito.Mockito.verifyNoMoreInteractions(blocks);
+        }
+    }
+
+    @Test
+    void actualIntroductionOrDedicatedPreparationDoesNotStackAnotherBuffer() throws Exception {
+        for (boolean introduction : List.of(true, false)) {
+            try (var f = new Fixture(directory)) {
+                f.configurePacing();
+                Runnable countdown = () -> f.countdown(5, true, () -> {});
+                if (introduction) {
+                    f.introduction(countdown);
+                    f.ticks(f.last(), 91);
+                } else {
+                    f.area.roundClock().start(2, ignored -> {}, countdown);
+                    f.ticks(f.last(), 2);
+                }
+                f.last().tick.run();
+                assertEquals(List.of("5"), f.area.titles);
+            }
+        }
+    }
+
+    @Test
     void selectionWindowHandsOffWithoutStartingGameplayOrCancellingNewTask() throws Exception {
         try (var f = new Fixture(directory)) {
             AtomicInteger starts = new AtomicInteger();
@@ -641,6 +688,19 @@ class GamePreparationTest {
             area.fixtureStage(GameStageEnum.WAITING);
             area.prepareRunMode(GameRunMode.EVENT);
             area.fixtureStage(GameStageEnum.PREPARATION);
+        }
+
+        void configurePacing() throws Exception {
+            var manager =
+                    allocate(
+                            ink.ziip.championshipscore.core.config.manager.ConfigurationManager
+                                    .class);
+            set(
+                    manager,
+                    "introductions",
+                    ink.ziip.championshipscore.core.config.manager.GameIntroductions.parse(
+                            ink.ziip.championshipscore.support.BundledYaml.load("rules.yml")));
+            set(plugin, "configurationManager", manager);
         }
 
         Task last() {

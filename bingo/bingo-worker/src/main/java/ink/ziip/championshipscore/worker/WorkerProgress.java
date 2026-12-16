@@ -18,7 +18,7 @@ import java.util.UUID;
 final class WorkerProgress {
     private final WorkerMatchSession session;
     private final WorkerBoard board;
-    private volatile BingoBlockActions blocks = new BingoBlockActions();
+    private volatile BingoBlockActions blocks;
 
     BingoBlockActions blocks() {
         return blocks;
@@ -33,6 +33,7 @@ final class WorkerProgress {
             PlatformScheduler scheduler,
             List<PotionEffect> effects) {
         this.session = session;
+        blocks = new BingoBlockActions(session.gameTime()::nanos);
         this.board = board;
         this.scheduler = scheduler;
         this.effects = effects;
@@ -190,7 +191,8 @@ final class WorkerProgress {
             var next = board.advance();
             if (next.isEmpty()) return;
             update = next.orElseThrow();
-            if (update.replacement() != null) blocks = new BingoBlockActions();
+            if (update.replacement() != null)
+                blocks = new BingoBlockActions(session.gameTime()::nanos);
         }
         var replacement = update.replacement();
         if (replacement != null)

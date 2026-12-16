@@ -12,7 +12,6 @@ import ink.ziip.championshipscore.support.TestPlugin;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 
 class ParkourTagRotationTest {
     private final UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
@@ -50,7 +49,8 @@ class ParkourTagRotationTest {
                         game, next, ParkourTagRotation.class, () -> fail("lost history"));
         assertFalse(same.reveal(blue, 1L));
         assertTrue(same.reveal(red, 1L));
-        assertTrue(same.reveal(blue, TimeUnit.SECONDS.toNanos(10)));
+        assertFalse(same.reveal(blue, 199L));
+        assertTrue(same.reveal(blue, 200L));
         var otherCopy = new ParkourTagMatch(0, blue, team(3, UUID.randomUUID()), null, same);
         otherCopy.setRightAreaChaser(a);
         otherCopy.assignChasers();
@@ -93,9 +93,9 @@ class ParkourTagRotationTest {
         assertEquals(0, rotation.revealCooldownSeconds(blue, 0L));
         assertTrue(rotation.reveal(blue, 0L));
         assertEquals(10, rotation.revealCooldownSeconds(blue, 1L));
-        assertEquals(6, rotation.revealCooldownSeconds(blue, TimeUnit.SECONDS.toNanos(4) + 1L));
-        assertEquals(1, rotation.revealCooldownSeconds(blue, TimeUnit.SECONDS.toNanos(9) + 1L));
-        assertEquals(0, rotation.revealCooldownSeconds(blue, TimeUnit.SECONDS.toNanos(10)));
+        assertEquals(6, rotation.revealCooldownSeconds(blue, 81L));
+        assertEquals(1, rotation.revealCooldownSeconds(blue, 199L));
+        assertEquals(0, rotation.revealCooldownSeconds(blue, 200L));
     }
 
     private static ChampionshipTeam team(int id, UUID... players) {

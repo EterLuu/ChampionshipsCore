@@ -103,6 +103,11 @@ public final class RemoteBingoSlot extends ArenaSlot<BingoConfig>
     }
 
     @Override
+    public boolean retainsParticipantSpectatorsForNextRound() {
+        return false;
+    }
+
+    @Override
     protected void restoreArenaWaitingLocation(Player player) {
         remote.routeReconnect(player, this);
     }

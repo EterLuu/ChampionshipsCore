@@ -6,6 +6,9 @@ titles:
   score: 计分
   tips: 提示
 schedule:
+  opening-countdown-seconds: 10
+  inter-round-countdown-seconds: 5
+  arena-preparation-seconds: 12
   border: "&#696969━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   next-round-soon:
     - "&#fff566&l下一轮准备 &#bababa•&#ededed 即将进入场地"

@@ -27,14 +27,14 @@ class DragonEggCarnivalRulesTest {
         var player = UUID.randomUUID();
         var first = respawns.begin(player, 1000);
         assertSame(first, respawns.pending(player));
-        assertEquals(1, first.secondsLeft(5999));
-        assertEquals(1, first.ticksLeft(5999));
-        assertFalse(respawns.consume(first, 5999));
-        assertTrue(respawns.consume(first, 6099));
-        assertFalse(respawns.consume(first, 6100));
+        assertEquals(1, first.secondsLeft(1099));
+        assertEquals(1, first.ticksLeft(1099));
+        assertFalse(respawns.consume(first, 1099));
+        assertTrue(respawns.consume(first, 1100));
+        assertFalse(respawns.consume(first, 1101));
         assertNull(respawns.pending(player));
-        var second = respawns.begin(player, 6100);
-        assertEquals(10, second.secondsLeft(6100));
+        var second = respawns.begin(player, 1101);
+        assertEquals(10, second.secondsLeft(1101));
         assertFalse(respawns.consume(first, 20000));
         assertSame(second, respawns.pending(player));
     }

@@ -8,11 +8,11 @@ import java.util.UUID;
 final class DragonRespawns {
     record Cooldown(UUID player, long readyAt) {
         int secondsLeft(long now) {
-            return (int) Math.ceilDiv(Math.max(0L, readyAt - now), 1000L);
+            return (int) Math.ceilDiv(ticksLeft(now), 20L);
         }
 
         long ticksLeft(long now) {
-            return Math.ceilDiv(Math.max(0L, readyAt - now), 50L);
+            return Math.max(0L, readyAt - now);
         }
     }
 
@@ -21,7 +21,7 @@ final class DragonRespawns {
 
     Cooldown begin(UUID id, long now) {
         int seconds = Math.min(6, deaths.merge(id, 1, Integer::sum)) * 5;
-        var cooldown = new Cooldown(id, now + seconds * 1000L);
+        var cooldown = new Cooldown(id, now + seconds * 20L);
         pending.put(id, cooldown);
         return cooldown;
     }

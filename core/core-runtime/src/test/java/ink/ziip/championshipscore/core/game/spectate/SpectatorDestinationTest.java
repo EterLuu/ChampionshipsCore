@@ -81,6 +81,12 @@ class SpectatorDestinationTest {
                 modes.put(live.getUniqueId(), GameMode.ADVENTURE);
                 modes.put(eliminated.getUniqueId(), GameMode.SPECTATOR);
                 assertEquals(live.getLocation(), manager.defaultDestination(viewer, area));
+                registry.spectating(eliminated.getUniqueId(), area, true);
+                assertEquals(live.getLocation(), manager.defaultDestination(eliminated, area));
+                game.presence().release(area, List.of(eliminated.getUniqueId()), true, Map.of());
+                assertEquals(
+                        area.getSpectatorSpawnLocation(),
+                        manager.defaultDestination(eliminated, area));
                 modes.put(live.getUniqueId(), GameMode.SPECTATOR);
                 assertEquals(
                         area.getSpectatorSpawnLocation(), manager.defaultDestination(viewer, area));

@@ -8,6 +8,21 @@ import java.util.*;
 
 class AceRaceProgressTest {
     @Test
+    void acceleratedLapAndHudShareTheRoundTick() {
+        var tick = new java.util.concurrent.atomic.AtomicLong(500);
+        var clock =
+                new ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock(tick::get);
+        var player = UUID.randomUUID();
+        var progress = new AceRaceProgress();
+        progress.startLap(player, clock.nanos());
+        tick.addAndGet(199);
+        assertEquals(9, progress.currentLapSeconds(player, clock.nanos()));
+        tick.incrementAndGet();
+        assertEquals(10, progress.currentLapSeconds(player, clock.nanos()));
+        assertEquals(10000, progress.completeLap(player, clock.nanos()).lapMillis());
+    }
+
+    @Test
     void tiedProgressFinishOrderAndLapCrossingsPreservePlacementRanges() {
         var progress = new AceRaceProgress();
         UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();

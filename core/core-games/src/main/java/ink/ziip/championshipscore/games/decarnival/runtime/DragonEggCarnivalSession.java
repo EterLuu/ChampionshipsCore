@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.util.Enchants;
 import ink.ziip.championshipscore.games.decarnival.config.DragonEggCarnivalConfig;
 import ink.ziip.championshipscore.games.decarnival.presentation.DragonEggCarnivalSidebar;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;
@@ -216,7 +217,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
 
     private void startFightCountdown() {
         startFinalCountdown(
-                5,
+                flow.index() > 0 ? 15 : 5,
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_START_SOON_TITLE,
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_START_TITLE,
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_GAME_START_SUBTITLE,
@@ -506,7 +507,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             return;
         }
 
-        var cooldown = dragonRespawns.begin(player.getUniqueId(), System.currentTimeMillis());
+        var cooldown = dragonRespawns.begin(player.getUniqueId(), ServerTickClock.currentTick());
         scheduleRelease(cooldown);
         slot.scheduleParticipantRespawn(
                 player,
@@ -519,7 +520,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     private void showCooldown(Player player, DragonRespawns.Cooldown cooldown) {
         if (stage() != GameStageEnum.PROGRESS
                 || dragonRespawns.pending(player.getUniqueId()) != cooldown) return;
-        int delaySeconds = cooldown.secondsLeft(System.currentTimeMillis());
+        int delaySeconds = cooldown.secondsLeft(ServerTickClock.currentTick());
         if (delaySeconds == 0) {
             releaseRespawn(cooldown);
             return;
@@ -534,7 +535,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         if (stage() != GameStageEnum.PROGRESS
                 || dragonRespawns.pending(player.getUniqueId()) != cooldown
                 || !player.isOnline()) return;
-        int delaySeconds = cooldown.secondsLeft(System.currentTimeMillis());
+        int delaySeconds = cooldown.secondsLeft(ServerTickClock.currentTick());
         if (delaySeconds <= 0) return;
         CoreMessages.sendActionBar(
                 player,
@@ -546,14 +547,14 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     }
 
     private void scheduleRelease(DragonRespawns.Cooldown cooldown) {
-        long ticks = cooldown.ticksLeft(System.currentTimeMillis());
+        long ticks = cooldown.ticksLeft(ServerTickClock.currentTick());
         laterInGame(Math.max(1L, ticks), () -> releaseRespawn(cooldown));
     }
 
     private void releaseRespawn(DragonRespawns.Cooldown cooldown) {
         if (stage() != GameStageEnum.PROGRESS
                 || dragonRespawns.pending(cooldown.player()) != cooldown) return;
-        long now = System.currentTimeMillis();
+        long now = ServerTickClock.currentTick();
         if (cooldown.ticksLeft(now) > 0) {
             scheduleRelease(cooldown);
             return;
@@ -961,8 +962,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     @Override
     public void onSettlementStarted() {
 
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
+        super.onSettlementStarted();
 
         if (winningTeam != null) {
             CoreMessages.sendMessageToAllPlayers(

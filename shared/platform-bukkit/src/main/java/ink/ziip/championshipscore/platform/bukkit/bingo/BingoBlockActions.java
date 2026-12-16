@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.platform.bukkit.bingo;
 
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
+
 import org.bukkit.Location;
 
 import java.util.HashMap;
@@ -27,10 +29,10 @@ public final class BingoBlockActions {
     private final LongSupplier nanos;
 
     public BingoBlockActions() {
-        this(System::nanoTime);
+        this(ServerTickClock.SERVER::nanos);
     }
 
-    BingoBlockActions(LongSupplier nanos) {
+    public BingoBlockActions(LongSupplier nanos) {
         this.nanos = nanos;
     }
 

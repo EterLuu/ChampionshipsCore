@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.schedule;
 
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.manager.GameIntroductions;
 import ink.ziip.championshipscore.core.game.instance.GameRun;
 import ink.ziip.championshipscore.core.game.instance.RunResult;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
@@ -137,7 +138,14 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
             return;
         }
         int number = first ? 1 : subRound;
-        var countdown = new Countdown(generation, number);
+        var pacing = GameIntroductions.pacing(plugin);
+        var countdown =
+                new Countdown(
+                        generation,
+                        number,
+                        first
+                                ? pacing.openingCountdownSeconds()
+                                : pacing.interRoundCountdownSeconds());
         clock = plugin.getServer().getScheduler().runTaskTimer(plugin, countdown, 0L, 20L);
         prepared.whenComplete(
                 (ready, error) ->
@@ -154,10 +162,13 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
     private final class Countdown implements Runnable {
         private final long generation;
         private final int number;
-        private int seconds = RoundPresentation.COUNTDOWN_SECONDS;
+        private final int duration;
+        private int seconds;
         private boolean prepared;
 
-        Countdown(long generation, int number) {
+        Countdown(long generation, int number, int duration) {
+            this.duration = duration;
+            this.seconds = duration;
             this.generation = generation;
             this.number = number;
         }
@@ -171,8 +182,8 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
         public void run() {
             if (!enabled || generation != scheduleGeneration || seconds < 0) return;
             try {
-                scheduleManager.presentation().countdown(gameTypeEnum, number, seconds);
-                if (seconds == RoundPresentation.COUNTDOWN_SECONDS) announceMatchups(number);
+                scheduleManager.presentation().countdown(gameTypeEnum, number, seconds, duration);
+                if (seconds == duration) announceMatchups(number);
                 if (seconds-- != 0) return;
                 cancelClock();
                 if (prepared) startRound();

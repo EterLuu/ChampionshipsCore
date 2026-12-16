@@ -183,6 +183,22 @@ class ParticipantHandoffTest {
     }
 
     @Test
+    void repeatedVoidMovesShareOneRescueAndAdmissionInvalidatesIt() throws Exception {
+        online = connection();
+        hold(first);
+        var safe = new Location(world, 3, 65, 0);
+        spectators.rescueManaged(online, first, safe);
+        spectators.rescueManaged(online, first, safe);
+        assertEquals(1, queued.size());
+        drain();
+        assertEquals(List.of(3), teleports);
+        spectators.rescueManaged(online, first, safe);
+        games.admission().claimStart(second, List.of(), false, context);
+        drain();
+        assertEquals(List.of(3), teleports);
+    }
+
+    @Test
     void sameArenaAndSameRosterStillRequireANewHold() throws Exception {
         online = connection();
         hold(first);
@@ -197,15 +213,15 @@ class ParticipantHandoffTest {
     }
 
     @Test
-    void anOrdinaryArenaReleasesItsSpectatorWhileKeepingTheRoster() throws Exception {
+    void ordinaryLocalArenasRetainSpectatorsUntilAdmission() throws Exception {
         var other = allocate(TestArena.class);
         set(other, "gameTypeEnum", GameTypeEnum.TNTRun);
         gameMode(other, GameRunMode.EVENT);
         hold(other);
         spectators.onAreaReleased(other);
         assertSame(other, games.getNextRoundHoldArea(id));
-        assertFalse(spectators.isGameSpectator(id));
-        assertNull(spectators.areaOf(id));
+        assertTrue(spectators.isGameSpectator(id));
+        assertSame(other, spectators.areaOf(id));
     }
 
     private void hold(ArenaSlot<?> area) throws Exception {

@@ -59,6 +59,11 @@ public final class GameRun {
         return area.ownsRun(this);
     }
 
+    /** A session with its own warmup clock can signal completion before the opening countdown. */
+    public void completedWarmup() {
+        if (isCurrent()) preparation.markDedicatedPreparation();
+    }
+
     public boolean hasStarted() {
         return started;
     }

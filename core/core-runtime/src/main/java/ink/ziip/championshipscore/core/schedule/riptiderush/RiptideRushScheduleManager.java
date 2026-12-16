@@ -16,7 +16,7 @@ public final class RiptideRushScheduleManager extends RoundSchedule {
 
     @Override
     protected long resultDisplayTicks(boolean hasNextRound) {
-        return hasNextRound ? 0L : super.resultDisplayTicks(false);
+        return super.resultDisplayTicks(hasNextRound);
     }
 
     @Override

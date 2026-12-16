@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.redis.RedisMatchConsumer;
 import ink.ziip.championshipscore.redis.RedisMatchTransport;
 
@@ -21,6 +22,7 @@ import java.util.logging.Level;
 
 /** Dedicated Folia execution plugin. ChampionshipsCore remains the authoritative control plane. */
 public final class BingoWorkerPlugin extends JavaPlugin {
+    private ServerTickClock gameTime;
     private WorkerConfig workerConfig;
     private MovementAuthority movementAuthority;
     private RedisMatchTransport transport;
@@ -34,6 +36,10 @@ public final class BingoWorkerPlugin extends JavaPlugin {
     private WorkerChatService chat;
     private WorkerVisibilityManager visibility;
     private SpectatorProtocolGateway playerPackets;
+
+    ServerTickClock gameTime() {
+        return gameTime;
+    }
 
     @Override
     public void onEnable() {
@@ -69,6 +75,7 @@ public final class BingoWorkerPlugin extends JavaPlugin {
         movementAuthority = new MovementAuthority();
         movementAuthority.register(this);
         scheduler = new PlatformScheduler(this);
+        gameTime = ServerTickClock.global(scheduler);
         // Folia invokes plugin enablement from the server thread, which is not the
         // global region thread. World creation and game-rule changes must run there.
         scheduler.runGlobal(this::enableRuntime);

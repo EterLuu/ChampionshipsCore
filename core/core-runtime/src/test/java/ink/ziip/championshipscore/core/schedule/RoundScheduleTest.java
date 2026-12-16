@@ -47,6 +47,23 @@ class RoundScheduleTest {
     }
 
     @Test
+    void readyOpeningWaitsTenSecondsEvenWhenRegistrationIsImmediate() throws Exception {
+        try (var f = new PreparationFixture()) {
+            var schedule =
+                    new RoundSchedule(
+                            f.plugin, f.plugin.getScheduleManager(), GameTypeEnum.AceRace);
+            var rank = allocate(Rank.class);
+            rank.next = CompletableFuture.completedFuture(UUID.randomUUID());
+            set(f.plugin, "rankManager", rank);
+            assertTrue(schedule.startGame(SINGLE));
+            f.tick(10);
+            assertTrue(f.game.starts.isEmpty());
+            f.tick(1);
+            assertEquals(1, f.game.starts.size());
+        }
+    }
+
+    @Test
     void registrationMayTakeLongerThanTheFirstCountdown() throws Exception {
         try (var f = new PreparationFixture()) {
             var schedule =
@@ -156,11 +173,11 @@ class RoundScheduleTest {
     }
 
     @Test
-    void readyCourseStillWaitsForTheFullTenSecondClock() throws Exception {
+    void readyCourseStillWaitsForTheFullFiveSecondClock() throws Exception {
         try (var fixture = new PreparationFixture()) {
             fixture.schedule.nextRound(List.of());
             fixture.schedule.prepared.complete(true);
-            fixture.tick(10);
+            fixture.tick(5);
             assertTrue(fixture.game.starts.isEmpty());
             fixture.tick(1);
             assertEquals(1, fixture.game.starts.size());
@@ -304,7 +321,7 @@ class RoundScheduleTest {
                             throw new AssertionError();
                         }) {
                     @Override
-                    void countdown(GameTypeEnum g, int round, int seconds) {}
+                    void countdown(GameTypeEnum g, int round, int seconds, int duration) {}
                 };
 
         @Override

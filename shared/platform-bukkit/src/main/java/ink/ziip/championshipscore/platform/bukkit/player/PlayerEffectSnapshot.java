@@ -1,17 +1,27 @@
 package ink.ziip.championshipscore.platform.bukkit.player;
 
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
+
 import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
 import java.util.List;
+import java.util.function.LongSupplier;
 
 /** The clock keeps running while an editor or spectator temporarily replaces player effects. */
 public final class PlayerEffectSnapshot {
     private final List<PotionEffect> effects;
-    private final long capturedAt = System.nanoTime();
+    private final long capturedAt;
+    private final LongSupplier ticks;
 
     public PlayerEffectSnapshot(Player player) {
+        this(player, ServerTickClock::currentTick);
+    }
+
+    public PlayerEffectSnapshot(Player player, LongSupplier ticks) {
+        this.ticks = ticks;
+        capturedAt = ticks.getAsLong();
         effects = List.copyOf(player.getActivePotionEffects());
     }
 
@@ -28,7 +38,7 @@ public final class PlayerEffectSnapshot {
     }
 
     private void restoreCaptured(Player player, PotionEffectType type) {
-        long elapsed = Math.max(0L, (System.nanoTime() - capturedAt) / 50_000_000L);
+        long elapsed = Math.max(0L, ticks.getAsLong() - capturedAt);
         for (var effect : effects) {
             if (type != null && !effect.getType().equals(type)) continue;
             int ticks = remaining(effect.getDuration(), elapsed);

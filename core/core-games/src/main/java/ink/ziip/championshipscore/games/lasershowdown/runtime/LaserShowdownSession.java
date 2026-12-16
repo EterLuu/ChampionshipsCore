@@ -235,14 +235,6 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     }
 
     @Override
-    public void onSettlementStarted() {
-
-        recovery.resetParticipants();
-
-        recovery.setMode(GameMode.ADVENTURE);
-    }
-
-    @Override
     protected void publishResult() {
         audience.message(slot.getTeamPointsRank());
         audience.end(

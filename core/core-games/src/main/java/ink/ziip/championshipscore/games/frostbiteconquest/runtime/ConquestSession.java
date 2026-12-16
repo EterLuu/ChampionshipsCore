@@ -755,8 +755,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     public void onSettlementStarted() {
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
+        super.onSettlementStarted();
         for (int t = 0; t < members.size(); t++) {
             var ids = members.get(t);
             int total = round.score(t);

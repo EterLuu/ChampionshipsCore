@@ -120,8 +120,9 @@ flowchart TD
 2. `SlotLifecycle.beginLoading` 取得主世界和辅助租约，配置投影可用后执行构造回调。`newSessionResources()` 准备阶段图等资源，`SessionContext` 复制列表，`SessionFactory.create` 创建会话。核实场地、当前 `GameRun`、未关闭状态与双队类型后，依次执行 `activeSession = session`、`session.attach()`。此时 `MatchProtectionTrait` 经 `onAttach` 注册被动保护。
 3. 转入 `LOADING` 后，`startGamePreparationAfterPreload()` 先调用 `onLoading()` → `session.open()` → `onOpen()` 注册玩法。此时世界可能仍未挂载。若回调同步结束了本局，不能继续预热。
 4. `GamePreload.begin()` 等待 `worldReadiness()`，复核请求、原局和阶段。场地执行挂载及世界需求钩子，再经 `prepareMountedRun()` 调用 `session.worldsReady()`。先 `onWorldsReady()`，再用 `createVenue()` 固定本局几何。`ArenaChunkPreloader` 按 `session.preloadLocations()` 预热，重叠票据引用计数。整批启动还要等共同放行。
-5. `startGamePreparation()` 转入 `PREPARATION`，调用 `session.prepareArena()`。复核阶段和代次后进入可选介绍。`GamePreparation` 管理规则展示与跳过，实际介绍开始和停止时回调 `onIntroductionStarted()`、`onIntroductionStopped()`。交互教学可委托 `LaserBoxIntroductionSession`、`RiptideIntroductionSession` 或 `FeastLesson`，不另开一局。
+5. `prepareAfterPreload()` 显式解除本轮在线选手的托管旁观并关闭飞行，重置选手状态后由 `startGamePreparation()` 转入 `PREPARATION`，调用 `session.prepareArena()`。复核阶段和代次后进入可选介绍。`GamePreparation` 管理规则展示与跳过，实际介绍开始和停止时回调 `onIntroductionStarted()`、`onIntroductionStopped()`。交互教学可委托 `LaserBoxIntroductionSession`、`RiptideIntroductionSession` 或 `FeastLesson`，不另开一局。
 6. `startFormalPreparation()` → `session.prepare()` → `flow.prepare(session)` → `prepareBout(0)`。标准路径用 `countdownToBout(index, seconds)` 委托 `startFinalCountdown`，进入 `COUNTDOWN`，转到 `PROGRESS` 后调用 `onProgress(index)`。自定义准备可先选人、布置或传送，再传入自己的开赛回调。准备失败按无成绩中止处理。
+7. 首次入场没有完成介绍、没有独立准备时钟或热身时，正数开赛倒计时默认至少 17 秒。剩余 17 至 6 秒仅显示准备计时条，剩余 5 秒时撤下计时条、启动 TGTTOS 起点方块消失并逐秒显示标题与提示音。局内重开沿用玩法时长，龙蛋狂欢后续分局等待龙就绪后倒计时 15 秒。
 
 ### 局内分局
 
@@ -143,7 +144,8 @@ flowchart TD
 | 进行与赛后 | Bingo 保护期和换题、斗战方框羊毛判定、追击描边及周期扫描随阶段撤销。躲避箭固定开场名册，分开回收平台、颜色和胜利特效，重开与冠军展示按各自阶段登记 |
 | 离场 | `CountdownBlockDisappearance.releaseViewer` 恢复该玩家的方块视图。回大厅和 Worker 释放角色时调用 `MovementAuthority.clear`，退出与卸载清除余下豁免 |
 
-- 普通正式赛首轮并行等待 `RoundPresentation` 的 10 秒倒计时和计分登记，两个条件都满足才开局。后续轮等待各自的倒计时和 `prepareNextRound()`。每个游戏有自己的展示。登记失败、准备失败或请求被替换时，禁止继续开局。
+- 普通正式赛首轮并行等待 `RoundPresentation` 的 10 秒倒计时和计分登记，两个条件都满足才开局。后续轮并行等待默认 5 秒的轮间倒计时和 `prepareNextRound()`。每个游戏有自己的展示。登记失败、准备失败或请求被替换时，禁止继续开局。
+- `ServerTickClock` 按 20 tick 折算 1 游戏秒。Paper 读取服务器 tick，Folia Worker 的跨区域计时共用全局调度任务。圈速、冷却、方块判定和临时效果恢复都跟随游戏时间。帧预算、网络超时和租约继续使用实际时间。
 - 玩法时钟使用 `roundClock().start(seconds, display, end)`，只能在准备或进行阶段启动。立刻展示初值，之后每 20 tick 减一。初始展示可能结束当前局，零秒可能直接到期，旧时钟也可能被替换。只有返回 `true` 才继续挂接依赖该时钟的任务。`getTimer()` 读取剩余时间，取消后保留结算需要的读数。
 - 进行阶段的周期和延迟任务使用 `eachGameTick`、`laterInGame`。其他阶段或自定义周期使用 `roundTasks().later`、`roundTasks().repeat`，传入允许执行的阶段。阶段发生变化就撤销旧任务。需要提前结束一项任务时保留其 `Handle`。跨阶段的复活与重连交给 `ParticipantRecovery`。
 - 异步工作开始前在正确线程捕获不可变数据、请求身份与 `currentRunGuard()`。完成时切回目标线程，先确认插件有效、请求仍是最新、局次及阶段仍匹配。涉及玩家还需确认原连接、场地归属、角色和游戏资格。仅在完成回调才检查已经提交的传送太晚，真正发起传送前也要检查。
@@ -189,8 +191,8 @@ flowchart TD
 1. `MatchSession.settle()` 排除过期、重入和已在结算的请求。`beforeSettlement()` 在活跃状态下完成计分，复核后调用 `slot.settle(this, result(), this::publishResult)`。这里先构造结果事件。`GameSettlement.begin` 进入 `END` 并撤销参赛回调，场地再调用 `onSettlementStarted()` 和 `settleLocalGame`。
 2. `GameSettlement.submit` 封存 `RunScores`。需要写分且非决赛时进入 `JOURNALING`，等待整批积分 WAL 的 `FileChannel.force(true)` 完成 fsync。拒绝则标记 `FAILED` 并释放。确认后回到服务器线程复核原局、代次和阶段。无需持久化的局直接进入展示，远程 Bingo 走已持久化的结果路径。允许公布时先执行 `publishResult()`，再核对归属并派发 `SingleGameEndEvent`（队伍列表快照）或 `TeamGameEndEvent`（左右队）。两者通过 `getArenaSlot()` 返回场地。正常完成才报告 `FINISHED`，数据库提交另行确认。
 3. `RoundSchedule` 以 `GameRun` 为键收齐本批准入。批次确认结束后才能推进，空批、重复、迟到或失效的登记均不能冒充成功。配对胜负由 `PairedSchedule` 从各副本结果汇总。正式赛以外的测试轮有自己的失败策略，任一副本失败、中止或撤回都终止整轮。
-4. `EventRoundSettlement` 持有原局和代次。普通正式赛默认展示 200 tick，激流勇进有下一轮时跳过这段展示等待。逐一释放并等待全部副本恢复完成。任一失败或原局被替换，都不能推进。`RoundSchedule` 再核对赛程代次，进入下一轮或结束。同步抛错不能让其他副本无人清理。
-5. 轮间选手保留在场地世界并暂停普通移动，已有观众继续观赛。`ParticipantRegistry` 管理暂留与下一轮交接。结算中重连不能提前送回大厅。霜冻轮间清理临时实体和运行状态，空岛两项恢复地形快照。禁止轮间卸载仍有选手的世界。整场结束或中止时释放暂留、路由、时钟、计划与登记。
+4. `EventRoundSettlement` 持有原局和代次。普通正式赛每轮展示 200 tick，包括激流勇进。逐一释放并等待全部副本恢复完成。任一失败或原局被替换，都不能推进。`RoundSchedule` 再核对赛程代次，进入下一轮或结束。同步抛错不能让其他副本无人清理。
+5. 展示期间淘汰选手保留托管旁观，幸存者以冒险模式飞行。轮间本地选手统一进入托管旁观，可在原世界自由移动。同世界且未低于最低高度时留在原位，跨世界重连或坠入虚空时才返回等待点。下一轮入场直接传送到介绍点或比赛出生点。远端 Bingo 继续由 Worker 路由。`ParticipantRegistry` 管理暂留与下一轮交接。结算中重连不能提前送回大厅。霜冻轮间清理临时实体和运行状态，空岛两项恢复地形快照。禁止轮间卸载仍有选手的世界。整场结束或中止时释放暂留、路由、时钟、计划与登记。
 ### 展示结束与会话释放
 
 1. 展示结束后 `GameSettlement.release` 进入 `RELEASING`，关闭展示任务，调用 `onPostGameSettlement(nextEventRound)`。这时仍可读取名册。`releaseRun` 随后释放或交接参与者，进入 `resetGame()`。

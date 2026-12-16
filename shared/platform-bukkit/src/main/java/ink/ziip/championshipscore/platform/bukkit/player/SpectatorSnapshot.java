@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.platform.bukkit.player;
 
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
+
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 
@@ -20,6 +22,10 @@ public record SpectatorSnapshot(
         float fallDistance,
         int fireTicks) {
     public static SpectatorSnapshot capture(Player player) {
+        return capture(player, ServerTickClock.SERVER);
+    }
+
+    public static SpectatorSnapshot capture(Player player, ServerTickClock clock) {
         return new SpectatorSnapshot(
                 player.getGameMode(),
                 player.getAllowFlight(),
@@ -32,7 +38,7 @@ public record SpectatorSnapshot(
                 player.isSleepingIgnored(),
                 player.getFlySpeed(),
                 player.getWalkSpeed(),
-                new PlayerEffectSnapshot(player),
+                new PlayerEffectSnapshot(player, clock::tick),
                 player.getFallDistance(),
                 player.getFireTicks());
     }

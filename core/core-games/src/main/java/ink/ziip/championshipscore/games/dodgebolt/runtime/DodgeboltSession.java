@@ -487,8 +487,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     public void onSettlementStarted() {
 
         restoreParticipantCollisions();
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
+        super.onSettlementStarted();
     }
 
     @Override

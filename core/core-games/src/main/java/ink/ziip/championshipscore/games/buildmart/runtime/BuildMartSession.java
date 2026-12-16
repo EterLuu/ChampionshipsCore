@@ -26,6 +26,7 @@ import ink.ziip.championshipscore.games.buildmart.presentation.BuildMartSidebar;
 import ink.ziip.championshipscore.games.buildmart.reference.ReferenceBuilder;
 import ink.ziip.championshipscore.games.buildmart.state.BuildSlot;
 import ink.ziip.championshipscore.games.buildmart.state.TeamBuildState;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;
@@ -579,7 +580,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                     team,
                     slot,
                     goldenGeneration,
-                    System.nanoTime() / 1_000_000)) {
+                    ServerTickClock.SERVER.millis())) {
                 plugin.getPlayerManager()
                         .getPlayer(player.getUniqueId())
                         .sendMessage(BuildMartMessages.BUILD_MART_GOLDEN_SUBMIT_CONFIRM);
@@ -854,13 +855,6 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         recovery.clearInventories();
 
         settleEndGame();
-    }
-
-    @Override
-    public void onSettlementStarted() {
-
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
     }
 
     @Override

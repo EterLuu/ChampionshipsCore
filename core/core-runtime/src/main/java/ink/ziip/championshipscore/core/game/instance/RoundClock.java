@@ -43,6 +43,8 @@ public final class RoundClock {
             throw new IllegalStateException("Cannot start a round clock in " + phase);
         cancel();
         remaining = Math.max(0, seconds);
+        if (phase == GameStageEnum.PREPARATION && remaining > 0)
+            run.preparation.markDedicatedPreparation();
         var request = new Tick(phase, elapsedTicks, display, end);
         active = request;
         try {

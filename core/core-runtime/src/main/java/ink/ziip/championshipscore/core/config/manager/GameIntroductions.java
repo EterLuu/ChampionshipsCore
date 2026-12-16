@@ -27,13 +27,53 @@ public final class GameIntroductions {
     private final Map<GameTypeEnum, List<String>> introductions;
     private final Map<GameTypeEnum, List<String>> points;
     private final List<String> nextRoundSoon;
+    private final Pacing pacing;
+
+    public record Pacing(
+            int openingCountdownSeconds,
+            int interRoundCountdownSeconds,
+            int arenaPreparationSeconds) {
+        public static final Pacing DEFAULT = new Pacing(10, 5, 12);
+
+        private static int seconds(YamlConfiguration yaml, String key, int fallback, int minimum) {
+            String path = "schedule." + key;
+            if (!yaml.contains(path)) return fallback;
+            if (!(yaml.get(path) instanceof Integer value)
+                    || value < minimum
+                    || value > Integer.MAX_VALUE - 5)
+                throw new IllegalArgumentException("Invalid duration for " + path);
+            return value;
+        }
+
+        static Pacing parse(YamlConfiguration yaml) {
+            return new Pacing(
+                    seconds(yaml, "opening-countdown-seconds", DEFAULT.openingCountdownSeconds, 1),
+                    seconds(
+                            yaml,
+                            "inter-round-countdown-seconds",
+                            DEFAULT.interRoundCountdownSeconds,
+                            1),
+                    seconds(yaml, "arena-preparation-seconds", DEFAULT.arenaPreparationSeconds, 0));
+        }
+    }
+
+    public static Pacing pacing(RuntimePlugin plugin) {
+        var configuration = plugin.getConfigurationManager();
+        return configuration == null ? Pacing.DEFAULT : configuration.introductions().pacing();
+    }
+
+    public Pacing pacing() {
+        return pacing;
+    }
 
     private GameIntroductions(
             Map<GameTypeEnum, List<List<String>>> entries,
             List<String> titles,
             Map<GameTypeEnum, List<String>> introductions,
             Map<GameTypeEnum, List<String>> points,
-            List<String> nextRoundSoon) {
+            List<String> nextRoundSoon,
+            Pacing pacing) {
+        this.pacing = pacing;
         this.titles = List.copyOf(titles);
         this.entries = Map.copyOf(entries);
         this.introductions = Map.copyOf(introductions);
@@ -70,7 +110,13 @@ public final class GameIntroductions {
                     "Expected rules.yml version 2 with titles, schedule and games");
         var schedule = yaml.getConfigurationSection("schedule");
         if (schedule == null
-                || !schedule.getKeys(false).equals(Set.of("border", "next-round-soon"))
+                || !Set.of(
+                                "border",
+                                "next-round-soon",
+                                "opening-countdown-seconds",
+                                "inter-round-countdown-seconds",
+                                "arena-preparation-seconds")
+                        .containsAll(schedule.getKeys(false))
                 || !(schedule.get("border") instanceof String border)
                 || border.isBlank()
                 || border.codePoints().anyMatch(Character::isISOControl))
@@ -130,7 +176,8 @@ public final class GameIntroductions {
             entries.put(game, List.copyOf(pages));
         }
         if (!unknown.isEmpty()) throw new IllegalArgumentException("Unknown games " + unknown);
-        return new GameIntroductions(entries, titles, introductions, points, next);
+        return new GameIntroductions(
+                entries, titles, introductions, points, next, Pacing.parse(yaml));
     }
 
     private static List<String> framed(

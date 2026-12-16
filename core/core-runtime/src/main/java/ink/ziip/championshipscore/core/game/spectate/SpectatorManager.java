@@ -435,7 +435,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
             slots.add(hotbarSlot("flight-speed", 7));
             slots.add(hotbarSlot("venue-selector", 8));
         } else slots.add(hotbarSlot("participant-controls", 8));
-        slots.addAll(session.area().spectatorToolSlots());
+        if (activeInArea(session.uuid(), session.area()))
+            slots.addAll(session.area().spectatorToolSlots());
         packets.bindControls(player, slots, action -> handleControl(player, session, action));
     }
 
@@ -445,7 +446,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         var session = sessions.get(expected.uuid());
         int slot = action.slot();
         if (player.getInventory().getItem(slot) == null) return;
-        if (!routes.held(session.uuid(), session.area())
+        if (activeInArea(session.uuid(), session.area())
                 && session.area().handleSpectatorTool(player, action)) return;
         if (!session.external()) {
             if (slot == hotbarSlot("participant-controls", 8))
@@ -679,6 +680,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
                         .getLocation();
     }
 
+    /** Repeated below-world movement must not supersede an in-flight rescue every tick. */
+    public void rescueManaged(Player player, ArenaSlot<?> area, org.bukkit.Location safe) {
+        if (!teleportRequests.containsKey(player.getUniqueId()))
+            teleportManaged(player, area, safe, ignored -> {});
+    }
+
     /** Preloads chunks before checking the current connection, session and latest request. */
     public void teleportManaged(
             @NotNull Player player,
@@ -755,7 +762,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         } else {
             setHotbarItem(player.getInventory(), "participant-controls", Map.of(), null);
         }
-        if (!session.external() || !routes.held(player.getUniqueId(), session.area()))
+        if (activeInArea(session.uuid(), session.area()))
             session.area().applyManagedSpectatorPresentation(player);
         bindControls(player, session);
         plugin.getVisibilityManager().reconcilePlayer(player.getUniqueId());
@@ -969,16 +976,16 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 && isGameSpectator(player.getUniqueId());
     }
 
+    // A hold keeps the managed flight and controls, but the old game's tools and targets expire.
+    private boolean activeInArea(UUID id, ArenaSlot<?> area) {
+        return area != null && gameManager.presence().activeMatchOf(id) == area;
+    }
+
     private List<Player> playersInArea(ArenaSlot<?> area, UUID viewerId) {
-        if (routes.held(viewerId, area)) return List.of();
+        if (area != null && !activeInArea(viewerId, area)) return List.of();
         return Bukkit.getOnlinePlayers().stream()
                 .filter(player -> !player.getUniqueId().equals(viewerId))
-                .filter(
-                        player ->
-                                area == null
-                                        || gameManager.getBasePlayerArea(player.getUniqueId())
-                                                == area
-                                        || areaOf(player.getUniqueId()) == area)
+                .filter(player -> area == null || activeInArea(player.getUniqueId(), area))
                 .<Player>map(player -> player)
                 .sorted(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER))
                 .toList();

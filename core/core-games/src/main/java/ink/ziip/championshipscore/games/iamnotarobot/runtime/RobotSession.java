@@ -894,8 +894,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
             lane.warehouse.finish(lane.members);
             stripLane(lane);
         }
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
+        super.onSettlementStarted();
     }
 
     @Override

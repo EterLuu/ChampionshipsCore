@@ -51,6 +51,7 @@ class RoundMatchupsTest {
         var previous = server.get(null);
         var clears = new java.util.ArrayList<String>();
         var created = new java.util.ArrayList<String>();
+        var progress = new java.util.ArrayList<Double>();
         java.util.function.Function<String, org.bukkit.boss.BossBar> makeBar =
                 title ->
                         proxy(
@@ -58,7 +59,11 @@ class RoundMatchupsTest {
                                 (p, m, a) ->
                                         switch (m.getName()) {
                                             case "getPlayers" -> List.of();
-                                            case "setTitle", "setProgress" -> null;
+                                            case "setTitle" -> null;
+                                            case "setProgress" -> {
+                                                progress.add((Double) a[0]);
+                                                yield null;
+                                            }
                                             case "removeAll" -> {
                                                 clears.add(title);
                                                 yield null;
@@ -83,20 +88,23 @@ class RoundMatchupsTest {
                     new RoundPresentation(
                             game -> 0,
                             () -> GameIntroductions.parse(BundledYaml.load("rules.yml")));
-            view.countdown(GameTypeEnum.BattleBox, 1, 10);
-            view.countdown(GameTypeEnum.ParkourTag, 1, 9);
-            view.countdown(GameTypeEnum.BattleBox, 1, 8);
+            view.countdown(GameTypeEnum.BattleBox, 1, 10, 10);
+            view.countdown(GameTypeEnum.ParkourTag, 1, 9, 10);
+            view.countdown(GameTypeEnum.BattleBox, 1, 8, 10);
+            view.countdown(GameTypeEnum.BattleBox, 2, 5, 5);
+            view.countdown(GameTypeEnum.BattleBox, 2, 4, 5);
+            assertEquals(List.of(1.0, 0.9, 0.8, 1.0, 0.8), progress);
             assertEquals(2, created.size());
             assertTrue(created.get(0).contains("Battle Box"));
             assertTrue(created.get(1).contains("Parkour Tag"));
             view.clear(GameTypeEnum.BattleBox);
             assertEquals(List.of(created.get(0)), clears);
-            view.countdown(GameTypeEnum.ParkourTag, 1, 0);
+            view.countdown(GameTypeEnum.ParkourTag, 1, 0, 10);
             view.clear();
             assertEquals(created, clears);
             for (var game : ink.ziip.championshipscore.core.finale.FinaleGameRegistry.gameTypes()) {
-                view.showClock(game, 1, 10);
-                view.showClock(game, 1, 5);
+                view.showClock(game, 1, 10, 10);
+                view.showClock(game, 1, 5, 10);
                 view.clear(game);
             }
             assertEquals(created, clears);

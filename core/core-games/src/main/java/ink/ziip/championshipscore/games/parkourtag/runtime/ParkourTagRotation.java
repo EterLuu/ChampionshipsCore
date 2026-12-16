@@ -7,10 +7,10 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 /** A team's pairing can move to a different copy on every round of the same event. */
 public final class ParkourTagRotation {
+    private static final long REVEAL_TICKS = 200L;
     private final Map<UUID, Integer> turns = new HashMap<>();
     private final Map<Integer, Long> lastReveal = new HashMap<>();
     private final int limit;
@@ -46,17 +46,17 @@ public final class ParkourTagRotation {
         turns.merge(id, 1, Integer::sum);
     }
 
-    boolean reveal(ChampionshipTeam team, long nowNanos) {
+    boolean reveal(ChampionshipTeam team, long nowTick) {
         var previous = lastReveal.get(team.getId());
-        if (previous != null && nowNanos - previous < TimeUnit.SECONDS.toNanos(10)) return false;
-        lastReveal.put(team.getId(), nowNanos);
+        if (previous != null && nowTick - previous < REVEAL_TICKS) return false;
+        lastReveal.put(team.getId(), nowTick);
         return true;
     }
 
-    long revealCooldownSeconds(ChampionshipTeam team, long nowNanos) {
+    long revealCooldownSeconds(ChampionshipTeam team, long nowTick) {
         var previous = lastReveal.get(team.getId());
         if (previous == null) return 0L;
-        long remainingNanos = TimeUnit.SECONDS.toNanos(10) - (nowNanos - previous);
-        return remainingNanos <= 0L ? 0L : (remainingNanos + 999_999_999L) / 1_000_000_000L;
+        long remainingTicks = REVEAL_TICKS - (nowTick - previous);
+        return Math.ceilDiv(Math.max(0L, remainingTicks), 20L);
     }
 }

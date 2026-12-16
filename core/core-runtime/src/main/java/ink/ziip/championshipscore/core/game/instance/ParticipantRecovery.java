@@ -114,14 +114,62 @@ public class ParticipantRecovery {
     }
 
     public void resetParticipants() {
+        forRoster(this::resetPlayer);
+        resetSpectatorLevels();
+    }
+
+    private void resetPlayer(Player player) {
+        PlayerStateService.clearEffects(player);
+        player.getInventory().clear();
+        PlayerStateService.resetExperience(player);
+        PlayerStateService.resetVitals(player);
+    }
+
+    private void resetSpectatorLevels() {
+        for (Player spectator : area.getOnlineSpectators()) spectator.setLevel(0);
+    }
+
+    /** The floor may already be gone. Keep eliminated players in their existing session. */
+    public void stabilizeForSettlement() {
+        forRoster(this::stabilize);
+        resetSpectatorLevels();
+    }
+
+    private void stabilize(Player player) {
+        resetPlayer(player);
+        if (area.isManagedSpectator(player)) {
+            area.plugin.getGameManager().getSpectatorManager().refreshPresentation(player);
+        } else {
+            player.setGameMode(GameMode.ADVENTURE);
+            player.setAllowFlight(true);
+            player.setFlying(true);
+        }
+    }
+
+    void resumeForAdmission() {
         forRoster(
                 player -> {
-                    PlayerStateService.clearEffects(player);
-                    player.getInventory().clear();
-                    PlayerStateService.resetExperience(player);
-                    PlayerStateService.resetVitals(player);
+                    area.plugin
+                            .getGameManager()
+                            .getSpectatorManager()
+                            .resumeParticipant(player, area.slot());
+                    // A mode event is not guaranteed, and resumeParticipant only releases
+                    // ownership.
+                    if (player.getGameMode() == GameMode.SPECTATOR)
+                        player.setGameMode(GameMode.ADVENTURE);
+                    PlayerStateService.disableFlight(player);
                 });
-        for (Player spectator : area.getOnlineSpectators()) spectator.setLevel(0);
+    }
+
+    void holdForNextRound(Player player) {
+        releaseMatchState(player);
+        resetPlayer(player);
+        area.onParticipantCleared(player);
+        area.plugin
+                .getGameManager()
+                .getSpectatorManager()
+                .prepareParticipantTransition(player, area.slot());
+        area.restoreArenaWaitingLocation(player);
     }
 
     public void setMode(GameMode mode) {
@@ -162,8 +210,29 @@ public class ParticipantRecovery {
     }
 
     void waitAtArena(Player player) {
-        clear(player, false);
+        if (area.retainsParticipantSpectatorsForNextRound()) stabilize(player);
+        else clear(player, false);
         area.restoreArenaWaitingLocation(player);
+    }
+
+    public void rescueFromVoid(Player player) {
+        Location safe = area.roundWaitingSpawn();
+        if (safe == null || safe.getWorld() == null || safe.getY() < safe.getWorld().getMinHeight())
+            safe = area.getLobbyLocation();
+        if (safe == null || safe.getWorld() == null) return;
+        player.setFallDistance(0F);
+        if (area.isManagedSpectator(player)) {
+            area.plugin
+                    .getGameManager()
+                    .getSpectatorManager()
+                    .rescueManaged(player, area.slot(), safe);
+        } else {
+            if (results()) {
+                player.setAllowFlight(true);
+                player.setFlying(true);
+            }
+            player.teleport(safe);
+        }
     }
 
     public void returnToLobby(Player player) {
@@ -174,10 +243,14 @@ public class ParticipantRecovery {
         clear(player, false);
     }
 
-    void clear(Player player, boolean teleport) {
+    private void releaseMatchState(Player player) {
         area.releaseCountdownViewer(player);
         var movement = area.plugin.getMovementAuthority();
         if (movement != null) movement.clear(player.getUniqueId());
+    }
+
+    void clear(Player player, boolean teleport) {
+        releaseMatchState(player);
         area.plugin.getGameManager().getSpectatorManager().resumeParticipant(player, area.slot());
         player.getInventory().clear();
         PlayerStateService.clearEffects(player);
