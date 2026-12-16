@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.protocol;
 
+import ink.ziip.championshipscore.shared.presentation.ThemePalette;
+
 import java.security.*;
 import java.util.*;
 
@@ -24,5 +26,9 @@ public record PresentationBundle(String bundleId, Map<String, String> messages) 
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
+    }
+
+    public ThemePalette theme() {
+        return ThemePalette.from(messages);
     }
 }

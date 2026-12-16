@@ -128,4 +128,14 @@ class ChampionshipTabTextTest {
             assertEquals(message.color(), messageNode(chat).color());
         }
     }
+
+    @Test
+    void userNamesAndChatAreLiteralEvenWithSemanticTags() {
+        var line =
+                ChampionshipTabText.chatLine(
+                        "<red>Team", null, false, "<brand>", Component.text("<prefix:cc>"));
+        assertEquals(
+                "<brand> «<red>Team» » <prefix:cc>",
+                PlainTextComponentSerializer.plainText().serialize(line));
+    }
 }

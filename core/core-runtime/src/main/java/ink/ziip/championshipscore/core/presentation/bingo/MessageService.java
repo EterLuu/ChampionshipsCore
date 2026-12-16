@@ -8,7 +8,6 @@ import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -32,9 +31,6 @@ import java.util.logging.Logger;
  * first run.
  */
 public final class MessageService {
-    private static final LegacyComponentSerializer LEGACY =
-            LegacyComponentSerializer.legacySection();
-
     /** The live instance, exposed so deeply-nested render code can localize text statically. */
     private static volatile MessageService instance;
 
@@ -103,18 +99,31 @@ public final class MessageService {
      * items.
      */
     public Component component(String key, Object... args) {
-        return LEGACY.deserialize(tr(key, args))
+        String template = getRaw(key);
+        if (template == null) return Component.text(key);
+        var replacements = new HashMap<String, Component>();
+        for (int i = 0; args != null && i < args.length; i++) {
+            Object value = args[i];
+            replacements.put(
+                    "{" + i + "}",
+                    value instanceof Component c
+                            ? c
+                            : LegacyText.legacyComponent(String.valueOf(value)));
+        }
+        return ComponentTemplates.render(template, replacements)
                 .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 
     /** Named rich arguments retain their translations, styles and literal placeholder text. */
     public Component rich(String key, Map<String, Component> arguments) {
-        return ComponentTemplates.render(tr(key), arguments);
+        String raw = getRaw(key);
+        return ComponentTemplates.render(raw == null ? key : raw, arguments);
     }
 
     public void broadcast(String key, Object... args) {
-        String text = tr(key, args);
-        if (!text.isEmpty()) Bukkit.broadcast(LEGACY.deserialize(prefix + text));
+        Component text = component(key, args);
+        if (!text.equals(Component.empty()))
+            Bukkit.broadcast(LegacyText.legacyComponent(prefix).append(text));
     }
 
     /**
@@ -139,9 +148,9 @@ public final class MessageService {
     static String format(String raw, Object... args) {
         var replacements = new HashMap<String, String>();
         for (int i = 0; args != null && i < args.length; i++) {
-            replacements.put("{" + i + "}", String.valueOf(args[i]));
+            replacements.put("{" + i + "}", LegacyText.translateLegacy(String.valueOf(args[i])));
         }
-        return color(MessageTemplate.render(raw, replacements));
+        return MessageTemplate.render(color(raw), replacements);
     }
 
     private String getRaw(String key) {

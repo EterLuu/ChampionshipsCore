@@ -74,9 +74,14 @@ public final class SidebarContribution {
     }
 
     public void holders(List<UUID> holders, Function<UUID, String> displayName) {
-        slots.put(
-                "{hoty.holders}",
-                CoreSidebarManager.holderRows(holders, viewer(), templateLines, displayName));
+        var rows = CoreSidebarManager.holderRows(holders, viewer(), templateLines, displayName);
+        var tokens = new ArrayList<String>();
+        for (String row : rows) {
+            String key = "hoty.holder." + tokens.size();
+            values.put(key, row);
+            tokens.add("{" + key + "}");
+        }
+        slots.put("{hoty.holders}", tokens);
     }
 
     public void matchup(ChampionshipTeam right, ChampionshipTeam left) {
@@ -127,10 +132,12 @@ public final class SidebarContribution {
                                         "ranking.bingo-daily-row",
                                         MessageConfig.codeText(
                                                 "core-sidebar-manager.render-local-bingo-ranking-2"));
+            String teamKey = "rank.team." + result.size();
+            values.put(teamKey, team.getName());
             String line =
                     raw.replace("{rank.team-color}", team.getColorCode())
                             .replace("{rank.position}", Integer.toString(ranked.indexOf(team) + 1))
-                            .replace("{rank.team}", team.getName())
+                            .replace("{rank.team}", "{" + teamKey + "}")
                             .replace("{rank.score}", Integer.toString(score.applyAsInt(team)));
             if (tasks != null)
                 line = line.replace("{rank.tasks}", Integer.toString(tasks.applyAsInt(team)));

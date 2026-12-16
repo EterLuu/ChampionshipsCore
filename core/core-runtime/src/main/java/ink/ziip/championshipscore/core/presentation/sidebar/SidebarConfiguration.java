@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.core.presentation.sidebar;
 
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.configuration.ConfigurationSection;
@@ -253,7 +255,8 @@ public final class SidebarConfiguration {
     }
 
     public String value(String key, String fallback) {
-        return values.getOrDefault(key, fallback);
+        String text = values.getOrDefault(key, fallback);
+        return RichMessageFormat.rich(text) ? LegacyText.translateColorCodes(text) : text;
     }
 
     /** Frozen worker-facing fields transported inside the existing Bingo presentation map. */

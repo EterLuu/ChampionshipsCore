@@ -51,6 +51,11 @@ public final class TaskCellLayout {
         return tile;
     }
 
+    // MapCanvas uses a decimal map-palette index terminated by ';', independent of chat styles.
+    private static String mapInk(int index) {
+        return "\u00a7" + index + ";";
+    }
+
     public static void drawAmount(
             MapCanvas canvas, int gridX, int gridY, int amount, boolean shiftUpLeft) {
         String text = Integer.toString(amount);
@@ -60,11 +65,11 @@ public final class TaskCellLayout {
                 gridX * 24 + 17 + xStart + delta,
                 gridY * 24 + 21 + delta,
                 MinecraftFont.Font,
-                "§47;" + amount);
+                mapInk(47) + amount);
         canvas.drawText(
                 gridX * 24 + 16 + xStart + delta,
                 gridY * 24 + 20 + delta,
                 MinecraftFont.Font,
-                "§58;" + amount);
+                mapInk(58) + amount);
     }
 }

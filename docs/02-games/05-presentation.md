@@ -102,4 +102,4 @@ ChampionshipsCore 内置基于 FastBoard 的统一侧栏。按玩家上下文依
 
 侧栏配置使用 v2 原生模板。Core 为自定义模板保留 `settings.papi-fallback: true`，关闭后默认侧栏仍有全部数据。外部插件仍可使用上文列出的 PAPI 变量。
 
-所有标题、行文本、颜色、游戏模板和地图覆盖均位于 `config/scoreboards.yml`。配置支持 `&`、`#RRGGBB` 和 `&#RRGGBB` 颜色写法，最多渲染 15 行；`/cc admin reload --confirm` 原子重载，配置无效时继续使用上一份有效快照。默认模板展示赛事、游戏、队伍、对手、排行榜及管理员警告。
+所有标题、行文本、颜色、游戏模板和地图覆盖均位于 `config/scoreboards.yml`。默认模板使用 [MiniMessage 语义色与前缀](../04-development/09-presentation-resources.md#文本与侧栏)，最多渲染 15 行。`/cc admin reload --confirm` 原子重载，配置无效时继续使用上一份有效快照。默认模板展示赛事、游戏、队伍、对手、排行榜及管理员警告。

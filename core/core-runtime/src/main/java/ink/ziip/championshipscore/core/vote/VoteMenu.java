@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.gui.MenuInventory;
 import ink.ziip.championshipscore.core.gui.MenuLayout;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import net.kyori.adventure.text.Component;
@@ -163,7 +164,7 @@ final class VoteMenu implements Listener {
                                 "percentage",
                                 turnoutPercentage,
                                 "bar",
-                                holder.bar.render(totalVotes, eligible)),
+                                LegacyText.component(holder.bar.render(totalVotes, eligible))),
                         Material.NAME_TAG));
         inventory.setItem(
                 holder.layout.control("my-ballot"),
@@ -221,7 +222,7 @@ final class VoteMenu implements Listener {
                         "percentage",
                         percentage,
                         "bar",
-                        bar.render(votes, Math.max(1, totalVotes))),
+                        LegacyText.component(bar.render(votes, Math.max(1, totalVotes)))),
                 styleMaterial(gameType),
                 Component.text(gameType.toString()),
                 List.of(),

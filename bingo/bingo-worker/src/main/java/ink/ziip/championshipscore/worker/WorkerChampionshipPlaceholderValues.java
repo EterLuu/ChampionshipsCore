@@ -36,12 +36,14 @@ final class WorkerChampionshipPlaceholderValues {
             String params,
             boolean daily,
             boolean formalAdmin) {
+        presentation = WorkerTheme.templates(presentation);
         PlayerTextFormat format = PlayerTextFormat.from(presentation.messages());
         String none = presentation.message("papi.none");
         String spectator = presentation.message("papi.spectator");
         if (params.equals("tab_prefix")) {
             if (!daily && formalAdmin) {
-                return ChampionshipTabText.bracketedPrefix(format, format.adminLabel());
+                return ChampionshipTabText.bracketedPrefix(
+                        format, LegacyText.translateColorCodes(format.adminLabel()));
             }
             if (daily && player != null && player.role() == ParticipantRole.PLAYER) {
                 return ChampionshipTabText.gamePrefix(format, presentation.message("game.name"));
@@ -53,7 +55,7 @@ final class WorkerChampionshipPlaceholderValues {
                                             .message("presentation.daily-game")
                                             .replace("%game%", presentation.message("game.name"))
                                     : spectator
-                            : LegacyText.translateColorCodes(team.colorCode() + team.name());
+                            : LegacyText.translateColorCodes(team.colorCode()) + team.name();
             return ChampionshipTabText.bracketedPrefix(format, name);
         }
         if (params.equals("tab_name_color")) {
@@ -66,7 +68,7 @@ final class WorkerChampionshipPlaceholderValues {
             if (daily && team != null)
                 return ChampionshipTabText.dailyTeamFooter(
                         presentation.message("presentation.tab.daily-team-footer"),
-                        LegacyText.translateColorCodes(team.colorCode() + team.name()));
+                        LegacyText.translateColorCodes(team.colorCode()) + team.name());
             if (daily)
                 return ChampionshipTabText.currentGameFooter(
                         presentation.message("presentation.tab.current-game-footer"),
@@ -74,7 +76,7 @@ final class WorkerChampionshipPlaceholderValues {
             String name =
                     team == null
                             ? spectator
-                            : LegacyText.translateColorCodes(team.colorCode() + team.name());
+                            : LegacyText.translateColorCodes(team.colorCode()) + team.name();
             return ChampionshipTabText.teamFooter(
                     presentation.message("presentation.tab.team-footer"),
                     name,
@@ -87,7 +89,7 @@ final class WorkerChampionshipPlaceholderValues {
         if (params.startsWith("player_team_name")) {
             return team == null
                     ? spectator
-                    : LegacyText.translateColorCodes(team.colorCode() + team.name());
+                    : LegacyText.translateColorCodes(team.colorCode()) + team.name();
         }
         if (params.startsWith("player_team_color_code")) {
             return team == null ? none : team.colorCode();

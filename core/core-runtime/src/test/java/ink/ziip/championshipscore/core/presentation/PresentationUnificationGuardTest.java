@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 
 /** Permanent regression guard for unified text, branding, chat width, scoreboards and defaults. */
 class PresentationUnificationGuardTest {
-    private static final Pattern BARE_HEX = Pattern.compile("(?i)(^|[^&])#[0-9a-f]{6}");
+    private static final Pattern BARE_HEX = Pattern.compile("(?i)(^|[^&<:])#[0-9a-f]{6}");
 
     private static String readResource(String resource) throws Exception {
         try (InputStream in =
@@ -128,12 +128,15 @@ class PresentationUnificationGuardTest {
             }
         }
 
+        assertTrue(
+                ChatLineWidth.estimatePixels(rules.getString("schedule.border"))
+                        <= ChatLineWidth.SAFE_SINGLE_LINE_PIXELS);
         var schedule =
                 ink.ziip.championshipscore.core.config.manager.GameIntroductions.parse(rules);
         for (var game : GameTypeEnum.values()) {
             for (var lines :
                     List.of(schedule.scheduleIntroduction(game), schedule.schedulePoints(game))) {
-                assertTrue(lines.stream().anyMatch(l -> l.contains("&#ff6b26")), game.name());
+                assertTrue(lines.stream().anyMatch(l -> l.contains("<accent>")), game.name());
                 for (String line : lines.subList(1, lines.size() - 1)) {
                     assertFalse(line.contains("━"));
                     assertTrue(
@@ -159,7 +162,7 @@ class PresentationUnificationGuardTest {
                 bundled.getConfigurationSection("boards.games").getKeys(false).size());
         SidebarConfiguration config = SidebarConfiguration.load(new File(url.toURI()));
         assertTrue(config.lobby().title().contains("联") && config.lobby().title().contains("赛"));
-        assertTrue(config.lobby().title().contains("&#ffb830"));
+        assertTrue(config.lobby().title().contains("<gradient:#ffb830:#ff580e>"));
         assertTrue(
                 config.lobby().lines().stream()
                         .anyMatch(line -> line.contains("{lobby.round-max}")));
@@ -227,9 +230,14 @@ class PresentationUnificationGuardTest {
             assertTrue(raceLines.contains("{acerace." + key + "}"), key);
 
         // Verify zero legacy &0-&f color codes in primary player-facing resources.
-        var legacyColor = java.util.regex.Pattern.compile("&[0-9a-fA-F]");
+        var legacyColor = java.util.regex.Pattern.compile("(?i)[§]|&(?:#|[0-9a-fklmnorx])");
         for (String resource :
-                List.of("scoreboards.yml", "rules.yml", "message.yml", "bingo/lang/zh_CN.yml")) {
+                List.of(
+                        "scoreboards.yml",
+                        "rules.yml",
+                        "config.yml",
+                        "bingo/lang/zh_CN.yml",
+                        "bingo/lang/en_US.yml")) {
             String raw = readResource(resource);
             assertFalse(
                     legacyColor.matcher(raw).find(),

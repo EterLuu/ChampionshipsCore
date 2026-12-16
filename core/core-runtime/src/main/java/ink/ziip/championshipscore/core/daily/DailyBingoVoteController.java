@@ -14,7 +14,7 @@ import ink.ziip.championshipscore.protocol.BingoRemix;
 import ink.ziip.championshipscore.protocol.BingoVariantRules;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
 
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 
 import org.bukkit.Bukkit;
@@ -41,8 +41,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /** MineBingo's frozen vote chain, hosted inside CC's existing DAILY lobby. */
 final class DailyBingoVoteController {
-    private static final LegacyComponentSerializer LEGACY =
-            LegacyComponentSerializer.legacySection();
+
     private static final List<Integer> WIN_LINES = List.of(1, 2, 3, 4, 5);
 
     enum Phase {
@@ -447,7 +446,8 @@ final class DailyBingoVoteController {
                             "name",
                             material.key().asString(),
                             "hint",
-                            messages.tr(selected ? "vote.menu_picked" : "genesis.menu_hint")),
+                            messages.component(
+                                    selected ? "vote.menu_picked" : "genesis.menu_hint")),
                     List.of(),
                     material,
                     1,
@@ -499,15 +499,15 @@ final class DailyBingoVoteController {
                 locked ? "locked" : picked ? "selected" : "idle",
                 Map.of(
                         "name",
-                        name,
+                        LegacyText.legacyComponent(name),
                         "count",
                         count,
                         "count-text",
-                        messages.tr(prefix + ".menu_count", count),
+                        messages.component(prefix + ".menu_count", count),
                         "hint",
-                        messages.tr(prefix + (picked ? ".menu_picked" : ".menu_hint")),
+                        messages.component(prefix + (picked ? ".menu_picked" : ".menu_hint")),
                         "locked-text",
-                        locked ? messages.tr(prefix + ".menu_locked") : ""),
+                        locked ? messages.component(prefix + ".menu_locked") : Component.empty()),
                 description,
                 Material.PAPER,
                 locked ? 1 : count,
@@ -591,7 +591,7 @@ final class DailyBingoVoteController {
                         messages.tr("vote.bossbar-time.seconds"),
                         messages.tr("vote.bossbar-time.minutes-seconds"));
         String title = messages.tr("vote.bossbar", time);
-        String legacyTitle = LEGACY.serialize(LegacyText.component(title));
+        String legacyTitle = LegacyText.serialize(LegacyText.component(title));
         if (bossBar == null)
             bossBar = Bukkit.createBossBar(legacyTitle, BarColor.PURPLE, BarStyle.SOLID);
         else bossBar.setTitle(legacyTitle);

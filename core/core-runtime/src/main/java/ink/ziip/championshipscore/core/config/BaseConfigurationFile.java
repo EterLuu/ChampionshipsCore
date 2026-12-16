@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -320,6 +321,11 @@ public abstract class BaseConfigurationFile {
     }
 
     protected final Map<Field, Object> readValues(YamlConfiguration document) {
+        return readValues(document, RichMessageFormat.active());
+    }
+
+    protected final Map<Field, Object> readValues(
+            YamlConfiguration document, RichMessageFormat format) {
         var values = new LinkedHashMap<Field, Object>();
         for (Field field : getConfigFields()) {
             ConfigOption option = field.getAnnotation(ConfigOption.class);
@@ -339,7 +345,7 @@ public abstract class BaseConfigurationFile {
                                 ? ConfigurationValueReader.read(source, option.path(), field)
                                 : initialFieldValues.get(field);
                 if (value instanceof String text && translatesLegacyColors(option.path()))
-                    value = LegacyText.translateColorCodes(text);
+                    value = LegacyText.translateColorCodes(text, format);
                 if (value != null && !ConfigurationValueReader.accepts(field.getType(), value)) {
                     throw new IllegalArgumentException(
                             "Expected " + field.getType().getSimpleName());
@@ -373,7 +379,7 @@ public abstract class BaseConfigurationFile {
         return values;
     }
 
-    private void publishValues(Map<Field, Object> values) {
+    protected final void publishValues(Map<Field, Object> values) {
         for (var entry : values.entrySet()) {
             try {
                 entry.getKey().set(this, entry.getValue());

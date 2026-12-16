@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.auth;
 
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
+import ink.ziip.championshipscore.shared.presentation.ThemeRenderer;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -43,13 +44,18 @@ public final class BanPresentation {
     }
 
     public String render(String reason, String expiresAt) {
+        String expiry = ThemeRenderer.literal(formatExpiry(expiresAt));
         return MessageTemplate.render(
                 template,
                 Map.of(
                         "%reason%",
-                        reason == null || reason.isBlank() ? defaultReason : reason,
+                        reason == null || reason.isBlank()
+                                ? defaultReason
+                                : ThemeRenderer.literal(reason),
                         "%expires%",
-                        formatExpiry(expiresAt)));
+                        expiry,
+                        "%until%",
+                        expiry));
     }
 
     private String formatExpiry(String value) {

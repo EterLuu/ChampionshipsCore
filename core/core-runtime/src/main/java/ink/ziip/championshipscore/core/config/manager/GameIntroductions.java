@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.config.manager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 import ink.ziip.championshipscore.shared.presentation.ChatLineWidth;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -190,18 +191,19 @@ public final class GameIntroductions {
         boolean highlighted = false;
         for (var item : raw) {
             if (!(item instanceof String line)
-                    || ChatLineWidth.stripColors(line).isBlank()
                     || line.contains("━")
                     || line.contains("═")
                     || line.codePoints().anyMatch(Character::isISOControl)
-                    || ChatLineWidth.estimatePixels(line) > ChatLineWidth.SAFE_SINGLE_LINE_PIXELS)
+                    || !ChatLineWidth.fitsSingleLine(RichMessageFormat.component(line)))
                 throw new IllegalArgumentException(
                         "Invalid single chat line in " + path + " at " + lines.size());
-            highlighted |= line.toLowerCase(Locale.ROOT).contains("&#ff6b26");
+            highlighted |=
+                    line.toLowerCase(Locale.ROOT).contains("<accent>")
+                            || line.toLowerCase(Locale.ROOT).contains("&#ff6b26");
             lines.add(line);
         }
         if (requireHighlight && !highlighted)
-            throw new IllegalArgumentException("Missing &#ff6b26 in " + path);
+            throw new IllegalArgumentException("Missing <accent> in " + path);
         lines.add(border);
         return List.copyOf(lines);
     }
@@ -211,6 +213,7 @@ public final class GameIntroductions {
                 || text.isBlank()
                 || !text.equals(text.strip())
                 || text.codePointCount(0, text.length()) > limit
+                || RichMessageFormat.rich(text)
                 || FORMATTING.matcher(text).find())
             throw new IllegalArgumentException(
                     path + " requires 1-" + limit + " plain text characters");

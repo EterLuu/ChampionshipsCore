@@ -247,7 +247,7 @@ public final class ExampleSidebar {
 
 `config/rules.yml` v2 使用 `titles`、`schedule`、`games` 三个业务节点。`titles` 的每个标题为 1 至 10 个 Unicode 码点。`games.<PascalCase>` 下的 `goal`、`play`、`score`、`tips` 各为 1 至 4 行纯文本，每行 1 至 30 个码点，添加项目符号后须符合聊天单行宽度。标题与正文不写首尾空白、控制符、颜色代码或装饰分隔线。
 
-每个游戏另需 `announcement.introduction` 与 `announcement.points` 两组非空公告，各至少包含一次 `&#ff6b26` 高亮。`schedule.next-round-soon` 保存下轮提示。`GameIntroductions` 为这些行统一添加 `schedule.border`，正文中勿重复放置边框。
+每个游戏另需 `announcement.introduction` 与 `announcement.points` 两组非空公告，各至少包含一次 `<accent>` 高亮。`schedule.next-round-soon` 保存下轮提示。`GameIntroductions` 为这些行统一添加 `schedule.border`，正文中勿重复放置边框。
 
 下面仅示范单个游戏的结构。编辑时保留同文件中其他游戏及四个公共标题。填入的规则和数值要核对当前玩法与运营配置。
 
@@ -259,11 +259,11 @@ games:
     score: [完赛名次影响本局得分。]
     tips: [漏过检查点时先回到赛道。]
     announcement:
-      introduction: ['&#ff6b26王牌竞速 &#ededed按顺序通过检查点。']
-      points: ['&#ff6b26计分 &#ededed完赛名次影响得分。']
+      introduction: ['<accent>王牌竞速 <primary>按顺序通过检查点。']
+      points: ['<accent>计分 <primary>完赛名次影响得分。']
 ```
 
-`ConfigurationManager` 先校验整份介绍，待相关配置成功后发布新快照。缺少整个文件时会从资源复制。已有文件新增游戏要显式补齐，未知键、漏节、多节、空行和越界都应拒绝。地图 YAML 只保存地图和机制参数，禁止再写按图显示的 `rules` 介绍。远程场次在创建 manifest 时冻结介绍。测试入口为 `GameIntroductionsTest`。
+`ConfigurationManager` 加载消息主题后校验整份介绍，待相关配置成功后发布新快照。缺少整个文件时会从资源复制。已有文件新增游戏要显式补齐，未知键、漏节、多节、空行和越界都应拒绝。地图 YAML 只保存地图和机制参数，禁止再写按图显示的 `rules` 介绍。远程场次在创建 manifest 时冻结介绍。测试入口为 `GameIntroductionsTest`。
 
 ## 现有玩法的扩展示例
 

@@ -1,5 +1,9 @@
 package ink.ziip.championshipscore.shared.presentation;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.format.TextDecoration;
+
 import java.util.regex.Pattern;
 
 /**
@@ -14,16 +18,55 @@ public final class ChatLineWidth {
     private ChatLineWidth() {}
 
     public static String stripColors(String text) {
-        return text == null ? "" : COLOR_CODES.matcher(text).replaceAll("");
+        return stripColors(text, ThemePalette.DEFAULT);
+    }
+
+    public static String stripColors(String text, ThemePalette theme) {
+        var plain = new StringBuilder();
+        measure(parse(text, theme), false, plain);
+        return plain.toString();
     }
 
     public static int estimatePixels(String text) {
-        String plain = stripColors(text);
+        return estimatePixels(text, ThemePalette.DEFAULT);
+    }
+
+    public static int estimatePixels(String text, ThemePalette theme) {
+        return measure(parse(text, theme), false, null);
+    }
+
+    /** Reuse an already parsed line when checking a batch against the active renderer. */
+    public static boolean fitsSingleLine(Component line) {
+        var plain = new StringBuilder();
+        int pixels = measure(line, false, plain);
+        return !plain.toString().isBlank() && pixels <= SAFE_SINGLE_LINE_PIXELS;
+    }
+
+    private static Component parse(String text, ThemePalette theme) {
+        if (text == null) return Component.empty();
+        if (text.indexOf('<') < 0) return Component.text(text);
+        var mini =
+                theme.equals(ThemePalette.DEFAULT)
+                        ? ThemeRenderer.DEFAULT
+                        : ThemeRenderer.create(theme);
+        return mini.deserialize(text.replace('§', '&'));
+    }
+
+    private static int measure(Component node, boolean inherited, StringBuilder plain) {
+        boolean bold =
+                switch (node.decoration(TextDecoration.BOLD)) {
+                    case TRUE -> true;
+                    case FALSE -> false;
+                    case NOT_SET -> inherited;
+                };
         int width = 0;
-        for (int i = 0; i < plain.length(); i++) {
-            char ch = plain.charAt(i);
-            width += charWidth(ch);
+        if (node instanceof TextComponent text) {
+            String visible = COLOR_CODES.matcher(text.content()).replaceAll("");
+            if (plain != null) plain.append(visible);
+            for (int i = 0; i < visible.length(); i++)
+                width += charWidth(visible.charAt(i)) + (bold ? 1 : 0);
         }
+        for (var child : node.children()) width += measure(child, bold, plain);
         return width;
     }
 

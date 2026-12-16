@@ -61,7 +61,7 @@ final class DailyBingoVoteMenu extends GuiMenu {
                         layout.size(),
                         GuiConfig.component(
                                 screen.path() + ".title",
-                                Map.of("title", MessageService.global().tr(titleKey))));
+                                Map.of("title", MessageService.global().component(titleKey))));
     }
 
     private static MenuId screen(Phase phase) {
@@ -103,19 +103,21 @@ final class DailyBingoVoteMenu extends GuiMenu {
             inventory.setItem(slots.get(i), renderer.apply(choice));
         }
         MessageService messages = MessageService.global();
-        if (page > 0) put("options-previous", Map.of("name", messages.tr("vote.previous")));
-        if (page + 1 < pageCount) put("options-next", Map.of("name", messages.tr("vote.next")));
+        if (page > 0) put("options-previous", Map.of("name", messages.component("vote.previous")));
+        if (page + 1 < pageCount)
+            put("options-next", Map.of("name", messages.component("vote.next")));
         if (pageCount > 1)
             put(
                     "options-page",
                     Map.of(
                             "name",
-                            messages.tr("vote.option_page", page + 1, pageCount),
+                            messages.component("vote.option_page", page + 1, pageCount),
                             "count",
                             options.size()));
         if (phase == Phase.GENESIS) return;
-        if (phase != Phase.MODE) put("previous", Map.of("name", messages.tr("vote.previous")));
-        if (phase != Phase.LINES) put("next", Map.of("name", messages.tr("vote.next")));
+        if (phase != Phase.MODE)
+            put("previous", Map.of("name", messages.component("vote.previous")));
+        if (phase != Phase.LINES) put("next", Map.of("name", messages.component("vote.next")));
         String pageKey =
                 switch (phase) {
                     case MODE -> "vote.page_mode";
@@ -128,10 +130,10 @@ final class DailyBingoVoteMenu extends GuiMenu {
                 "page",
                 Map.of(
                         "name",
-                        messages.tr(pageKey),
+                        messages.component(pageKey),
                         "navigation",
-                        messages.tr("vote.free_navigation")));
-        put("close", Map.of("name", messages.tr("vote.close")));
+                        messages.component("vote.free_navigation")));
+        put("close", Map.of("name", messages.component("vote.close")));
     }
 
     boolean changePage(int direction) {

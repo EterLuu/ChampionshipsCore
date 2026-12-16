@@ -36,7 +36,7 @@ class SidebarConfigurationTest {
         var document =
                 org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
                         new File(requireResource().toURI()));
-        document.set("style.title", "&aCustom title");
+        document.set("style.title", "<success>Custom title");
         document.set("style.footer", "Custom footer");
         var file = directory.resolve("scoreboards.yml").toFile();
         document.save(file);
@@ -45,7 +45,7 @@ class SidebarConfigurationTest {
         document.save(file);
         var result = SidebarConfiguration.load(file);
         var bundled = SidebarConfiguration.load(new File(requireResource().toURI()));
-        assertEquals("&aCustom title", result.dailyLobby().title());
+        assertEquals("<success>Custom title", result.dailyLobby().title());
         assertEquals("Custom footer", result.dailyLobby().lines().getLast());
         assertEquals(
                 bundled.dailyLobby().lines().subList(0, bundled.dailyLobby().lines().size() - 1),

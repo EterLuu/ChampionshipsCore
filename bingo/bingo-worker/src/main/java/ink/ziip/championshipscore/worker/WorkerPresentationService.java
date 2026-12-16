@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.worker;
 
+import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.BingoPresentation;
 import ink.ziip.championshipscore.protocol.MatchState;
@@ -31,8 +32,9 @@ final class WorkerPresentationService {
         return RuleIntroductionTimeline.sectionAt(elapsedSeconds, durationSeconds, sectionCount);
     }
 
-    static void sendSection(Player player, List<String> lines) {
-        for (String line : lines) player.sendMessage(component(line));
+    static void sendSection(Player player, List<String> lines, BingoPresentation presentation) {
+        var format = WorkerTheme.format(presentation);
+        for (String line : lines) player.sendMessage(format.parse(line));
     }
 
     static Component component(String text) {
@@ -107,15 +109,25 @@ final class WorkerPresentationService {
     }
 
     static Component message(BingoPresentation presentation, String key, String... replacements) {
-        var values = new HashMap<String, String>();
-        for (int index = 0; index + 1 < replacements.length; index += 2) {
-            values.put(replacements[index], replacements[index + 1]);
+        var format = WorkerTheme.format(presentation);
+        var values = new HashMap<String, Component>();
+        var prefix = format.parse(presentation.messages().getOrDefault("prefix", ""));
+        values.put("%prefix%", prefix);
+        for (int i = 0; i + 1 < replacements.length; i += 2) {
+            String token = replacements[i];
+            String value = replacements[i + 1];
+            Component argument =
+                    switch (token) {
+                        case "%time%", "%grace%", "%game%", "%game_en%" -> format.parse(value);
+                        case "%message%" ->
+                                ComponentTemplates.render(
+                                        LegacyText.legacyComponent(value),
+                                        Map.of("%prefix%", prefix));
+                        default -> Component.text(value);
+                    };
+            values.put(token, argument);
         }
-        String text = MessageTemplate.render(presentation.message(key), values);
-        // The Core-owned prefix is an explicit decoration pass, including nested message text.
-        // Ordinary arguments are never expanded again.
-        return component(
-                text.replace("%prefix%", presentation.messages().getOrDefault("prefix", "")));
+        return ComponentTemplates.render(format.parse(presentation.message(key)), values);
     }
 
     /** Resolves one Core-owned Bingo sidebar line without invoking PlaceholderAPI on the worker. */

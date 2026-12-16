@@ -6,7 +6,6 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTe
 
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
@@ -185,7 +184,7 @@ final class WorkerTeamProjection {
             var color = NativeTeamService.resolveNamedColor(team.colorName(), team.colorCode());
             info =
                     new ScoreBoardTeamInfo(
-                            LegacyText.component(team.name(), color),
+                            Component.text(team.name(), color),
                             Component.empty(),
                             Component.empty(),
                             NameTagVisibility.ALWAYS,

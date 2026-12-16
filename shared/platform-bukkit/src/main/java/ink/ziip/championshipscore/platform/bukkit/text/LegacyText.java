@@ -25,11 +25,23 @@ public final class LegacyText {
 
     private LegacyText() {}
 
-    /**
-     * Translates preferred {@code &#RRGGBB}, legacy {@code #RRGGBB}, and ordinary ampersand codes.
-     */
+    /** Serializes trusted templates for legacy String consumers. */
     public static String translateColorCodes(String message) {
-        if (RichMessageFormat.rich(message)) return message;
+        return translateColorCodes(message, RichMessageFormat.active());
+    }
+
+    public static String translateColorCodes(String message, RichMessageFormat format) {
+        if (!RichMessageFormat.rich(message)) return translateLegacy(message);
+        // A standalone style has no glyph for Adventure to serialize. Retain it for concatenation.
+        String rendered = serialize(format.parse(message));
+        if (rendered.isEmpty() && message.endsWith(">")) {
+            String styled = serialize(format.parse(message + " "));
+            return styled.endsWith(" ") ? styled.substring(0, styled.length() - 1) : styled;
+        }
+        return rendered;
+    }
+
+    public static String translateLegacy(String message) {
         message = expandHexColors(message, EXPLICIT_HEX_COLOR);
         message = expandHexColors(message, LEGACY_HEX_COLOR);
         char[] chars = message.toCharArray();
@@ -58,9 +70,9 @@ public final class LegacyText {
         return RichMessageFormat.component(text);
     }
 
-    static Component legacyComponent(String text) {
+    public static Component legacyComponent(String text) {
         if (text == null || text.isEmpty()) return Component.empty();
-        return SECTION_SERIALIZER.deserialize(translateColorCodes(text));
+        return SECTION_SERIALIZER.deserialize(translateLegacy(text));
     }
 
     /** Configured colours take precedence over the renderer's default colour. */

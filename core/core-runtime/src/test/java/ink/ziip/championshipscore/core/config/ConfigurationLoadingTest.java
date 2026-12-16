@@ -42,7 +42,6 @@ class ConfigurationLoadingTest {
                         "test.auth.hmac-secret", raw,
                         "test.identity.hmac-secret", raw);
         settings.forEach(yaml::set);
-        yaml.set("chat.player", "&cPlayer &#ff6b26color&r");
         yaml.save(config.configurationPath.toFile());
         config.configuration =
                 YamlConfiguration.loadConfiguration(config.configurationPath.toFile());
@@ -52,15 +51,12 @@ class ConfigurationLoadingTest {
         assertEquals(raw, CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET);
         assertEquals(raw, CCConfig.TEST_AUTH_HMAC_SECRET);
         assertEquals(raw, CCConfig.TEST_IDENTITY_HMAC_SECRET);
-        assertEquals("§cPlayer §x§f§f§6§b§2§6color§r", CCConfig.CHAT_PLAYER);
         CCConfig.MODE = "DAILY";
         assertTrue(config.saveOptions());
         var saved = YamlConfiguration.loadConfiguration(config.configurationPath.toFile());
         assertEquals("DAILY", saved.getString("mode"));
         assertFalse(Files.readString(config.configurationPath).contains("§"));
-        assertEquals("&cPlayer &#ff6b26color&r", saved.getString("chat.player"));
-        for (String key : List.of("daily", "refugee", "spectator"))
-            assertEquals("%s &#696969» &#ededed%s", saved.getString("chat." + key));
+        assertFalse(saved.contains("chat"));
         assertFalse(saved.contains("enabled-games"));
         assertFalse(saved.contains("daily"));
         settings.forEach((path, value) -> assertEquals(value, saved.getString(path), path));
@@ -236,5 +232,32 @@ class ConfigurationLoadingTest {
         loader.setAccessible(true);
         loader.set(plugin, ConfigurationLoadingTest.class.getClassLoader());
         return plugin;
+    }
+
+    @Test
+    void savePreservesMiniMessageAndInvalidPaletteCannotReplaceTheLiveTheme(@TempDir Path folder)
+            throws Exception {
+        BaseConfigurationFile config = new MessageConfig(plugin());
+        config.configurationPath = folder.resolve("message.yml");
+        var yaml = bundled("message.yml");
+        yaml.set("palette.primary", "#123abc");
+        yaml.set("prefixes.local", "<primary>Local ");
+        String raw = "<prefix:local><primary>%player%";
+        yaml.set("server-full", raw);
+        config.configuration = yaml;
+        config.loadFileOptions();
+        assertEquals("§x§1§2§3§a§b§cLocal %player%", ServerMessages.SERVER_FULL);
+        assertTrue(config.saveOptions());
+        assertEquals(
+                raw,
+                YamlConfiguration.loadConfiguration(config.configurationPath.toFile())
+                        .getString("server-full"));
+        yaml.set("palette.primary", "invalid");
+        assertThrows(IllegalArgumentException.class, () -> config.loadFromConfiguration(yaml));
+        assertEquals("#123abc", MessageConfig.theme().palette().get("primary"));
+        config.loadFromConfiguration(bundled("message.yml"));
+        assertEquals(
+                ink.ziip.championshipscore.shared.presentation.ThemePalette.DEFAULT,
+                MessageConfig.theme());
     }
 }

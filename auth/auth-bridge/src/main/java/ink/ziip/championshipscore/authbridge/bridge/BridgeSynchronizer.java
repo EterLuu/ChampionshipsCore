@@ -14,6 +14,8 @@ import ink.ziip.championshipscore.authbridge.model.BridgeControlPlayer;
 import ink.ziip.championshipscore.authbridge.model.BridgeSnapshot;
 import ink.ziip.championshipscore.authbridge.model.BridgeSnapshotBan;
 import ink.ziip.championshipscore.authbridge.model.BridgeSnapshotPlayer;
+import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
+import ink.ziip.championshipscore.shared.presentation.ThemeRenderer;
 import ink.ziip.championshipscore.spi.player.entry.PlayerUnknownRemovalResult;
 import ink.ziip.championshipscore.spi.player.entry.PlayerUuidMigration;
 import ink.ziip.championshipscore.spi.player.event.PlayerIdentityMigrationEvent;
@@ -562,9 +564,11 @@ public final class BridgeSynchronizer implements Runnable {
 
     private static String replacePlaceholders(
             String template, String oldUsername, String newUsername) {
-        return (template == null ? "" : template)
-                .replace("%old%", oldUsername == null ? "" : oldUsername)
-                .replace("%new%", newUsername == null ? "" : newUsername);
+        return MessageTemplate.render(
+                template == null ? "" : template,
+                java.util.Map.of(
+                        "%old%", ThemeRenderer.literal(oldUsername == null ? "" : oldUsername),
+                        "%new%", ThemeRenderer.literal(newUsername == null ? "" : newUsername)));
     }
 
     private void notifyCoreNameChange(

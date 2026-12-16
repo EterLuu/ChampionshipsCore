@@ -28,42 +28,42 @@ bot:
   allowed-cidrs: []
 messages:
   unbound: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l无法进入服务器
-    &#ededed
-    &#ededed原因：&#ff6b26你还没有获得服务器准入资格
-    &#bababa请加入 QQ 群 &#fff566785674678&#bababa，申请获取准入资格。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>无法进入服务器</bold>
+
+    <primary>原因：<accent>你还没有获得服务器准入资格
+    <muted>请加入 QQ 群 <highlight>785674678<muted>，申请获取准入资格。
+    <subtle><strikethrough>--------------------------------</strikethrough>
   banned: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l无法进入服务器
-    &#ededed
-    &#ededed你已被服务器封禁
-    &#ededed原因：&#ff6b26%reason%
-    &#ededed结束时间：&#fff566%expires%
-    &#bababa如有疑问，请联系管理员。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>无法进入服务器</bold>
+
+    <primary>你已被服务器封禁
+    <primary>原因：<accent>%reason%
+    <primary>结束时间：<highlight>%expires%
+    <muted>如有疑问，请联系管理员。
+    <subtle><strikethrough>--------------------------------</strikethrough>
   revoked: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l无法进入服务器
-    &#ededed
-    &#ededed原因：&#ff6b26你的服务器准入资格已被撤销
-    &#bababa请加入 QQ 群 &#fff566785674678&#bababa，申请恢复准入资格。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>无法进入服务器</bold>
+
+    <primary>原因：<accent>你的服务器准入资格已被撤销
+    <muted>请加入 QQ 群 <highlight>785674678<muted>，申请恢复准入资格。
+    <subtle><strikethrough>--------------------------------</strikethrough>
   maintenance: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l维护中
-    &#ededed
-    &#ededed玩家身份资料正在维护
-    &#bababa维护完成后会自动恢复登录，请稍后重新连接。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>维护中</bold>
+
+    <primary>玩家身份资料正在维护
+    <muted>维护完成后会自动恢复登录，请稍后重新连接。
+    <subtle><strikethrough>--------------------------------</strikethrough>
   unavailable: |-
-    &#696969&m--------------------------------
-    &#ff6b26&l暂时无法连接
-    &#ededed
-    &#ededed账号服务暂时不可用
-    &#bababa请稍后重新连接；如果问题持续，请联系管理员。
-    &#696969&m--------------------------------
+    <subtle><strikethrough>--------------------------------</strikethrough>
+    <accent><bold>暂时无法连接</bold>
+
+    <primary>账号服务暂时不可用
+    <muted>请稍后重新连接；如果问题持续，请联系管理员。
+    <subtle><strikethrough>--------------------------------</strikethrough>
 ban-presentation:
   default-reason: "违反服务器规则"
   unknown-expiry: "请查看账号页面"

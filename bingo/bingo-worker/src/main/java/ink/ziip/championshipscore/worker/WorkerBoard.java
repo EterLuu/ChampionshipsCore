@@ -7,7 +7,6 @@ import ink.ziip.championshipscore.bingo.engine.BingoResult;
 import ink.ziip.championshipscore.bingo.engine.BingoScoringEngine;
 import ink.ziip.championshipscore.bingo.engine.ScoringDecision;
 import ink.ziip.championshipscore.platform.bukkit.gui.BingoTaskItems;
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.BingoRemix;
 import ink.ziip.championshipscore.protocol.BingoTaskSpec;
 import ink.ziip.championshipscore.protocol.CompletionObservation;
@@ -75,7 +74,7 @@ final class WorkerBoard {
                 .layouts()
                 .flatMap(List::stream)
                 .forEach(task -> displays.computeIfAbsent(task, WorkerTaskDisplay::from));
-        var presentation = manifest.runtimeRules().presentation();
+        var presentation = WorkerTheme.templates(manifest.runtimeRules().presentation());
         taskTheme = BingoTaskPresentation.from(presentation);
         menu = BingoCardPresentation.from(presentation);
         scoring = new BingoScoringEngine(manifest);
@@ -185,7 +184,7 @@ final class WorkerBoard {
                 BingoTaskItems.playerName(
                         taskTheme,
                         player.username(),
-                        LegacyText.component(
+                        Component.text(
                                 teams.get(player.teamId()).name(),
                                 teamColor(teams.get(player.teamId()))));
         var completion =

@@ -14,6 +14,17 @@ import java.util.List;
 
 class ConfigurationFieldsTest {
     @Test
+    void serverConfigHasNoChatTemplates() {
+        assertFalse(
+                ConfigurationFields.of(CCConfig.class).stream()
+                        .anyMatch(
+                                field ->
+                                        field.getAnnotation(ConfigOption.class)
+                                                .path()
+                                                .startsWith("chat.")));
+    }
+
+    @Test
     void declaredSectionsJoinInheritedFieldsInOneSchema() {
         assertEquals(
                 List.of("name", "text", "count"),

@@ -59,6 +59,8 @@ class BingoRuleTextTest {
     void bothVoteMenusDescribeTheActualWeightsAndBaseTime() throws Exception {
         for (var locale : List.of("zh_CN", "en_US")) {
             var language = BundledYaml.load("bingo/lang/" + locale + ".yml");
+            assertTrue(language.getString("card.title").startsWith("<accent><bold>"));
+            assertTrue(language.getString("board.title").startsWith("<gradient:"));
             var messages = BingoMessages.open(directory, locale);
             try {
                 for (var mode : List.of("domination", "speedrun", "quantity", "points", "random")) {

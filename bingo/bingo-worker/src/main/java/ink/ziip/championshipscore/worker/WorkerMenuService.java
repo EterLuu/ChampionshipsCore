@@ -34,7 +34,7 @@ final class WorkerMenuService {
             WorkerBoard.View view,
             Component title,
             Integer viewerTeamId) {
-        var presentation = manifest.runtimeRules().presentation();
+        var presentation = WorkerTheme.templates(manifest.runtimeRules().presentation());
         int width = manifest.scoring().cardWidth();
         List<ItemStack> items = new ArrayList<>();
         for (int slot = 0; slot < view.tasks().size(); slot++) {
@@ -74,7 +74,7 @@ final class WorkerMenuService {
             java.util.function.BooleanSupplier admitted,
             java.util.function.Supplier<List<PlayerSnapshot>> participants,
             java.util.function.Consumer<UUID> select) {
-        var presentation = manifest.runtimeRules().presentation();
+        var presentation = WorkerTheme.templates(manifest.runtimeRules().presentation());
         var source = participants.get();
         if (source.isEmpty()) {
             player.sendMessage(
@@ -150,7 +150,7 @@ final class WorkerMenuService {
             java.util.function.BooleanSupplier admitted,
             java.util.function.Supplier<List<PlayerSnapshot>> participants,
             java.util.function.Consumer<UUID> select) {
-        var presentation = manifest.runtimeRules().presentation();
+        var presentation = WorkerTheme.templates(manifest.runtimeRules().presentation());
         PlayerListMenu.open(
                 player,
                 owner,
@@ -239,6 +239,6 @@ final class WorkerMenuService {
                         locked),
                 completions,
                 ownCompletion,
-                manifest.runtimeRules().presentation().messages());
+                WorkerTheme.templates(manifest.runtimeRules().presentation()).messages());
     }
 }

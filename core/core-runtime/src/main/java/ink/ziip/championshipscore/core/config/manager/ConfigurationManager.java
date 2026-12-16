@@ -18,6 +18,7 @@ public class ConfigurationManager extends BaseConfigurationManager {
     }
 
     private volatile GameIntroductions introductions;
+    private GameIntroductions pendingIntroductions;
 
     public GamesConfig getGamesConfig() {
         return getCCConfig().getGamesConfig();
@@ -33,17 +34,29 @@ public class ConfigurationManager extends BaseConfigurationManager {
 
     @Override
     public synchronized boolean reload() {
-        GameIntroductions candidate;
         try {
-            candidate = GameIntroductions.load(plugin);
-        } catch (java.io.IOException
-                | org.bukkit.configuration.InvalidConfigurationException
-                | RuntimeException e) {
-            plugin.getLogger().log(java.util.logging.Level.SEVERE, "Invalid rules.yml", e);
-            return false;
+            if (!super.reload()) return false;
+            introductions = pendingIntroductions;
+            return true;
+        } finally {
+            pendingIntroductions = null;
         }
-        if (!super.reload()) return false;
-        introductions = candidate;
+    }
+
+    @Override
+    protected boolean loadConfiguration(BaseConfigurationFile file) {
+        if (!super.loadConfiguration(file)) return false;
+        // Width checks must use the incoming brand and prefixes within the same rollback scope.
+        if (file instanceof MessageConfig) {
+            try {
+                pendingIntroductions = GameIntroductions.load(plugin);
+            } catch (java.io.IOException
+                    | org.bukkit.configuration.InvalidConfigurationException
+                    | RuntimeException error) {
+                plugin.getLogger().log(java.util.logging.Level.SEVERE, "Invalid rules.yml", error);
+                return false;
+            }
+        }
         return true;
     }
 

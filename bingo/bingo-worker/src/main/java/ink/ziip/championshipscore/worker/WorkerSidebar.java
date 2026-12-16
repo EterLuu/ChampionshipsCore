@@ -4,7 +4,8 @@ import static ink.ziip.championshipscore.worker.WorkerPresentationService.teamCo
 
 import ink.ziip.championshipscore.bingo.engine.BingoResult;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.SharedSidebar;
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 import ink.ziip.championshipscore.protocol.*;
 
 import net.kyori.adventure.text.Component;
@@ -26,14 +27,16 @@ final class WorkerSidebar {
     private final MatchManifest manifest;
     private final Map<Integer, TeamSnapshot> teams;
     private final SharedSidebar sidebar;
+    private final RichMessageFormat format;
 
     WorkerSidebar(MatchManifest manifest, Consumer<String> warning) {
         this.manifest = manifest;
+        format = WorkerTheme.format(manifest.runtimeRules().presentation());
         this.teams = manifest.teamsById();
         this.sidebar =
                 new SharedSidebar(
                         "cc_bingo",
-                        WorkerPresentationService.component(
+                        format.parse(
                                 manifest.runtimeRules()
                                         .presentation()
                                         .messages()
@@ -74,7 +77,7 @@ final class WorkerSidebar {
                 WorkerSidebarRanking.select(result, teams, viewerTeamId)) {
             TeamSnapshot team = entry.team();
             String key = entry.viewerTeam() ? "board.own_team_score" : "board.team_score";
-            Component teamName = LegacyText.component(team.name(), teamColor(team));
+            Component teamName = Component.text(team.name(), teamColor(team));
             if (entry.viewerTeam()) teamName = teamName.decorate(TextDecoration.BOLD);
             Component row =
                     message(
@@ -138,11 +141,11 @@ final class WorkerSidebar {
             raw =
                     WorkerPresentationService.sidebarLine(
                             raw, gameName(), status, viewerTasks, roundLine);
-            lines.add(WorkerPresentationService.component(raw));
+            lines.add(format.parse(raw));
         }
         if (lines.size() > 15) lines = new ArrayList<>(lines.subList(0, 15));
         return new Frame(
-                WorkerPresentationService.component(
+                format.parse(
                         presentation
                                 .messages()
                                 .getOrDefault("sidebar.title", plainMessage("board.title"))),
@@ -165,7 +168,7 @@ final class WorkerSidebar {
         var entries = WorkerSidebarRanking.selectBounded(result, teams, viewerTeamId, leaderLimit);
         if (entries.isEmpty()) {
             lines.add(
-                    WorkerPresentationService.component(
+                    format.parse(
                             presentation
                                     .messages()
                                     .getOrDefault(
@@ -180,7 +183,6 @@ final class WorkerSidebar {
                     (entry.viewerTeam() ? own : normal)
                             .replace("{rank.team-color}", team.colorCode())
                             .replace("{rank.position}", Integer.toString(entry.rank()))
-                            .replace("{rank.team}", team.name())
                             .replace(
                                     "{rank.score}",
                                     Integer.toString(
@@ -189,7 +191,9 @@ final class WorkerSidebar {
                                     "{rank.tasks}",
                                     Integer.toString(
                                             result.completedCells().getOrDefault(team.id(), 0)));
-            lines.add(WorkerPresentationService.component(raw));
+            lines.add(
+                    ComponentTemplates.render(
+                            format.parse(raw), Map.of("{rank.team}", Component.text(team.name()))));
         }
     }
 
