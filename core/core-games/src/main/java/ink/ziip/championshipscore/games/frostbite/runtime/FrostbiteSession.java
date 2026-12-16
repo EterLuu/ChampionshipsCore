@@ -130,7 +130,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         List<Location> locations = new ArrayList<>();
         for (int a : activeSubArenas) {
             locations.addAll(roundSpawns.get(a));
-            for (String p : config.getItemPoints()) locations.add(config.point(p, a));
+            for (var p : config.getItemPoints()) locations.add(config.point(p, a));
         }
         return locations;
     }

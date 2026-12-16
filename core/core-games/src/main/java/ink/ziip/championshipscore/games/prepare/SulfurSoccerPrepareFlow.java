@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.prepare;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -14,6 +15,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
@@ -117,7 +119,65 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
                         Material.BLUE_CONCRETE,
                         SulfurSoccerConfig::getLeftSpawnPoints,
                         SulfurSoccerConfig::setLeftSpawnPoints));
+        steps.add(
+                colorBlocks(
+                        "right-team-color-blocks",
+                        "sulfur-soccer-prepare-flow.right-blocks",
+                        Material.RED_CONCRETE,
+                        SulfurSoccerConfig::getRightTeamColorBlocks,
+                        SulfurSoccerConfig::setRightTeamColorBlocks));
+        steps.add(
+                colorBlocks(
+                        "left-team-color-blocks",
+                        "sulfur-soccer-prepare-flow.left-blocks",
+                        Material.BLUE_CONCRETE,
+                        SulfurSoccerConfig::getLeftTeamColorBlocks,
+                        SulfurSoccerConfig::setLeftTeamColorBlocks));
         return steps;
+    }
+
+    private static ListStep colorBlocks(
+            String key,
+            String label,
+            Material icon,
+            Function<SulfurSoccerConfig, List<Vector>> getter,
+            BiConsumer<SulfurSoccerConfig, List<Vector>> setter) {
+        return new ListStep(
+                key,
+                LegacyText.component(MessageConfig.codeText(label)),
+                Component.text(MessageConfig.codeText("sulfur-soccer-prepare-flow.color-blocks")),
+                icon,
+                t ->
+                        getter.apply(cfg(t)).stream()
+                                .map(
+                                        v ->
+                                                new ConfiguredLocation(
+                                                        null, v.getX(), v.getY(), v.getZ(), 0, 0))
+                                .toList(),
+                (t, list) ->
+                        setter.accept(
+                                cfg(t), list.stream().map(ConfiguredLocation::toVector).toList()),
+                t -> false,
+                (t, value) -> {
+                    var blocks = new ArrayList<>(getter.apply(cfg(t)));
+                    blocks.add(value.toVector());
+                    setter.accept(cfg(t), blocks);
+                },
+                t -> setter.accept(cfg(t), List.of()),
+                t -> getter.apply(cfg(t)).size()) {
+            @Override
+            public Location point(PrepareSession session, int index) {
+                var block = super.point(session, index);
+                return block == null ? null : block.add(0.5, 1, 0.5);
+            }
+
+            @Override
+            protected ConfiguredLocation capturePoint(PrepareSession session, Player player) {
+                var feet = player.getLocation();
+                return new ConfiguredLocation(
+                        null, feet.getBlockX(), feet.getBlockY() - 1, feet.getBlockZ(), 0, 0);
+            }
+        };
     }
 
     private static WeSelectionStep selection(
@@ -159,8 +219,8 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
             String key,
             String name,
             Material icon,
-            Function<SulfurSoccerConfig, List<String>> getter,
-            BiConsumer<SulfurSoccerConfig, List<String>> setter) {
+            Function<SulfurSoccerConfig, List<ConfiguredLocation>> getter,
+            BiConsumer<SulfurSoccerConfig, List<ConfiguredLocation>> setter) {
         return new ListStep(
                 key,
                 LegacyText.component(name),
@@ -170,7 +230,7 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
                 (t, list) -> setter.accept(cfg(t), list),
                 t -> getter.apply(cfg(t)) == null || getter.apply(cfg(t)).size() != 4,
                 (t, value) -> {
-                    List<String> list =
+                    List<ConfiguredLocation> list =
                             new ArrayList<>(
                                     getter.apply(cfg(t)) == null
                                             ? List.of()

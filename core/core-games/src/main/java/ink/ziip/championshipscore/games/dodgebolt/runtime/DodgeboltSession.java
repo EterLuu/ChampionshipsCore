@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.dodgebolt.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.DodgeboltMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.flow.MultiBoutMatchFlow;
@@ -682,7 +683,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         teleportTeam(DodgeboltSide.LEFT, config.getLeftSpawnPoints());
     }
 
-    private void teleportTeam(DodgeboltSide side, List<String> spawns) {
+    private void teleportTeam(DodgeboltSide side, List<ConfiguredLocation> spawns) {
         if (spawns == null || spawns.isEmpty()) return;
         int index = 0;
         for (Player player : onlineParticipants()) {
@@ -705,7 +706,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
             player.teleport(spectatorSpawn());
             return;
         }
-        List<String> spawns =
+        List<ConfiguredLocation> spawns =
                 side == DodgeboltSide.RIGHT
                         ? config.getRightSpawnPoints()
                         : config.getLeftSpawnPoints();

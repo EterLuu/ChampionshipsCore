@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.prepare;
 
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
@@ -166,7 +167,7 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         (a, values) -> cfg(a).setSupplyPoints(values),
                         a -> cfg(a).getSupplyPoints() == null || cfg(a).getSupplyPoints().isEmpty(),
                         (a, value) -> {
-                            List<String> values =
+                            List<ConfiguredLocation> values =
                                     cfg(a).getSupplyPoints() == null
                                             ? new ArrayList<>()
                                             : new ArrayList<>(cfg(a).getSupplyPoints());

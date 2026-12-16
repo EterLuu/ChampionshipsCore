@@ -640,7 +640,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
     }
 
     private void assignTeamSpawnPoints() {
-        Iterator<String> spawnPointsI = mapGeometry().getTeamSpawns().iterator();
+        var spawnPointsI = mapGeometry().getTeamSpawns().iterator();
 
         var order = new ArrayList<>(teams());
         Collections.shuffle(order);

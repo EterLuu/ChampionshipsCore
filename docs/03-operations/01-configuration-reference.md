@@ -48,6 +48,22 @@ Bingo 的卡池选择、难度权重、筛选、语言、投票和奇遇参数�
 
 21 个游戏的内置默认资源均为 `<game_slug>/map.yml`。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、`spawns.introduction`、`spawns.introduction-game-mode` 和 `replication.*`。向量仅有 `{x, y, z}`，禁止 Bukkit 类型标记。只有 TGTTOS 使用 `countdown-block-disappearance`。
 
+位置统一用 YAML 映射。列表元素和嵌套点位采用相同的键顺序。坐标按四舍五入最多保存四位小数，朝向最多两位，零不带负号。`lobby.location` 和 Bingo 的 `spawns.spectator` 在首位写 Bukkit 世界名。旧版命名空间标识在读取时转换，例如 `minecraft:overworld` 对应 `world`，`minecraft:bingo` 对应 `bingo`。
+
+```yaml
+# 大厅
+lobby:
+  location: {world: world, x: 0.5, y: 80, z: 0.5, yaw: 0, pitch: 0}
+# Bingo 区域文件
+spawns:
+  spectator: {world: bingo, x: 0, y: 128, z: 0, yaw: 90, pitch: 0}
+# 本地地图
+spawn-points:
+  - {x: 43.5, y: 115, z: 186.5, yaw: -178.64, pitch: -2.25}
+```
+
+硫方足球换色方块、合成盛宴资源与工作站、选区端点和副本向量仅写三轴。边界收缩时间和药水效果仍使用原有规则字符串。
+
 20 个本地游戏只在模板草稿和新发布版保存局部坐标，已发布版保持只读。Bingo 在 `REMOTE` 与 `LOCAL` 下均从大厅编辑 `games/bingo/areas/<地图>.yml`，保存会将该图标为待发布。BuildMart 作者维护 `games/buildmart/blueprints/*.yml`，程序把同名编译缓存写入 `state/cache/buildmart-blueprints/*.ccbp`。请保留只有二进制文件的旧蓝图。详见[地图模板与世界虚拟化](../04-development/05-world-templates-and-virtualization.md)。
 
 ## 配套插件

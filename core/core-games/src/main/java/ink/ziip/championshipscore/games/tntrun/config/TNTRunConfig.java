@@ -86,7 +86,7 @@ public class TNTRunConfig extends BaseGameConfig {
 
     /** Optional explicit per-copy spawns; when empty, stamped copies derive them from copy 0. */
     @ConfigOption(path = "spawn-points")
-    private List<String> spawnPoints;
+    private List<ConfiguredLocation> spawnPoints;
 
     /**
      * Copy-0 spawn point; every copy's spawn is this shifted by {@link TNTRunLayout#delta(int)}.
@@ -198,14 +198,11 @@ public class TNTRunConfig extends BaseGameConfig {
      * fields ({@link #copySpawn} + {@link #copies}) are set they are derived from the grid;
      * otherwise explicit {@link #spawnPoints} are used.
      */
-    public List<String> getPlayerSpawnPoints() {
+    public List<ConfiguredLocation> getPlayerSpawnPoints() {
         if (copySpawn != null && copies > 0) {
-            List<String> derived = new ArrayList<>();
+            List<ConfiguredLocation> derived = new ArrayList<>();
             for (int i = 0; i < copies; i++) {
-                derived.add(
-                        runtimeCoordinates(copySpawn)
-                                .offset(getCopyGrid().delta(i))
-                                .asCoordinateString());
+                derived.add(runtimeCoordinates(copySpawn).offset(getCopyGrid().delta(i)));
             }
             return derived;
         }
@@ -214,7 +211,7 @@ public class TNTRunConfig extends BaseGameConfig {
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
-        return GameSpawnResolver.firstString(this.getPlayerSpawnPoints());
+        return GameSpawnResolver.firstPoint(this.getPlayerSpawnPoints());
     }
 
     public Vector getAreaPos1() {
@@ -229,7 +226,7 @@ public class TNTRunConfig extends BaseGameConfig {
         return resolveRuntimeVector(copyLayoutOrigin);
     }
 
-    public List<String> getSpawnPoints() {
+    public List<ConfiguredLocation> getSpawnPoints() {
         return runtimePoints(spawnPoints);
     }
 

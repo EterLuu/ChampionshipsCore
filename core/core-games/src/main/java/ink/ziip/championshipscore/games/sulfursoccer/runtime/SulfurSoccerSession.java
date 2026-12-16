@@ -181,10 +181,9 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         List<Location> points = new ArrayList<>();
         points.add(spectatorSpawn());
         points.add(config.bind(config.getBallSpawnPoint()));
-        for (String raw : config.getRightSpawnPoints())
+        for (var raw : config.getRightSpawnPoints())
             points.add(config.bind(config.parseSpawn(raw)));
-        for (String raw : config.getLeftSpawnPoints())
-            points.add(config.bind(config.parseSpawn(raw)));
+        for (var raw : config.getLeftSpawnPoints()) points.add(config.bind(config.parseSpawn(raw)));
         Set<Long> colorChunks = new HashSet<>();
         World world = Bukkit.getWorld(slot.getWorldName());
         // Preload the entire pitch, including keeper markers outside the player spawn chunks.
@@ -197,9 +196,9 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                 points.add(
                         new Location(
                                 world, x * 16 + 8, config.getBallSpawnPoint().getY(), z * 16 + 8));
-        for (List<String> blocks :
+        for (List<Vector> blocks :
                 List.of(config.getRightTeamColorBlocks(), config.getLeftTeamColorBlocks())) {
-            for (String raw : blocks) {
+            for (var raw : blocks) {
                 Vector block = SulfurSoccerConfig.parseColorBlock(raw);
                 int x = block.getBlockX() >> 4, z = block.getBlockZ() >> 4;
                 if (colorChunks.add(((long) x << 32) | (z & 0xffffffffL)))
@@ -285,12 +284,12 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         Material right = concreteMaterial(rightColor), left = concreteMaterial(leftColor);
         int changed = 0;
         for (SulfurSoccerSide side : SulfurSoccerSide.values()) {
-            List<String> blocks =
+            List<Vector> blocks =
                     side == SulfurSoccerSide.RIGHT
                             ? config.getRightTeamColorBlocks()
                             : config.getLeftTeamColorBlocks();
             Material material = side == SulfurSoccerSide.RIGHT ? right : left;
-            for (String raw : blocks) {
+            for (var raw : blocks) {
                 Vector point = SulfurSoccerConfig.parseColorBlock(raw);
                 org.bukkit.block.Block block =
                         world.getBlockAt(point.getBlockX(), point.getBlockY(), point.getBlockZ());

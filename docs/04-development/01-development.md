@@ -77,15 +77,15 @@ SQL、连接、迁移和 DAO 归 `database`。命令与 GUI 校验权限、解�
 
 ## 坐标配置
 
-20 个本地游戏共用模板局部坐标。单点使用原始 YAML 节，列表和字符串字段使用 `x:y:z:yaw:pitch`。模板的 `map.yml`、内置草稿和 BuildMart 材料清单禁止写入 `world-name`、`world`、`world_key` 或世界名前缀。方块选区通过 `VectorConfig` 转换为纯 `{x, y, z}`，不写 Bukkit 类型标记。禁止自动序列化 Bukkit Location。
+20 个本地游戏共用模板局部坐标。单点、列表元素和嵌套位置都使用有序 YAML 映射 `{x, y, z, yaw, pitch}`。模板的 `map.yml`、内置草稿和 BuildMart 材料清单禁止写入 `world-name`、`world`、`world_key` 或世界名前缀。方块选区通过 `VectorConfig` 转换为纯 `{x, y, z}`，不写 Bukkit 类型标记。禁止自动序列化 Bukkit Location。
 
 ```yaml
 spawn: {x: 10.5, y: 80, z: -20.5, yaw: 90, pitch: 0}
 spawn-points:
-  - '10.5:80:-20.5:90:0'
+  - {x: 10.5, y: 80, z: -20.5, yaw: 90, pitch: 0}
 ```
 
-地图单点字段声明为 `@ConfigOption ConfiguredLocation`。setter 用 `captureLocation`，getter 用 `resolveLocation`。编辑器用 `config.serializeCoordinate(location)` 和 `config.writeCoordinate(section, path, location)` 写入。配置加载时用 `ConfiguredLocation.read` 校验有限数，`acceptWorld` 允许局部点，并在两侧都有世界标识时核对一致性。未挂载时可计算几何，传送、读取方块或检查高度前须确认世界已加载。
+地图单点字段声明为 `@ConfigOption ConfiguredLocation`。setter 用 `captureLocation`，getter 用 `resolveLocation`。编辑器用 `config.capturePoint(location)` 构建 `List<ConfiguredLocation>`，用 `LocationConfig.writeList` 和 `config.writeCoordinate(section, path, location)` 写入。配置加载时用 `ConfiguredLocation.read` 校验有限数，`acceptWorld` 允许局部点，并在两侧都有世界标识时核对一致性。未挂载时可计算几何，传送、读取方块或检查高度前须确认世界已加载。
 
 ```java
 var view = config.runtimeView(mounted.getName(), dx, dz);
@@ -94,7 +94,7 @@ var point = view.runtimePoint(raw);
 
 `runtimeView` 只在运行视图中绑定世界并平移 X/Z。[Map Studio](../02-games/03-map-editing.md) 不提供世界绑定步骤。模板目标通过 `bindActiveRuntimeWorld` 在内存中解析临时世界，偏移为零，世界标识不写入 YAML。Bingo 两种执行模式均留在大厅编辑。已投影的坐标列表不能再次应用偏移。详见[世界虚拟化契约](05-world-templates-and-virtualization.md#模板局部坐标)。
 
-只有 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml` 的坐标可在配置里显式写 `world` 或 `world_key`。这些位置使用 `LocationConfig.write` 保留未加载的世界标识。`LobbyReturnLocations` 的玩家 PDC 返回点仍用带世界的字符串。`ConfiguredLocation.asString()` 要求世界非空，六段与七段字符串继续兼容旧数据和运行投影。
+只有 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml` 的坐标可在配置里显式写 `world`。这些位置使用 `LocationConfig.write` 保留未加载的世界标识。`LobbyReturnLocations` 的玩家 PDC 返回点仍用带世界的字符串。`ConfiguredLocation.asString()` 要求世界非空，兼容读取旧字符串时从右侧解析数字，保留世界标识中的冒号。
 
 新增配置字段通过 `ConfigOption` 和 `ConfigurationValueReader` 加载，不在每个游戏中复制字符串解析器。全局与地图配置使用同一字段加载器，完成整份文档的转换后再发布字段。缺少覆盖值时读取内置默认或字段初值，删除可选点不会继续保留旧传送目标。非法列表项、非有限数字、整数位置的小数和溢出必须报错，不悄悄过滤或截断。
 

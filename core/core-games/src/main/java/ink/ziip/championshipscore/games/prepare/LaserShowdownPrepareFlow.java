@@ -1,6 +1,8 @@
 package ink.ziip.championshipscore.games.prepare;
 
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
@@ -72,12 +74,12 @@ public final class LaserShowdownPrepareFlow extends PrepareFlowDefinition {
                                             "map-editor.menus.step-list.labels.arena-spawns-hint")),
                             Material.PLAYER_HEAD,
                             t -> laneValues(t, lane),
-                            (t, values) -> section(t).set(lane, values),
+                            (t, values) -> LocationConfig.writeList(section(t), lane, values),
                             t -> laneValues(t, lane).isEmpty(),
                             (t, value) -> {
-                                List<String> values = laneValues(t, lane);
+                                List<ConfiguredLocation> values = laneValues(t, lane);
                                 values.add(value);
-                                section(t).set(lane, values);
+                                LocationConfig.writeList(section(t), lane, values);
                             },
                             t -> section(t).set(lane, new ArrayList<>()),
                             t -> laneValues(t, lane).size()));
@@ -104,7 +106,7 @@ public final class LaserShowdownPrepareFlow extends PrepareFlowDefinition {
         return cfg(target).ensurePlayerSpawnPoints();
     }
 
-    private static List<String> laneValues(SetupTarget target, String lane) {
-        return new ArrayList<>(section(target).getStringList(lane));
+    private static List<ConfiguredLocation> laneValues(SetupTarget target, String lane) {
+        return LocationConfig.readList(section(target).get(lane));
     }
 }

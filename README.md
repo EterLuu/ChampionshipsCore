@@ -147,6 +147,8 @@ Core 的配置位于 `plugins/ChampionshipsCore/`。完整字段和升级核对�
 
 在 Map Studio 中，20 项本地游戏自动进入独立沙盒，直接使用局部坐标。潜行 + F 打开四页检查器，`/cc map save` 保存留场，`/cc map publish` 发布退出，追加 `--stay` 发布后继续编辑。Bingo 两种执行模式都在大厅编辑区域配置。详见[工作室命令](docs/03-reference/01-commands.md#map-studio)。
 
+大厅和 Bingo 的位置按 `{world, x, y, z, yaw, pitch}` 顺序填写，`world` 使用 Bukkit 世界名。本地地图的单点与列表元素都省略世界名，方块向量只写 `{x, y, z}`。
+
 内置地图均使用 `<game_slug>/map.yml` v1。BuildMart 的源蓝图在 `games/buildmart/blueprints/`，编译缓存位于 `state/cache/buildmart-blueprints/`。AuthBridge、AuthProxy 和 Bingo Worker 在各自插件目录读取 `config.yml` v1，认证插件共用五个准入消息键。
 
 配置变更可在空闲时执行 `/cc admin reload --confirm`；数据库连接等需要重启的变更由命令提示。JAR 更新必须重启。游戏世界、选区和地图资源配置见 [地图编辑指南](docs/02-games/03-map-editing.md)。

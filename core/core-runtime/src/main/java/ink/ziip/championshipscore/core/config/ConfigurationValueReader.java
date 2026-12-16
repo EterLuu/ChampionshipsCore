@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.core.config;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -38,6 +40,7 @@ public final class ConfigurationValueReader {
             if (!(value instanceof List<?> list))
                 throw new IllegalArgumentException("Expected a list");
             Type element = listType.getActualTypeArguments()[0];
+            if (element == ConfiguredLocation.class) return LocationConfig.readList(list);
             List<Object> result = new ArrayList<>(list.size());
             for (Object entry : list) result.add(convert(entry, element));
             return result;
@@ -71,8 +74,7 @@ public final class ConfigurationValueReader {
                 return result;
             }
         }
-        if (target == ink.ziip.championshipscore.core.config.location.ConfiguredLocation.class)
-            return ink.ziip.championshipscore.core.config.location.ConfiguredLocation.read(value);
+        if (target == ConfiguredLocation.class) return ConfiguredLocation.read(value);
         if (!accepts(target, value))
             throw new IllegalArgumentException("Expected " + target.getSimpleName());
         return value;

@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.sulfursoccer.mechanics;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.sulfursoccer.config.SulfurSoccerConfig;
 import ink.ziip.championshipscore.games.sulfursoccer.geometry.SulfurSoccerGeometry;
@@ -59,7 +60,7 @@ public final class SulfurSoccerSpawns {
     private static List<Location> side(
             World world,
             SulfurSoccerConfig config,
-            List<String> raw,
+            List<ConfiguredLocation> raw,
             BoundingBox half,
             Vector goal,
             boolean alongX,

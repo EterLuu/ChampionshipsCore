@@ -4,6 +4,9 @@ import static ink.ziip.championshipscore.games.sulfursoccer.support.SulfurSoccer
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
+
 import org.bukkit.Location;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
@@ -39,7 +42,7 @@ class SulfurSoccerConfigTest {
                                 "soccer:6:1:0:0:0",
                                 "soccer:8:1:0:0:0",
                                 "soccer:10:1:0:0:0"))) {
-            config.setRightSpawnPoints(values);
+            config.setRightSpawnPoints(LocationConfig.readList(values));
             assertThrows(IllegalArgumentException.class, config::validate);
         }
     }
@@ -91,15 +94,15 @@ class SulfurSoccerConfigTest {
     @Test
     void validatesIndependentAccentCoordinatesAndProtectsPitchAndFloor() throws Exception {
         var config = config();
-        config.setRightTeamColorBlocks(List.of("24:0:-8"));
-        config.setLeftTeamColorBlocks(List.of("-24:0:8"));
+        config.setRightTeamColorBlocks(List.of(new Vector(24, 0, -8)));
+        config.setLeftTeamColorBlocks(List.of(new Vector(-24, 0, 8)));
         assertDoesNotThrow(config::validate);
-        config.setLeftTeamColorBlocks(List.of("24:0:-8"));
+        config.setLeftTeamColorBlocks(List.of(new Vector(24, 0, -8)));
         assertThrows(IllegalArgumentException.class, config::validate);
         config.setLeftTeamColorBlocks(List.of());
         for (List<String> blocks :
                 List.of(List.of("24:0:-8", "24:0:-8"), List.of("0:0:0"), List.of("0:-1:0"))) {
-            config.setRightTeamColorBlocks(blocks);
+            config.setRightTeamColorBlocks(blocks.stream().map(VectorConfig::read).toList());
             assertThrows(IllegalArgumentException.class, config::validate);
         }
     }

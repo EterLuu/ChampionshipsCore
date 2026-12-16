@@ -183,6 +183,13 @@ public abstract class BaseConfigurationFile {
                             configuration, option.path(), (ConfiguredLocation) field.get(this));
                 } else if (field.getType() == Vector.class) {
                     VectorConfig.write(configuration, option.path(), (Vector) field.get(this));
+                } else if (field.getGenericType() instanceof ParameterizedType list
+                        && list.getRawType() == List.class
+                        && list.getActualTypeArguments()[0] == ConfiguredLocation.class) {
+                    LocationConfig.writeList(
+                            configuration,
+                            option.path(),
+                            (List<ConfiguredLocation>) field.get(this));
                 } else if (field.getGenericType() instanceof ParameterizedType type
                         && type.getRawType() == List.class
                         && type.getActualTypeArguments()[0] == Vector.class) {

@@ -48,7 +48,7 @@ public class BuildMartBase implements SpatialTemplate<BuildMartBase> {
     public BuildMartBase(
             int teamId,
             ConfigurationSection section,
-            java.util.function.Function<String, Location> resolve) {
+            java.util.function.Function<Object, Location> resolve) {
         this.teamId = teamId;
         this.portalPoint = loc(resolve, section, "portal");
 
@@ -118,11 +118,11 @@ public class BuildMartBase implements SpatialTemplate<BuildMartBase> {
 
     @Nullable
     private static Location loc(
-            java.util.function.Function<String, Location> resolve,
+            java.util.function.Function<Object, Location> resolve,
             ConfigurationSection section,
             String key) {
-        String raw = section.getString(key);
-        if (raw == null || raw.isBlank()) return null;
+        Object raw = section.get(key);
+        if (raw == null || raw instanceof String text && text.isBlank()) return null;
         return resolve.apply(raw);
     }
 }

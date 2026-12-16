@@ -78,10 +78,10 @@ public final class DodgeboltConfig extends BaseGameConfig {
     private Vector leftShootPos2;
 
     @ConfigOption(path = "right-spawn-points")
-    private List<String> rightSpawnPoints;
+    private List<ConfiguredLocation> rightSpawnPoints;
 
     @ConfigOption(path = "left-spawn-points")
-    private List<String> leftSpawnPoints;
+    private List<ConfiguredLocation> leftSpawnPoints;
 
     @Override
     protected boolean draftOption(String path) {
@@ -89,10 +89,10 @@ public final class DodgeboltConfig extends BaseGameConfig {
     }
 
     @ConfigOption(path = "right-arrow-spawn-point")
-    private String rightArrowSpawnPoint;
+    private ConfiguredLocation rightArrowSpawnPoint;
 
     @ConfigOption(path = "left-arrow-spawn-point")
-    private String leftArrowSpawnPoint;
+    private ConfiguredLocation leftArrowSpawnPoint;
 
     @ConfigOption(path = "spawns.spectator")
     private ConfiguredLocation spectatorSpawnPoint;
@@ -116,7 +116,7 @@ public final class DodgeboltConfig extends BaseGameConfig {
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
-        return GameSpawnResolver.firstString(
+        return GameSpawnResolver.firstPoint(
                 this, this.getRightSpawnPoints(), this.getLeftSpawnPoints());
     }
 }

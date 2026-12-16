@@ -377,15 +377,15 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     /**
-     * Writes a string-serialized location into the {@code base.<key>} template section and persists
-     * it. Used by the area set-up commands; the admin configures these standing in seat 0's
-     * prepared base.
+     * Writes a structured location into the {@code base.<key>} template section and persists it.
+     * Used by the area set-up commands; the admin configures these standing in seat 0's prepared
+     * base.
      */
     public void setBaseLocation(String key, @NotNull Location location) {
         if (configuration == null) return;
-        configuration.set("base." + key, serializeCoordinate(location));
+        writeCoordinate(configuration, "base." + key, location);
         try {
-            configuration.save(configurationPath.toFile());
+            saveRuntimeConfiguration();
         } catch (Exception exception) {
             plugin.getLogger()
                     .warning(
@@ -401,7 +401,7 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     public boolean hasBaseLocation(@NotNull String key) {
-        return configuration != null && !configuration.getString("base." + key, "").isBlank();
+        return configuration != null && configuration.isSet("base." + key);
     }
 
     /**
@@ -528,10 +528,10 @@ public class BuildMartConfig extends BaseGameConfig {
         Object previous = configuration.get("material-zones");
         configuration.set("material-zones", rows);
         try {
-            configuration.save(configurationPath.toFile());
+            saveRuntimeConfiguration();
             if (!BuildMartMaterialManifest.write(plugin, this)) {
                 configuration.set("material-zones", previous);
-                configuration.save(configurationPath.toFile());
+                saveRuntimeConfiguration();
                 plugin.getLogger()
                         .warning(
                                 LogText.formatGameLog(
@@ -549,7 +549,7 @@ public class BuildMartConfig extends BaseGameConfig {
         } catch (Exception exception) {
             configuration.set("material-zones", previous);
             try {
-                configuration.save(configurationPath.toFile());
+                saveRuntimeConfiguration();
             } catch (Exception rollbackException) {
                 plugin.getLogger()
                         .warning(

@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.frostbite.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.games.frostbite.FrostbiteManager;
 import ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig;
@@ -21,8 +22,8 @@ class FrostbiteGridTest {
         try (var f = new PartitionedGridFixture(teamsCount, option)) {
             var config = f.configure(new FrostbiteConfig(f.plugin, "test"));
 
-            config.setSpawnPoints(List.of("grid:5:70:5:0:0"));
-            config.setItemPoints(List.of("grid:6:70:5:0:0"));
+            config.setSpawnPoints(List.of(ConfiguredLocation.read("grid:5:70:5:0:0")));
+            config.setItemPoints(List.of(ConfiguredLocation.read("grid:6:70:5:0:0")));
             config.setArenaMin(new Vector(0, 0, 0));
             config.setArenaMax(new Vector(15, 90, 15));
             var slot = new FrostbiteManager(f.plugin).createSlot(config);

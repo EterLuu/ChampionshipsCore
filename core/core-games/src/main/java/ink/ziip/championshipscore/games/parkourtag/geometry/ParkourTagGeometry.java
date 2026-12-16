@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.parkourtag.geometry;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.spatial.SpatialTemplate;
 import ink.ziip.championshipscore.core.game.spatial.SpatialTransform;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
@@ -74,10 +75,10 @@ public final class ParkourTagGeometry implements SpatialTemplate<ParkourTagGeome
                                 config.getRightAreaAreaPos1(), config.getRightAreaAreaPos2())));
     }
 
-    private static List<Location> locations(ParkourTagConfig config, List<String> raw) {
+    private static List<Location> locations(ParkourTagConfig config, List<ConfiguredLocation> raw) {
         List<Location> locations = new ArrayList<>();
         if (raw != null) {
-            for (String value : raw) {
+            for (var value : raw) {
                 Location location = config.runtimePoint(value);
                 if (location != null) locations.add(location);
             }

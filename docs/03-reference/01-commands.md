@@ -224,6 +224,8 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc map import <游戏> <地图> <世界目录>` | 均可 | 复制未加载且空闲的维度到新图或无人编辑的已有图草稿，会替换草稿地形。导入后另用 `edit` 复核并发布 |
 | `/cc map rename <游戏> <旧名> <新名>` | 均可 | 按[改名契约](../04-development/05-world-templates-and-virtualization.md#地图重命名契约)迁移登记、资产及历史记录。要求无编辑占用、地图空闲且该游戏没有运行中的正式赛 |
 
+`/cc map save` 与 `/cc map publish` 都按[统一坐标格式](../03-operations/01-configuration-reference.md)写入单点和点位列表。
+
 Bingo 在 `REMOTE` 和 `LOCAL` 下都从大厅直接编辑。`create` 只用无来源参数的形式。`save` 写回区域配置并标记待发布，`publish --stay` 保留编辑锁，`discard` 只放弃本次未保存的改动。指定地图的草稿删除、回滚、导入仅适用于 20 个本地模板游戏。
 
 ### 匹配赛建蓝图

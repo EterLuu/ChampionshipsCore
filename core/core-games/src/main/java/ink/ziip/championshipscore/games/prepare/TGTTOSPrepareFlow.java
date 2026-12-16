@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.prepare;
 
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
@@ -132,8 +133,8 @@ public final class TGTTOSPrepareFlow extends PrepareFlowDefinition {
             String name,
             String desc,
             Material icon,
-            java.util.function.Function<SetupTarget, List<String>> getter,
-            java.util.function.BiConsumer<SetupTarget, List<String>> setter) {
+            java.util.function.Function<SetupTarget, List<ConfiguredLocation>> getter,
+            java.util.function.BiConsumer<SetupTarget, List<ConfiguredLocation>> setter) {
         return new ListStep(
                 key,
                 LegacyText.component(name),
@@ -143,7 +144,7 @@ public final class TGTTOSPrepareFlow extends PrepareFlowDefinition {
                 setter,
                 t -> values(getter.apply(t)).isEmpty(),
                 (t, value) -> {
-                    List<String> l = values(getter.apply(t));
+                    List<ConfiguredLocation> l = values(getter.apply(t));
                     l.add(value);
                     setter.accept(t, l);
                 },
@@ -163,7 +164,7 @@ public final class TGTTOSPrepareFlow extends PrepareFlowDefinition {
         };
     }
 
-    private static List<String> values(List<String> values) {
+    private static List<ConfiguredLocation> values(List<ConfiguredLocation> values) {
         return values == null ? new ArrayList<>() : new ArrayList<>(values);
     }
 }

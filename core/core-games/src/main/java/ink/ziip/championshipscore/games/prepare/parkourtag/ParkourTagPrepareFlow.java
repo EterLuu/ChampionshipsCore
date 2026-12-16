@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.prepare.parkourtag;
 
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
@@ -318,8 +319,8 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
             Component name,
             Component desc,
             Material icon,
-            java.util.function.Function<ParkourTagConfig, List<String>> getter,
-            java.util.function.BiConsumer<ParkourTagConfig, List<String>> setter) {
+            java.util.function.Function<ParkourTagConfig, List<ConfiguredLocation>> getter,
+            java.util.function.BiConsumer<ParkourTagConfig, List<ConfiguredLocation>> setter) {
         return new ListStep(
                 key,
                 name,
@@ -328,12 +329,12 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                 a -> getter.apply(cfg(a)),
                 (a, values) -> setter.accept(cfg(a), values),
                 a -> {
-                    List<String> l = getter.apply(cfg(a));
+                    List<ConfiguredLocation> l = getter.apply(cfg(a));
                     return l == null || l.isEmpty();
                 },
                 (a, s) -> {
                     ParkourTagConfig c = cfg(a);
-                    List<String> l = getter.apply(c);
+                    List<ConfiguredLocation> l = getter.apply(c);
                     if (l == null) l = new ArrayList<>();
                     l.add(s);
                     setter.accept(c, l);
@@ -342,7 +343,7 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                     setter.accept(cfg(a), new ArrayList<>());
                 },
                 a -> {
-                    List<String> l = getter.apply(cfg(a));
+                    List<ConfiguredLocation> l = getter.apply(cfg(a));
                     return l == null ? 0 : l.size();
                 });
     }

@@ -139,7 +139,7 @@ public class BattleBoxConfig extends BaseGameConfig {
     private Vector areaPos2;
 
     @ConfigOption(path = "potion-spawn-points")
-    private List<String> potionSpawnPoints;
+    private List<ConfiguredLocation> potionSpawnPoints;
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {

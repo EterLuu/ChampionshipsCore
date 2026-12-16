@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.SulfurSoccerMessages;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
@@ -382,16 +383,16 @@ class SulfurSoccerSessionTest {
             var config = SulfurSoccerTestFixtures.config();
             config.setRightSpawnPoints(
                     List.of(
-                            "soccer:4:1:-6:90:0",
-                            "soccer:4:1:-2:90:0",
-                            "soccer:4:1:2:90:0",
-                            "soccer:4:1:6:90:0"));
+                            ConfiguredLocation.read("soccer:4:1:-6:90:0"),
+                            ConfiguredLocation.read("soccer:4:1:-2:90:0"),
+                            ConfiguredLocation.read("soccer:4:1:2:90:0"),
+                            ConfiguredLocation.read("soccer:4:1:6:90:0")));
             config.setLeftSpawnPoints(
                     List.of(
-                            "soccer:-4:1:-6:-90:0",
-                            "soccer:-4:1:-2:-90:0",
-                            "soccer:-4:1:2:-90:0",
-                            "soccer:-4:1:6:-90:0"));
+                            ConfiguredLocation.read("soccer:-4:1:-6:-90:0"),
+                            ConfiguredLocation.read("soccer:-4:1:-2:-90:0"),
+                            ConfiguredLocation.read("soccer:-4:1:2:-90:0"),
+                            ConfiguredLocation.read("soccer:-4:1:6:-90:0")));
             var world =
                     world(
                             Map.of(
@@ -439,16 +440,16 @@ class SulfurSoccerSessionTest {
             config.setLeftGoalPos2(new Vector(2, 3, -18));
             config.setRightSpawnPoints(
                     List.of(
-                            "soccer:-6:1:4:180:0",
-                            "soccer:0:1:4:180:0",
-                            "soccer:6:1:4:180:0",
-                            "soccer:0.5:1:12.5:180:0"));
+                            ConfiguredLocation.read("soccer:-6:1:4:180:0"),
+                            ConfiguredLocation.read("soccer:0:1:4:180:0"),
+                            ConfiguredLocation.read("soccer:6:1:4:180:0"),
+                            ConfiguredLocation.read("soccer:0.5:1:12.5:180:0")));
             config.setLeftSpawnPoints(
                     List.of(
-                            "soccer:-6:1:-4:0:0",
-                            "soccer:0:1:-4:0:0",
-                            "soccer:6:1:-4:0:0",
-                            "soccer:0.5:1:-11.5:0:0"));
+                            ConfiguredLocation.read("soccer:-6:1:-4:0:0"),
+                            ConfiguredLocation.read("soccer:0:1:-4:0:0"),
+                            ConfiguredLocation.read("soccer:6:1:-4:0:0"),
+                            ConfiguredLocation.read("soccer:0.5:1:-11.5:0:0")));
             var layout =
                     SulfurSoccerSpawns.resolve(
                             world(
@@ -507,10 +508,10 @@ class SulfurSoccerSessionTest {
             assertTrue(error.getMessage().contains("第 4 个出生点"));
             config.setRightSpawnPoints(
                     List.of(
-                            "soccer:4:1:-6:90:0",
-                            "soccer:4:1:0:90:0",
-                            "soccer:4:1:6:90:0",
-                            "soccer:12.5:1:0.5:90:0"));
+                            ConfiguredLocation.read("soccer:4:1:-6:90:0"),
+                            ConfiguredLocation.read("soccer:4:1:0:90:0"),
+                            ConfiguredLocation.read("soccer:4:1:6:90:0"),
+                            ConfiguredLocation.read("soccer:12.5:1:0.5:90:0")));
             var layout = SulfurSoccerSpawns.resolve(world, config);
             assertEquals(new Vector(12.5, 1, 0.5), layout.right().get(3).toVector());
         }

@@ -101,10 +101,7 @@ public final class CheckpointListStep extends PrepareStep {
                     Map.of(
                             "order", String.valueOf(entries.size() + 1),
                             "name", checkpoint.getString("name", key),
-                            "spawn",
-                                    format(
-                                            LocationConfig.readLocation(
-                                                    checkpoint.getConfigurationSection("spawn"))),
+                            "spawn", format(LocationConfig.readLocation(checkpoint.get("spawn"))),
                             "pos1", format(VectorConfig.read(checkpoint.get("enter.pos1"))),
                             "pos2", format(VectorConfig.read(checkpoint.get("enter.pos2"))));
             entries.add(

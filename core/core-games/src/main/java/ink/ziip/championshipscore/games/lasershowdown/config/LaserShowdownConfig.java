@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.lasershowdown.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.FourArenaConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
@@ -60,8 +61,8 @@ public class LaserShowdownConfig extends FourArenaConfig {
         return playerSpawnPoints;
     }
 
-    public List<String> templateSpawns() {
-        return new ArrayList<>(ensurePlayerSpawnPoints().getStringList("area1"));
+    public List<ConfiguredLocation> templateSpawns() {
+        return LocationConfig.readList(ensurePlayerSpawnPoints().get("area1"));
     }
 
     /** Generated maps derive all four lists; prebuilt maps retain their individual coordinates. */
@@ -72,7 +73,7 @@ public class LaserShowdownConfig extends FourArenaConfig {
                     .sorted(String.CASE_INSENSITIVE_ORDER)
                     .map(
                             key ->
-                                    section.getStringList(key).stream()
+                                    LocationConfig.readList(section.get(key)).stream()
                                             .map(this::runtimePoint)
                                             .toList())
                     .toList();
@@ -85,9 +86,7 @@ public class LaserShowdownConfig extends FourArenaConfig {
                             .map(
                                     raw ->
                                             resolveRuntimeLocation(
-                                                            ConfiguredLocation.read(raw)
-                                                                    .acceptWorld(
-                                                                            runtimeWorldName()))
+                                                            raw.acceptWorld(runtimeWorldName()))
                                                     .add(offset))
                             .toList());
         }
@@ -115,15 +114,14 @@ public class LaserShowdownConfig extends FourArenaConfig {
             throw new IllegalArgumentException(
                     MessageConfig.codeText("laser-showdown-config.invalid-spawns"));
         for (int i = 1; i <= (isPrebuilt() ? ARENA_COUNT : 1); i++) {
-            var points = ensurePlayerSpawnPoints().getStringList("area" + i);
+            var points = LocationConfig.readList(ensurePlayerSpawnPoints().get("area" + i));
             if (points.isEmpty() || points.size() > 128)
                 throw new IllegalArgumentException(
                         "area"
                                 + i
                                 + " · "
                                 + MessageConfig.codeText("laser-showdown-config.invalid-spawns"));
-            for (String raw : points) {
-                var point = ConfiguredLocation.read(raw);
+            for (var point : points) {
                 if (point == null
                         || !point.acceptWorld(runtimeWorldName())
                                 .toVector()
@@ -133,7 +131,7 @@ public class LaserShowdownConfig extends FourArenaConfig {
                                     + i
                                     + " · "
                                     + MessageConfig.codeText(
-                                            "laser-showdown-config.spawn-outside", raw));
+                                            "laser-showdown-config.spawn-outside", point));
             }
         }
     }

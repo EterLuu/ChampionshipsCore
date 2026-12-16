@@ -103,7 +103,7 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
                             config.setCopySpawn(l);
                             if (!config.getSpawnPoints().isEmpty()) {
                                 var points = new java.util.ArrayList<>(config.getSpawnPoints());
-                                points.set(0, config.serializeCoordinate(l));
+                                points.set(0, config.capturePoint(l));
                                 config.setSpawnPoints(points);
                             }
                         },

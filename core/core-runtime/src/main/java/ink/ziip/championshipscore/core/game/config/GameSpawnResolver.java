@@ -37,8 +37,8 @@ public final class GameSpawnResolver {
             @Nullable BaseGameConfig config, @Nullable ConfigurationSection section) {
         if (section == null) return null;
         for (String key : section.getKeys(false)) {
-            List<String> values = section.getStringList(key);
-            Location location = firstString(config, values);
+            List<?> values = section.getList(key);
+            Location location = firstPoint(config, values);
             if (location != null) return location;
             location = parse(config, section.get(key));
             if (location != null) return location;
@@ -57,7 +57,20 @@ public final class GameSpawnResolver {
     @SafeVarargs
     @Nullable
     public static Location firstString(@Nullable List<String>... lists) {
-        return firstString(null, lists);
+        return firstPoint(null, lists);
+    }
+
+    @SafeVarargs
+    @Nullable
+    public static Location firstString(
+            @Nullable BaseGameConfig config, @Nullable List<String>... lists) {
+        return firstPoint(config, lists);
+    }
+
+    @SafeVarargs
+    @Nullable
+    public static Location firstPoint(@Nullable List<?>... lists) {
+        return firstPoint(null, lists);
     }
 
     /**
@@ -65,12 +78,11 @@ public final class GameSpawnResolver {
      */
     @SafeVarargs
     @Nullable
-    public static Location firstString(
-            @Nullable BaseGameConfig config, @Nullable List<String>... lists) {
+    public static Location firstPoint(@Nullable BaseGameConfig config, @Nullable List<?>... lists) {
         if (lists == null) return null;
-        for (List<String> list : lists) {
+        for (List<?> list : lists) {
             if (list == null) continue;
-            for (String value : list) {
+            for (Object value : list) {
                 Location location = parse(config, value);
                 if (location != null) return location;
             }

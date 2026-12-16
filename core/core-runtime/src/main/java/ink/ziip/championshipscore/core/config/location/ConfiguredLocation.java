@@ -5,6 +5,8 @@ import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
+import java.util.Map;
 import java.util.function.Function;
 
 /** World-independent coordinates; resolving a world is a separate runtime operation. */
@@ -18,55 +20,58 @@ public record ConfiguredLocation(
                 || !Float.isFinite(pitch)) {
             throw new IllegalArgumentException("Location coordinates and rotation must be finite");
         }
-        world = world == null || world.isBlank() ? null : world;
+        world = LocationConfig.normalizeWorldName(world);
     }
 
     public static ConfiguredLocation read(Object value) {
         if (value == null) return null;
-        if (value instanceof ConfigurationSection section) {
-            if (section.contains("==")) {
-                throw new IllegalArgumentException(
-                        "Location sections must omit the Bukkit '==' marker");
-            }
-            for (String axis : new String[] {"x", "y", "z"}) {
-                if (!(section.get(axis) instanceof Number)) {
-                    throw new IllegalArgumentException("Location requires numeric " + axis);
-                }
-            }
+
+        if (value instanceof ConfiguredLocation point) return point;
+        if (value instanceof ConfigurationSection section) value = section.getValues(false);
+        if (value instanceof Map<?, ?> map) {
+            if (map.containsKey("=="))
+                throw new IllegalArgumentException("Unexpected Bukkit marker");
+            var position = VectorConfig.read(map);
+            Object world = map.get("world");
+            if (world == null) world = map.get("world_key");
             return new ConfiguredLocation(
-                    section.getString("world_key", section.getString("world")),
-                    section.getDouble("x"),
-                    section.getDouble("y"),
-                    section.getDouble("z"),
-                    rotation(section, "yaw"),
-                    rotation(section, "pitch"));
+                    world == null ? null : world.toString(),
+                    position.getX(),
+                    position.getY(),
+                    position.getZ(),
+                    rotation(map, "yaw"),
+                    rotation(map, "pitch"));
         }
         if (value instanceof String text) {
-            // Split from the right so namespaced world keys retain their colon.
             String[] parts = text.split(":", -1);
-            if (parts.length < 5 || parts.length > 7) {
-                throw new IllegalArgumentException("Location requires [world:]x:y:z:yaw:pitch");
+            int end = parts.length;
+            if (end < 3) throw new IllegalArgumentException("Missing coordinates");
+            // Count from the right. A numeric fourth field alone is an incomplete rotation.
+            int count = 0;
+            while (count < Math.min(5, end)) {
+                try {
+                    Double.parseDouble(parts[end - 1 - count]);
+                } catch (NumberFormatException prefix) {
+                    break;
+                }
+                count++;
             }
-            int start = parts.length - 5;
-            for (int i = 0; i < start; i++) {
+            if (count != 3 && count != 5)
+                throw new IllegalArgumentException("Expected three or five coordinates");
+            int start = end - count;
+            for (int i = 0; i < start; i++)
                 if (parts[i].isBlank())
-                    throw new IllegalArgumentException("Location requires a world");
-            }
-            String world =
-                    switch (start) {
-                        case 0 -> null;
-                        case 1 -> parts[0];
-                        default -> parts[0] + ":" + parts[1];
-                    };
+                    throw new IllegalArgumentException("Empty world identifier");
+            String world = start == 0 ? null : String.join(":", Arrays.copyOf(parts, start));
             return new ConfiguredLocation(
                     world,
                     Double.parseDouble(parts[start]),
                     Double.parseDouble(parts[start + 1]),
                     Double.parseDouble(parts[start + 2]),
-                    Float.parseFloat(parts[start + 3]),
-                    Float.parseFloat(parts[start + 4]));
+                    count == 5 ? Float.parseFloat(parts[end - 2]) : 0,
+                    count == 5 ? Float.parseFloat(parts[end - 1]) : 0);
         }
-        throw new IllegalArgumentException("Location must be a raw section or coordinate string");
+        throw new IllegalArgumentException("Expected location coordinates");
     }
 
     public org.bukkit.util.Vector toVector() {
@@ -83,7 +88,7 @@ public record ConfiguredLocation(
     }
 
     public ConfiguredLocation requireWorld(String expected) {
-        if (world == null || !world.equals(expected)) {
+        if (world == null || !world.equals(LocationConfig.normalizeWorldName(expected))) {
             throw new IllegalArgumentException(
                     "Location must belong to the configured world: " + expected);
         }
@@ -115,7 +120,7 @@ public record ConfiguredLocation(
         return world + ":" + asLocalString();
     }
 
-    private static float rotation(ConfigurationSection section, String key) {
+    private static float rotation(Map<?, ?> section, String key) {
         Object value = section.get(key);
         if (value == null) return 0F;
         if (!(value instanceof Number number))

@@ -51,7 +51,7 @@ public final class ParkourCourseLoader {
                             value(row, "type", PKWCheckPointTypeEnum.class, null),
                             List.copyOf(sections),
                             selection(row, "enter", world),
-                            config.runtimePoint(row.getConfigurationSection("spawn")),
+                            config.runtimePoint(row.get("spawn")),
                             value(
                                     row,
                                     "final-check-point-type",

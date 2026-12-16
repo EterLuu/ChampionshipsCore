@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.sulfursoccer.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
@@ -59,16 +60,16 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     private Vector leftGoalPos2;
 
     @ConfigOption(path = "right-spawn-points")
-    private List<String> rightSpawnPoints = new ArrayList<>();
+    private List<ConfiguredLocation> rightSpawnPoints = new ArrayList<>();
 
     @ConfigOption(path = "left-spawn-points")
-    private List<String> leftSpawnPoints = new ArrayList<>();
+    private List<ConfiguredLocation> leftSpawnPoints = new ArrayList<>();
 
     @ConfigOption(path = "right-team-color-blocks")
-    private List<String> rightTeamColorBlocks = new ArrayList<>();
+    private List<Vector> rightTeamColorBlocks = new ArrayList<>();
 
     @ConfigOption(path = "left-team-color-blocks")
-    private List<String> leftTeamColorBlocks = new ArrayList<>();
+    private List<Vector> leftTeamColorBlocks = new ArrayList<>();
 
     @ConfigOption(path = "ball-spawn-point", nullable = true)
     private ConfiguredLocation ballSpawnPoint;
@@ -116,29 +117,21 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
         return 1;
     }
 
-    public static Vector parseColorBlock(String raw) {
-        if (raw == null)
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("sulfur-soccer-config.parse-color-block-1"));
-        String[] parts = raw.split(":", -1);
-        if (parts.length != 3)
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("sulfur-soccer-config.parse-color-block-2"));
-        try {
-            int x = Integer.parseInt(parts[0]),
-                    y = Integer.parseInt(parts[1]),
-                    z = Integer.parseInt(parts[2]);
-            if (x < -30_000_000
-                    || x >= 30_000_000
-                    || z < -30_000_000
-                    || z >= 30_000_000
-                    || y < -64
-                    || y >= 320) throw new NumberFormatException();
-            return new Vector(x, y, z);
-        } catch (NumberFormatException failure) {
+    public static Vector parseColorBlock(Object raw) {
+        Vector point = VectorConfig.read(raw);
+        if (point == null
+                || point.getX() != point.getBlockX()
+                || point.getY() != point.getBlockY()
+                || point.getZ() != point.getBlockZ()
+                || point.getX() < -30_000_000
+                || point.getX() >= 30_000_000
+                || point.getZ() < -30_000_000
+                || point.getZ() >= 30_000_000
+                || point.getY() < -64
+                || point.getY() >= 320)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("sulfur-soccer-config.parse-color-block-3"));
-        }
+        return point;
     }
 
     public Location bind(Location location) {
@@ -151,7 +144,7 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     /**
      * Parse without requiring a loaded Bukkit world, so publication can validate every coordinate.
      */
-    public Location parseSpawn(String raw) {
+    public Location parseSpawn(Object raw) {
         ConfiguredLocation point = ConfiguredLocation.read(raw);
         if (point == null)
             throw new IllegalArgumentException(
@@ -206,11 +199,11 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     }
 
     private static void validateColorBlocks(
-            List<String> blocks, HashSet<Vector> unique, BoundingBox pitch) {
+            List<Vector> blocks, HashSet<Vector> unique, BoundingBox pitch) {
         if (blocks == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("sulfur-soccer-config.validate-color-blocks-1"));
-        for (String raw : blocks) {
+        for (var raw : blocks) {
             Vector point = parseColorBlock(raw);
             if (!unique.add(point) || pitch.contains(point))
                 throw new IllegalArgumentException(
@@ -219,12 +212,12 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     }
 
     private void validateSpawns(
-            List<String> spawns, BoundingBox half, BoundingBox goal, String name) {
+            List<ConfiguredLocation> spawns, BoundingBox half, BoundingBox goal, String name) {
         if (spawns == null || spawns.size() != 4)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("sulfur-soccer-config.validate-spawns-1", name));
         HashSet<Vector> unique = new HashSet<>();
-        for (String raw : spawns) {
+        for (var raw : spawns) {
             Vector point = parseSpawn(raw).toVector();
             if (!half.contains(point) || goal.contains(point) || !unique.add(point))
                 throw new IllegalArgumentException(
@@ -234,7 +227,7 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
-        return GameSpawnResolver.firstString(
+        return GameSpawnResolver.firstPoint(
                 this, this.getRightSpawnPoints(), this.getLeftSpawnPoints());
     }
 }

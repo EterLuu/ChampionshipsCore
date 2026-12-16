@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -250,8 +251,8 @@ class ParkourTagPreparationTest {
         config.setLeftPrepareSpot(new Location(null, 101, 64, 1));
         config.setRightAreaChaserSpawnPoint(new Location(null, 10, 64, 10));
         config.setLeftAreaChaserSpawnPoint(new Location(null, 110, 64, 10));
-        config.setRightAreaEscapeeSpawnPoints(List.of("110:64:20:0:0"));
-        config.setLeftAreaEscapeeSpawnPoints(List.of("10:64:20:0:0"));
+        config.setRightAreaEscapeeSpawnPoints(List.of(ConfiguredLocation.read("110:64:20:0:0")));
+        config.setLeftAreaEscapeeSpawnPoints(List.of(ConfiguredLocation.read("10:64:20:0:0")));
         config.setAreaPos1(new Vector());
         config.setAreaPos2(new Vector(200, 100, 100));
         config.setLeftAreaAreaPos1(new Vector());

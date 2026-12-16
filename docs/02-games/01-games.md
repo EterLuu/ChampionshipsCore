@@ -251,7 +251,7 @@ Codusk Basin 在 Y=14、Impact Echoes 在 Y=60 用绿色陶瓦标出安全区。
 
 ### 球场与参赛队伍
 
-场地通过 `templates/sulfursoccer/<场地>/revisions/rev_<N>/map.yml` 与已发布的世界快照加载。两侧混凝土装饰的换色位置由 `right-team-color-blocks` 和 `left-team-color-blocks` 配置，使用整数 `x:y:z` 坐标；比赛准备时按双方参赛队伍颜色换色。
+场地通过 `templates/sulfursoccer/<场地>/revisions/rev_<N>/map.yml` 与已发布的世界快照加载。两侧混凝土装饰的换色位置由 `right-team-color-blocks` 和 `left-team-color-blocks` 配置，使用整数 `{x, y, z}` 坐标；比赛准备时按双方参赛队伍颜色换色。
 
 使用 `/cc map create sulfursoccer <地图>` 新建球场，设置整个球场、互不重叠的两侧半场、两侧球门内部空间、中圈足球出生点、球场外观战点，以及每队恰好四个不同的出生参考点（依次为中场三点及球门前的独立白色标记点），再校验并发布。开赛时中场三点按参考点横向范围均匀分布，第四人出生在己方球门前、球门外的独立白色标记上；门前标记支持石英或白色混凝土，必须独立于白色线条，且上方两格为空；找不到时会提示并中止启动。有多块候选标记时，必须在编辑器中把第四点设在目标标记上。球门选区只包含门框内的空气和球门深度；球体中心进入选区即可得分。半场只约束出生点，开赛后可以跨过中线争球。
 

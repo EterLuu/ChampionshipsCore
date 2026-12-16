@@ -8,6 +8,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.config.FourArenaConfig;
@@ -24,6 +25,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -164,6 +166,33 @@ class FourArenaPrepareFlowTest {
         session = new PrepareSession(plugin, game, "map-a", target, flow);
     }
 
+    @Test
+    void laserLaneEditsPersistOrderedLocalMaps() throws Exception {
+        create(GameTypeEnum.LaserShowdown);
+        var laser = (LaserShowdownConfig) config;
+        laser.ensurePlayerSpawnPoints()
+                .set("area1", List.of("arena-world:1:2:3:4:5", "6:7:8:9:10"));
+        MapEditorMessages.MAP_EDITOR_STEP_UPDATED = "updated %order%";
+        MapEditorMessages.MAP_EDITOR_STEP_POINT_ADJUSTED_TO = "moved %order%";
+        MapEditorMessages.MAP_EDITOR_STEP_DELETED = "deleted %order%";
+        var step = session.step("spawns");
+        step.listAdd(session, player);
+        step.listSetOrder(session, player, 2, 1);
+        step.listEdit(session, player, 2);
+        step.listRemove(session, player, 0);
+        var saved = new YamlConfiguration();
+        saved.load(config.configFile().toFile());
+        var rows = saved.getMapList("player-spawn-points.area1");
+        assertEquals(2, rows.size());
+        for (var row : rows)
+            assertEquals(List.of("x", "y", "z", "yaw", "pitch"), new ArrayList<>(row.keySet()));
+        assertEquals(
+                ConfiguredLocation.read("1:2:3:4:5"), ConfiguredLocation.read(rows.getFirst()));
+        assertEquals(
+                ConfiguredLocation.read("72.5:22:-38.5:45:10"),
+                ConfiguredLocation.read(rows.getLast()));
+    }
+
     @AfterEach
     void restoreServer() throws Exception {
         field(Bukkit.class, "server").set(null, previousServer);
@@ -193,8 +222,11 @@ class FourArenaPrepareFlowTest {
         assertTrue(session.step("stamp").isSet(session));
         if (config instanceof FrostbiteConfig frostbite) {
             frostbite.setSpectatorSpawnPoint(new Location(world, 80, 28, -30));
-            frostbite.setSpawnPoints(Collections.nCopies(16, "arena-world:72.5:22:-38.5:45:10"));
-            frostbite.setItemPoints(List.of("arena-world:75.5:22:-35.5:-90:5"));
+            frostbite.setSpawnPoints(
+                    Collections.nCopies(
+                            16, ConfiguredLocation.read("arena-world:72.5:22:-38.5:45:10")));
+            frostbite.setItemPoints(
+                    List.of(ConfiguredLocation.read("arena-world:75.5:22:-35.5:-90:5")));
             frostbite.validate();
             assertEquals(new Vector(248.5, 22, 137.5), frostbite.spawns(3).getFirst().toVector());
             assertEquals(
@@ -400,10 +432,10 @@ class FourArenaPrepareFlowTest {
         } else {
             FrostbiteConfig frost = (FrostbiteConfig) config;
             frost.setCopySpacing(320);
-            frost.setSpawnPoints(Collections.nCopies(16, point));
-            frost.setItemPoints(List.of("170:24:-22:0:0"));
+            frost.setSpawnPoints(Collections.nCopies(16, ConfiguredLocation.read(point)));
+            frost.setItemPoints(List.of(ConfiguredLocation.read("170:24:-22:0:0")));
             assertFalse(session.getFlow().validate(session).isEmpty());
-            frost.setItemPoints(List.of(point));
+            frost.setItemPoints(List.of(ConfiguredLocation.read(point)));
         }
         assertFalse(session.replicasOutdated());
         assertTrue(

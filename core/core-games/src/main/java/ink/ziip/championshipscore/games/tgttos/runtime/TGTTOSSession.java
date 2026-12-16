@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.tgttos.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.TGTTOSMessages;
@@ -578,9 +579,9 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
     private void spawnMonsters() {
         World world = spectatorSpawn().getWorld();
         if (world == null) return;
-        List<String> monsterSpawnPoints = config.getMonsterSpawnPoints();
+        List<ConfiguredLocation> monsterSpawnPoints = config.getMonsterSpawnPoints();
         if (monsterSpawnPoints == null) return;
-        for (String stringLocation : monsterSpawnPoints) {
+        for (var stringLocation : monsterSpawnPoints) {
             LivingEntity entity =
                     (LivingEntity)
                             world.spawnEntity(

@@ -443,7 +443,7 @@ final class FrostbiteAbilities {
         ItemStack mask = new ItemStack(Material.GOLD_BLOCK);
         for (int arena : area.activeSubArenas()) {
             area.pickupArenaOffsets.put(arena, area.pickups.size());
-            for (String text : area.slot().getGameConfig().getItemPoints()) {
+            for (var text : area.slot().getGameConfig().getItemPoints()) {
                 Location point = area.slot().getGameConfig().point(text, arena);
                 var display =
                         new GamePickup(
