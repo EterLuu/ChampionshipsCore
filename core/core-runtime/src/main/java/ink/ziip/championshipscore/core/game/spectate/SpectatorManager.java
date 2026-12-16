@@ -5,6 +5,7 @@ import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.command.MainCommand;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
@@ -349,26 +350,27 @@ public final class SpectatorManager extends BaseManager implements Listener {
         gameManager.openSpectateMenu(player);
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void protectViewerMode(@NotNull PlayerGameModeChangeEvent event) {
+        var current = sessions.get(event.getPlayer().getUniqueId());
+        // Release removes the session before restoring the lobby snapshot.
+        if (current == null || event.getNewGameMode() == GameMode.SPECTATOR) return;
+        // Preparation can end an introduction. Live respawns and new bouts must release
+        // their previous identity explicitly before changing the native mode.
+        if (current.external()
+                || gameManager.presence().presenceOf(current.uuid()).held()
+                || switch (current.area().getGameStageEnum()) {
+                    case PROGRESS, STOPPING, END -> true;
+                    default -> false;
+                }) event.setCancelled(true);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onGameModeChange(@NotNull PlayerGameModeChangeEvent event) {
         Player player = event.getPlayer();
-        UUID uuid = player.getUniqueId();
-        SpectatorSession current = sessions.get(uuid);
-        if (current == null || event.getNewGameMode() == GameMode.SPECTATOR) return;
-        if (!current.external()) {
+        var current = sessions.get(player.getUniqueId());
+        if (current != null && !current.external() && event.getNewGameMode() != GameMode.SPECTATOR)
             resumeParticipant(player, current.area());
-        } else {
-            // Arena overlays do not own the observer's mode. Explicit release invalidates this
-            // task.
-            Bukkit.getScheduler()
-                    .runTask(
-                            plugin,
-                            () -> {
-                                if (player.isOnline()
-                                        && Bukkit.getPlayer(uuid) == player
-                                        && currentSession(uuid, current)) applyPresentation(player);
-                            });
-        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -776,14 +778,21 @@ public final class SpectatorManager extends BaseManager implements Listener {
             snapshot.restore(player);
             return;
         }
-        // Final participant release clears game inventory but restores the captured physical flags
-        // and effects; live-play recovery uses resumeParticipant instead.
+        // A damage or world transfer grace period must not become permanent lobby protection.
         restoreParticipantHelmet(player);
         player.getInventory().clear();
         player.setGameMode(GameMode.ADVENTURE);
         if (snapshot != null) snapshot.restoreFlags(player);
+        clearLobbyFlags(player);
         Boolean previousNoPhysics = participantNoPhysics.remove(player.getUniqueId());
         if (previousNoPhysics != null) player.setNoPhysics(previousNoPhysics);
+    }
+
+    static void clearLobbyFlags(Player player) {
+        player.setFlying(false);
+        player.setAllowFlight(false);
+        player.setInvulnerable(false);
+        player.setCollidable(true);
     }
 
     private void clearPassiveState(@NotNull Player player) {
@@ -1047,8 +1056,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
             inventory.setContents(cloneItems(contents));
             inventory.setArmorContents(cloneItems(armor));
             inventory.setExtraContents(cloneItems(extra));
-            player.setGameMode(state.mode());
+            boolean admin = player.hasPermission(MainCommand.ADMIN_PERMISSION);
+            player.setGameMode(admin ? state.mode() : GameMode.ADVENTURE);
             restoreFlags(player);
+            if (!admin) clearLobbyFlags(player);
         }
 
         private void restoreFlags(Player player) {

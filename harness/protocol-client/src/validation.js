@@ -275,4 +275,14 @@ function chaosErrors(players = [], events = [], settings = {}) {
   return errors;
 }
 
-module.exports = { collectEvidence, list, validateReport, chaosErrors, recoveryErrors };
+function lobby(s) {
+  return s.role === 'LOBBY_IDLE' && s.mode === 'ADVENTURE' && s.world === 'world' && !s.flight &&
+    !s.flying && !s.invulnerable && s.collidable && !s.kit.includes('SPYGLASS');
+}
+function viewer(s, c) {
+  return s.role === 'EXTERNAL_SPECTATOR' && s.mode === 'SPECTATOR' && s.world === s.arena &&
+    c.role === 'SPECTATOR' && c.map === s.map && c.projectedMode === 2 &&
+    c.tab === 68 && ['compass', 'red_dye', 'feather', 'spyglass'].every((item, i) =>
+      c.hotbar[[1,5,7,8][i]] === item) && ['coal','sea_lantern'].includes(c.hotbar[0]);
+}
+module.exports = { viewer, lobby, collectEvidence, list, validateReport, chaosErrors, recoveryErrors };

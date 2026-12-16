@@ -1,0 +1,101 @@
+const { parseArgs } = require('node:util');
+const path = require('node:path');
+const fs = require('node:fs');
+const { EventEmitter } = require('node:events');
+const { config } = require('./cli');
+const { CoreTestControl, observer } = require('./core-control');
+const { runShards } = require('./shards');
+const { planSuite } = require('./suites');
+
+function options(args, base = config()) {
+  const strings = ['suite', 'host', 'port', 'rcon-host', 'rcon-port', 'rcon-password', 'lease-secret',
+    'lease-server-id', 'report-dir', 'sqlite-db', 'only', 'maps', 'export-dir'];
+  const { values: v } = parseArgs({ args, options: {
+    ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])), 'dry-run': { type: 'boolean' },
+  } });
+  const port = value => {
+    if (!Number.isInteger(+value) || +value < 1 || +value > 65535) throw Error('Invalid port');
+    return +value;
+  };
+  const host = v.host || base.host;
+  const settings = { ...base, host, port: port(v.port ?? base.port), count: 68, startIndex: 0, prefix: 'autobot',
+    mode: 'resident', action: v.suite === 'spectator' ? 'idle' : 'game', coreSessionMode: 'observe',
+    intervalMs: 160, reconnectAttempts: 10, reconnectDelayMs: 800, verifyUxProbes: v.suite === 'ux',
+    leaseSecret: v['lease-secret'] || base.leaseSecret, leaseServerId: v['lease-server-id'] || base.leaseServerId,
+    leaseTtl: Math.max(7200, base.leaseTtl),
+    coreRcon: { ...base.coreRcon, host: v['rcon-host'] || base.coreRcon.host || host,
+      port: port(v['rcon-port'] ?? base.coreRcon.port), password: v['rcon-password'] || base.coreRcon.password } };
+  if (v['export-dir'] && !v['sqlite-db']) throw Error('--export-dir requires --sqlite-db');
+  const dir = path.resolve(v['report-dir'] || 'suite-' + Date.now());
+  const maps = v.maps ? JSON.parse(fs.readFileSync(v.maps, 'utf8')) : {};
+  const plan = planSuite(v.suite, v.only, maps);
+  return { settings, plan, dir, dry: v['dry-run'], suite: v.suite, db: v['sqlite-db'], exports: v['export-dir'] };
+}
+
+async function main(args) {
+  const run = options(args);
+  if (run.dry) return console.log(JSON.stringify(run.plan, null, 2));
+  const { settings, dir } = run;
+  if (!settings.coreRcon.password || !settings.leaseServerId || Buffer.byteLength(settings.leaseSecret || '') < 32)
+    throw Error('Set RCON password, lease server ID and lease secret');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (const file of ['finished','events.jsonl','results.json','clients.json'])
+    if (fs.existsSync(path.join(dir,file))) throw Error('Use a fresh report directory');
+  const fd = fs.openSync(path.join(dir, 'events.jsonl'), 'wx', 0o600);
+  const log = data => fs.writeSync(fd, JSON.stringify({ at: Date.now(), ...data }) + '\n');
+  settings.stopFile = path.join(dir, 'finished');
+  const clients = new Map();
+  const bus = new EventEmitter();
+  settings.bus = bus;
+  settings.onViewers = rows => rows.forEach(row => clients.set(row.name, row));
+  settings.onSample = sample => run.governor?.observe(sample);
+  settings.onTransition = event => {
+    if (event.transition.source === 'telemetry') {
+      log(event);
+      run.transition?.(event);
+    }
+  };
+  const ctl = new CoreTestControl(settings);
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const abort = () => controller.abort();
+  process.once('SIGINT', abort);
+  process.once('SIGTERM', abort);
+  let workers;
+  try {
+    const preflight = await observer(c => ctl.client.execute(c), 'counts');
+    if (!Number.isInteger(preflight.tick)) throw Error('SuiteObserver unavailable');
+    if (run.suite === 'spectator' && await observer(c => ctl.client.execute(c), 'strict') !== true)
+      throw Error('Enable strict-spectator-rule on the test server');
+    await ctl.start();
+    await ctl.leaseOffline();
+    workers = runShards(settings, signal);
+    await ctl.waitForReady({ signal, timeoutMs: 90000 });
+    console.log('68 signed clients ready');
+    const command = async c => {
+      const reply = (await ctl.client.execute(c)).replace(/§./g, '').trim();
+      log({ c, reply });
+      return reply;
+    };
+    await command('cc team test --confirm');
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    await require('./suite-runner').execute({ ...run, clients, bus, signal, log, command, ctl, run });
+  } finally {
+    fs.writeFileSync(settings.stopFile, '');
+    try {
+      if (workers) {
+        const report = await workers;
+        fs.writeFileSync(path.join(dir, 'clients.json'), JSON.stringify(report), { mode: 0o600 });
+        if (!report.success || report.activeAtFinish !== 68 || report.players.some(p => !p.worldReady || p.deadAtFinish))
+          throw Error('Client validation failed, see clients.json');
+      }
+    } finally {
+      fs.closeSync(fd);
+      if (ctl.sessionId) await ctl.stop();
+      process.off('SIGINT', abort);
+      process.off('SIGTERM', abort);
+    }
+  }
+}
+if (require.main === module) main(process.argv.slice(2)).catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { options, main };

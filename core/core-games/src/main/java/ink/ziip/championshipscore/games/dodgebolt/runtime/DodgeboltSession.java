@@ -130,6 +130,8 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         platform.startRound();
         shotsThisRound = 0;
         seats.startRound();
+        for (Player player : onlineParticipants())
+            plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
 
         restoreParticipantCollisions();
         recovery.resetParticipants();

@@ -1,0 +1,8 @@
+name: SuiteObserver
+main: ink.ziip.championshipscore.integration.SuiteObserver
+version: 1
+api-version: '26.3'
+depend: [ChampionshipsCore]
+commands:
+  ccprobe:
+    permission: suite.console

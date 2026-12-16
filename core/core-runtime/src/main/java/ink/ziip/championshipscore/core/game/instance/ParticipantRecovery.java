@@ -274,6 +274,8 @@ public class ParticipantRecovery {
         PlayerStateService.disableFlight(player);
         PlayerStateService.clearHazards(player);
         player.setLevel(0);
+        player.setInvulnerable(false);
+        player.setCollidable(true);
         if (teleport) teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
         area.onParticipantCleared(player);

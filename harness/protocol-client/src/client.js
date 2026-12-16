@@ -1,5 +1,5 @@
 const { registerTelemetry, swing } = require('./packets');
-const { Probes, append } = require('./probes');
+const { Probes, append, trackViewerPackets } = require('./probes');
 const { spectatorProbe } = require('./profiles/spectator-probe');
 const { beginFault, expectCommands, disconnectAt, trigger } = require('./chaos');
 const { ClientMovement, TickLoop } = require('./movement');
@@ -504,8 +504,11 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         state.observations.teamPackets - currentReconnect.teamPacketsBefore);
     }
   });
+  trackViewerPackets(client, state);
   client.on('game_state_change', packet => {
+    if (packet.reason != null && ![3, 'change_game_mode'].includes(packet.reason)) return;
     const mode = packet.gameMode ?? packet.gamemode ?? packet.mode;
+    if (mode != null) state.projectedMode = mode;
     if (mode != null && state.gameModeHistory.length < 64) state.gameModeHistory.push(mode);
     if (currentReconnect) {
       currentReconnect.gameModePacketsAfter = Math.max(0,

@@ -63,3 +63,57 @@ function spectatorProbe(ctx, stats) {
 }
 
 module.exports = { spectatorProbe };
+
+// Suite actions use the same packet writers as the continuous interference probe.
+function driveViewer(state, action) {
+  const client = state.client;
+  if (!state.active || client?.state !== 'play') return false;
+  switch (action.type) {
+    case 'fault':
+      require('../chaos').beginFault(state, action.fault, action.transition);
+      if (action.fault === 'disconnect') {
+        state.injectedPhase = require('../chaos').trigger(action.transition);
+        client.end('phase disconnect');
+      }
+      break;
+    case 'swing': packets.swing(client); break;
+    case 'command': client.chat('/' + action.command); break;
+    case 'disconnect': client.end('suite reconnect'); break;
+    case 'select': packets.selectHotbar(client, action.slot); break;
+    case 'use':
+      packets.useItem(client, state.controlSequence = (state.controlSequence || 0) + 1);
+      break;
+    case 'click':
+      if (!state.window || state.window.windowId !== action.windowId) return false;
+      packets.clickWindow(client, state.window, action.slot);
+      break;
+    case 'attack': packets.attack(client, action.id); break;
+    case 'mount': packets.useEntity(client, action.id); break;
+    case 'steer':
+      client.write('vehicle_move', { movingTo: { position: action.position, yaw: 0, pitch: 0 }, onGround: false });
+      break;
+    case 'walk': packets.input(client, { forward: true }); break;
+    case 'dig':
+      packets.dig(client, action.location, ++state.controlSequence);
+      packets.place(client, action.location, ++state.controlSequence);
+      break;
+    default: return false;
+  }
+  return true;
+}
+
+function viewerSample(state) {
+  const { name, active, attempts, stage, game, map, round, role, serverTick, worldReady,
+    timerRemaining, ruleIntroduction, projectedMode, window, tab, hotbar, entities } = state;
+  return { name, active, attempts, stage, game, map, round, role, serverTick, worldReady,
+    timerRemaining, ruleIntroduction, projectedMode, windowId: window?.windowId,
+    faults: state.faultRecoveries, survivors: state.survivorTransitions,
+    alarms: ['doubleTeleportAnomalies','setbackStormAnomalies','movementLockAnomalies','timerAnomalies']
+      .reduce((n,k) => n + (state[k]?.length || 0), 0),
+    sidebarPackets: (state.scorePackets || 0) + (state.observations?.teamPackets || 0),
+    tab: tab?.size, hotbar: hotbar?.map(item => item?.name),
+    players: [...(entities || [])].filter(([, e]) => e.type === 'player').map(([id]) => id) };
+}
+
+module.exports.driveViewer = driveViewer;
+module.exports.viewerSample = viewerSample;

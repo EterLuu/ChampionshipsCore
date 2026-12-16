@@ -272,4 +272,28 @@ function timerErrors(samples) {
   return errors;
 }
 
-module.exports = { Probes, timerErrors, bossSeconds, append };
+// Each login starts with a new client-side player list. Hiding the entity alone
+// must never evict the corresponding listed profile.
+function trackViewerPackets(client, state) {
+  state.tab = new Set();
+  state.projectedMode = null;
+  state.controlSequence = 0;
+  client.on('player_info', packet => {
+    for (const entry of packet.data) {
+      if (entry.listed != null) {
+        if (entry.listed) state.tab.add(entry.uuid);
+        else state.tab.delete(entry.uuid);
+      }
+    }
+  });
+  client.on('player_remove', packet => {
+    for (const id of packet.players) state.tab.delete(id);
+  });
+  for (const event of ['login', 'respawn']) client.on(event, packet => {
+    const mode = packet?.worldState?.gamemode;
+    if (mode != null) state.projectedMode = typeof mode === 'number' ? mode
+      : ['survival', 'creative', 'adventure', 'spectator'].indexOf(mode);
+  });
+}
+
+module.exports = { trackViewerPackets, Probes, timerErrors, bossSeconds, append };

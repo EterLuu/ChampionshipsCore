@@ -5,6 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.field;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
@@ -17,6 +18,7 @@ import org.bukkit.GameMode;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -25,6 +27,16 @@ import java.util.Map;
 import java.util.UUID;
 
 class SpectatorScopeTest {
+    @Test
+    void lobbyReleaseClearsTemporaryProtectionAndFlight() {
+        Player viewer = mock(Player.class);
+        SpectatorManager.clearLobbyFlags(viewer);
+        verify(viewer).setFlying(false);
+        verify(viewer).setAllowFlight(false);
+        verify(viewer).setCollidable(true);
+        verify(viewer).setInvulnerable(false);
+    }
+
     @ParameterizedTest
     @EnumSource(GameTypeEnum.class)
     void nativeModeNeverCreatesOwnershipEvenForARegisteredCompetitor(GameTypeEnum game)
