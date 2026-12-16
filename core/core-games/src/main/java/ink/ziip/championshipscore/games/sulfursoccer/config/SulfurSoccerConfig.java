@@ -118,7 +118,7 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     }
 
     public static Vector parseColorBlock(Object raw) {
-        Vector point = VectorConfig.read(raw);
+        Vector point = raw instanceof Vector vector ? vector.clone() : VectorConfig.read(raw);
         if (point == null
                 || point.getX() != point.getBlockX()
                 || point.getY() != point.getBlockY()
@@ -145,7 +145,8 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
      * Parse without requiring a loaded Bukkit world, so publication can validate every coordinate.
      */
     public Location parseSpawn(Object raw) {
-        ConfiguredLocation point = ConfiguredLocation.read(raw);
+        ConfiguredLocation point =
+                raw instanceof ConfiguredLocation typed ? typed : ConfiguredLocation.read(raw);
         if (point == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("sulfur-soccer-config.parse-spawn-1"));

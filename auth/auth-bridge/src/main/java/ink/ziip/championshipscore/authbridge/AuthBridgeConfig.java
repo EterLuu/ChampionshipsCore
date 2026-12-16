@@ -18,23 +18,11 @@ public final class AuthBridgeConfig {
         } catch (InvalidConfigurationException invalid) {
             throw new IOException("Invalid config.yml", invalid);
         }
-        if (yaml.isSet(ConfigUpgrade.VERSION)) {
-            ConfigUpgrade.requireVersion(yaml.get(ConfigUpgrade.VERSION), 1);
-            return;
-        }
-        for (String key :
-                java.util.List.of(
-                        "unbound", "banned", "maintenance", "unavailable", "uuid-mismatch"))
-            move(yaml, "access." + key + "-message", "messages." + key);
-        move(yaml, "access.uuid-maintenance-message", "messages.maintenance");
-        move(yaml, "messages.access-revoked", "messages.revoked");
-        yaml.set(ConfigUpgrade.VERSION, 1);
+        // Append future v1 -> v2 edits here. Current files are never re-emitted.
+        if (!ConfigUpgrade.upgrade(
+                yaml.get(ConfigUpgrade.VERSION),
+                1,
+                version -> yaml.set(ConfigUpgrade.VERSION, version))) return;
         ConfigUpgrade.replace(configFile, yaml.saveToString());
-    }
-
-    private static void move(YamlConfiguration yaml, String oldKey, String key) {
-        if (!yaml.isSet(oldKey)) return;
-        if (!yaml.isSet(key)) yaml.set(key, yaml.get(oldKey));
-        yaml.set(oldKey, null);
     }
 }

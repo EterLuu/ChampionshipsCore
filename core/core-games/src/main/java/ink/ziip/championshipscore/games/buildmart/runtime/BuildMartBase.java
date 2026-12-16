@@ -122,7 +122,7 @@ public class BuildMartBase implements SpatialTemplate<BuildMartBase> {
             ConfigurationSection section,
             String key) {
         Object raw = section.get(key);
-        if (raw == null || raw instanceof String text && text.isBlank()) return null;
+        if (raw == null) return null;
         return resolve.apply(raw);
     }
 }

@@ -64,14 +64,12 @@ database:
   sqlite-file: "state/championships.db"
   # PostgreSQL only. Create this schema before connecting.
   schema: "public"
-  # disable, prefer, require, verify-ca, verify-full. Blank uses tls below.
-  ssl-mode: ""
+  # disable, prefer, require, verify-ca, verify-full.
+  ssl-mode: "disable"
   # PostgreSQL / MariaDB CA file, or MySQL PKCS12 trust store.
   ssl-root-cert: ""
   connect-timeout-seconds: 20
   socket-timeout-seconds: 30
-  # true selects verify-full, false selects disable.
-  tls: false
   pool-size: 12
   address: "127.0.0.1"
   port: 3306

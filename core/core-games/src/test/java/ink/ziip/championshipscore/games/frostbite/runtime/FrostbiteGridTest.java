@@ -22,8 +22,8 @@ class FrostbiteGridTest {
         try (var f = new PartitionedGridFixture(teamsCount, option)) {
             var config = f.configure(new FrostbiteConfig(f.plugin, "test"));
 
-            config.setSpawnPoints(List.of(ConfiguredLocation.read("grid:5:70:5:0:0")));
-            config.setItemPoints(List.of(ConfiguredLocation.read("grid:6:70:5:0:0")));
+            config.setSpawnPoints(List.of(new ConfiguredLocation("grid", 5, 70, 5, 0f, 0f)));
+            config.setItemPoints(List.of(new ConfiguredLocation("grid", 6, 70, 5, 0f, 0f)));
             config.setArenaMin(new Vector(0, 0, 0));
             config.setArenaMax(new Vector(15, 90, 15));
             var slot = new FrostbiteManager(f.plugin).createSlot(config);

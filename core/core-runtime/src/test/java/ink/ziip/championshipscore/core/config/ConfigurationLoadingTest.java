@@ -32,7 +32,6 @@ class ConfigurationLoadingTest {
         var config = new CCConfig(plugin());
         config.configurationPath = folder.resolve("config.yml");
         var yaml = bundled("config.yml");
-        yaml.set("lobby.location.world", null);
         String raw = "token&c&d#abcdef&#123456";
         String redis = "redis://host/0?param=" + raw + "&clientName=cc&db=0";
         var settings =
@@ -80,26 +79,20 @@ class ConfigurationLoadingTest {
     }
 
     @Test
-    void vectorOptionsReadMixedListsAndSaveOnlyPlainCoordinates(@TempDir Path root)
+    void vectorOptionsReadStructuredListsAndSaveOnlyPlainCoordinates(@TempDir Path root)
             throws Exception {
         var config = new Vectors(plugin());
         var doc = new YamlConfiguration();
         var v = new Vector(1.25, 2, 3);
-        doc.set("position", v);
-        doc.set(
-                "positions",
-                List.of(
-                        v,
-                        Map.of("x", 1, "y", 2, "z", 3),
-                        Map.of("==", "Vector", "x", 1, "y", 2, "z", 3),
-                        "1:2:3"));
+        doc.createSection("position", v.serialize());
+        doc.set("positions", List.of(v.serialize(), Map.of("x", 1, "y", 2, "z", 3)));
         config.configuration = doc;
         config.configurationPath = root.resolve("vectors.yml");
         config.loadFileOptions();
         assertNotSame(v, config.position);
         assertNotSame(v, config.positions.getFirst());
         var block = new Vector(1, 2, 3);
-        assertEquals(List.of(v, block, block, block), config.positions);
+        assertEquals(List.of(v, block), config.positions);
         assertTrue(config.saveOptions());
         assertFalse(Files.readString(config.configurationPath).contains("=="));
         var saved = YamlConfiguration.loadConfiguration(config.configurationPath.toFile());

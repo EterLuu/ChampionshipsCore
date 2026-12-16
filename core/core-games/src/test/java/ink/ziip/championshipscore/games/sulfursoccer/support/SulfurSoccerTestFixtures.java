@@ -43,16 +43,16 @@ public final class SulfurSoccerTestFixtures {
         config.setLeftGoalPos2(new Vector(-18, 3, 2));
         config.setRightSpawnPoints(
                 List.of(
-                        ConfiguredLocation.read("soccer:4:1:0:90:0"),
-                        ConfiguredLocation.read("soccer:6:1:0:90:0"),
-                        ConfiguredLocation.read("soccer:8:1:0:90:0"),
-                        ConfiguredLocation.read("soccer:10:1:0:90:0")));
+                        new ConfiguredLocation("soccer", 4, 1, 0, 90f, 0f),
+                        new ConfiguredLocation("soccer", 6, 1, 0, 90f, 0f),
+                        new ConfiguredLocation("soccer", 8, 1, 0, 90f, 0f),
+                        new ConfiguredLocation("soccer", 10, 1, 0, 90f, 0f)));
         config.setLeftSpawnPoints(
                 List.of(
-                        ConfiguredLocation.read("soccer:-4:1:0:-90:0"),
-                        ConfiguredLocation.read("soccer:-6:1:0:-90:0"),
-                        ConfiguredLocation.read("soccer:-8:1:0:-90:0"),
-                        ConfiguredLocation.read("soccer:-10:1:0:-90:0")));
+                        new ConfiguredLocation("soccer", -4, 1, 0, -90f, 0f),
+                        new ConfiguredLocation("soccer", -6, 1, 0, -90f, 0f),
+                        new ConfiguredLocation("soccer", -8, 1, 0, -90f, 0f),
+                        new ConfiguredLocation("soccer", -10, 1, 0, -90f, 0f)));
         config.setBallSpawnPoint(new Location(null, 0, 1, 0));
         config.setSpectatorSpawnPoint(new Location(null, 0, 10, 0));
         return config;

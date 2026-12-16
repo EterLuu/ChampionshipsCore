@@ -68,10 +68,6 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     @Override
     protected void beforeValidateVersion(YamlConfiguration document) {
-        if (!(document.get("dont-edit-this.version") instanceof Integer version)
-                || version < 1
-                || version > TemplateConfigNormalizer.legacyMaxVersion(gameType())
-                || !TemplateConfigNormalizer.hasLegacyMapSchema(gameType(), document)) return;
         TemplateConfigNormalizer.normalizeMapYaml(gameType(), document, null);
     }
 
@@ -131,14 +127,6 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         return captureLocation(location);
     }
 
-    /** For string consumers only. YAML writers use writeCoordinate or typed lists. */
-    @Deprecated
-    public final String serializeCoordinate(Location location) {
-        return isTemplateBacked()
-                ? LocationConfig.asLocalString(location)
-                : LocationConfig.asString(location);
-    }
-
     public final void writeCoordinate(
             ConfigurationSection section, String path, Location location) {
         if (isTemplateBacked()) LocationConfig.writeLocal(section, path, location);
@@ -175,7 +163,10 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     public final Location runtimePoint(Object raw) {
         return activeRuntimeWorldName == null
                 ? LocationConfig.readLocation(raw)
-                : resolveRuntimeLocation(ConfiguredLocation.read(raw));
+                : resolveRuntimeLocation(
+                        raw instanceof ConfiguredLocation point
+                                ? point
+                                : ConfiguredLocation.read(raw));
     }
 
     protected final List<ConfiguredLocation> runtimePoints(List<ConfiguredLocation> points) {

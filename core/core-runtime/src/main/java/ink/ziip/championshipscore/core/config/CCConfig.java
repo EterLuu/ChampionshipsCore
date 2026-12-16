@@ -212,7 +212,6 @@ public class CCConfig extends BaseConfigurationFile {
         DATABASE_NAME = next.database().name();
         DATABASE_USERNAME = next.database().username();
         DATABASE_PASSWORD = next.database().password();
-        DATABASE_TLS = next.database().tls();
         DATABASE_POOL_SIZE = next.database().poolSize();
         REDIS_ENABLED = next.redis().enabled();
         REDIS_INSTANCE_ID = next.redis().instanceId();
@@ -368,7 +367,7 @@ public class CCConfig extends BaseConfigurationFile {
     public static volatile String DATABASE_SCHEMA = "public";
 
     @ConfigOption(path = "database.ssl-mode")
-    public static volatile String DATABASE_SSL_MODE = "";
+    public static volatile String DATABASE_SSL_MODE = "disable";
 
     @ConfigOption(path = "database.ssl-root-cert")
     public static volatile String DATABASE_SSL_ROOT_CERT = "";
@@ -393,9 +392,6 @@ public class CCConfig extends BaseConfigurationFile {
 
     @ConfigOption(path = "database.password")
     public static volatile String DATABASE_PASSWORD;
-
-    @ConfigOption(path = "database.tls")
-    public static volatile boolean DATABASE_TLS;
 
     @ConfigOption(path = "database.pool-size")
     public static volatile int DATABASE_POOL_SIZE = 12;

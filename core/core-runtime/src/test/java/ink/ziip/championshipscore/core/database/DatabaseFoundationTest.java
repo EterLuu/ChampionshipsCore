@@ -60,8 +60,7 @@ class DatabaseFoundationTest {
         when(plugin.getDatabaseManager()).thenReturn(database);
         when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
         CCConfig.DATABASE_POOL_SIZE = 2;
-        CCConfig.DATABASE_TLS = false;
-        CCConfig.DATABASE_SSL_MODE = "";
+        CCConfig.DATABASE_SSL_MODE = "disable";
     }
 
     @AfterEach
@@ -73,7 +72,7 @@ class DatabaseFoundationTest {
     @Test
     void verifiesServerPropertiesAndRejectsSchemaLists() {
         CCConfig.DATABASE_SSL_ROOT_CERT = "/tmp/certs/a&b.crt";
-        CCConfig.DATABASE_TLS = true;
+        CCConfig.DATABASE_SSL_MODE = "verify-full";
         var pg = DatabaseManager.getProperties(SqlDialect.POSTGRESQL, 2, 3);
         assertEquals("verify-full", pg.getProperty("sslmode"));
         assertEquals("true", pg.getProperty("ssl"));

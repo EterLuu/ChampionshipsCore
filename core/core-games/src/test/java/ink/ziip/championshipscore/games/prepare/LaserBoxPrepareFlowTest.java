@@ -129,9 +129,11 @@ class LaserBoxPrepareFlowTest {
         set(plugin, "worldEditManager", worldEdit);
         config = new LaserBoxConfig(plugin, "map-a");
         set(config, "configuration", new YamlConfiguration());
+        config.getConfiguration().set("dont-edit-this.version", 1);
         Files.createDirectories(directory.resolve("laserbox"));
         set(config, "configurationPath", directory.resolve("laserbox/map-a.yml"));
         config.bindActiveRuntimeWorld("shared-world");
+        config.bindRuntimeAssets(config.mapAssetsDir().toPath());
         assertTrue(config.markPrepareDirty());
         canSave = true;
         SetupTarget target =
@@ -201,7 +203,7 @@ class LaserBoxPrepareFlowTest {
         config.setRightSpawnPoint(new Location(world, 72.5, 22, -38.5));
         config.setLeftSpawnPoint(new Location(world, 98.5, 22, -12.5));
         config.setSpectatorSpawnPoint(new Location(world, 80.5, 28, -30.5));
-        config.setSupplyPoints(List.of(ConfiguredLocation.read("shared-world:75:22:-35:0:0")));
+        config.setSupplyPoints(List.of(new ConfiguredLocation(null, 75, 22, -35, 0f, 0f)));
         LaserBoxGeometry geometry =
                 new ReplicatedSpatialLayout<>(
                                 LaserBoxGeometry.from(config),
@@ -224,7 +226,7 @@ class LaserBoxPrepareFlowTest {
         config.setRightSpawnPoint(new Location(world, 72.5, 22, -38.5));
         config.setLeftSpawnPoint(new Location(world, 98.5, 22, -12.5));
         config.setSpectatorSpawnPoint(new Location(world, 80.5, 28, -30.5));
-        config.setSupplyPoints(List.of(ConfiguredLocation.read("75:22:-35:0:0")));
+        config.setSupplyPoints(List.of(new ConfiguredLocation(null, 75, 22, -35, 0f, 0f)));
         session.replication().selectSource(worldEdit.selection[0], worldEdit.selection[1]);
         session.replication().changeCount(4);
         StudioReplication.syncReplicas(session, player);
@@ -329,6 +331,7 @@ class LaserBoxPrepareFlowTest {
                     default -> throw new AssertionError();
                 };
         set(row, "configuration", new YamlConfiguration());
+        row.getConfiguration().set("dont-edit-this.version", 1);
         set(row, "configurationPath", directory.resolve("row.yml"));
         row.bindActiveRuntimeWorld("shared-world");
         if (row instanceof BuildMartConfig base) {

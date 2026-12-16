@@ -83,7 +83,8 @@ public final class FrostbiteConfig extends FourArenaConfig {
     }
 
     static Location parsePoint(Object text, String worldName) {
-        ConfiguredLocation point = ConfiguredLocation.read(text);
+        ConfiguredLocation point =
+                text instanceof ConfiguredLocation typed ? typed : ConfiguredLocation.read(text);
         if (point == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("frostbite-config.parse-point-1"));

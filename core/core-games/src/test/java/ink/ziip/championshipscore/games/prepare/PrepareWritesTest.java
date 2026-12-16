@@ -34,6 +34,7 @@ class PrepareWritesTest {
         config = new SkyIslandConfig(core, GameTypeEnum.SkyWars, "first");
         file = directory.resolve("first.yml");
         set(config, "configuration", new YamlConfiguration());
+        config.getConfiguration().set("dont-edit-this.version", 1);
         set(config, "configurationPath", file);
         assertTrue(config.markPrepareDirty());
         assertTrue(config.markPreparePublished());

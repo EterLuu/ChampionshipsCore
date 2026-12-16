@@ -173,13 +173,8 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
             return copyBounds.stream()
                     .map(
                             row -> {
-                                Vector
-                                        first =
-                                                ArenaLayoutPlanner.readVector(
-                                                        row.getOrDefault("pos1", row.get("min"))),
-                                        second =
-                                                ArenaLayoutPlanner.readVector(
-                                                        row.getOrDefault("pos2", row.get("max")));
+                                Vector first = ArenaLayoutPlanner.readVector(row.get("pos1")),
+                                        second = ArenaLayoutPlanner.readVector(row.get("pos2"));
                                 Vector min = Vector.getMinimum(first, second),
                                         max =
                                                 Vector.getMaximum(first, second)

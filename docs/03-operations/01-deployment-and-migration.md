@@ -4,11 +4,11 @@
 
 20 个本地游戏的草稿和发布版采用相同格式。`templates/<game>/<map>/` 中的 `draft/map.yml` 与 `revisions/rev_<N>/map.yml` 只保存 `{x, y, z, yaw, pitch}` 和向量 `{x, y, z}`。其中不能有 `world-name`、`world`、`world_key`、物理世界名前缀或运行偏移。BuildMart 的 `assets/material-manifest.yml` 也省略世界名。保留世界目录、地形、版本清单与同版资产。
 
-离线迁移工具 `ink.ziip.championshipscore.core.world.template.PluginConfigLocationMigrator` 需要 Core 运行时及其 Paper 依赖。使用 `--dry-run <插件数据目录>` 核对大厅、Bingo、激流教学、地图草稿与所有历史版本的坐标。工具重新解析输出，逐项检查三轴误差不超过 0.0001、朝向误差不超过 0.01°。只有显式执行 `--apply <插件数据目录>` 才会原地替换文件，包括已发布版本。全部文件预检通过后逐个原子替换，整个目录不具备事务回滚。常规启动和编辑不会调用此工具。
+每次升级前先备份配置目录与完整模板，核对文件清单和内容。在隔离副本上使用目标版本的加载器检查所有文件。坐标三轴误差不得超过 0.0001，朝向误差不得超过 0.01°。
 
 内置的 21 份 `<game_slug>/map.yml` 使用 v1 结构。升级先按[配置参考](01-configuration-reference.md)检查游戏开关、规则公告、原生侧栏和配套插件版本，再核对地图的结构版本和发布序号。
 
-配置中的显式世界标识只保留在 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml`。玩家 PDC 中的大厅返回点保留世界前缀。不要对整个插件目录批量替换冒号字符串。
+只有 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml` 可在位置映射中指定 `world`。玩家 PDC 中的大厅返回点单独保留世界前缀。
 
 ## Map Studio 升级检查
 
@@ -18,7 +18,7 @@
 
 ## 迁移与验收
 
-1. 区分旧版分散地图和已经发布的模板。对分散地图按[离线迁移流程](../04-development/05-world-templates-and-virtualization.md)先执行 `--dry-run`。保留原始 `world-name` 供工具定位地形。核实来源、边界和共享世界的区块排除范围后再安排离线写入。
-2. 已有模板在加载时只做内存转换。`--skip-existing` 不会重写已有版本。若需落盘，通过 [Map Studio](../02-games/03-map-editing.md)保存草稿、复核资产并发布新版本。切勿就地改写历史版本。
+1. 按[版本基线](01-configuration-reference.md)逐份检查表头。缺失版本或版本不受支持时恢复对应备份。未来的升级步骤按 v → v+1 顺序执行，每个文件单独原子替换。
+2. 核对每个 `rev_<N>` 的 `prepare.revision`、清单、世界和同版资产。通过 [Map Studio](../02-games/03-map-editing.md)保存草稿、复核资产并发布新版本。切勿就地改写历史版本。
 3. 按[插件升级步骤](../../README.md#插件升级)安排部署。核对编辑世界、独立实例和网格单元的出生点及朝向。网格只平移一次 X/Z。抽查检查点、激流教学点、材料清单、收缩时间和颜色方块。核对大厅返回及 Bingo 世界解析。
 4. 若发布结果异常，本地模板退出编辑后用 `/cc map rollback <游戏> <地图>` 恢复上一版，核对当前版本、地形和资产。已有对局继续使用原租约直至释放。

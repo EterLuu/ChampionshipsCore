@@ -13,6 +13,8 @@
 
 ## 服务器和游戏
 
+数据库连接只使用 `database.ssl-mode` 选择加密模式，默认 `disable`。`ssl-root-cert` 默认为空，PostgreSQL 的 `schema` 默认为 `public`。连接和读取超时分别为 20 秒和 30 秒。
+
 主配置还保留身份、队伍限制、大厅位置、聊天、轮次倍率、榜单连接、测试准入和世界虚拟化。逐项开关、地图池与玩法参数集中在 [games.yml 默认资源](../../core/core-runtime/src/main/resources/games.yml)。21 个游戏必须各有一项，键名与 [游戏指南](../02-games/01-games.md)第三列一致。例如激流勇进的配置名为 `RiptideRush`，命令为 `riptide`，模板目录为 `riptiderush`。
 
 | 每个游戏下的键 | 用法 |
@@ -24,13 +26,13 @@
 | `rules` | 存放游戏参数及默认时长。跑酷追击的追击次数上限为 `games.ParkourTag.rules.max-chaser-times` |
 | `scoring` | 存放玩法分值与计分系数。正式赛轮次倍率另由赛事或主配置提供 |
 
-Bingo 的卡池选择、难度权重、筛选、语言、投票和奇遇参数已并入 `games.Bingo.rules`，名次与连线分归 `games.Bingo.scoring`。例如把 `games.Bingo.rules.cards.selected` 设为 `default` 会选取 `games/bingo/cards/default.yml`。实际卡片、语言、标签、难度表与地图仍在 `games/bingo/`。本地或远端执行由主配置的 `bingo.execution-mode` 选择。
+`games.Bingo.rules` 下的 `prefix` 默认为空，`cards.tierlist` 默认为 `default`，`filters.exclude` 和 `filters.caps` 分别为空列表和空映射。Bingo 的卡池选择、难度权重、筛选、语言、投票和奇遇参数已并入 `games.Bingo.rules`，名次与连线分归 `games.Bingo.scoring`。例如把 `games.Bingo.rules.cards.selected` 设为 `default` 会选取 `games/bingo/cards/default.yml`。实际卡片、语言、标签、难度表与地图仍在 `games/bingo/`。本地或远端执行由主配置的 `bingo.execution-mode` 选择。
 
 ## 介绍、公告和侧栏
 
 [rules.yml 默认资源](../../core/core-runtime/src/main/resources/rules.yml)的 `titles` 定义四节标题。`games.<PascalCase>` 下的 `goal`、`play`、`score`、`tips` 是纯文本说明。`announcement.introduction` 与 `announcement.points` 是两组带色公告。下轮提示由 `schedule.next-round-soon` 提供，`schedule.border` 统一添加边框。计分说明应与实际分值一同更新，详见[介绍格式](../04-development/06-game-integration.md#游戏介绍的统一格式)。
 
-赛程时长按游戏秒计，每秒 20 tick。旧版 v2 文件缺少以下键时逐项使用默认值。
+赛程时长按游戏秒计，每秒 20 tick。以下三项在 v2 中显式配置。
 
 | `schedule` 下的键 | 默认秒数 | 生效范围 |
 | --- | ---: | --- |
@@ -48,7 +50,7 @@ Bingo 的卡池选择、难度权重、筛选、语言、投票和奇遇参数�
 
 21 个游戏的内置默认资源均为 `<game_slug>/map.yml`。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、`spawns.introduction`、`spawns.introduction-game-mode` 和 `replication.*`。向量仅有 `{x, y, z}`，禁止 Bukkit 类型标记。只有 TGTTOS 使用 `countdown-block-disappearance`。
 
-位置统一用 YAML 映射。列表元素和嵌套点位采用相同的键顺序。坐标按四舍五入最多保存四位小数，朝向最多两位，零不带负号。`lobby.location` 和 Bingo 的 `spawns.spectator` 在首位写 Bukkit 世界名。旧版命名空间标识在读取时转换，例如 `minecraft:overworld` 对应 `world`，`minecraft:bingo` 对应 `bingo`。
+位置只接受有序 YAML 映射，列表元素和嵌套点位采用相同格式。坐标按四舍五入最多保存四位小数，朝向最多两位，零不带负号。`lobby.location` 和 Bingo 的 `spawns.spectator` 在首位写 `world`，使用 Bukkit 世界名。
 
 ```yaml
 # 大厅
@@ -68,7 +70,7 @@ spawn-points:
 
 ## 配套插件
 
-三个插件在各自服务器的 `plugins/` 下读取独立文件。默认头均为 `dont-edit-this.version: 1`。启动时先读取磁盘原文，缺少版本才迁移，已有不支持的版本会拒绝加载。迁移通过同目录临时文件原子替换，已是 v1 的文件不会重复迁移。
+三个插件在各自服务器的 `plugins/` 下读取独立文件，版本头均为 `dont-edit-this.version: 1`。各自的 `migrateIfNeeded` 在合并默认值前核验版本。当前文件保持原样。版本缺失、非整数或超出支持范围时拒绝加载。
 
 | 文件 | 本机配置 |
 | --- | --- |
@@ -81,5 +83,5 @@ spawn-points:
 ## 升级核对
 
 1. 在隔离目录保存旧配置副本，核对服务器版本、游戏名、地图池和对应资产。不要先手工提高版本。
-2. Core 启动时由 `PluginLayoutMigrator` 在服务装配前迁移。旧游戏开关、追击次数和 Bingo 参数并入游戏目录配置，旧赛程简报并入规则文件。侧栏 v1 只转换 `boards` 内已知字段，保留自定义文字、样式、指定地图名的表达式和第三方变量。通过模板校验才原子写入。
+2. Core 启动时由 `PluginLayoutMigrator` 在服务装配前核验上表基线，激流教学配置同为 v1。后续版本通过 `ConfigUpgrade` 逐版转换，在同目录原子替换可写配置。已发布地图只读。低于基线或高于支持版本时停止加载对应配置，恢复匹配的备份后再检查。
 3. 逐项对照自定义值，核对 21 个游戏键、地图版本、侧栏标题与队伍视角。认证与 Worker 配置应核对地址、密钥和超时，避免将密钥写入日志。再次启动确认迁移没有重复改写。

@@ -18,10 +18,10 @@ import org.bukkit.util.Vector;
  */
 public final class TNTRunLayout {
     /** Minimum corner where copy 0 is pasted. */
-    public static final Vector FIRST = TemplateGeometry.legacyTntOrigin();
+    public static final Vector FIRST = TemplateGeometry.defaultTntOrigin();
 
     /** Per-copy displacement along +X. */
-    public static final Vector STEP = TemplateGeometry.legacyTntStep();
+    public static final Vector STEP = TemplateGeometry.defaultTntStep();
 
     /** Shared row placement used for both pasting and spawn derivation. */
     public static final ArenaGrid GRID = new RowArenaGrid(FIRST, STEP);

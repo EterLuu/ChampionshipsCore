@@ -221,7 +221,6 @@ public class DatabaseManager extends BaseManager {
     static Properties getProperties(SqlDialect type, int connect, int socket) {
         Properties properties = new Properties();
         String mode = CCConfig.DATABASE_SSL_MODE.strip().toLowerCase(Locale.ROOT);
-        if (mode.isEmpty()) mode = CCConfig.DATABASE_TLS ? "verify-full" : "disable";
         if (!Set.of("disable", "prefer", "require", "verify-ca", "verify-full").contains(mode))
             throw new IllegalArgumentException("Invalid database.ssl-mode");
         String cert = CCConfig.DATABASE_SSL_ROOT_CERT;

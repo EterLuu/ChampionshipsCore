@@ -27,7 +27,7 @@ mvn -B -ntp -pl bingo/bingo-worker -am clean package
 
 ## 配置
 
-配置文件为 `plugins/ChampionshipsBingoWorker/config.yml` v1。启动时为无版本头的旧文件补上 `dont-edit-this.version: 1`，同目录原子替换，保留 Worker 标识、Redis、路由、世界、超时与转发密钥。已有版本必须是整数 1。以下示例请按实际主机、代理服务名和世界名合并。
+配置文件为 `plugins/ChampionshipsBingoWorker/config.yml` v1。启动时核验 `dont-edit-this.version`，缺少版本或版本不是整数 1 时拒绝加载。请保留 Worker 标识、Redis、路由、世界、超时和转发密钥，按实际主机、代理服务名和世界名合并以下示例。
 
 ```yaml
 dont-edit-this:

@@ -13,17 +13,36 @@ class LaserBoxConfigTest {
         assertEquals(
                 new Vector(88.5, 91.0, 26.5),
                 LaserBoxConfig.parseSupplyPoint(
-                        "laserbox:88.5:91.0:26.5:90.135254:2.604332", "laserbox"));
+                        java.util.Map.of(
+                                "world",
+                                "laserbox",
+                                "x",
+                                88.5,
+                                "y",
+                                91.0,
+                                "z",
+                                26.5,
+                                "yaw",
+                                90.135254,
+                                "pitch",
+                                2.604332),
+                        "laserbox"));
+    }
+
+    @Test
+    void rejectsWrongWorld() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        LaserBoxConfig.parseSupplyPoint(
+                                java.util.Map.of(
+                                        "world", "other", "x", 88.5, "y", 91, "z", 26.5, "yaw", 0,
+                                        "pitch", 0),
+                                "laserbox"));
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "88.5 91.0 26.5",
-                "other:88.5:91:26.5:0:0",
-                "laserbox:88.5:91:26.5:0",
-                "laserbox:NaN:91:26:0:0"
-            })
+    @ValueSource(strings = {"88.5 91.0 26.5", "laserbox:88.5:91:26.5:0", "laserbox:NaN:91:26:0:0"})
     void supplyPointRejectsLegacyFormatWrongWorldAndInvalidCoordinates(String raw) {
         assertThrows(
                 IllegalArgumentException.class,

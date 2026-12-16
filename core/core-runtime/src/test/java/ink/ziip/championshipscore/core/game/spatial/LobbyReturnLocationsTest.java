@@ -22,6 +22,14 @@ import java.util.function.Supplier;
 
 class LobbyReturnLocationsTest {
     @Test
+    void namespacedReturnPointKeepsTheWholeWorldName() {
+        var point = LobbyReturnLocations.decode("custom:123:arena:1.25:64:2:90:-5");
+        assertEquals("custom:123:arena", point.world());
+        assertEquals(1.25, point.x());
+        assertEquals(-5, point.pitch());
+    }
+
+    @Test
     void eachPlayerReturnsToTheirExactPositionAndRotationWithoutSharingMutableLocations() {
         World world = world("lobby");
         Location spawn = new Location(world, 0.5, 99, 0.5);

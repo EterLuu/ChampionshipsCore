@@ -1051,7 +1051,11 @@ class GameStartServiceTest {
                     var document = new org.bukkit.configuration.file.YamlConfiguration();
                     var spawns = document.createSection("player-spawn-points");
                     for (String arena : List.of("area1", "area2", "area3", "area4"))
-                        spawns.set(arena, List.of("laser:4:64:3:0:0"));
+                        spawns.set(
+                                arena,
+                                List.of(
+                                        java.util.Map.of(
+                                                "x", 4, "y", 64, "z", 3, "yaw", 0, "pitch", 0)));
                     c.setPlayerSpawnPoints(spawns);
                     config = c;
                     area =

@@ -24,7 +24,7 @@ class TNTRunPreloadTest {
         var safe = new Location(world, 10, 114, 20);
         org.mockito.Mockito.when(config.getSpectatorSpawnPoint()).thenReturn(safe);
         org.mockito.Mockito.when(config.getPlayerSpawnPoints())
-                .thenReturn(List.of(ConfiguredLocation.read("arena:1:80:3:0:0")));
+                .thenReturn(List.of(new ConfiguredLocation("arena", 1, 80, 3, 0f, 0f)));
         InstanceFixture.configure(session, config);
         assertSame(safe, session.spectatorSpawn());
         org.mockito.Mockito.verify(config, org.mockito.Mockito.never()).getPlayerSpawnPoints();

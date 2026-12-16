@@ -22,7 +22,8 @@ import java.util.List;
 
 class GridProjectionTest {
     private static final String NAME = "run_grid_123";
-    private static final String RAW = "2.5:70:5.5:45:10";
+    private static final java.util.Map<String, Number> RAW =
+            java.util.Map.of("x", 2.5, "y", 70, "z", 5.5, "yaw", 45, "pitch", 10);
     private static final Vector SHIFTED = new Vector(4098.5, 70, -4090.5);
     private Object previous;
     private TestPlugin plugin;
@@ -53,8 +54,6 @@ class GridProjectionTest {
 
     private BaseGameConfig project(BaseGameConfig config) throws Exception {
         var yaml = new YamlConfiguration();
-        yaml.set("legacy-player-spawn-points", List.of(RAW));
-        yaml.set("legacy-chicken-spawn-points", List.of(RAW));
         set(config, "configuration", yaml);
         config.setIntroductionSpawnPoint(original);
         var before = yaml.saveToString();
@@ -91,14 +90,11 @@ class GridProjectionTest {
         var view = config.runtimeView(NAME, 4096, -4096);
         assertPoint(view.getGameSpawnPoint());
         spawns.set("area1", RAW);
-        assertPoint(view.getGameSpawnPoint());
-        spawns.set("area1", null);
-        config.writeCoordinate(spawns, "area1", original);
-        assertPoint(view.getGameSpawnPoint());
+        assertNull(view.getGameSpawnPoint());
     }
 
     @Test
-    void tgttosBindsBothSpawnRegionsMonstersAndLegacySpawns() throws Exception {
+    void tgttosBindsBothSpawnRegionsMonsters() throws Exception {
         var map = new TGTTOSConfig(plugin, "map");
         map.setAreaPos1(new Vector(1, 60, 2));
         map.setAreaPos2(new Vector(10, 80, 20));
@@ -111,14 +107,9 @@ class GridProjectionTest {
         var view = (TGTTOSConfig) project(map);
         assertEquals(new Vector(4097, 60, -4094), view.getPlayerSpawnAreaPos1());
         assertEquals(new Vector(4106, 72, -4076), view.getChickenSpawnAreaPos2());
-        for (var points :
-                List.of(
-                        view.getMonsterSpawnPoints(),
-                        view.getLegacyPlayerSpawnPoints(),
-                        view.getLegacyChickenSpawnPoints()))
-            assertPoint(
-                    ink.ziip.championshipscore.core.config.location.LocationConfig.readLocation(
-                            points.getFirst()));
+        assertPoint(
+                ink.ziip.championshipscore.core.config.location.LocationConfig.readLocation(
+                        view.getMonsterSpawnPoints().getFirst()));
         assertEquals(List.of(ConfiguredLocation.read(RAW)), map.getMonsterSpawnPoints());
         assertTrue(view.roundPreloadLocations().stream().allMatch(p -> p.getWorld() == mounted));
     }

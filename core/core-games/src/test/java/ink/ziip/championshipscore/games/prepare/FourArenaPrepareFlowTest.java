@@ -137,11 +137,13 @@ class FourArenaPrepareFlowTest {
                         ? new FrostbiteConfig(plugin, "map-a")
                         : new LaserShowdownConfig(plugin, "map-a");
         set(config, "configuration", new YamlConfiguration());
+        config.getConfiguration().set("dont-edit-this.version", 1);
         Path folder = directory.resolve(config.getFolderName());
         Files.createDirectories(folder);
         set(config, "configurationPath", folder.resolve("map-a.yml"));
         config.bindActiveRuntimeWorld("arena-world");
         if (config instanceof LaserShowdownConfig laser) laser.setTimer(90);
+        config.bindRuntimeAssets(config.mapAssetsDir().toPath());
         assertTrue(config.markPrepareDirty());
         SetupTarget target =
                 proxy(
@@ -171,7 +173,11 @@ class FourArenaPrepareFlowTest {
         create(GameTypeEnum.LaserShowdown);
         var laser = (LaserShowdownConfig) config;
         laser.ensurePlayerSpawnPoints()
-                .set("area1", List.of("arena-world:1:2:3:4:5", "6:7:8:9:10"));
+                .set(
+                        "area1",
+                        List.of(
+                                java.util.Map.of("x", 1, "y", 2, "z", 3, "yaw", 4, "pitch", 5),
+                                java.util.Map.of("x", 6, "y", 7, "z", 8, "yaw", 9, "pitch", 10)));
         MapEditorMessages.MAP_EDITOR_STEP_UPDATED = "updated %order%";
         MapEditorMessages.MAP_EDITOR_STEP_POINT_ADJUSTED_TO = "moved %order%";
         MapEditorMessages.MAP_EDITOR_STEP_DELETED = "deleted %order%";
@@ -187,9 +193,10 @@ class FourArenaPrepareFlowTest {
         for (var row : rows)
             assertEquals(List.of("x", "y", "z", "yaw", "pitch"), new ArrayList<>(row.keySet()));
         assertEquals(
-                ConfiguredLocation.read("1:2:3:4:5"), ConfiguredLocation.read(rows.getFirst()));
+                new ConfiguredLocation(null, 1, 2, 3, 4f, 5f),
+                ConfiguredLocation.read(rows.getFirst()));
         assertEquals(
-                ConfiguredLocation.read("72.5:22:-38.5:45:10"),
+                new ConfiguredLocation(null, 72.5, 22, -38.5, 45f, 10f),
                 ConfiguredLocation.read(rows.getLast()));
     }
 
@@ -224,9 +231,9 @@ class FourArenaPrepareFlowTest {
             frostbite.setSpectatorSpawnPoint(new Location(world, 80, 28, -30));
             frostbite.setSpawnPoints(
                     Collections.nCopies(
-                            16, ConfiguredLocation.read("arena-world:72.5:22:-38.5:45:10")));
+                            16, new ConfiguredLocation(null, 72.5, 22, -38.5, 45f, 10f)));
             frostbite.setItemPoints(
-                    List.of(ConfiguredLocation.read("arena-world:75.5:22:-35.5:-90:5")));
+                    List.of(new ConfiguredLocation(null, 75.5, 22, -35.5, -90f, 5f)));
             frostbite.validate();
             assertEquals(new Vector(248.5, 22, 137.5), frostbite.spawns(3).getFirst().toVector());
             assertEquals(
@@ -238,8 +245,18 @@ class FourArenaPrepareFlowTest {
             LaserShowdownConfig laser = (LaserShowdownConfig) config;
             laser.setSpectatorSpawnPoint(new Location(world, 80, 28, -30));
             laser.ensurePlayerSpawnPoints()
-                    .set("area1", List.of("arena-world:72.5:22:-38.5:45:10"));
-            laser.ensurePlayerSpawnPoints().set("area2", List.of("arena-world:999:22:999:0:0"));
+                    .set(
+                            "area1",
+                            List.of(
+                                    java.util.Map.of(
+                                            "x", 72.5, "y", 22, "z", -38.5, "yaw", 45, "pitch",
+                                            10)));
+            laser.ensurePlayerSpawnPoints()
+                    .set(
+                            "area2",
+                            List.of(
+                                    java.util.Map.of(
+                                            "x", 999, "y", 22, "z", 999, "yaw", 0, "pitch", 0)));
             laser.validate();
             Location fourth = laser.arenaSpawns().get(3).getFirst();
             assertEquals(new Location(world, 248.5, 22, 137.5, 45F, 10F), fourth);
@@ -257,7 +274,12 @@ class FourArenaPrepareFlowTest {
                             .isEmpty(),
                     "live edits must replace the spawn cache");
             laser.ensurePlayerSpawnPoints()
-                    .set("area1", List.of("arena-world:72.5:22:-38.5:45:10"));
+                    .set(
+                            "area1",
+                            List.of(
+                                    java.util.Map.of(
+                                            "x", 72.5, "y", 22, "z", -38.5, "yaw", 45, "pitch",
+                                            10)));
             assertEquals(
                     List.of(0, 1, 2, 3),
                     ink.ziip.championshipscore.games.lasershowdown.LaserShowdownManager.layout(
@@ -383,8 +405,8 @@ class FourArenaPrepareFlowTest {
     @EnumSource(
             value = GameTypeEnum.class,
             names = {"FrostbiteFrenzy", "LaserShowdown"})
-    void legacyPrebuiltMapsRetainTheirPublishedStateAndCoordinatesUntilTemplateCapture(
-            GameTypeEnum game) throws Exception {
+    void prebuiltMapsRetainTheirPublishedStateAndCoordinatesUntilTemplateCapture(GameTypeEnum game)
+            throws Exception {
         create(game);
         config.setArenaMin(new Vector(70, 20, -40));
         config.setArenaMax(new Vector(102, 30, -8));
@@ -398,9 +420,19 @@ class FourArenaPrepareFlowTest {
             LaserShowdownConfig laser = (LaserShowdownConfig) config;
             laser.setArenaMin(new Vector(-400, -40, -300));
             laser.setArenaMax(new Vector(400, 120, 300));
-            laser.ensurePlayerSpawnPoints().set("area1", List.of("arena-world:72.5:22:-38.5:0:0"));
             laser.ensurePlayerSpawnPoints()
-                    .set("area2", List.of("arena-world:-75.5:22:138.5:90:0"));
+                    .set(
+                            "area1",
+                            List.of(
+                                    java.util.Map.of(
+                                            "x", 72.5, "y", 22, "z", -38.5, "yaw", 0, "pitch", 0)));
+            laser.ensurePlayerSpawnPoints()
+                    .set(
+                            "area2",
+                            List.of(
+                                    java.util.Map.of(
+                                            "x", -75.5, "y", 22, "z", 138.5, "yaw", 90, "pitch",
+                                            0)));
             assertEquals(
                     new Vector(-75.5, 22, 138.5), laser.arenaSpawns().get(1).getFirst().toVector());
             assertEquals(new Vector(-400, -40, -300), laser.getAreaPos1());
@@ -421,7 +453,7 @@ class FourArenaPrepareFlowTest {
         config.setArenaMin(worldEdit.selection[0]);
         config.setArenaMax(worldEdit.selection[1]);
         config.setSpectatorSpawnPoint(player.getLocation());
-        String point = "72.5:22:-38.5:45:10";
+        var point = java.util.Map.of("x", 72.5, "y", 22, "z", -38.5, "yaw", 45, "pitch", 10);
         assertEquals(ReplicationMode.PREBUILT, session.replication().mode());
         if (config instanceof LaserShowdownConfig laser) {
             for (int i = 1; i <= 4; i++) {
@@ -433,7 +465,7 @@ class FourArenaPrepareFlowTest {
             FrostbiteConfig frost = (FrostbiteConfig) config;
             frost.setCopySpacing(320);
             frost.setSpawnPoints(Collections.nCopies(16, ConfiguredLocation.read(point)));
-            frost.setItemPoints(List.of(ConfiguredLocation.read("170:24:-22:0:0")));
+            frost.setItemPoints(List.of(new ConfiguredLocation(null, 170, 24, -22, 0f, 0f)));
             assertFalse(session.getFlow().validate(session).isEmpty());
             frost.setItemPoints(List.of(ConfiguredLocation.read(point)));
         }
@@ -484,7 +516,11 @@ class FourArenaPrepareFlowTest {
         config.setSpectatorSpawnPoint(player.getLocation());
         ((LaserShowdownConfig) config)
                 .ensurePlayerSpawnPoints()
-                .set("area1", List.of("72.5:22:-38.5:45:10"));
+                .set(
+                        "area1",
+                        List.of(
+                                java.util.Map.of(
+                                        "x", 72.5, "y", 22, "z", -38.5, "yaw", 45, "pitch", 10)));
         session.replication().toggleMode();
         assertTrue(session.replicasOutdated());
         var manager = PrepareFixture.create();

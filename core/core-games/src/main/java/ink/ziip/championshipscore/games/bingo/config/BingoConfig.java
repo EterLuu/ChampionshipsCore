@@ -55,6 +55,16 @@ public class BingoConfig extends BaseGameConfig {
     @ConfigOption(path = "spawns.spectator", nullable = true)
     private ConfiguredLocation spectatorSpawnPoint;
 
+    @Override
+    protected void configureDraft() {
+        spectatorSpawnPoint = null;
+    }
+
+    @Override
+    protected boolean useBundledDefault(String path) {
+        return !path.equals("spawns.spectator") && super.useBundledDefault(path);
+    }
+
     public Location getSpectatorSpawnPoint() {
         return resolveLocation(spectatorSpawnPoint);
     }

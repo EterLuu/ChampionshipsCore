@@ -386,6 +386,7 @@ public abstract class BaseConfigurationFile {
 
     protected void beforeSaveDocument(YamlConfiguration document) {}
 
+    /** Apply supported version steps in memory before both initial load and snapshot restore. */
     protected void beforeValidateVersion(YamlConfiguration document) {}
 
     private void checkDocumentVersion(YamlConfiguration document) {

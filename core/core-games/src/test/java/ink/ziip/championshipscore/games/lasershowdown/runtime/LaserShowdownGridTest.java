@@ -25,7 +25,11 @@ class LaserShowdownGridTest {
             var section = config.ensurePlayerSpawnPoints();
             var names = List.of("alpha", "Bravo", "cell", "delta");
             for (int i : List.of(2, 0, 3, 1))
-                section.set(names.get(i), List.of("grid:" + (i * 100) + ":70:0:0:0"));
+                section.set(
+                        names.get(i),
+                        List.of(
+                                java.util.Map.of(
+                                        "x", i * 100, "y", 70, "z", 0, "yaw", 0, "pitch", 0)));
 
             var slot = new LaserShowdownManager(f.plugin).createSlot(config);
             var session = new LaserShowdownSession(f.request(slot));
@@ -60,7 +64,12 @@ class LaserShowdownGridTest {
             config.setCopyLayoutOrigin(new Vector());
             config.setCopyLayoutStep(new Vector(128, 0, 128));
             config.setCopySize(new Vector(20, 90, 20));
-            config.ensurePlayerSpawnPoints().set("area1", List.of("grid:5:70:5:0:0"));
+            config.ensurePlayerSpawnPoints()
+                    .set(
+                            "area1",
+                            List.of(
+                                    java.util.Map.of(
+                                            "x", 5, "y", 70, "z", 5, "yaw", 0, "pitch", 0)));
             var slot = new LaserShowdownManager(f.plugin).createSlot(config);
             var session = new LaserShowdownSession(f.request(slot));
             InstanceFixture.bind(session, GameStageEnum.LOADING);

@@ -71,6 +71,8 @@ CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.cha
 
 [配置参考](../03-operations/01-configuration-reference.md)列出各文件的版本和升级入口。`config/games.yml` v1 由 `GamesConfig` 解析游戏开关、地图池、日常、榜单、规则和分值。`config/rules.yml` v2 统一介绍与公告，`config/scoreboards.yml` v2 统一大厅和游戏原生侧栏。
 
+`PluginLayoutMigrator.migrate` 在服务装配前核验可写文件。`BaseConfigurationFile` 在初始化和恢复时先调用 `beforeValidateVersion`，再核验当前版本。配套插件的 `migrateIfNeeded` 同样使用 `ConfigUpgrade.upgrade`。新增版本时固定原基线，按顺序追加 v → v+1 的内存操作并同步资源和加载器。每步只修改声明的键，显式删除退役项，保留自定义内容。全部成功后才原子替换。测试当前版本重复加载、跨步升级、失败保留原文和越界拒绝。
+
 用 `@ConfigSections` 声明字段分组，`ConfigurationFields` 统一发现、校验和保存。整份配置完成转换后发布 `CoreConfigSnapshot`，失败保留有效快照。版本统一写 `dont-edit-this.version`。游戏键由 `GameTypeEnum.configurationName()` 提供，命令和模板目录分别解析。生产 Java 包括注释不写汉字，消息、菜单与日志文案归[展示资源](09-presentation-resources.md)。
 
 SQL、连接、迁移和 DAO 归 `database`。命令与 GUI 校验权限、解析输入并调用领域服务。改命令同步检查 `ChampionshipPermissions`、`plugin.yml`、别名、帮助、控制台入口及补全。
@@ -94,7 +96,7 @@ var point = view.runtimePoint(raw);
 
 `runtimeView` 只在运行视图中绑定世界并平移 X/Z。[Map Studio](../02-games/03-map-editing.md) 不提供世界绑定步骤。模板目标通过 `bindActiveRuntimeWorld` 在内存中解析临时世界，偏移为零，世界标识不写入 YAML。Bingo 两种执行模式均留在大厅编辑。已投影的坐标列表不能再次应用偏移。详见[世界虚拟化契约](05-world-templates-and-virtualization.md#模板局部坐标)。
 
-只有 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml` 的坐标可在配置里显式写 `world`。这些位置使用 `LocationConfig.write` 保留未加载的世界标识。`LobbyReturnLocations` 的玩家 PDC 返回点仍用带世界的字符串。`ConfiguredLocation.asString()` 要求世界非空，兼容读取旧字符串时从右侧解析数字，保留世界标识中的冒号。
+只有 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml` 的坐标可显式写 `world`。这些位置使用 `LocationConfig.write` 保留未加载的世界标识。`LobbyReturnLocations` 独立编解码玩家 PDC 返回点，保留完整世界前缀。
 
 新增配置字段通过 `ConfigOption` 和 `ConfigurationValueReader` 加载，不在每个游戏中复制字符串解析器。全局与地图配置使用同一字段加载器，完成整份文档的转换后再发布字段。缺少覆盖值时读取内置默认或字段初值，删除可选点不会继续保留旧传送目标。非法列表项、非有限数字、整数位置的小数和溢出必须报错，不悄悄过滤或截断。
 

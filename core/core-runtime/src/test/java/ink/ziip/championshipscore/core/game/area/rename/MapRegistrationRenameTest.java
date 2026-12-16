@@ -105,27 +105,22 @@ class MapRegistrationRenameTest {
     }
 
     @Test
-    void preservesBuildMartWorldReferencesAndCanRestoreOriginalBytes() throws Exception {
+    void preservesBingoSpectatorPointAndCanRestoreOriginalBytes() throws Exception {
         Path oldPath = directory.resolve("area.yml");
         Path newPath = directory.resolve("skyline.yml");
         String original =
                 "name: area\n"
-                        + "world-name: buildmart_area\n"
-                        + "portal: buildmart_area:10:64:10:0:0\n"
-                        + "serialized:\n"
-                        + "  world: buildmart_area\n"
-                        + "  world_key: minecraft:buildmart_area\n";
+                        + "dont-edit-this: {version: 1}\n"
+                        + "spawns: {spectator: {world: bingo, x: 10, y: 64, z: 10, yaw: 0, pitch:"
+                        + " 0}}\n";
         Files.writeString(oldPath, original);
 
         MapConfigFileRename.State state = MapConfigFileRename.rename(oldPath, newPath, "skyline");
 
         YamlConfiguration renamed = YamlConfiguration.loadConfiguration(newPath.toFile());
         assertEquals("skyline", renamed.getString("name"));
-        assertEquals("buildmart_area", renamed.getString("world-name"));
-        assertEquals("buildmart_area:10:64:10:0:0", renamed.getString("portal"));
-        assertEquals("buildmart_area", renamed.getString("serialized.world"));
-        assertEquals("minecraft:buildmart_area", renamed.getString("serialized.world_key"));
-
+        assertEquals("bingo", renamed.getString("spawns.spectator.world"));
+        assertEquals(64, renamed.getInt("spawns.spectator.y"));
         MapConfigFileRename.rollback(state);
 
         assertEquals(original, Files.readString(oldPath));

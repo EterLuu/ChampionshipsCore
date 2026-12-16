@@ -294,7 +294,6 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         giveElytraToPlayer(player);
         Location spawn =
                 randomSpawnLocation(
-                        false,
                         config.getPlayerSpawnAreaPos1(),
                         config.getPlayerSpawnAreaPos2(),
                         config.getPlayerSpawnYaw(),
@@ -421,7 +420,6 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         }
         Location rejoinSpawn =
                 randomSpawnLocation(
-                        false,
                         config.getPlayerSpawnAreaPos1(),
                         config.getPlayerSpawnAreaPos2(),
                         config.getPlayerSpawnYaw(),
@@ -566,7 +564,6 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
             if (player != null) {
                 Location spawn =
                         randomSpawnLocation(
-                                false,
                                 config.getPlayerSpawnAreaPos1(),
                                 config.getPlayerSpawnAreaPos2(),
                                 config.getPlayerSpawnYaw(),
@@ -597,7 +594,6 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         for (UUID uuid : participants()) {
             Location spawn =
                     randomSpawnLocation(
-                            true,
                             config.getChickenSpawnAreaPos1(),
                             config.getChickenSpawnAreaPos2(),
                             0F,
@@ -608,18 +604,8 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         }
     }
 
-    private Location randomSpawnLocation(
-            boolean chicken, Vector pos1, Vector pos2, Float yaw, Float pitch) {
-        if (pos1 == null || pos2 == null) {
-            var points =
-                    chicken
-                            ? config.getLegacyChickenSpawnPoints()
-                            : config.getLegacyPlayerSpawnPoints();
-            return points.isEmpty()
-                    ? null
-                    : LocationConfig.readLocation(
-                            points.get(ThreadLocalRandom.current().nextInt(points.size())));
-        }
+    private Location randomSpawnLocation(Vector pos1, Vector pos2, Float yaw, Float pitch) {
+        if (pos1 == null || pos2 == null) return null;
         if (pos1.getBlockY() != pos2.getBlockY()) return null;
         Location spectatorSpawn = spectatorSpawn();
         World world = spectatorSpawn == null ? null : spectatorSpawn.getWorld();

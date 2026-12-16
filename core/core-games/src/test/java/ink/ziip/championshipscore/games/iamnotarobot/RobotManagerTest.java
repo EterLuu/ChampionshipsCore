@@ -67,7 +67,7 @@ class RobotManagerTest {
         for (String version : rejected) {
             String original =
                     (version.isEmpty() ? "" : "dont-edit-this:\n  version: " + version + "\n")
-                            + "world-name: robot_verification\n";
+                            + "name: verification\n";
             Files.writeString(file, original);
             assertFalse(
                     new RobotConfig(plugin, "verification")

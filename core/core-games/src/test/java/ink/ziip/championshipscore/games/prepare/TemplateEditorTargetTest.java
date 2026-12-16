@@ -219,8 +219,7 @@ class TemplateEditorTargetTest {
             assertEquals(1, saves);
             var working = (LaserBoxConfig) target.config();
             working.setCopyCount(3);
-            working.setSupplyPoints(
-                    List.of(ConfiguredLocation.read(id.editWorldName() + ":1:2:3:0:0")));
+            working.setSupplyPoints(List.of(new ConfiguredLocation(null, 1, 2, 3, 0, 0)));
             Files.createDirectories(region.getParent());
             Files.writeString(region, "terrain");
             Path asset = working.mapAssetsDir().toPath().resolve(schematic);
@@ -241,7 +240,9 @@ class TemplateEditorTargetTest {
             assertEquals("terrain", Files.readString(region));
             var working = (LaserBoxConfig) target.config();
             assertEquals(3, working.getCopyCount());
-            assertEquals(List.of(ConfiguredLocation.read("1:2:3:0:0")), working.getSupplyPoints());
+            assertEquals(
+                    List.of(new ConfiguredLocation(null, 1, 2, 3, 0f, 0f)),
+                    working.getSupplyPoints());
             assertSame(mounted.get(id.editWorldName()), working.supplies().getFirst().getWorld());
             assertEquals(1, target.persist(true));
             assertTrue(target.config().isPrepareReady());
@@ -274,7 +275,8 @@ class TemplateEditorTargetTest {
             var working = (LaserBoxConfig) target.config();
             assertEquals(1, working.getPrepareRevision());
             assertEquals(
-                    ConfiguredLocation.read("1:2:3:0:0"), working.getSupplyPoints().getFirst());
+                    new ConfiguredLocation(null, 1, 2, 3, 0f, 0f),
+                    working.getSupplyPoints().getFirst());
             working.setCopyCount(2);
             Files.writeString(working.mapAssetsDir().toPath().resolve(schematic), "two");
             Files.writeString(region, "changed");
@@ -324,23 +326,26 @@ class TemplateEditorTargetTest {
     }
 
     @Test
-    void legacyBuildMartDraftAndPublicationKeepCoordinatesAndAssetsLocal() throws Exception {
+    void buildMartDraftAndPublicationKeepCoordinatesAndAssetsLocal() throws Exception {
         var live = setup(GameTypeEnum.BuildMart, BuildMartConfig::new);
         var store = plugin.getWorldManager().templates();
         var draft = store.draftConfigFile(id);
-        var legacy = TemplateEditorTarget.read(draft);
-        legacy.set("prepare.revision", 12);
-        legacy.set("world-name", "old_world");
-        legacy.set("base.portal", "minecraft:old_world:10:64:-5:90:10");
-        legacy.set("hub-portal-point", "old_world:10:64:-5:90:10");
-        legacy.save(draft.toFile());
+        var document = TemplateEditorTarget.read(draft);
+        document.set("prepare.revision", 12);
+
+        document.set(
+                "base.portal", java.util.Map.of("x", 10, "y", 64, "z", -5, "yaw", 90, "pitch", 10));
+        document.set(
+                "hub-portal-point",
+                java.util.Map.of("x", 10, "y", 64, "z", -5, "yaw", 90, "pitch", 10));
+        document.save(draft.toFile());
         var index =
                 Files.createDirectories(store.draftAssetsDir(id)).resolve("material-manifest.yml");
-        Files.writeString(index, "map: Old\nworld: old_world\ntotals: {volume: 7}\n");
+        Files.writeString(index, "map: Old\ntotals: {volume: 7}\n");
         assertTrue(live.initializeTemplateConfiguration(draft, store.draftAssetsDir(id)));
         assertFalse(live.getConfiguration().contains("world-name"));
         assertNull(live.getHubPortalPoint().getWorld());
-        assertTrue(Files.readString(draft).contains("old_world"));
+        assertLocal(draft);
         try (var target = TemplateEditorTarget.open(plugin, id, live)) {
             var working = (BuildMartConfig) target.config();
             assertEquals(0, working.getPrepareRevision());
@@ -362,7 +367,7 @@ class TemplateEditorTargetTest {
         assertLocal(draft);
         assertLocal(index);
         assertEquals(
-                ConfiguredLocation.read("12.25:74.0:-5.5:90.0:-10.0"),
+                new ConfiguredLocation(null, 12.25, 74.0, -5.5, 90.0f, -10.0f),
                 ConfiguredLocation.read(
                         TemplateEditorTarget.read(draft).getConfigurationSection("base.portal")));
         try (var target = TemplateEditorTarget.open(plugin, id, live)) {

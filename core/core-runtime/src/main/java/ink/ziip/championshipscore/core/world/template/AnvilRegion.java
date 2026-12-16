@@ -13,22 +13,6 @@ final class AnvilRegion {
 
     private AnvilRegion() {}
 
-    static boolean contains(Path source, IntPredicate keep) throws IOException {
-        try (var input = new RandomAccessFile(source.toFile(), "r")) {
-            byte[] header = new byte[2 * SECTOR];
-            input.readFully(header);
-            var slots = ByteBuffer.wrap(header);
-            boolean found = false;
-            for (int slot = 0; slot < 1024; slot++) {
-                int location = slots.getInt(slot * 4);
-                if (location == 0 || !keep.test(slot)) continue;
-                checkSlot(input, location, slot);
-                found = true;
-            }
-            return found;
-        }
-    }
-
     static void rewrite(
             Path source, Path target, IntPredicate keep, Consumer<AnvilNbtCodec.Compound> transform)
             throws IOException {
