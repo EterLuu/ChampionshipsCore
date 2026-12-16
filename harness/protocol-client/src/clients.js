@@ -38,7 +38,7 @@ function connect(settings, index, result, state) {
     state.client = null;
     state.cleanup = null;
     if (state.stopRequested) return;
-    if (state.attempts <= settings.reconnectAttempts) {
+    if (state.attempts <= (settings.reconnectAttempts ?? 0) + (state.injectedDisconnects ?? 0)) {
       state.connectTimer = setTimeout(connect, settings.reconnectDelayMs, settings, index, result, state);
     } else {
       result.fatalErrors.push({ name, message: state.lastError || 'connection ended before hold window', attempts: state.attempts });
@@ -121,6 +121,14 @@ async function runClients(settings, signal) {
     disconnectReason: state.disconnectReason || null,
     keepAliveDiagnostics: state.keepAliveDiagnostics || null,
     phase: state.phase || 'WAITING',
+    game: state.game, map: state.map, role: state.role, round: state.round, stage: state.stage,
+    serverTick: state.serverTick, totalRounds: state.totalRounds, timerRemaining: state.timerRemaining,
+    movementFrozen: state.movementFrozen, lastTickRate: state.lastTickRate, tickRateHistory: state.tickRateHistory,
+    stageHistory: state.stageHistory, timerSamples: state.timerSamples, bossBarSamples: state.bossBarSamples,
+    teleportHistory: state.teleportHistory, doubleTeleportAnomalies: state.doubleTeleportAnomalies,
+    setbackStormAnomalies: state.setbackStormAnomalies, movementLockAnomalies: state.movementLockAnomalies,
+    movementProbes: state.movementProbes, spectatorProbeStats: state.spectatorProbeStats,
+    chaosEvents: state.chaosEvents, timerAnomalies: state.timerAnomalies,
     phaseTransitions: state.phaseTransitions || [],
     mechanismPackets: state.mechanismPackets || {},
     mechanismPhases: state.mechanismPhases || {},
@@ -166,6 +174,12 @@ if (require.main === module) {
   process.once('disconnect', disconnected);
   process.once('message', async settings => {
     try {
+      if (settings.forwardTransitions) settings.onTransition = event => {
+        if (process.connected) process.send({ event });
+      };
+      if (settings.forwardSamples) settings.onSample = sample => {
+        if (process.connected) process.send({ sample });
+      };
       const report = await runClients(settings, controller.signal);
       fs.writeFileSync(settings.report, JSON.stringify(report), { flag: 'wx', mode: 0o600 });
       if (!report.success) process.exitCode = 1;

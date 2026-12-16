@@ -28,7 +28,56 @@ public final class TestTelemetryChannel {
             String phase,
             int round,
             String role,
-            long ts) {}
+            long ts,
+            String stage,
+            Integer totalRounds,
+            Integer timerRemaining,
+            Long serverTick,
+            Boolean movementFrozen,
+            Boolean ruleIntroduction) {
+        public Frame(
+                int v,
+                String source,
+                String game,
+                String map,
+                String phase,
+                int round,
+                String role,
+                long ts,
+                String stage,
+                Integer totalRounds,
+                Integer timerRemaining,
+                Long serverTick,
+                Boolean movementFrozen) {
+            this(
+                    v,
+                    source,
+                    game,
+                    map,
+                    phase,
+                    round,
+                    role,
+                    ts,
+                    stage,
+                    totalRounds,
+                    timerRemaining,
+                    serverTick,
+                    movementFrozen,
+                    null);
+        }
+
+        public Frame(
+                int v,
+                String source,
+                String game,
+                String map,
+                String phase,
+                int round,
+                String role,
+                long ts) {
+            this(v, source, game, map, phase, round, role, ts, null, null, null, null, null);
+        }
+    }
 
     public static void send(
             Plugin plugin,
@@ -41,6 +90,63 @@ public final class TestTelemetryChannel {
             String phase,
             int round,
             boolean spectator) {
+        send(
+                plugin, enabled, player, leased, source, game, map, phase, round, spectator, null,
+                null, null, null, null);
+    }
+
+    public static void send(
+            Plugin plugin,
+            boolean enabled,
+            Player player,
+            Predicate<Player> leased,
+            String source,
+            String game,
+            String map,
+            String phase,
+            int round,
+            boolean spectator,
+            String stage,
+            Integer totalRounds,
+            Integer timerRemaining,
+            Long serverTick,
+            Boolean movementFrozen) {
+        send(
+                plugin,
+                enabled,
+                player,
+                leased,
+                source,
+                game,
+                map,
+                phase,
+                round,
+                spectator,
+                stage,
+                totalRounds,
+                timerRemaining,
+                serverTick,
+                movementFrozen,
+                null);
+    }
+
+    public static void send(
+            Plugin plugin,
+            boolean enabled,
+            Player player,
+            Predicate<Player> leased,
+            String source,
+            String game,
+            String map,
+            String phase,
+            int round,
+            boolean spectator,
+            String stage,
+            Integer totalRounds,
+            Integer timerRemaining,
+            Long serverTick,
+            Boolean movementFrozen,
+            Boolean ruleIntroduction) {
         if (!enabled || player == null || !plugin.isEnabled()) return;
         try {
             if (!player.isOnline()
@@ -55,7 +161,13 @@ public final class TestTelemetryChannel {
                             phase,
                             round,
                             spectator ? "SPECTATOR" : "PLAYER",
-                            System.currentTimeMillis());
+                            System.currentTimeMillis(),
+                            stage,
+                            totalRounds,
+                            timerRemaining,
+                            serverTick,
+                            movementFrozen,
+                            ruleIntroduction);
             player.sendPluginMessage(
                     plugin, NAME, JSON.toJson(frame).getBytes(StandardCharsets.UTF_8));
         } catch (RuntimeException failure) {

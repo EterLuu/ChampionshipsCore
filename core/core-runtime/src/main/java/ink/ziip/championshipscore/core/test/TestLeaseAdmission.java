@@ -20,11 +20,15 @@ record TestLeaseAdmission(
         BiPredicate<String, UUID> formalIdentityConflict,
         TestLeaseNonceStore nonces) {
     private void register(
-            TestSession session, List<Lease> leases, List<String> nonceBatch, Instant now) {
+            TestSession session,
+            List<Lease> leases,
+            List<String> nonceBatch,
+            Instant now,
+            boolean signedExtra) {
         var available = Set.copyOf(session.roster().botUsernames());
         var profiles = new HashMap<String, UUID>();
         for (Lease lease : leases) {
-            if (!available.contains(lease.username()))
+            if (!signedExtra && !available.contains(lease.username()))
                 throw new IllegalArgumentException(
                         "username is not a current Bot seat: " + lease.username());
             if (formalIdentityConflict.test(lease.username(), lease.expectedProfileUuid()))
@@ -38,13 +42,26 @@ record TestLeaseAdmission(
                         now,
                         () -> {
                             nonces.consumeAll(nonceBatch);
-                            reservations.reserveAll(profiles);
+                            if (session.mode() == TestSessionMode.OBSERVE)
+                                reservations.reserveObserved(profiles);
+                            else reservations.reserveAll(profiles);
                         });
     }
 
     void registerSigned(TestSession session, String token, Instant now) {
         var claim = verify(session, token, now);
-        register(session, List.of(lease(claim)), List.of(claim.nonce()), now);
+        boolean extra =
+                session.mode() == TestSessionMode.OBSERVE
+                        && !session.roster().botUsernames().contains(claim.username());
+        if (extra
+                && (!session.roster().observationOnly()
+                        || !claim.username().matches("[a-z0-9_]{3,16}")))
+            throw new IllegalArgumentException("invalid observation name");
+        register(session, List.of(lease(claim)), List.of(claim.nonce()), now, extra);
+        if (extra) {
+            session.roster().addObserver(claim.username());
+            session.resumeAuthentication();
+        }
     }
 
     void applyWeb(
@@ -67,7 +84,7 @@ record TestLeaseAdmission(
         var nonceBatch = claims.stream().map(TestLeaseToken.Claims::nonce).toList();
         if (renewal)
             session.identities().renewAll(leases, now, () -> nonces.consumeAll(nonceBatch));
-        else register(session, leases, nonceBatch, now);
+        else register(session, leases, nonceBatch, now, false);
     }
 
     private static Lease lease(TestLeaseToken.Claims claim) {

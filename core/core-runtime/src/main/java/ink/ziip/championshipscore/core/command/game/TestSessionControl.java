@@ -29,7 +29,7 @@ record TestSessionControl(TestSessionManager manager, Function<String, TestEvent
             if (args.length == 0) throw new IllegalArgumentException("missing test command");
             Map<String, ?> response =
                     switch (args[0]) {
-                        case "single", "event" ->
+                        case "single", "event", "observe" ->
                                 Map.of("action", "created", "sessionId", create(args).sessionId());
                         case "status" -> {
                             if (args.length != 1)
@@ -38,6 +38,14 @@ record TestSessionControl(TestSessionManager manager, Function<String, TestEvent
                             yield status == null
                                     ? Map.of("action", "none")
                                     : Map.of("action", "status", "session", status);
+                        }
+                        case "lease-token" -> {
+                            if (args.length != 3)
+                                throw new IllegalArgumentException(
+                                        "expected signed token and session id");
+                            UUID id = UUID.fromString(args[2]);
+                            manager.registerSignedLease(id, args[1]);
+                            yield Map.of("action", "lease-token", "sessionId", id);
                         }
                         case "lease" -> submit(args, Action.LEASE, "web");
                         case "run" -> submit(args, Action.RUN, null);
@@ -60,6 +68,19 @@ record TestSessionControl(TestSessionManager manager, Function<String, TestEvent
     }
 
     TestSession create(String[] args) {
+        if (args.length >= 2
+                && args[0].equalsIgnoreCase("observe")
+                && args[1].equalsIgnoreCase("start")) {
+            if (args.length > 5)
+                throw new IllegalArgumentException(
+                        "usage: observe start [count] [prefix] [start-index]");
+            int count = args.length >= 3 ? Integer.parseInt(args[2]) : TestRoster.TOTAL_SEATS;
+            String prefix = args.length >= 4 ? args[3] : "autobot";
+            int first = args.length >= 5 ? Integer.parseInt(args[4]) : 0;
+            return manager.createSession(
+                    TestSessionMode.OBSERVE,
+                    TestRoster.observe(TestRoster.arbitraryBotUsernames(prefix, first, count)));
+        }
         if (args.length < 3 || !args[1].equalsIgnoreCase("start"))
             throw new IllegalArgumentException("expected a game or event start command");
         if (args[0].equalsIgnoreCase("single")) {

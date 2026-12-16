@@ -1,10 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { runClients } = require('./clients');
-const { credentialsFor } = require('./roster');
+const { credentialsFor, username } = require('./roster');
 const { runShards } = require('./shards');
 const { provisionBots, disableBots } = require('./web-bots');
-const { CoreTestControl } = require('./core-control');
+const { CoreTestControl, RconClient } = require('./core-control');
+const { phases, ChaosInjector } = require('./chaos');
+const { AdaptiveTickGovernor } = require('./tick-governor');
+const { chaosErrors, list } = require('./validation');
 const { gameContract } = require('./matrix');
 
 const DEFAULTS = Object.freeze({
@@ -38,9 +41,13 @@ const DEFAULTS = Object.freeze({
 });
 
 function help() {
-  console.log(`Championships Core protocol harness\n\nEnvironment:\n  CC_TEST_HOST, CC_TEST_PORT, CC_TEST_VERSION, CC_TEST_VIEW_DISTANCE\n  CC_TEST_COUNT, CC_TEST_START_INDEX, CC_TEST_PREFIX, CC_TEST_INTERVAL_MS, CC_TEST_HOLD_MS\n  CC_TEST_CLIENTS_PER_PROCESS=8\n  CC_TEST_RECONNECT_ATTEMPTS, CC_TEST_RECONNECT_DELAY_MS\n  CC_TEST_MODE=window|resident (default: window)\n  CC_TEST_ACTION=idle|look|walk|game (bingo-walk is a legacy compatibility profile)\n  CC_TEST_VOTE_SLOT=0, CC_TEST_SUBMIT_SLOT=0 (window action slots)\n  CC_TEST_MENU_SLOT=0 (game equipment/weapon menu slot)\n  CC_TEST_ALLOW_WORLD_MUTATION=true (CI/window or Core automatic session only)\n  CC_TEST_GAME=<game-token> (optional override for game detection)\n  CC_TEST_IDENTITY_MODE=offline|cc-web\n  CC_TEST_WEB_BASE_URL, CC_TEST_WEB_KEY_ID, CC_TEST_WEB_HMAC_SECRET\n  CC_TEST_BOT_ALLOWED_CIDRS (required to provision accounts)\n  CC_TEST_BOT_CREDENTIALS (optional pre-provisioned per-account credentials)\n  CC_TEST_WEB_DISABLE_ON_FINISH=true (optional; disables the provisioned slots)\n  CC_TEST_REPORT=/tmp/.../bots.json\n  CC_TEST_STOP_FILE=/tmp/.../finished\n  CC_TEST_CORE_AUTO_SESSION=true
+  console.log(`Championships Core protocol harness\n\nEnvironment:\n  CC_TEST_HOST, CC_TEST_PORT, CC_TEST_VERSION, CC_TEST_VIEW_DISTANCE\n  CC_TEST_COUNT, CC_TEST_START_INDEX, CC_TEST_PREFIX, CC_TEST_INTERVAL_MS, CC_TEST_HOLD_MS\n  CC_TEST_CLIENTS_PER_PROCESS=8\n  CC_TEST_RECONNECT_ATTEMPTS, CC_TEST_RECONNECT_DELAY_MS\n  CC_TEST_MODE=window|resident (default: window)\n  CC_TEST_ACTION=idle|look|walk|game|spectator-probe (bingo-walk is a legacy compatibility profile)\n  CC_TEST_VOTE_SLOT=0, CC_TEST_SUBMIT_SLOT=0 (window action slots)\n  CC_TEST_MENU_SLOT=0 (game equipment/weapon menu slot)\n  CC_TEST_ALLOW_WORLD_MUTATION=true (CI/window or Core automatic session only)\n  CC_TEST_GAME=<game-token> (optional override for game detection)\n  CC_TEST_IDENTITY_MODE=offline|cc-web\n  CC_TEST_WEB_BASE_URL, CC_TEST_WEB_KEY_ID, CC_TEST_WEB_HMAC_SECRET\n  CC_TEST_BOT_ALLOWED_CIDRS (required to provision accounts)\n  CC_TEST_BOT_CREDENTIALS (optional pre-provisioned per-account credentials)\n  CC_TEST_WEB_DISABLE_ON_FINISH=true (optional; disables the provisioned slots)\n  CC_TEST_REPORT=/tmp/.../bots.json\n  CC_TEST_STOP_FILE=/tmp/.../finished\n  CC_TEST_CORE_AUTO_SESSION=true
   CC_TEST_CORE_RCON_HOST, CC_TEST_CORE_RCON_PORT, CC_TEST_CORE_RCON_PASSWORD
-  CC_TEST_CORE_SESSION_MODE=single|event
+  CC_TEST_CORE_SESSION_MODE=single|event|observe (observe waits for external commands and stop file)
+  CC_TEST_LEASE_SECRET, CC_TEST_LEASE_SERVER_ID, CC_TEST_LEASE_TTL=3600 (offline automatic sessions)
+  CC_TEST_TICK_GOVERNOR=true, CC_TEST_MIN_TPS=20, CC_TEST_MAX_TPS=100, CC_TEST_TPS_LADDER=20,40,60,80,100
+  CC_TEST_VERIFY_UX_PROBES=true, CC_TEST_SPECTATOR_PROBE=true
+  CC_TEST_DISCONNECT_BOT_LIMIT, CC_TEST_CHAOS_BOT_LIMIT=1, CC_TEST_VOID_PHASES, CC_TEST_DEATH_PHASES
   CC_TEST_CORE_GAME, CC_TEST_CORE_MAP, CC_TEST_CORE_PROFILE
   CC_TEST_CORE_EVENT_PROFILE, CC_TEST_CORE_DIFFICULTY, CC_TEST_CORE_REMIX
   CC_TEST_CORE_AUTO_RUN=true, CC_TEST_CORE_AUTO_STOP=true
@@ -55,7 +62,7 @@ function help() {
   CC_TEST_EXPECT_RECONNECT_PHASES=PREPARATION,PROGRESS,END
   CC_TEST_EXPECT_SCORE_OBJECTIVE=points
   CC_TEST_EXPECT_SCORE_PACKETS=1
-\nresident mode keeps idle Bot clients connected until the absolute stop file is created.\nIt is valid with CC_TEST_ACTION=idle or game and a new CC_TEST_STOP_FILE. The Bot\nhandles proxy/AuthMe/Core login, server teleports, respawn and keep-alive; Core\ncontinues to own teams, game rules, scoring and the normal match lifecycle.\n\nCore should obtain leases with "/cc game test lease web" after creating the session.\n`);
+\nresident mode keeps idle Bot clients connected until the absolute stop file is created.\nIt is valid with CC_TEST_ACTION=idle, game or spectator-probe and a new CC_TEST_STOP_FILE. The Bot\nhandles proxy/AuthMe/Core login, server teleports, respawn and keep-alive; Core\ncontinues to own teams, game rules, scoring and the normal match lifecycle.\n\nOffline automatic sessions sign one lease per name. cc-web uses Core lease web.\n`);
 }
 
 function numberEnv(name, fallback, minimum) {
@@ -121,6 +128,19 @@ function config() {
       password: process.env.CC_TEST_CORE_RCON_PASSWORD || null,
       timeoutMs: numberEnv('CC_TEST_CORE_RCON_TIMEOUT_MS', DEFAULTS.coreRconTimeoutMs, 1000),
     },
+    verifyUxProbes: process.env.CC_TEST_VERIFY_UX_PROBES === 'true',
+    spectatorProbe: process.env.CC_TEST_SPECTATOR_PROBE === 'true',
+    leaseSecret: process.env.CC_TEST_LEASE_SECRET,
+    leaseServerId: process.env.CC_TEST_LEASE_SERVER_ID,
+    leaseTtl: numberEnv('CC_TEST_LEASE_TTL', 3600, 1),
+    tickGovernor: process.env.CC_TEST_TICK_GOVERNOR === 'true',
+    minTps: numberEnv('CC_TEST_MIN_TPS', 20, 1),
+    maxTps: numberEnv('CC_TEST_MAX_TPS', 100, 1),
+    ladder: list(process.env.CC_TEST_TPS_LADDER || '20,40,60,80,100').map(Number),
+    disconnectBotLimit: numberEnv('CC_TEST_DISCONNECT_BOT_LIMIT', null, 0),
+    chaosBotLimit: numberEnv('CC_TEST_CHAOS_BOT_LIMIT', 1, 1),
+    voidPhases: list(process.env.CC_TEST_VOID_PHASES),
+    deathPhases: list(process.env.CC_TEST_DEATH_PHASES),
     disconnectPhase: process.env.CC_TEST_DISCONNECT_PHASE || null,
     disconnectPhases: (process.env.CC_TEST_DISCONNECT_PHASES || process.env.CC_TEST_DISCONNECT_PHASE || '')
       .split(',').map(value => value.trim().toUpperCase()).filter(Boolean),
@@ -150,19 +170,25 @@ function parseCredentials(value) {
 function validateSettings(settings, exists = fs.existsSync) {
   if (!['window', 'resident'].includes(settings.mode))
     throw new Error(`unsupported mode: ${settings.mode}`);
-  if (!['idle', 'look', 'walk', 'game', 'bingo-walk'].includes(settings.action))
+  if (!['idle', 'look', 'walk', 'game', 'bingo-walk', 'spectator-probe'].includes(settings.action))
     throw new Error(`unsupported action: ${settings.action}`);
   if (settings.action === 'game' && settings.game) {
     try { gameContract(settings.game); }
     catch { throw new Error(`unsupported CC_TEST_GAME: ${settings.game}`); }
   }
-  if (settings.mode === 'resident' && !['idle', 'game'].includes(settings.action))
-    throw new Error('resident mode requires CC_TEST_ACTION=idle or game');
+  if (settings.mode === 'resident' && !['idle', 'game', 'spectator-probe'].includes(settings.action))
+    throw new Error('resident mode requires CC_TEST_ACTION=idle, game or spectator-probe');
   if (settings.mode === 'resident' && !settings.stopFile)
     throw new Error('resident mode requires CC_TEST_STOP_FILE');
   const disconnectPhases = settings.disconnectPhases || (settings.disconnectPhase ? [settings.disconnectPhase.toUpperCase()] : []);
-  if (disconnectPhases.some(phase => !['WAITING', 'VOTING', 'PREPARATION', 'COUNTDOWN', 'PROGRESS', 'END'].includes(phase)))
-    throw new Error(`unsupported disconnect phase: ${disconnectPhases.find(phase => !['WAITING', 'VOTING', 'PREPARATION', 'COUNTDOWN', 'PROGRESS', 'END'].includes(phase))}`);
+  if (disconnectPhases.some(phase => !phases.includes(phase)))
+    throw new Error(`unsupported disconnect phase: ${disconnectPhases.find(phase => !phases.includes(phase))}`);
+  for (const phase of [...settings.voidPhases || [], ...settings.deathPhases || []])
+    if (!phases.includes(phase)) throw new Error(`unsupported chaos phase: ${phase}`);
+  for (const limit of [settings.disconnectBotLimit, settings.chaosBotLimit])
+    if (limit != null && (!Number.isSafeInteger(limit) || limit < 0)) throw new Error('invalid chaos bot limit');
+  if ((settings.tickGovernor || settings.voidPhases?.length || settings.deathPhases?.length)
+      && (!settings.coreRcon?.host || !settings.coreRcon.password)) throw new Error('sandbox RCON is required');
   if (settings.identityMode !== undefined && !['offline', 'cc-web'].includes(settings.identityMode))
     throw new Error(`unsupported identity mode: ${settings.identityMode}`);
   if (settings.stopFile && (!path.isAbsolute(settings.stopFile) || exists(settings.stopFile)))
@@ -177,12 +203,20 @@ function validateSettings(settings, exists = fs.existsSync) {
     throw new Error('CC_TEST_ALLOW_WORLD_MUTATION requires a window or Core automatic session');
   if (settings.coreAutoSession) {
     if (settings.mode !== 'resident') throw new Error('Core auto session requires CC_TEST_MODE=resident');
-    if (!['idle', 'game'].includes(settings.action))
-      throw new Error('Core auto session requires CC_TEST_ACTION=idle or game');
-    if (settings.identityMode !== 'cc-web') throw new Error('Core auto session requires CC_TEST_IDENTITY_MODE=cc-web');
-    if (settings.count !== 64 || settings.startIndex !== 0 || settings.prefix !== 'autobot')
+    if (!['idle', 'game', 'spectator-probe'].includes(settings.action))
+      throw new Error('Core auto session requires CC_TEST_ACTION=idle, game or spectator-probe');
+    if (settings.identityMode === 'offline') {
+      if (!settings.leaseServerId || Buffer.byteLength(settings.leaseSecret || '') < 32)
+        throw new Error('offline sessions require CC_TEST_LEASE_SERVER_ID and 32+ byte CC_TEST_LEASE_SECRET');
+    } else if (settings.identityMode !== 'cc-web') throw new Error('invalid automatic identity mode');
+    if (settings.coreSessionMode === 'observe') {
+      if (!/^[a-z0-9_]+$/.test(settings.prefix) || settings.count > 1024 || settings.count < 1
+          || username(settings.prefix, settings.startIndex + settings.count - 1).length > 16
+          || settings.startIndex < 0 || (settings.identityMode === 'cc-web' && settings.startIndex + settings.count > 64))
+        throw new Error('invalid observation roster');
+    } else if (settings.count !== 64 || settings.startIndex !== 0 || settings.prefix !== 'autobot')
       throw new Error('Core auto session requires the default 64-seat autobot00..autobot63 roster');
-    if (!['single', 'event'].includes(settings.coreSessionMode))
+    if (!['single', 'event', 'observe'].includes(settings.coreSessionMode))
       throw new Error(`unsupported Core session mode: ${settings.coreSessionMode}`);
     if (settings.coreSessionMode === 'single' && (!settings.coreGame || !settings.coreMap))
       throw new Error('Core single session requires CC_TEST_CORE_GAME and CC_TEST_CORE_MAP');
@@ -213,16 +247,56 @@ function applyMatrixExpectations(settings) {
   return settings;
 }
 
-async function runBotProcesses(settings, signal) {
-  if (settings.count > settings.clientsPerProcess)
-    return runShards(settings, signal);
-  return runClients(settings, signal);
+async function runBotProcesses(settings, signal,
+  run = settings.count > settings.clientsPerProcess ? runShards : runClients, client = null) {
+  const inject = settings.voidPhases?.length || settings.deathPhases?.length;
+  if (!settings.tickGovernor && !inject) return run(settings, signal);
+  const rcon = client ?? new RconClient(settings.coreRcon);
+  const controller = new AbortController();
+  const governor = settings.tickGovernor ? new AdaptiveTickGovernor(rcon, {
+    minTps: settings.minTps, maxTps: settings.maxTps, ladder: settings.ladder,
+    onFailure: error => controller.abort(error),
+  }) : null;
+  const chaos = inject ? new ChaosInjector(settings, rcon) : null;
+  const interrupt = () => controller.abort(new Error('sandbox interrupted'));
+  process.once('SIGINT', interrupt);
+  process.once('SIGTERM', interrupt);
+  try {
+    await governor?.start();
+    const report = await run({ ...settings,
+      onTransition: chaos && (event => chaos.transition(event)),
+      onSample: governor && (sample => governor.observe(sample)),
+    }, signal ? AbortSignal.any([signal, controller.signal]) : controller.signal);
+    if (governor) report.tickGovernor = governor.history;
+    if (chaos) {
+      const events = await chaos.finish();
+      report.chaosEvents.push(...events);
+      const failures = chaosErrors(report.players, events, settings);
+      for (const [action, phases] of chaos.actions) {
+        for (const phase of phases || []) {
+          if (!events.some(e => e.action === action && e.phase === phase))
+            failures.push(`missing ${action} injection in ${phase}`);
+        }
+      }
+      if (failures.length) {
+        report.success = report.validation.passed = false;
+        report.validation.errors.push(...failures);
+        report.fatalErrors.push(...failures.map(message => ({ message })));
+      }
+    }
+    controller.signal.throwIfAborted();
+    return report;
+  } finally {
+    process.removeListener('SIGINT', interrupt);
+    process.removeListener('SIGTERM', interrupt);
+    await governor?.stop();
+  }
 }
 
 async function runCoreGame(settings, control, signal) {
   const poll = { timeoutMs: settings.coreTimeoutMs, intervalMs: settings.coreStatusIntervalMs, signal };
   await control.waitForReady(poll);
-  if (!settings.coreAutoRun) return;
+  if (!settings.coreAutoRun || settings.coreSessionMode === 'observe') return;
   signal.throwIfAborted();
   await control.run();
   const terminal = await control.waitForTerminal(poll);
@@ -249,7 +323,8 @@ async function runWithCoreSession(settings, control = new CoreTestControl(settin
   try {
     owner = await control.start();
     await prepareAccounts(settings, provision);
-    await control.leaseWeb();
+    if (settings.identityMode === 'offline') await control.leaseOffline();
+    else await control.leaseWeb();
     pending.push(runBots(settings, controller.signal));
     pending.push(runCoreGame(settings, control, controller.signal));
     [report] = await Promise.all(pending);
@@ -265,7 +340,7 @@ async function runWithCoreSession(settings, control = new CoreTestControl(settin
   if (owner && settings.coreAutoStop) {
     try { await control.stop(); } catch (error) { failures.push(error); }
   }
-  if (owner && settings.webDisableOnFinish) {
+  if (owner && settings.webDisableOnFinish && settings.identityMode !== 'offline') {
     try {
       const current = await control.status();
       if (current.state !== 'NONE' && current.sessionId !== owner.sessionId)
@@ -311,4 +386,4 @@ function writeReport(settings, result) {
 
 if (require.main === module) main().catch(error => { console.error(error.stack || error); process.exitCode = 2; });
 
-module.exports = { config, validateSettings, applyMatrixExpectations, runWithCoreSession };
+module.exports = { config, validateSettings, applyMatrixExpectations, runWithCoreSession, runBotProcesses };

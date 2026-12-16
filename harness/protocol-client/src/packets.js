@@ -141,13 +141,26 @@ function telemetryFrame(packet) {
   if (packet?.channel !== TELEMETRY_CHANNEL || !(packet.data instanceof Uint8Array)
       || packet.data.byteLength > 32766) return null;
   try {
-    const { v, source, game, map, phase, round, role, ts } = JSON.parse(decoder.decode(packet.data));
+    const frame = JSON.parse(decoder.decode(packet.data));
+    const { v, source, game, map, phase, round, role, ts } = frame;
     if (v !== 1 || !['core', 'bingo'].includes(source)
         || typeof game !== 'string' || !game.trim() || typeof map !== 'string'
         || !['WAITING', 'VOTING', 'PREPARATION', 'COUNTDOWN', 'PROGRESS', 'END'].includes(phase)
         || !['PLAYER', 'SPECTATOR'].includes(role) || !Number.isSafeInteger(round) || round < 1
         || !Number.isSafeInteger(ts) || ts < 0) return null;
-    return { v, source, game, map, phase, round, role, ts };
+    const result = { v, source, game, map, phase, round, role, ts };
+    for (const key of ['stage', 'totalRounds', 'timerRemaining', 'serverTick', 'movementFrozen', 'ruleIntroduction']) {
+      const value = frame[key];
+      if (value == null) continue;
+      if (key === 'stage') {
+        if (!['WAITING', 'LOADING', 'PREPARATION', 'COUNTDOWN', 'PROGRESS', 'STOPPING',
+          'END', 'HELD_INTERMISSION', 'SCHEDULE_COUNTDOWN'].includes(value)) return null;
+      } else if (key === 'movementFrozen' || key === 'ruleIntroduction') {
+        if (typeof value !== 'boolean') return null;
+      } else if (!Number.isSafeInteger(value) || value < (key === 'totalRounds' ? round : 0)) return null;
+      result[key] = value;
+    }
+    return result;
   } catch {
     return null;
   }

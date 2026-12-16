@@ -55,7 +55,7 @@ public final class TestMainCommand extends BaseMainCommand {
         }
         try {
             switch (args[0].toLowerCase(java.util.Locale.ROOT)) {
-                case "single", "event" ->
+                case "single", "event", "observe" ->
                         CoreMessages.sendAdminSuccess(
                                 sender,
                                 MessageConfig.codeText(
@@ -260,6 +260,7 @@ public final class TestMainCommand extends BaseMainCommand {
                     List.of(
                             "single",
                             "event",
+                            "observe",
                             "lease",
                             "join",
                             "leave",
@@ -270,8 +271,8 @@ public final class TestMainCommand extends BaseMainCommand {
                     args[0]);
         if (args[0].equalsIgnoreCase("single") && args.length == 2)
             return filterStartsWith(List.of("start"), args[1]);
-        if (args[0].equalsIgnoreCase("event") && args.length == 2)
-            return filterStartsWith(List.of("start"), args[1]);
+        if ((args[0].equalsIgnoreCase("event") || args[0].equalsIgnoreCase("observe"))
+                && args.length == 2) return filterStartsWith(List.of("start"), args[1]);
         if (args[0].equalsIgnoreCase("stop") && args.length == 2)
             return filterStartsWith(List.of("--confirm"), args[1]);
         if (args[0].equalsIgnoreCase("lease") && args.length == 2)

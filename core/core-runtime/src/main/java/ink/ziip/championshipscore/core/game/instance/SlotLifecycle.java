@@ -238,17 +238,43 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         return getExecutionContext().roundNumber();
     }
 
+    private boolean telemetryEnabled() {
+        return Boolean.TRUE.equals(CCConfig.TEST_ENABLED)
+                && plugin != null
+                && plugin.getTestSessionManager() != null;
+    }
+
     public final void publishTestState(Player player) {
-        if (Boolean.TRUE.equals(CCConfig.TEST_ENABLED) && isTestRun())
-            TestTelemetryPublisher.publish(plugin, slot(), player, telemetryRound());
+        if (telemetryEnabled() && player != null) {
+            boolean held =
+                    plugin.getGameManager() != null
+                            && plugin.getGameManager().getNextRoundHoldArea(player.getUniqueId())
+                                    == this;
+            TestTelemetryPublisher.publish(
+                    plugin,
+                    slot(),
+                    player,
+                    telemetryRound(),
+                    held ? "HELD_INTERMISSION" : getGameStageEnum().name(),
+                    null);
+        }
     }
 
     public final void publishTestState() {
-        if (!Boolean.TRUE.equals(CCConfig.TEST_ENABLED)
-                || plugin == null
-                || !isTestRun()
-                || plugin.getTestSessionManager() == null) return;
+        if (!telemetryEnabled()) return;
         for (var id : audience().viewers()) publishTestState(plugin.getServer().getPlayer(id));
+    }
+
+    final void publishTimer(int remaining) {
+        if (!telemetryEnabled()) return;
+        for (var id : audience().viewers())
+            TestTelemetryPublisher.publish(
+                    plugin,
+                    slot(),
+                    plugin.getServer().getPlayer(id),
+                    telemetryRound(),
+                    getGameStageEnum().name(),
+                    remaining);
     }
 
     protected GameTypeEnum gameTypeEnum;
@@ -860,6 +886,9 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     private void releaseParticipants(GameRun releasing) {
+        // The registry and spectator routes are empty by the time a restored slot becomes idle.
+        var viewers = telemetryEnabled() ? audience().viewers() : Set.<UUID>of();
+        int round = viewers.isEmpty() ? 1 : telemetryRound();
         releasing.retire();
         if (!ownsRun(releasing)) return;
         if (releasing.nextRound)
@@ -871,6 +900,17 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         if (ownsRun(releasing)) plugin.getGameManager().releaseInstanceParticipants(slot());
         if (ownsRun(releasing) && releasing.context.runMode() == GameRunMode.DAILY)
             plugin.getDailyManager().releaseSession(slot());
+        if (ownsRun(releasing))
+            for (var id : viewers) {
+                if (plugin.getGameManager().getNextRoundHoldArea(id) != this)
+                    TestTelemetryPublisher.publish(
+                            plugin,
+                            slot(),
+                            plugin.getServer().getPlayer(id),
+                            round,
+                            "WAITING",
+                            null);
+            }
     }
 
     /** Game-specific release, performed while the old roster is still available. */
@@ -946,6 +986,11 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     public void prepareParticipantForNextRound(@NotNull Player player) {
+        // Mark the boundary before recovery can send a position correction. A role change
+        // during recovery publishes the updated role through SpectatorManager.
+        if (telemetryEnabled())
+            TestTelemetryPublisher.publish(
+                    plugin, slot(), player, telemetryRound(), "HELD_INTERMISSION", null);
         if (retainsParticipantSpectatorsForNextRound()) recovery.holdForNextRound(player);
         else recovery.waitAtArena(player);
     }

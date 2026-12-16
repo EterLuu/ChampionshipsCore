@@ -137,6 +137,7 @@ final class GamePreparation {
             if (!currentIntroduction(run)) return;
             instance.recovery().introduce();
             if (!currentIntroduction(run)) return;
+            instance.publishTestState();
             instance.teleportIntroductionParticipants(spawn);
             if (!currentIntroduction(run)) return;
             if (!interactive) {
@@ -190,6 +191,7 @@ final class GamePreparation {
                 }
             }
             if (!currentIntroduction(run)) return;
+            instance.publishTimer(run.remaining);
             instance.showPreparationCountdown(run.remaining);
             if (!currentIntroduction(run)) return;
             if (run.remaining-- > 0) return;
@@ -241,6 +243,7 @@ final class GamePreparation {
     private void tickCountdown(Run run, String gameTitle, Start start, Runnable onStart) {
         if (!currentCountdown(run)) return;
         try {
+            instance.publishTimer(run.remaining);
             if (run.remaining > 0) {
                 if (start != null && run.remaining > 5) {
                     instance.showPreparationCountdown(run.remaining);

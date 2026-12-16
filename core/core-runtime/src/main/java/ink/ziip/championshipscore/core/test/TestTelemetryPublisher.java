@@ -3,7 +3,9 @@ package ink.ziip.championshipscore.core.test;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.entity.Player;
 
@@ -41,26 +43,87 @@ public final class TestTelemetryPublisher {
     }
 
     public static void publish(RuntimePlugin plugin, ArenaSlot<?> area, Player player, int round) {
-        if (!Boolean.TRUE.equals(CCConfig.TEST_ENABLED)
-                || player == null
-                || plugin.getTestSessionManager() == null
-                || area.isDisposed()) return;
+        publish(plugin, area, player, round, area.getGameStageEnum().name(), null);
+    }
+
+    public static void publish(
+            RuntimePlugin plugin,
+            ArenaSlot<?> area,
+            Player player,
+            int round,
+            String stage,
+            Integer remaining) {
+        if (!Boolean.TRUE.equals(CCConfig.TEST_ENABLED) || player == null || area.isDisposed())
+            return;
+        var sessions = plugin.getTestSessionManager();
+        if (sessions == null || !sessions.hasTestLease(player.getName())) return;
         var phase =
-                switch (area.getGameStageEnum()) {
-                    case LOADING, PREPARATION -> "PREPARATION";
-                    case STOPPING, END -> "END";
-                    default -> area.getGameStageEnum().name();
+                switch (stage) {
+                    case "LOADING" -> "PREPARATION";
+                    case "STOPPING" -> "END";
+                    case "HELD_INTERMISSION" -> "WAITING";
+                    default -> stage;
                 };
+        var game = area.getGameTypeEnum();
+        int total =
+                area.isFormalEventRun() && plugin.getScheduleManager() != null
+                        ? plugin.getScheduleManager().totalRounds(game)
+                        : 0;
+        var session = sessions.activeSession();
+        if (area.isTestRun() && session != null && session.eventPlan() != null)
+            total = session.eventPlan().rounds().size();
         TestTelemetryChannel.send(
                 plugin,
-                Boolean.TRUE.equals(CCConfig.TEST_ENABLED),
+                true,
                 player,
-                target -> plugin.getTestSessionManager().hasTestLease(target.getName()),
+                target -> sessions.hasTestLease(target.getName()),
                 "core",
-                area.getGameTypeEnum().commandName(),
+                game.commandName(),
                 Objects.toString(area.getGameConfig().getAreaName(), ""),
                 phase,
                 round,
-                area.isManagedSpectator(player));
+                area.isManagedSpectator(player),
+                stage,
+                total >= round ? total : null,
+                remaining,
+                ServerTickClock.currentTick(),
+                stage.equals("COUNTDOWN") && area.freezeMovementDuringCountdown(),
+                area.isIntroductionPhase() ? Boolean.TRUE : null);
+    }
+
+    public static void schedule(
+            RuntimePlugin plugin,
+            GameTypeEnum game,
+            String map,
+            int round,
+            int total,
+            int remaining) {
+        if (!Boolean.TRUE.equals(CCConfig.TEST_ENABLED)) return;
+        var sessions = plugin.getTestSessionManager();
+        if (sessions == null) return;
+        long tick = ServerTickClock.currentTick();
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            if (!sessions.hasTestLease(player.getName())) continue;
+            boolean spectator =
+                    plugin.getGameManager()
+                            .getSpectatorManager()
+                            .isGameSpectator(player.getUniqueId());
+            TestTelemetryChannel.send(
+                    plugin,
+                    true,
+                    player,
+                    target -> sessions.hasTestLease(target.getName()),
+                    "core",
+                    game.commandName(),
+                    map,
+                    "PREPARATION",
+                    round,
+                    spectator,
+                    "SCHEDULE_COUNTDOWN",
+                    total,
+                    remaining,
+                    tick,
+                    false);
+        }
     }
 }

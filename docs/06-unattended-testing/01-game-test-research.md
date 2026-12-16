@@ -12,6 +12,11 @@ Node 24 客户端位于 `harness/protocol-client`。客户端通过 `minecraft:r
 | `game`、`map` | 非空游戏名和地图字符串 |
 | `phase` | `WAITING`、`VOTING`、`PREPARATION`、`COUNTDOWN`、`PROGRESS`、`END` |
 | `round`、`role`、`ts` | 从 1 开始的轮次，`PLAYER` 或 `SPECTATOR`，毫秒时间戳 |
+| 可选 `stage`、`totalRounds` | 场地阶段枚举名、`SCHEDULE_COUNTDOWN` 或 `HELD_INTERMISSION`，已知的总轮数 |
+| 可选 `timerRemaining`、`serverTick` | 剩余秒数与服务端 tick。计时器每 20 tick 采样一次 |
+| 可选 `movementFrozen`、`ruleIntroduction` | 倒计时是否锁定移动，以及当前是否正在进行规则介绍 |
+
+Core 在开启测试时向持有效租约的本场玩家和旁观者发包，覆盖正式、手动、日常及测试比赛。赛程和决赛开场倒计时发给在线租约持有者。轮间留场沿用 `phase=WAITING`，开场倒计时沿用 `phase=PREPARATION`。旧版 Worker 帧可以省略所有可选字段。
 
 `src/packets.js` 拒绝超过 32,766 字节、非法 UTF-8 或字段不合规的帧。首个有效帧接管阶段判断，同阶段换轮或角色变化也要记录。标题、ActionBar 和系统消息仅用于未取得遥测时的推断。阶段证据不能代替服务端计分、实际转服和资源交还记录。
 
@@ -100,12 +105,14 @@ resident 使用无限等待窗口，直到外部创建 stop file。`idle` Bot �
 
 自动驱动使用和 Core 同一版本的 [Harness](../../harness/protocol-client/README.md#core-受管运行)。只有协调进程持有 RCON 与 Web 管理凭据。RCON 仅限隔离网或受控内部网络。先让管理员核对发送者具备 `cc.test.automation`，两端均允许测试。`--json` 与人工命令共用权限检查、参数解析和会话管理，不提供额外权限。操作员继续使用上面的普通命令。
 
-RCON 发送下表中的完整字符串，省略游戏内命令的斜线。`<id>` 一律取自本次创建回执的完整 `sessionId`，不能用比赛 ID 或上一会话的值。单局和赛程只选一种。
+RCON 发送下表中的完整字符串，省略游戏内命令的斜线。`<id>` 一律取自本次创建回执的完整 `sessionId`，不能用比赛 ID 或上一会话的值。单局、测试赛程和观察会话三选一。
 
 | RCON 命令 | 成功回执和下一步 |
 | --- | --- |
 | `cc game test --json single start bingo area default EASY NONE` | `action=created`，记录 `sessionId`。单局不填难度与奇遇时采用固定积分默认参数 |
 | `cc game test --json event start bingo-return` | `action=created`，记录 `sessionId`。读取 [双轮示例](../05-validation/07-bingo-regression.md#受管测试会话)。省略可选参数保留每轮设置，显式传 `NORMAL NONE` 也会覆盖全部轮次 |
+| `cc game test --json observe start [count] [prefix] [start-index]` | `action=created`。默认 64、`autobot`、0。仅管理测试连接，正式队伍和开赛由沙箱编排器管理 |
+| `cc game test --json lease-token <signed-token> <id>` | `action=lease-token` 与原 ID。逐个登记已签名的租约，观察会话可用额外姓名追加观众 |
 | `cc game test --json lease web <id>` | `action=lease` 与原 ID。异步签发完成前不启动客户端 |
 | `cc game test --json status` | 空闲时 `action=none`，有会话时 `action=status` 且含 `session`。清理过程中仍可查到原所有者 |
 | `cc game test --json run <id>` | `action=run` 与原 ID。继续查状态及本场实际开始事件 |
@@ -132,10 +139,14 @@ RCON 发送下表中的完整字符串，省略游戏内命令的斜线。`<id>`
 ```
 
 1. 校验创建回执后再申请 Web 账号和租约。缺少回复、无权限文本、格式错误、`action=error` 或会话 ID 不同都要停下并报错。创建请求超时可能已经生效。先由操作员用 `status` 核对，控制器不能接管来源不明的会话，也不能靠解析本地化文案猜测成功。
-2. `mode` 为 `SINGLE_GAME` 或 `EVENT`。`webLeases` 表示当前席位版本的 Web 登记已成功后，登记表中的身份数。`leaseFailed` 说明本次异步签发失败。全 Bot 自动会话等待 64，再接入客户端。`bound` 统计已有 UUID 的席位，包含开发者。到达 `READY`、`bound=64` 且 `transientTeams=16` 后才能 `run`。
+2. `SINGLE_GAME` 和 `EVENT` 使用固定名册。`webLeases` 表示当前席位版本的 Web 登记已成功后，登记表中的身份数。`leaseFailed` 说明本次异步签发失败。全 Bot 自动会话等待 64，再接入客户端。`bound` 统计已有 UUID 的席位，包含开发者。到达 `READY`、`bound=64` 且 `transientTeams=16` 后才能 `run`。
 3. `eventRound` 是从 0 开始的轮次索引，单局、尚未开始或编排已解除时为 -1。`standings` 是已有累计成绩的玩家数。`RUNNING` 可含路由、回厅和世界恢复，不能单凭会话状态认定 Worker 已开赛。跨服逐场核对 `matchId + epoch` 与 `STARTED`。
 4. 自动开赛的正常终点仅为 `COMPLETED`。`FAILED`、`STOPPING`、`CLOSED`、提前消失或变更 ID 都会失败。读取终局后协调进程创建 stop file，等待各进程交报告，再按配置关闭原会话。`cleanupFailed` 时保留现场，修复原因后仅对原 ID 重试停止。`lease`、`run` 和 `stop` 回执都只表示受理，后续观察结果决定成败。
 5. 同步修改 `TestSessionControl`、`TestSessionManager.Status`、`src/core-control.js` 及两端测试。先部署能识别该接口的 Core，再运行对应版本的协调进程。旧控制器不得用状态文本兜底。这个接口独立于 Core 与 Worker 间的比赛协议 v12。
+
+### 沙箱观察会话
+
+`OBSERVE` 允许按姓名范围配置部分名册和追加签名观众。收到全部 AuthMe 确认后为 `READY`，`transientTeams=0`。追加观众或断线时回到 `AUTHENTICATING`，已开始的正式比赛由原比赛管理器继续推进。先登记租约并完成登录，再配置正式队伍，使用正常的 `/cc start`、`/cc event`、`/cc finale` 和 `/cc spectate` 流程。观察会话没有 `run` 和自动终局。停止时撤销租约、释放本次新增的身份预留，既有身份保护记录继续生效。正式队伍及成绩由沙箱独立管理。加速、探针和故障注入见 [Harness 沙箱运行](../../harness/protocol-client/README.md#隔离沙箱观察与故障注入)。
 
 ## 运行模式与数据
 

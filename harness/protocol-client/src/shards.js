@@ -64,8 +64,11 @@ function shardSettings(settings, plan, report, processes) {
   const client = {};
   for (const key of ['host', 'port', 'version', 'viewDistance', 'mode', 'prefix', 'identityMode', 'uuidMode',
     'reconnectAttempts', 'reconnectDelayMs', 'holdMs', 'stopFile', 'action', 'game', 'voteSlot', 'submitSlot',
-    'menuSlot', 'disconnectPhases', 'disconnectDelayMs', 'allowWorldMutation']) client[key] = settings[key];
-  return { ...client, ...plan, report, intervalMs: settings.intervalMs * processes,
+    'menuSlot', 'disconnectPhases', 'disconnectDelayMs', 'allowWorldMutation', 'disconnectBotLimit',
+    'spectatorProbe', 'verifyUxProbes']) client[key] = settings[key];
+  return { ...client, ...plan, report, rosterStartIndex: settings.startIndex,
+    forwardTransitions: !!settings.onTransition, forwardSamples: !!settings.onSample,
+    intervalMs: settings.intervalMs * processes,
     credentials: credentialsFor(settings, plan), password: settings.credentials ? undefined : settings.password };
 }
 
@@ -94,6 +97,10 @@ async function runShards(settings, signal) {
         let stderr = '';
         child.stderr.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-8192); });
         child.once('error', error => { resolve({ workerError: error.message }); });
+        child.on('message', ({ event, sample }) => {
+          if (event) settings.onTransition?.(event);
+          if (sample) settings.onSample?.(sample);
+        });
         child.send(allocation);
         child.once('exit', (exitCode, signal) => {
           children.delete(child);

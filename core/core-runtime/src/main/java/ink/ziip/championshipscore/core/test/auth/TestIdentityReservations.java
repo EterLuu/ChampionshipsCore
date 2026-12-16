@@ -101,6 +101,33 @@ public final class TestIdentityReservations {
         }
     }
 
+    // Only OBSERVE reservations added by this session may be removed. Historical denials
+    // belonging to fixed-roster tests survive both observation and server restarts.
+    private final Set<Identity> temporary = new HashSet<>();
+
+    public synchronized void reserveObserved(Map<String, UUID> profiles) {
+        profiles.forEach(
+                (name, id) -> {
+                    var identity = new Identity(name, id);
+                    if (!identities.contains(identity)) temporary.add(identity);
+                });
+        reserveAll(profiles);
+    }
+
+    public synchronized void releaseObserved() {
+        if (temporary.isEmpty()) return;
+        var changed = new HashSet<>(identities);
+        changed.removeAll(temporary);
+        try {
+            if (file != null) persist(changed);
+            publish(changed);
+            committed = identities;
+            temporary.clear();
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Cannot release observation identities", failure);
+        }
+    }
+
     private void publish(Set<Identity> values) {
         identities = Set.copyOf(values);
         var nextNames = new HashSet<String>();

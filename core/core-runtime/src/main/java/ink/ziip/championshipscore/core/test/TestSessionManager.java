@@ -76,6 +76,7 @@ public final class TestSessionManager extends BaseManager
     private record WebRegistration(long revision, CompletableFuture<Integer> result) {}
 
     private WebRegistration webRegistration;
+    private final Set<String> webNames = new HashSet<>();
 
     /** The batch outlives the orchestrator when a stop races an asynchronous admission. */
     record PendingStart(
@@ -224,6 +225,8 @@ public final class TestSessionManager extends BaseManager
             throw new IllegalStateException("a test session is already active");
         if (cleanupOwner != null || !transientTeams.isEmpty())
             throw new IllegalStateException("previous test game is still cleaning up");
+        if (mode == TestSessionMode.OBSERVE && !roster.observationOnly())
+            roster = TestRoster.observe(roster.botUsernames());
         TestSession session =
                 new TestSession(
                         UUID.randomUUID(),
@@ -235,6 +238,7 @@ public final class TestSessionManager extends BaseManager
         session.beginAuthentication();
         active = session;
         webRegistration = null;
+        webNames.clear();
         observedBotUuids.clear();
         pendingStart = null;
         return session;
@@ -250,7 +254,18 @@ public final class TestSessionManager extends BaseManager
     }
 
     public synchronized void registerSignedLease(String token, Instant now) {
-        leases.registerSigned(authenticating(), token, now);
+        if (isEnabled()
+                && active != null
+                && active.mode() == TestSessionMode.OBSERVE
+                && active.state() == TestSessionState.READY)
+            leases.registerSigned(active, token, now);
+        else leases.registerSigned(authenticating(), token, now);
+    }
+
+    public synchronized void registerSignedLease(UUID expected, String token) {
+        if (active == null || !active.sessionId().equals(expected))
+            throw new IllegalStateException("test session changed");
+        registerSignedLease(token, Instant.now());
     }
 
     /**
@@ -289,6 +304,7 @@ public final class TestSessionManager extends BaseManager
         if (active != session || session.state().terminal() || unloading) return;
         var names =
                 session.roster().botUsernames().stream()
+                        .filter(webNames::contains)
                         .filter(name -> session.identities().snapshot(name) != null)
                         .toList();
         requestLeases(session, names, session.roster().botSeatRevision(), true)
@@ -332,7 +348,10 @@ public final class TestSessionManager extends BaseManager
                                             "test session or Bot seats changed while obtaining"
                                                     + " leases");
                                 leases.applyWeb(session, response, Instant.now(), renewal);
-                                if (!renewal) scheduleWebLeaseRenewal(session);
+                                if (!renewal) {
+                                    webNames.addAll(usernames);
+                                    scheduleWebLeaseRenewal(session);
+                                }
                                 return session.identities().size();
                             }
                         });
@@ -414,7 +433,10 @@ public final class TestSessionManager extends BaseManager
                 request != null
                                 && request.state() == java.util.concurrent.Future.State.SUCCESS
                                 && webRegistration.revision() == session.roster().botSeatRevision()
-                        ? session.identities().size()
+                        ? (int)
+                                webNames.stream()
+                                        .filter(name -> session.identities().snapshot(name) != null)
+                                        .count()
                         : 0;
         return new Status(
                 session.sessionId(),
@@ -438,6 +460,7 @@ public final class TestSessionManager extends BaseManager
         Objects.requireNonNull(uuid, "uuid");
         TestSession owner = cleanupOwner != null ? cleanupOwner : active;
         return owner != null
+                && owner.mode() != TestSessionMode.OBSERVE
                 && owner.state() != TestSessionState.CLOSED
                 && (owner.state() != TestSessionState.FAILED || cleanupOwner == owner)
                 && owner.roster().seatForMember(uuid) != null;
@@ -492,8 +515,12 @@ public final class TestSessionManager extends BaseManager
     }
 
     public synchronized boolean hasTestLease(String username) {
-        return (active != null && active.identities().snapshot(username) != null)
-                || reservations.containsName(username);
+        if (!isEnabled() || active == null) return false;
+        var binding = active.identities().snapshot(username);
+        return binding != null
+                && active.isCurrent(binding.generation())
+                && binding.state() != TestIdentityRegistry.BindingState.REVOKED
+                && binding.expiresAt().isAfter(Instant.now());
     }
 
     public synchronized boolean ownsLogin(
@@ -729,8 +756,9 @@ public final class TestSessionManager extends BaseManager
 
     private void requirePreparation() {
         if (active == null) throw new IllegalStateException("no test session");
-        if (active.state() != TestSessionState.AUTHENTICATING
-                && active.state() != TestSessionState.READY)
+        if (active.mode() == TestSessionMode.OBSERVE
+                || (active.state() != TestSessionState.AUTHENTICATING
+                        && active.state() != TestSessionState.READY))
             throw new IllegalStateException(
                     "developer changes are only allowed during preparation");
         if (plugin != null && !Bukkit.isPrimaryThread())
@@ -744,8 +772,14 @@ public final class TestSessionManager extends BaseManager
         UUID uuid = player.getUniqueId();
         Player current = Bukkit.getPlayer(uuid);
         if (current != null && current != player) return;
-        if (active.state() == TestSessionState.RUNNING) {
-            active.identities().markDisconnected(uuid, pending);
+        if (active.state() == TestSessionState.RUNNING
+                || active.mode() == TestSessionMode.OBSERVE) {
+            if (active.identities().markDisconnected(uuid, pending)
+                    && active.mode() == TestSessionMode.OBSERVE) {
+                var seat = active.roster().seatForMember(uuid);
+                if (seat != null) active.roster().unbindBot(seat.botUsername(), uuid);
+                active.resumeAuthentication();
+            }
             return;
         }
         if (active.state() != TestSessionState.AUTHENTICATING
@@ -810,6 +844,7 @@ public final class TestSessionManager extends BaseManager
     public synchronized List<ChampionshipTeam> materializeTransientTeams() {
         requireEnabled();
         if (active == null) throw new IllegalStateException("no test session");
+        if (active.mode() == TestSessionMode.OBSERVE) return List.of();
         if (!Bukkit.isPrimaryThread())
             throw new IllegalStateException("test teams must be materialized on the server thread");
         maybeMarkReady(active);
@@ -847,7 +882,8 @@ public final class TestSessionManager extends BaseManager
         if (active == null) throw new IllegalStateException("no test session");
         if (active.state() != TestSessionState.READY)
             throw new IllegalStateException("test session is not ready");
-        if (active.plan() == null) throw new IllegalStateException("test session has no game plan");
+        if (active.mode() == TestSessionMode.OBSERVE || active.plan() == null)
+            throw new IllegalStateException("test session has no game plan");
         if (!isRosterReadyForRound())
             throw new IllegalStateException("test roster member is offline or unauthenticated");
         TestSession session = active;
@@ -1182,7 +1218,8 @@ public final class TestSessionManager extends BaseManager
         }
         // Live session stops still await RELEASED. A disabled server cannot accept players
         // back, so RemoteBingoManager.unload hands its claims to startup recovery.
-        if (plugin != null
+        if (cleanupOwner.mode() != TestSessionMode.OBSERVE
+                && plugin != null
                 && (!unloading || plugin.isEnabled())
                 && plugin.getRemoteBingoManager() != null)
             restores.add(plugin.getRemoteBingoManager().stopTestMatches().toCompletableFuture());
@@ -1201,6 +1238,7 @@ public final class TestSessionManager extends BaseManager
             Set<UUID> identities,
             boolean serverAvailable) {
         if (cleanupOwner != session) return CompletableFuture.completedFuture(null);
+        if (session.mode() == TestSessionMode.OBSERVE) reservations.releaseObserved();
         if (serverAvailable) {
             plugin.getTeamManager().removeTransientTeams(teams);
             if (teams.stream().anyMatch(plugin.getTeamManager()::isTransientTeam))
@@ -1261,7 +1299,8 @@ public final class TestSessionManager extends BaseManager
     private void maybeReadyAndMaterialize(TestSession session) {
         if (!isEnabled() || session != active) return;
         maybeMarkReady(session);
-        if (session.state() != TestSessionState.READY
+        if (session.mode() == TestSessionMode.OBSERVE
+                || session.state() != TestSessionState.READY
                 || !transientTeams.isEmpty()
                 || plugin == null
                 || materializationRequest != null) return;

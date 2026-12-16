@@ -322,6 +322,9 @@ public class PlayerListener extends BaseListener {
             return;
         }
         enterGameOrLobby(player);
+        var games = plugin.getGameManager();
+        var area = games.getBasePlayerArea(player.getUniqueId());
+        if (area != null) area.publishTestState(player);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

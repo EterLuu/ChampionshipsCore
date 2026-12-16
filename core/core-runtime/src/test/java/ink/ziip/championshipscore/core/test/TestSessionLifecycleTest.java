@@ -427,7 +427,9 @@ class TestSessionLifecycleTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.EnumSource(TestSessionMode.class)
+    @org.junit.jupiter.params.provider.EnumSource(
+            value = TestSessionMode.class,
+            names = {"SINGLE_GAME", "EVENT"})
     void anEarlyPreloadFailureIsReplayedAfterStartAndWaitsForEveryRelease(TestSessionMode mode)
             throws Exception {
         try (var f = new Fixture()) {

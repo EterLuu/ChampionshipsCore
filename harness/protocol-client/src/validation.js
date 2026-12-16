@@ -1,3 +1,5 @@
+const { timerErrors } = require('./probes');
+
 function list(value) {
   return String(value || '').split(',').map(item => item.trim().toUpperCase()).filter(Boolean);
 }
@@ -17,13 +19,15 @@ function mergePhaseMaps(players, field) {
 // Single-process runs and sharded runs both derive evidence from the same player records.
 function collectEvidence(players) {
   const summary = {
-    phaseTransitions: [], scoreHistory: [], reconnectHistory: [],
+    phaseTransitions: [], scoreHistory: [], reconnectHistory: [], chaosEvents: [],
+    doubleTeleportAnomalies: [], setbackStormAnomalies: [], movementLockAnomalies: [],
     mechanismPackets: {}, actionTypes: {}, serverEvidence: {}, scoreObjectives: {},
     observations: { entitySpawns: 0, entityDestroys: 0, blockChanges: 0, scoreboardObjectives: 0, teamPackets: 0 },
     evidence: { blocks: [], items: [], windows: [], entities: [], messages: [] },
   };
   for (const player of players) {
-    for (const key of ['phaseTransitions', 'scoreHistory', 'reconnectHistory'])
+    for (const key of ['phaseTransitions', 'scoreHistory', 'reconnectHistory', 'chaosEvents',
+      'doubleTeleportAnomalies', 'setbackStormAnomalies', 'movementLockAnomalies'])
       for (const item of player[key] || []) summary[key].push({ ...item, player: player.name });
     for (const key of ['mechanismPackets', 'actionTypes', 'serverEvidence', 'observations'])
       for (const [name, count] of Object.entries(player[key] || {}))
@@ -55,7 +59,7 @@ function validateReport(report, settings = {}) {
     ? (scoreRequired ? 1 : null)
     : Number(settings.expectedScorePackets);
   const phaseSet = new Set((report.players || []).flatMap(player => [
-    player.phase || 'WAITING', ...(player.phaseTransitions || []).flatMap(transition => [transition.from, transition.to]),
+    player.phase || 'WAITING', ...(player.stageHistory || []), ...(player.phaseTransitions || []).flatMap(transition => [transition.from, transition.to]),
   ]));
   const positiveKeys = counters => Object.keys(counters || {}).filter(key => counters[key] > 0);
   const mechanisms = positiveKeys(report.mechanismPackets);
@@ -65,6 +69,27 @@ function validateReport(report, settings = {}) {
   const mechanismPhases = report.mechanismPhases || mergePhaseMaps(report.players, 'mechanismPhases');
   const actionPhases = report.actionPhases || mergePhaseMaps(report.players, 'actionPhases');
   const errors = [];
+  if (settings.verifyUxProbes) {
+    for (const player of report.players || []) {
+      for (const key of ['doubleTeleportAnomalies', 'setbackStormAnomalies', 'movementLockAnomalies'])
+        if (player[key]?.length) errors.push(`${player.name}: ${key} (${player[key].length})`);
+      // Compare only the bot's own points between two spectator samples. Team totals,
+      // initial snapshots and end-of-round awards can legitimately change while watching.
+      let previous;
+      for (const score of player.scoreHistory || []) {
+        if (score.entry !== player.name || score.objective !== (expectedObjective || 'points')) continue;
+        if (score.role === 'SPECTATOR' && score.phase === 'PROGRESS'
+            && previous?.role === score.role && previous.phase === score.phase
+            && previous.game === score.game && previous.round === score.round
+            && score.spectatorActions > previous.spectatorActions && score.value !== previous.value)
+          errors.push(`${player.name}: personal score changed during spectator probe in round ${score.round}`);
+        previous = score;
+      }
+      const timing = player.timerAnomalies ?? timerErrors(player.timerSamples || []);
+      for (const problem of timing) errors.push(`${player.name}: ${problem}`);
+    }
+  }
+  errors.push(...chaosErrors(report.players, report.chaosEvents, settings));
   for (const phase of expectedPhases) if (!phaseSet.has(phase)) errors.push(`missing phase ${phase}`);
   const requireEvidence = (kind, expected, observed, phases) => {
     for (const key of expected) {
@@ -120,4 +145,29 @@ function validateReport(report, settings = {}) {
   };
 }
 
-module.exports = { collectEvidence, list, validateReport };
+function chaosErrors(players = [], events = [], settings = {}) {
+  const errors = [];
+  for (const event of events) {
+    const name = event.name ?? event.player;
+    const p = players.find(player => player.name === name);
+    if (event.error) errors.push(`${name}: ${event.action} failed: ${event.error}`);
+    if (!p?.worldReady || p.deadAtFinish || !p.activeAtFinish)
+      errors.push(`${name}: no recovery after ${event.action} in ${event.phase}`);
+    if (!p) continue;
+    if (event.role && !['SPECTATOR', 'PLAYER'].includes(p.role))
+      errors.push(`${name}: missing role after ${event.action}`);
+    if (event.action === 'disconnect' && !p.reconnectHistory?.some(r =>
+      r.phase === event.phase && r.identityPreserved && r.worldReadyAfter))
+      errors.push(`${name}: missing reconnect recovery in ${event.phase}`);
+    if (event.action === 'disconnect' && p.reconnectHistory?.some(r => r.phase === event.phase
+        && r.roleBefore === 'SPECTATOR' && r.roleAfter === 'PLAYER' && r.roundBefore === r.roundAfter
+        && event.phase === 'PROGRESS'))
+      errors.push(`${name}: spectator resumed as player in the same round`);
+    if (p.scoreHistory?.some(score => !Number.isFinite(score.value))
+        || (settings.expectedScoreObjective && !p.scoreHistory?.some(score => score.objective === settings.expectedScoreObjective)))
+      errors.push(`${name}: invalid score after ${event.action}`);
+  }
+  return errors;
+}
+
+module.exports = { collectEvidence, list, validateReport, chaosErrors };

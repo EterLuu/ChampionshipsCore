@@ -75,16 +75,16 @@ function phaseForText(text, markers) {
 class PhaseTracker {
   constructor(markers = {}, initial = PHASES.WAITING, initialRound = null) {
     this.markers = compileMarkers(markers);
+    this.reset();
     this.phase = initial;
-    this.source = this.game = this.map = this.role = this.server = null;
-    this.history = [];
-    this.lastText = '';
-    this.lastPacket = null;
     this.round = Number.isSafeInteger(initialRound) ? initialRound : null;
-    this.roundHistory = [];
   }
 
   reset() {
+    this.ruleIntroduction = false;
+    this.stage = this.totalRounds = this.timerRemaining = this.serverTick = this.movementFrozen = null;
+    this.stageHistory = [];
+    this.timerSamples = [];
     this.phase = PHASES.WAITING;
     this.source = this.game = this.map = this.role = this.server = null;
     this.history = [];
@@ -99,11 +99,20 @@ class PhaseTracker {
       const frame = telemetryFrame(packet);
       if (!frame) return null;
       const { phase, game, map, role, round, source: server, ts } = frame;
-      if (this.source === 'telemetry' && this.phase === phase && this.game === game
+      const { stage = null, totalRounds = null, timerRemaining = null, serverTick = null, movementFrozen = null } = frame;
+      const ruleIntroduction = frame.ruleIntroduction === true;
+      const changed = this.ruleIntroduction !== ruleIntroduction || this.stage !== stage || this.movementFrozen !== movementFrozen;
+      if (stage && (this.stage !== stage || this.round !== round || this.game !== game)) this.stageHistory.push(stage);
+      Object.assign(this, { stage, ruleIntroduction, movementFrozen, totalRounds, timerRemaining, serverTick });
+      if (timerRemaining != null) {
+        this.timerSamples.push({ game, map, phase, stage, ruleIntroduction, round, timerRemaining, serverTick, ts });
+        if (this.timerSamples.length > 512) this.timerSamples.shift();
+      }
+      if (!changed && this.source === 'telemetry' && this.phase === phase && this.game === game
           && this.map === map && this.role === role && this.round === round && this.server === server) return null;
       const transition = {
         from: this.phase, to: phase, packet: packetName, source: 'telemetry', server,
-        game, map, role, round, ts, at: new Date().toISOString(),
+        game, map, role, round, ts, stage, ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen, at: new Date().toISOString(),
       };
       if (this.round !== round) this.roundHistory.push(round);
       Object.assign(this, { phase, game, map, role, round, server, source: 'telemetry', lastPacket: packetName });

@@ -62,4 +62,30 @@ class TestTelemetryChannelTest {
                 2,
                 true);
     }
+
+    @Test
+    void extendedV1FrameSerializesFalseAndZeroAndKeepsLegacyShape() {
+        var json = new Gson();
+        var legacy =
+                new TestTelemetryChannel.Frame(
+                        1, "bingo", "bingo", "arena", "END", 1, "PLAYER", 100);
+        assertEquals(8, json.toJsonTree(legacy).getAsJsonObject().size());
+        var frame =
+                new TestTelemetryChannel.Frame(
+                        1,
+                        "core",
+                        "tntrun",
+                        "arena",
+                        "COUNTDOWN",
+                        2,
+                        "PLAYER",
+                        101,
+                        "COUNTDOWN",
+                        3,
+                        0,
+                        10000000000L,
+                        false);
+        assertEquals(13, json.toJsonTree(frame).getAsJsonObject().size());
+        assertEquals(frame, json.fromJson(json.toJson(frame), TestTelemetryChannel.Frame.class));
+    }
 }

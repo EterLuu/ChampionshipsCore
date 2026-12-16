@@ -335,6 +335,28 @@ class TestSessionManagerTest {
         assertThrows(IllegalStateException.class, () -> manager.registerSignedLease(token, now));
     }
 
+    @Test
+    void observationStopOnlyReleasesNewIdentityReservations(@TempDir java.nio.file.Path dir) {
+        var file = dir.resolve("reservations.tsv");
+        var reservations =
+                new ink.ziip.championshipscore.core.test.auth.TestIdentityReservations(file);
+        var manager = new TestSessionManager(null, reservations);
+        var previous = UUID.randomUUID();
+        var fresh = UUID.randomUUID();
+        reservations.reserveAll(java.util.Map.of("bot01", previous));
+        manager.createSession(
+                TestSessionMode.OBSERVE, TestRoster.observe(java.util.List.of("bot01", "bot02")));
+        var now = java.time.Instant.now();
+        TestLeaseFixture.grant(manager, "bot01", previous, now.plusSeconds(60), now);
+        TestLeaseFixture.grant(manager, "bot02", fresh, now.plusSeconds(60), now);
+        assertTrue(reservations.containsUuid(fresh));
+        manager.closeActiveSessionAsync().toCompletableFuture().join();
+        var reloaded = new ink.ziip.championshipscore.core.test.auth.TestIdentityReservations(file);
+        assertFalse(reloaded.contains("bot02", fresh));
+        assertTrue(reloaded.containsUuid(previous));
+        assertFalse(manager.hasTestLease("bot01"));
+    }
+
     private static TestRoster roster() {
         return TestRoster.fromBotUsernames(
                 java.util.stream.IntStream.range(0, TestRoster.TOTAL_SEATS)

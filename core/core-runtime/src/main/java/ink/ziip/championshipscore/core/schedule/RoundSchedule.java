@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.test.TestTelemetryPublisher;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
@@ -183,6 +184,13 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
             if (!enabled || generation != scheduleGeneration || seconds < 0) return;
             try {
                 scheduleManager.presentation().countdown(gameTypeEnum, number, seconds, duration);
+                TestTelemetryPublisher.schedule(
+                        plugin,
+                        gameTypeEnum,
+                        selection.rounds().get(number - 1).name(),
+                        number,
+                        getTotalRounds(),
+                        seconds);
                 if (seconds == duration) announceMatchups(number);
                 if (seconds-- != 0) return;
                 cancelClock();
