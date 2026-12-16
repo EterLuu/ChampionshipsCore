@@ -114,7 +114,26 @@ class LaserNameTagsTest {
                 original.getOption(Team.Option.NAME_TAG_VISIBILITY));
     }
 
+    @Test
+    void repeatedRefreshesOnlyWriteActualVisibilityChanges() {
+        var board = new Board();
+        var visible = board.team("rank_001", Team.OptionStatus.ALWAYS, "one");
+        board.team("rank_002", Team.OptionStatus.NEVER, "two");
+        var state = new LaserNameTags.BoardState(board.proxy);
+        Object game = new Object();
+        for (int i = 0; i < 64; i++) state.update(game, Set.of("one", "two"));
+        assertEquals(1, board.optionWrites);
+        visible.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.FOR_OWN_TEAM);
+        state.update(game, Set.of("one", "two"));
+        assertEquals(3, board.optionWrites);
+        state.release(game);
+        assertEquals(4, board.optionWrites);
+        assertEquals(
+                Team.OptionStatus.FOR_OWN_TEAM, visible.getOption(Team.Option.NAME_TAG_VISIBILITY));
+    }
+
     private static final class Board {
+        int optionWrites;
         final Map<String, Team> teams = new HashMap<>();
         final Map<String, Team> entries = new HashMap<>();
         final Scoreboard proxy =
@@ -169,6 +188,7 @@ class LaserNameTagsTest {
                                                 case "getOption":
                                                     return this.visibility;
                                                 case "setOption":
+                                                    optionWrites++;
                                                     this.visibility = (Team.OptionStatus) args[1];
                                                     return null;
                                                 case "getPrefix":

@@ -274,26 +274,27 @@ record ParkourTagEvents(ParkourTagSession session) {
             return;
         }
 
-        Location location = player.getLocation();
-        if (session.slot().notInArea(location)) {
-            if (session.stage() == GameStageEnum.PREPARATION) {
+        if (session.stage() == GameStageEnum.PREPARATION) {
+            if (session.slot().notInArea(player.getLocation()))
                 player.teleport(
                         session.slot().getPreparationTeleportLocation(session.spectatorSpawn()));
-            }
-            if (session.stage() == GameStageEnum.PROGRESS) {
-                if (session.slot().isManagedSpectator(player)) {
-                    if (location.getY() < -64) {
-                        player.teleport(session.spectatorSpawn());
-                    }
-                    return;
-                }
-                event.setCancelled(true);
-            }
             return;
         }
-
-        if (session.stage() != GameStageEnum.PROGRESS) {
+        if (session.stage() != GameStageEnum.PROGRESS) return;
+        if (session.slot().isManagedSpectator(player)) {
+            if (player.getLocation().getY() < -64) player.teleport(session.spectatorSpawn());
             return;
+        }
+        if (!session.isGameplayParticipant(player)) return;
+        // Cancelling a move when the origin is already outside pins the player
+        // there forever (for example after a forced teleport below the arena).
+        if (!session.inside(event.getFrom())) {
+            ParkourTagMatch match = session.matchOf(player);
+            if (match == null) return;
+            Location spawn = match.cageSpawn(player.getUniqueId());
+            if (spawn != null) event.setTo(spawn.clone());
+        } else if (!session.inside(event.getTo())) {
+            event.setCancelled(true);
         }
     }
 

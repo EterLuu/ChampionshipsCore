@@ -1,10 +1,11 @@
 const { names } = require('./roster');
 
-const phases = ['WAITING', 'VOTING', 'SCHEDULE_COUNTDOWN', 'PREPARATION', 'COUNTDOWN',
+const phases = ['WAITING', 'VOTING', 'SCHEDULE_COUNTDOWN', 'LOADING', 'INTRODUCTION', 'PREPARATION', 'COUNTDOWN',
   'PROGRESS', 'HELD_INTERMISSION', 'END'];
 
 function trigger(transition) {
-  return transition.stage || transition.to;
+  const stage = transition.stage || transition.to || transition.phase;
+  return stage === 'PREPARATION' && transition.ruleIntroduction ? 'INTRODUCTION' : stage;
 }
 
 function disconnectTarget(settings, index) {

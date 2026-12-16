@@ -24,7 +24,8 @@ class Probes {
       'movementLockAnomalies', 'movementProbes', 'bossBarSamples', 'timerSamples', 'stageHistory',
       'chaosEvents', 'timerAnomalies']) state[key] ??= [];
     state.spectatorProbeStats ??= { bodyPassThroughs: 0, entityAttacksAttempted: 0,
-      entityInteractsAttempted: 0, blockInteractsAttempted: 0 };
+      entityInteractsAttempted: 0, happyGhastInteractsAttempted: 0,
+      blockInteractsAttempted: 0, blockBreaksAttempted: 0 };
     this.corrections = [];
     this.macros = [];
     this.clock = state.timerClock ??= new TimerVerifier();
@@ -36,7 +37,13 @@ class Probes {
     this.window = null;
     this.corrections.length = 0;
     if (s.stage && s.stageHistory.at(-1) !== s.stage) append(s.stageHistory, s.stage, 512);
-    const upcoming = s.stage === 'HELD_INTERMISSION' ? s.round + 1 : s.round;
+    // The same hold is published on both sides of the schedule countdown.
+    // The second frame already carries the incoming round number.
+    if (s.stage === 'SCHEDULE_COUNTDOWN') this.scheduled = { game: s.game, round: s.round };
+    else if (s.stage !== 'HELD_INTERMISSION') this.scheduled = null;
+    const incoming = this.scheduled?.game === s.game && this.scheduled?.round === s.round;
+    const upcoming = s.stage === 'HELD_INTERMISSION' && !incoming ? s.round + 1 : s.round;
+    this.upcomingRound = upcoming;
     const key = [s.game, upcoming].join('/');
     if (key !== this.roundKey || ['PROGRESS', 'END'].includes(s.phase)) {
       this.macros = [];
@@ -50,6 +57,15 @@ class Probes {
   }
 
   timer(sample) {
+    // Parkour Tag has two separate destinations. Teams first choose a chaser,
+    // then enter their cages when the selection clock expires. Keep checking
+    // for duplicate teleports within each of those two steps.
+    const prior = this.clock.previous;
+    if (sample.game === 'parkourtag' && sample.stage === 'PREPARATION'
+        && !sample.ruleIntroduction && sample.timerRemaining === 0
+        && prior?.game === sample.game && prior.round === sample.round
+        && prior.stage === sample.stage && prior.timerRemaining > 0)
+      this.macros = [];
     append(this.state.timerSamples, sample, 512);
     this.clock.observe(sample, error => append(this.state.timerAnomalies, error));
   }
@@ -77,7 +93,7 @@ class Probes {
           this.macros.push(event);
           if (this.macros.length === 2)
             append(s.doubleTeleportAnomalies, { ...context(s),
-              round: s.stage === 'HELD_INTERMISSION' ? s.round + 1 : s.round, teleports: this.macros.slice() });
+              round: this.upcomingRound, teleports: this.macros.slice() });
         }
       }
     } else if (moving && s.movementFrozen !== true && distance >= 0.02 && distance < 2.5) {
@@ -103,15 +119,21 @@ class Probes {
     const start = this.window ??= { tick, position: point(position) };
     const ticks = tick - start.tick;
     const displacement = horizontal(position, start.position);
-    if (ticks < 15 && !(locked && displacement > 0.35)) return;
-    const sample = { ...context(s), tick, ticks, displacement, movementFrozen: locked };
+    // Free players may turn back within a sample. During a freeze, the client
+    // predicts a few steps before Paper corrects it back to the original anchor.
+    start.furthest = Math.max(start.furthest ?? 0, displacement);
+    if (locked && displacement > 0.35) start.outsideSince ??= tick;
+    else start.outsideSince = null;
+    const escaped = start.outsideSince != null && tick - start.outsideSince >= 15;
+    if (ticks < 15 && !(escaped && !start.flagged)) return;
+    const sample = { ...context(s), tick, ticks, displacement, furthest: start.furthest, movementFrozen: locked };
     append(s.movementProbes, sample);
-    if (locked ? displacement > 0.35 : displacement < 0.10) {
+    if (locked ? escaped : start.furthest < 0.10) {
       if (!start.flagged) append(s.movementLockAnomalies, sample);
       start.flagged = true;
     }
     if (!locked) this.window = null;
-    else if (ticks >= 15) start.tick = tick;
+    else if (ticks >= 15) { start.tick = tick; start.furthest = displacement; }
   }
 }
 
@@ -120,10 +142,13 @@ class TimerVerifier {
   observe(sample, error) {
     const { game, round, stage, timerRemaining, serverTick, ruleIntroduction } = sample;
     if (timerRemaining == null) return;
-    const previous = this.previous;
+    // A new connection can first see a countdown already in progress. Its
+    // remaining seconds are not the duration of the whole preparation.
+    const previous = sample.reconnected ? null : this.previous;
     const sameRound = previous && previous.round === round && previous.game === game;
     if (!sameRound || stage === 'SCHEDULE_COUNTDOWN') this.window = null;
-    if (sameRound && previous.stage === stage && !!previous.ruleIntroduction === !!ruleIntroduction) {
+    if (sameRound && previous.stageIndex === sample.stageIndex
+        && previous.stage === stage && !!previous.ruleIntroduction === !!ruleIntroduction) {
       const seconds = previous.timerRemaining - timerRemaining;
       if (seconds < 0) error(`round ${round} ${stage} timer increased`);
       if (serverTick != null && previous.serverTick != null) {
@@ -134,7 +159,7 @@ class TimerVerifier {
       }
     }
     if (round >= 2 && !ruleIntroduction && ['PREPARATION', 'COUNTDOWN'].includes(stage)) {
-      const window = this.window ??= {};
+      const window = this.window ??= { partial: !!sample.reconnected };
       window[stage] ??= timerRemaining;
       if (stage === 'COUNTDOWN' && !window.checked) this.checkPacing(round, error);
     } else if (stage === 'PROGRESS' && this.window && !this.window.checked) this.checkPacing(round, error);
@@ -143,6 +168,7 @@ class TimerVerifier {
 
   checkPacing(round, error) {
     this.window.checked = true;
+    if (this.window.partial) return;
     if ((this.window.PREPARATION ?? 0) + (this.window.COUNTDOWN ?? 0) < 15)
       error(`round ${round} preparation + countdown below 15 seconds`);
   }

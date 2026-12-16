@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.world;
 
 import ink.ziip.championshipscore.core.world.template.AnvilGridComposer;
 import ink.ziip.championshipscore.core.world.template.AnvilGridComposer.CellSpec;
+import ink.ziip.championshipscore.core.world.template.TemplateGeometry;
 
 import org.bukkit.World;
 
@@ -81,6 +82,7 @@ public final class EphemeralWorldClone {
                             try {
                                 AnvilGridComposer.compose(cells, target, linked);
                                 try {
+                                    prepareDimensionRoot(target);
                                     if (!worlds.prepareWorldForFirstLoad(name))
                                         throw new IOException("Clone preparation failed");
                                     owned.put(name, new Ownership(identity(target)));
@@ -96,6 +98,26 @@ public final class EphemeralWorldClone {
         creations.removeIf(CompletableFuture::isDone);
         creations.add(creation);
         return creation.copy();
+    }
+
+    /**
+     * Paper mounts a custom dimension directly under dimensions/minecraft/<name>. Legacy Bukkit
+     * templates nest their chunk stores one directory deeper. Only relocate the detached clone,
+     * never an authored or published template.
+     */
+    static void prepareDimensionRoot(Path clone) throws IOException {
+        Path dimension = TemplateGeometry.dimensionRoot(clone);
+        if (dimension.equals(clone)) return;
+        var stores = List.of("region", "entities", "poi");
+        for (String store : stores) {
+            if (Files.exists(clone.resolve(store), LinkOption.NOFOLLOW_LINKS))
+                throw new FileAlreadyExistsException(clone.resolve(store).toString());
+        }
+        for (String store : stores) {
+            Path source = dimension.resolve(store);
+            if (Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS))
+                Files.move(source, clone.resolve(store));
+        }
     }
 
     private static Object identity(Path path) throws IOException {
@@ -170,6 +192,12 @@ public final class EphemeralWorldClone {
         deletions.clear();
     }
 
+    // Paper 26.3 persists the dimension UUID separately from level.dat. Copying it
+    // prevents the source and a second mount from being loaded at the same time.
+    static boolean isWorldIdentity(Path path) {
+        return path.endsWith("data/paper/metadata.dat") || path.endsWith("uid.dat");
+    }
+
     private static boolean region(Path path) {
         return path.getFileName().toString().endsWith(".mca")
                 && Set.of("region", "entities", "poi")
@@ -213,8 +241,8 @@ public final class EphemeralWorldClone {
                         public FileVisitResult visitFile(Path path, BasicFileAttributes attrs)
                                 throws IOException {
                             if (!attrs.isRegularFile()
-                                    || Set.of("session.lock", "uid.dat")
-                                            .contains(path.getFileName().toString()))
+                                    || isWorldIdentity(path)
+                                    || path.endsWith("session.lock"))
                                 return FileVisitResult.CONTINUE;
                             Path dest = target.resolve(source.relativize(path));
                             if (link && region(path)) {

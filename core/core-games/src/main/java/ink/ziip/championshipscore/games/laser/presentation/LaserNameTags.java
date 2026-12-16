@@ -64,10 +64,12 @@ public final class LaserNameTags implements AutoCloseable {
                 || !roster.contains(id)
                 || !player.isOnline()
                 || Bukkit.getPlayer(id) != player) return;
-        names.put(id, player.getName());
+        String name = player.getName();
+        String previousName = names.put(id, name);
         Scoreboard board = player.getScoreboard();
-        viewerBoards.put(id, board);
-        reconcileBoards(board);
+        Scoreboard previousBoard = viewerBoards.put(id, board);
+        // refresh() has already checked all existing boards for external changes.
+        if (board != previousBoard || !name.equals(previousName)) reconcileBoards(board);
     }
 
     private synchronized void retired(Player player, UUID id) {
@@ -171,7 +173,9 @@ public final class LaserNameTags implements AutoCloseable {
                 Team.OptionStatus current = team.getOption(Team.Option.NAME_TAG_VISIBILITY);
                 if (!leases.containsKey(entry.getKey()) || current != Team.OptionStatus.NEVER)
                     leases.put(entry.getKey(), new Lease(team, current));
-                team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+                // CraftTeam broadcasts a team packet even for an unchanged option.
+                if (current != Team.OptionStatus.NEVER)
+                    team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
             }
             if (unassigned != null && !registered(unassigned)) {
                 unassigned = null;
@@ -207,7 +211,9 @@ public final class LaserNameTags implements AutoCloseable {
         }
 
         private static void restore(Lease lease) {
-            if (lease.team().getOption(Team.Option.NAME_TAG_VISIBILITY) == Team.OptionStatus.NEVER)
+            if (lease.original() != Team.OptionStatus.NEVER
+                    && lease.team().getOption(Team.Option.NAME_TAG_VISIBILITY)
+                            == Team.OptionStatus.NEVER)
                 lease.team().setOption(Team.Option.NAME_TAG_VISIBILITY, lease.original());
         }
     }

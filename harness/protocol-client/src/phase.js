@@ -105,7 +105,7 @@ class PhaseTracker {
       if (stage && (this.stage !== stage || this.round !== round || this.game !== game)) this.stageHistory.push(stage);
       Object.assign(this, { stage, ruleIntroduction, movementFrozen, totalRounds, timerRemaining, serverTick });
       if (timerRemaining != null) {
-        this.timerSamples.push({ game, map, phase, stage, ruleIntroduction, round, timerRemaining, serverTick, ts });
+        this.timerSamples.push({ game, map, phase, stage, stageIndex: this.stageHistory.length, ruleIntroduction, round, timerRemaining, serverTick, ts });
         if (this.timerSamples.length > 512) this.timerSamples.shift();
       }
       if (!changed && this.source === 'telemetry' && this.phase === phase && this.game === game

@@ -30,6 +30,7 @@ class RemoteMatchDriverTest {
                         }));
         var id = UUID.randomUUID();
         var area = new RemoteBingoSlot(core, null, allocate(BingoConfig.class), id, 1);
+        assertFalse(area.freezeMovementDuringCountdown());
         assertTrue(area.isRemoteExecution());
         var actors = new ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry();
         var viewer = UUID.randomUUID();

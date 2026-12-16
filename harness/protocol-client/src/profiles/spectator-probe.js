@@ -17,7 +17,9 @@ function interactiveBlock(client, position) {
 
 function spectatorProbe(ctx, stats) {
   const { client, position, tick, memory } = ctx;
-  const id = ctx.nearestEntity(Infinity, ['player', 'happy_ghast']);
+  // Crowds at the spawn should not permanently mask nearby rideable targets.
+  const ghast = ctx.nearestEntity(32, ['happy_ghast']);
+  const id = ghast ?? ctx.nearestEntity(Infinity, ['player']);
   let count = 0;
   if (id != null) {
     const target = ctx.entityLocation(id);
@@ -33,6 +35,7 @@ function spectatorProbe(ctx, stats) {
       packets.useEntity(client, id);
       stats.entityAttacksAttempted++;
       stats.entityInteractsAttempted++;
+      if (id === ghast) stats.happyGhastInteractsAttempted++;
       count += 3;
     }
   }
@@ -45,6 +48,12 @@ function spectatorProbe(ctx, stats) {
     if (block) {
       packets.interactBlock(client, block, ctx.nextSequence());
       stats.blockInteractsAttempted++;
+      if (ctx.allowWorldMutation) {
+        packets.dig(client, block, ctx.nextSequence());
+        packets.dig(client, block, ctx.nextSequence(), 1, 2);
+        stats.blockBreaksAttempted++;
+        count += 2;
+      }
       count++;
     }
     packets.clickWindow(client, { windowId: 0, stateId: ctx.inventoryStateId }, 36 + slot);

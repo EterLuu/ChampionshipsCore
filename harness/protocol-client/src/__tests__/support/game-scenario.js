@@ -85,7 +85,7 @@ function runGameScenario(game) {
   client.emit('action_bar', { text: 'Starting in 3' });
   client.emit('set_title_text', { text: 'GO!' });
   client.emit('scoreboard_score', { itemName: 'autobot00', scoreName: 'points', value: 0 });
-  client.emit('spawn_entity', { entityId: 99, type: data.entitiesByName[ENTITY_TYPES[game] || 'interaction'].id, x: 1, y: 64, z: 1 });
+  client.emit('spawn_entity', { entityId: 99, type: data.entitiesByName[ENTITY_TYPES[game] || 'interaction'].id, x: 1, y: 64, z: game === 'dodgebolt' ? 12 : 1 });
   client.emit('entity_destroy', { entityIds: [98] });
   client.emit('block_change', { location: { x: 1, y: 63, z: 1 }, type: 1 });
   client.emit('window_items', { windowId: 0, stateId: 4, items: hotbarItems() });

@@ -4,6 +4,14 @@
 
 阶段通常按 `WAITING → VOTING → PREPARATION → COUNTDOWN → PROGRESS → END` 推进。`harness/protocol-client` 优先记录 [`cc:test_telemetry`](01-game-test-research.md#结构化遥测) 的阶段、轮次和角色，未收到有效帧时才从标题、ActionBar、系统消息和窗口信号推断。部分玩法会跳过投票或准备。死亡、重生和换服另记连接与世界状态。实体、计分板和队伍资料用于核实实际反馈。
 
+## 观察会话和分阶段故障注入
+
+用 `OBSERVE` 验收正式赛时，先核对签名租约和 AuthMe 登录确认，再用普通命令建队、开赛。单局用 `/cc game start`，赛程用 `/cc event start`。旁观者另行执行 `/cc spectate`。观察会话不代替正式队伍，也不会撤销实际写入的积分，隔离环境需要独立的数据库和 Redis 实例。
+
+`CC_TEST_DISCONNECT_PHASES`、`CC_TEST_VOID_PHASES` 和 `CC_TEST_DEATH_PHASES` 均可指定 `LOADING`、`INTRODUCTION` 和 `PREPARATION`。其中 `INTRODUCTION` 对应遥测中带有 `ruleIntroduction=true` 的准备阶段，`PREPARATION` 只匹配普通准备。没有介绍环节的场次不会触发 `INTRODUCTION`。短暂阶段要核对注入回执与服务端 tick，不能只看客户端收到的阶段名。
+
+`CC_TEST_VERIFY_UX_PROBES=true` 时，倒计时和轮间留场使用短程试走，避免一直向前越过起点。查看 `movementProbes` 时按阶段和轮次核对实际样本数，旁观身份不产生选手试走样本。汇总报告的 `timerAnomalies` 按玩家保留异常原因。用服务端 tick 差验证时长，加速时另记实际墙钟耗时。
+
 ## Profile 和运行方式
 
 `src/matrix.js` 声明每个游戏的阶段动作、特征动作、掉线点、恢复要求、服务端证据和生命周期检查。`src/profiles/index.js` 组合并执行动作。`src/packets.js` 提供发包方法。`actions` 定义合法词汇，`signatureActions` 是启用进行阶段校验时默认要求的子集。

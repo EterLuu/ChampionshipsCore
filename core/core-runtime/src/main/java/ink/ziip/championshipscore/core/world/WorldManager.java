@@ -754,8 +754,9 @@ public class WorldManager extends BaseManager {
 
     public boolean copyWorldFiles(File source, File target) {
         try {
-            List<String> ignore = List.of("uid.dat", "session.dat", "session.lock");
-            if (ignore.contains(source.getName())) return true;
+            if (EphemeralWorldClone.isWorldIdentity(source.toPath())
+                    || List.of("session.dat", "session.lock").contains(source.getName()))
+                return true;
             if (!source.exists()) throw new FileNotFoundException(source.getPath());
 
             if (source.isDirectory()) {
