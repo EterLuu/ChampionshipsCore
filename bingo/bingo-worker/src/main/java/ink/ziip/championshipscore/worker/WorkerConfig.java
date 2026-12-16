@@ -38,13 +38,13 @@ public record WorkerConfig(
         // Append future v1 -> v2 edits here. Current files are never re-emitted.
         if (!ConfigUpgrade.upgrade(
                 yaml.get(ConfigUpgrade.VERSION),
-                1,
+                2,
                 version -> yaml.set(ConfigUpgrade.VERSION, version))) return;
         ConfigUpgrade.replace(configFile, yaml.saveToString());
     }
 
     static WorkerConfig load(FileConfiguration config) {
-        ConfigUpgrade.requireVersion(config.get(ConfigUpgrade.VERSION), 1);
+        ConfigUpgrade.requireVersion(config.get(ConfigUpgrade.VERSION), 2);
         String workerId = text(config, "worker-id");
         RedisTransportConfig redis =
                 new RedisTransportConfig(

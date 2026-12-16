@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** Validates v1 maps in memory. Only draft owners may persist the normalized document. */
+/** Validates v2 maps in memory. Only draft owners may persist the normalized document. */
 public final class TemplateConfigNormalizer {
     private final boolean local;
     private boolean changed;
@@ -44,7 +44,7 @@ public final class TemplateConfigNormalizer {
         normalizer.changed =
                 ConfigUpgrade.upgrade(
                         yaml.get(ConfigUpgrade.VERSION),
-                        1,
+                        2,
                         version -> yaml.set(ConfigUpgrade.VERSION, version));
         normalizer.normalizeSection(yaml, "");
         if (expectedRevision != null
@@ -58,6 +58,11 @@ public final class TemplateConfigNormalizer {
 
     public static boolean normalizeBuildMartMaterialManifest(YamlConfiguration yaml) {
         var normalizer = new TemplateConfigNormalizer(GameTypeEnum.BuildMart);
+        normalizer.changed =
+                ConfigUpgrade.upgrade(
+                        yaml.get(ConfigUpgrade.VERSION),
+                        2,
+                        version -> yaml.set(ConfigUpgrade.VERSION, version));
         normalizer.normalizeSection(yaml, "");
         return normalizer.changed;
     }

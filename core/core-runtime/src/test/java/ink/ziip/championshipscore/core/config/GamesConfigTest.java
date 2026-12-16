@@ -48,7 +48,7 @@ class GamesConfigTest {
         var previous = games.snapshot();
         var cases =
                 Map.ofEntries(
-                        Map.entry("dont-edit-this.version", 2),
+                        Map.entry("dont-edit-this.version", 3),
                         Map.entry("games.Other", true),
                         Map.entry("games.SkyWars.enabled", "true"),
                         Map.entry("games.Bingo.formal-maps", List.of(1)),

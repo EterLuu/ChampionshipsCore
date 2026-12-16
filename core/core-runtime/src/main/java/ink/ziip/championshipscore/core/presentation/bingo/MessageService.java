@@ -152,6 +152,7 @@ public final class MessageService {
 
     private YamlConfiguration load(String locale) {
         YamlConfiguration base = loadResource("bingo/lang/" + locale + ".yml");
+        BaseConfigurationFile.validateVersion(base.getInt("dont-edit-this.version", -1), 2, locale);
         File file =
                 new File(
                         PluginPaths.of(plugin.getDataFolder().toPath()).bingoDir().toFile(),

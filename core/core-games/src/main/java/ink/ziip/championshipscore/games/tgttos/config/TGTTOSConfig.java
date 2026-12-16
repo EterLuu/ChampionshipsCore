@@ -35,7 +35,7 @@ public class TGTTOSConfig extends BaseGameConfig {
 
     @Override
     public int getLatestVersion() {
-        return 1;
+        return 2;
     }
 
     @ConfigOption(path = "countdown-block-disappearance.pos1", nullable = true)

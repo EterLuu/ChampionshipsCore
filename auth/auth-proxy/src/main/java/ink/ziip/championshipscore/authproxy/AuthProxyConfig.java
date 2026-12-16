@@ -18,7 +18,7 @@ public final class AuthProxyConfig {
         // Append future v1 -> v2 edits here. Current files are never re-emitted.
         if (!ConfigUpgrade.upgrade(
                 yaml.get(ConfigUpgrade.VERSION),
-                1,
+                2,
                 version -> yaml.set(ConfigUpgrade.VERSION, version))) return;
         var output = new StringWriter();
         provider.save(yaml, output);

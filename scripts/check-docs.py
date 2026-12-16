@@ -437,7 +437,27 @@ def check_game_names():
     problems = []
     if len(games) != 21:
         problems.append(f"GameTypeEnum: expected 21 games, found {len(games)}")
-    for name, version in (("games.yml", 1), ("rules.yml", 2)):
+    game_resources = Path(ROOT, "core/core-games/src/main/resources")
+    server_files = (
+        "config.yml",
+        "games.yml",
+        "gui.yml",
+        "message.yml",
+        "rules.yml",
+        "scoreboards.yml",
+    )
+    companions = ("auth/auth-bridge", "auth/auth-proxy", "bingo/bingo-worker")
+    schemas = [
+        *(resources / name for name in server_files),
+        *resources.glob("bingo/lang/*.yml"),
+        *game_resources.glob("*/map.yml"),
+        game_resources / "riptiderush/introduction.yml",
+        *(Path(ROOT, module, "src/main/resources/config.yml") for module in companions),
+    ]
+    for schema in schemas:
+        if not schema.read_text(encoding="utf-8").startswith("dont-edit-this:\n  version: 2\n"):
+            problems.append(f"{schema.relative_to(ROOT)}: expected v2 header at the top")
+    for name, version in (("games.yml", 2), ("rules.yml", 2)):
         problems.extend(
             check_catalog(name, (resources / name).read_text(encoding="utf-8"), version, games)
         )

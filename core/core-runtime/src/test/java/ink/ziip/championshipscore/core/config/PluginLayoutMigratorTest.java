@@ -15,15 +15,16 @@ class PluginLayoutMigratorTest {
 
     @ParameterizedTest
     @CsvSource({
-        "config.yml,27",
-        "config/games.yml,1",
-        "config/gui.yml,65",
-        "config/message.yml,77",
+        "config.yml,2",
+        "config/games.yml,2",
+        "config/gui.yml,2",
+        "config/message.yml,2",
         "config/rules.yml,2",
         "config/scoreboards.yml,2",
-        "games/bingo/areas/sample.yml,1",
-        "games/riptiderush/introduction.yml,1",
-        "templates/acerace/test/draft/map.yml,1"
+        "games/bingo/lang/custom.yml,2",
+        "games/bingo/areas/sample.yml,2",
+        "games/riptiderush/introduction.yml,2",
+        "templates/acerace/test/draft/map.yml,2"
     })
     void gatesWritableDocumentsWithoutRewritingCustomValues(String name, int baseline)
             throws Exception {

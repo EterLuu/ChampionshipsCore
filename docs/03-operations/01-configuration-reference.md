@@ -4,12 +4,12 @@
 
 | 要做的事 | 文件 | 版本与入口 |
 | --- | --- | --- |
-| 切换大厅模式、连接数据库、Redis 或远端 Worker | `config.yml` | v27，`mode`、`database`、`redis`、`bingo` |
-| 开放游戏、指定正式赛地图、调计分和日常队列 | `config/games.yml` | v1，`games.<PascalCase>` |
+| 切换大厅模式、连接数据库、Redis 或远端 Worker | `config.yml` | v2，`mode`、`database`、`redis`、`bingo` |
+| 开放游戏、指定正式赛地图、调计分和日常队列 | `config/games.yml` | v2，`games.<PascalCase>` |
 | 改赛前介绍、下轮提示和计分公告 | `config/rules.yml` | v2，`titles`、`schedule`、`games` |
 | 改大厅、地图编辑、地图状态和游戏侧栏 | `config/scoreboards.yml` | v2，`settings`、`style`、`values`、`presentation`、`boards` |
-| 改菜单和通用文案 | `config/gui.yml`、`config/message.yml` | 分别为 v65 和 v77 |
-| 调场地空间、点位和机关 | 各图 `map.yml` 或 `games/bingo/areas/<地图>.yml` | v1，按[地图编辑流程](../02-games/03-map-editing.md)保存 |
+| 改菜单和通用文案 | `config/gui.yml`、`config/message.yml` | 均为 v2 |
+| 调场地空间、点位和机关 | 各图 `map.yml` 或 `games/bingo/areas/<地图>.yml` | v2，按[地图编辑流程](../02-games/03-map-editing.md)保存 |
 
 ## 服务器和游戏
 
@@ -44,7 +44,7 @@
 
 ## 地图与蓝图
 
-[Map Studio](../02-games/03-map-editing.md) 不要求玩家绑定世界。`config/gui.yml` v65 的 `map-editor.menus` 下，`studio-hub` 定义入口，`step-list` 定义四页检查器，`prepare-toolbar.items` 只提供指南针和画笔外观。`config/message.yml` v77 提供 `map-editor-session` 和 `code-text.template-editor` 等提示。修改菜单前核对[展示资源契约](../04-development/09-presentation-resources.md#地图编辑和输入)。
+[Map Studio](../02-games/03-map-editing.md) 不要求玩家绑定世界。`config/gui.yml` v2 的 `map-editor.menus` 下，`studio-hub` 定义入口，`step-list` 定义四页检查器，`prepare-toolbar.items` 只提供指南针和画笔外观。`config/message.yml` v2 提供 `map-editor-session` 和 `code-text.template-editor` 等提示。修改菜单前核对[展示资源契约](../04-development/09-presentation-resources.md#地图编辑和输入)。
 
 地图 `timer` 为可选秒数。留空时，`BaseGameConfig.getTimer()` 读取 `config/games.yml` 的对应玩法规则，通常为 `default-timer`。霜冻纷争、合成盛宴、龙蛋狂欢和硫方足球分别读取 `round-limit-seconds`、`default-service-seconds`、`default-round-timer` 和 `regulation-seconds`。在“地图参数覆盖”用 Shift + 右键清除本图时限覆盖。切勿把继承值抄回全部地图。
 
@@ -68,9 +68,13 @@ spawn-points:
 
 20 个本地游戏只在模板草稿和新发布版保存局部坐标，已发布版保持只读。Bingo 在 `REMOTE` 与 `LOCAL` 下均从大厅编辑 `games/bingo/areas/<地图>.yml`，保存会将该图标为待发布。BuildMart 作者维护 `games/buildmart/blueprints/*.yml`，程序把同名编译缓存写入 `state/cache/buildmart-blueprints/*.ccbp`。请保留只有二进制文件的旧蓝图。详见[地图模板与世界虚拟化](../04-development/05-world-templates-and-virtualization.md)。
 
+## 统一版本基线
+
+`dont-edit-this.version: 2` 同时适用于上表、`games/bingo/lang/*.yml`、教学配置、地图草稿和发布版、`manifest.yml`、`revision.yml`、BuildMart 的 `assets/material-manifest.yml` 和配套插件。内容修订 `rev_<N>` 由发布与回滚维护。`world` 下的 `format-version`、`min-data-version`、`max-data-version`、`server-data-version`、`paper-world-version` 用于[世界兼容性检查](../04-development/05-world-templates-and-virtualization.md#模板版本与兼容性)。
+
 ## 配套插件
 
-三个插件在各自服务器的 `plugins/` 下读取独立文件，版本头均为 `dont-edit-this.version: 1`。各自的 `migrateIfNeeded` 在合并默认值前核验版本。当前文件保持原样。版本缺失、非整数或超出支持范围时拒绝加载。
+三个插件在各自服务器的 `plugins/` 下读取独立文件，版本头均为 `dont-edit-this.version: 2`。各自的 `migrateIfNeeded` 在合并默认值前核验版本。当前文件保持原样。版本缺失、非整数或超出支持范围时拒绝加载。
 
 | 文件 | 本机配置 |
 | --- | --- |
@@ -83,5 +87,5 @@ spawn-points:
 ## 升级核对
 
 1. 在隔离目录保存旧配置副本，核对服务器版本、游戏名、地图池和对应资产。不要先手工提高版本。
-2. Core 启动时由 `PluginLayoutMigrator` 在服务装配前核验上表基线，激流教学配置同为 v1。后续版本通过 `ConfigUpgrade` 逐版转换，在同目录原子替换可写配置。已发布地图只读。低于基线或高于支持版本时停止加载对应配置，恢复匹配的备份后再检查。
+2. Core 启动时由 `PluginLayoutMigrator` 在服务装配前核验上表基线，激流教学配置同为 v2。后续版本通过 `ConfigUpgrade` 逐版转换，在同目录原子替换可写配置。已发布地图只读。低于基线或高于支持版本时停止加载对应配置，恢复匹配的备份后再检查。
 3. 逐项对照自定义值，核对 21 个游戏键、地图版本、侧栏标题与队伍视角。认证与 Worker 配置应核对地址、密钥和超时，避免将密钥写入日志。再次启动确认迁移没有重复改写。

@@ -37,7 +37,7 @@ public final class GamesConfig extends BaseConfigurationFile {
 
     @Override
     public int getLatestVersion() {
-        return 1;
+        return 2;
     }
 
     private static class Defaults {
@@ -92,8 +92,8 @@ public final class GamesConfig extends BaseConfigurationFile {
     }
 
     public static GamesConfigSnapshot parse(YamlConfiguration yaml) {
-        if (!Integer.valueOf(1).equals(yaml.get("dont-edit-this.version")))
-            throw new IllegalArgumentException("games.yml requires version 1");
+        if (!Integer.valueOf(2).equals(yaml.get("dont-edit-this.version")))
+            throw new IllegalArgumentException("games.yml requires version 2");
         var games = yaml.getConfigurationSection("games");
         if (games == null) throw new IllegalArgumentException("Missing games");
         var unknown = new LinkedHashSet<>(games.getKeys(false));

@@ -135,10 +135,10 @@ Core 的配置位于 `plugins/ChampionshipsCore/`。完整字段和升级核对�
 
 | 文件或键 | 用途 |
 | --- | --- |
-| `config.yml` v27 | 模式、数据库、身份、队伍、大厅、赛事权重、榜单连接与跨服选项 |
-| `config/games.yml` v1 | 21 项游戏各自的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring` |
+| `config.yml` v2 | 模式、数据库、身份、队伍、大厅、赛事权重、榜单连接与跨服选项 |
+| `config/games.yml` v2 | 21 项游戏各自的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring` |
 | `games/bingo/` | 地图、题库、标签与双语文案。卡池参数在 `games.Bingo.rules`，执行方式在主配置的 `bingo.execution-mode` |
-| `config/message.yml` v77 / `config/gui.yml` v65 | 消息、菜单和 Map Studio 控件 |
+| `config/message.yml` v2 / `config/gui.yml` v2 | 消息、菜单和 Map Studio 控件 |
 | `config/rules.yml` v2 | 统一赛程公告及每个游戏的目标、玩法、计分和提示，详见[介绍格式](docs/04-development/06-game-integration.md#游戏介绍的统一格式) |
 | `config/scoreboards.yml` v2 | 大厅、地图和 21 项游戏默认侧栏全部用原生 `{...}`，自定义模板可选 PAPI 回退 |
 | `games/` | 共享蓝图、题库、房间结构与教学配置 |
@@ -149,11 +149,13 @@ Core 的配置位于 `plugins/ChampionshipsCore/`。完整字段和升级核对�
 
 大厅和 Bingo 的位置按 `{world, x, y, z, yaw, pitch}` 顺序填写，`world` 使用 Bukkit 世界名。本地地图的单点与列表元素都省略世界名，方块向量只写 `{x, y, z}`。
 
-内置地图均使用 `<game_slug>/map.yml` v1。BuildMart 的源蓝图在 `games/buildmart/blueprints/`，编译缓存位于 `state/cache/buildmart-blueprints/`。AuthBridge、AuthProxy 和 Bingo Worker 在各自插件目录读取 `config.yml` v1，认证插件共用五个准入消息键。
+内置地图均使用 `<game_slug>/map.yml` v2。BuildMart 的源蓝图在 `games/buildmart/blueprints/`，编译缓存位于 `state/cache/buildmart-blueprints/`。AuthBridge、AuthProxy 和 Bingo Worker 在各自插件目录读取 `config.yml` v2，认证插件共用五个准入消息键。
+
+所有版本化配置、Bingo 语言文件、模板清单和材料清单统一使用 `dont-edit-this.version: 2`。模板的 `rev_<N>` 记录内容修订，`world` 记录世界布局、区块 DataVersion 范围及 Paper 配置版本。升级 Paper 后先用 `/cc map upgrade-world --all --dry-run` 检查。世界落后时自动禁用区域硬链接，按[世界升级流程](docs/03-operations/01-deployment-and-migration.md#升级-paper-世界)发布新版。
 
 配置变更可在空闲时执行 `/cc admin reload --confirm`；数据库连接等需要重启的变更由命令提示。JAR 更新必须重启。游戏世界、选区和地图资源配置见 [地图编辑指南](docs/02-games/03-map-editing.md)。
 
-远程 Bingo 还需 Redis、代理路由、独立 Folia 世界与外部重置管理流程。先阅读 [跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md) 和 [Worker 安装说明](bingo/bingo-worker/README.md)，再切换 `bingo.execution-mode` 并重启。升级旧服前按[升级与回退](docs/01-getting-started/02-bingo-remote-architecture.md#升级与回退)排空旧局，核对数据库迁移至 v21、语言 v7 和世界监督流程。
+远程 Bingo 还需 Redis、代理路由、独立 Folia 世界与外部重置管理流程。先阅读 [跨服架构](docs/01-getting-started/02-bingo-remote-architecture.md) 和 [Worker 安装说明](bingo/bingo-worker/README.md)，再切换 `bingo.execution-mode` 并重启。升级旧服前按[升级与回退](docs/01-getting-started/02-bingo-remote-architecture.md#升级与回退)排空旧局，核对数据库迁移至 v21、语言 v2 和世界监督流程。
 
 ## 文档
 

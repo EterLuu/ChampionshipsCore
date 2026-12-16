@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 1
+  version: 2
 enabled: true
 # One fixed teaching world for all Riptide maps. The route runs toward positive Z.
 # The prototype is built once per blueprint version. A lower prototype-version clears the whole

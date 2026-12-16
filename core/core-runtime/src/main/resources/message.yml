@@ -1,3 +1,5 @@
+dont-edit-this:
+  version: 2
 admin:
   mute:
     default-reason: 管理员未填写原因
@@ -132,8 +134,6 @@ event:
     failed: "未能确认撤销结果，请检查赛程与服务器日志。"
 auth:
   identity-verification-failed: "&#ff5555无法验证玩家身份，请确认服务器 UUID 模式与登录代理配置一致。"
-dont-edit-this:
-  version: 77
 no-permission: "&#bababa[&#ff6b26管理&#bababa]&#ededed 权限不足"
 server-mode-switched: "服务器游玩方式已切换为&#fff566%mode%&#ededed。"
 server-full: 服务器成员数已达上限！
@@ -1286,6 +1286,13 @@ code-text:
   template-runtime:
     readonly-world-hint: "此比赛世界为只读，只有正在比赛的选手可以修改。请在地图编辑世界中进行编辑。"
   template-editor:
+    upgrade-world: "检查或升级已发布的模板世界"
+    upgrade-usage: "/cc map upgrade-world <游戏> <地图> [--dry-run] 或 /cc map upgrade-world --all [--dry-run]"
+    upgrade-empty: "未找到已发布的模板。"
+    upgrade-status: "%arg1% %arg2% • format-version %arg3% → %arg4% • DataVersion %arg5% → %arg6% • paper-world %arg7% → %arg8%"
+    upgrade-busy: "%arg1% 正在使用、存在草稿或版本已变化，请稍后重试。"
+    upgrade-done: "%arg1% 世界升级完成，已发布 rev_%arg2%。"
+    upgrade-failed: "%arg1% 世界升级失败，请查看服务器日志。"
     auto-sync: "已按最新 0 号主场地自动同步 %arg1% 个副本"
     synced: "已从 0 号主场地同步 %arg1% 个副本"
     inspect-point: "已传送至所选点位"

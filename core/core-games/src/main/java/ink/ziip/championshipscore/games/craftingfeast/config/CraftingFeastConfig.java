@@ -33,7 +33,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
      */
     public static final int MAX_QUEUE = 32;
 
-    public static final int LATEST_VERSION = 1;
+    public static final int LATEST_VERSION = 2;
 
     private final String resourceName = "craftingfeast/map.yml";
     private final String folderName = "games/craftingfeast/";

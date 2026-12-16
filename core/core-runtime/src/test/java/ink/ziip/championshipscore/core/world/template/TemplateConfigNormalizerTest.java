@@ -15,7 +15,7 @@ class TemplateConfigNormalizerTest {
         var yaml = new YamlConfiguration();
         yaml.loadFromString(
                 """
-                dont-edit-this: {version: 1}
+                dont-edit-this: {version: 2}
                 prepare: {revision: 9}
                 spawns:
                   spectator: {pitch: -12.345, yaw: 23.456, z: 1, y: 2, x: 1.123456}
@@ -38,7 +38,7 @@ class TemplateConfigNormalizerTest {
     @Test
     void rejectsOtherVersionsAndNonLocalTemplates() throws Exception {
         var yaml = new YamlConfiguration();
-        for (Object version : java.util.Arrays.asList(null, 0, 2, 28, "1", 1.5)) {
+        for (Object version : java.util.Arrays.asList(null, 0, 1, 28, "1", 1.5)) {
             yaml.set("dont-edit-this.version", version);
             assertThrows(
                     IllegalArgumentException.class,
@@ -46,7 +46,7 @@ class TemplateConfigNormalizerTest {
             assertEquals(version, yaml.get("dont-edit-this.version"));
         }
         yaml.loadFromString(
-                "dont-edit-this: {version: 1}\n"
+                "dont-edit-this: {version: 2}\n"
                     + "spawns: {spectator: {world: bingo, x: 0, y: 1, z: 2, yaw: 3, pitch: 4}}");
         assertThrows(
                 IllegalArgumentException.class,

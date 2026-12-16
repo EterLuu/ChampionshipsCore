@@ -114,7 +114,7 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
 
     @Override
     public int getLatestVersion() {
-        return 1;
+        return 2;
     }
 
     public static Vector parseColorBlock(Object raw) {

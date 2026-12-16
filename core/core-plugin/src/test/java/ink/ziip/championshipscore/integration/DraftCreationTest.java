@@ -158,7 +158,7 @@ class DraftCreationTest {
         assertEquals(
                 "games/" + slug + (game == GameTypeEnum.Bingo ? "/areas/" : "/"),
                 map.getFolderName());
-        assertEquals(1, map.getLatestVersion());
+        assertEquals(2, map.getLatestVersion());
         var yaml = BundledYaml.load(map.getResourceName());
         yaml.set("timer", 985);
         yaml.createSection(
@@ -189,7 +189,7 @@ class DraftCreationTest {
         assertEquals(original, Files.readString(file));
         assertEquals(985, map.getTimer());
         assertEquals(5, map.getSpectatorSpawnPoint().getBlockX());
-        assertEquals(1, map.getConfiguration().getInt("dont-edit-this.version"));
+        assertEquals(2, map.getConfiguration().getInt("dont-edit-this.version"));
         if (map instanceof LaserShowdownConfig laser) {
             assertFalse(laser.hasCopyLayout());
             assertEquals(1, laser.getAreaPos1().getBlockX());
@@ -206,7 +206,7 @@ class DraftCreationTest {
                 org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file.toFile());
         assertFalse(TemplateConfigNormalizer.normalizeMapYaml(game, saved, null));
         assertEquals(bounds, TemplateGeometry.bounds(game, saved));
-        saved.set("dont-edit-this.version", 2);
+        saved.set("dont-edit-this.version", 3);
         assertThrows(
                 IllegalArgumentException.class,
                 () -> map.restoreRuntimeConfiguration(saved.saveToString()));
@@ -228,7 +228,7 @@ class DraftCreationTest {
                     () -> map.restoreRuntimeConfiguration(yaml.saveToString()));
         }
         yaml.set("copy-count", null);
-        yaml.set("dont-edit-this.version", 2);
+        yaml.set("dont-edit-this.version", 3);
         var file = folder.resolve("map.yml");
         yaml.save(file.toFile());
         assertFalse(map.initializeTemplateConfiguration(file, folder.resolve("assets")));

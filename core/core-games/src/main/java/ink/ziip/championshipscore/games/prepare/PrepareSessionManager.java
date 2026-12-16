@@ -188,6 +188,10 @@ public class PrepareSessionManager extends BaseManager
 
     @Override
     public void unload() {
+        if (upgrade != null) {
+            upgrade.close();
+            upgrade = null;
+        }
         if (visualizer != null) visualizer.cancel();
 
         for (UUID id : new ArrayList<>(mapLocks.values())) {
@@ -335,25 +339,46 @@ public class PrepareSessionManager extends BaseManager
         }
     }
 
+    private TemplateWorldUpgrade upgrade;
+
+    @Override
+    public void upgradeWorlds(
+            CommandSender sender, java.util.List<MapTemplateId> ids, boolean dryRun) {
+        if (upgrade != null) {
+            sender.sendMessage(
+                    MessageConfig.codeText("template-editor.upgrade-busy", "upgrade-world"));
+            return;
+        }
+        upgrade = new TemplateWorldUpgrade(plugin, sender, dryRun, this::activation);
+        upgrade.start(ids, () -> upgrade = null);
+    }
+
+    private MapTemplateStore.Activation activation(MapTemplateId id) throws IOException {
+        if (mapLocks.containsKey(lockKey(id.game(), id.map()))) return null;
+        if (id.map().startsWith("_"))
+            return revision ->
+                    plugin.getWorldManager()
+                            .templateRuntime()
+                            .applyPublishedRevision(id, revision.currentRevision(), () -> {});
+        var live = requireManager(id).getMapConfig(id.map());
+        if (live == null || writes.busy(live)) return null;
+        return revision -> TemplateEditorTarget.apply(plugin, id, live, revision);
+    }
+
     @Override
     public void rollback(CommandSender sender, GameTypeEnum game, String map) {
         try {
             var id = new MapTemplateId(game, map);
-            var live = requireManager(id).getMapConfig(map);
+            var activation = activation(id);
             var store = plugin.getWorldManager().templates();
-            if (live == null
+            if (activation == null
                     || store.readManifest(id).map(MapTemplateManifest::previousRevision).orElse(0)
                             <= 0) {
                 CoreMessages.sendAdminError(
                         sender, MessageConfig.codeText("template-editor.no-previous"));
                 return;
             }
-            var restored =
-                    store.rollbackRevision(
-                                    id,
-                                    revision ->
-                                            TemplateEditorTarget.apply(plugin, id, live, revision))
-                            .orElseThrow();
+            var restored = store.rollbackRevision(id, activation).orElseThrow();
             CoreMessages.sendAdminSuccess(
                     sender,
                     MessageConfig.codeText("template-editor.restored", restored.currentRevision()));

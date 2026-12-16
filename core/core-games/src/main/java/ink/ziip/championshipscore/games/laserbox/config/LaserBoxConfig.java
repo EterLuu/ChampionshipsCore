@@ -45,7 +45,7 @@ public final class LaserBoxConfig extends BaseGameConfig {
 
     @Override
     public int getLatestVersion() {
-        return 1;
+        return 2;
     }
 
     /** Number of independently runnable arenas using this map's geometry. */

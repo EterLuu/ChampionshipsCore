@@ -80,7 +80,7 @@ public final class ConquestConfig extends BaseGameConfig {
 
     @Override
     public int getLatestVersion() {
-        return 1;
+        return 2;
     }
 
     public List<Location> locations(List<ConfiguredLocation> values, int expected) {

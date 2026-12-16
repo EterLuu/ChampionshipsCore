@@ -137,7 +137,7 @@ class FourArenaPrepareFlowTest {
                         ? new FrostbiteConfig(plugin, "map-a")
                         : new LaserShowdownConfig(plugin, "map-a");
         set(config, "configuration", new YamlConfiguration());
-        config.getConfiguration().set("dont-edit-this.version", 1);
+        config.getConfiguration().set("dont-edit-this.version", 2);
         Path folder = directory.resolve(config.getFolderName());
         Files.createDirectories(folder);
         set(config, "configurationPath", folder.resolve("map-a.yml"));

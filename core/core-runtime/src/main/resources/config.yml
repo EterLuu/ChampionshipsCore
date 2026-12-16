@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 27
+  version: 2
 mode: "CHAMPIONSHIP"
 # Explicit opt-in for unattended test sessions. It may be enabled on a production server that
 # deliberately runs production and debug traffic together; it does not create a sandbox or hide

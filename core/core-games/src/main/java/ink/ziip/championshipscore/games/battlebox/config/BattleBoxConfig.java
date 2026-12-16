@@ -37,7 +37,7 @@ public class BattleBoxConfig extends BaseGameConfig {
 
     @Override
     public int getLatestVersion() {
-        return 1;
+        return 2;
     }
 
     /** Bound by the prepare flow before publication; blank in a new draft template. */

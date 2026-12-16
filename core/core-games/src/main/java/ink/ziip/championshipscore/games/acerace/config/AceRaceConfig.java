@@ -102,7 +102,7 @@ public class AceRaceConfig extends BaseGameConfig {
 
     @Override
     public int getLatestVersion() {
-        return 1;
+        return 2;
     }
 
     /** Supplies a mutable root for the guided progress-point editor. */

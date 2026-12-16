@@ -36,7 +36,7 @@ public class LaserShowdownConfig extends FourArenaConfig {
 
     @Override
     public int getLatestVersion() {
-        return 1;
+        return 2;
     }
 
     @ConfigOption(path = "spawns.spectator")

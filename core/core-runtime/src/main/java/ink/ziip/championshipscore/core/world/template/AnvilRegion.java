@@ -54,6 +54,35 @@ final class AnvilRegion {
         if (empty && transform == null) Files.delete(target);
     }
 
+    static void inspect(Path file, java.util.function.ObjIntConsumer<Integer> visitor)
+            throws IOException {
+        try (var input = new RandomAccessFile(file.toFile(), "r")) {
+            if (input.length() == 0) return;
+            byte[] header = new byte[SECTOR * 2];
+            input.readFully(header);
+            var slots = ByteBuffer.wrap(header);
+            for (int slot = 0; slot < 1024; slot++) {
+                int location = slots.getInt(slot * 4);
+                if (location == 0) continue;
+                var chunk = checkSlot(input, location, slot);
+                byte[] payload = new byte[chunk.length() - 1];
+                input.readFully(payload);
+                try (var stream = decode(payload, chunk.scheme())) {
+                    visitor.accept(slot, AnvilNbtCodec.dataVersion(stream, MAX_NBT));
+                }
+            }
+        }
+    }
+
+    private static InputStream decode(byte[] payload, int scheme) throws IOException {
+        var bytes = new ByteArrayInputStream(payload);
+        return switch (scheme) {
+            case 1 -> new GZIPInputStream(bytes);
+            case 2 -> new InflaterInputStream(bytes);
+            default -> bytes;
+        };
+    }
+
     private record Chunk(int length, int scheme) {}
 
     private static Chunk checkSlot(RandomAccessFile input, int location, int slot)
@@ -76,14 +105,8 @@ final class AnvilRegion {
     private static byte[] transform(
             byte[] payload, int scheme, Consumer<AnvilNbtCodec.Compound> transform)
             throws IOException {
-        var bytes = new ByteArrayInputStream(payload);
         var result = new ByteArrayOutputStream();
-        try (InputStream input =
-                        switch (scheme) {
-                            case 1 -> new GZIPInputStream(bytes);
-                            case 2 -> new InflaterInputStream(bytes);
-                            default -> bytes;
-                        };
+        try (InputStream input = decode(payload, scheme);
                 var output =
                         new DataOutputStream(
                                 switch (scheme) {

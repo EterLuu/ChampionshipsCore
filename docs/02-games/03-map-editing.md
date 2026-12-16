@@ -110,7 +110,7 @@ Bingo 每图只有 `games/bingo/areas/<地图>.yml` 一份登记配置。**保�
 
 ## 人机验证地图版本
 
-人机验证与其他游戏共用 `map.yml` v1。结构版本和实际赛道建设进度要分别核对。先在草稿核查主场地、`replication.count` 与各赛道，再校验并发布新版本。不要只改版本号。
+人机验证与其他游戏共用 `map.yml` v2。结构版本和实际赛道建设进度要分别核对。先在草稿核查主场地、`replication.count` 与各赛道，再校验并发布新版本。不要只改版本号。
 
 新建人机验证草稿后，在“副本与场地拓扑”设置赛道总数并点击“一键同步副本”。只有创建时明确登记过的草稿才允许从结构模板初始化主场地（副本 0）。缺少建场记录的旧文件不会触发自动建场。此后只编辑主场地，调整赛道数量时仅清理或生成其他副本。
 
@@ -168,6 +168,8 @@ Riptide 的关卡配置和试玩见 [关卡指南](06-riptide-stage-mechanics.md
 
 离线审查使用 `scripts/buildmart_blueprint_audit.py`，结合材料、结构和 BlockData 复杂度生成难度与材料覆盖报告。运行方式见 [维护脚本](../../scripts/README.md#buildmart-审查)，材料、支撑、完成判定和遮挡的验收方法见 [蓝图验证指南](../05-validation/04-buildmart-blueprint-validation.md)。
 
+升级 Paper 时先用 `/cc map upgrade-world --all --dry-run` 审查世界格式。处理完草稿并退出编辑后，按[部署指南](../03-operations/01-deployment-and-migration.md#升级-paper-世界)升级已发布的世界。旧版会保留为回滚目标。
+
 ## 资源目录
 
 以下路径相对于 Core 的插件数据目录 `plugins/ChampionshipsCore/`。
@@ -189,7 +191,7 @@ state/                          # 积分 WAL、Redis 实例 ID、默认 SQLite �
 logs/                           # championshipscore.log 和 archive/
 ```
 
-21 个游戏的内置资源均为 `<game_slug>/map.yml` v1。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、介绍点与 `replication.*`。向量直接写成 `{x, y, z}`。仅 TGTTOS 配置 `countdown-block-disappearance`。Bingo 单独在 `games/bingo/areas/` 登记。
+21 个游戏的内置资源均为 `<game_slug>/map.yml` v2。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、介绍点与 `replication.*`。向量直接写成 `{x, y, z}`。仅 TGTTOS 配置 `countdown-block-disappearance`。Bingo 单独在 `games/bingo/areas/` 登记。
 
 其余 20 个游戏按模板目录名登记，跳过以下划线开头的系统模板。启动优先加载当前发布版的 `map.yml` 与同版 `assets/`，尚未发布时使用草稿。Map Studio 优先恢复草稿，在 `state/.edit-*` 编辑配置和资产。请通过工作室发布和回滚，勿直接编辑历史版本。未发布草稿不能开赛。
 

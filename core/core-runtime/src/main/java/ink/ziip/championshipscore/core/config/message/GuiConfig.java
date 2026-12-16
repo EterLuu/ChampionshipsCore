@@ -48,7 +48,7 @@ public final class GuiConfig extends BaseConfigurationFile {
 
     @Override
     public int getLatestVersion() {
-        return 65;
+        return 2;
     }
 
     @Override

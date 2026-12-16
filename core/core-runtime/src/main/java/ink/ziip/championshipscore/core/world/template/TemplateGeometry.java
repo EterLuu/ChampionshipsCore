@@ -134,6 +134,20 @@ public final class TemplateGeometry {
         Path nether = world.resolve("DIM-1");
         if (Files.isSymbolicLink(nether)) throw new IOException("Linked dimension directory");
         if (Files.isDirectory(nether.resolve("region"), LinkOption.NOFOLLOW_LINKS)) return nether;
+        Path dimensions = world.resolve("dimensions");
+        if (Files.isDirectory(dimensions, LinkOption.NOFOLLOW_LINKS)) {
+            try (var paths = Files.walk(dimensions, 3)) {
+                var roots =
+                        paths.filter(
+                                        p ->
+                                                p.endsWith("region")
+                                                        && Files.isDirectory(
+                                                                p, LinkOption.NOFOLLOW_LINKS))
+                                .toList();
+                if (roots.size() > 1) throw new IOException("Ambiguous world dimensions");
+                if (!roots.isEmpty()) return roots.getFirst().getParent();
+            }
+        }
         return world;
     }
 

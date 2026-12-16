@@ -32,7 +32,7 @@ class DefaultBingoResourcesTest {
     void configUsesSharedVersionHeader() throws Exception {
         var config = resourceYaml("/games.yml");
         assertEquals("default", config.getString("games.Bingo.rules.cards.selected"));
-        assertEquals(1, config.getInt("dont-edit-this.version"));
+        assertEquals(2, config.getInt("dont-edit-this.version"));
         assertFalse(config.contains("config-version"));
     }
 

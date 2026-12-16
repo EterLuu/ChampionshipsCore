@@ -21,11 +21,11 @@ mvn -B -ntp -pl auth/auth-bridge,auth/auth-proxy -am clean package
 
 ## 配置
 
-`ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml` 均为 v1。启动时在读取默认值前检查版本头。缺少版本或版本不是整数 1 时拒绝加载。下面是两端共用的片段，填写各自的地址、客户端名和密钥，保留其他设置。
+`ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml` 均为 v2。启动时在读取默认值前检查版本头。缺少版本或版本不是整数 2 时拒绝加载。下面是两端共用的片段，填写各自的地址、客户端名和密钥，保留其他设置。
 
 ```yaml
 dont-edit-this:
-  version: 1
+  version: 2
 api:
   base-url: https://identity.example.com
   key-id: example-client

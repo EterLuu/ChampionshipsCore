@@ -217,7 +217,7 @@ class ConfigurationLoadingTest {
 
         @Override
         public int getLatestVersion() {
-            return 1;
+            return 2;
         }
     }
 

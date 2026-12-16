@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 1
+  version: 2
 # Empty formal-maps selects registered maps. Use /cc map rename to update registrations.
 games:
   Bingo:

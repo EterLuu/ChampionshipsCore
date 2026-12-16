@@ -44,6 +44,6 @@ public final class RiptideIntroductionConfig extends BaseConfigurationFile {
 
     @Override
     public int getLatestVersion() {
-        return 1;
+        return 2;
     }
 }

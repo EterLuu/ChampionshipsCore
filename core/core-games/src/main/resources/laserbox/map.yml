@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 1
+  version: 2
 prepare:
   published: false
   dirty: true
