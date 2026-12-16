@@ -8,15 +8,20 @@ function required(name) {
 
 function main() {
   const ttl = Number(process.argv[2] || 3600);
-  if (!Number.isSafeInteger(ttl) || ttl < 1 || ttl > 86400) {
+  const token = signLease({
+    secret: required('CC_TEST_LEASE_SECRET'), serverId: required('CC_TEST_LEASE_SERVER_ID'),
+    sessionId: required('CC_TEST_LEASE_SESSION_ID').toLowerCase(),
+    generation: Number(required('CC_TEST_LEASE_GENERATION')),
+    username: required('CC_TEST_LEASE_USERNAME').toLowerCase(), ttl,
+  });
+  process.stdout.write(token + '\n');
+}
+
+function signLease({ secret, serverId, sessionId, generation = 1, username, ttl = 3600 }) {
+  if (!Number.isSafeInteger(ttl) || ttl < 1 || ttl > 86400)
     throw new Error('ttl must be an integer between 1 and 86400 seconds');
-  }
-  const secret = required('CC_TEST_LEASE_SECRET');
-  if (Buffer.byteLength(secret, 'utf8') < 32) throw new Error('lease secret must be at least 32 bytes');
-  const serverId = required('CC_TEST_LEASE_SERVER_ID');
-  const sessionId = required('CC_TEST_LEASE_SESSION_ID').toLowerCase();
-  const generation = Number(required('CC_TEST_LEASE_GENERATION'));
-  const username = required('CC_TEST_LEASE_USERNAME').toLowerCase();
+  if (!secret || Buffer.byteLength(secret, 'utf8') < 32) throw new Error('lease secret must be at least 32 bytes');
+  if (!serverId) throw new Error('missing server id');
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(serverId)) throw new Error('invalid server id');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(sessionId))
     throw new Error('invalid session UUID');
@@ -29,7 +34,7 @@ function main() {
     serverId, sessionId, generation, username, profileUuid, expiresAt, nonce,
   ].join('\n'), 'utf8');
   const signature = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
-  process.stdout.write(`v1.${payload.toString('base64url')}.${signature}\n`);
+  return `v1.${payload.toString('base64url')}.${signature}`;
 }
 
 function offlineUuid(name) {
@@ -40,7 +45,9 @@ function offlineUuid(name) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-try {
+module.exports = { signLease, offlineUuid };
+
+if (require.main === module) try {
   main();
 } catch (error) {
   console.error(error.message);

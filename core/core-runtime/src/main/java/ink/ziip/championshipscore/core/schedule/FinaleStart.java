@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.StartTargets;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.test.TestTelemetryPublisher;
 import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.core.world.template.MatchWorld;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
@@ -192,6 +193,8 @@ final class FinaleStart {
                                         if (!ready.isDone()) return;
                                         ready.join();
                                         owner.presentation().showClock(game, 1, seconds, duration);
+                                        TestTelemetryPublisher.schedule(
+                                                plugin, game, map, 1, 1, seconds);
                                         if (seconds == duration) {
                                             List<String> intro = finale.finaleIntroduction();
                                             if (intro != null && !intro.isEmpty())

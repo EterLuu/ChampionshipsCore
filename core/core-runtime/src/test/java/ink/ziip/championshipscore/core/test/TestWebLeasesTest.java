@@ -138,6 +138,24 @@ class TestWebLeasesTest {
         assertFalse(manager.status().leaseFailed());
     }
 
+    @Test
+    void observationKeepsSignedViewersSeparateFromTheWebBatch() throws Exception {
+        manager.closeActiveSession();
+        session =
+                manager.createSession(
+                        TestSessionMode.OBSERVE,
+                        TestRoster.observe(TestRoster.arbitraryBotUsernames("autobot", 0, 28)));
+        var pending = manager.registerWebLeases();
+        assertTrue(requested.await(5, TimeUnit.SECONDS));
+        var now = Instant.now();
+        TestLeaseFixture.grant(manager, "specbot00", id("specbot00"), now.plusSeconds(60), now);
+        release.countDown();
+        assertEquals(29, pending.toCompletableFuture().get(5, TimeUnit.SECONDS));
+        assertEquals(28, manager.status().webLeases());
+        assertEquals(0, manager.status().transientTeams());
+        assertTrue(manager.hasUsableReconnectLease("specbot00", id("specbot00")));
+    }
+
     private int register() throws Exception {
         return manager.registerWebLeases().toCompletableFuture().get(5, TimeUnit.SECONDS);
     }

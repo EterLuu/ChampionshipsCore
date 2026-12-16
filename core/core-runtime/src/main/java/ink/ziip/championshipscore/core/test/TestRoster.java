@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-/** Mutable only during preparation; owns the frozen 16-team by four-seat test roster. */
+/** A fixed 16x4 match roster or an ungrouped set of observed connections. */
 public final class TestRoster {
     public static final int TEAM_COUNT = 16;
     public static final int SEATS_PER_TEAM = 4;
@@ -16,9 +16,42 @@ public final class TestRoster {
 
     /** The default resident Harness roster used by the Core test and manual test commands. */
     public static List<String> defaultBotUsernames() {
-        return java.util.stream.IntStream.range(0, TOTAL_SEATS)
-                .mapToObj(index -> String.format("autobot%02d", index))
+        return arbitraryBotUsernames("autobot", 0, TOTAL_SEATS);
+    }
+
+    public static List<String> arbitraryBotUsernames(String prefix, int startIndex, int count) {
+        if (prefix == null
+                || !prefix.matches("[a-zA-Z0-9_]+")
+                || startIndex < 0
+                || count < 1
+                || count > 1024
+                || (long) startIndex + count > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("invalid bot range");
+        return java.util.stream.IntStream.range(startIndex, startIndex + count)
+                .mapToObj(i -> normalizeUsername(String.format(Locale.ROOT, "%s%02d", prefix, i)))
                 .toList();
+    }
+
+    public static TestRoster observe(List<String> usernames) {
+        if (usernames.isEmpty()) throw new IllegalArgumentException("empty observation roster");
+        var roster = new TestRoster(List.of(new ArrayList<>()));
+        for (String username : usernames) roster.addObserver(username);
+        return roster;
+    }
+
+    boolean observationOnly() {
+        return teams.size() == 1;
+    }
+
+    synchronized void addObserver(String username) {
+        ensureMutable();
+        if (!observationOnly()) throw new IllegalStateException("fixed roster");
+        var names = teams.getFirst();
+        String normalized = normalizeUsername(username);
+        if (names.stream().anyMatch(s -> s.botUsername.equals(normalized)))
+            throw new IllegalArgumentException("duplicate bot username");
+        // Adding a separately signed viewer does not invalidate a pending web batch.
+        names.add(new Seat(0, names.size(), normalized));
     }
 
     public enum OccupantType {
@@ -192,7 +225,7 @@ public final class TestRoster {
     }
 
     private List<Seat> team(int teamNumber) {
-        if (teamNumber < 1 || teamNumber > TEAM_COUNT)
+        if (observationOnly() || teamNumber < 1 || teamNumber > TEAM_COUNT)
             throw new IllegalArgumentException("team number must be between 1 and 16");
         return teams.get(teamNumber - 1);
     }

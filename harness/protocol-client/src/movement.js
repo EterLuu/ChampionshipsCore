@@ -352,6 +352,7 @@ class ClientMovement {
         player.vel.y = player.isCollidedVertically ? 0 : vertical * 0.6;
       } else this.physics.simulatePlayer(player, this);
     }
+    this.unobstructed = available && !player.isCollidedHorizontally && !player.isInWater && !this.useHand;
     if (player.onGround || player.isInWater || this.flying) this.fallDistance = 0;
     else this.fallDistance += Math.max(0, startY - player.pos.y);
     Object.assign(position, { x: player.pos.x, y: player.pos.y, z: player.pos.z });
@@ -372,4 +373,62 @@ class ClientMovement {
   }
 }
 
-module.exports = { ClientMovement, rayHit };
+// Physics integrates exactly once per game tick. Only the scheduling interval changes.
+class TickLoop {
+  constructor(client, state, timers, advance) {
+    this.timers = timers;
+    this.advance = advance;
+    this.state = state;
+    state.tickRateHistory ??= [];
+    this.configure(20, false);
+    for (const name of ['ticking_state', 'set_ticking_state']) client.on(name, packet => {
+      this.configure(packet.tick_rate ?? packet.tickRate ?? this.rate,
+        packet.is_frozen ?? packet.isFrozen ?? this.frozen);
+    });
+    for (const name of ['ticking_step', 'step_tick']) client.on(name, packet => {
+      const steps = packet.tick_steps ?? packet.tickSteps;
+      if (!this.frozen || !this.ready || !Number.isSafeInteger(steps) || steps < 1) return;
+      for (let i = 0; i < steps && this.ready && this.frozen; i++) this.advance();
+    });
+  }
+
+  configure(rate, frozen) {
+    if (!Number.isFinite(rate) || rate <= 0 || typeof frozen !== 'boolean'
+        || (rate === this.rate && frozen === this.frozen)) return;
+    this.rate = this.state.lastTickRate = rate;
+    this.frozen = frozen;
+    this.stepMs = Math.max(5, Math.round(1000 / rate));
+    this.state.tickRateHistory.push({ tick: this.state.clientTick ?? 0, tickRate: rate, frozen, stepMs: this.stepMs });
+    if (this.state.tickRateHistory.length > 128) this.state.tickRateHistory.shift();
+    if (this.ready) this.schedule();
+  }
+
+  schedule() {
+    this.clear();
+    if (this.frozen) return;
+    this.timer = this.timers.setInterval(this.advance, this.stepMs);
+  }
+
+  start() {
+    if (this.ready) return;
+    this.ready = true;
+    // Allow 20 server ticks for a newly loaded destination to settle.
+    if (!this.frozen) this.delay = this.timers.setTimeout(() => {
+      this.delay = null;
+      this.schedule();
+    }, 20 * this.stepMs);
+  }
+
+  clear() {
+    if (this.timer != null) this.timers.clearInterval(this.timer);
+    if (this.delay != null) this.timers.clearTimeout(this.delay);
+    this.timer = this.delay = null;
+  }
+
+  stop() {
+    this.ready = false;
+    this.clear();
+  }
+}
+
+module.exports = { ClientMovement, rayHit, TickLoop };

@@ -123,6 +123,7 @@ public final class RoundClock {
 
         void show() {
             try {
+                area.publishTimer(remaining);
                 display.accept(remaining);
             } catch (RuntimeException | Error failure) {
                 retire();

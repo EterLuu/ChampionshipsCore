@@ -281,7 +281,7 @@ function runner(ctx, profile) {
     doJump(ctx);
   if (way && profile.actions.includes('look')) ctx.record('actionTypes', 'look');
   if (profile.actions.includes('swing')
-    && (ctx.step || 0) % (profile.jumpEvery ? profile.jumpEvery * 2 : 20) === 0) doSwing(ctx, profile.mechanism);
+    && (ctx.step || 0) % (profile.jumpEvery || 20) === 0) doSwing(ctx, profile.mechanism);
   return 1;
 }
 

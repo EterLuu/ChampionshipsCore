@@ -592,6 +592,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         }
         player.closeInventory();
         clearPresentation(player, session.external());
+        session.area().publishTestState(player);
         forget(uuid);
         projectionChanged(player);
     }

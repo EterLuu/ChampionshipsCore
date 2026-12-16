@@ -41,6 +41,8 @@ public final class TestSession {
         this.sessionId = Objects.requireNonNull(sessionId, "sessionId");
         this.mode = Objects.requireNonNull(mode, "mode");
         this.roster = Objects.requireNonNull(roster, "roster");
+        if (mode != TestSessionMode.OBSERVE && roster.observationOnly())
+            throw new IllegalArgumentException("a game requires the fixed 64-seat roster");
         this.identities = Objects.requireNonNull(identities, "identities");
         this.plan = plan;
         this.eventPlan = eventPlan;
@@ -62,6 +64,8 @@ public final class TestSession {
     }
 
     public synchronized void start() {
+        if (mode == TestSessionMode.OBSERVE)
+            throw new IllegalStateException("observation does not own a game");
         if (!roster.isComplete()) throw new IllegalStateException("cannot start incomplete roster");
         transition(TestSessionState.READY, TestSessionState.RUNNING);
         roster.freeze();

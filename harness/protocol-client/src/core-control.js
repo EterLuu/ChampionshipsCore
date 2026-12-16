@@ -1,3 +1,5 @@
+const { signLease } = require('./lease-token');
+const { names } = require('./roster');
 const net = require('node:net');
 
 const CONTROL = 'cc game test --json';
@@ -21,7 +23,7 @@ function parseStatus(reply) {
   if (reply.action === 'none') return { sessionId: null, state: 'NONE' };
   const s = reply.session;
   if (reply.action !== 'status' || !s || !validId(s.sessionId) || !STATES.has(s.state)
-    || !['EVENT', 'SINGLE_GAME'].includes(s.mode)
+    || !['EVENT', 'SINGLE_GAME', 'OBSERVE'].includes(s.mode)
     || !Number.isSafeInteger(s.eventRound) || s.eventRound < -1
     || ['bound', 'transientTeams', 'standings', 'webLeases'].some(key => !Number.isSafeInteger(s[key]) || s[key] < 0)
     || typeof s.leaseFailed !== 'boolean' || typeof s.cleanupFailed !== 'boolean')
@@ -154,7 +156,20 @@ class CoreTestControl {
 
   async leaseWeb() {
     await this.submit('lease', 'web');
-    return this.waitFor(status => status.webLeases === 64, { description: 'registration of all 64 Core leases' });
+    const count = this.settings.count ?? 64;
+    return this.waitFor(status => status.webLeases === count, { description: `registration of all ${count} Core leases` });
+  }
+
+  async leaseToken(token) {
+    if (!/^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) throw new Error('invalid signed token');
+    await this.submit('lease-token', token);
+  }
+
+  async leaseOffline() {
+    const { leaseSecret, leaseServerId, leaseTtl } = this.settings;
+    for (const username of names(this.settings, this.settings))
+      await this.leaseToken(signLease({ username, secret: leaseSecret, serverId: leaseServerId,
+        sessionId: this.sessionId, ttl: leaseTtl }));
   }
 
   async run() {
@@ -175,7 +190,8 @@ class CoreTestControl {
     return status;
   }
 
-  async waitForReady({ timeoutMs, intervalMs, expectedSeats = 64, expectedTeams = 16, signal }) {
+  async waitForReady({ timeoutMs, intervalMs, expectedSeats = this.settings.count ?? 64,
+    expectedTeams = this.settings.coreSessionMode === 'observe' ? 0 : 16, signal } = {}) {
     return this.waitFor(status => status.state === 'READY'
       && status.bound >= expectedSeats && status.transientTeams >= expectedTeams,
     { timeoutMs, intervalMs, signal, description: 'Core test session READY' });
@@ -211,6 +227,12 @@ class CoreTestControl {
 }
 
 function commandForStart(settings) {
+  if (settings.coreSessionMode === 'observe') {
+    const { count = 64, prefix = 'autobot', startIndex = 0 } = settings;
+    if (!Number.isSafeInteger(count) || count < 1 || count > 1024 || !Number.isSafeInteger(startIndex)
+        || startIndex < 0 || !/^[a-z0-9_]+$/.test(prefix)) throw new Error('invalid observation roster');
+    return `${CONTROL} observe start ${count} ${prefix} ${startIndex}`;
+  }
   const args = settings.coreSessionMode === 'event'
     ? [CONTROL, 'event', 'start', requireToken(settings.coreEventProfile, 'CC_TEST_CORE_EVENT_PROFILE')]
     : [CONTROL, 'single', 'start', requireToken(settings.coreGame, 'CC_TEST_CORE_GAME'),

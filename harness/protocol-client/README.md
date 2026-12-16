@@ -162,6 +162,27 @@ npm run connect
 - `CC_TEST_CORE_AUTO_RUN` 和 `CC_TEST_CORE_AUTO_STOP` 默认都为 `true`。会话 `READY`、已绑定 64 人、临时队伍 16 支后执行 `run`。等 `COMPLETED` 写入停止文件，收齐客户端报告并等待子进程退出，再对原会话执行 `stop --confirm` 并确认 `NONE`。关闭自动运行时由操作员开赛并创建停止文件。关闭自动停止时由操作员负责清场。遇到会话替换立即停止控制，先核实当前归属。
 - 报告含账号身份与服务端样本。按需留存脱敏汇总后，清理本次 `CC_TEST_REPORT`、`workerReports` 指向的分片目录和临时凭据。协调进程也会把报告写到标准输出，按同等敏感级别处理日志。
 
+## 隔离沙箱观察与故障注入
+
+只在隔离沙箱打开加速和故障注入。协调进程需要沙箱 RCON 地址与密码。离线自动会话还需注入与 Core 匹配的 `CC_TEST_LEASE_SECRET`（至少 32 字节）和 `CC_TEST_LEASE_SERVER_ID`。租约默认 3600 秒，可设置 `CC_TEST_LEASE_TTL`，上限 86400 秒。保留 AuthMe 和 AuthBridge 登录确认。离线单局和测试赛程仍使用固定 64 人名册。
+
+```bash
+run_dir="$(mktemp -d /tmp/cc-observe.XXXXXXXX)" || exit 1
+CC_TEST_MODE=resident CC_TEST_ACTION=game CC_TEST_COUNT=48 \
+CC_TEST_IDENTITY_MODE=offline CC_TEST_CORE_AUTO_SESSION=true \
+CC_TEST_CORE_SESSION_MODE=observe CC_TEST_TICK_GOVERNOR=true \
+CC_TEST_VERIFY_UX_PROBES=true CC_TEST_SPECTATOR_PROBE=true \
+CC_TEST_STOP_FILE="$run_dir/finished" CC_TEST_REPORT="$run_dir/report.json" \
+npm run connect
+```
+
+观察会话采用 `CC_TEST_COUNT`、`CC_TEST_PREFIX`、`CC_TEST_START_INDEX`。cc-web 保留 0 至 63 的槽位限制。需要额外观众时，由编排器在原会话通过 [lease-token](../../docs/06-unattended-testing/01-game-test-research.md#受管命令协议) 注册，例如 `specbot00` 至 `specbot07`，再启动独立的 `CC_TEST_CORE_AUTO_SESSION=false`、`CC_TEST_ACTION=spectator-probe` 客户端组。只让一个协调进程调速。用正常命令组队、开赛和观战。待比赛、重连和计分观察完成后由编排器创建停止文件，协调进程按 `CC_TEST_CORE_AUTO_STOP` 清理原会话。
+
+- 调速器每 5 秒采样 CPU、负载和 Paper 的 `mspt`，也可用 Core 遥测估算实际 TPS。`CC_TEST_TPS_LADDER` 默认 `20,40,60,80,100`，由 `CC_TEST_MIN_TPS`、`CC_TEST_MAX_TPS` 限定，固定基线可设上限 20。退出时请求恢复 20 TPS。客户端自动跟踪服务器速率、冻结和步进。
+- `CC_TEST_VERIFY_UX_PROBES=true` 开启移动挑战和报告断言。轮间重复传送、短时间连续回拉、无障碍移动锁死、倒计时逃逸、计时漂移和第二轮起准备加倒计时不足 15 秒都会产生错误。每人保留最近 128 次传送和 512 个计时样本。计时以服务器 tick 为准，Boss 栏单独记录。
+- `CC_TEST_SPECTATOR_PROBE=true` 让被淘汰者在收到旁观身份后尝试交互。复核 `spectatorProbeStats`、角色和成绩，服务端是否实际取消交互还需结合比赛记录判断。
+- `CC_TEST_DISCONNECT_PHASES`、`CC_TEST_VOID_PHASES`、`CC_TEST_DEATH_PHASES` 使用逗号分隔的 `SCHEDULE_COUNTDOWN,PREPARATION,COUNTDOWN,PROGRESS,HELD_INTERMISSION,END` 子集。断线默认覆盖所有人，`CC_TEST_DISCONNECT_BOT_LIMIT=4` 限为全局名册前四人。后两种故障由协调进程执行，`CC_TEST_CHAOS_BOT_LIMIT` 默认 1。报告在 `chaosEvents` 中记录注入。分别安排故障阶段，避免同一人断线期间错过下一个触发点。
+
 ## 断言与复核
 
 `npm run test:scenarios` 按 [matrix.js](src/matrix.js) 对每个游戏执行合成包回归，覆盖阶段切换、动作、重连、计分板和结束。真实环境另核对服务端机制、数据与资源回收。
