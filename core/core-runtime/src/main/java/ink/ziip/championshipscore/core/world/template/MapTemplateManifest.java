@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.core.world.template;
 
+import ink.ziip.championshipscore.shared.config.ConfigUpgrade;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.*;
 
@@ -20,7 +21,8 @@ public record MapTemplateManifest(
         long publishedAt,
         int baseRegionX,
         int baseRegionZ,
-        @Nullable Bounds bounds) {
+        @Nullable Bounds bounds,
+        TemplateWorldFormat world) {
 
     public record Bounds(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         public Bounds {
@@ -33,7 +35,8 @@ public record MapTemplateManifest(
         new MapTemplateId(game, map);
         Objects.requireNonNull(consumptionMode);
         Objects.requireNonNull(environment);
-        if (schemaVersion != 1 || currentRevision < 0 || previousRevision < 0)
+        Objects.requireNonNull(world);
+        if (schemaVersion != 2 || currentRevision < 0 || previousRevision < 0)
             throw new IllegalArgumentException("Invalid schema or revision");
     }
 
@@ -49,12 +52,14 @@ public record MapTemplateManifest(
                 publishedAt,
                 baseRegionX,
                 baseRegionZ,
-                bounds);
+                bounds,
+                world);
     }
 
     YamlConfiguration yaml() {
         var yaml = new YamlConfiguration();
-        yaml.set("schema-version", schemaVersion);
+        yaml.set(ConfigUpgrade.VERSION, schemaVersion);
+        world.write(yaml);
         yaml.set("game", game.name());
         yaml.set("map", map);
         yaml.set("consumption-mode", consumptionMode.name());
@@ -76,6 +81,11 @@ public record MapTemplateManifest(
     }
 
     static MapTemplateManifest parse(YamlConfiguration yaml) {
+        ConfigUpgrade.upgrade(
+                yaml.get(ConfigUpgrade.VERSION),
+                2,
+                version -> yaml.set(ConfigUpgrade.VERSION, version));
+        var world = TemplateWorldFormat.parse(yaml);
         Bounds bounds =
                 yaml.isConfigurationSection("bounds")
                         ? new Bounds(
@@ -87,7 +97,7 @@ public record MapTemplateManifest(
                                 yaml.getInt("bounds.max-z"))
                         : null;
         return new MapTemplateManifest(
-                yaml.getInt("schema-version"),
+                yaml.getInt(ConfigUpgrade.VERSION),
                 GameTypeEnum.valueOf(yaml.getString("game")),
                 yaml.getString("map"),
                 TemplateConsumptionMode.valueOf(yaml.getString("consumption-mode")),
@@ -97,6 +107,7 @@ public record MapTemplateManifest(
                 yaml.getLong("published-at"),
                 yaml.getInt("base-region-x"),
                 yaml.getInt("base-region-z"),
-                bounds);
+                bounds,
+                world);
     }
 }

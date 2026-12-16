@@ -110,7 +110,7 @@ class MapRegistrationRenameTest {
         Path newPath = directory.resolve("skyline.yml");
         String original =
                 "name: area\n"
-                        + "dont-edit-this: {version: 1}\n"
+                        + "dont-edit-this: {version: 2}\n"
                         + "spawns: {spectator: {world: bingo, x: 10, y: 64, z: 10, yaw: 0, pitch:"
                         + " 0}}\n";
         Files.writeString(oldPath, original);

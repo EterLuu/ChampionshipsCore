@@ -220,6 +220,8 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc map tool` | 编辑者 | 向空槽补发缺失的工作室指南针，本地沙盒另补木斧 |
 | `/cc map discard` | 编辑者 | 放弃当前编辑并退出。本地模板同时删除已保存草稿，命令直接生效 |
 | `/cc map discard <游戏> <地图>` 或 `/cc map draft discard <游戏> <地图>` | 均可 | 删除指定本地草稿。本人正在编辑时一并退出，不能夺取他人的锁。未首次发布时会尝试移除登记 |
+| `/cc map upgrade-world <游戏> <地图> [--dry-run]` | 均可 | 比对布局、DataVersion 范围与 Paper 版本。试运行只报告 `UP_TO_DATE` 或 `NEEDS_UPGRADE`。升级成功后发布新修订 |
+| `/cc map upgrade-world --all [--dry-run]` | 均可 | 按顺序检查或升级全部已发布本地模板，含教学图。操作前处理草稿、编辑和挂载占用，详见[升级流程](../03-operations/01-deployment-and-migration.md#升级-paper-世界) |
 | `/cc map rollback <游戏> <地图>` | 均可 | 无人编辑时交换当前与上一发布版，恢复对应世界、配置和资产，保留独立草稿 |
 | `/cc map import <游戏> <地图> <世界目录>` | 均可 | 复制未加载且空闲的维度到新图或无人编辑的已有图草稿，会替换草稿地形。导入后另用 `edit` 复核并发布 |
 | `/cc map rename <游戏> <旧名> <新名>` | 均可 | 按[改名契约](../04-development/05-world-templates-and-virtualization.md#地图重命名契约)迁移登记、资产及历史记录。要求无编辑占用、地图空闲且该游戏没有运行中的正式赛 |

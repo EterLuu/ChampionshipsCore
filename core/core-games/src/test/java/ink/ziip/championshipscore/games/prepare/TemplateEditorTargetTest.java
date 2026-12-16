@@ -221,7 +221,7 @@ class TemplateEditorTargetTest {
             working.setCopyCount(3);
             working.setSupplyPoints(List.of(new ConfiguredLocation(null, 1, 2, 3, 0, 0)));
             Files.createDirectories(region.getParent());
-            Files.writeString(region, "terrain");
+            writeRegion(region, "terrain");
             Path asset = working.mapAssetsDir().toPath().resolve(schematic);
             Files.createDirectories(asset.getParent());
             Files.writeString(asset, "one");
@@ -237,7 +237,7 @@ class TemplateEditorTargetTest {
         assertLocal(file);
         assertFalse(Files.exists(data.resolve(schematic)));
         try (var target = TemplateEditorTarget.open(plugin, id, live)) {
-            assertEquals("terrain", Files.readString(region));
+            assertEquals("terrain", readRegion(region));
             var working = (LaserBoxConfig) target.config();
             assertEquals(3, working.getCopyCount());
             assertEquals(
@@ -279,7 +279,7 @@ class TemplateEditorTargetTest {
                     working.getSupplyPoints().getFirst());
             working.setCopyCount(2);
             Files.writeString(working.mapAssetsDir().toPath().resolve(schematic), "two");
-            Files.writeString(region, "changed");
+            writeRegion(region, "changed");
             assertEquals(2, target.persist(true));
         }
         assertEquals(2, live.getCopyCount());
@@ -288,8 +288,7 @@ class TemplateEditorTargetTest {
                 2,
                 TemplateEditorTarget.read(store.revisionConfigFile(id, 2)).get("prepare.revision"));
         assertEquals(
-                "terrain",
-                Files.readString(store.revisionWorldDir(id, 1).resolve("region/r.-2.1.mca")));
+                "terrain", readRegion(store.revisionWorldDir(id, 1).resolve("region/r.-2.1.mca")));
         assertEquals("two", Files.readString(live.mapAssetsDir().toPath().resolve(schematic)));
         TemplateEditorTarget.apply(plugin, id, live, store.rollbackRevision(id).orElseThrow());
         assertEquals(1, live.getPrepareRevision());
@@ -341,7 +340,7 @@ class TemplateEditorTargetTest {
         document.save(draft.toFile());
         var index =
                 Files.createDirectories(store.draftAssetsDir(id)).resolve("material-manifest.yml");
-        Files.writeString(index, "map: Old\ntotals: {volume: 7}\n");
+        Files.writeString(index, "dont-edit-this: {version: 2}\nmap: Old\ntotals: {volume: 7}\n");
         assertTrue(live.initializeTemplateConfiguration(draft, store.draftAssetsDir(id)));
         assertFalse(live.getConfiguration().contains("world-name"));
         assertNull(live.getHubPortalPoint().getWorld());
@@ -360,7 +359,7 @@ class TemplateEditorTargetTest {
             working.setIntroductionSpawnPoint(point);
             var region = edit.getWorldFolder().toPath().resolve("region/r.0.0.mca");
             Files.createDirectories(region.getParent());
-            Files.writeString(region, "terrain");
+            writeRegion(region, "terrain");
             assertEquals(0, target.persist(false));
             assertEquals(id.editWorldName(), working.runtimeWorldName());
         }
@@ -436,7 +435,7 @@ class TemplateEditorTargetTest {
             assertEquals(new org.bukkit.util.Vector(0.5, 65, 0.5), viewpoint.toVector());
         }
         blocks.clear();
-        Files.writeString(region, "imported terrain");
+        writeRegion(region, "imported terrain");
         try (var target = TemplateEditorTarget.open(plugin, id, live)) {
             assertTrue(blocks.isEmpty());
             assertEquals(1, saves);
@@ -457,15 +456,15 @@ class TemplateEditorTargetTest {
                                             .toPath()
                                             .resolve("region"))
                             .resolve("r.0.0.mca");
-            Files.writeString(region, "published");
+            writeRegion(region, "published");
             Files.writeString(
                     Files.createDirectories(target.config().mapAssetsDir().toPath())
                             .resolve("material-manifest.yml"),
-                    "map: Arena\n");
+                    "dont-edit-this: {version: 2}\nmap: Arena\n");
             assertEquals(1, target.persist(true));
             for (String name : List.of("published", "draft")) {
                 if (name.equals("draft")) {
-                    Files.writeString(region, name);
+                    writeRegion(region, name);
                     assertEquals(1, target.persist(false));
                     assertDraftRevision(1);
                 }
@@ -483,16 +482,14 @@ class TemplateEditorTargetTest {
                                         store.draftAssetsDir(copy).resolve("material-manifest.yml"))
                                 .getString("map"));
                 assertEquals(
-                        name,
-                        Files.readString(store.draftDir(copy).resolve("world/region/r.0.0.mca")));
+                        name, readRegion(store.draftDir(copy).resolve("world/region/r.0.0.mca")));
                 assertThrows(
                         java.io.IOException.class,
                         () -> TemplateEditorTarget.cloneDraft(plugin, manager, id, copy));
             }
         }
         assertEquals(
-                "published",
-                Files.readString(store.revisionWorldDir(id, 1).resolve("region/r.0.0.mca")));
+                "published", readRegion(store.revisionWorldDir(id, 1).resolve("region/r.0.0.mca")));
         assertEquals(
                 "Arena",
                 TemplateEditorTarget.read(
@@ -573,7 +570,7 @@ class TemplateEditorTargetTest {
                                             .toPath()
                                             .resolve("region"))
                             .resolve("r.0.0.mca");
-            Files.writeString(region, "build");
+            writeRegion(region, "build");
             editor.saveEditor(builder, false, false);
             assertSame(session, editor.getSession(builder));
             assertDraftRevision(0);
@@ -596,20 +593,27 @@ class TemplateEditorTargetTest {
 
             var store = plugin.getWorldManager().templates();
             editor.enterSession(builder, id.game(), id.map());
-            Files.writeString(region, "unpublished");
+            writeRegion(region, "unpublished");
             editor.exitSession(builder);
             assertDraftRevision(2);
             assertNull(editor.getSession(builder));
             assertEquals(start, visits.getLast());
             editor.enterSession(builder, id.game(), id.map());
-            assertEquals("unpublished", Files.readString(region));
+            assertEquals("unpublished", readRegion(region));
             editor.discardEditor(builder);
             assertNull(editor.getSession(builder));
             assertFalse(store.hasDraft(id));
             assertTrue(live.isPrepareReady());
             assertEquals(
-                    "build",
-                    Files.readString(store.revisionWorldDir(id, 2).resolve("region/r.0.0.mca")));
+                    "build", readRegion(store.revisionWorldDir(id, 2).resolve("region/r.0.0.mca")));
         }
+    }
+
+    private static void writeRegion(Path path, String marker) throws java.io.IOException {
+        Files.writeString(path, "\0".repeat(8192) + marker);
+    }
+
+    private static String readRegion(Path path) throws java.io.IOException {
+        return Files.readString(path).substring(8192);
     }
 }

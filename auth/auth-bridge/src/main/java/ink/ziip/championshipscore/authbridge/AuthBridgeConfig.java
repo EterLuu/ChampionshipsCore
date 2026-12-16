@@ -21,7 +21,7 @@ public final class AuthBridgeConfig {
         // Append future v1 -> v2 edits here. Current files are never re-emitted.
         if (!ConfigUpgrade.upgrade(
                 yaml.get(ConfigUpgrade.VERSION),
-                1,
+                2,
                 version -> yaml.set(ConfigUpgrade.VERSION, version))) return;
         ConfigUpgrade.replace(configFile, yaml.saveToString());
     }

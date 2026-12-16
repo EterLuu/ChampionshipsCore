@@ -129,7 +129,7 @@ class LaserBoxPrepareFlowTest {
         set(plugin, "worldEditManager", worldEdit);
         config = new LaserBoxConfig(plugin, "map-a");
         set(config, "configuration", new YamlConfiguration());
-        config.getConfiguration().set("dont-edit-this.version", 1);
+        config.getConfiguration().set("dont-edit-this.version", 2);
         Files.createDirectories(directory.resolve("laserbox"));
         set(config, "configurationPath", directory.resolve("laserbox/map-a.yml"));
         config.bindActiveRuntimeWorld("shared-world");
@@ -331,7 +331,7 @@ class LaserBoxPrepareFlowTest {
                     default -> throw new AssertionError();
                 };
         set(row, "configuration", new YamlConfiguration());
-        row.getConfiguration().set("dont-edit-this.version", 1);
+        row.getConfiguration().set("dont-edit-this.version", 2);
         set(row, "configurationPath", directory.resolve("row.yml"));
         row.bindActiveRuntimeWorld("shared-world");
         if (row instanceof BuildMartConfig base) {

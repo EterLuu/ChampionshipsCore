@@ -36,7 +36,7 @@ public class CCConfig extends BaseConfigurationFile {
 
     @Override
     public int getLatestVersion() {
-        return 27;
+        return 2;
     }
 
     static final List<Double> DEFAULT_ROUND_MULTIPLIERS = List.of(1D, 1.2D, 1.2D, 1.5D, 1.5D, 1.8D);

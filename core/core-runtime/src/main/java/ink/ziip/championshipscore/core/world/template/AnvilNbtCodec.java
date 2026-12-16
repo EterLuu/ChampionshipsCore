@@ -23,6 +23,81 @@ final class AnvilNbtCodec {
         }
     }
 
+    /** Skip unrelated tags without allocating chunk sections or palettes. */
+    static int dataVersion(InputStream stream, int limit) throws IOException {
+        try (var in =
+                new DataInputStream(
+                        new BufferedInputStream(stream) {
+                            private int remaining = limit;
+
+                            @Override
+                            public synchronized long skip(long n) throws IOException {
+                                if (n > remaining) throw new IOException("Chunk exceeds NBT limit");
+                                long skipped = super.skip(n);
+                                remaining -= (int) skipped;
+                                return skipped;
+                            }
+
+                            @Override
+                            public synchronized int read() throws IOException {
+                                if (--remaining < 0)
+                                    throw new IOException("Chunk exceeds NBT limit");
+                                return super.read();
+                            }
+
+                            @Override
+                            public synchronized int read(byte[] b, int off, int len)
+                                    throws IOException {
+                                if (len > remaining)
+                                    throw new IOException("Chunk exceeds NBT limit");
+                                int n = super.read(b, off, len);
+                                if (n > 0) remaining -= n;
+                                return n;
+                            }
+                        })) {
+            if (in.readUnsignedByte() != 10) throw new IOException("Expected a root compound");
+            in.readUTF();
+            int type;
+            while ((type = in.readUnsignedByte()) != 0) {
+                if (in.readUTF().equals("DataVersion")) {
+                    if (type != 3) throw new IOException("Invalid DataVersion");
+                    return Math.max(0, in.readInt());
+                }
+                skipTag(in, type, 0);
+            }
+            return 0;
+        }
+    }
+
+    private static void skipTag(DataInputStream in, int type, int depth) throws IOException {
+        if (depth > 512) throw new IOException("Excessive NBT nesting");
+        switch (type) {
+            case 1 -> in.readByte();
+            case 2 -> in.readShort();
+            case 3, 5 -> in.readInt();
+            case 4, 6 -> in.readLong();
+            case 8 -> in.skipNBytes(in.readUnsignedShort());
+            case 7, 11, 12 -> {
+                int size = in.readInt();
+                if (size < 0) throw new IOException("Invalid array");
+                in.skipNBytes(size * (type == 7 ? 1L : type == 11 ? 4L : 8L));
+            }
+            case 9 -> {
+                int element = in.readUnsignedByte(), n = in.readInt();
+                if (n < 0) throw new IOException("Invalid list");
+                for (int i = 0; i < n; i++) skipTag(in, element, depth + 1);
+            }
+            case 10 -> {
+                int child;
+                while ((child = in.readUnsignedByte()) != 0) {
+                    in.skipNBytes(in.readUnsignedShort());
+                    skipTag(in, child, depth + 1);
+                }
+            }
+            default -> throw new IOException("Unknown tag");
+        }
+    }
+
     static Root read(byte[] bytes) throws IOException {
         var input = new DataInputStream(new ByteArrayInputStream(bytes));
         if (input.readUnsignedByte() != 10) throw new IOException("Expected a root compound");

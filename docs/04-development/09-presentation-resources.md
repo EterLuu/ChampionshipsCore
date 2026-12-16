@@ -6,13 +6,13 @@
 
 | 运行文件 | 版本 | 主要内容 |
 | --- | --- | --- |
-| `config.yml` | 27 | 模式、连接和世界策略 |
-| `config/games.yml` | 1 | 21 项游戏开关、地图池、榜单、日常、玩法和计分 |
-| `config/message.yml` | 77 | 消息、日志与机制提示 |
-| `config/gui.yml` | 65 | 窗口布局、控件和状态 |
+| `config.yml` | 2 | 模式、连接和世界策略 |
+| `config/games.yml` | 2 | 21 项游戏开关、地图池、榜单、日常、玩法和计分 |
+| `config/message.yml` | 2 | 消息、日志与机制提示 |
+| `config/gui.yml` | 2 | 窗口布局、控件和状态 |
 | `config/scoreboards.yml` | 2 | 侧栏模板与刷新间隔 |
 | `config/rules.yml` | 2 | 21 项游戏介绍、赛程和计分简报 |
-| `games/riptiderush/introduction.yml` | 1 | 教学参数，内置资源为 `core/core-games/src/main/resources/riptiderush/introduction.yml` |
+| `games/riptiderush/introduction.yml` | 2 | 教学参数，内置资源为 `core/core-games/src/main/resources/riptiderush/introduction.yml` |
 
 `MessageConfig` 用 `@ConfigSections` 声明各 `*Messages` 字段组，`ConfigurationFields` 统一校验路径与类型。拒绝重复路径、分组实例字段和 final 配置字段。分组不独立读盘或重载。主配置先构造 `CoreConfigSnapshot`，校验成功再发布。保留运营自定义值，区分缺键、空串和空列表。`MessageConfig.codeText` 读取 `code-text`，动态参数只替换一次。
 
@@ -24,7 +24,7 @@
 
 `CoreSidebarManager` 为本次查看者创建 `SidebarContribution`，通过 `SidebarContributor` 接口调用 `ArenaSlot.contributeSidebar`。场地转交当前活动的 `MatchSession`，具体会话调用 `<Game>Sidebar.contribute(this, sidebar)`。例如 `TNTRunSidebar` 提供存活人数和降雨倒计时，`BattleBoxSidebar` 用 `matchup` 提供对阵。贡献器只读当前局，切场、重连或关闭后不得沿用上一帧的会话引用。
 
-赛事大厅的 `{lobby.*}` 从排名服务读取。大厅与全部 21 个游戏的默认模板只含原生字段。`PluginLayoutMigrator` 将 v1 的 `boards` 中已知表达式转换为 v2 字段，校验成功后原子保存。`settings.papi-fallback` 允许自定义模板继续调用第三方变量。既有 PlaceholderAPI（PAPI）扩展继续供外部插件调用，新增模板字段不会自动注册同名扩展。远程 Bingo 在 Worker 由 `WorkerSidebar` 按清单和本局状态组帧。可用前缀见[积分与展示](../02-games/05-presentation.md)。
+赛事大厅的 `{lobby.*}` 从排名服务读取。大厅与全部 21 个游戏的默认模板只含原生字段。`PluginLayoutMigrator` 按 v2 核验 `boards`，保留外部扩展和自定义模板。`settings.papi-fallback` 允许自定义模板继续调用第三方变量。既有 PlaceholderAPI（PAPI）扩展继续供外部插件调用，新增模板字段不会自动注册同名扩展。远程 Bingo 在 Worker 由 `WorkerSidebar` 按清单和本局状态组帧。可用前缀见[积分与展示](../02-games/05-presentation.md)。
 
 ## 声明式菜单
 
@@ -135,7 +135,7 @@ Core 将完整玩家样式冻结为 manifest 的 `presentation.player.*` 字段�
 
 BossBar 时间统一使用 common 的 `DurationText` 算法，保留大于 60 秒才切换分钟及秒余数的规则。Core 通过 `CoreMessages.bossBarTime` 读取 `config/message.yml` 的 `code-text.duration.seconds` / `minutes-seconds`。普通游戏、正式赛与大厅沿用该入口。Bingo 投票保留所选语言的 `vote.bossbar-time` 模板。新远端对局将 Core 的两个模板冻结到 presentation，Worker 不读取本地可变语言配置。旧持久化 manifest 同时缺少两键时，仅使用 common 的 `presentation/legacy-bossbar.properties` 历史兼容模板，不补写原快照、不改变其 hash。仅缺一键属于不完整的新快照，应报错。该历史资源不能当作新玩法的默认文案入口。
 
-AuthBridge 与 AuthProxy 的准入、在线踢出封禁文案复用 common 的 `BanPresentation`，由各自 `config.yml` 的完整消息模板及 `ban-presentation` 配置提供默认原因、未知到期时间、日期格式和时区。`expiry-format: raw` 保留 Bridge 原有时间值，Proxy 默认沿用既有日期样式。`expiry-zone: system` 表示服务器时区，也可明确指定 ZoneId。玩家原因和时间只插值一次。准入消息统一从各自 v1 的 `messages` 读取。保留显式空文案、自定义消息和凭据。
+AuthBridge 与 AuthProxy 的准入、在线踢出封禁文案复用 common 的 `BanPresentation`，由各自 `config.yml` 的完整消息模板及 `ban-presentation` 配置提供默认原因、未知到期时间、日期格式和时区。`expiry-format: raw` 保留 Bridge 原有时间值，Proxy 默认沿用既有日期样式。`expiry-zone: system` 表示服务器时区，也可明确指定 ZoneId。玩家原因和时间只插值一次。准入消息统一从各自 v2 的 `messages` 读取。保留显式空文案、自定义消息和凭据。
 
 ## 世界文字与玩法道具
 
@@ -183,7 +183,7 @@ Bingo 任务名称的颜色、括号、星号、统计分隔符、集合前缀�
 
 Core 使用平台 `FrozenBingoTaskText` 一次生成完整名称及 lore。协议 12 的任务必须提供 `display.text-version=1`、`display.name`、`display.lore-size` 及对应 `display.lore.N`，同步冻结 `display.material`、`display.amount` 和 `display.glow`。`WorkerBoard` 在 PREPARE 通过 `WorkerTaskDisplay` 解析基础、差异和变奏全部批次，拒绝缺字段、越界行数、未知版本和非法注册项。地图、菜单与完成消息共享解析结果。不能重猜旧标题、图标或从独立 Worker 语言文件补齐。
 
-`BingoRuleText` 用本局规则生成 `card.win_hint`，卡片和投票显示取决于相同参数。双语 v7 迁移的子键、难度参数、GUI 与赛程文案见[语言与配置迁移](10-bingo-development.md#语言与配置迁移)。验证完整任务池、七类题目、双语组件样式、二进制往返和损坏清单的预备拒绝。任务文本要求只涉及该组字段，其他共享展示仍按各自 schema 规则处理缺省与显式空值。
+`BingoRuleText` 用本局规则生成 `card.win_hint`，卡片和投票显示取决于相同参数。双语 v2 迁移的子键、难度参数、GUI 与赛程文案见[语言与配置迁移](10-bingo-development.md#语言与配置迁移)。验证完整任务池、七类题目、双语组件样式、二进制往返和损坏清单的预备拒绝。任务文本要求只涉及该组字段，其他共享展示仍按各自 schema 规则处理缺省与显式空值。
 
 Bingo 卡片的逻辑尺寸只由 `CardSize` 保存。背包布局由 `games.bingo.menus.card.screens.x3/x4/x5` 分别配置尺寸和全部任务槽位。每个列表必须正好覆盖 9/16/25 个任务，槽位唯一、不越界，不能占用信息卡。布局顺序只改变呈现位置，不改变任务编号、连线、完成状态或变体的逻辑顺序。信息卡默认继承父级 `items.info.slot`，单个窗口可用 `layout.footer.info` 覆盖。校验与渲染采用相同优先级。
 

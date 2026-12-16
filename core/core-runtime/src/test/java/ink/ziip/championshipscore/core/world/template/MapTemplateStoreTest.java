@@ -24,7 +24,7 @@ class MapTemplateStoreTest {
     void setup() throws Exception {
         store = new MapTemplateStore(root);
         source = Files.createDirectory(root.resolve("source"));
-        for (String file : List.of("level.dat", "paper-world.yml", "uid.dat", "session.lock"))
+        for (String file : List.of("level.dat", "uid.dat", "session.lock"))
             Files.writeString(source.resolve(file), "v1");
         for (String folder :
                 List.of("playerdata", "stats", "advancements", "region", "entities", "poi"))

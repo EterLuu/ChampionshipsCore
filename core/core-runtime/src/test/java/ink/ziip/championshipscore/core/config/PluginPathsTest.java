@@ -52,7 +52,7 @@ class PluginPathsTest {
     @Test
     void defaultsUseCanonicalNamesAndUnifiedHeaders() throws Exception {
         var config = BundledYaml.load("config.yml");
-        assertEquals(27, config.getInt("dont-edit-this.version"));
+        assertEquals(2, config.getInt("dont-edit-this.version"));
         assertEquals("state/championships.db", config.getString("database.sqlite-file"));
         for (String path :
                 List.of(

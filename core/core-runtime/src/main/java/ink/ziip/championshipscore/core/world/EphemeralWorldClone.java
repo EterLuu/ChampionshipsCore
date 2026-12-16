@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.core.world;
 import ink.ziip.championshipscore.core.world.template.AnvilGridComposer;
 import ink.ziip.championshipscore.core.world.template.AnvilGridComposer.CellSpec;
 import ink.ziip.championshipscore.core.world.template.TemplateGeometry;
+import ink.ziip.championshipscore.core.world.template.TemplateWorldFormat;
+import ink.ziip.championshipscore.core.world.template.TemplateWorldInspector;
 
 import org.bukkit.World;
 
@@ -42,6 +44,10 @@ public final class EphemeralWorldClone {
         return create(source, id.editWorldName());
     }
 
+    public CompletableFuture<String> stageUpgrade(Path source) throws IOException {
+        return create(source, "draft_upgrade_" + UUID.randomUUID().toString().replace("-", ""));
+    }
+
     public static boolean runtime(String name) {
         if (name == null) return false;
         String key = name.toLowerCase(Locale.ROOT);
@@ -61,28 +67,37 @@ public final class EphemeralWorldClone {
     }
 
     private CompletableFuture<String> create(Path source, String name) throws IOException {
-        return stage(name, List.of(new CellSpec(0, source, 0, 0, 0, 0)));
+        return stage(name, List.of(new CellSpec(0, source, 0, 0, 0, 0)), false);
     }
 
-    public CompletableFuture<String> stageRuntime(String name, List<CellSpec> cells)
-            throws IOException {
+    public TemplateWorldFormat.Server serverFormat() {
+        return worlds.serverFormat();
+    }
+
+    public CompletableFuture<String> stageRuntime(
+            String name, List<CellSpec> cells, boolean compatible) throws IOException {
         if (!runtime(name) || !WorldManager.isValidWorldName(name))
             throw new IllegalArgumentException("Invalid runtime name");
-        return stage(name, List.copyOf(cells));
+        return stage(name, List.copyOf(cells), compatible);
     }
 
-    private CompletableFuture<String> stage(String name, List<CellSpec> cells) throws IOException {
+    private CompletableFuture<String> stage(String name, List<CellSpec> cells, boolean compatible)
+            throws IOException {
         Path target = worlds.getWorldFolder(name).toPath();
         if (worlds.loaded(name) != null || owned.containsKey(name))
             throw new FileAlreadyExistsException(name);
-        boolean linked = worlds.cloneWithLinks();
+        boolean linked = compatible && worlds.cloneWithLinks();
         var creation =
                 CompletableFuture.supplyAsync(
                         () -> {
                             try {
                                 AnvilGridComposer.compose(cells, target, linked);
                                 try {
-                                    prepareDimensionRoot(target);
+                                    if (name.startsWith("draft_upgrade_")) {
+                                        TemplateWorldInspector.normalize(target);
+                                        Files.deleteIfExists(target.resolve("level.dat"));
+                                        Files.deleteIfExists(target.resolve("level.dat_old"));
+                                    } else prepareDimensionRoot(target);
                                     if (!worlds.prepareWorldForFirstLoad(name))
                                         throw new IOException("Clone preparation failed");
                                     owned.put(name, new Ownership(identity(target)));

@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 1
+  version: 2
 # Optional full profile endpoint prefix. Empty uses the official Mojang service.
 mojang-profile-base-url: ""
 api:

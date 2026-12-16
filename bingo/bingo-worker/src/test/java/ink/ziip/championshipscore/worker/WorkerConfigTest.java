@@ -23,7 +23,7 @@ class WorkerConfigTest {
             Files.copy(in, file);
         }
         var config = YamlConfiguration.loadConfiguration(file.toFile());
-        assertEquals(1, config.get("dont-edit-this.version"));
+        assertEquals(2, config.get("dont-edit-this.version"));
         assertEquals("bingo-1", WorkerConfig.load(config).workerId());
 
         config.set("worker-id", "custom");
@@ -37,7 +37,7 @@ class WorkerConfigTest {
         config.save(file.toFile());
         WorkerConfig.migrateIfNeeded(file);
         var result = YamlConfiguration.loadConfiguration(file.toFile());
-        assertEquals(1, result.get("dont-edit-this.version"));
+        assertEquals(2, result.get("dont-edit-this.version"));
         assertEquals("custom", WorkerConfig.load(result).workerId());
         for (String key : config.getKeys(true))
             if (!config.isConfigurationSection(key))
@@ -49,7 +49,7 @@ class WorkerConfigTest {
 
     @Test
     void rejectsUnsupportedVersions(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        for (String version : java.util.List.of("null", "0", "2", "1.5", "'1'")) {
+        for (String version : java.util.List.of("null", "0", "1", "3", "1.5", "'1'")) {
             String original = "dont-edit-this: {version: " + version + "}";
             var file = Files.writeString(dir.resolve("config.yml"), original);
             assertThrows(IllegalArgumentException.class, () -> WorkerConfig.migrateIfNeeded(file));

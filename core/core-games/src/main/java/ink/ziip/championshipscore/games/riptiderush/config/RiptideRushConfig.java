@@ -47,7 +47,7 @@ public class RiptideRushConfig extends BaseGameConfig {
 
     @Override
     public int getLatestVersion() {
-        return 1;
+        return 2;
     }
 
     @ConfigOption(path = "start-point", nullable = true)

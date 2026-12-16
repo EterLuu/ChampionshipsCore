@@ -18,6 +18,7 @@ public final class MapMainCommand extends BaseMainCommand {
                 ADMIN_PERMISSION);
         addSubCommand(new MapEditSubCommand(plugin));
         addSubCommand(new MapCreateSubCommand(plugin));
+        addSubCommand(new MapUpgradeWorldSubCommand(plugin));
         addSubCommand(
                 new MapTemplateSubCommand(
                         plugin,

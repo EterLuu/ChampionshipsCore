@@ -26,10 +26,16 @@ public final class TemplateRuntimeService {
     private final Map<MapTemplateId, Mount> shared = new HashMap<>();
     private final Map<MapTemplateId, Mount> standby = new HashMap<>();
     private final Map<String, Mount> owned = new HashMap<>();
+    private final Set<MapTemplateId> warned = new HashSet<>();
     private boolean draining;
 
     private record Source(
-            Path path, int revision, World.Environment environment, int baseX, int baseZ) {}
+            Path path,
+            int revision,
+            World.Environment environment,
+            int baseX,
+            int baseZ,
+            boolean compatible) {}
 
     private record Update(int revision, Runnable applied) {}
 
@@ -77,12 +83,26 @@ public final class TemplateRuntimeService {
             throw new NoSuchFileException("Unpublished template: " + id);
         if (manifest.consumptionMode() != expected)
             throw new IllegalArgumentException("Wrong template mode");
+        var server = clones.serverFormat();
+        boolean compatible = manifest.world().canLink(server);
+        if (manifest.world().needsUpgrade(server) && warned.add(id))
+            logger.warning(
+                    "Detached template copy: "
+                            + manifest.world()
+                            + " vs "
+                            + server
+                            + ". Run /cc map upgrade-world "
+                            + id.game().commandName()
+                            + " "
+                            + id.map()
+                            + " or /cc map upgrade-world --all");
         return new Source(
                 store.revisionWorldDir(id, manifest.currentRevision()),
                 manifest.currentRevision(),
                 manifest.environment(),
                 manifest.baseRegionX(),
-                manifest.baseRegionZ());
+                manifest.baseRegionZ(),
+                compatible);
     }
 
     public TemplateInstanceLease acquireNonConsumable(MapTemplateId id) throws IOException {
@@ -162,7 +182,13 @@ public final class TemplateRuntimeService {
                     new GridCellBinding(
                             ids.get(i), spec.deltaBlockX(), spec.deltaBlockZ(), source.revision()));
         }
-        var mount = new Mount(name, bindings, environment, clones.stageRuntime(name, specs));
+        var mount =
+                new Mount(
+                        name,
+                        bindings,
+                        environment,
+                        clones.stageRuntime(
+                                name, specs, sources.stream().allMatch(Source::compatible)));
         owned.put(name, mount);
         return mount;
     }

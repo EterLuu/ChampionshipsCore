@@ -154,11 +154,11 @@ Core 数据同步广播版本化失效域，接收端从数据库重载。定期
 
 以下是需合并到生成文件的示例，`redis-host`、`bingo-worker` 和 `core` 分别替换为 Redis 主机和代理注册服务名。
 
-Core 的 `plugins/ChampionshipsCore/config.yml` v27 管理跨服连接。游戏启用、卡池和计分来自 `config/games.yml` 的 `games.Bingo`，介绍与公告来自 `config/rules.yml` v2，原生侧栏来自 `config/scoreboards.yml` v2。
+Core 的 `plugins/ChampionshipsCore/config.yml` v2 管理跨服连接。游戏启用、卡池和计分来自 `config/games.yml` 的 `games.Bingo`，介绍与公告来自 `config/rules.yml` v2，原生侧栏来自 `config/scoreboards.yml` v2。
 
 ```yaml
 dont-edit-this:
-  version: 27
+  version: 2
 redis:
   enabled: true
   instance-id: auto
@@ -174,11 +174,11 @@ bingo:
   heartbeat-timeout-seconds: 20
 ```
 
-Worker 的 `plugins/ChampionshipsBingoWorker/config.yml` v1 保存执行环境设置。启动时会为未标版本的文件补齐版本头，已有不支持的版本会拒绝加载。
+Worker 的 `plugins/ChampionshipsBingoWorker/config.yml` v2 保存执行环境设置。启动时拒绝缺少版本头或版本不受支持的文件。
 
 ```yaml
 dont-edit-this:
-  version: 1
+  version: 2
 enabled: true
 # 生产与调试共用时可设置 test.enabled: true；默认 false。Worker 仍只有一个自然世界 slot。
 test:
@@ -214,7 +214,7 @@ Worker 等所有人实际离服后写入 `.championships-bingo-reset` 并关服�
 ## 升级与回退
 
 1. 确认代理、两端无人在线，无赛程、活动测试或交接，积分待写、Worker 待发目录、命令与事件流的 pending 和 lag 已清空，核对死信。检查旧 `test-releases/*.release`、活动 `matches/*.claim` 和重置标记。先用原来成对的进程完成旧流程。旧终态必须从实际世界和玩家状态确认交还。
-2. 按[语言与配置迁移](../04-development/10-bingo-development.md#语言与配置迁移)合并 Core 双语 v7、GUI 和赛程文案，保留自定义卡池、语言和地图。只更改版本号会遗漏结构变化。语言 v6 会被新版本拒绝。
+2. 按[语言与配置迁移](../04-development/10-bingo-development.md#语言与配置迁移)合并 Core 双语 v2、GUI 和赛程文案，保留自定义卡池、语言和地图。只更改版本号会遗漏结构变化。语言 v6 会被新版本拒绝。
 3. 检查数据库迁移权限。Core 自动迁移至 v21。其中 v17 按同场同代 inbox 最大序号回填 `lastEventSeq`，没有记录取 0。对旧行 `workerReleased` 为 NULL 的记录，只把 `FINISHED` 和 `ABORTED` 回填为已释放。已有明确释放值的记录不会被再次回填。恢复中的非终态仍需交还。
 4. 按[插件升级](../../README.md#插件升级)准备配套构建。在空闲窗口先更新 Worker 及有变动的监督脚本。脚本单独部署在容器的启动路径，重启整个实例才能载入，勿直接覆盖运行中的脚本。确认恢复完成和 `Bingo worker ready`，再启用配套配置并重启 Core。两次重启之间复核空闲，禁止试赛。协议号为 12，禁止混用会猜测题面、缺回程信号或使用不同结果摘要的版本。
 5. 核实新启动日志、控制面、数据库版本及就绪键持续续期，检查未交还数与队列。只有代理配置或组件有改动时才需同步安排代理重启。故障演练、试赛和负载验证都使用隔离环境。

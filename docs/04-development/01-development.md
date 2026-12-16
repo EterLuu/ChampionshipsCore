@@ -58,7 +58,7 @@ CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.cha
 
 | 入口 | 归属 |
 | --- | --- |
-| `config.yml` | v27 的启动参数、模式、数据库与跨服配置 |
+| `config.yml` | v2 的启动参数、模式、数据库与跨服配置 |
 | `config/` | 21 项游戏配置、消息、GUI、赛程、侧栏和规则介绍 |
 | `games/` | Bingo、共享蓝图、结构及教学参数 |
 | `templates/` | 本地地图的草稿与不可变发布版 |
@@ -69,7 +69,9 @@ CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.cha
 
 ## 配置字段归属
 
-[配置参考](../03-operations/01-configuration-reference.md)列出各文件的版本和升级入口。`config/games.yml` v1 由 `GamesConfig` 解析游戏开关、地图池、日常、榜单、规则和分值。`config/rules.yml` v2 统一介绍与公告，`config/scoreboards.yml` v2 统一大厅和游戏原生侧栏。
+[配置参考](../03-operations/01-configuration-reference.md)列出各文件的版本和升级入口。`config/games.yml` v2 由 `GamesConfig` 解析游戏开关、地图池、日常、榜单、规则和分值。`config/rules.yml` v2 统一介绍与公告，`config/scoreboards.yml` v2 统一大厅和游戏原生侧栏。
+
+版本化配置统一以 `dont-edit-this.version: 2` 为基线，含两种 Bingo 语言、配套插件、模板和材料清单。维护[模板版本与兼容性](05-world-templates-and-virtualization.md#模板版本与兼容性)时，分别测试内容修订和世界指纹，覆盖旧世界禁用硬链接、`/cc map upgrade-world` 试运行、独立副本发布和回滚。
 
 `PluginLayoutMigrator.migrate` 在服务装配前核验可写文件。`BaseConfigurationFile` 在初始化和恢复时先调用 `beforeValidateVersion`，再核验当前版本。配套插件的 `migrateIfNeeded` 同样使用 `ConfigUpgrade.upgrade`。新增版本时固定原基线，按顺序追加 v → v+1 的内存操作并同步资源和加载器。每步只修改声明的键，显式删除退役项，保留自定义内容。全部成功后才原子替换。测试当前版本重复加载、跨步升级、失败保留原文和越界拒绝。
 

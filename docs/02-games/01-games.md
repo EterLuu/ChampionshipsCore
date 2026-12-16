@@ -1,6 +1,6 @@
 # 游戏指南
 
-`config/games.yml` v1 与 `config/rules.yml` v2 在 `games` 下使用 `GameTypeEnum.configurationName()` 返回的枚举名。霜冻决斗和霜冻纷争分别填写 `FrostbiteFrenzy`、`FrostbiteConquest`，命令使用 `frostbite-showdown`、`frostbite-conquest`。前者管理游戏开关、正式地图、日常队列、同步、规则与分值，后者管理赛前介绍与简报。详见[配置参考](../03-operations/01-configuration-reference.md)。每个游戏的启动类型、轮次和日常支持见[游戏接入表](../04-development/06-game-integration.md#游戏接入表)。地图配置决定各场地的玩法参数。开局选图、选队和分区见 [比赛启动指南](02-game-start.md)，地图制作见 [编辑指南](03-map-editing.md)。
+`config/games.yml` v2 与 `config/rules.yml` v2 在 `games` 下使用 `GameTypeEnum.configurationName()` 返回的枚举名。霜冻决斗和霜冻纷争分别填写 `FrostbiteFrenzy`、`FrostbiteConquest`，命令使用 `frostbite-showdown`、`frostbite-conquest`。前者管理游戏开关、正式地图、日常队列、同步、规则与分值，后者管理赛前介绍与简报。详见[配置参考](../03-operations/01-configuration-reference.md)。每个游戏的启动类型、轮次和日常支持见[游戏接入表](../04-development/06-game-integration.md#游戏接入表)。地图配置决定各场地的玩法参数。开局选图、选队和分区见 [比赛启动指南](02-game-start.md)，地图制作见 [编辑指南](03-map-editing.md)。
 
 | 显示名称 | 命令标识 | 配置名称 |
 | --- | --- | --- |
@@ -315,6 +315,6 @@ Crafting Feast 是队内合作的餐厅游戏，建议四人分工，未满员�
 
 地图配置位于插件目录的 `templates/craftingfeast/<地图>/revisions/rev_<N>/map.yml`（例如地图 `Manor`），插件 JAR 仅保留空白默认模板 `craftingfeast/map.yml`，不再内置世界或蓝图。`timer`、`arrival-seconds`、`patience-seconds`、`maximum-tip` 和 `requests` 控制时长、接待、耐心、奖励与顾客需求；`vip-every`（0 关闭贵宾）、`vip-patience-percent`、`vip-bonus-percent`、`arrival-start-percent`（开局客流，20–400）、`arrival-peak-percent`（晚高峰客流，不低于开局；等于开局时保持匀速且没有晚高峰）、`arrival-peak-seconds`（晚高峰持续的最后秒数，0 不进入晚高峰）、`special-chance-percent` 和 `special-guests`（name/entity/bonus-percent/requests，实体限 WANDERING_TRADER、SNOW_GOLEM、FOX、CAT、PIG、RABBIT、WOLF、OCELOT）控制贵宾、客流、晚高峰与稀客，缺省时使用默认参数。`vip-guests` 按贵宾配置名称和专属订单；配置为空时，贵宾从普通菜单抽单。订单可选 `profession`、`biome`（原版村民职业与地域键）；徽章档次由 `points` 推算。`replication.origin`、`replication.step`、`replication.size` 和 `replication.count` 控制布局；`spawn`、`entrance`、`aisle`、`order-counter`、`order-board`（后厨订单板文字位置，朝向即文字朝向；补给标牌固定朝向补给方块的可通行一侧并贴靠后墙）、`queue`、`seats`（大堂座位）、`private-seats`（贵宾优先座位，Manor 地图为吧台座）、`resources`、`supplies`、`workstations`、`delivery-board`（外卖半区文字位置；出餐格单号与“外卖出餐”标牌统一朝向出餐架面向后厨的一侧）、`delivery-slots`（外卖出餐格，须为木桶，按列表顺序编号，最多9个；空列表关闭外卖）与 `delivery-route`（骑手路点，首个为出现点，最后一个为取餐点且朝向即骑手朝向，至少2个）保存第一间餐厅的点位，其余餐厅统一平移。调整地图后通过既有地图编辑器保存模板、复制并发布；工作区点位、补给清单和订单按配置文件维护。不要手动将未建好的地图标记为已发布。
 
-地图配置使用统一的 v1 结构。`aisle` 位于门厅入口内侧，座位朝向桌面；每把椅子正前方是桌面，背后两格须可通行，作为顾客寻路的入座点。新建地图以未发布草稿形式创建，在 Map Studio 选取第一间餐厅，配置点位与菜单，同步副本并校验通过后再发布。
+地图配置使用统一的 v2 结构。`aisle` 位于门厅入口内侧，座位朝向桌面；每把椅子正前方是桌面，背后两格须可通行，作为顾客寻路的入座点。新建地图以未发布草稿形式创建，在 Map Studio 选取第一间餐厅，配置点位与菜单，同步副本并校验通过后再发布。
 
 默认侧栏使用原生字段显示队伍积分、完成与流失单数、外卖送出单数、口碑和当前连单。PAPI 提供 `%craftingfeast_area_timer_[areaName]%`、`%craftingfeast_player_score_[areaName]%`、`%craftingfeast_player_completed_[areaName]%`、`%craftingfeast_player_missed_[areaName]%`、`%craftingfeast_player_delivered_[areaName]%`、`%craftingfeast_player_rating_[areaName]%`（星级文本）和 `%craftingfeast_player_streak_[areaName]%`。旁观者使用统一观战系统，不能采集、领取补给、操作工作区、打开外卖出餐格、接单或提交订单。

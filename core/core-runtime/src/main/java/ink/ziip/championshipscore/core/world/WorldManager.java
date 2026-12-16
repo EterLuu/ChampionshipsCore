@@ -9,6 +9,8 @@ import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
 import ink.ziip.championshipscore.core.world.template.RuntimeWorldProtectionListener;
 import ink.ziip.championshipscore.core.world.template.TemplateRuntimeService;
+import ink.ziip.championshipscore.core.world.template.TemplateWorldFormat;
+import ink.ziip.championshipscore.core.world.template.TemplateWorldInspector;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
@@ -112,6 +114,12 @@ public class WorldManager extends BaseManager {
         plugin.getLogger().log(Level.SEVERE, "Failed to remove clone " + name, failure);
     }
 
+    private volatile TemplateWorldFormat.Server serverFormat = new TemplateWorldFormat.Server(0, 0);
+
+    public TemplateWorldFormat.Server serverFormat() {
+        return serverFormat;
+    }
+
     public boolean cloneWithLinks() {
         return plugin.getConfigurationManager()
                 .getCCConfig()
@@ -162,7 +170,9 @@ public class WorldManager extends BaseManager {
     private TemplateRuntimeService templateRuntime;
 
     public synchronized MapTemplateStore templates() {
-        if (templates == null) templates = new MapTemplateStore(plugin.paths().root());
+        if (templates == null)
+            templates =
+                    new MapTemplateStore(plugin.paths().root(), () -> serverFormat.dataVersion());
         return templates;
     }
 
@@ -234,7 +244,15 @@ public class WorldManager extends BaseManager {
         }
 
         dimensions = getDimensionsContainer();
-        mainFolder = lobby.getWorldFolder();
+        mainFolder = Bukkit.getWorlds().getFirst().getWorldFolder();
+        try {
+            serverFormat =
+                    new TemplateWorldFormat.Server(
+                            Bukkit.getUnsafe().getDataVersion(),
+                            TemplateWorldInspector.paperVersion(mainFolder.toPath()));
+        } catch (IOException invalid) {
+            throw new java.io.UncheckedIOException(invalid);
+        }
         // The lobby is Paper's normal level-name world. CC configures it but never creates/unloads
         // it.
         // WorldGuard remains responsible for its protected regions and the dedicated PvP region.
@@ -864,7 +882,11 @@ public class WorldManager extends BaseManager {
                     TeleportPositions.getScatteredLobbyLocation(CCConfig.lobbyLocation(), player));
         boolean unloaded =
                 plugin.getServer()
-                        .unloadWorld(world, save && !EphemeralWorldClone.reserved(world.getName()));
+                        .unloadWorld(
+                                world,
+                                save
+                                        && (!EphemeralWorldClone.reserved(world.getName())
+                                                || world.getName().startsWith("draft_upgrade_")));
         if (unloaded) arenaWorlds.remove(world.getName());
         return unloaded;
     }

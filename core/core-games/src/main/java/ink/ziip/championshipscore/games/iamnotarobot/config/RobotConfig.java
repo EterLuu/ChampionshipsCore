@@ -27,7 +27,7 @@ public final class RobotConfig extends BaseGameConfig {
         super(plugin, name);
     }
 
-    public static final int MAP_VERSION = 1;
+    public static final int MAP_VERSION = 2;
 
     @Override
     public GameTypeEnum gameType() {

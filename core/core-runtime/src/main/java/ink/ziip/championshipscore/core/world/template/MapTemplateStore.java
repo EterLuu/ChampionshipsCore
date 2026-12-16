@@ -24,7 +24,14 @@ import java.util.*;
 public final class MapTemplateStore {
     private final Path root;
 
+    private final java.util.function.IntSupplier serverDataVersion;
+
     public MapTemplateStore(Path dataFolder) {
+        this(dataFolder, () -> 0);
+    }
+
+    public MapTemplateStore(Path dataFolder, java.util.function.IntSupplier serverDataVersion) {
+        this.serverDataVersion = serverDataVersion;
         root = PluginPaths.of(dataFolder).templatesDir();
     }
 
@@ -201,50 +208,139 @@ public final class MapTemplateStore {
             @Nullable Bounds bounds,
             Activation activation)
             throws IOException {
+        try (var candidate =
+                stageRevision(
+                        id,
+                        sourceWorldDir,
+                        sourceMapConfig,
+                        sourceAssetsDir,
+                        mode,
+                        environment,
+                        baseRegionX,
+                        baseRegionZ,
+                        bounds)) {
+            return publishRevision(candidate, activation);
+        }
+    }
+
+    record Candidate(
+            MapTemplateId id,
+            Path stage,
+            Optional<MapTemplateManifest> previous,
+            MapTemplateManifest manifest)
+            implements AutoCloseable {
+        @Override
+        public void close() throws IOException {
+            if (Files.exists(stage, NOFOLLOW_LINKS)) deleteTree(stage);
+        }
+    }
+
+    Candidate stageUpgrade(MapTemplateId id, MapTemplateManifest original, Path world)
+            throws IOException {
+        int revision = original.currentRevision();
+        Path config = revisionConfigFile(id, revision), assets = revisionAssetsDir(id, revision);
+        var candidate =
+                stageRevision(
+                        id,
+                        world,
+                        Files.exists(config) ? config : null,
+                        Files.exists(assets) ? assets : null,
+                        original.consumptionMode(),
+                        original.environment(),
+                        original.baseRegionX(),
+                        original.baseRegionZ(),
+                        original.bounds());
+        try {
+            if (!candidate.previous().orElseThrow().equals(original))
+                throw new IOException("Template changed");
+            Path file = candidate.stage().resolve("map.yml");
+            if (Files.exists(file)) {
+                var yaml = new YamlConfiguration();
+                yaml.load(file.toFile());
+                TemplateConfigNormalizer.normalizeMapYaml(
+                        id.game(), yaml, candidate.manifest().currentRevision());
+                yaml.set("prepare.revision", candidate.manifest().currentRevision());
+                yaml.save(file.toFile());
+            }
+            return candidate;
+        } catch (InvalidConfigurationException | IOException | RuntimeException failure) {
+            candidate.close();
+            throw new IOException("Invalid upgrade candidate", failure);
+        }
+    }
+
+    private Candidate stageRevision(
+            MapTemplateId id,
+            Path sourceWorldDir,
+            Path sourceMapConfig,
+            Path sourceAssetsDir,
+            TemplateConsumptionMode mode,
+            World.Environment environment,
+            int baseRegionX,
+            int baseRegionZ,
+            Bounds bounds)
+            throws IOException {
         Path dir = directory(id);
         draftDir(id); // Validate the pointer before committing any publication.
         var previous = readManifest(id);
         int old = previous.map(MapTemplateManifest::currentRevision).orElse(0);
         Files.createDirectories(checked(dir.resolve("revisions")));
         int next = nextRevision(id);
-        var manifest =
-                new MapTemplateManifest(
-                        1,
-                        id.game(),
-                        id.map(),
-                        mode,
-                        environment,
-                        next,
-                        old,
-                        System.currentTimeMillis(),
-                        baseRegionX,
-                        baseRegionZ,
-                        bounds);
-        Path destination = revisionDir(id, next);
         Path stage = Files.createDirectory(dir.resolve(".staging-" + UUID.randomUUID()));
         try {
             snapshot(stage, sourceWorldDir, sourceMapConfig, sourceAssetsDir);
+            Path snapshotWorld = stage.resolve("world");
+            TemplateWorldInspector.normalize(snapshotWorld);
+            TemplateAssets.normalizeMaterialManifest(stage.resolve("assets"));
+            var manifest =
+                    new MapTemplateManifest(
+                            2,
+                            id.game(),
+                            id.map(),
+                            mode,
+                            environment,
+                            next,
+                            old,
+                            System.currentTimeMillis(),
+                            baseRegionX,
+                            baseRegionZ,
+                            bounds,
+                            TemplateWorldInspector.inspect(
+                                    snapshotWorld, serverDataVersion.getAsInt()));
             manifest.yaml().save(stage.resolve("revision.yml").toFile());
-            Files.move(stage, destination, ATOMIC_MOVE);
-            try {
-                write(dir, manifest);
-            } catch (IOException failure) {
-                deleteTree(destination);
-                throw failure;
-            }
-            try {
-                activation.apply(manifest);
-            } catch (IOException | RuntimeException failure) {
-                if (previous.isPresent()) write(dir, previous.get());
-                else Files.delete(dir.resolve("manifest.yml"));
-                deleteTree(destination);
-                throw failure;
-            }
-            discardDraft(id);
-            return manifest;
-        } finally {
-            if (Files.exists(stage, NOFOLLOW_LINKS)) deleteTree(stage);
+            return new Candidate(id, stage, previous, manifest);
+        } catch (IOException | RuntimeException failure) {
+            deleteTree(stage);
+            throw failure;
         }
+    }
+
+    synchronized MapTemplateManifest publishRevision(Candidate candidate, Activation activation)
+            throws IOException {
+        var id = candidate.id();
+        Path dir = directory(id), stage = candidate.stage();
+        var manifest = candidate.manifest();
+        var previous = candidate.previous();
+        if (!readManifest(id).equals(previous) || nextRevision(id) != manifest.currentRevision())
+            throw new IOException("Template changed during staging");
+        Path destination = revisionDir(id, manifest.currentRevision());
+        Files.move(stage, destination, ATOMIC_MOVE);
+        try {
+            write(dir, manifest);
+        } catch (IOException failure) {
+            deleteTree(destination);
+            throw failure;
+        }
+        try {
+            activation.apply(manifest);
+        } catch (IOException | RuntimeException failure) {
+            if (previous.isPresent()) write(dir, previous.get());
+            else Files.delete(dir.resolve("manifest.yml"));
+            deleteTree(destination);
+            throw failure;
+        }
+        discardDraft(id);
+        return manifest;
     }
 
     /** Only a local, generated relative pointer may select a draft generation. */
@@ -382,6 +478,7 @@ public final class MapTemplateStore {
         try {
             snapshot(stage, sourceWorldDir, sourceMapConfig, sourceAssetsDir);
             var meta = new YamlConfiguration();
+            meta.set(ink.ziip.championshipscore.shared.config.ConfigUpgrade.VERSION, 2);
             meta.set("based-on-revision", basedOnRevision);
             meta.set("saved-at", System.currentTimeMillis());
             meta.save(stage.resolve("draft-meta.yml").toFile());
@@ -433,7 +530,7 @@ public final class MapTemplateStore {
                 Files.exists(metadata)
                         ? read(metadata).withIdentity(id, current.currentRevision())
                         : new MapTemplateManifest(
-                                1,
+                                2,
                                 id.game(),
                                 id.map(),
                                 current.consumptionMode(),
@@ -443,7 +540,8 @@ public final class MapTemplateStore {
                                 current.publishedAt(),
                                 current.baseRegionX(),
                                 current.baseRegionZ(),
-                                current.bounds());
+                                current.bounds(),
+                                TemplateWorldInspector.inspect(revisionWorldDir(id, previous), 0));
         if (restored.currentRevision() != previous) throw new IOException("Mismatched snapshot");
         write(directory(id), restored);
         try {

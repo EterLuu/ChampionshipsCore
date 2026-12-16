@@ -21,12 +21,18 @@ public final class PluginLayoutMigrator {
 
     public static void migrate(Path root) throws IOException {
         var paths = PluginPaths.of(root);
-        upgrade(paths.configFile(), 27);
-        upgrade(paths.gamesFile(), 1);
-        upgrade(paths.guiFile(), 65);
-        upgrade(paths.messageFile(), 77);
+        upgrade(paths.configFile(), 2);
+        upgrade(paths.gamesFile(), 2);
+        upgrade(paths.guiFile(), 2);
+        upgrade(paths.messageFile(), 2);
         upgrade(paths.rulesFile(), 2);
         upgrade(paths.scoreboardsFile(), 2);
+        Path languages = paths.bingoDir().resolve("lang");
+        if (Files.isDirectory(languages, NOFOLLOW_LINKS)) {
+            try (var entries = Files.newDirectoryStream(languages, "*.yml")) {
+                for (Path language : entries) upgrade(language, 2);
+            }
+        }
         if (Files.isDirectory(paths.bingoAreasDir(), NOFOLLOW_LINKS)) {
             try (var entries = Files.newDirectoryStream(paths.bingoAreasDir(), "*.yml")) {
                 for (Path area : entries) upgradeMap(area, GameTypeEnum.Bingo);

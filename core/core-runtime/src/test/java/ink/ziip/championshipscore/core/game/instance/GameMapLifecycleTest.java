@@ -518,7 +518,7 @@ class GameMapLifecycleTest {
 
         @Override
         public int getLatestVersion() {
-            return 1;
+            return 2;
         }
 
         @Override

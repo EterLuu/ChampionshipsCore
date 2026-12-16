@@ -1,5 +1,5 @@
 dont-edit-this:
-  version: 1
+  version: 2
 api:
   base-url: http://cc-web:3000
   # cc-web BRIDGE_CLIENT_KEYS 中 role=AUTH_PROXY_READER 的独立密钥。

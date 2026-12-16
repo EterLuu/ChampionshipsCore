@@ -4,7 +4,7 @@
 
 ## 游戏接入表
 
-21 项游戏在 `config/games.yml` v1 和 `config/rules.yml` v2 的 `games` 下统一使用 `GameTypeEnum.configurationName()` 返回的 PascalCase 枚举名。`GamesConfig` 读取各项的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring`。例如跑酷追击次数上限从 `games.ParkourTag.rules.max-chaser-times` 读取。命令与补全用 `commandName()`，模板目录由 `MapTemplateId.gameDirectory` 决定。显示名称见[游戏指南](../02-games/01-games.md)。
+21 项游戏在 `config/games.yml` v2 和 `config/rules.yml` v2 的 `games` 下统一使用 `GameTypeEnum.configurationName()` 返回的 PascalCase 枚举名。`GamesConfig` 读取各项的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring`。例如跑酷追击次数上限从 `games.ParkourTag.rules.max-chaser-times` 读取。命令与补全用 `commandName()`，模板目录由 `MapTemplateId.gameDirectory` 决定。显示名称见[游戏指南](../02-games/01-games.md)。
 
 | 枚举 | 命令 | 启动类型 | 内部分区 | 正式轮次 | DAILY 适配器 | 主要入口与注意事项 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -68,7 +68,7 @@
 
 1. **先定义游戏身份。** 能独立进入命令、投票、地图池、计分和展示的玩法分开注册。检查 `GameTypeEnum` 的名称、解析、补全与展示映射，补齐 `GameModule` 的类型化构造项。新增静态字段后检查定义表确实能反查这个枚举。已知类型使用 `manager(GameModule.ACE_RACE)`，运行时选择使用 `getAreaManager(game)`。
 2. **选对承载方式。** 常驻场地用 `ArenaSlot<C>`，按局构造 `MultiTeamMatchSession<C>` 或 `PairedMatchSession<C>`。新增决赛先接入 `FinaleGameRegistry`，普通赛程由 `FormalScheduleRegistry` 从全部枚举扣除决赛后构造。双队批量开局接入 `GameStartRules` 的 `PAIRED_COPIES` 分支。玩法只需要特殊轮间准备时，参考 `RiptideRushScheduleManager` 覆写对应钩子。
-3. **建立地图定义。** 在 `core/core-games/src/main/resources/` 下添加 `<game_slug>/map.yml` v1，按[地图配置结构](05-world-templates-and-virtualization.md#地图配置结构)组织空间参数。根包的 Manager 处理扫描、注册和编辑入口。`config/` 读取持久参数，`runtime/` 管理实际场地和事件，`mechanics/` 与 `geometry/` 负责可独立测试的规则和几何，`model/` 存放领域模型。仅在有职责时建包。接入 [Map Studio](../02-games/03-map-editing.md) 时，由 `PrepareSessionManager` 管理会话，`PrepareFlowDefinition` 提供适用步骤与校验，复用局部坐标转换。禁止要求玩家选择或确认世界。检查创建、载入、草稿保存、发布、改名重建和删除。
+3. **建立地图定义。** 在 `core/core-games/src/main/resources/` 下添加 `<game_slug>/map.yml` v2，按[地图配置结构](05-world-templates-and-virtualization.md#地图配置结构)组织空间参数。根包的 Manager 处理扫描、注册和编辑入口。`config/` 读取持久参数，`runtime/` 管理实际场地和事件，`mechanics/` 与 `geometry/` 负责可独立测试的规则和几何，`model/` 存放领域模型。仅在有职责时建包。接入 [Map Studio](../02-games/03-map-editing.md) 时，由 `PrepareSessionManager` 管理会话，`PrepareFlowDefinition` 提供适用步骤与校验，复用局部坐标转换。禁止要求玩家选择或确认世界。检查创建、载入、草稿保存、发布、改名重建和删除。
 4. **接入所有启动方式。** 通过 `GameStartArguments` 解析选择，在 `GameStartRules` 和 `GameAdmission` 写入共享约束。手动局与正式赛都要支持注册地图和明确队伍。测试入口从 `TestSessionManager` 带入测试名册，DAILY 只为实际支持的游戏接入。避免在命令、菜单和监听器中复制人数条件或创建第二份场地列表。
 5. **建立局内行为。** 把出生点、可见策略、装备、事件、计时、得分和清理挂进[场地生命周期](07-match-lifecycle.md#场地阶段)。把同一玩家的关联状态放在同一个对象。退出、换局和重连分别验证。所有直接调用、定时扫描、交互和延迟动作都重新验证游戏资格。
 6. **补全公开入口。** 核对默认游戏开关、`formal-maps`、投票、命令补全与权限、规则介绍、语言、GUI、`config/scoreboards.yml` v2 的原生侧栏字段、外部 PAPI、正式排名和统计。游戏名称、队名、分数和角色显示按[旁观契约](03-spectator-visibility-contract.md)逐端核对。更新[游戏指南](../02-games/01-games.md)、本表及[无人测试支持范围](../06-unattended-testing/03-game-test-progress.md)。测试覆盖范围写实际能力。

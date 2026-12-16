@@ -23,9 +23,32 @@ templates/<game-slug>/<map>/
 
 `publishRevision` 与 `rollbackRevision` 在同一存储对象上串行执行。发布先暂存世界、配置、资产与版本元数据，再切换清单并激活。激活失败恢复清单。回滚读取版本元数据并交换当前版与上一版，保留独立草稿。清理时保护仍被引用的版本。
 
+## 模板版本与兼容性
+
+`manifest.yml` 与 `revision.yml` 都记录三个独立的版本维度。配置结构与所有版本化 YAML 共用 v2 基线，由 `ConfigUpgrade` 在内存逐步转换。内容修订由 `current-revision` 和 `previous-revision` 选择。世界兼容性根据发布副本实测，以下为 Paper 26.3 的示例。
+
+```yaml
+dont-edit-this:
+  version: 2
+current-revision: 1
+previous-revision: 0
+world:
+  format-version: 2
+  min-data-version: 5023
+  max-data-version: 5023
+  server-data-version: 5023
+  paper-world-version: 31
+```
+
+`TemplateWorldInspector` 逐个读取非空 Anvil 槽位的根标签，取区块 DataVersion 最小值和最大值。发布服务器版本仅作记录。布局 1 包括嵌套维度或旧根 `level.dat`。布局 2 使用 26.1 起的平铺 `region/` 和 `data/minecraft/`。暂存区清除身份、锁和已有新维度数据的旧根元数据。Paper 配置版本读取 `paper-world.yml` 的 `_version`，缺失记 0。
+
+布局低于 2、最旧区块低于当前服务器、或两端 Paper 版本都已知且模板较旧时，`inst_*`、`run_*` 整个挂载都使用独立复制，每张模板只警告一次。兼容时可启用硬链接暂存，挂载前仍须隔离写入。升级 Paper 后先执行 `/cc map upgrade-world --all --dry-run`，按[部署流程](../03-operations/01-deployment-and-migration.md#升级-paper-世界)处理。
+
+用 `CC_TEMPLATE_BASELINE_ROOT` 指向包含 `cc-core`、`cc-bingo` 和 `cc-bungeecord` 三个子目录的受限只读副本，执行根目录 Maven 测试即可启用 `TemplateBaselineTest`。这项验收针对 26.3 首版快照，检查 13 份运行配置的叶键、34 份模板及全部 207,478 个地形区块。升级后续版本时，应重新核对基线样本。
+
 ## 地图配置结构
 
-21 项游戏统一提供 `<game_slug>/map.yml` v1。结构版本 `dont-edit-this.version` 与上文的发布序号独立。地图只记录适用的空间与机制参数。按需读取 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`，向量只含 `{x, y, z}`。只有 TGTTOS 保留 `countdown-block-disappearance`。游戏默认值、正式地图池与计分由 `config/games.yml` 提供。介绍与公告按游戏读 `config/rules.yml`。
+21 项游戏统一提供 `<game_slug>/map.yml` v2。结构版本 `dont-edit-this.version` 与上文的发布序号独立。地图只记录适用的空间与机制参数。按需读取 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`，向量只含 `{x, y, z}`。只有 TGTTOS 保留 `countdown-block-disappearance`。游戏默认值、正式地图池与计分由 `config/games.yml` 提供。介绍与公告按游戏读 `config/rules.yml`。
 
 ## 模板局部坐标
 
@@ -109,6 +132,6 @@ templates/<game-slug>/<map>/
 
 ## 模板版本与蓝图缓存
 
-`TemplateConfigNormalizer` 以 v1 为基线，校验结构化位置和向量，统一字段顺序、数值精度和目标修订号。以后通过 `ConfigUpgrade` 增加 v → v+1 的独立步骤。所有已发布版本只在内存中处理，持久化使用草稿与新发布版。详见[部署与迁移](../03-operations/01-deployment-and-migration.md)。
+`TemplateConfigNormalizer` 以 v2 为基线，校验结构化位置和向量，统一字段顺序、数值精度和目标修订号。以后通过 `ConfigUpgrade` 增加 v → v+1 的独立步骤。所有已发布版本只在内存中处理，持久化使用草稿与新发布版。详见[部署与迁移](../03-operations/01-deployment-and-migration.md)。
 
 匹配赛建的源蓝图保存在 `games/buildmart/blueprints/*.yml`，编译缓存保存在 `state/cache/buildmart-blueprints/*.ccbp`。`BuildMartBlueprint` 优先读取不早于 YAML 的同名 `.ccbp` 缓存，也支持独立二进制文件。`BinaryBlueprintCodec` 以 `CCBP001` 开头，GZIP 负载依次保存方块状态调色板、方块数、相对坐标与调色板索引、名称和星级。相对坐标使用 ZigZag 和 VarInt。修改解析或缓存策略时核对[蓝图验证](../05-validation/04-buildmart-blueprint-validation.md)。

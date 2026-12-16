@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartCopperPolicy;
+import ink.ziip.championshipscore.shared.config.ConfigUpgrade;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Material;
@@ -85,11 +86,9 @@ public final class BuildMartMaterialManifest {
 
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.options().indent(2);
-        Map<String, Object> marker = new LinkedHashMap<>();
-        marker.put("version", VERSION);
-        marker.put("generated-by", "ChampionshipsCore");
-        marker.put("read-only", true);
-        yaml.set("dont-edit-this", marker);
+        yaml.set(ConfigUpgrade.VERSION, VERSION);
+        yaml.set("dont-edit-this.generated-by", "ChampionshipsCore");
+        yaml.set("dont-edit-this.read-only", true);
         yaml.set("map", config.getAreaName());
         yaml.set("generated-at", previous.getString("generated-at", Instant.now().toString()));
         yaml.set("zones", inventories.stream().map(BuildMartMaterialManifest::zoneMap).toList());
@@ -156,6 +155,7 @@ public final class BuildMartMaterialManifest {
         if (!file.isFile()) return Map.of();
 
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        validateVersion(yaml);
         Map<UUID, Material> result = new LinkedHashMap<>();
         for (Map<?, ?> row : yaml.getMapList("zones")) {
             UUID snapshotId = parseUuid(row.get("snapshot-id"));
@@ -191,6 +191,7 @@ public final class BuildMartMaterialManifest {
         if (!file.isFile()) return new AuditInventory(false, Map.of(), Map.of());
 
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        validateVersion(yaml);
         Map<UUID, BuildMartMaterialIsland> islands = new LinkedHashMap<>();
         for (BuildMartMaterialZone zone : config.getMaterialZones()) {
             BuildMartMaterialIsland island = config.classifyMaterialZone(zone);
@@ -309,8 +310,16 @@ public final class BuildMartMaterialManifest {
         return readCachedInventories(YamlConfiguration.loadConfiguration(file));
     }
 
+    private static void validateVersion(YamlConfiguration yaml) {
+        ConfigUpgrade.upgrade(
+                yaml.get(ConfigUpgrade.VERSION),
+                VERSION,
+                version -> yaml.set(ConfigUpgrade.VERSION, version));
+    }
+
     private static Map<UUID, ZoneInventory> readCachedInventories(YamlConfiguration yaml) {
-        if (yaml.getInt("dont-edit-this.version", -1) != VERSION) return Map.of();
+        if (yaml.getKeys(false).isEmpty()) return Map.of();
+        validateVersion(yaml);
 
         Map<UUID, ZoneInventory> result = new LinkedHashMap<>();
         for (Map<?, ?> row : yaml.getMapList("zones")) {
