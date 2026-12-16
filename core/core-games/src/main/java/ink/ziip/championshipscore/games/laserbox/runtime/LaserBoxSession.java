@@ -688,12 +688,6 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     }
 
     @Override
-    public void onSettlementStarted() {
-        recovery.resetParticipants();
-        recovery.setMode(GameMode.ADVENTURE);
-    }
-
-    @Override
     protected void publishResult() {
         if (resultMessage != null) audience.message(resultMessage);
         audience.end(

@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckPointTypeEn
 import ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckpoint;
 import ink.ziip.championshipscore.games.parkourwarrior.presentation.ParkourWarriorSidebar;
 import ink.ziip.championshipscore.games.registry.GameModule;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -52,7 +53,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     private boolean timedOut;
 
     /** PROGRESS start of the current run; the zero point for DAILY fastest-finish records. */
-    private long progressStartNanos;
+    private long progressStartTick = -1L;
 
     private final ParkourWarriorEvents bindings = new ParkourWarriorEvents(this);
 
@@ -194,8 +195,8 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     private void recordDailyProgress(UUID uuid, boolean finished) {
         if (slot.getRunMode() != GameRunMode.DAILY) return;
         long durationMillis =
-                finished && progressStartNanos > 0L
-                        ? Math.max(0L, (System.nanoTime() - progressStartNanos) / 1_000_000L)
+                finished && progressStartTick >= 0L
+                        ? Math.max(0L, (ServerTickClock.currentTick() - progressStartTick) * 50L)
                         : -1L;
         plugin.getDailyManager()
                 .statsManager()
@@ -260,10 +261,10 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         UUID uuid = player.getUniqueId();
         var runner = runners.get(uuid);
         if (runner == null || runner.current() == null) return;
-        long now = System.currentTimeMillis();
+        long now = ServerTickClock.currentTick();
         Long deadline = backConfirmUntil.get(uuid);
         if (deadline == null || now > deadline) {
-            backConfirmUntil.put(uuid, now + 3000L);
+            backConfirmUntil.put(uuid, now + 60L);
             CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p0.pkw-back-confirm"));
             playCue(player, () -> Sound.UI_BUTTON_CLICK, 0.65F, 1.0F);
             return;
@@ -386,7 +387,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         bindings.progress(phaseEvents(GameStageEnum.PROGRESS));
 
         timedOut = false;
-        progressStartNanos = System.nanoTime();
+        progressStartTick = ServerTickClock.currentTick();
         roundClock()
                 .start(
                         config.getTimer(),
@@ -490,13 +491,6 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     }
 
     @Override
-    public void onSettlementStarted() {
-        recovery.setMode(GameMode.ADVENTURE);
-
-        recovery.resetParticipants();
-    }
-
-    @Override
     protected void publishResult() {
         audience.end(
                 ParkourWarriorMessages.PARKOUR_WARRIOR_GAME_END_TITLE,
@@ -550,7 +544,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         checkpoints = List.of();
         gamePointsMultiplier.clear();
         timedOut = false;
-        progressStartNanos = 0L;
+        progressStartTick = -1L;
     }
 
     @Override

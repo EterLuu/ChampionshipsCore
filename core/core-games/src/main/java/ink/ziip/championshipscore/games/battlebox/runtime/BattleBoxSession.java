@@ -242,12 +242,6 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
     }
 
     @Override
-    public void onSettlementStarted() {
-        recovery.resetParticipants();
-        recovery.setMode(GameMode.ADVENTURE);
-    }
-
-    @Override
     protected void publishResult() {
         if (match != null) {
             for (String line : postSettlementMessages) {

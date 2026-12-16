@@ -21,6 +21,7 @@ import ink.ziip.championshipscore.games.acerace.model.AceRaceProgress;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceProgress.PlacementRange;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceProgressPoint;
 import ink.ziip.championshipscore.games.acerace.presentation.AceRaceSidebar;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -310,13 +311,13 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         UUID uuid = player.getUniqueId();
         if (!raceProgress.lapRunning(uuid)) {
             if (startLine.crossedAtOrAbove(previous, current))
-                raceProgress.startLap(uuid, System.nanoTime());
+                raceProgress.startLap(uuid, ServerTickClock.SERVER.nanos());
             return;
         }
         if (raceProgress.nextPoint(uuid) < course.progressPoints().size()
                 || !crossedFinishForward(finishLine, previous, current, startLine)) return;
 
-        var result = raceProgress.completeLap(uuid, System.nanoTime());
+        var result = raceProgress.completeLap(uuid, ServerTickClock.SERVER.nanos());
         int lap = result.number();
         if (slot.getRunMode() == GameRunMode.DAILY) {
             var stats = plugin.getDailyManager().statsManager();
@@ -545,12 +546,6 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         launchPads.stop();
         presentation.close();
         recovery.clearInventories();
-    }
-
-    @Override
-    public void onSettlementStarted() {
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
     }
 
     @Override

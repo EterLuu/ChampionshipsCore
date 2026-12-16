@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.schedule;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.manager.GameIntroductions;
 import ink.ziip.championshipscore.core.config.message.EventMessages;
 import ink.ziip.championshipscore.core.finale.FinaleArena;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
@@ -51,7 +52,7 @@ final class FinaleStart {
         return name.equalsIgnoreCase(map);
     }
 
-    private int seconds = RoundPresentation.COUNTDOWN_SECONDS;
+    private int seconds;
 
     FinaleStart(
             RuntimePlugin plugin,
@@ -178,6 +179,8 @@ final class FinaleStart {
             template = MatchWorld.acquire(plugin, List.of(instance.templateId()));
         else lease = instance.acquireArenaWorlds();
         var ready = template == null ? lease.ready() : template.ready();
+        int duration = GameIntroductions.pacing(plugin).openingCountdownSeconds();
+        seconds = duration;
         clock =
                 plugin.getServer()
                         .getScheduler()
@@ -188,8 +191,8 @@ final class FinaleStart {
                                     try {
                                         if (!ready.isDone()) return;
                                         ready.join();
-                                        owner.presentation().showClock(game, 1, seconds);
-                                        if (seconds == RoundPresentation.COUNTDOWN_SECONDS) {
+                                        owner.presentation().showClock(game, 1, seconds, duration);
+                                        if (seconds == duration) {
                                             List<String> intro = finale.finaleIntroduction();
                                             if (intro != null && !intro.isEmpty())
                                                 CoreMessages.sendMessageToAllPlayers(
@@ -201,7 +204,7 @@ final class FinaleStart {
                                                                         "%rival%",
                                                                         left.getColoredName()));
                                         }
-                                        if (seconds == 5) {
+                                        if (seconds == Math.min(5, duration)) {
                                             List<String> rules = finale.finaleRules();
                                             if (rules != null && !rules.isEmpty())
                                                 CoreMessages.sendMessageToAllPlayers(

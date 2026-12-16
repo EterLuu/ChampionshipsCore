@@ -343,7 +343,10 @@ class ParkourWarriorMovementTest {
             f.area.requestBackToMainSpawnPoint(f.runner.player);
             assertTrue(f.runner.teleports.isEmpty());
             assertNotNull(f.progress.current());
-
+            f.currentTick += 61;
+            f.area.requestBackToMainSpawnPoint(f.runner.player);
+            assertTrue(f.runner.teleports.isEmpty());
+            f.currentTick += 60;
             f.area.requestBackToMainSpawnPoint(f.runner.player);
             assertEquals(1, f.runner.teleports.size());
             assertNull(f.progress.current());
@@ -422,6 +425,7 @@ class ParkourWarriorMovementTest {
         final ParkourRunner progress = new ParkourRunner(new Location(world, -100, 0, 0));
         final PKWCheckpoint main;
         final PKWCheckpoint branch;
+        int currentTick;
 
         @SuppressWarnings("unchecked")
         Fixture(Path root) throws Exception {
@@ -446,6 +450,7 @@ class ParkourWarriorMovementTest {
                             (p, m, a) ->
                                     switch (m.getName()) {
                                         case "getWorld" -> world;
+                                        case "getCurrentTick" -> currentTick;
                                         case "getScheduler" -> scheduler;
                                         case "getPluginManager" -> plugins;
                                         case "isPrimaryThread" -> true;

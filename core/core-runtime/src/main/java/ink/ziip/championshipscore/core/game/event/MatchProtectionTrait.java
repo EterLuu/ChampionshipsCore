@@ -146,7 +146,7 @@ public final class MatchProtectionTrait implements Listener, MechanicTrait<GameS
         Player player = event.getPlayer();
         if (baseArea.isPostGamePending() && !baseArea.notAreaPlayer(player)) {
             if (event.getTo() != null && event.getTo().getY() < player.getWorld().getMinHeight())
-                player.teleport(baseArea.getSpectatorSpawnLocation());
+                baseArea.recovery().rescueFromVoid(player);
             return;
         }
         if (plugin.getGameManager().getSpectatorManager().isGameSpectator(player.getUniqueId())) {

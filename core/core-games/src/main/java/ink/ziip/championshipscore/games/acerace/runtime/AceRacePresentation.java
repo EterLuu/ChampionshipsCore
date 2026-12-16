@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles.Prof
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.acerace.geometry.RacerProximity;
 import ink.ziip.championshipscore.games.acerace.model.AceRaceProgress;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -77,7 +78,7 @@ final class AceRacePresentation {
                 area.slot().getGameConfig().getTimer() <= 0
                         ? 0D
                         : remainingSeconds / (double) area.slot().getGameConfig().getTimer();
-        long now = System.nanoTime();
+        long now = ServerTickClock.SERVER.nanos();
         for (UUID uuid : viewerIds) {
             BossBar bossBar =
                     timers.computeIfAbsent(

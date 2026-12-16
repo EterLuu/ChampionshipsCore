@@ -29,7 +29,7 @@ class GameManagerHandlerTest {
     }
 
     @Test
-    void terrainResetCannotDropHeldPlayersButNextRoundTeleportStillWorks() throws Exception {
+    void heldPlayersMoveFreelyAndOnlyTheVoidTriggersRescue() throws Exception {
         Manager manager = allocate(Manager.class);
         var plugin = allocate(TestPlugin.class);
         set(plugin, "gameManager", manager);
@@ -38,17 +38,25 @@ class GameManagerHandlerTest {
         var handler = allocate(GameManagerHandler.class);
         set(handler, "plugin", plugin);
         UUID id = UUID.randomUUID();
-        Player player =
-                proxy(Player.class, (p, m, a) -> m.getName().equals("getUniqueId") ? id : null);
         World world =
                 proxy(
                         World.class,
                         (p, m, a) ->
                                 switch (m.getName()) {
+                                    case "getMinHeight" -> -64;
                                     case "equals" -> p == a[0];
                                     case "hashCode" -> System.identityHashCode(p);
                                     default -> null;
                                 });
+        Player player = org.mockito.Mockito.mock(Player.class);
+        org.mockito.Mockito.when(player.getWorld()).thenReturn(world);
+        org.mockito.Mockito.when(player.getUniqueId()).thenReturn(id);
+        var held = org.mockito.Mockito.mock(ArenaSlot.class);
+        manager.held = held;
+        var recovery =
+                org.mockito.Mockito.mock(
+                        ink.ziip.championshipscore.core.game.instance.ParticipantRecovery.class);
+        org.mockito.Mockito.when(held.recovery()).thenReturn(recovery);
         Location start = new Location(world, 2, 80, 4, 0, 0);
         Location falling = new Location(world, 3, 79, 4, 90, 10);
         PlayerMoveEvent move = new PlayerMoveEvent(player, start, falling);
@@ -56,7 +64,10 @@ class GameManagerHandlerTest {
         try {
             field(Bukkit.class, "server").set(null, proxy(Server.class, (p, m, a) -> null));
             handler.onLobbyFall(move);
-            assertEquals(start.toVector(), move.getTo().toVector());
+            assertSame(falling, move.getTo());
+            org.mockito.Mockito.verifyNoInteractions(recovery);
+            handler.onLobbyFall(new PlayerMoveEvent(player, start, new Location(world, 3, -65, 4)));
+            org.mockito.Mockito.verify(recovery).rescueFromVoid(player);
             assertEquals(90F, move.getTo().getYaw());
             assertEquals(10F, move.getTo().getPitch());
             Location nextSpawn = new Location(world, 20, 90, 40);
@@ -74,6 +85,13 @@ class GameManagerHandlerTest {
     private static final class Manager extends GameManager {
         private Manager() {
             super(null, GameManagerFixture::unusedRegistry);
+        }
+
+        ArenaSlot<?> held;
+
+        @Override
+        public ArenaSlot<?> getNextRoundHoldArea(UUID id) {
+            return held;
         }
 
         public boolean isWaitingForNextRound(UUID id) {

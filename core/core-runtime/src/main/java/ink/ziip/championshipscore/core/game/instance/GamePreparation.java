@@ -23,6 +23,9 @@ final class GamePreparation {
     private static final Note HIGH_NOTE = Note.natural(1, Note.Tone.C);
     private final SlotLifecycle<?> instance;
     private boolean introductionEnabled;
+    private boolean completedIntroduction;
+    private boolean dedicatedPreparation;
+
     private volatile Run introduction;
     private Run countdown;
     private long revision;
@@ -33,6 +36,21 @@ final class GamePreparation {
     GamePreparation(SlotLifecycle<?> instance, GameRun owner) {
         this.owner = owner;
         this.instance = instance;
+    }
+
+    void markDedicatedPreparation() {
+        dedicatedPreparation = true;
+    }
+
+    private int finalSeconds(int requested) {
+        if (requested <= 0 || completedIntroduction || dedicatedPreparation || owner.hasStarted())
+            return requested;
+        var session = instance.slot().activeSession();
+        if (session != null && session.boutIndex() > 0) return requested;
+        var config = instance.plugin.getConfigurationManager();
+        if (config == null) return requested;
+        int buffer = config.introductions().pacing().arenaPreparationSeconds();
+        return buffer == 0 ? requested : Math.max(requested, buffer + 5);
     }
 
     boolean isIntroductionActive() {
@@ -181,6 +199,7 @@ final class GamePreparation {
             if (!belongsToCurrentRun(run)
                     || instance.getGameStageEnum() != GameStageEnum.PREPARATION) return;
             instance.timerBar.clear();
+            completedIntroduction = run.duration > 0;
             onComplete.run();
         } catch (Throwable error) {
             fail(run, error);
@@ -196,6 +215,7 @@ final class GamePreparation {
         if (stage == GameStageEnum.WAITING
                 || stage == GameStageEnum.END
                 || stage == GameStageEnum.LOADING) return;
+        if (start != null) seconds = finalSeconds(seconds);
         Run run = new Run(instance.captureGameGeneration(), revision, Math.max(0, seconds));
         countdown = run;
         try {
@@ -203,7 +223,10 @@ final class GamePreparation {
             instance.audience().resetLevels();
             instance.transitionTo(GameStageEnum.COUNTDOWN);
             if (!currentCountdown(run)) return;
-            instance.countdownBlockDisappearance.start(run.remaining);
+            if (start != null && run.remaining > 0 && run.remaining <= 5) {
+                instance.countdownBlockDisappearance.start(run.remaining);
+                if (!currentCountdown(run)) return;
+            }
             instance.logGame(
                     Level.INFO,
                     MessageConfig.codeText("base-game-instance.reset-game-1"),
@@ -226,6 +249,8 @@ final class GamePreparation {
                 }
                 if (start != null && run.duration > 5 && run.remaining == 5) {
                     instance.timerBar.clear();
+                    instance.countdownBlockDisappearance.start(5);
+                    if (!currentCountdown(run)) return;
                 }
                 instance.countdown()
                         .tick(

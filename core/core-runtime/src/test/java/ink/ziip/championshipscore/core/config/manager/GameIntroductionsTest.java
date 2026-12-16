@@ -21,6 +21,26 @@ class GameIntroductionsTest {
     }
 
     @Test
+    void pacingDefaultsRemainCompatibleWithUnmodifiedVersionTwoFiles() throws Exception {
+        var doc = document();
+        assertEquals(
+                new GameIntroductions.Pacing(10, 5, 12), GameIntroductions.parse(doc).pacing());
+        for (String key :
+                List.of(
+                        "opening-countdown-seconds",
+                        "inter-round-countdown-seconds",
+                        "arena-preparation-seconds")) doc.set("schedule." + key, null);
+        assertEquals(
+                new GameIntroductions.Pacing(10, 5, 12), GameIntroductions.parse(doc).pacing());
+        doc.set("schedule.opening-countdown-seconds", 14);
+        doc.set("schedule.inter-round-countdown-seconds", 8);
+        doc.set("schedule.arena-preparation-seconds", 9);
+        assertEquals(new GameIntroductions.Pacing(14, 8, 9), GameIntroductions.parse(doc).pacing());
+        doc.set("schedule.inter-round-countdown-seconds", -1);
+        assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
+    }
+
+    @Test
     void versionHeaderIsRequired() throws Exception {
         var yaml = document();
         assertEquals(2, yaml.getInt("dont-edit-this.version"));

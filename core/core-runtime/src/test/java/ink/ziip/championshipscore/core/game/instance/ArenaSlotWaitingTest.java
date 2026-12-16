@@ -3,11 +3,14 @@ package ink.ziip.championshipscore.core.game.instance;
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.daily.DailyManager;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
+import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestArena;
@@ -15,11 +18,69 @@ import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.*;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
 class ArenaSlotWaitingTest {
+    @Test
+    void settlementKeepsEliminatedPlayersManagedAndFloatsSurvivors() throws Exception {
+        try (var f = new Fixture()) {
+            f.managed = true;
+            f.lastMode = GameMode.SPECTATOR;
+            f.area.recovery().stabilizeForSettlement();
+            assertEquals(0, f.modeChanges);
+            assertTrue(f.managed);
+            verify(f.spectators).refreshPresentation(f.player);
+            f.managed = false;
+            f.area.recovery().stabilizeForSettlement();
+            assertEquals(GameMode.ADVENTURE, f.lastMode);
+            assertTrue(f.flying && f.allowFlight);
+            assertEquals(0, f.teleports);
+            verify(f.inventory, times(2)).clear();
+            f.state.verify(() -> PlayerStateService.resetVitals(f.player), times(2));
+        }
+    }
+
+    @Test
+    void localHoldStaysPutUntilTheNextBoutEvenWithoutModeEvents() throws Exception {
+        try (var f = new Fixture()) {
+            set(f.area, "gameTypeEnum", GameTypeEnum.TNTRun);
+            f.area.completePostGame(true);
+            assertTrue(f.managed);
+            assertEquals(GameMode.SPECTATOR, f.lastMode);
+            assertEquals(0, f.teleports);
+            verify(f.spectators).prepareParticipantTransition(f.player, f.area);
+            var session = InstanceFixture.isolated(Opening.class, f.area);
+            InstanceFixture.roster(session, List.of(f.id));
+            InstanceFixture.stage(f.area, GameStageEnum.LOADING);
+            ((SlotLifecycle<?>) f.area).prepareAfterPreload();
+            verify(f.spectators).resumeParticipant(f.player, f.area);
+            assertFalse(f.managed || f.flying || f.allowFlight);
+            assertTrue(session.eligible);
+            assertEquals(1, f.teleports);
+        }
+    }
+
+    private static final class Opening
+            extends ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession<
+                    ink.ziip.championshipscore.core.game.config.BaseGameConfig> {
+        boolean eligible;
+
+        Opening() {
+            super(null);
+        }
+
+        @Override
+        public void prepareBout(int index) {
+            assertEquals(0, index);
+            var player = Bukkit.getPlayer(participants().iterator().next());
+            eligible = slot.isGameplayParticipant(player);
+            if (eligible) player.teleport(slot.getSpectatorSpawnLocation());
+        }
+    }
+
     @Test
     void everyGameKeepsParticipantsInArenaUntilItsFinalSettlement() throws Exception {
         for (GameTypeEnum game : GameTypeEnum.values()) {
@@ -122,6 +183,7 @@ class ArenaSlotWaitingTest {
                 (p, m, a) ->
                         switch (m.getName()) {
                             case "getName" -> name;
+                            case "getMinHeight" -> -64;
                             case "getUID" ->
                                     UUID.nameUUIDFromBytes(
                                             name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -138,6 +200,11 @@ class ArenaSlotWaitingTest {
         final TestPlugin plugin = allocate(TestPlugin.class);
         final Area area = allocate(Area.class);
         final Manager manager = allocate(Manager.class);
+        final PlayerInventory inventory = mock(PlayerInventory.class);
+        final SpectatorManager spectators = mock(SpectatorManager.class, RETURNS_DEEP_STUBS);
+        final org.mockito.MockedStatic<PlayerStateService> state =
+                mockStatic(PlayerStateService.class);
+        boolean managed, flying, allowFlight;
         World playerWorld = arena;
         int teleports, modeChanges;
         boolean connected = true;
@@ -149,6 +216,17 @@ class ArenaSlotWaitingTest {
                                 switch (m.getName()) {
                                     case "getUniqueId" -> id;
                                     case "isOnline" -> connected;
+                                    case "getY" -> 75D;
+                                    case "getInventory" -> inventory;
+                                    case "getGameMode" -> lastMode;
+                                    case "setFlying" -> {
+                                        flying = (boolean) a[0];
+                                        yield null;
+                                    }
+                                    case "setAllowFlight" -> {
+                                        allowFlight = (boolean) a[0];
+                                        yield null;
+                                    }
                                     case "setGameMode" -> {
                                         modeChanges++;
                                         lastMode = (org.bukkit.GameMode) a[0];
@@ -174,6 +252,29 @@ class ArenaSlotWaitingTest {
                                                     ? player
                                                     : null));
             set(plugin, "loaded", true);
+            set(plugin, "isEnabled", true);
+            set(manager, "spectatorManager", spectators);
+            state.when(() -> PlayerStateService.disableFlight(player)).thenCallRealMethod();
+            when(spectators.isGameSpectator(id)).thenAnswer(ignored -> managed);
+            doReturn(area).when(spectators).areaOf(id);
+            when(spectators.isExcludedFromGameplay(id))
+                    .thenAnswer(ignored -> managed || lastMode == GameMode.SPECTATOR);
+            doAnswer(
+                            ignored -> {
+                                managed = true;
+                                lastMode = GameMode.SPECTATOR;
+                                flying = allowFlight = true;
+                                return null;
+                            })
+                    .when(spectators)
+                    .prepareParticipantTransition(player, area);
+            doAnswer(
+                            ignored -> {
+                                managed = false;
+                                return null;
+                            })
+                    .when(spectators)
+                    .resumeParticipant(player, area);
             set(plugin, "gameManager", manager);
             var daily = new DailyManager(plugin, null);
             set(plugin, "dailyManager", daily);
@@ -191,15 +292,14 @@ class ArenaSlotWaitingTest {
             set(area, "gameStageEnum", GameStageEnum.END);
             ink.ziip.championshipscore.core.game.instance.InstanceFixture.enableReset(area);
             area.openResults();
-            var blocks = allocate(CountdownBlockDisappearance.class);
-            set(blocks, "snapshots", new ArrayList<>());
-            set(area, "countdownBlockDisappearance", blocks);
+
             area.ids = List.of(id);
             area.destination = new Location(arena, 4, 80, 6);
             manager.owner = area;
         }
 
         public void close() throws Exception {
+            state.close();
             field(Bukkit.class, "server").set(null, previousServer);
         }
     }
@@ -229,6 +329,11 @@ class ArenaSlotWaitingTest {
 
         public Location getSpectatorSpawnLocation() {
             return destination;
+        }
+
+        @Override
+        public void teleportSpectatorAsync(Player player, Location location) {
+            player.teleport(location);
         }
 
         public void releaseAllSpectators() {

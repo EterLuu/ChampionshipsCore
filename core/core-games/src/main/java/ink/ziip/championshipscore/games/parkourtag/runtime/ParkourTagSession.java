@@ -16,6 +16,7 @@ import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.games.parkourtag.geometry.ParkourTagGeometry;
 import ink.ziip.championshipscore.games.parkourtag.presentation.ParkourTagSidebar;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -341,12 +342,6 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
     }
 
     @Override
-    public void onSettlementStarted() {
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
-    }
-
-    @Override
     protected void publishResult() {
         audience.end(
                 ParkourTagMessages.PARKOUR_TAG_GAME_END_TITLE,
@@ -582,9 +577,9 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         if (match == null) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return;
-        long nowNanos = System.nanoTime();
-        if (!match.getRotation().reveal(team, nowNanos)) {
-            long cdSeconds = match.getRotation().revealCooldownSeconds(team, nowNanos);
+        long nowTick = ServerTickClock.currentTick();
+        if (!match.getRotation().reveal(team, nowTick)) {
+            long cdSeconds = match.getRotation().revealCooldownSeconds(team, nowTick);
             CoreMessages.sendActionBar(
                     player,
                     MessageConfig.codeText("ux-p3.pkt-ender-eye-cd", Math.max(1L, cdSeconds)));

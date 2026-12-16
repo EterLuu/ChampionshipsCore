@@ -45,7 +45,7 @@ final class WorkerSpectatorCleanup {
                     new Applied(
                             player,
                             role,
-                            SpectatorSnapshot.capture(player),
+                            SpectatorSnapshot.capture(player, session.gameTime()),
                             new WorkerSpectatorHotbar());
         else if (previous.role() != role) return false;
         // Register before mutating the entity. A concurrent disable either prevents this

@@ -401,8 +401,11 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         if (isFormalEventRun())
             run.scores.recordStarters(
                     getParticipantUniqueIds(), id -> Bukkit.getPlayer(id) != null);
+        var owner = run;
+        recovery.resumeForAdmission();
+        if (!ownsRun(owner)) return;
         resetParticipants();
-        startGamePreparation();
+        if (ownsRun(owner)) startGamePreparation();
     }
 
     /** Publish the failed admission before releasing its participants and arena. */
@@ -787,9 +790,11 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
 
     protected void restoreArenaWaitingLocation(Player player) {
         Location destination = roundWaitingSpawn();
-        if (destination != null
-                && destination.getWorld() != null
-                && !destination.getWorld().equals(player.getWorld())) player.teleport(destination);
+        if (destination == null || destination.getWorld() == null) return;
+        if (destination.getWorld().equals(player.getWorld())
+                && player.getY() >= player.getWorld().getMinHeight()) return;
+        if (isManagedSpectator(player)) teleportSpectatorAsync(player, destination);
+        else player.teleport(destination);
     }
 
     public final boolean isRoundTransitionPending() {
@@ -923,9 +928,9 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         return isInteractiveIntroduction();
     }
 
-    /** Games may keep their participants in managed spectator mode during an event hand-off. */
+    /** Local reservations retain flight until admission. Remote routing owns its own return. */
     public boolean retainsParticipantSpectatorsForNextRound() {
-        return false;
+        return true;
     }
 
     /**
@@ -941,7 +946,8 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     public void prepareParticipantForNextRound(@NotNull Player player) {
-        recovery.waitAtArena(player);
+        if (retainsParticipantSpectatorsForNextRound()) recovery.holdForNextRound(player);
+        else recovery.waitAtArena(player);
     }
 
     /** A dedicated viewpoint is optional; every playable map already defines a spectator spawn. */

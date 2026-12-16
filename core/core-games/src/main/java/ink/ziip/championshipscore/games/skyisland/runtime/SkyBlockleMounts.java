@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.skyisland.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.games.skyisland.mechanics.SkyIslandHappyGhastSpeed;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
@@ -92,7 +93,7 @@ final class SkyBlockleMounts {
      * reason once the ghast dies.
      */
     void recordHappyGhastKill(@NotNull HappyGhast happyGhast, @NotNull UUID killerUuid) {
-        long expiresAt = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        long expiresAt = ServerTickClock.currentTick() + 200L;
         for (Entity passenger : happyGhast.getPassengers()) {
             if (passenger instanceof Player player) {
                 recordHappyGhastKillCredit(player, killerUuid, expiresAt);
@@ -132,7 +133,7 @@ final class SkyBlockleMounts {
     /** Consumes a pending happy-ghast kill credit, if the fall happened soon enough. */
     UUID consumeHappyGhastKiller(@NotNull Player player) {
         HappyGhastKillCredit credit = happyGhastKillCredits.remove(player.getUniqueId());
-        if (credit == null || System.nanoTime() - credit.expiresAt() > 0) {
+        if (credit == null || ServerTickClock.currentTick() > credit.expiresAt()) {
             return null;
         }
         return credit.killerUuid();

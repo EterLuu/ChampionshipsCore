@@ -505,6 +505,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
             return;
         }
         if (!paused && isWarmingUp() && match.tickWarmup()) {
+            run.completedWarmup();
             pearlReadyTicks.clear();
             prepareKickoff();
             return;
@@ -873,8 +874,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                                     : ""));
         else audience.message(SulfurSoccerMessages.SULFUR_SOCCER_STOPPED);
 
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
+        super.onSettlementStarted();
     }
 
     @Override

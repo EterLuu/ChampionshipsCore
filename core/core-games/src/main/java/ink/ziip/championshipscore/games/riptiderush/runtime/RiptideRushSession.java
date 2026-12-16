@@ -22,7 +22,6 @@ import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptidePassRun;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideRhythmRun;
 import ink.ziip.championshipscore.games.riptiderush.presentation.RiptideRushSidebar;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -422,16 +421,6 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
         courseTick.flushEliminations();
         cancelTasks();
         calculatePoints();
-    }
-
-    @Override
-    public void onSettlementStarted() {
-
-        if (!slot.isFormalEventRun()
-                || !plugin.getScheduleManager().hasNextRound(GameTypeEnum.RiptideRush)) {
-            recovery.setMode(GameMode.ADVENTURE);
-            recovery.resetParticipants();
-        }
     }
 
     @Override

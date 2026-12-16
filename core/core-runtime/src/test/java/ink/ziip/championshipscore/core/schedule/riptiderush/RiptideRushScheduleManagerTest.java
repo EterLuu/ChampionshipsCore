@@ -8,10 +8,10 @@ import org.junit.jupiter.api.Test;
 
 class RiptideRushScheduleManagerTest {
     @Test
-    void onlyIntermediateRoundsSkipTheSeparateResultDisplayWindow() throws Exception {
+    void allRoundsDisplayResultsForTenSeconds() throws Exception {
 
         var schedule = allocate(RiptideRushScheduleManager.class);
-        assertEquals(0L, schedule.resultDisplayTicks(true));
+        assertEquals(200L, schedule.resultDisplayTicks(true));
         assertEquals(200L, schedule.resultDisplayTicks(false));
     }
 }

@@ -178,14 +178,6 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
     }
 
     @Override
-    public void onSettlementStarted() {
-
-        recovery.setMode(GameMode.ADVENTURE);
-
-        recovery.resetParticipants();
-    }
-
-    @Override
     protected void publishResult() {
         audience.end(TGTTOSMessages.TGTTOS_GAME_END_TITLE, TGTTOSMessages.TGTTOS_GAME_END_SUBTITLE);
         audience.message(slot.getTeamPointsRank());

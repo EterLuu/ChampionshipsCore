@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.protocol.BingoIntroductionMode;
 import ink.ziip.championshipscore.protocol.BingoManifestHasher;
@@ -83,6 +84,12 @@ final class WorkerMatchSession {
     private final WorkerProgress progress;
     private final WorkerMatchClock clock;
 
+    ServerTickClock gameTime() {
+        return plugin instanceof BingoWorkerPlugin worker
+                ? worker.gameTime()
+                : ServerTickClock.SERVER;
+    }
+
     WorkerMatchClock clock() {
         return clock;
     }
@@ -125,7 +132,7 @@ final class WorkerMatchSession {
                 new WorkerDeparture(
                         this, plugin, config, returnRouter, events, worldReset, journal, active);
         this.scheduler = new PlatformScheduler(plugin);
-        clock = new WorkerMatchClock(this, scheduler, manifest, System::nanoTime);
+        clock = new WorkerMatchClock(this, scheduler, manifest, gameTime()::nanos);
         travel = new WorkerTravel(this, plugin, scheduler);
         this.board = validated.board();
         this.cards =

@@ -331,14 +331,6 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
     }
 
     @Override
-    public void onSettlementStarted() {
-
-        recovery.setMode(GameMode.ADVENTURE);
-
-        recovery.resetParticipants();
-    }
-
-    @Override
     protected void publishResult() {
         audience.message(slot.getTeamPointsRank());
         audience.end(

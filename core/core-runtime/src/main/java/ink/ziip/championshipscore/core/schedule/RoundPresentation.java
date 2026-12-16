@@ -30,7 +30,6 @@ class RoundPresentation {
         this.roundCount = roundCount;
     }
 
-    static final int COUNTDOWN_SECONDS = 10;
     private final Map<GameTypeEnum, BossBar> bars = new EnumMap<>(GameTypeEnum.class);
 
     /** Announces the actual pairings, including rounds generated from the latest standings. */
@@ -55,21 +54,21 @@ class RoundPresentation {
         return CoreMessages.getMessage(lines);
     }
 
-    void countdown(GameTypeEnum gameType, int round, int seconds) {
-        showClock(gameType, round, seconds);
-        if (seconds == COUNTDOWN_SECONDS)
+    void countdown(GameTypeEnum gameType, int round, int seconds, int duration) {
+        showClock(gameType, round, seconds, duration);
+        if (seconds == duration)
             CoreMessages.sendMessageToAllPlayers(
                     CoreMessages.getMessage(
                             round == 1
                                     ? introductions.get().scheduleIntroduction(gameType)
                                     : introductions.get().nextRoundSoon()));
-        if (round == 1 && seconds == 5)
+        if (round == 1 && seconds == Math.min(5, duration))
             CoreMessages.sendMessageToAllPlayers(
                     CoreMessages.getMessage(introductions.get().schedulePoints(gameType)));
     }
 
     /** Ordinary rounds and finales share clocks but have different announcement policies. */
-    void showClock(GameTypeEnum gameType, int round, int seconds) {
+    void showClock(GameTypeEnum gameType, int round, int seconds, int duration) {
         if (seconds <= 0) {
             clear(gameType);
             return;
@@ -100,7 +99,6 @@ class RoundPresentation {
                         gameType,
                         ignored -> Bukkit.createBossBar(title, BarColor.YELLOW, BarStyle.SOLID));
         bar.setTitle(title);
-        int duration = COUNTDOWN_SECONDS;
         bar.setProgress(Math.max(0D, Math.min(1D, seconds / (double) duration)));
         Set<Player> online = new HashSet<>(Bukkit.getOnlinePlayers());
         for (Player current : new ArrayList<>(bar.getPlayers())) {

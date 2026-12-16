@@ -671,13 +671,6 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
     }
 
     @Override
-    public void onSettlementStarted() {
-
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
-    }
-
-    @Override
     protected void publishResult() {
         audience.end(
                 FrostbiteMessages.FROSTBITE_END_TITLE, FrostbiteMessages.FROSTBITE_END_SUBTITLE);

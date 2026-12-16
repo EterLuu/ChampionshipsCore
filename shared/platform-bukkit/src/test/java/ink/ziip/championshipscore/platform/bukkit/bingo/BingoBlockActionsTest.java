@@ -19,6 +19,25 @@ class BingoBlockActionsTest {
     private final Location origin = new Location(world, 0, 64, 0);
 
     @Test
+    void acceleratedTicksDriveBothActionWindowsWithoutSleeping() {
+        var clock =
+                new ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock(time::get);
+        var game = new BingoBlockActions(clock::nanos);
+        game.placePumpkin(one, origin);
+        game.brush(one, origin);
+        time.set(100);
+        assertEquals(5000, clock.millis());
+        assertEquals(one, game.recentPlacer(origin));
+        time.incrementAndGet();
+        assertNull(game.recentPlacer(origin));
+        time.set(300);
+        assertTrue(game.completeBrush(one, origin));
+        game.brush(one, origin);
+        time.addAndGet(301);
+        assertFalse(game.completeBrush(one, origin));
+    }
+
+    @Test
     void aBrushDropMustBelongToTheSamePlayerWorldAndBlockAndCanOnlyCountOnce() {
         actions.brush(one, origin);
         assertFalse(actions.completeBrush(two, origin));

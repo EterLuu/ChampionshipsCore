@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartCopperPolicy;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.GameMode;
@@ -232,12 +233,12 @@ public class BuildMartEvents {
     private boolean onCooldown(Player player) {
         Long last = lastPortal.get(player.getUniqueId());
         long cd = session.slot().getGameConfig().getPortalCooldownMillis();
-        return last != null && System.currentTimeMillis() - last < cd;
+        return last != null && ServerTickClock.currentTick() - last < Math.ceilDiv(cd, 50L);
     }
 
     private void triggerPortal(Player player, Location target) {
         long generation = session.slot().captureGameGeneration();
-        lastPortal.put(player.getUniqueId(), System.currentTimeMillis());
+        lastPortal.put(player.getUniqueId(), ServerTickClock.currentTick());
         long cooldownMillis =
                 Math.max(50L, session.slot().getGameConfig().getPortalCooldownMillis());
         player.setPortalCooldown((int) Math.min(Integer.MAX_VALUE, (cooldownMillis + 49L) / 50L));
@@ -407,9 +408,9 @@ public class BuildMartEvents {
             if (!player.getInventory().addItem(drop).isEmpty()) overflowed = true;
         }
         if (overflowed) {
-            long now = System.currentTimeMillis();
+            long now = ServerTickClock.currentTick();
             Long last = lastInventoryFullNoticeAt.get(player.getUniqueId());
-            if (last == null || now - last >= 2000L) {
+            if (last == null || now - last >= 40L) {
                 lastInventoryFullNoticeAt.put(player.getUniqueId(), now);
                 CoreMessages.sendActionBar(
                         player, MessageConfig.codeText("ux-p0.buildmart-inventory-full"));

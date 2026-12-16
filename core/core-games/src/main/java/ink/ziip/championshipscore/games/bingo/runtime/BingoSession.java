@@ -26,6 +26,7 @@ import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerTargetTeleports;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.SafeScatterService;
 import ink.ziip.championshipscore.protocol.BingoRemix;
@@ -71,7 +72,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     private final BingoPlacement placementFlow = new BingoPlacement(this, plugin);
 
     @Getter @Nullable BingoRound round;
-    private long roundStartNanos;
+    private long roundStartTick;
     final BingoVariantRules preparedVariant;
     BingoVariantRules activeVariant = BingoVariantRules.FIXED_POINTS;
     int activeDuration;
@@ -288,7 +289,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     }
 
     private void beginGameProgress() {
-        roundStartNanos = System.nanoTime();
+        roundStartTick = ServerTickClock.currentTick();
         fireworkSupply = new BingoFireworkSupply();
 
         // The world rule covers melee and projectiles. BingoEvents protects teammates throughout.
@@ -571,7 +572,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     }
 
     private long roundTicks() {
-        return Math.max(0L, (System.nanoTime() - roundStartNanos) / 50_000_000L);
+        return Math.max(0L, ServerTickClock.currentTick() - roundStartTick);
     }
 
     /**
@@ -714,13 +715,6 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
         }
 
         recovery.clearInventories();
-    }
-
-    @Override
-    public void onSettlementStarted() {
-
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
     }
 
     @Override

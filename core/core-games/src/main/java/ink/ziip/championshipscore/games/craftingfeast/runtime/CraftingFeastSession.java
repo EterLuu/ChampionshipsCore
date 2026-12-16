@@ -479,12 +479,6 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
     }
 
     @Override
-    public void onSettlementStarted() {
-        recovery.setMode(GameMode.ADVENTURE);
-        recovery.resetParticipants();
-    }
-
-    @Override
     protected void publishResult() {
         audience.end(FeastKitchen.text("end"), FeastKitchen.text("end-hint"));
         audience.message(slot.getTeamPointsRank());

@@ -303,7 +303,13 @@ public abstract class MatchSession<C extends BaseGameConfig>
     protected void beforeSettlement() {}
 
     /** Restore participants after phase tasks and gameplay actions have been retired. */
-    public void onSettlementStarted() {}
+    public void onSettlementStarted() {
+        recovery.stabilizeForSettlement();
+    }
+
+    public final int boutIndex() {
+        return flow.index();
+    }
 
     protected void publishResult() {}
 

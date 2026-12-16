@@ -97,8 +97,11 @@ class MatchProtectionTraitTest {
         World world = mock(World.class);
         when(player.getWorld()).thenReturn(world);
         when(world.getMinHeight()).thenReturn(-32);
+        var recovery =
+                mock(ink.ziip.championshipscore.core.game.instance.ParticipantRecovery.class);
+        when(slot.recovery()).thenReturn(recovery);
         move(-32);
         move(-33);
-        verify(player, times(2)).teleport(spawn);
+        verify(recovery).rescueFromVoid(player);
     }
 }

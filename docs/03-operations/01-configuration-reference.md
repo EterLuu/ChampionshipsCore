@@ -30,6 +30,14 @@ Bingo 的卡池选择、难度权重、筛选、语言、投票和奇遇参数�
 
 [rules.yml 默认资源](../../core/core-runtime/src/main/resources/rules.yml)的 `titles` 定义四节标题。`games.<PascalCase>` 下的 `goal`、`play`、`score`、`tips` 是纯文本说明。`announcement.introduction` 与 `announcement.points` 是两组带色公告。下轮提示由 `schedule.next-round-soon` 提供，`schedule.border` 统一添加边框。计分说明应与实际分值一同更新，详见[介绍格式](../04-development/06-game-integration.md#游戏介绍的统一格式)。
 
+赛程时长按游戏秒计，每秒 20 tick。旧版 v2 文件缺少以下键时逐项使用默认值。
+
+| `schedule` 下的键 | 默认秒数 | 生效范围 |
+| --- | ---: | --- |
+| `opening-countdown-seconds` | 10 | 首轮和决赛开场，须为正整数。开始时播报介绍，剩 5 秒播报计分或决赛规则。短于 5 秒时两条同时播报 |
+| `inter-round-countdown-seconds` | 5 | 后续轮，须为正整数。开始时播报下轮提示，同时等待场地就绪 |
+| `arena-preparation-seconds` | 12 | 本地入场未完成介绍且没有独立准备计时时，在最后 5 秒前预留的最短时间。设为 0 沿用玩法原倒计时 |
+
 [scoreboards.yml 默认资源](../../core/core-runtime/src/main/resources/scoreboards.yml)的大厅和全部 21 个游戏只使用原生 `{...}` 字段。赛事大厅按查看者读取积分与排名，游戏按当前会话填值。每板最多 15 行。自定义地图覆盖写在 `boards.games.<PascalCase>.maps.<地图>`。Core 默认启用 `settings.papi-fallback: true`，供自定义模板中的外部表达式使用。现有 PlaceholderAPI 扩展继续供其他插件调用。远程 Bingo 由 Worker 按开局时收到的模板与本场数据渲染。字段见[侧栏记分板](../02-games/05-presentation.md#侧栏记分板)。
 
 ## 地图与蓝图
