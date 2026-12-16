@@ -52,7 +52,7 @@ public class SkyIslandEvents {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerDamagedByPlayer(EntityDamageByEntityEvent event) {
         if (event.getEntity() instanceof Player player) {
-            if (session.slot().notAreaPlayer(player)) {
+            if (!session.isGameplayParticipant(player)) {
                 return;
             }
 
@@ -69,7 +69,7 @@ public class SkyIslandEvents {
             if (event.getDamager() instanceof Creeper creeper) {
                 Player spawner = Bukkit.getPlayer(creeper.getName());
                 if (spawner == null) return;
-                if (session.slot().notAreaPlayer(spawner)) return;
+                if (!session.isGameplayParticipant(spawner)) return;
                 if (player.getHealth() <= event.getDamage()
                         && !session.eliminated(player.getUniqueId())) {
                     session.addDeathPlayer(player);
@@ -170,7 +170,7 @@ public class SkyIslandEvents {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerFish(PlayerFishEvent event) {
         Player player = event.getPlayer();
-        if (session.slot().notAreaPlayer(player)) {
+        if (!session.isGameplayParticipant(player)) {
             return;
         }
 
@@ -184,7 +184,7 @@ public class SkyIslandEvents {
             return;
         }
 
-        if (event.getCaught() instanceof Player caught) {
+        if (event.getCaught() instanceof Player caught && session.isGameplayParticipant(caught)) {
             caught.damage(0.00001, player);
         }
     }
@@ -307,7 +307,7 @@ public class SkyIslandEvents {
                     if (location.getY() < -64) {
                         player.teleport(session.spectatorSpawn());
                     }
-                } else {
+                } else if (session.isGameplayParticipant(player)) {
                     UUID uuid = player.getUniqueId();
                     // A falling player can emit many movement events before respawn. Once the
                     // elimination has been recorded, do not enqueue another main-thread task on
@@ -324,7 +324,7 @@ public class SkyIslandEvents {
                         assailantUuid = happyGhastKiller;
                     }
 
-                    if (assailantUuid != null) {
+                    if (assailantUuid != null && session.isGameplayParticipant(assailantUuid)) {
                         ChampionshipTeam playerTeam =
                                 plugin.getTeamManager().getTeamByPlayer(player);
                         ChampionshipTeam assailantTeam =

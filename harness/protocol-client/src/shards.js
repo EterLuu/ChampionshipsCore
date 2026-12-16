@@ -94,10 +94,20 @@ async function runShards(settings, signal) {
         const allocation = allocations[i];
         const child = fork(require.resolve('./clients'), [], { env, stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
         children.add(child);
+        if (settings.onViewers) {
+          allocation.suite = true;
+          const drive = message => {
+            if (child.connected && message.indices.some(index =>
+              index >= plan.startIndex && index < plan.startIndex + plan.count)) child.send(message);
+          };
+          settings.bus.on('drive', drive);
+          child.once('exit', () => settings.bus.off('drive', drive));
+        }
         let stderr = '';
         child.stderr.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-8192); });
         child.once('error', error => { resolve({ workerError: error.message }); });
-        child.on('message', ({ event, sample }) => {
+        child.on('message', ({ event, sample, viewers }) => {
+          if (viewers) settings.onViewers(viewers);
           if (event) settings.onTransition?.(event);
           if (sample) settings.onSample?.(sample);
         });

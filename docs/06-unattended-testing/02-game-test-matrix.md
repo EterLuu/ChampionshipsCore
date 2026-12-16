@@ -130,3 +130,18 @@ npm run connect
 | TNTRun | 准备点 | 本轮起点 | 淘汰 | 淘汰 | 非介绍阶段鞘翅、队靴和胸甲 |
 
 `faultRecoveries` 分别保留首次安全落点、同轮旁观、同轮续玩和下一轮续玩。要求存活、坐标有限、Y 不低于世界下界、场地与轮次一致。续玩需要 `PLAYER`、对应装备、至少一格连续水平位移和新增动作。遇到位置修正或换世界重新取位移原点。客户端物理预测还需对照服务端坐标，尤其是笼门、半砖、击退与暂停。只有已注入的 -70 高度落点及同世界紧随的一次救援可从重复传送检查中排除。
+
+## 多场套件与旁观矩阵
+
+按 [Harness 多场回归套件](../../harness/protocol-client/README.md#多场回归套件) 准备专用 Paper、测试观察器、空赛事库和签名账号。在 `harness/protocol-client` 运行 `npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-port=35575 --report-dir="$(mktemp -d /tmp/cc-spec.XXXXXXXX)"`。套件名可换成 `ux`、`all-games`、`faults` 或 `championship`。后者会重置并撤销正式成绩，只在隔离环境使用。
+
+| 选择器 | 必查证据 |
+| --- | --- |
+| game-battlebox | 普通场严格拒绝、菜单与命令、夜视、速度、选人、换副本、重连、退出、库存与 Tab |
+| game-lasershowdown、game-buildmart | 两次打开场地选择器，分别检查分区和基地坐标 |
+| game-skyblockle | 外部观众与淘汰者同站乐魂背部、怪物目标、同线箭雪球珍珠、近战客户端追踪与服务端受击 |
+| game-laserbox、game-bingo | 激光穿透与本地 Bingo 怪物仇恨 |
+| event-tntrun、event-tgttos、event-battlebox | 首轮一次准入，轮间保护、自动换场和最终释放。BattleBox 同时测淘汰者指南针与次轮恢复 |
+| game-dodgebolt | 严格规则下 8 名决赛选手、56 名其他队员、观众与三局清理 |
+
+普通观众只允许在准备、倒计时和进行中主动进入。介绍使用准备阶段的介绍标志。加载、结算和留场检查已有身份与自动接续，不能通过提升管理员权限制造普通观众的准入样本。

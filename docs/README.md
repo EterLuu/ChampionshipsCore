@@ -78,8 +78,8 @@ docs/
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
 | 6.1 | [无人测试设计](06-unattended-testing/01-game-test-research.md) | 身份、结构化遥测、观察会话与自动开赛 |
-| 6.2 | [无人测试游戏矩阵](06-unattended-testing/02-game-test-matrix.md) | 各游戏测试拓扑、动作与 21 项断线、死亡和落空恢复矩阵 |
-| 6.3 | [无人测试支持范围](06-unattended-testing/03-game-test-progress.md) | 已支持能力、阶段验证记录与原生验收边界 |
+| 6.2 | [无人测试游戏矩阵](06-unattended-testing/02-game-test-matrix.md) | 五组多场套件、旁观矩阵与 21 项断线、死亡和落空恢复矩阵 |
+| 6.3 | [无人测试支持范围](06-unattended-testing/03-game-test-progress.md) | 已支持能力、旁观全流程记录与原生验收边界 |
 
 ## 相关入口
 

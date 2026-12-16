@@ -82,6 +82,7 @@ async function runClients(settings, signal) {
     state.connectTimer = setTimeout(connect, index * settings.intervalMs, settings, index, result, state);
     return state;
   });
+  const stopSuite = settings.attachSuite?.(states);
   const windowStarted = performance.now();
   try {
     result.windowEndReason = await waitForWindow(
@@ -93,6 +94,7 @@ async function runClients(settings, signal) {
     result.windowEndReason = 'error';
     result.fatalErrors.push({ message: error.message });
   }
+  stopSuite?.();
   result.windowElapsedMs = performance.now() - windowStarted;
   if (result.windowEndReason === 'deadline')
     result.fatalErrors.push({ message: 'server-controlled window did not finish before deadline' });
@@ -180,6 +182,19 @@ if (require.main === module) {
       };
       if (settings.forwardSamples) settings.onSample = sample => {
         if (process.connected) process.send({ sample });
+      };
+      if (settings.suite) settings.attachSuite = states => {
+        const { driveViewer, viewerSample } = require('./profiles/spectator-probe');
+        const drive = ({ indices, action }) => {
+          states.forEach((state, i) => {
+            if (indices.includes(settings.startIndex + i)) driveViewer(state, action);
+          });
+        };
+        process.on('message', drive);
+        const timer = setInterval(() => {
+          if (process.connected) process.send({ viewers: states.map(viewerSample) });
+        }, 100);
+        return () => { clearInterval(timer); process.off('message', drive); };
       };
       const report = await runClients(settings, controller.signal);
       fs.writeFileSync(settings.report, JSON.stringify(report), { flag: 'wx', mode: 0o600 });

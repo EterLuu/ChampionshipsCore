@@ -9,7 +9,14 @@
     "test:scenarios": "node --test src/__tests__/scenarios.test.js",
     "help": "node src/cli.js --help",
     "connect": "node src/cli.js",
-    "lease": "node src/lease-token.js"
+    "lease": "node src/lease-token.js",
+    "suite": "node src/suite-cli.js",
+    "suite:ux": "node src/suite-cli.js --suite=ux",
+    "suite:spectator": "node src/suite-cli.js --suite=spectator",
+    "suite:championship": "node src/suite-cli.js --suite=championship",
+    "suite:all-games": "node src/suite-cli.js --suite=all-games",
+    "suite:faults": "node src/suite-cli.js --suite=faults",
+    "observer": "node src/build-observer.js"
   },
   "dependencies": {
     "@wp2508/minecraft-protocol": "1.69.5",

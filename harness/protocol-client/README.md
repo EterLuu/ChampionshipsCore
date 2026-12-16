@@ -191,3 +191,42 @@ npm run connect
 2. 受管 `game` 且固定游戏时自动要求 `WAITING,PROGRESS,END`、`mechanism`、`signatureActions`、`serverEvidence` 和至少一个计分板包。显式值分别覆盖相应默认值。手工窗口自行设置 `CC_TEST_EXPECT_PHASES`，固定游戏并要求 `PROGRESS` 时默认检查机制与特征动作。手工窗口要检查服务端反馈须另设 `CC_TEST_EXPECT_SERVER_EVIDENCE`。
 3. 要求 `PROGRESS` 时该阶段内相应计数必须大于零。Bingo 核对 `task-progress`、`move-ground,use-item,entity-interact` 和 `item,scoreboard`。可分别指定 `CC_TEST_EXPECT_MECHANISMS`、`CC_TEST_EXPECT_ACTIONS` 与 `CC_TEST_EXPECT_SERVER_EVIDENCE`。有游戏矩阵且要求 `END` 时必须在该阶段收到实际 `scoreboard_score` 记录。`CC_TEST_EXPECT_SCORE_PACKETS` 另设全场包数下限，`CC_TEST_EXPECT_SCORE_OBJECTIVE` 指定要出现的目标。
 4. `CC_TEST_EXPECT_RECONNECT_PHASES` 要求每个目标阶段都有重连记录，并逐条核对前后 UUID 和世界恢复。受管固定玩法会从故障注入阶段补齐默认重连阶段及次数。`injectedDisconnects` 在实际触发断开时才增加，`reconnects` 在实际发起新连接时才增加。窗口到期后取消等待中的尝试，旧连接和过期阶段的定时操作不会重放。参见[三阶段重连](../../docs/05-validation/07-bingo-regression.md#三阶段重连)。客户端总断言通过后，另按人和轮次核对 `phaseTransitions`、`scoreHistory`、`uuidHistory`、`playLogins` 和重认证。计分板更新只能证明显示链路，实际完成、入账和交还见 [Bingo 回归](../../docs/05-validation/07-bingo-regression.md)。
+
+## 多场回归套件
+
+套件只用于专用隔离服。运行前关闭对外同步，准备可丢弃的地图、全新赛事数据库和 68 个已获准登录的离线测试身份。脚本申请签名 OBSERVE 租约，执行 `cc team test --confirm`，前 64 人组成 16 队，末四人保留给观众。它会实际修改队伍、调节 tick rate、发送游戏指令和写入比赛结果。`championship` 还会清空本届积分、撤销、重赛、导出。结束租约不会撤销正式队籍或成绩，下一次运行应从干净的隔离快照开始。
+
+### 一次性准备
+
+在仓库根目录用项目 JDK 和 Node 24 构建测试观察器。Maven 只在测试源码中编译它，生产插件不包含该类。
+
+```bash
+mvn -pl core/core-plugin -am test-compile
+cd harness/protocol-client
+npm ci
+npm run observer -- /tmp/SuiteObserver.jar
+```
+
+把该 JAR 放到隔离 Paper 26.3 的 plugins 目录，与配套 Core 一起用 JVM 参数 `-Dcc.test.suite=true` 启动。开启 Core 的 `test.enabled`、受控 RCON 和签名租约，保留 AuthMe 登录与 AuthBridge 测试确认链路。观察器只接受控制台命令，操作对象须有有效测试租约。它依赖 Paper 26.3 的实体实现，不能装到生产服或 Folia。测试使用 `world` 大厅、本地 Bingo 的 `bingo` 世界、默认旁观栏与菜单、`strict-spectator-rule: true`。准备至少四个 BattleBox 副本、两个 LaserShowdown 分区和两个 BuildMart 基地。配置 TNTRun、TGTTOS、BattleBox 的正式轮换以便各跑至少三轮。沙盒分别使用三次 astra、cod / industry / badlands 和三次 evalbox。
+
+在调用环境注入 `CC_TEST_PASSWORD`、`CC_TEST_CORE_RCON_PASSWORD`、`CC_TEST_LEASE_SECRET`（至少 32 字节）和 `CC_TEST_LEASE_SERVER_ID`。只向协调进程提供 RCON 和签名凭据。可通过 `CC_TEST_HOST`、`CC_TEST_PORT`、`CC_TEST_CORE_RCON_HOST`、`CC_TEST_CORE_RCON_PORT` 设置地址。命令行优先。也支持 `--rcon-password`、`--lease-secret`、`--lease-server-id`，建议密钥使用环境变量以免进入命令历史与进程参数。
+
+### 一条命令运行
+
+从 `harness/protocol-client` 执行。去掉可选的数据库参数即可针对无本地数据库访问权的预发布服运行。
+
+```bash
+npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127.0.0.1 --rcon-port=35575 --report-dir="$(mktemp -d /tmp/cc-spec.XXXXXXXX)" --sqlite-db=/workspace/tmp/cc-eval-sandbox/core/plugins/ChampionshipsCore/state/championships.db
+```
+
+| 快捷命令 | 内容 |
+| --- | --- |
+| `npm run suite:ux` | TNTRun、TGTTOS 轮间移动、单次到达、第二轮起 17 秒倒计时与客户端异常 |
+| `npm run suite:all-games` | 21 项开赛到结算，原速 20 TPS 和自适应加速两遍。另跑 12 队和 10 支人数按 2、3、4、1 循环的队伍 |
+| `npm run suite:faults` | 按遥测阶段注入断线、虚空和死亡，核对同轮或次轮落点、道具、动作、连续位移和战斗计分 |
+| `npm run suite:championship` | 六项正式赛、第二项撤销并重赛、榜单、导出和决赛 |
+| `npm run suite:spectator` | 旁观命令、GUI、掉线重连、换场、物理干扰、三类跨轮跟随与严格模式决赛 |
+
+快捷命令后同样可追加 `-- --port=35565 --rcon-port=35575` 等参数。`npm run suite:spectator -- --dry-run` 只打印计划，不连接、不写报告。`--only=game-battlebox,event-tntrun` 按原有顺序选择子集，完整锦标赛禁止截断。`--maps=/path/maps.json` 用游戏命令名覆盖单局地图，例如 `{"battlebox":"evalbox"}`。正式赛遵循服务端 formal-maps。`--sqlite-db` 只读查询有效积分，配合 `--export-dir` 比对本次新导出的 JSON 逐项得分与总分。不要把密钥写入地图文件。
+
+每次使用新报告目录。查看 `results.json` 的阶段、断言、错误、逐 tick 计数和 TPS 记录，`events.jsonl` 的协调指令、遥测和快照，以及 `clients.json` 的 68 份客户端报告。`finished` 只是结束信号。以运行退出码和断言为准。失败后先核对 `cc game test --json status`、比赛和 tick rate，再复原隔离快照。观察器的 `genericProtection` 记录 Bukkit 在换维度时的临时保护，`dirtyLobby` 单独记录永久无敌、错误模式、飞行、碰撞或世界异常。客户端模式来自协议包，按包更新，服务端身份与模式按 tick 统计。

@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.command.MainCommand;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.game.bingo.BingoArenaProvider;
 import ink.ziip.championshipscore.core.game.bingo.BingoExecutionRouter;
 import ink.ziip.championshipscore.core.game.bingo.LocalBingoExecutionGateway;
@@ -659,27 +660,35 @@ public class GameManager extends BaseManager {
      * bypasses it.
      */
     public boolean canManuallySpectate(@NotNull Player player) {
-        if (player.hasPermission(MainCommand.ADMIN_PERMISSION)) return true;
+        if (!strictTeamViewer(player)) return true;
+        if (!hasParticipantAssignment(player.getUniqueId())
+                && (plugin.getRankManager().getRound() >= 6
+                        || !getLiveSpectatableInstances(player).isEmpty())) return true;
+        player.sendMessage(
+                ink.ziip.championshipscore.core.config.message.GameMessages.SPECTATOR_IS_PLAYER);
+        return false;
+    }
+
+    private boolean strictTeamViewer(Player player) {
+        if (player.hasPermission(MainCommand.ADMIN_PERMISSION)
+                || player.hasPermission(ChampionshipPermissions.REFEREE)) return false;
         boolean dailyLobby =
                 plugin.getDailyManager() != null && plugin.getDailyManager().isDailyLobby();
-        if (!shouldEnforceStrictSpectatorRule(
-                Boolean.TRUE.equals(
-                        plugin.getConfigurationManager()
-                                .getCCConfig()
-                                .snapshot()
-                                .gameplay()
-                                .strictSpectatorRule()),
-                dailyLobby)) return true;
-        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
-        if (plugin.getRankManager().getRound() != 7
-                && team != null
-                && !player.hasPermission(ChampionshipPermissions.REFEREE)) {
-            player.sendMessage(
-                    ink.ziip.championshipscore.core.config.message.GameMessages
-                            .SPECTATOR_IS_PLAYER);
-            return false;
-        }
-        return true;
+        return shouldEnforceStrictSpectatorRule(
+                        Boolean.TRUE.equals(
+                                plugin.getConfigurationManager()
+                                        .getCCConfig()
+                                        .snapshot()
+                                        .gameplay()
+                                        .strictSpectatorRule()),
+                        dailyLobby)
+                && plugin.getTeamManager().getTeamByPlayer(player) != null;
+    }
+
+    // A viewer switching copies has an assignment too. Only roster seats and reservations block
+    // entry.
+    static boolean permitsStrictTarget(boolean participant, int completed, GameTypeEnum game) {
+        return !participant && (completed >= 6 || FinaleGameRegistry.isRegistered(game));
     }
 
     static boolean shouldEnforceStrictSpectatorRule(boolean configured, boolean dailyLobby) {
@@ -766,6 +775,12 @@ public class GameManager extends BaseManager {
         if (instance.isDisposed()
                 || !isSpectatingStageAllowed(instance.getGameStageEnum(), administrator))
             return false;
+        if (strictTeamViewer(player)
+                && (!permitsStrictTarget(
+                                hasParticipantAssignment(player.getUniqueId()),
+                                plugin.getRankManager().getRound(),
+                                instance.getGameTypeEnum())
+                        || instance.getParticipantUniqueIds().isEmpty())) return false;
         try {
             Location destination = instance.getSpectatorSpawnLocation();
             return destination != null && destination.getWorld() != null;

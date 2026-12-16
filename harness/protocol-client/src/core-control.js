@@ -7,6 +7,18 @@ const SESSION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const STATES = new Set(['CREATED', 'AUTHENTICATING', 'READY', 'RUNNING', 'STOPPING', 'COMPLETED', 'FAILED', 'CLOSED']);
 const validId = id => typeof id === 'string' && SESSION_ID.test(id);
 
+async function observer(command, request) {
+  const reply = await command('ccprobe ' + request);
+  let result;
+  try {
+    result = JSON.parse(reply);
+  } catch {
+    throw Error('Missing SuiteObserver JSON for ' + request.split(' ')[0]);
+  }
+  if (result?.error) throw Error(result.error);
+  return result;
+}
+
 function parseReply(text) {
   let reply;
   try {
@@ -243,6 +255,7 @@ function commandForStart(settings) {
 }
 
 module.exports = {
+  observer,
   CoreTestControl,
   RconClient,
   encodePacket,

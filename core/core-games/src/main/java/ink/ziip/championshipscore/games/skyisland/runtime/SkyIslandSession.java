@@ -469,7 +469,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
 
         addDeathPlayer(player);
 
-        if (assailantUuid != null) {
+        if (assailantUuid != null && isGameplayParticipant(assailantUuid)) {
             ChampionshipTeam playerTeam = plugin.getTeamManager().getTeamByPlayer(player);
             ChampionshipTeam assailantTeam = plugin.getTeamManager().getTeamByPlayer(assailantUuid);
 
