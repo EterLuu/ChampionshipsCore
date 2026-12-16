@@ -57,6 +57,22 @@ class LaserShowdownRecoveryTest {
     }
 
     @Test
+    void nativeSpectatorModeMustEndBeforeTheEligibilityCheckAtTheDeadline() throws Exception {
+        try (Fixture f = new Fixture()) {
+            f.state.die(100);
+            f.mode = GameMode.SPECTATOR;
+            set(f.area, "laserTick", 180);
+            f.area.respawnPlayer(f.player);
+            assertEquals(GameMode.ADVENTURE, f.mode);
+            assertNull(f.state.respawnAt());
+            assertEquals(1, f.area.teleports);
+            assertEquals(1, f.area.presentations);
+            f.area.respawnPlayer(f.player);
+            assertEquals(1, f.area.presentations);
+        }
+    }
+
+    @Test
     void spectatorsDisposedEndedAndReplacedConnectionsCannotReturn() throws Exception {
         for (String state : List.of("spectator", "disposed", "ended", "connection", "waiting")) {
             try (Fixture f = new Fixture()) {
@@ -177,7 +193,12 @@ class LaserShowdownRecoveryTest {
     }
 
     private static class Area extends LaserShowdownSession {
-        int teleports;
+        int teleports, presentations;
+
+        @Override
+        void presentRespawn(Player player) {
+            presentations++;
+        }
 
         private Area() {
             super(null);
@@ -216,6 +237,10 @@ class LaserShowdownRecoveryTest {
                                             switch (m.getName()) {
                                                 case "getUniqueId" -> id;
                                                 case "getGameMode" -> mode;
+                                                case "setGameMode" -> {
+                                                    mode = (GameMode) a[0];
+                                                    yield null;
+                                                }
                                                 case "setVelocity", "setFallDistance" -> null;
                                                 default ->
                                                         throw new AssertionError(

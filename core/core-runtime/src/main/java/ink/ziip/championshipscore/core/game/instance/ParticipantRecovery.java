@@ -85,7 +85,16 @@ public class ParticipantRecovery {
         event.setDroppedExp(0);
         if (preparing) {
             event.setKeepLevel(true);
-            area.scheduleParticipantRespawn(player, () -> beforeStart(player));
+            area.scheduleParticipantRespawn(
+                    player,
+                    () -> {
+                        if (!beforeStart(player)
+                                && (area.getGameStageEnum() == GameStageEnum.PREPARATION
+                                        || area.getGameStageEnum() == GameStageEnum.COUNTDOWN
+                                        || area.getGameStageEnum() == GameStageEnum.PROGRESS)) {
+                            area.handlePlayerJoin(player);
+                        }
+                    });
         } else {
             long generation = area.captureGameGeneration();
             area.scheduler.runTask(
@@ -147,6 +156,14 @@ public class ParticipantRecovery {
     }
 
     void resumeForAdmission() {
+        var games = area.plugin.getGameManager();
+        for (UUID id : area.getParticipantUniqueIds()) {
+            if (Bukkit.getPlayer(id) != null) continue;
+            var owner = games.getBasePlayerArea(id);
+            if (owner != null && owner != area) continue;
+            games.getSpectatorManager().onParticipantReleased(id, area.slot());
+            games.presence().participantSpectating(id, area.slot(), false);
+        }
         forRoster(
                 player -> {
                     area.plugin

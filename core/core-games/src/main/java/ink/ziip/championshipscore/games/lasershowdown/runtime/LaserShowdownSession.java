@@ -254,12 +254,11 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     @Override
     public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
         Player player = event.getEntity();
-        if (slot.notAreaPlayer(player)) {
-            return;
-        }
-
+        if (slot.notAreaPlayer(player)) return;
+        event.setKeepInventory(true);
+        event.getDrops().clear();
+        event.setDroppedExp(0);
         if (stage() == GameStageEnum.PROGRESS) {
-
             event.deathMessage(null);
             ChampionshipTeam playerChampionshipTeam =
                     plugin.getTeamManager().getTeamByPlayer(player);
@@ -436,6 +435,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         }
         if (!state.alive()) return;
         if (!isGameplayParticipant(player) || player.getGameMode() == GameMode.SPECTATOR) return;
+        player.setGameMode(GameMode.ADVENTURE);
         int ammo = weapons.ammo(id, choices.selected(id));
         givePlayerItem(player);
         weapons.setAmmo(id, ammo);
@@ -464,15 +464,26 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (state == null) return;
         Integer deadline = state.respawnAt();
         if (deadline == null || deadline > laserTick) return;
-        plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
+        var spectators = plugin.getGameManager().getSpectatorManager();
+        spectators.resumeParticipant(player, slot);
         if (!slot.isCurrentParticipantConnection(generation, player)
                 || assignments.player(id) != state
-                || !isGameplayParticipant(player)) return;
+                || spectators.isGameSpectator(id)) return;
+        // Resuming releases the managed identity, but the native spectator mode also
+        // excludes the player from gameplay until we explicitly end the death wait.
         player.setGameMode(GameMode.ADVENTURE);
+        if (!slot.isCurrentParticipantConnection(generation, player)
+                || stage() != GameStageEnum.PROGRESS
+                || assignments.player(id) != state
+                || !isGameplayParticipant(player)) return;
         weapons.forget(id);
         finishLife(id);
         state.beginLife(laserTick);
         teleportPlayerToSpawnLocation(player);
+        presentRespawn(player);
+    }
+
+    void presentRespawn(Player player) {
         givePlayerItem(player);
         syncGunSelection(player);
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.35F);

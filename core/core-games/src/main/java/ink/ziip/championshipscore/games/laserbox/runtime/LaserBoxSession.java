@@ -815,7 +815,8 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         event.deathMessage(null);
         Player player = event.getEntity();
         pickupHints.clear(player.getUniqueId());
-        if (live()) {
+        boolean diedLive = live();
+        if (diedLive) {
             round.disconnect(player.getUniqueId());
             LaserGunMenu.closeOpen(this, player);
         }
@@ -824,16 +825,17 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         if (isIntroductionCombat()) {
             round.disconnect(player.getUniqueId());
             introductionRun.disconnected(player.getUniqueId());
-            player.setRespawnLocation(introductionRespawn(player), true);
-            var lesson = introductionRun;
-            slot.scheduleParticipantRecovery(
-                    player,
-                    () -> {
-                        if (introductionRun == lesson && isIntroductionCombat())
-                            player.spigot().respawn();
-                    },
-                    1L);
-        } else player.setRespawnLocation(spectatorSpawn(), true);
+        }
+        slot.scheduleParticipantRespawn(
+                player,
+                () -> {
+                    if (isIntroductionCombat()) return;
+                    if (diedLive && live()) {
+                        kits.clear(player);
+                        respawns.eliminate(player, spectatorSpawn());
+                    } else if (live()) spawnPlayer(player, false);
+                    else handlePlayerJoin(player);
+                });
     }
 
     void boundary(Player player) {

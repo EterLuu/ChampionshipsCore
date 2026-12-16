@@ -499,11 +499,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         event.setDroppedExp(0);
 
         if (stage() != GameStageEnum.PROGRESS) {
-            slot.scheduleParticipantRespawn(
-                    player,
-                    () ->
-                            slot.scheduleGameplayAction(
-                                    player, () -> teleportPlayerToSpawnLocation(player), 1L));
+            slot.scheduleParticipantRespawn(player, () -> handlePlayerJoin(player));
             return;
         }
 
@@ -564,6 +560,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                 || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player)
                 || !dragonRespawns.consume(cooldown, now)) return;
         plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
+        ensureStartingKit(player);
         teleportPlayerToTeamPlatform(player);
         player.setGameMode(GameMode.SURVIVAL);
         player.setFallDistance(0F);
@@ -620,18 +617,12 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         if (slot.notAreaPlayer(player)) return;
 
         if (stage() == GameStageEnum.PROGRESS) {
-            ChampionshipTeam team = teamOf(player);
-            if (team != null) {
-                if (!kitIssued.contains(player.getUniqueId())) {
-                    revokeVictoryAdvancements(player);
-                    giveStartingKit(player, team);
-                }
-                syncCrystalRewards(player, team);
-            }
             var cooldown = dragonRespawns.pending(player.getUniqueId());
             if (cooldown != null) {
                 showCooldown(player, cooldown);
             } else {
+                plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
+                ensureStartingKit(player);
                 teleportPlayerToTeamPlatform(player);
                 player.setGameMode(GameMode.SURVIVAL);
             }
@@ -639,15 +630,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         }
 
         if (stage() == GameStageEnum.PREPARATION || stage() == GameStageEnum.COUNTDOWN) {
-            if ((stage() == GameStageEnum.COUNTDOWN || waitingForDragon)
-                    && !kitIssued.contains(player.getUniqueId())) {
-                ChampionshipTeam team = teamOf(player);
-                if (team != null) {
-                    revokeVictoryAdvancements(player);
-                    giveStartingKit(player, team);
-                    syncCrystalRewards(player, team);
-                }
-            }
+            if (stage() == GameStageEnum.COUNTDOWN || waitingForDragon) ensureStartingKit(player);
             teleportPlayerToSpawnLocation(player);
             return;
         }
@@ -754,6 +737,21 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         Location spectator = spectatorSpawn();
         double y = spectator == null ? 80D : spectator.getY();
         return new Location(world, 0.5D, y, 0.5D, 0F, 35F);
+    }
+
+    private void ensureStartingKit(Player player) {
+        var team = teamOf(player);
+        if (team == null) return;
+        if (!kitIssued.contains(player.getUniqueId())) {
+            revokeVictoryAdvancements(player);
+            giveStartingKit(player, team);
+        } else if (player.getInventory().isEmpty()) {
+            // Never replay crystal rewards or issue another stack of consumables.
+            int delivered = deliveredCrystalRewards.getOrDefault(player.getUniqueId(), 0);
+            giveStartingKit(player, team);
+            deliveredCrystalRewards.put(player.getUniqueId(), delivered);
+        }
+        syncCrystalRewards(player, team);
     }
 
     private void giveStartingKits() {

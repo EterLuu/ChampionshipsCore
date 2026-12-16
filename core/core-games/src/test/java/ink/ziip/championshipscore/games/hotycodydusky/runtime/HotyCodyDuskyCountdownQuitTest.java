@@ -19,8 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 class HotyCodyDuskyCountdownQuitTest {
     @Test
-    void countdownQuitExcludesThePlayerOnceWithoutAwardingPreMatchSurvivalPoints()
-            throws Exception {
+    void countdownQuitKeepsSeatUntilTheStarterSnapshot() throws Exception {
         var area = InstanceFixture.isolated(HotyCodyDuskySession.class);
         var plugin = allocate(TestPlugin.class);
         var teams = allocate(TeamManager.class);
@@ -40,9 +39,9 @@ class HotyCodyDuskyCountdownQuitTest {
         var event = new PlayerQuitEvent(player, (String) null);
         area.handlePlayerQuit(event);
         area.handlePlayerQuit(event);
-        assertEquals(List.of(id), area.getDeathPlayer());
-        assertEquals(1, area.getSurvivedPlayerNums());
-        assertEquals(Map.of(team, 1), field(area.getClass(), "teamDeathPlayers").get(area));
+        assertTrue(area.getDeathPlayer().isEmpty());
+        assertEquals(2, area.getSurvivedPlayerNums());
+        assertEquals(Map.of(), field(area.getClass(), "teamDeathPlayers").get(area));
         assertTrue(((Map<?, ?>) field(area.getClass(), "playerDeadTimes").get(area)).isEmpty());
         assertTrue(area.slot().getPlayerPointsSnapshot().isEmpty());
     }

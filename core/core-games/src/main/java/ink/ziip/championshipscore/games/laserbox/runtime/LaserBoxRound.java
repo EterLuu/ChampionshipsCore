@@ -245,7 +245,7 @@ final class LaserBoxRound {
         weapons.forget(player);
         health.remove(player);
         protection.remove(player);
-        respawns.put(player, tick + RESPAWN_TICKS);
+        respawns.putIfAbsent(player, tick + RESPAWN_TICKS);
     }
 
     void forfeit(boolean rightLost) {

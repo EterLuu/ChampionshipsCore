@@ -129,10 +129,14 @@ final class WorkerPlayerRecovery implements AutoCloseable {
                 () ->
                         expected.role() == ParticipantRole.SPECTATOR
                                 ? null
-                                : BingoRespawnLocations.recoveryDestination(
-                                        player,
-                                        world -> session.worlds().isBingoWorldName(world.getName()),
-                                        () -> respawnLocation(id));
+                                : player.getLocation().getY() < player.getWorld().getMinHeight()
+                                        ? respawnLocation(id)
+                                        : BingoRespawnLocations.recoveryDestination(
+                                                player,
+                                                world ->
+                                                        session.worlds()
+                                                                .isBingoWorldName(world.getName()),
+                                                () -> respawnLocation(id));
         Runnable restore = () -> restore(player, expected);
         if (death) session.travel().forget(id);
         var pending =
@@ -160,6 +164,8 @@ final class WorkerPlayerRecovery implements AutoCloseable {
         }
         if (session.state().terminal()) return CompletableFuture.completedFuture(false);
         var last = saved.remove(snapshot.uuid());
+        if (last != null && last.getWorld() != null && last.getY() < last.getWorld().getMinHeight())
+            last = respawnLocation(snapshot.uuid());
         session.showSidebar(player, snapshot);
         session.clock().restore(player);
         if (session.introducing()) {

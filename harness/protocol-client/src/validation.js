@@ -19,7 +19,7 @@ function mergePhaseMaps(players, field) {
 // Single-process runs and sharded runs both derive evidence from the same player records.
 function collectEvidence(players) {
   const summary = {
-    phaseTransitions: [], scoreHistory: [], reconnectHistory: [], chaosEvents: [],
+    phaseTransitions: [], scoreHistory: [], faultRecoveries: [], survivorTransitions: [], reconnectHistory: [], chaosEvents: [],
     doubleTeleportAnomalies: [], setbackStormAnomalies: [], movementLockAnomalies: [], timerAnomalies: [],
     mechanismPackets: {}, actionTypes: {}, serverEvidence: {}, scoreObjectives: {},
     observations: { entitySpawns: 0, entityDestroys: 0, blockChanges: 0, scoreboardObjectives: 0, teamPackets: 0 },
@@ -28,7 +28,7 @@ function collectEvidence(players) {
   for (const player of players) {
     for (const message of player.timerAnomalies ?? timerErrors(player.timerSamples || []))
       summary.timerAnomalies.push({ player: player.name, message });
-    for (const key of ['phaseTransitions', 'scoreHistory', 'reconnectHistory', 'chaosEvents',
+    for (const key of ['phaseTransitions', 'scoreHistory', 'faultRecoveries', 'survivorTransitions', 'reconnectHistory', 'chaosEvents',
       'doubleTeleportAnomalies', 'setbackStormAnomalies', 'movementLockAnomalies'])
       for (const item of player[key] || []) summary[key].push({ ...item, player: player.name });
     for (const key of ['mechanismPackets', 'actionTypes', 'serverEvidence', 'observations'])
@@ -91,6 +91,12 @@ function validateReport(report, settings = {}) {
       for (const problem of timing) errors.push(`${player.name}: ${problem}`);
     }
   }
+  for (const player of report.players || []) {
+    for (const f of player.faultRecoveries || []) {
+      for (const error of recoveryErrors(f))
+        errors.push(`${player.name} ${f.game} ${f.phase} ${f.action}: ${error}`);
+    }
+  }
   errors.push(...chaosErrors(report.players, report.chaosEvents, settings));
   for (const phase of expectedPhases) if (!phaseSet.has(phase)) errors.push(`missing phase ${phase}`);
   const requireEvidence = (kind, expected, observed, phases) => {
@@ -147,6 +153,100 @@ function validateReport(report, settings = {}) {
   };
 }
 
+const eliminationGames = new Set(['tntrun', 'skywars', 'skyblockle', 'hotycodydusky', 'riptide']);
+const laser = /^(golden_shovel|copper_hoe|iron_spear|stone_spear|diamond_axe)$/;
+const requiredKit = {
+  'frostbite-showdown': ['leather_helmet', 'leather_leggings'],
+  'frostbite-conquest': ['filled_map', 'leather_helmet', 'leather_leggings'],
+  hotycodydusky: ['leather_boots', 'leather_helmet'],
+  laserbox: [laser], lasershowdown: [laser],
+  battlebox: ['stone_sword', 'bow'], dodgebolt: ['bow'],
+  parkourwarrior: ['leather_boots'], parkourtag: [/^(feather|ender_eye)$/],
+  tntrun: ['elytra', 'leather_boots', 'leather_chestplate'],
+  tgttos: ['leather_boots', 'leather_helmet'],
+  acerace: ['leather_boots', 'leather_helmet'],
+  dragoneggcarnival: ['diamond_sword', 'bow', 'diamond_pickaxe'],
+  buildmart: ['diamond_pickaxe', 'elytra', 'filled_map'],
+  skywars: ['leather_boots'], skyblockle: ['leather_boots'],
+  craftingfeast: ['netherite_pickaxe', 'netherite_axe', 'netherite_shovel'],
+  bingo: ['filled_map', 'compass', 'stone_pickaxe'], sulfursoccer: ['ender_pearl'],
+};
+
+function recoveryErrors(f) {
+  const errors = [];
+  const arena = (p, round, role) => {
+    if (!p || p.stage !== 'PROGRESS' || p.round !== round || p.roleAfter !== role || p.dead !== false
+        || !p.world || (/^(?:minecraft:)?(?:world|overworld)$/.test(p.world)
+          && !(f.game === 'bingo' && p.server === 'bingo' && p.world === 'minecraft:overworld'))
+        || (p.expectedWorld && p.world !== p.expectedWorld)
+        || !Number.isFinite(p.minHeight) || ![p.position?.x, p.position?.y, p.position?.z].every(Number.isFinite)
+        || p.position.y < p.minHeight) {
+      errors.push(`missing safe arena ${role} in round ${round}`);
+      return false;
+    }
+    const slug = ({ riptide: 'riptiderush', dragoneggcarnival: 'decarnival' })[f.game] || f.game;
+    const instance = p.world.replace(/^minecraft:/, '');
+    if (/^(run|inst)_/.test(instance) && !instance.startsWith('run_' + slug + '_')
+        && !instance.startsWith('inst_' + slug + '_')) errors.push('wrong arena world');
+    return true;
+  };
+  const play = (p, round) => {
+    if (!arena(p, round, 'PLAYER')) return;
+    if (!p.verified || !Number.isFinite(p.displacement) || p.displacement < 1 || !(p.actions > 0))
+      errors.push('missing post-recovery movement or play actions');
+    // An isolated server trace can disprove predicted travel and expose a stale
+    // native spectator mode even after the roster has published PLAYER again.
+    const trace = f.serverTrace?.[round === f.round ? 'play' : 'nextRound'];
+    if (f.serverTrace && (!['SURVIVAL', 'ADVENTURE'].includes(trace?.mode)
+        || trace.world !== p.world.replace(/^minecraft:/, '')
+        || !Number.isFinite(trace.distance) || trace.distance < 1))
+      errors.push('missing native active movement in the arena');
+    if (trace && 'actions' in trace && !(trace.actions > 0))
+      errors.push('no post-recovery gameplay input observed by the server');
+    const inventory = trace?.kit?.map(item => item.toLowerCase()) || p.inventory;
+    const kit = [...(requiredKit[f.game] || [])];
+    if (f.game === 'parkourtag' && f.phase === 'PROGRESS' && round === f.round)
+      kit.push(f.inventoryBefore?.includes('ender_eye') ? 'ender_eye' : 'feather');
+    if (f.game === 'acerace' && round === f.round)
+      kit.push(...(f.inventoryBefore || []).filter(i => ['elytra', 'trident'].includes(i)));
+    if (f.game === 'tgttos' && round === f.round)
+      kit.push(...(f.inventoryBefore || []).filter(i => ['elytra', 'diamond_pickaxe', 'oak_boat'].includes(i)));
+    for (const item of kit) {
+      if (!inventory?.some(i => typeof item === 'string' ? item === i : item.test(i)))
+        errors.push(`missing kit ${item}`);
+    }
+  };
+  if (f.combatLog || f.frozenDisconnect) {
+    const score = f.killCredit;
+    if (!score?.opponent || !Number.isFinite(score.before) || !Number.isFinite(score.after)
+        || !(score.expected > 0) || score.after - score.before !== score.expected)
+      errors.push('missing or incorrect opponent kill credit');
+  }
+  // A rescued fall can precede an unrelated elimination later in the same bout.
+  const rescued = f.action === 'void' && ['parkourtag', 'riptide', 'hotycodydusky'].includes(f.game)
+    && (!f.spectator || (f.play?.verified && f.play.verifiedAt < f.spectator.tick));
+  const eliminated = f.phase === 'PROGRESS' && ((eliminationGames.has(f.game)
+    || (f.game === 'parkourtag' && f.inventoryBefore?.includes('ender_eye')))
+    && !rescued
+    || (f.game === 'battlebox' && (f.combatLog || f.action === 'death'))
+    || (f.game === 'dodgebolt' && f.action === 'death' && !f.paused));
+  if (eliminated) {
+    arena(f.spectator, f.round, 'SPECTATOR');
+    if (f.serverTrace && !(f.serverTrace.play?.spectator > 0))
+      errors.push('missing native spectator landing');
+    const scores = f.serverTrace?.play?.specScores;
+    if (scores && (eliminationGames.has(f.game) || f.game === 'parkourtag')
+        && (scores.some(score => !Number.isFinite(Number(score))) || new Set(scores.map(Number)).size !== 1))
+      errors.push('missing or changing spectator score after elimination');
+    if (f.play?.verified) errors.push('eliminated player resumed in the same round');
+    if (f.totalRounds > f.round) play(f.nextRound, f.round + 1);
+  } else if (['END', 'HELD_INTERMISSION'].includes(f.phase)) {
+    if (f.phase === 'HELD_INTERMISSION' || f.totalRounds > f.round) play(f.nextRound, f.round + 1);
+    else if (!f.landing) errors.push('no recovery before release');
+  } else play(f.play, f.round);
+  return errors;
+}
+
 function chaosErrors(players = [], events = [], settings = {}) {
   const errors = [];
   for (const event of events) {
@@ -156,12 +256,15 @@ function chaosErrors(players = [], events = [], settings = {}) {
     if (!p?.worldReady || p.deadAtFinish || !p.activeAtFinish)
       errors.push(`${name}: no recovery after ${event.action} in ${event.phase}`);
     if (!p) continue;
+    if (event.game && !p.faultRecoveries?.some(f => f.action === event.action && f.game === event.game
+      && f.phase === event.phase && f.round === event.round)) errors.push(`${name}: missing fault probe in ${event.phase}`);
     if (event.role && !['SPECTATOR', 'PLAYER'].includes(p.role))
       errors.push(`${name}: missing role after ${event.action}`);
     if (event.action === 'disconnect' && !p.reconnectHistory?.some(r =>
       r.phase === event.phase && r.identityPreserved && r.worldReadyAfter))
       errors.push(`${name}: missing reconnect recovery in ${event.phase}`);
-    if (event.action === 'disconnect' && p.reconnectHistory?.some(r => r.phase === event.phase
+    if (event.action === 'disconnect' && !['laserbox', 'lasershowdown', 'frostbite-conquest',
+        'frostbite-showdown', 'dragoneggcarnival'].includes(event.game) && p.reconnectHistory?.some(r => r.phase === event.phase
         && r.roleBefore === 'SPECTATOR' && r.roleAfter === 'PLAYER' && r.roundBefore === r.roundAfter
         && event.phase === 'PROGRESS'))
       errors.push(`${name}: spectator resumed as player in the same round`);
@@ -172,4 +275,4 @@ function chaosErrors(players = [], events = [], settings = {}) {
   return errors;
 }
 
-module.exports = { collectEvidence, list, validateReport, chaosErrors };
+module.exports = { collectEvidence, list, validateReport, chaosErrors, recoveryErrors };

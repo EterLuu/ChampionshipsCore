@@ -262,30 +262,19 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
             return;
         }
 
-        if (stage() == GameStageEnum.PROGRESS
-                && config.getAreaType().equals("ELYTRA")
-                && !arrivedPlayers.contains(player.getUniqueId())) {
-            long generation = slot.captureGameGeneration();
-            slot.scheduleParticipantRecovery(
-                    player,
-                    () -> {
-                        player.spigot().respawn();
-                        if (!slot.isCurrentParticipantConnection(generation, player)) return;
-                        slot.scheduleGameplayAction(
-                                player,
-                                () ->
-                                        resetElytraPlayerToStart(
-                                                player,
-                                                TGTTOSMessages.TGTTOS_RETURN_REASON_ACCIDENT),
-                                1L);
-                    },
-                    1L);
-            return;
-        }
-
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .scheduleParticipantSpectator(event.getEntity(), slot, spectatorSpawn(), true);
+        event.setKeepInventory(true);
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        slot.scheduleParticipantRespawn(
+                player,
+                () -> {
+                    if (stage() == GameStageEnum.PROGRESS
+                            && !arrivedPlayers.contains(player.getUniqueId())
+                            && config.getAreaType().equals("ELYTRA"))
+                        resetElytraPlayerToStart(
+                                player, TGTTOSMessages.TGTTOS_RETURN_REASON_ACCIDENT);
+                    else handlePlayerJoin(player);
+                });
     }
 
     /** Terra Swoop Force failures restart the flight from the configured launch area. */
@@ -414,6 +403,8 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
     public void handlePlayerJoin(@NotNull Player player) {
         if (slot.notAreaPlayer(player)) return;
         GameStageEnum stage = stage();
+        player.setFallDistance(0);
+        plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
         if (stage == GameStageEnum.PREPARATION) {
             player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
             slot.scheduleParticipantRecovery(
@@ -566,10 +557,6 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         PlayerInventory inventory = player.getInventory();
         inventory.setHelmet(championshipTeam.getHelmet());
         inventory.setBoots(championshipTeam.getBoots());
-    }
-
-    public void teleportPlayerToSpawnPoint(Player player) {
-        player.teleport(spectatorSpawn());
     }
 
     private void teleportAllPlayerToSpawnPoints() {

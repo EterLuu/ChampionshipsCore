@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
+import ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel;
 import ink.ziip.championshipscore.platform.bukkit.text.ChatMessageText;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.platform.bukkit.text.TeamChatCommandParser;
@@ -64,6 +65,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPickupArrowEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerShearEntityEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
@@ -99,6 +101,14 @@ final class WorkerListener implements BingoObjectiveListener {
                 Component.translatable(
                         "multiplayer.player.joined", presentation.identity(player.getName())));
         registry.onJoin(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChannelReady(PlayerRegisterChannelEvent event) {
+        // A proxy can finish registering the client channel after the join snapshot was sent.
+        if (!TestTelemetryChannel.NAME.equals(event.getChannel())) return;
+        var session = registry.activeSession();
+        if (session != null && session.testRun()) session.replayTelemetry(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -462,6 +472,16 @@ final class WorkerListener implements BingoObjectiveListener {
         var session = registry.activeSession();
         if (session == null) return;
         var access = session.access(event.getPlayer().getUniqueId());
+        // Damage is suppressed before play. A player already below the floor cannot
+        // settle by gravity, so hand the rescue to the existing entity-thread recovery.
+        if (access.playing()
+                && !access.runningPlayer()
+                && to.getWorld() != null
+                && to.getY() < to.getWorld().getMinHeight()) {
+            event.getPlayer().setFallDistance(0);
+            registry.recoverRespawn(event.getPlayer(), false);
+            return;
+        }
         if (!access.countdownPlayer() && !access.waitingPlayer()) return;
         if (access.waitingPlayer()) {
             Location held = event.getFrom().clone();

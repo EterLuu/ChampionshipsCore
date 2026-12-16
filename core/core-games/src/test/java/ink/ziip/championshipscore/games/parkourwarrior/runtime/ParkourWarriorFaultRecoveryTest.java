@@ -1,0 +1,63 @@
+package ink.ziip.championshipscore.games.parkourwarrior.runtime;
+
+import static ink.ziip.championshipscore.support.TestObjects.set;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
+
+import org.bukkit.*;
+import org.bukkit.entity.Player;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.util.*;
+
+class ParkourWarriorFaultRecoveryTest {
+    final Player player = mock(Player.class);
+    final UUID id = UUID.randomUUID();
+    final ArenaSlot<?> slot = mock(ArenaSlot.class);
+    final ParkourWarriorSession session = mock(ParkourWarriorSession.class, CALLS_REAL_METHODS);
+    final PlayerDeathEvent event = mock(PlayerDeathEvent.class);
+    final RuntimePlugin plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+
+    ParkourWarriorFaultRecoveryTest() throws Exception {
+        set(session, "slot", slot);
+        set(session, "plugin", plugin);
+        when(player.getUniqueId()).thenReturn(id);
+        when(event.getEntity()).thenReturn(player);
+        doReturn(GameStageEnum.COUNTDOWN).when(session).stage();
+    }
+
+    void respawn() {
+        session.handlePlayerDeath(event);
+        var callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(slot).scheduleParticipantRespawn(eq(player), callback.capture());
+        callback.getValue().run();
+    }
+
+    @Test
+    void deathUsesCurrentCheckpointAndRestoresBoots() throws Exception {
+        doReturn(GameStageEnum.PROGRESS).when(session).stage();
+        var runner = mock(ParkourRunner.class);
+        var point = new Location(null, 2, 3, 4);
+        when(runner.spawn()).thenReturn(point);
+        set(session, "runners", Map.of(id, runner));
+        doReturn(false).when(session).isFinishedPlayer(id);
+        doReturn(true).when(session).isGameplayParticipant(player);
+        doNothing().when(session).hideAndShowPlayer(player);
+        var inventory = mock(org.bukkit.inventory.PlayerInventory.class);
+        when(player.getInventory()).thenReturn(inventory);
+        var boots = mock(org.bukkit.inventory.ItemStack.class);
+        when(plugin.getTeamManager().getTeamByPlayer(player).getBoots()).thenReturn(boots);
+        respawn();
+        verify(player).teleport(point);
+        verify(player).setAllowFlight(false);
+        verify(inventory).setBoots(boots);
+        verify(session).hideAndShowPlayer(player);
+    }
+}

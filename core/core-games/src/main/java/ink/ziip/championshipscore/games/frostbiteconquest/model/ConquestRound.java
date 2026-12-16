@@ -153,6 +153,12 @@ public final class ConquestRound {
                         / 20);
     }
 
+    // A death already consumed a return. Losing the connection during its presentation
+    // must not consume another one or move the heat deadline.
+    public void connectDuringRespawn(UUID id, boolean online) {
+        seat(id).connected = online;
+    }
+
     public void connect(UUID id, boolean online, int tick) {
         Seat s = seat(id);
         s.connected = online;

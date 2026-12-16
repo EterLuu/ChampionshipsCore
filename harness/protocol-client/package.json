@@ -5,7 +5,7 @@
   "description": "Ephemeral Minecraft protocol clients for ChampionshipsCore isolated game tests.",
   "type": "commonjs",
   "scripts": {
-    "test": "node --test src/__tests__/*.test.js",
+    "test": "node --test src/__tests__/*.test.js test/*.test.js",
     "test:scenarios": "node --test src/__tests__/scenarios.test.js",
     "help": "node src/cli.js --help",
     "connect": "node src/cli.js",

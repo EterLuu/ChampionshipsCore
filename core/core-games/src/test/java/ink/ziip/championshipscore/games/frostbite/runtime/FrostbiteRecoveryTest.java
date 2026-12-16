@@ -19,6 +19,8 @@ import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.lang.reflect.*;
 import java.util.*;
@@ -41,14 +43,19 @@ class FrostbiteRecoveryTest {
         }
     }
 
-    @Test
-    void nonFormalDisconnectStillSitsOutTheRound() throws Exception {
+    @ParameterizedTest
+    @EnumSource(
+            value = GameRunMode.class,
+            names = {"GAME", "DAILY", "TEST", "TEST_EVENT"})
+    void nonFormalDisconnectKeepsTheSeatAndDoesNotPayAPreStartKill(GameRunMode mode)
+            throws Exception {
         for (var stage :
                 List.of(
                         GameStageEnum.PREPARATION,
                         GameStageEnum.COUNTDOWN,
                         GameStageEnum.PROGRESS)) {
             try (var f = new Fixture()) {
+                ink.ziip.championshipscore.support.TestObjects.gameMode(f.area.slot(), mode);
                 InstanceFixture.stage(f.area.slot(), stage);
                 f.connected = false;
                 f.area.handlePlayerQuit(new PlayerQuitEvent(f.player, (String) null));
@@ -57,7 +64,8 @@ class FrostbiteRecoveryTest {
                 assertFalse(f.round.freeze(f.other, f.id, 0, 100), stage.name());
                 assertFalse(f.round.freeze(f.id, f.other, 0, 100), stage.name());
                 assertTrue(f.round.kills().isEmpty());
-                assertTrue(new FrostbiteRound(f.teams, 1).active(f.id));
+                assertTrue(f.round.reconnect(f.id));
+                assertTrue(f.round.active(f.id));
             }
         }
     }
@@ -216,6 +224,34 @@ class FrostbiteRecoveryTest {
         @Override
         public void close() throws Exception {
             field(Bukkit.class, "server").set(null, oldServer);
+        }
+    }
+
+    @Test
+    void unexpectedDeathKeepsSeatAndSchedulesAutoRespawn() throws Exception {
+        for (var phase :
+                List.of(
+                        GameStageEnum.PREPARATION,
+                        GameStageEnum.COUNTDOWN,
+                        GameStageEnum.PROGRESS)) {
+            try (var f = new Fixture()) {
+                InstanceFixture.stage(f.area.slot(), phase);
+                f.connected = false;
+                var scheduler =
+                        org.mockito.Mockito.mock(org.bukkit.scheduler.BukkitScheduler.class);
+                set(f.area.slot(), "scheduler", scheduler);
+                var event =
+                        org.mockito.Mockito.mock(org.bukkit.event.entity.PlayerDeathEvent.class);
+                org.mockito.Mockito.when(event.getEntity()).thenReturn(f.player);
+                f.area.handlePlayerDeath(event);
+                org.mockito.Mockito.verify(scheduler)
+                        .runTaskLater(
+                                org.mockito.Mockito.eq(f.plugin),
+                                org.mockito.Mockito.any(Runnable.class),
+                                org.mockito.Mockito.eq(1L));
+                assertTrue(f.round.reconnect(f.id));
+                assertTrue(f.round.kills().isEmpty());
+            }
         }
     }
 }

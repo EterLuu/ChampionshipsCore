@@ -731,6 +731,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
                 else teleportParticipant(player);
                 player.setGameMode(GameMode.SURVIVAL);
                 player.setCollidable(true);
+                arrows.giveBow(player);
             } else {
                 teleportToSpectatorArea(player);
             }
@@ -738,6 +739,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         }
         if (stage() == GameStageEnum.PREPARATION || stage() == GameStageEnum.COUNTDOWN) {
             teleportParticipant(player);
+            if (stage() == GameStageEnum.COUNTDOWN && isAlive(player)) arrows.giveBow(player);
             player.setGameMode(
                     stage() == GameStageEnum.COUNTDOWN ? GameMode.SURVIVAL : GameMode.ADVENTURE);
             return;
@@ -755,11 +757,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         Player player = event.getEntity();
         if (stage() == GameStageEnum.PROGRESS && isAlive(player) && !paused)
             eliminate(player, false);
-        slot.scheduleParticipantRespawn(
-                player,
-                () -> {
-                    teleportToSpectatorArea(player);
-                });
+        slot.scheduleParticipantRespawn(player, () -> handlePlayerJoin(player));
     }
 
     @Override

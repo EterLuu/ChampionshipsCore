@@ -293,6 +293,11 @@ final class WorkerMatchSession {
         }
     }
 
+    void replayTelemetry(Player player) {
+        var role = participant(player.getUniqueId());
+        if (role != null) sendTelemetry(player, role, state());
+    }
+
     private void sendTelemetry(Player player, PlayerSnapshot role, MatchState phase) {
         if (config == null
                 || !config.testEnabled()

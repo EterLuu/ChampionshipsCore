@@ -548,7 +548,15 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     }
 
     @Override
-    public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {}
+    public void handlePlayerDeath(@NotNull PlayerDeathEvent event) {
+        Player player = event.getEntity();
+        if (slot.notAreaPlayer(player)) return;
+        event.setKeepInventory(true);
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+
+        slot.scheduleParticipantRespawn(player, () -> handlePlayerJoin(player));
+    }
 
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {}

@@ -889,21 +889,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         event.setKeepLevel(true);
         event.setDroppedExp(0);
         event.getDrops().clear();
-        long generation = slot.captureGameGeneration();
-        slot.scheduleParticipantRecovery(
-                player,
-                () -> {
-                    player.spigot().respawn();
-                    if (!slot.isCurrentParticipantConnection(generation, player)
-                            || !isGameplayParticipant(player)) return;
-                    Location target =
-                            stage() == GameStageEnum.PREPARATION
-                                            || stage() == GameStageEnum.COUNTDOWN
-                                    ? playerBaseSpawn(player.getUniqueId())
-                                    : config.getHubPortalPoint();
-                    if (target != null) player.teleport(target);
-                },
-                1L);
+        slot.scheduleParticipantRespawn(player, () -> restorePlayer(player, true));
     }
 
     @Override
@@ -913,6 +899,10 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
+        restorePlayer(player, false);
+    }
+
+    private void restorePlayer(Player player, boolean death) {
         if (slot.notAreaPlayer(player)) return;
         GameStageEnum stage = stage();
         if (stage == GameStageEnum.PREPARATION) {
@@ -925,7 +915,10 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
             return;
         }
         if (stage == GameStageEnum.COUNTDOWN || stage == GameStageEnum.PROGRESS) {
-            Location target = playerBaseSpawn(player.getUniqueId());
+            Location target =
+                    death && stage == GameStageEnum.PROGRESS
+                            ? config.getHubPortalPoint()
+                            : playerBaseSpawn(player.getUniqueId());
             if (target == null) return;
             player.teleport(target);
             player.setGameMode(GameMode.SURVIVAL);
@@ -933,7 +926,10 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
             player.setFlying(false);
             // A reconnecting participant may have lost the live kit while offline. Reuse the same
             // authoritative kit path as round start/death so the fixed 183 map is restored too.
-            giveStartingEquipment(player);
+            var inventory = player.getInventory();
+            if (!inventory.contains(Material.DIAMOND_PICKAXE)
+                    || inventory.getItemInOffHand().getType() != Material.FILLED_MAP
+                    || inventory.getChestplate() == null) giveStartingEquipment(player);
             return;
         }
         recovery.teleportToLobby(player);

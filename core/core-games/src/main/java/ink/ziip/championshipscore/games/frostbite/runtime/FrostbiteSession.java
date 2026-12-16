@@ -163,9 +163,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             for (UUID id : round.seats().keySet()) {
                 Player player = Bukkit.getPlayer(id);
                 if (player == null) {
-                    // Formal rosters retain their assigned arena while waiting to reconnect.
-                    if (slot.isEventRun()) round.disconnect(id);
-                    else round.leave(id);
+                    round.disconnect(id);
                     continue;
                 }
                 collisionBefore.put(id, player.isCollidable());
@@ -380,8 +378,6 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                                 1.5,
                                 0);
         }
-        if (!slot.isEventRun() && round.seats().keySet().stream().noneMatch(round::active))
-            finishBout();
     }
 
     void handleElimination(UUID killer, UUID victim) {
@@ -678,7 +674,6 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
     }
 
     private void cleanupPlayer(UUID id) {
-        if (pendingRespawns != null) pendingRespawns.remove(id);
         if (respawnGlow != null) respawnGlow.clearPlayer(id);
         Player p = Bukkit.getPlayer(id);
         if (p != null) {
@@ -752,15 +747,11 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
     }
 
     private void disconnectPlayer(UUID id) {
-        if (slot.isEventRun()) {
-            boolean frozen = round.freezeState(id) != null;
-            awardKill(round.disconnect(id), id);
-            // A frozen disconnect pays its death once. The normal protection deadline starts
-            // now, so repeated reconnects cannot extend it or refresh existing heat.
-            if (frozen)
-                round.heat(id, tick + config.games().frostbiteFrenzy().rules().heatSeconds() * 20);
-        } else {
-            awardKill(round.leave(id), id);
+        boolean frozen = stage() == GameStageEnum.PROGRESS && round.freezeState(id) != null;
+        UUID killer = round.disconnect(id);
+        if (frozen) {
+            awardKill(killer, id);
+            round.heat(id, tick + config.games().frostbiteFrenzy().rules().heatSeconds() * 20);
         }
         cleanupPlayer(id);
     }
@@ -778,11 +769,12 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         if (hasPreparedRound()) {
             var spectators = plugin.getGameManager().getSpectatorManager();
             spectators.resumeParticipant(p, slot);
-            disconnectPlayer(p.getUniqueId());
-            if (slot.isEventRun() && round.reconnect(p.getUniqueId())) {
+            if (round.reconnect(p.getUniqueId())) {
                 collisionBefore.putIfAbsent(p.getUniqueId(), p.isCollidable());
                 p.setCollidable(false);
-                spawn(p, false);
+                if (pendingRespawns != null && pendingRespawns.containsKey(p.getUniqueId()))
+                    spectators.enterParticipantSpectator(p, slot, spectatorSpawn());
+                else spawn(p, false);
             } else {
                 spectators.enterParticipantSpectator(p, slot, spectatorSpawn());
             }
@@ -798,18 +790,16 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         e.setDroppedExp(0);
         e.setKeepInventory(true);
         e.setKeepLevel(true);
-        if (playing(e.getEntity())) {
-            awardKill(round.leave(e.getEntity().getUniqueId()), e.getEntity().getUniqueId());
-            cleanupPlayer(e.getEntity().getUniqueId());
-        }
-        // Native death is exceptional (commands/other plugins); respawn as spectator, never a free
-        // re-entry.
+        Player player = e.getEntity();
+        if (!hasPreparedRound() || slot.notAreaPlayer(player)) return;
+        disconnectPlayer(player.getUniqueId());
+        slot.scheduleParticipantRespawn(player, () -> handlePlayerJoin(player));
     }
 
     public void respawnEvent(PlayerRespawnEvent e) {
-        if (!participant(e.getPlayer())) return;
-        e.setRespawnLocation(spectatorSpawn());
-        respawns.eliminate(e.getPlayer(), spectatorSpawn());
+        if (!participant(e.getPlayer()) || !hasPreparedRound()) return;
+        var target = spectatorSpawn();
+        if (target != null && target.getWorld() != null) e.setRespawnLocation(target);
     }
 
     @Override

@@ -170,9 +170,13 @@ public class TGTTOSEvents {
         if (session.slot().notAreaPlayer(player)) {
             return;
         }
-        if (session.slot().isIntroductionPhase()) {
-            return;
-        }
+        // The roster is claimed before the template world is bound. Loading
+        // movement belongs to admission, and settlement belongs to the hold.
+        GameStageEnum stage = session.stage();
+        if (stage != GameStageEnum.PREPARATION
+                && stage != GameStageEnum.COUNTDOWN
+                && stage != GameStageEnum.PROGRESS) return;
+        if (session.slot().isIntroductionPhase()) return;
 
         if (session.updateElytraLandingState(player)) {
             session.resetElytraPlayerToStart(
@@ -191,12 +195,6 @@ public class TGTTOSEvents {
                     return;
                 }
 
-                if (session.slot().getGameConfig().getAreaType().equals("BOAT")) {
-                    session.giveBoatToPlayer(player);
-                }
-                if (session.slot().getGameConfig().getAreaType().equals("ROAD")) {
-                    session.giveRoadToolToPlayer(player);
-                }
                 if (session.slot().getGameConfig().getAreaType().equals("ELYTRA")) {
                     session.resetElytraPlayerToStart(
                             player,
@@ -208,7 +206,7 @@ public class TGTTOSEvents {
                 CoreMessages.sendActionBar(player, TGTTOSMessages.TGTTOS_FALL_INTO_VOID);
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.75F, 0.75F);
             }
-            session.teleportPlayerToSpawnPoint(player);
+            session.handlePlayerJoin(player);
             Location after = player.getLocation();
             if (after != null && after.getWorld() != null) {
                 after.getWorld()

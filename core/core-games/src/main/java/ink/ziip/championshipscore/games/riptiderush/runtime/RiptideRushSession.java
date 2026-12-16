@@ -336,10 +336,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                 participants(),
                 id -> {
                     Player player = Bukkit.getPlayer(id);
-                    return player != null
-                            && player.isOnline()
-                            && !player.isDead()
-                            && isGameplayParticipant(player);
+                    return player != null && player.isOnline() && isGameplayParticipant(player);
                 });
         raftShields.clear();
         for (UUID id : participants()) {
@@ -578,7 +575,10 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                     if (generationEpoch != epoch) return;
                     GameStageEnum current = stage();
                     if (current == GameStageEnum.PREPARATION
-                            || current == GameStageEnum.COUNTDOWN) {
+                            || current == GameStageEnum.COUNTDOWN
+                            || (stage != GameStageEnum.PROGRESS
+                                    && current == GameStageEnum.PROGRESS
+                                    && !roundLedger.out(player.getUniqueId()))) {
                         teleportPlayerToSpawnPoint(player);
                         player.setGameMode(GameMode.ADVENTURE);
                     } else if (current == GameStageEnum.PROGRESS) {

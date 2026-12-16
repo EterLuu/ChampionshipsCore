@@ -182,7 +182,9 @@ public class BingoEvents implements BingoObjectiveListener {
         if (session.slot().notAreaPlayer(player)) return;
         GameStageEnum stage = session.stage();
         // The first inventory change can re-grant kit advancements after preparation.
-        if (stage != GameStageEnum.PREPARATION && stage != GameStageEnum.PROGRESS) return;
+        if (stage != GameStageEnum.PREPARATION
+                && stage != GameStageEnum.COUNTDOWN
+                && stage != GameStageEnum.PROGRESS) return;
         NamespacedKey key = event.getAdvancement().getKey();
         if (key != null && BingoStarterKit.conflictingAdvancementKeys().contains(key.getKey())) {
             event.setCancelled(true);
@@ -196,7 +198,9 @@ public class BingoEvents implements BingoObjectiveListener {
         Player player = event.getPlayer();
         if (session.slot().notAreaPlayer(player)) return;
         GameStageEnum stage = session.stage();
-        if (stage != GameStageEnum.PREPARATION && stage != GameStageEnum.PROGRESS) return;
+        if (stage != GameStageEnum.PREPARATION
+                && stage != GameStageEnum.COUNTDOWN
+                && stage != GameStageEnum.PROGRESS) return;
         // Vanilla respawns a bedless player at the main-world spawn (the lobby); redirect into the
         // bingo world so a death mid-round doesn't drop the player out of the running game.
         Location respawn =
