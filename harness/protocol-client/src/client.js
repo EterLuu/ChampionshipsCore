@@ -1,7 +1,7 @@
 const { registerTelemetry } = require('./packets');
 const { Probes, append } = require('./probes');
 const { spectatorProbe } = require('./profiles/spectator-probe');
-const { disconnectAt } = require('./chaos');
+const { disconnectAt, trigger } = require('./chaos');
 const { ClientMovement, TickLoop } = require('./movement');
 const { VerificationPickaxe } = require('./profiles/verification-pickaxe');
 const { actionProfile, announcedGame, runProfileTick } = require('./profiles');
@@ -46,7 +46,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   let disconnectTimer = null;
   let connectionUuid = null;
   let currentReconnect = null;
+  let awaitingReconnectTimer = false;
   let position = null;
+  let probeStart = null;
+  let refereePaused = false;
   let origin = null;
   let loadingAcknowledged = false;
   let step = 0;
@@ -223,7 +226,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       cadenceLeft = probing ? 1 : Math.max(1, Math.round((profile.cadenceMs || 50) / 50));
       movement.beginDecision();
       step += 1;
-      if (probing || (!spectator && settings.action === 'game')) {
+      if (probing || (!refereePaused && !spectator && settings.action === 'game')) {
         const actionContext = {
           client: movement,
           index,
@@ -288,9 +291,19 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       ) result.actionPackets += 1;
     }
     if (settings.verifyUxProbes && !spectator && ['HELD_INTERMISSION', 'COUNTDOWN'].includes(state.stage)
-        && !movement.destination) {
-      const yaw = position.yaw * Math.PI / 180;
-      movement.write('position', { x: position.x - Math.sin(yaw), z: position.z + Math.cos(yaw) });
+        && (!movement.destination || probeStart)) {
+      // One short walk is enough to sample displacement. Holding forward through
+      // a full countdown can run the bot off the starting platform before GO.
+      movement.destination = null;
+      if (movement.player.onGround) {
+        probeStart ??= { tick, ...position };
+        const angle = (probeStart.yaw + 90) * Math.PI / 180;
+        const path = movement.walkingHeading(angle, index % 2 ? -1 : 1);
+        if (tick - probeStart.tick < 20 && path && !path.jump) {
+          movement.write('position_look', { ...position, yaw: path.angle * 180 / Math.PI - 90,
+            x: position.x + Math.cos(path.angle), z: position.z + Math.sin(path.angle) });
+        }
+      }
     }
     probes.movement(tick, position, movement.keys.forward, movement.unobstructed);
     const { x, z } = position;
@@ -481,6 +494,14 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     client.on(packetName, packet => {
       if (['system_chat', 'action_bar', 'set_title_text', 'set_title_subtitle'].includes(packetName))
         evidence('messages', { packet: packetName, text: packet.content ?? packet.text ?? packet.title ?? packet });
+      if (packetName === 'set_title_text' && state.game === 'dodgebolt' && state.stage === 'PROGRESS') {
+        const title = packetText(packet).replace(/§./g, '');
+        if (title.includes('比赛暂停')) {
+          refereePaused = true;
+          movement.beginDecision();
+          movement.pendingAction = null;
+        } else if (title.includes('比赛恢复')) refereePaused = false;
+      }
       observe(packetName, packet);
     });
   }
@@ -498,6 +519,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         worldReadyAfter: false,
       };
       state.reconnectHistory.push(currentReconnect);
+      awaitingReconnectTimer = true;
       state.pendingReconnect = null;
     }
     resetWorld(state.loggedIn === true);
@@ -624,6 +646,11 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       Object.assign(state, { stage, ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen });
       const sample = phaseTracker.timerSamples.at(-1);
       if (sample && sample !== state.timerSamples.at(-1)) {
+        // A role-only frame often precedes the first remaining-time sample.
+        if (awaitingReconnectTimer) {
+          sample.reconnected = true;
+          awaitingReconnectTimer = false;
+        }
         probes.timer(sample);
         settings.onSample?.({ server: phaseTracker.server, serverTick, ts: sample.ts });
       }
@@ -640,6 +667,8 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       }
     }
     if (transition) {
+      probeStart = null;
+      if (state.stage !== 'PROGRESS') refereePaused = false;
       probes.phaseChanged();
       settings.onTransition?.({ name: state.name, transition });
       cadenceLeft = 0;
@@ -655,7 +684,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       if (phase) {
         disconnectTimer = timers.setTimeout(() => {
           disconnectTimer = null;
-          if (state.stopRequested || !state.active || (state.stage || state.phase) !== phase) return;
+          if (state.stopRequested || !state.active || trigger(state) !== phase) return;
           state.injectedDisconnectPhases.add(phase);
           state.injectedPhase = phase;
           state.chaosEvents.push({ action: 'disconnect', phase, tick, round: state.round, role: state.role, at: Date.now() });

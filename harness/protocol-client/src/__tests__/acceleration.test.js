@@ -101,10 +101,11 @@ test('equal tick counts yield the same physics path regardless of wall cadence',
 });
 
 test('reactive spectator probes target visible bodies and interactive terrain only while spectating', () => {
-  for (const settings of [{ action: 'spectator-probe' }, { spectatorProbe: true }]) {
+  for (const settings of [{ action: 'spectator-probe' }, { spectatorProbe: true, allowWorldMutation: true }]) {
     const b = bot(settings);
     const data = require('minecraft-data')('26.3');
     b.client.emit('custom_payload', payload({ phase: 'PROGRESS', stage: 'PROGRESS', role: 'SPECTATOR' }));
+    b.client.emit('spawn_entity', { entityId: 4, type: data.entitiesByName.player.id, x: 8, y: 64, z: 8.1 });
     b.client.emit('spawn_entity', { entityId: 3, type: data.entitiesByName.happy_ghast.id, x: 8, y: 64, z: 8.4 });
     b.client.emit('block_change', { location: { x: 8, y: 64, z: 8 }, type: data.blocksByName.stone_pressure_plate.defaultState });
     b.tick(10);
@@ -114,6 +115,9 @@ test('reactive spectator probes target visible bodies and interactive terrain on
     assert.equal(b.state.spectatorProbeStats.bodyPassThroughs, 1);
     assert.equal(b.state.spectatorProbeStats.entityAttacksAttempted, 1);
     assert.equal(b.state.spectatorProbeStats.blockInteractsAttempted, 1);
+    assert.equal(b.state.spectatorProbeStats.happyGhastInteractsAttempted, 1);
+    assert.equal(b.state.spectatorProbeStats.blockBreaksAttempted, settings.allowWorldMutation ? 1 : 0);
+    assert.equal(b.writes.filter(w => w.name === 'block_dig').length, settings.allowWorldMutation ? 2 : 0);
     b.client.emit('custom_payload', payload({ role: 'PLAYER' }));
     b.tick(12);
     assert.equal(b.state.spectatorProbeStats.entityAttacksAttempted, 1);
@@ -161,4 +165,60 @@ test('coordinator isolates client host and login cadence and restores the server
       throw new Error('client failure');
     }, rcon), /client failure/);
   assert.deepEqual(commands, ['tick rate 40', 'tick rate 20']);
+});
+
+test('countdown movement samples displacement without running off the start platform', () => {
+  const b = bot({ verifyUxProbes: true });
+  b.client.emit('custom_payload', payload({}));
+  b.tick(340);
+  const positions = b.writes.filter(w => w.name.startsWith('position')).map(w => w.params);
+  assert.ok(b.state.movementProbes.some(p => p.stage === 'COUNTDOWN' && p.displacement > 0.1));
+  assert.ok(positions.every(p => Math.hypot(p.x - 8, p.z - 8) < 6 && p.y === 64));
+  assert.deepEqual(b.state.movementLockAnomalies, []);
+  b.stop();
+});
+
+test('Dodgebolt stops pursuing a token during the referee pause and resumes on the title', () => {
+  const b = bot({ game: 'dodgebolt' });
+  const data = require('minecraft-data')('26.3');
+  const stack = name => ({ itemCount: 1, itemId: data.itemsByName[name].id, components: [] });
+  b.client.emit('custom_payload', payload({ game: 'dodgebolt', stage: 'PROGRESS', phase: 'PROGRESS' }));
+  b.client.emit('set_player_inventory', { slotId: 0, contents: stack('bow') });
+  b.client.emit('spawn_entity', { entityId: 7, type: data.entitiesByName.item.id, x: 8, y: 64, z: 13 });
+  b.client.emit('entity_metadata', { entityId: 7, metadata: [{ key: 8, type: 'item_stack', value: stack('arrow') }] });
+  b.client.emit('set_title_text', { text: '比赛暂停' });
+  b.tick(15);
+  assert.equal(b.state.actionTypes.move ?? 0, 0);
+  b.client.emit('set_title_text', { text: '比赛恢复' });
+  b.tick(12);
+  assert.ok(b.state.actionTypes.move > 0);
+  b.stop();
+});
+
+test('separate soccer kickoffs do not share a clock across untimed play', () => {
+  const b = bot();
+  const feed = (stage, timerRemaining, serverTick) => b.client.emit('custom_payload',
+    payload({ game: 'sulfursoccer', phase: stage, round: 1, stage, timerRemaining, serverTick }));
+  feed('COUNTDOWN', 0, 7908);
+  feed('PROGRESS', null, 7908);
+  feed('COUNTDOWN', 5, 7992);
+  assert.deepEqual(b.state.timerAnomalies, []);
+  feed('COUNTDOWN', 6, 8012);
+  assert.match(b.state.timerAnomalies[0], /increased/);
+  b.stop();
+});
+
+test('a role frame with no time does not consume the first reconnect timer sample', () => {
+  const b = bot();
+  b.client.emit('end', 'phase disconnect');
+  b.client.emit('login', { entityId: 2 });
+  const preparation = { phase: 'PREPARATION', stage: 'PREPARATION', round: 2 };
+  b.client.emit('custom_payload', payload({ ...preparation, timerRemaining: undefined }));
+  b.client.emit('custom_payload', payload({ ...preparation, timerRemaining: 2, serverTick: 220 }));
+  b.client.emit('custom_payload', payload({ timerRemaining: 5, serverTick: 260 }));
+  assert.equal(b.state.timerSamples[0].reconnected, true);
+  assert.deepEqual(b.state.timerAnomalies, []);
+  b.client.emit('custom_payload', payload({ timerRemaining: 4, serverTick: 300 }));
+  assert.match(b.state.timerAnomalies[0], /drift/);
+  b.stop();
 });

@@ -20,12 +20,14 @@ function mergePhaseMaps(players, field) {
 function collectEvidence(players) {
   const summary = {
     phaseTransitions: [], scoreHistory: [], reconnectHistory: [], chaosEvents: [],
-    doubleTeleportAnomalies: [], setbackStormAnomalies: [], movementLockAnomalies: [],
+    doubleTeleportAnomalies: [], setbackStormAnomalies: [], movementLockAnomalies: [], timerAnomalies: [],
     mechanismPackets: {}, actionTypes: {}, serverEvidence: {}, scoreObjectives: {},
     observations: { entitySpawns: 0, entityDestroys: 0, blockChanges: 0, scoreboardObjectives: 0, teamPackets: 0 },
     evidence: { blocks: [], items: [], windows: [], entities: [], messages: [] },
   };
   for (const player of players) {
+    for (const message of player.timerAnomalies ?? timerErrors(player.timerSamples || []))
+      summary.timerAnomalies.push({ player: player.name, message });
     for (const key of ['phaseTransitions', 'scoreHistory', 'reconnectHistory', 'chaosEvents',
       'doubleTeleportAnomalies', 'setbackStormAnomalies', 'movementLockAnomalies'])
       for (const item of player[key] || []) summary[key].push({ ...item, player: player.name });

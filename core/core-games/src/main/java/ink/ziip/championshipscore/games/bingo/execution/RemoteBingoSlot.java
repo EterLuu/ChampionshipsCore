@@ -68,6 +68,13 @@ public final class RemoteBingoSlot extends ArenaSlot<BingoConfig>
         if (getGameStageEnum() == GameStageEnum.LOADING) transitionTo(GameStageEnum.PREPARATION);
     }
 
+    @Override
+    public boolean freezeMovementDuringCountdown() {
+        // This slot tracks the transfer while players are still in the Core lobby.
+        // The worker owns any movement restrictions after arrival.
+        return false;
+    }
+
     public void markCountdown() {
         transitionTo(GameStageEnum.COUNTDOWN);
     }

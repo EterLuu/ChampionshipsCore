@@ -69,6 +69,7 @@ test('all game profiles emit protocol-valid progress actions', () => {
     if (game === 'frostbite-conquest') {
       context.entities.set(4, { entityId: 4, type: 'text_display', text: '内圈 1 空闲', x: 10, y: 67.8, z: 0 });
     }
+    if (game === 'sulfursoccer') context.hotbar[8] = { name: 'ender_pearl' };
     if (game === 'parkourtag') context.hotbar[0] = { name: 'feather' };
     if (game === 'dodgebolt') Object.assign(context, { hotbar: [{ name: 'bow' }],
       heldSlot: 0, inventory: { 36: { name: 'arrow' } }, entityLocation: () => context.position });
@@ -215,6 +216,7 @@ test('sulfursoccer only targets the sulfur cube and kicks it in reach', () => {
   assert.ok(close.mechanisms.includes('kick-pearl-score'));
 
   const distant = harness('sulfursoccer', {
+    hotbar: [{ name: 'ender_pearl' }],
     nearestEntity: () => 9, entityLocation: far,
   });
   assert.ok(!distant.names.includes('attack'), 'does not kick from out of reach');
@@ -275,4 +277,49 @@ test('parkourtag chases a distant runner and tags at close range', () => {
   assert.ok(chase.names.includes('position_look'), 'moves toward the target');
   const tag = harness('parkourtag', options(near));
   assert.ok(tag.names.includes('attack'), 'tags the runner at close range');
+});
+
+test('dodgebolt looks across the court past nearby players and yields a contested token', () => {
+  const players = new Map([
+    [2, { type: 'player', x: 1, y: 64, z: 0 }],
+    [3, { type: 'player', x: 0, y: 64, z: 12 }],
+  ]);
+  const options = { entities: players, nearestEntity: () => 2, entityLocation: () => players.get(2),
+    hotbar: [{ name: 'bow' }], inventory: { 37: { name: 'arrow' } } };
+  const shot = harness('dodgebolt', options);
+  assert.ok(Math.abs(shot.writes.find(p => p.name === 'look').params.yaw) < 1);
+  players.set(4, { type: 'item', displayItem: 'arrow', x: 1.2, y: 64, z: 0 });
+  assert.ok(!harness('dodgebolt', { ...options, inventory: {} }).names.includes('position_look'));
+});
+
+test('dragon egg profile targets visible objectives instead of a teammate at spawn', () => {
+  const memory = {};
+  const options = { memory, hotbar: [{ name: 'bow' }],
+    nearestEntity: (_, types) => types?.includes('end_crystal') ? 8 : 5,
+    entityLocation: id => id === 8 ? { x: 0, y: 72, z: 36 } : near() };
+  const first = harness('dragoneggcarnival', options);
+  assert.ok(first.names.includes('use_item'));
+  assert.ok(!first.names.includes('use_entity'));
+  assert.equal(harness('dragoneggcarnival', { ...options, tick: 42 }).writes
+    .find(p => p.name === 'block_dig').params.status, 6);
+});
+
+test('soccer keeper picks one barrier for the attempt and does not chase or kick', () => {
+  const memory = {};
+  const hotbar = ['gray', 'lime', 'gray'].map(c => ({ name: c + '_stained_glass_pane' }));
+  const attempt = tick => harness('sulfursoccer', { memory, hotbar, heldSlot: 1, tick });
+  assert.deepEqual(attempt(40).names, ['held_item_slot']);
+  assert.equal(attempt(65).writes[0].params.slotId, 2);
+  harness('sulfursoccer', { memory, hotbar: [] });
+  assert.equal(attempt(65).writes[0].params.slotId, 0);
+});
+
+test('soccer players waiting off the pitch for a penalty do not fight the server anchor', () => {
+  assert.deepEqual(harness('sulfursoccer', { hotbar: [] }).names, []);
+  assert.ok(harness('sulfursoccer', { hotbar: [{ name: 'ender_pearl' }] }).names.includes('position'));
+});
+
+test('a penalty shooter does not follow the struck ball past the isolation line', () => {
+  const options = { hotbar: [], nearestEntity: () => 2, entityLocation: () => ({ x: 0, y: 64, z: 5 }) };
+  assert.deepEqual(harness('sulfursoccer', options).names, []);
 });

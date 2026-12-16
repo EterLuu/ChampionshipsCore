@@ -1,10 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Probes, bossSeconds, timerErrors } = require('../probes');
-const { validateReport, chaosErrors } = require('../validation');
+const { collectEvidence, validateReport, chaosErrors } = require('../validation');
 const { CoreTestControl, commandForStart } = require('../core-control');
 const { validateSettings, runWithCoreSession } = require('../cli');
-const { ChaosInjector, disconnectAt } = require('../chaos');
+const { ChaosInjector, disconnectAt, trigger, phases } = require('../chaos');
 const { shardSettings } = require('../shards');
 const { offlineUuid } = require('../lease-token');
 
@@ -52,7 +52,7 @@ test('unobstructed movement checks distinguish a wall, a lock, free travel and c
   const state = { ...participant(), movementFrozen: true }, probes = new Probes(state);
   for (let t = 0; t <= 15; t++) probes.movement(t, pos(0), true, true);
   assert.ok(validate(state).passed);
-  probes.movement(16, pos(1), true, true);
+  for (let t = 16; t <= 31; t++) probes.movement(t, pos(1), true, true);
   assert.equal(state.movementLockAnomalies.length, 1);
 });
 
@@ -144,4 +144,88 @@ test('spectator interference checks distinguish own score changes from team or s
   assert.match(validate(player).errors[0], /score changed during spectator probe/);
   player.scoreHistory.at(-1).phase = 'END';
   assert.ok(validate(player).passed);
+});
+
+test('chaos distinguishes loading, rule introduction and arena preparation within one round', async () => {
+  const selected = ['LOADING', 'INTRODUCTION', 'PREPARATION'];
+  const settings = { count: 1, startIndex: 0, prefix: 'bot', voidPhases: selected,
+    disconnectPhases: selected };
+  const chaos = new ChaosInjector(settings, { execute: async () => 'ok' });
+  const state = { injectedDisconnectPhases: new Set() };
+  for (const phase of selected) {
+    assert.ok(phases.includes(phase));
+    const transition = { source: 'telemetry', game: 'tntrun', round: 1, to: 'PREPARATION',
+      stage: phase === 'LOADING' ? phase : 'PREPARATION', ruleIntroduction: phase === 'INTRODUCTION' };
+    assert.equal(disconnectAt(settings, 0, transition, state), phase);
+    assert.equal(trigger({ ...transition, to: undefined, phase: 'PREPARATION' }), phase);
+    state.injectedDisconnectPhases.add(phase);
+    assert.equal(disconnectAt(settings, 0, transition, state), null);
+    for (let i = 0; i < 2; i++) chaos.transition({ name: 'bot00', transition });
+  }
+  assert.deepEqual((await chaos.finish()).map(event => event.phase), selected);
+});
+
+test('both held frames belong to the same handoff across the schedule countdown', () => {
+  const state = { ...participant(), round: 1, phase: 'WAITING', stage: 'HELD_INTERMISSION' };
+  const probes = new Probes(state);
+  probes.teleport(1, pos(0), pos(100), 'a', 'a', false);
+  state.round = 2;
+  for (const stage of ['SCHEDULE_COUNTDOWN', 'HELD_INTERMISSION', 'LOADING']) {
+    state.stage = stage;
+    probes.phaseChanged();
+  }
+  probes.teleport(2, pos(100), pos(200), 'a', 'a', false);
+  assert.deepEqual(state.doubleTeleportAnomalies.map(e => e.round), [2]);
+});
+
+test('aggregate evidence retains the player and message for every timer anomaly', () => {
+  const player = { ...participant(), timerAnomalies: ['round 2 COUNTDOWN timer stalled'] };
+  assert.deepEqual(collectEvidence([player]).timerAnomalies,
+    [{ player: player.name, message: player.timerAnomalies[0] }]);
+});
+
+test('a turn back to the origin and a corrected initial prediction do not indicate a lock change', () => {
+  for (const movementFrozen of [true, false]) {
+    const state = { ...participant(), movementFrozen };
+    const probes = new Probes(state);
+    for (let t = 0; t <= 15; t++) probes.movement(t, pos(t === 4 ? 0.43 : 0), true, true);
+    assert.equal(state.movementProbes.length, 1);
+    assert.equal(state.movementProbes[0].furthest, 0.43);
+    assert.deepEqual(state.movementLockAnomalies, []);
+  }
+});
+
+test('a frozen client may predict movement again after the first observation window', () => {
+  const state = { ...participant(), movementFrozen: true }, probes = new Probes(state);
+  for (let t = 0; t <= 60; t++) {
+    if (t === 21) probes.teleport(t, pos(0.63), pos(0), 'arena', 'arena', true);
+    probes.movement(t, pos(t >= 17 && t < 21 ? 0.43 : 0), true, true);
+  }
+  assert.deepEqual(state.movementLockAnomalies, []);
+  for (let t = 61; t <= 85; t++) probes.movement(t, pos(0.43), true, true);
+  assert.equal(state.movementLockAnomalies.length, 1);
+});
+
+test('a mid-countdown reconnect cannot time the full window but still measures drift and later rounds', () => {
+  const first = { ...participant(), round: 3, timerRemaining: 14, serverTick: 10329, reconnected: true };
+  const next = { ...first, reconnected: false, timerRemaining: 13, serverTick: 10349 };
+  assert.deepEqual(timerErrors([first, next]), []);
+  assert.match(timerErrors([first, { ...next, serverTick: 10360 }])[0], /drift/);
+  assert.match(timerErrors([first, next, { ...next, round: 4 }])[0], /below 15/);
+});
+
+test('Parkour Tag selection expiry separates the team platform and cage teleports', () => {
+  const state = { ...participant(), game: 'parkourtag', stage: 'PREPARATION', phase: 'PREPARATION' };
+  const probes = new Probes(state);
+  const arrive = tick => probes.teleport(tick, pos(0), pos(40), 'arena', 'arena', false);
+  const timer = (serverTick, timerRemaining) => probes.timer({ game: state.game, round: 2,
+    stage: 'PREPARATION', serverTick, timerRemaining });
+  arrive(1);
+  timer(1, 20);
+  timer(401, 0);
+  arrive(401);
+  assert.deepEqual(state.doubleTeleportAnomalies, []);
+  timer(401, 0);
+  arrive(402);
+  assert.equal(state.doubleTeleportAnomalies.length, 1);
 });

@@ -175,6 +175,18 @@ public class ParkourTagMatch {
         return leftAreaChaser == null ? null : Bukkit.getPlayer(leftAreaChaser);
     }
 
+    /** Use the same assigned cage for a reconnect and a forced move outside this copy. */
+    @Nullable
+    Location cageSpawn(UUID player) {
+        if (player.equals(rightAreaChaser)) return getRightAreaChaserSpawn();
+        if (player.equals(leftAreaChaser)) return getLeftAreaChaserSpawn();
+        List<Location> spawns;
+        if (right.getMembers().contains(player)) spawns = getLeftAreaEscapeeSpawns();
+        else if (left.getMembers().contains(player)) spawns = getRightAreaEscapeeSpawns();
+        else return null;
+        return spawns.isEmpty() ? null : spawns.getFirst();
+    }
+
     public boolean isChaser(Player player) {
         UUID uuid = player.getUniqueId();
         return uuid.equals(rightAreaChaser) || uuid.equals(leftAreaChaser);

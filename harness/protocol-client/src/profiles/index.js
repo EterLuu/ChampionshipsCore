@@ -404,9 +404,32 @@ const GAME_BEHAVIORS = {
   skyblockle: playSkyIsland,
 
   dragoneggcarnival(ctx, profile) {
-    const target = ctx.nearestEntity(24);
+    // The mirror spawns are outside tracking range of the central End fight.
+    // Move towards the island before choosing a visible objective.
+    const pearl = ctx.hotbar?.findIndex(item => item?.name === 'ender_pearl') ?? -1;
+    if (pearl >= 0 && Math.hypot(ctx.position.x, ctx.position.z) > 65) {
+      if (ctx.tick - (ctx.memory.thrownAt ?? -Infinity) < 100) return 0;
+      ctx.selectHeldSlot(pearl);
+      aimAt(ctx, { x: 0, y: ctx.position.y + 70, z: 0 });
+      doUse(ctx, profile.mechanism);
+      ctx.memory.thrownAt = ctx.tick;
+      return 1;
+    }
+    const bow = ctx.hotbar?.findIndex(item => item?.name === 'bow') ?? -1;
+    const objective = ctx.nearestEntity(85, ['end_crystal']) ?? ctx.nearestEntity(85, ['ender_dragon']);
+    const target = objective ?? ctx.nearestEntity(24, ['item', 'interaction']);
     const location = locationOf(ctx, target);
-    if (target != null && location && distanceTo(ctx, location) <= 4.5) {
+    if (location && objective != null && bow >= 0) {
+      if (ctx.heldSlot !== bow) ctx.selectHeldSlot(bow);
+      aimAt(ctx, location);
+      if (ctx.memory.drawnAt == null) {
+        doUse(ctx, profile.mechanism);
+        ctx.memory.drawnAt = ctx.tick;
+      } else if (ctx.tick - ctx.memory.drawnAt >= 20) {
+        packets.releaseItem(ctx.client, ctx.nextSequence());
+        ctx.memory.drawnAt = null;
+      }
+    } else if (target != null && location && distanceTo(ctx, location) <= 4.5) {
       doInteract(ctx, target, 'egg-objective');
     } else if (location) {
       stepToward(ctx, location, profile, 0.3);
@@ -438,6 +461,13 @@ const GAME_BEHAVIORS = {
   dodgebolt(ctx, profile) {
     const bow = ctx.hotbar.findIndex(stack => stack?.name === 'bow');
     if (bow < 0) return 0;
+    // Both teams face the other half at spawn. Preserve that bearing while
+    // chasing tokens, even when a correction subsequently rotates the player.
+    const yaw = ctx.memory.spawnYaw ??= ctx.origin?.yaw ?? ctx.position.yaw;
+    const angle = yaw * Math.PI / 180;
+    const forward = e => (e.z - ctx.position.z) * Math.cos(angle) - (e.x - ctx.position.x) * Math.sin(angle);
+    const players = [...ctx.entities.values()].filter(e => e.type === 'player' && !e.dead
+      && e.entityId !== ctx.entityId && Math.abs(e.y - ctx.position.y) < 3 && distanceTo(ctx, e) <= 64);
     if (!Object.values(ctx.inventory).some(stack => stack?.name === 'arrow')) {
       ctx.memory.drawnAt = null;
       let arrow = null, closest = 32;
@@ -446,10 +476,14 @@ const GAME_BEHAVIORS = {
         const d = distanceTo(ctx, e);
         if (d < closest) { closest = d; arrow = e; }
       }
+      // Leave the pickup lane clear if another player is already closer.
+      if (arrow && players.some(p => Math.hypot(p.x - arrow.x, p.z - arrow.z) + 0.25 < closest)) return 0;
       if (arrow) stepToward(ctx, arrow, profile);
       return arrow ? 1 : 0;
     }
-    const location = locationOf(ctx, ctx.nearestEntity(64, ['player']));
+    const location = players.length
+      ? players.filter(p => forward(p) > 1).sort((a, b) => forward(b) - forward(a))[0]
+      : locationOf(ctx, ctx.nearestEntity(64, ['player']));
     if (!location) return 0;
     aimAt(ctx, location);
     if (ctx.heldSlot !== bow) ctx.selectHeldSlot(bow);
@@ -559,17 +593,28 @@ const GAME_BEHAVIORS = {
   },
 
   sulfursoccer(ctx, profile) {
+    // The keeper gets three direction controls. Choose once per penalty,
+    // otherwise two deterministic teams can block the centre indefinitely.
+    const panes = ctx.hotbar?.slice(0, 3);
+    if (panes?.length === 3 && panes.every(p => /^(lime|gray)_stained_glass_pane$/.test(p?.name))) {
+      ctx.memory.keeperLane ??= (ctx.index + Math.floor(ctx.tick / 20)) % 3;
+      if (ctx.heldSlot !== ctx.memory.keeperLane) ctx.selectHeldSlot(ctx.memory.keeperLane);
+      return 1;
+    }
+    ctx.memory.keeperLane = null;
     const target = ctx.nearestEntity(6, profile.targetEntityTypes);
     const location = locationOf(ctx, target);
     if (target != null && location && distanceTo(ctx, location) <= 4.5) {
       doAttack(ctx, target, 'kick-pearl-score');
       if ((ctx.step || 0) % 4 === 0) doUse(ctx, 'kick-pearl-score');
-    } else if (location) {
+    } else if (location && ctx.hotbar?.some(item => item?.name === 'ender_pearl')) {
       stepToward(ctx, location, profile, 0.3);
-    } else {
+    } else if (ctx.hotbar?.some(item => item?.name === 'ender_pearl')) {
+      // Only regulation supplies a pearl. Waiting penalty takers are anchored
+      // off the pitch and every attempted step would cause a server setback.
       walkPattern(ctx, profile);
       if ((ctx.step || 0) % 6 === 0) doUse(ctx, 'kick-pearl-score');
-    }
+    } else return 0;
     return 1;
   },
 };

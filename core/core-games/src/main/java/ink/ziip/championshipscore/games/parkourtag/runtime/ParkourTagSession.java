@@ -787,18 +787,8 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         }
 
         if (stage() == GameStageEnum.COUNTDOWN && match != null) {
-            if (match.isChaser(player)) {
-                player.teleport(
-                        player.getUniqueId().equals(match.getRightAreaChaser())
-                                ? match.getRightAreaChaserSpawn()
-                                : match.getLeftAreaChaserSpawn());
-            } else if (match.getRight().getMembers().contains(player.getUniqueId())) {
-                List<Location> spawns = match.getLeftAreaEscapeeSpawns();
-                if (!spawns.isEmpty()) player.teleport(spawns.get(0));
-            } else {
-                List<Location> spawns = match.getRightAreaEscapeeSpawns();
-                if (!spawns.isEmpty()) player.teleport(spawns.get(0));
-            }
+            Location spawn = match.cageSpawn(player.getUniqueId());
+            if (spawn != null) player.teleport(spawn);
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }

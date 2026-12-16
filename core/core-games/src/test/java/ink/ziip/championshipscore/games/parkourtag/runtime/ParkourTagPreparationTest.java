@@ -112,6 +112,20 @@ class ParkourTagPreparationTest {
     }
 
     @Test
+    void displacedCompetitorsReturnToTheirAssignedCage() throws Exception {
+        var match = fixture().match;
+        var right = new UUID(1, 1);
+        var left = new UUID(2, 1);
+        match.setRightAreaChaser(right);
+        match.setLeftAreaChaser(left);
+        assertEquals(match.getRightAreaChaserSpawn(), match.cageSpawn(right));
+        assertEquals(match.getLeftAreaChaserSpawn(), match.cageSpawn(left));
+        assertEquals(10, match.cageSpawn(new UUID(1, 2)).getBlockX());
+        assertEquals(110, match.cageSpawn(new UUID(2, 2)).getBlockX());
+        assertNull(match.cageSpawn(new UUID(3, 1)));
+    }
+
+    @Test
     void locatorFollowsTheOpposingRunnerHalfOnlyDuringPlay() throws Exception {
         var f = fixture();
         var slot = f.area;
@@ -226,6 +240,8 @@ class ParkourTagPreparationTest {
         config.setLeftPrepareSpot(new Location(null, 101, 64, 1));
         config.setRightAreaChaserSpawnPoint(new Location(null, 10, 64, 10));
         config.setLeftAreaChaserSpawnPoint(new Location(null, 110, 64, 10));
+        config.setRightAreaEscapeeSpawnPoints(List.of("110:64:20:0:0"));
+        config.setLeftAreaEscapeeSpawnPoints(List.of("10:64:20:0:0"));
         config.setAreaPos1(new Vector());
         config.setAreaPos2(new Vector(200, 100, 100));
         config.setLeftAreaAreaPos1(new Vector());
