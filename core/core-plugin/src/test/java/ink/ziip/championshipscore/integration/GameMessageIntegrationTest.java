@@ -82,16 +82,16 @@ class GameMessageIntegrationTest {
         // Trigger enum initialization before replacing its labels.
         RiptideLevelType.MATH.displayName();
         document.set(KEY, "[%arg2%] %arg1% / %arg2%");
-        document.set("games.RiptideRush.level-type.math-1", "custom label");
+        document.set("games.RiptideRush.level-type.math.name", "custom label");
         config.loadFromConfiguration(document);
         assertEquals("[second] first / second", MessageConfig.codeText(KEY, "first", "second"));
         assertEquals("custom label", RiptideLevelType.MATH.displayName());
         document.set(KEY, null);
-        document.set("games.RiptideRush.level-type.math-1", null);
+        document.set("games.RiptideRush.level-type.math.name", null);
         config.loadFromConfiguration(document);
         assertEquals(defaults().getString(KEY), MessageConfig.codeText(KEY));
         assertEquals(
-                defaults().getString("games.RiptideRush.level-type.math-1"),
+                defaults().getString("games.RiptideRush.level-type.math.name"),
                 RiptideLevelType.MATH.displayName());
     }
 }

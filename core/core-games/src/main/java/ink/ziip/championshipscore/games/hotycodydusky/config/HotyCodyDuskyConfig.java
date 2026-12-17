@@ -170,7 +170,7 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
             if (copyBounds.size() != copies)
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
-                                "studio.games.HotyCodyDusky.validation.get-copy-boxes-1"));
+                                "studio.games.HotyCodyDusky.validation.boundary-count-mismatch"));
             return copyBounds.stream()
                     .map(
                             row -> {
@@ -207,11 +207,13 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
     public Location spawn(int arena) {
         if (arena < 0 || arena >= copies)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.HotyCodyDusky.validation.spawn-1"));
+                    MessageConfig.codeText(
+                            "studio.games.HotyCodyDusky.validation.copy-out-of-range"));
         if (!spawnPoints.isEmpty()) {
             if (spawnPoints.size() != copies)
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("studio.games.HotyCodyDusky.validation.spawn-2"));
+                        MessageConfig.codeText(
+                                "studio.games.HotyCodyDusky.validation.spawn-count-mismatch"));
             return runtimePoint(spawnPoints.get(arena));
         }
         return copySpawn == null ? null : getCopySpawn().add(getCopyGrid().delta(arena));
@@ -230,46 +232,46 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
                                 || !Double.isFinite(copySize.getZ()))) {
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.HotyCodyDusky.validation.validate-layout-1"));
+                            "studio.games.HotyCodyDusky.validation.invalid-copy-dimensions"));
         }
         if (!isPrebuilt() && origins == null && copyLayoutOrigin == null && copyLayoutStep == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "studio.games.HotyCodyDusky.validation.validate-layout-2"));
+                    MessageConfig.codeText("studio.games.HotyCodyDusky.validation.missing-layout"));
         if (origins != null && origins.size() != copies)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.HotyCodyDusky.validation.validate-layout-3"));
+                            "studio.games.HotyCodyDusky.validation.origin-count-mismatch"));
         if (!spawnPoints.isEmpty() && spawnPoints.size() != copies)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.HotyCodyDusky.validation.spawn-2"));
+                    MessageConfig.codeText(
+                            "studio.games.HotyCodyDusky.validation.spawn-count-mismatch"));
         if (copySpawn == null && spawnPoints.isEmpty())
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.HotyCodyDusky.validation.validate-layout-4"));
+                            "studio.games.HotyCodyDusky.validation.missing-main-spawn"));
         var boxes = getCopyBoxes();
         if (boxes.size() != copies)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.HotyCodyDusky.validation.validate-layout-1"));
+                            "studio.games.HotyCodyDusky.validation.invalid-copy-dimensions"));
         for (int i = 0; i < boxes.size(); i++) {
             var box = boxes.get(i);
             for (int j = 0; j < i; j++)
                 if (box.overlaps(boxes.get(j)))
                     throw new IllegalArgumentException(
                             MessageConfig.codeText(
-                                    "studio.games.HotyCodyDusky.validation.validate-layout-5"));
+                                    "studio.games.HotyCodyDusky.validation.overlapping-copies"));
             if (!spawnPoints.isEmpty()) {
                 var point = spawnPoints.get(i).acceptWorld(runtimeWorldName());
                 if (!box.contains(new Vector(point.x(), point.y(), point.z())))
                     throw new IllegalArgumentException(
                             MessageConfig.codeText(
-                                    "studio.games.HotyCodyDusky.validation.validate-layout-7",
+                                    "studio.games.HotyCodyDusky.validation.copy-spawn-outside",
                                     (i + 1)));
             } else if (!box.contains(copySpawn.offset(getCopyGrid().delta(i)).toVector()))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
-                                "studio.games.HotyCodyDusky.validation.validate-layout-6"));
+                                "studio.games.HotyCodyDusky.validation.main-spawn-outside"));
         }
     }
 

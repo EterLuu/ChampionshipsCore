@@ -61,7 +61,8 @@ public final class RiptideWorkshop {
             boolean enableOnSave) {
         if (ACTIVE.containsKey(session))
             throw new IllegalStateException(
-                    MessageConfig.codeText("studio.games.RiptideRush.workshop.begin-1"));
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.workshop.unfinished-building"));
         ACTIVE.put(session, new Draft(player.getUniqueId(), session, origin, step, enableOnSave));
     }
 

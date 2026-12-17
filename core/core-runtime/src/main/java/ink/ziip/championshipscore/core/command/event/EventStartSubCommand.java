@@ -99,7 +99,7 @@ public final class EventStartSubCommand extends BaseSubCommand {
                                     "%detail%",
                                     reason == null
                                             ? MessageConfig.codeText(
-                                                    "event.command.start.on-command-1")
+                                                    "event.command.start.requirements-unmet")
                                             : reason));
         } else {
             CoreMessages.sendAdminError(sender, EventMessages.EVENT_START_NO_SCHEDULE);

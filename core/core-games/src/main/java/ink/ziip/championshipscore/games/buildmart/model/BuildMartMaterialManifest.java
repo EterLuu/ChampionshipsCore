@@ -64,7 +64,7 @@ public final class BuildMartMaterialManifest {
                             plugin,
                             config,
                             MessageConfig.logText(
-                                    "logs.games.BuildMart.material-manifest.write-1",
+                                    "logs.games.BuildMart.material-manifest.snapshot-read-failed",
                                     snapshot.getName(),
                                     exception.getMessage()));
                     return false;
@@ -108,7 +108,7 @@ public final class BuildMartMaterialManifest {
                     plugin,
                     config,
                     MessageConfig.logText(
-                            "logs.games.BuildMart.material-manifest.write-2", parent));
+                            "logs.games.BuildMart.material-manifest.directory-failed", parent));
             return false;
         }
         Path temporary = null;
@@ -133,7 +133,7 @@ public final class BuildMartMaterialManifest {
                     plugin,
                     config,
                     MessageConfig.logText(
-                            "logs.games.BuildMart.material-manifest.write-3",
+                            "logs.games.BuildMart.material-manifest.write-failed",
                             file.getName(),
                             exception.getMessage()));
             return false;
@@ -291,7 +291,7 @@ public final class BuildMartMaterialManifest {
         if (scanned.volume() != zone.volume()) {
             throw new IllegalStateException(
                     MessageConfig.logText(
-                            "logs.games.BuildMart.material-manifest.scan-snapshot-1",
+                            "logs.games.BuildMart.material-manifest.volume-mismatch",
                             zone.volume(),
                             scanned.volume()));
         }
@@ -416,9 +416,8 @@ public final class BuildMartMaterialManifest {
                                 GameTypeEnum.BuildMart,
                                 config.getAreaName(),
                                 MessageConfig.logText(
-                                        "logs.games.BuildMart.material-manifest.warn-1"),
-                                MessageConfig.logText(
-                                        "logs.games.BuildMart.material-manifest.warn-2"),
+                                        "logs.games.BuildMart.material-manifest.zone-tag"),
+                                MessageConfig.logText("logs.games.BuildMart.material-manifest.tag"),
                                 message));
     }
 

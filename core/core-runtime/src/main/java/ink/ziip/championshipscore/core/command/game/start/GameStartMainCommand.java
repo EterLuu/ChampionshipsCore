@@ -63,7 +63,7 @@ public final class GameStartMainCommand extends BaseSubCommand {
                                                                 : new GameStartService.Result(
                                                                         false,
                                                                         MessageConfig.codeText(
-                                                                                "games.common.command.start.on-command-1",
+                                                                                "games.common.command.start.worker-failed",
                                                                                 failure
                                                                                         .getMessage())));
                                             });

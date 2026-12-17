@@ -48,7 +48,7 @@ public class PlayerDaoImpl implements PlayerDao {
                 return resultSet.next();
             }
         } catch (SQLException failure) {
-            logFailure(MessageConfig.logText("logs.database.player.has-identity-1"), failure);
+            logFailure(MessageConfig.logText("logs.database.player.identity-check"), failure);
             throw new IllegalStateException("Unable to verify formal player identity", failure);
         }
     }
@@ -76,7 +76,7 @@ public class PlayerDaoImpl implements PlayerDao {
                 return null;
             }
         } catch (SQLException exception) {
-            logFailure(MessageConfig.logText("logs.database.player.get-player-1"), exception);
+            logFailure(MessageConfig.logText("logs.database.player.lookup-by-uuid"), exception);
             return null;
         }
     }
@@ -104,7 +104,7 @@ public class PlayerDaoImpl implements PlayerDao {
                 return null;
             }
         } catch (SQLException exception) {
-            logFailure(MessageConfig.logText("logs.database.player.get-player-2"), exception);
+            logFailure(MessageConfig.logText("logs.database.player.lookup-by-name"), exception);
             return null;
         }
     }
@@ -131,7 +131,7 @@ public class PlayerDaoImpl implements PlayerDao {
             }
             return players;
         } catch (SQLException | IllegalArgumentException exception) {
-            logFailure(MessageConfig.logText("logs.database.player.get-player-list-1"), exception);
+            logFailure(MessageConfig.logText("logs.database.player.roster-query"), exception);
             return List.of();
         }
     }
@@ -181,7 +181,7 @@ public class PlayerDaoImpl implements PlayerDao {
                 }
             }
         } catch (SQLException | RuntimeException failure) {
-            logFailure(MessageConfig.logText("logs.database.player.remove-unknown-1"), failure);
+            logFailure(MessageConfig.logText("logs.database.player.unauthorized-cleanup"), failure);
             throw new IllegalStateException("Core unknown player removal failed", failure);
         }
     }
@@ -271,9 +271,7 @@ public class PlayerDaoImpl implements PlayerDao {
                 return result;
             }
         } catch (SQLException | RuntimeException exception) {
-            logFailure(
-                    MessageConfig.logText("logs.database.player.synchronize-identity-1"),
-                    exception);
+            logFailure(MessageConfig.logText("logs.database.player.identity-sync"), exception);
             return PlayerIdentityMigrationResult.failed(
                     name,
                     currentUuid,
@@ -301,8 +299,7 @@ public class PlayerDaoImpl implements PlayerDao {
                 throw exception;
             }
         } catch (SQLException | RuntimeException exception) {
-            logFailure(
-                    MessageConfig.logText("logs.database.player.migrate-name-change-1"), exception);
+            logFailure(MessageConfig.logText("logs.database.player.name-change"), exception);
             return PlayerIdentityMigrationResult.failed(
                     newName,
                     replacementUuid,
@@ -354,7 +351,7 @@ public class PlayerDaoImpl implements PlayerDao {
                 throw failure;
             }
         } catch (SQLException | RuntimeException failure) {
-            logFailure(MessageConfig.logText("logs.database.player.migrate-identities-1"), failure);
+            logFailure(MessageConfig.logText("logs.database.player.batch-migration"), failure);
             throw new IllegalStateException("Core player identity migration failed", failure);
         }
     }
@@ -475,9 +472,9 @@ public class PlayerDaoImpl implements PlayerDao {
                         Level.SEVERE,
                         LogText.formatModuleLog(
                                 "Database",
-                                MessageConfig.logText("logs.database.player.log-failure-1"),
+                                MessageConfig.logText("logs.database.player.tag"),
                                 MessageConfig.logText(
-                                        "logs.database.player.log-failure-2", operation)),
+                                        "logs.database.player.operation-failed", operation)),
                         exception);
     }
 }

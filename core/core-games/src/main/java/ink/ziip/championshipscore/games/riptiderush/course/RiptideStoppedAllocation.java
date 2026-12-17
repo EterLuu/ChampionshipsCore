@@ -17,7 +17,7 @@ public record RiptideStoppedAllocation(int colorFloor, int dodge, int sideSweep)
         if (total < 0 || total > 64)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.RiptideRush.stopped-allocation.allocate-1"));
+                            "studio.games.RiptideRush.stopped-challenge.invalid-count"));
         if (floorWeight < 0
                 || floorWeight > 100
                 || dodgeWeight < 0
@@ -26,21 +26,21 @@ public record RiptideStoppedAllocation(int colorFloor, int dodge, int sideSweep)
                 || sideWeight > 100)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.RiptideRush.stopped-allocation.allocate-2"));
+                            "studio.games.RiptideRush.stopped-challenge.weight-out-of-range"));
         int[] weights = {floorWeight, dodgeWeight, sideWeight};
         int weightTotal = floorWeight + dodgeWeight + sideWeight;
         if (total > 0 && weightTotal == 0)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.RiptideRush.stopped-allocation.allocate-3"));
+                            "studio.games.RiptideRush.stopped-challenge.no-positive-weight"));
         if (total > SIDE_SWEEP_LIMIT && floorWeight == 0 && dodgeWeight == 0)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.RiptideRush.stopped-allocation.allocate-4"));
+                            "studio.games.RiptideRush.stopped-challenge.side-quota-exceeded"));
         if (mode == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.RiptideRush.stopped-allocation.allocate-5"));
+                            "studio.games.RiptideRush.stopped-challenge.invalid-mode"));
         int[] quotas =
                 switch (mode.trim().toUpperCase(java.util.Locale.ROOT)) {
                     case "WEIGHTED" -> weighted(total, weights);
@@ -48,7 +48,7 @@ public record RiptideStoppedAllocation(int colorFloor, int dodge, int sideSweep)
                     default ->
                             throw new IllegalArgumentException(
                                     MessageConfig.codeText(
-                                            "studio.games.RiptideRush.stopped-allocation.allocate-6"));
+                                            "studio.games.RiptideRush.stopped-challenge.supported-modes"));
                 };
         return new RiptideStoppedAllocation(quotas[0], quotas[1], quotas[2]);
     }
@@ -70,7 +70,7 @@ public record RiptideStoppedAllocation(int colorFloor, int dodge, int sideSweep)
             if (selected < 0)
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
-                                "studio.games.RiptideRush.stopped-allocation.weighted-1"));
+                                "studio.games.RiptideRush.stopped-challenge.insufficient-capacity"));
             quotas[selected]++;
         }
         return quotas;
@@ -87,7 +87,7 @@ public record RiptideStoppedAllocation(int colorFloor, int dodge, int sideSweep)
             if (eligibleWeight == 0)
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
-                                "studio.games.RiptideRush.stopped-allocation.weighted-1"));
+                                "studio.games.RiptideRush.stopped-challenge.insufficient-capacity"));
             int draw = random.nextInt(eligibleWeight);
             for (int child = 0; child < weights.length; child++) {
                 if (weights[child] == 0 || child == 2 && quotas[child] >= SIDE_SWEEP_LIMIT)

@@ -36,7 +36,7 @@ public final class SubArenaScalingPolicy {
         int playable = playableIndices.size();
         if (playable == 0)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("games.common.start.arena-selection.resolve-1"));
+                    MessageConfig.codeText("games.common.start.arena-selection.none-available"));
         int count =
                 Math.clamp(Math.ceilDiv((long) teams * playable, STANDARD_MAX_TEAMS), 1, playable);
         return ArenaSelection.explicit(playableIndices.subList(0, count)).resolve(totalCount);

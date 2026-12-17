@@ -39,8 +39,8 @@ final class ScoreJournal {
         logger.info(
                 LogText.formatModuleLog(
                         "Rank",
-                        MessageConfig.logText("logs.server.rank.load-1"),
-                        MessageConfig.logText("logs.server.rank.load-2", count)));
+                        MessageConfig.logText("logs.server.pending-points.recovery-tag"),
+                        MessageConfig.logText("logs.server.pending-points.recovered", count)));
         tasks.submit(this::retry)
                 .whenComplete(
                         (ignored, error) -> {
@@ -61,9 +61,10 @@ final class ScoreJournal {
                                 logger.severe(
                                         LogText.formatModuleLog(
                                                 "Rank",
-                                                MessageConfig.logText("logs.server.rank.load-1"),
                                                 MessageConfig.logText(
-                                                        "logs.server.rank.add-player-points-batch-2",
+                                                        "logs.server.pending-points.recovery-tag"),
+                                                MessageConfig.logText(
+                                                        "logs.server.pending-points.retry-in-memory",
                                                         entries.size())));
                                 durable.complete(false);
                                 return;

@@ -73,7 +73,7 @@ public final class RiptideEditorModel {
                         () ->
                                 new IllegalArgumentException(
                                         MessageConfig.codeText(
-                                                "studio.games.RiptideRush.editor-model.find-1")));
+                                                "studio.games.RiptideRush.variant.no-longer-available")));
     }
 
     public static void update(
@@ -86,7 +86,7 @@ public final class RiptideEditorModel {
                         .contains(field)
                 || type == RiptideLevelType.PASS && field.equals("max-uses"))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.RiptideRush.editor-model.update-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.variant.read-only-property"));
         var original = find(config, type, id);
         var row = original.serialize();
         row.put(field, value);
@@ -125,8 +125,7 @@ public final class RiptideEditorModel {
                 new RiptideLevelTemplate(
                         newId(),
                         MessageConfig.codeText(
-                                "studio.games.RiptideRush.editor-model.add-blank-1",
-                                type.displayName()),
+                                "studio.games.RiptideRush.variant.untitled", type.displayName()),
                         type,
                         recipe,
                         false,
@@ -144,7 +143,7 @@ public final class RiptideEditorModel {
                 new RiptideLevelTemplate(
                         newId(),
                         MessageConfig.codeText(
-                                "studio.games.RiptideRush.editor-model.duplicate-1",
+                                "studio.games.RiptideRush.variant.copy-suffix",
                                 t.name().substring(0, Math.min(30, t.name().length()))),
                         type,
                         t.variant(),
@@ -161,7 +160,7 @@ public final class RiptideEditorModel {
         var rows = new ArrayList<>(config.resolvePool());
         if (rows.size() >= RiptideRushConfig.MAX_POOL_SIZE)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.RiptideRush.editor-model.append-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.variant.pool-full"));
         rows.add(template);
         config.setTemplates(rows);
     }
@@ -176,14 +175,14 @@ public final class RiptideEditorModel {
     public static void quota(RiptideRushConfig config, RiptideLevelType type, int value) {
         if (type == RiptideLevelType.COLOR_FLOOR || type == RiptideLevelType.DODGE)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.RiptideRush.editor-model.quota-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.quota.shared-with-parent"));
         if (value < (type == RiptideLevelType.PASS ? 2 : 0) || value > 64)
             throw new IllegalArgumentException(
                     type == RiptideLevelType.PASS
                             ? MessageConfig.codeText(
-                                    "studio.games.RiptideRush.editor-model.quota-3")
+                                    "studio.games.RiptideRush.quota.pass-count-out-of-range")
                             : MessageConfig.codeText(
-                                    "studio.games.RiptideRush.editor-model.quota-2"));
+                                    "studio.games.RiptideRush.quota.count-out-of-range"));
         switch (type) {
             case PASS -> config.setPassCount(value);
             case MATH -> config.setMathCount(value);
@@ -191,7 +190,7 @@ public final class RiptideEditorModel {
             default ->
                     throw new IllegalArgumentException(
                             MessageConfig.codeText(
-                                    "studio.games.RiptideRush.editor-model.quota-4"));
+                                    "studio.games.RiptideRush.quota.not-independent"));
         }
     }
 

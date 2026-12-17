@@ -11,7 +11,7 @@ public final class TeamLimits {
         return switch (game) {
             case FrostbiteConquest -> MessageConfig.codeText("games.FrostbiteConquest.team-count");
             case FrostbiteFrenzy ->
-                    MessageConfig.codeText("games.common.start.rules.validate-team-count-4");
+                    MessageConfig.codeText("games.common.start.rules.frostbite-team-count");
             default -> null;
         };
     }

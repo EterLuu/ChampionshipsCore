@@ -238,8 +238,8 @@ public class WorldManager extends BaseManager {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "WorldManager",
-                                    MessageConfig.logText("logs.server.world.load-1"),
-                                    MessageConfig.logText("logs.server.world.load-2")));
+                                    MessageConfig.logText("logs.server.world.lobby-tag"),
+                                    MessageConfig.logText("logs.server.world.lobby-unloaded")));
             return;
         }
 
@@ -271,7 +271,7 @@ public class WorldManager extends BaseManager {
                 .info(
                         LogText.formatModuleLog(
                                 "WorldManager",
-                                MessageConfig.logText("logs.server.world.load-1"),
+                                MessageConfig.logText("logs.server.world.lobby-tag"),
                                 MessageConfig.logText(
                                         "logs.server.world.startup",
                                         lobby.getName(),
@@ -363,9 +363,9 @@ public class WorldManager extends BaseManager {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "WorldManager",
-                                    MessageConfig.logText("logs.server.world.load-world-1"),
+                                    MessageConfig.logText("logs.server.world.load-world.tag"),
                                     MessageConfig.logText(
-                                            "logs.server.world.load-world-2", worldName)));
+                                            "logs.server.world.load-world.failed", worldName)));
             return false;
         }
 
@@ -399,9 +399,9 @@ public class WorldManager extends BaseManager {
                         Level.INFO,
                         LogText.formatModuleLog(
                                 "WorldManager",
-                                MessageConfig.logText("logs.server.world.load-world-1"),
+                                MessageConfig.logText("logs.server.world.load-world.tag"),
                                 MessageConfig.logText(
-                                        "logs.server.world.load-world-3",
+                                        "logs.server.world.load-world.summary",
                                         worldName,
                                         world.getAllowMonsters(),
                                         world.getAllowAnimals(),
@@ -432,9 +432,9 @@ public class WorldManager extends BaseManager {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "Bingo",
-                                    MessageConfig.logText("logs.server.world.load-bingo-world-1"),
+                                    MessageConfig.logText("logs.server.world.bingo-load.tag"),
                                     MessageConfig.logText(
-                                            "logs.server.world.load-bingo-world-2", worldName)));
+                                            "logs.server.world.bingo-load.failed", worldName)));
             return false;
         }
 
@@ -448,9 +448,9 @@ public class WorldManager extends BaseManager {
                         Level.INFO,
                         LogText.formatModuleLog(
                                 "Bingo",
-                                MessageConfig.logText("logs.server.world.load-bingo-world-1"),
+                                MessageConfig.logText("logs.server.world.bingo-load.tag"),
                                 MessageConfig.logText(
-                                        "logs.server.world.load-bingo-world-3",
+                                        "logs.server.world.bingo-load.summary",
                                         worldName,
                                         environment,
                                         world.getAllowMonsters(),
@@ -545,9 +545,9 @@ public class WorldManager extends BaseManager {
                             LogText.formatModuleLog(
                                     "WorldManager",
                                     MessageConfig.logText(
-                                            "logs.server.world.prepare-world-for-first-load-1"),
+                                            "logs.server.world.paper-world-repair.tag"),
                                     MessageConfig.logText(
-                                            "logs.server.world.prepare-world-for-first-load-2",
+                                            "logs.server.world.paper-world-repair.failed",
                                             worldName)));
             return false;
         }
@@ -571,9 +571,9 @@ public class WorldManager extends BaseManager {
                             LogText.formatModuleLog(
                                     "WorldManager",
                                     MessageConfig.logText(
-                                            "logs.server.world.prepare-world-for-first-load-1"),
+                                            "logs.server.world.paper-world-repair.tag"),
                                     MessageConfig.logText(
-                                            "logs.server.world.repair-paper-world-configuration-1",
+                                            "logs.server.world.paper-world-repair.read-failed",
                                             configFile.getPath())),
                             exception);
             return false;
@@ -618,9 +618,9 @@ public class WorldManager extends BaseManager {
                             LogText.formatModuleLog(
                                     "WorldManager",
                                     MessageConfig.logText(
-                                            "logs.server.world.prepare-world-for-first-load-1"),
+                                            "logs.server.world.paper-world-repair.tag"),
                                     MessageConfig.logText(
-                                            "logs.server.world.repair-paper-world-configuration-2",
+                                            "logs.server.world.paper-world-repair.write-failed",
                                             configFile.getPath())),
                             exception);
             return false;
@@ -631,10 +631,9 @@ public class WorldManager extends BaseManager {
                         Level.WARNING,
                         LogText.formatModuleLog(
                                 "WorldManager",
+                                MessageConfig.logText("logs.server.world.paper-world-repair.tag"),
                                 MessageConfig.logText(
-                                        "logs.server.world.prepare-world-for-first-load-1"),
-                                MessageConfig.logText(
-                                        "logs.server.world.repair-paper-world-configuration-3",
+                                        "logs.server.world.paper-world-repair.summary",
                                         worldName,
                                         category,
                                         staleKeys.size(),
@@ -668,9 +667,9 @@ public class WorldManager extends BaseManager {
                                 LogText.formatModuleLog(
                                         "WorldManager",
                                         MessageConfig.logText(
-                                                "logs.server.world.prepare-world-for-first-load-1"),
+                                                "logs.server.world.paper-world-repair.tag"),
                                         MessageConfig.logText(
-                                                "logs.server.world.get-current-feature-seed-keys-1",
+                                                "logs.server.world.feature-seeds.baseline-read-failed",
                                                 referenceFile.getPath())),
                                 exception);
             }
@@ -681,10 +680,9 @@ public class WorldManager extends BaseManager {
                         Level.WARNING,
                         LogText.formatModuleLog(
                                 "WorldManager",
+                                MessageConfig.logText("logs.server.world.paper-world-repair.tag"),
                                 MessageConfig.logText(
-                                        "logs.server.world.prepare-world-for-first-load-1"),
-                                MessageConfig.logText(
-                                        "logs.server.world.get-current-feature-seed-keys-2")));
+                                        "logs.server.world.feature-seeds.baseline-unavailable")));
         currentFeatureSeedKeys = null;
         return null;
     }
@@ -781,12 +779,13 @@ public class WorldManager extends BaseManager {
                 if (!target.isDirectory() && !target.mkdirs())
                     throw new IOException(
                             MessageConfig.logText(
-                                    "logs.server.world.copy-world-files-4", target.getPath()));
+                                    "logs.server.world.copy.destination-create-failed",
+                                    target.getPath()));
                 String[] files = source.list();
                 if (files == null)
                     throw new IOException(
                             MessageConfig.logText(
-                                    "logs.server.world.copy-world-files-5", source.getPath()));
+                                    "logs.server.world.copy.source-read-failed", source.getPath()));
                 for (String file : files) {
                     File srcFile = new File(source, file);
                     File destFile = new File(target, file);
@@ -807,9 +806,9 @@ public class WorldManager extends BaseManager {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "WorldManager",
-                                    MessageConfig.logText("logs.server.world.copy-world-files-1"),
+                                    MessageConfig.logText("logs.server.world.copy.tag"),
                                     MessageConfig.logText(
-                                            "logs.server.world.copy-world-files-2",
+                                            "logs.server.world.copy.source-missing",
                                             source.getPath(),
                                             target.getPath())),
                             e);
@@ -819,9 +818,9 @@ public class WorldManager extends BaseManager {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "WorldManager",
-                                    MessageConfig.logText("logs.server.world.copy-world-files-1"),
+                                    MessageConfig.logText("logs.server.world.copy.tag"),
                                     MessageConfig.logText(
-                                            "logs.server.world.copy-world-files-3",
+                                            "logs.server.world.copy.failed",
                                             source.getPath(),
                                             target.getPath())),
                             e);
@@ -849,9 +848,9 @@ public class WorldManager extends BaseManager {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "WorldManager",
-                                    MessageConfig.logText("logs.server.world.move-directory-1"),
+                                    MessageConfig.logText("logs.server.world.rename.tag"),
                                     MessageConfig.logText(
-                                            "logs.server.world.move-directory-2",
+                                            "logs.server.world.rename.move-failed",
                                             source.getPath(),
                                             target.getPath())),
                             exception);

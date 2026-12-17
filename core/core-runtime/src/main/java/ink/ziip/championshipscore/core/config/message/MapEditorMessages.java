@@ -420,7 +420,7 @@ public final class MapEditorMessages {
     @ConfigOption(path = "studio.step.arena-instance-running")
     public static String MAP_EDITOR_STEP_ARENA_INSTANCE_RUNNING;
 
-    @ConfigOption(path = "studio.area.delete-confirmation")
+    @ConfigOption(path = "studio.map.delete-confirmation")
     public static String MAP_EDITOR_AREA_DELETE_CONFIRMATION;
 
     @ConfigOption(path = "studio.input.invalid-number")

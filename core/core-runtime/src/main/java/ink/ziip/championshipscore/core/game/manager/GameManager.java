@@ -151,10 +151,10 @@ public class GameManager extends BaseManager {
                 .info(
                         LogText.formatModuleLog(
                                 "GameManager",
+                                MessageConfig.logText("logs.games.common.registration.load-tag"),
                                 MessageConfig.logText(
-                                        "logs.games.common.manager.load-game-manager-1"),
-                                MessageConfig.logText(
-                                        "logs.games.common.manager.editing", gameTypeEnum)));
+                                        "logs.games.common.registration.editor-loaded",
+                                        gameTypeEnum)));
         return true;
     }
 
@@ -212,9 +212,9 @@ public class GameManager extends BaseManager {
                                         LogText.formatModuleLog(
                                                 "GameManager",
                                                 MessageConfig.logText(
-                                                        "logs.games.common.manager.get-enabled-games-1"),
+                                                        "logs.games.common.registration.config-tag"),
                                                 MessageConfig.logText(
-                                                        "logs.games.common.manager.get-enabled-games-2",
+                                                        "logs.games.common.registration.unknown-game",
                                                         trimmed)));
                     }
                 }
@@ -375,9 +375,9 @@ public class GameManager extends BaseManager {
         String format(int worlds, long elapsedMillis) {
             return LogText.formatModuleLog(
                     "GameManager",
-                    MessageConfig.logText("logs.games.common.manager.load-game-manager-1"),
+                    MessageConfig.logText("logs.games.common.registration.load-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.manager.startup-summary",
+                            "logs.games.common.registration.startup-summary",
                             enabled,
                             disabled,
                             ready,
@@ -516,9 +516,9 @@ public class GameManager extends BaseManager {
                                     GameInstanceCatalog.canonicalMapName(target),
                                     stage.name(),
                                     MessageConfig.logText(
-                                            "logs.games.common.manager.stop-game-instance-1"),
+                                            "logs.games.common.session.admin-stop-tag"),
                                     MessageConfig.logText(
-                                            "logs.games.common.manager.stop-game-instance-2")),
+                                            "logs.games.common.session.settlement-failed")),
                             failure);
             return CompletableFuture.completedFuture(GameStopResult.FAILED);
         }

@@ -81,7 +81,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                                                 LogText.formatModuleLog(
                                                         "Sidebar",
                                                         MessageConfig.logText(
-                                                                "logs.server.core-sidebar.load-1"),
+                                                                "logs.server.sidebar.packet-tag"),
                                                         warning)));
         Bukkit.getPluginManager().registerEvents(this, plugin);
         scheduleRefresh();
@@ -115,8 +115,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                     .info(
                             LogText.formatModuleLog(
                                     "Sidebar",
-                                    MessageConfig.logText("logs.server.core-sidebar.reload-1"),
-                                    MessageConfig.logText("logs.server.core-sidebar.reload-3")));
+                                    MessageConfig.logText("logs.server.sidebar.config-tag"),
+                                    MessageConfig.logText("logs.server.sidebar.loaded")));
             return true;
         } catch (RuntimeException exception) {
             plugin.getLogger()
@@ -124,9 +124,9 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "Sidebar",
-                                    MessageConfig.logText("logs.server.core-sidebar.reload-1"),
+                                    MessageConfig.logText("logs.server.sidebar.config-tag"),
                                     MessageConfig.logText(
-                                            "logs.server.core-sidebar.reload-2",
+                                            "logs.server.sidebar.invalid-config",
                                             exception.getMessage())),
                             exception);
             return false;

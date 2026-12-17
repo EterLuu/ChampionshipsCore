@@ -50,13 +50,13 @@ public class TeamDeleteSubCommand extends BaseSubCommand {
                                                     == ink.ziip.championshipscore.api.team
                                                             .TeamManager.TeamDeletionResult.ACTIVE
                                             ? MessageConfig.codeText(
-                                                    "team.command.delete.on-command-2")
+                                                    "team.command.delete.team-busy")
                                             : result
                                                             == ink.ziip.championshipscore.api.team
                                                                     .TeamManager.TeamDeletionResult
                                                                     .FAILED
                                                     ? MessageConfig.codeText(
-                                                            "team.command.delete.on-command-1")
+                                                            "team.command.delete.transaction-failed")
                                                     : AdminMessages.REASON_TEAM_DOES_NOT_EXIST;
                             sender.sendMessage(
                                     TeamMessages.TEAM_DELETED_FAILED

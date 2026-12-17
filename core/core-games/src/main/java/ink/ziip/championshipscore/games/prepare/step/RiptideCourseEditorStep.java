@@ -58,7 +58,7 @@ public final class RiptideCourseEditorStep extends PrepareStep {
             default ->
                     throw new IllegalArgumentException(
                             MessageConfig.codeText(
-                                    "studio.games.RiptideRush.course-editor-step.level-type-1"));
+                                    "studio.games.RiptideRush.variant.no-independent-type"));
         };
     }
 

@@ -78,8 +78,7 @@ public class TeamDaoImpl implements TeamDao {
             return List.copyOf(roster);
         } catch (SQLException failure) {
             throw new IllegalStateException(
-                    MessageConfig.logText("logs.database.team.get-team-list-if-available-1"),
-                    failure);
+                    MessageConfig.logText("logs.database.team.list-query"), failure);
         }
     }
 
@@ -105,7 +104,7 @@ public class TeamDaoImpl implements TeamDao {
                 }
             }
         } catch (SQLException exception) {
-            logFailure(MessageConfig.logText("logs.database.team.add-team-1"), exception);
+            logFailure(MessageConfig.logText("logs.database.team.creation"), exception);
             return -1;
         }
     }
@@ -137,8 +136,7 @@ public class TeamDaoImpl implements TeamDao {
                 throw failure;
             }
         } catch (SQLException exception) {
-            logFailure(
-                    MessageConfig.logText("logs.database.team.delete-team-cascade-1"), exception);
+            logFailure(MessageConfig.logText("logs.database.team.cascade-deletion"), exception);
             return false;
         }
     }
@@ -171,7 +169,7 @@ public class TeamDaoImpl implements TeamDao {
                 return members;
             }
         } catch (SQLException | IllegalArgumentException exception) {
-            logFailure(MessageConfig.logText("logs.database.team.get-team-members-1"), exception);
+            logFailure(MessageConfig.logText("logs.database.team.members-query"), exception);
             return null;
         }
     }
@@ -191,8 +189,7 @@ public class TeamDaoImpl implements TeamDao {
                 return statement.executeUpdate() > 0;
             }
         } catch (SQLException exception) {
-            logFailure(
-                    MessageConfig.logText("logs.database.team.delete-team-members-2"), exception);
+            logFailure(MessageConfig.logText("logs.database.team.member-removal"), exception);
             return false;
         }
     }
@@ -214,7 +211,7 @@ public class TeamDaoImpl implements TeamDao {
                 return statement.executeUpdate() == 1;
             }
         } catch (SQLException exception) {
-            logFailure(MessageConfig.logText("logs.database.team.add-team-member-1"), exception);
+            logFailure(MessageConfig.logText("logs.database.team.member-addition"), exception);
             return false;
         }
     }
@@ -277,7 +274,7 @@ public class TeamDaoImpl implements TeamDao {
                 }
             }
         } catch (SQLException | RuntimeException exception) {
-            logFailure(MessageConfig.logText("logs.database.team.move-team-member-1"), exception);
+            logFailure(MessageConfig.logText("logs.database.team.member-transfer"), exception);
             return false;
         }
     }
@@ -327,12 +324,13 @@ public class TeamDaoImpl implements TeamDao {
                     if (insertTeam.executeUpdate() != 1)
                         throw new SQLException(
                                 MessageConfig.logText(
-                                        "logs.database.team.replace-all-teams-2", imported.name()));
+                                        "logs.database.team.unexpected-insert-count",
+                                        imported.name()));
                     try (ResultSet keys = insertTeam.getGeneratedKeys()) {
                         if (!keys.next())
                             throw new SQLException(
                                     MessageConfig.logText(
-                                            "logs.database.team.replace-all-teams-3",
+                                            "logs.database.team.missing-generated-id",
                                             imported.name()));
                         teamIds.put(imported, keys.getInt(1));
                     }
@@ -350,7 +348,8 @@ public class TeamDaoImpl implements TeamDao {
                             .anyMatch(count -> count != 1 && count != Statement.SUCCESS_NO_INFO))
                         throw new SQLException(
                                 MessageConfig.logText(
-                                        "logs.database.team.replace-all-teams-4", imported.name()));
+                                        "logs.database.team.incomplete-member-batch",
+                                        imported.name()));
                 }
                 connection.commit();
                 if (!removed.isEmpty())
@@ -376,7 +375,7 @@ public class TeamDaoImpl implements TeamDao {
                 }
             }
         } catch (SQLException | RuntimeException failure) {
-            logFailure(MessageConfig.logText("logs.database.team.replace-all-teams-1"), failure);
+            logFailure(MessageConfig.logText("logs.database.team.roster-import"), failure);
             return false;
         }
     }
@@ -468,8 +467,8 @@ public class TeamDaoImpl implements TeamDao {
                 Level.SEVERE,
                 LogText.formatModuleLog(
                         "Database",
-                        MessageConfig.logText("logs.database.team.log-failure-1"),
-                        MessageConfig.logText("logs.database.team.log-failure-2", operation)),
+                        MessageConfig.logText("logs.database.team.tag"),
+                        MessageConfig.logText("logs.database.team.operation-failed", operation)),
                 exception);
     }
 }

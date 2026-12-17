@@ -116,9 +116,9 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
                 .warning(
                         LogText.formatModuleLog(
                                 "LaserBox",
-                                MessageConfig.logText("logs.games.LaserBox.manager.introduction"),
+                                MessageConfig.logText("logs.games.LaserBox.introduction.tag"),
                                 MessageConfig.logText(
-                                        "logs.games.LaserBox.manager.unavailable",
+                                        "logs.games.LaserBox.introduction.insufficient-zones",
                                         REQUIRED_LANES)));
     }
 
@@ -135,9 +135,9 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
                 .info(
                         LogText.formatModuleLog(
                                 "LaserBox",
-                                MessageConfig.logText("logs.games.LaserBox.manager.introduction"),
+                                MessageConfig.logText("logs.games.LaserBox.introduction.tag"),
                                 MessageConfig.logText(
-                                        "logs.games.LaserBox.manager.bound",
+                                        "logs.games.LaserBox.introduction.copy-bound",
                                         mapName,
                                         lanes.size(),
                                         localWorld.getName(),

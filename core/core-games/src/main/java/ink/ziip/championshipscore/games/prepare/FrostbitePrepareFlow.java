@@ -42,7 +42,8 @@ public final class FrostbitePrepareFlow extends SnapshotMapPrepareFlow {
                         Material.ENDER_EYE,
                         t -> cfg(t).getSpectatorSpawnPoint() != null,
                         (t, l) -> cfg(t).setSpectatorSpawnPoint(l),
-                        MessageConfig.codeText("studio.games.FrostbiteFrenzy.build-steps-2")),
+                        MessageConfig.codeText(
+                                "studio.games.FrostbiteFrenzy.step-saved.spectator")),
                 points(true),
                 points(false));
     }

@@ -168,7 +168,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                             uuid,
                             visibilityOwner,
                             MessageConfig.logText(
-                                    "logs.games.RiptideRush.area.finish-formal-preparation-1"));
+                                    "logs.games.RiptideRush.session.teammates-visible"));
             plugin.getVisibilityManager().reconcilePlayer(uuid);
         }
     }
@@ -210,8 +210,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                 .seeTeammates(
                         uuid,
                         visibilityOwner,
-                        MessageConfig.logText(
-                                "logs.games.RiptideRush.area.finish-formal-preparation-1"));
+                        MessageConfig.logText("logs.games.RiptideRush.session.teammates-visible"));
         plugin.getVisibilityManager().reconcilePlayer(uuid);
     }
 
@@ -265,10 +264,9 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                         slot.log(
                                 Level.SEVERE,
                                 MessageConfig.logText(
-                                        "logs.games.RiptideRush.area.start-formal-preparation-3"),
+                                        "logs.games.RiptideRush.session.random-course"),
                                 MessageConfig.logText(
-                                        "logs.games.RiptideRush.area.start-formal-preparation-5",
-                                        error));
+                                        "logs.games.RiptideRush.session.generation-failed", error));
                         abortAndReset();
                         return;
                     }
@@ -279,9 +277,9 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                         slot.log(
                                 Level.SEVERE,
                                 MessageConfig.logText(
-                                        "logs.games.RiptideRush.area.start-formal-preparation-3"),
+                                        "logs.games.RiptideRush.session.random-course"),
                                 MessageConfig.logText(
-                                        "logs.games.RiptideRush.area.start-formal-preparation-4",
+                                        "logs.games.RiptideRush.session.preparation-failed",
                                         failure));
                         abortAndReset();
                     }
@@ -303,7 +301,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                             uuid,
                             visibilityOwner,
                             MessageConfig.logText(
-                                    "logs.games.RiptideRush.area.finish-formal-preparation-1"));
+                                    "logs.games.RiptideRush.session.teammates-visible"));
         assignAndTeleportSpawns();
         audience.preparation(RiptideRushMessages.RIPTIDE_RUSH_START_PREPARATION);
         startFinalCountdown(
@@ -630,7 +628,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                             player.getUniqueId(),
                             visibilityOwner,
                             MessageConfig.logText(
-                                    "logs.games.RiptideRush.area.finish-formal-preparation-1"));
+                                    "logs.games.RiptideRush.session.teammates-visible"));
         else plugin.getVisibilityManager().release(player.getUniqueId(), visibilityOwner);
         plugin.getVisibilityManager().reconcilePlayer(player.getUniqueId());
     }

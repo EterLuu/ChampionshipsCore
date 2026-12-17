@@ -193,7 +193,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         } catch (RuntimeException failure) {
             slot.log(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.FrostbiteFrenzy.area.prepare-round-1"),
+                    MessageConfig.logText("logs.games.FrostbiteFrenzy.session.preparation-tag"),
                     failure.getMessage());
             abortAndReset();
         }
@@ -313,7 +313,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                                                     "%campfire%",
                                                     abilities().camp(id) != null
                                                             ? MessageConfig.codeText(
-                                                                    "games.FrostbiteFrenzy.tick-round-2")
+                                                                    "games.FrostbiteFrenzy.campfire-return-pending")
                                                             : "")));
                 } else {
                     abilities().collect(p);
@@ -329,7 +329,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                                                         "%heated%",
                                                         round.heated(id, tick)
                                                                 ? MessageConfig.codeText(
-                                                                        "games.FrostbiteFrenzy.tick-round-1")
+                                                                        "games.FrostbiteFrenzy.warmth-active")
                                                                 : "")));
                 }
             }
@@ -521,7 +521,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         }
         if (selected == null)
             throw new IllegalStateException(
-                    MessageConfig.codeText("games.FrostbiteFrenzy.spawn-1"));
+                    MessageConfig.codeText("games.FrostbiteFrenzy.no-safe-spawn"));
         teleport(p, selected.clone());
         plugin.getMovementAuthority().setVelocity(p, new Vector(), 5);
         p.setFallDistance(0);

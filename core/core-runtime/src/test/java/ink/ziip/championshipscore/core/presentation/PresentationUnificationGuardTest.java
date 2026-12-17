@@ -53,6 +53,26 @@ class PresentationUnificationGuardTest {
     }
 
     @Test
+    void messageKeysDescribeTheirPurpose() throws Exception {
+        var messages = yaml("message.yml");
+        var numbered = Pattern.compile("[0-9]+(?:\\.|$)");
+        var syntax = Pattern.compile("(?:^|\\s)/[a-z][a-z0-9-]*(?:\\s|$)");
+        for (String path : messages.getKeys(true)) {
+            assertFalse(numbered.matcher(path).find(), path);
+            if (!messages.isString(path)) continue;
+            String text = messages.getString(path);
+            if (path.endsWith(".usage") || path.endsWith("-usage"))
+                assertTrue(syntax.matcher(text).find(), path);
+            if (path.endsWith(".description") || path.endsWith("-description"))
+                assertFalse(
+                        text.isBlank()
+                                || text.stripLeading().startsWith("/")
+                                || text.strip().matches("<[^>]+>"),
+                        path);
+        }
+    }
+
+    @Test
     void displayTextUsesThemeTagsAndGuiControlsInheritSharedButtons() throws Exception {
         var legacy = Pattern.compile("(?i)§|&(?:#[0-9a-f]{6}|[0-9a-fk-orx])");
         for (String resource : PRESENTATION) {

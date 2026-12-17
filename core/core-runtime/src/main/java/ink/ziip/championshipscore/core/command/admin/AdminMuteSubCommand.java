@@ -38,13 +38,13 @@ public final class AdminMuteSubCommand extends BaseSubCommand {
                 action.name().toLowerCase(java.util.Locale.ROOT),
                 switch (action) {
                     case MUTE -> MessageConfig.codeText("admin.command.mute.description");
-                    case TEMPMUTE -> MessageConfig.codeText("admin.command.mute.usage");
-                    case UNMUTE -> MessageConfig.codeText("admin.command.mute.constructor-3");
+                    case TEMPMUTE -> MessageConfig.codeText("admin.command.tempmute.description");
+                    case UNMUTE -> MessageConfig.codeText("admin.command.unmute.description");
                 },
                 switch (action) {
-                    case MUTE -> MessageConfig.codeText("admin.command.mute.constructor-4");
-                    case TEMPMUTE -> MessageConfig.codeText("admin.command.mute.constructor-5");
-                    case UNMUTE -> MessageConfig.codeText("admin.command.mute.constructor-6");
+                    case MUTE -> MessageConfig.codeText("admin.command.mute.usage");
+                    case TEMPMUTE -> MessageConfig.codeText("admin.command.tempmute.usage");
+                    case UNMUTE -> MessageConfig.codeText("admin.command.unmute.usage");
                 },
                 ADMIN_PERMISSION);
         this.action = action;

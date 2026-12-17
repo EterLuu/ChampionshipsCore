@@ -12,24 +12,24 @@ import java.util.Locale;
  */
 public enum RiptideLevelType {
     MATH(
-            "games.RiptideRush.level-type.math-1",
-            "games.RiptideRush.level-type.math-2",
+            "games.RiptideRush.level-type.math.name",
+            "games.RiptideRush.level-type.math.description",
             Material.RED_CONCRETE),
     PASS(
-            "games.RiptideRush.level-type.pass-1",
-            "games.RiptideRush.level-type.pass-2",
+            "games.RiptideRush.level-type.pass.name",
+            "games.RiptideRush.level-type.pass.description",
             Material.IRON_BARS),
     COLOR_FLOOR(
-            "games.RiptideRush.level-type.color-floor-1",
-            "games.RiptideRush.level-type.color-floor-2",
+            "games.RiptideRush.level-type.color-floor.name",
+            "games.RiptideRush.level-type.color-floor.description",
             Material.LIME_CONCRETE),
     DODGE(
-            "games.RiptideRush.level-type.dodge-1",
-            "games.RiptideRush.level-type.dodge-2",
+            "games.RiptideRush.level-type.dodge.name",
+            "games.RiptideRush.level-type.dodge.description",
             Material.SWEET_BERRIES),
     RHYTHM(
-            "games.RiptideRush.level-type.rhythm-1",
-            "games.RiptideRush.level-type.rhythm-2",
+            "games.RiptideRush.level-type.rhythm.name",
+            "games.RiptideRush.level-type.rhythm.description",
             Material.IRON_TRAPDOOR);
 
     private final String displayName;

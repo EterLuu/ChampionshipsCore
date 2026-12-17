@@ -20,7 +20,7 @@ public final class BuildMartRowLayoutPlanner {
         if (baseSize.getBlockX() < 1 || baseSize.getBlockY() < 1 || baseSize.getBlockZ() < 1)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.BuildMart.row-layout-planner.step-1", baseSize));
+                            "studio.games.BuildMart.base-layout.invalid-dimensions", baseSize));
         int blocks = baseSize.getBlockX() + ROW_CLEARANCE_BLOCKS;
         int aligned = Math.floorDiv(blocks + CHUNK_SIZE - 1, CHUNK_SIZE) * CHUNK_SIZE;
         return new Vector(aligned, 0, 0);
@@ -33,7 +33,7 @@ public final class BuildMartRowLayoutPlanner {
         if (!Double.isFinite(minimum) || minimum > Integer.MAX_VALUE - CHUNK_SIZE)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.BuildMart.row-layout-planner.generated-origin-1"));
+                            "studio.games.BuildMart.base-layout.coordinates-out-of-range"));
         int alignedX =
                 Math.floorDiv((int) Math.ceil(minimum) + CHUNK_SIZE - 1, CHUNK_SIZE) * CHUNK_SIZE;
         return new Vector(alignedX, sourceOrigin.getY(), sourceOrigin.getZ());

@@ -63,9 +63,11 @@ public final class CountdownBlockDisappearance {
         if (volume <= 0 || volume > MAX_SELECTION_VOLUME) {
             instance.logGame(
                     java.util.logging.Level.WARNING,
-                    MessageConfig.logText("logs.games.TGTTOS.countdown.start-1"),
+                    MessageConfig.logText("logs.games.TGTTOS.countdown-blocks.tag"),
                     MessageConfig.logText(
-                            "logs.games.TGTTOS.countdown.start-2", volume, MAX_SELECTION_VOLUME));
+                            "logs.games.TGTTOS.countdown-blocks.volume-limit-exceeded",
+                            volume,
+                            MAX_SELECTION_VOLUME));
             return;
         }
 

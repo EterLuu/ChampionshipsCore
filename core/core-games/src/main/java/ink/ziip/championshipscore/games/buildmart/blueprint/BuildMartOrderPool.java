@@ -67,9 +67,9 @@ public class BuildMartOrderPool {
                                     LogText.formatModuleLog(
                                             "BuildMart",
                                             MessageConfig.logText(
-                                                    "logs.games.BuildMart.order-pool.load-2"),
+                                                    "logs.games.BuildMart.order-pool.blueprint-tag"),
                                             MessageConfig.logText(
-                                                    "logs.games.BuildMart.order-pool.load-3",
+                                                    "logs.games.BuildMart.order-pool.duplicate-blueprint",
                                                     blueprint.getId(),
                                                     file.getName())));
                     continue;
@@ -82,9 +82,9 @@ public class BuildMartOrderPool {
                                     LogText.formatModuleLog(
                                             "BuildMart",
                                             MessageConfig.logText(
-                                                    "logs.games.BuildMart.order-pool.load-2"),
+                                                    "logs.games.BuildMart.order-pool.blueprint-tag"),
                                             MessageConfig.logText(
-                                                    "logs.games.BuildMart.order-pool.load-4",
+                                                    "logs.games.BuildMart.order-pool.invalid-stars",
                                                     blueprint.getId(),
                                                     stars)));
                 }
@@ -94,9 +94,10 @@ public class BuildMartOrderPool {
                 .info(
                         LogText.formatModuleLog(
                                 "BuildMart",
-                                MessageConfig.logText("logs.games.BuildMart.order-pool.load-2"),
                                 MessageConfig.logText(
-                                        "logs.games.BuildMart.order-pool.load-5",
+                                        "logs.games.BuildMart.order-pool.blueprint-tag"),
+                                MessageConfig.logText(
+                                        "logs.games.BuildMart.order-pool.summary",
                                         pool.normal.size(),
                                         pool.golden.size())));
         return pool;

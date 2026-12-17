@@ -22,7 +22,15 @@
 
 共享样式和时长归 `presentation`。服务器、管理、赛事、队伍、日常、观战与地图工坊分别使用 `server`、`admin`、`event`、`team`、`daily`、`spectator` 与 `studio`。游戏编辑提示归 `studio.games.<PascalCase>`，局内文案归 `games.<PascalCase>`，共用文案归 `games.common`。消息只使用 MiniMessage 与 `%player%`、`%arg1%` 等百分号参数。侧栏回退模板在交给侧栏时转换为原生字段。Bingo 双语资源也使用从 1 开始的 `%argN%`，原有运行语言覆盖仍可读取。冻结时为协议 12 和共享卡片渲染器转换模板参数，保留既有清单约定。
 
-此次调整保留版本号 2。上线前须按领域迁移已有运行覆盖，核对自定义值、前缀及参数。仅靠版本号无法判断旧路径是否已迁移。
+### 消息键命名与迁移
+
+按领域、场景和文案含义命名。除游戏登记名外，新键使用小写连字符。任何层级的键都不能以数字结尾，也不要用序数或字母代替流水号。不要把 Java 类名、方法名或构造参数顺序写进路径。地图未发布用 `studio.session.start-failure.unpublished`，队伍已参赛用 `games.common.start-validation.team-busy`，世界加载失败用 `logs.server.world.load-world.failed`。参数中的数字仍保留，例如 `%arg1%`。
+
+命令的 `description` 写功能说明，`usage` 写完整命令语法。永久禁言、限时禁言与解除禁言各自使用 `admin.command` 下的 `mute`、`tempmute`、`unmute`。决赛控制说明按动作命名，例如 `event.finale.command.dodgebolt.pause-description`。共用语法由 `event.finale.command.area-control.usage` 与 `player-arg` 或 `team-arg` 拼接，参数片段保留前导空格。
+
+本次保留版本号 2。上线前从旧配置一次性读取所有自定义值，按原文含义映射后再写入新路径。尤其要先把旧版 `admin.command.mute.usage` 的限时禁言说明移到 `admin.command.tempmute.description`，再将永久禁言的语法写入 `admin.command.mute.usage`。决赛的 `area-control.usage` 也从队伍参数改为完整语法。仅靠版本号无法判断旧路径是否已迁移。核对自定义值、前缀及参数后再配套更新插件。
+
+`PresentationUnificationGuardTest` 和 `scripts/check-source-layout.py` 检查数字结尾的键。`LanguageResourcesTest` 核对配置声明、Java 引用与资源叶节点，动态生成的键须覆盖完整取值范围。`GameMessageIntegrationTest` 检查生产代码读取及重载回退。
 
 ## 文本与侧栏
 
@@ -175,7 +183,7 @@ AuthBridge 与 AuthProxy 的准入、在线踢出封禁文案复用 common 的 `
 
 烫手鳕鱼、霜冻决斗、激光方盒共用 `GamePickup`。创建时传入给玩家看的物品和静止或浮动旋转模式。三个游戏均使用浮动旋转，霜冻决斗展示金块，另两款展示具体道具。场地负责生成、领取资格、奖励、冷却和清理，动作栏提示随本局 HUD 刷新。快捷栏物品名通过 `games.common.game-pickup.held-name` 拼合带样式的名称和使用说明。持鱼者技能同样显示效果。激光方盒使用已配置的装备 lore 生成手持说明，`games.LaserBox.item-shield`、`item-grenade`、`item-strike`、`item-reveal` 中的 `%item%` 引用完整名称。
 
-Frostbite 实际道具统一由 `frostbite/presentation/FrostbiteItemPresentation` 创建，运行场地负责何时发放和使用。名称/描述仍读取既有 `games.FrostbiteFrenzy.item.<类型>` 覆盖。名称样式与拾取提示模板分别来自 `games.FrostbiteFrenzy.items.display-name` / `pickup-hint`，完整多行 lore 来自 `games.FrostbiteFrenzy.item-presentation.lore`，支持 `%title%`、`%description%` 和显式空列表。参数只插入一次，不强制追加颜色或说明。真实材质、不可破坏、道具类型 PDC 和每把弓的独立 UUID 属于玩法身份，整理展示时必须保持。
+Frostbite 实际道具统一由 `frostbite/presentation/FrostbiteItemPresentation` 创建，运行场地负责何时发放和使用。道具名称和说明读取 `games.FrostbiteFrenzy.item.<类型>.title` 与 `description`，字段未初始化时使用 `games.FrostbiteFrenzy.item-fallbacks.<类型>` 下的同名键。两处类型名统一使用连字符，例如 `hot-rod` 和 `frost-trap`。名称样式与拾取提示模板分别来自 `games.FrostbiteFrenzy.items.display-name` / `pickup-hint`，完整多行 lore 来自 `games.FrostbiteFrenzy.item-presentation.lore`，支持 `%title%`、`%description%` 和显式空列表。参数只插入一次，不强制追加颜色或说明。真实材质、不可破坏、道具类型 PDC 和每把弓的独立 UUID 属于玩法身份，整理展示时必须保持。
 
 BuildMart 材料标签的 `presentation.material-display` 在 `config/message.yml` 中定义正整数 `columns`、整体 `style`、完整 `entry` 和列间 `separator`。默认仍是白色、每行两项及“材料 × 数量”。`MaterialDisplayFormat` 在发布配置前校验整份快照，非法列数/模板类型不能替换已接受配置，删除覆盖恢复内置默认，空条目和空分隔符保留。条目通过共享 `ComponentTemplates` 插入 `%material%` 的 Adventure 翻译节点和 `%count%`，不能将客户端材料译名提前转换为纯文本或再展开材料名里的参数。换行按同一快照的列数生成，方块材料计数、普通/黄金区域规则、实体所属场地和清理仍归原机制入口。
 

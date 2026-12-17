@@ -371,7 +371,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                             uuid,
                             visibilityOwner,
                             MessageConfig.logText(
-                                    "logs.games.ParkourWarrior.team-area.start-formal-preparation-1"));
+                                    "logs.games.ParkourWarrior.visibility.teammates-only"));
 
         plugin.getTeamManager().setCollision(false);
 
@@ -469,7 +469,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                             player.getUniqueId(),
                             visibilityOwner,
                             MessageConfig.logText(
-                                    "logs.games.ParkourWarrior.team-area.start-formal-preparation-1"));
+                                    "logs.games.ParkourWarrior.visibility.teammates-only"));
     }
 
     public void showOnlinePlayers(Player player) {

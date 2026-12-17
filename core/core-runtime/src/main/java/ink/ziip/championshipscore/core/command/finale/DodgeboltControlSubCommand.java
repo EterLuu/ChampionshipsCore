@@ -22,7 +22,7 @@ final class DodgeboltControlSubCommand extends BaseSubCommand {
                 plugin,
                 name,
                 description,
-                MessageConfig.codeText("games.Dodgebolt.command.control.description", name));
+                MessageConfig.codeText("event.finale.command.dodgebolt.control-usage", name));
     }
 
     @Override

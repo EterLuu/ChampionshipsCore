@@ -326,8 +326,8 @@ public class ScheduleManager extends BaseManager {
                         LogText.formatGameLog(
                                 gameTypeEnum,
                                 "-",
-                                MessageConfig.logText("logs.server.schedule.abort-formal-event-1"),
-                                MessageConfig.logText("logs.server.schedule.abort-formal-event-2"),
+                                MessageConfig.logText("logs.server.schedule.tag"),
+                                MessageConfig.logText("logs.server.schedule.abort-tag"),
                                 reason));
         return true;
     }

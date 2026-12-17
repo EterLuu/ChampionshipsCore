@@ -148,8 +148,8 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
                 || !config.hasFinishLine()) {
             slot.log(
                     java.util.logging.Level.WARNING,
-                    MessageConfig.logText("logs.games.AceRace.area.start-game-preparation-1"),
-                    MessageConfig.logText("logs.games.AceRace.area.start-game-preparation-2"));
+                    MessageConfig.logText("logs.games.AceRace.session.start-tag"),
+                    MessageConfig.logText("logs.games.AceRace.session.incomplete-course"));
             abortAndReset();
             return;
         }

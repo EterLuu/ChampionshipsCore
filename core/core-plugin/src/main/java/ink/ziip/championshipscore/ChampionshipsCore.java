@@ -124,9 +124,9 @@ public final class ChampionshipsCore extends RuntimePlugin {
             String message =
                     LogText.formatModuleLog(
                             "Bootstrap",
-                            MessageConfig.logText("logs.bootstrap.on-enable-1"),
+                            MessageConfig.logText("logs.bootstrap.dependency-tag"),
                             MessageConfig.logText(
-                                    "logs.bootstrap.on-enable-2",
+                                    "logs.bootstrap.missing-plugin",
                                     String.join(", ", missingDependencies)));
             if (getLogManager() != null) getLogManager().important(message);
             else getLogger().severe(message);
@@ -145,7 +145,7 @@ public final class ChampionshipsCore extends RuntimePlugin {
                             scheduleBootstrap(
                                     generation,
                                     failure,
-                                    "logs.bootstrap.finish-bootstrap-2",
+                                    "logs.bootstrap.database-failed",
                                     () -> finishManagerBootstrap(generation, startNanos)));
         } catch (RuntimeException failure) {
             failBootstrap("logs.bootstrap.construction-failed", failure);
@@ -189,7 +189,7 @@ public final class ChampionshipsCore extends RuntimePlugin {
     private String bootstrapError(String key) {
         return LogText.formatModuleLog(
                 "Bootstrap",
-                MessageConfig.logText("logs.bootstrap.finish-manager-bootstrap-2"),
+                MessageConfig.logText("logs.bootstrap.startup-tag"),
                 MessageConfig.logText(key));
     }
 
@@ -225,7 +225,7 @@ public final class ChampionshipsCore extends RuntimePlugin {
         String readyMessage =
                 LogText.formatModuleLog(
                         "Bootstrap",
-                        MessageConfig.logText("logs.bootstrap.finish-manager-bootstrap-2"),
+                        MessageConfig.logText("logs.bootstrap.startup-tag"),
                         MessageConfig.logText(
                                 "logs.bootstrap.ready",
                                 CCConfig.MODE,

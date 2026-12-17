@@ -944,21 +944,20 @@ public class PrepareSessionManager extends BaseManager
             @NotNull GameTypeEnum gameType, @NotNull String mapName) {
         ArenaSlotManager<?, ?> mgr = plugin.getGameManager().getAreaManager(gameType);
         var config = mgr == null ? null : mgr.getMapConfig(mapName);
-        if (config == null)
-            return MessageConfig.codeText("studio.session.get-start-failure-reason-1");
+        if (config == null) return MessageConfig.codeText("studio.session.start-failure.missing");
         if (!config.isPreparePublished())
-            return MessageConfig.codeText("studio.session.get-start-failure-reason-2");
+            return MessageConfig.codeText("studio.session.start-failure.unpublished");
         if (config.isPrepareDirty())
-            return MessageConfig.codeText("studio.session.get-start-failure-reason-3");
+            return MessageConfig.codeText("studio.session.start-failure.dirty");
         if (!config.isPrepareReady())
-            return MessageConfig.codeText("studio.session.get-start-failure-reason-4");
+            return MessageConfig.codeText("studio.session.start-failure.incomplete");
         var owner = mapLocks.get(lockKey(gameType, mapName));
         var editor = owner == null ? null : sessionOf(owner);
         if (writes.busy(config)
                 || owner != null
                         && (editor == null
                                 || !(editor.getTarget() instanceof TemplateEditorTarget)))
-            return MessageConfig.codeText("studio.session.get-start-failure-reason-5");
+            return MessageConfig.codeText("studio.session.start-failure.editing");
         return null;
     }
 

@@ -25,7 +25,7 @@ public final class FinaleMainCommand extends BaseMainCommand {
                         default ->
                                 throw new IllegalStateException(
                                         MessageConfig.codeText(
-                                                "event.finale.command.usage",
+                                                "event.finale.command.unsupported-command",
                                                 definition.gameType()));
                     });
         }

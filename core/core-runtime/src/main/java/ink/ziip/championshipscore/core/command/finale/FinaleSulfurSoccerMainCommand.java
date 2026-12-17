@@ -19,41 +19,42 @@ final class FinaleSulfurSoccerMainCommand extends BaseMainCommand {
                         plugin,
                         definition,
                         "pause",
-                        MessageConfig.codeText("event.finale.command.sulfur-soccer.usage")));
+                        MessageConfig.codeText(
+                                "event.finale.command.sulfur-soccer.pause-description")));
         addSubCommand(
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
                         "resume",
                         MessageConfig.codeText(
-                                "event.finale.command.sulfur-soccer.constructor-3")));
+                                "event.finale.command.sulfur-soccer.resume-description")));
         addSubCommand(
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
                         "restart-round",
                         MessageConfig.codeText(
-                                "event.finale.command.sulfur-soccer.constructor-4")));
+                                "event.finale.command.sulfur-soccer.restart-description")));
         addSubCommand(
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
                         "eliminate",
                         MessageConfig.codeText(
-                                "event.finale.command.sulfur-soccer.constructor-5")));
+                                "event.finale.command.sulfur-soccer.eliminate-description")));
         addSubCommand(
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
                         "force-win",
                         MessageConfig.codeText(
-                                "event.finale.command.sulfur-soccer.constructor-6")));
+                                "event.finale.command.sulfur-soccer.force-win-description")));
         addSubCommand(
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
                         "stop",
                         MessageConfig.codeText(
-                                "event.finale.command.sulfur-soccer.constructor-7")));
+                                "event.finale.command.sulfur-soccer.abort-description")));
     }
 }

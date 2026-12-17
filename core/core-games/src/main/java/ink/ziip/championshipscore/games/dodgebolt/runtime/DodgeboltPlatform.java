@@ -313,8 +313,8 @@ final class DodgeboltPlatform implements AutoCloseable {
                 || leftChampionshipTeam == null) {
             area.logPlatform(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.Dodgebolt.area.apply-finalist-colors-1"),
-                    MessageConfig.logText("logs.games.Dodgebolt.area.apply-finalist-colors-2"));
+                    MessageConfig.logText("logs.games.Dodgebolt.team-colors.tag"),
+                    MessageConfig.logText("logs.games.Dodgebolt.team-colors.missing-requirements"));
             return;
         }
 
@@ -328,8 +328,8 @@ final class DodgeboltPlatform implements AutoCloseable {
                 || leftCarpet == null) {
             area.logPlatform(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.Dodgebolt.area.apply-finalist-colors-1"),
-                    MessageConfig.logText("logs.games.Dodgebolt.area.apply-finalist-colors-3"));
+                    MessageConfig.logText("logs.games.Dodgebolt.team-colors.tag"),
+                    MessageConfig.logText("logs.games.Dodgebolt.team-colors.unknown-color"));
             return;
         }
 
@@ -354,9 +354,9 @@ final class DodgeboltPlatform implements AutoCloseable {
                         leftCarpet);
         area.logPlatform(
                 Level.INFO,
-                MessageConfig.logText("logs.games.Dodgebolt.area.apply-finalist-colors-1"),
+                MessageConfig.logText("logs.games.Dodgebolt.team-colors.tag"),
                 MessageConfig.logText(
-                        "logs.games.Dodgebolt.area.apply-finalist-colors-4",
+                        "logs.games.Dodgebolt.team-colors.applied",
                         rightChampionshipTeam.getName(),
                         rightChampionshipTeam.getColorName(),
                         leftChampionshipTeam.getName(),

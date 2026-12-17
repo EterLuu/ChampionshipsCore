@@ -17,7 +17,7 @@ public final class ArenaLayoutPlanner {
         Vector vector = VectorConfig.read(value);
         if (vector == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.arena-layout-planner.read-vector-2"));
+                    MessageConfig.codeText("studio.layout.incomplete-coordinates"));
         return vector;
     }
 

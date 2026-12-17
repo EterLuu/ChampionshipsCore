@@ -363,7 +363,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         }
         String playerName =
                 disconnected == null
-                        ? MessageConfig.codeText("games.Dodgebolt.pause-match-1")
+                        ? MessageConfig.codeText("games.Dodgebolt.pause-admin")
                         : CoreMessages.formatPlayerName(plugin, disconnected);
         audience.message(DodgeboltMessages.DODGEBOLT_PAUSED.replace("%player%", playerName));
         sendPauseTitle(disconnected);
@@ -374,7 +374,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     private void sendPauseTitle(@Nullable UUID disconnected) {
         String playerName =
                 disconnected == null
-                        ? MessageConfig.codeText("games.Dodgebolt.pause-match-1")
+                        ? MessageConfig.codeText("games.Dodgebolt.pause-admin")
                         : CoreMessages.formatPlayerName(plugin, disconnected);
         audience.title(
                 DodgeboltMessages.DODGEBOLT_PAUSED_TITLE,

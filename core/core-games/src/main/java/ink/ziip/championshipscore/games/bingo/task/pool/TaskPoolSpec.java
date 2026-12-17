@@ -109,7 +109,8 @@ public final class TaskPoolSpec {
                             logger.warning(
                                     gameLog(
                                             MessageConfig.logText(
-                                                    "logs.games.Bingo.pool.to-pool-2", e.key())));
+                                                    "logs.games.Bingo.tasks.unobtainable-item",
+                                                    e.key())));
                         } else {
                             b.item(m, e.count(), difficulty, e.dimension(), e.category());
                         }
@@ -139,7 +140,8 @@ public final class TaskPoolSpec {
                             logger.warning(
                                     gameLog(
                                             MessageConfig.logText(
-                                                    "logs.games.Bingo.pool.to-pool-3", e.key())));
+                                                    "logs.games.Bingo.tasks.invalid-potion",
+                                                    e.key())));
                         } else {
                             b.potion(
                                     form,
@@ -163,7 +165,8 @@ public final class TaskPoolSpec {
                             logger.warning(
                                     gameLog(
                                             MessageConfig.logText(
-                                                    "logs.games.Bingo.pool.to-pool-4", e.key())));
+                                                    "logs.games.Bingo.tasks.invalid-craft",
+                                                    e.key())));
                         } else {
                             b.craft(m, e.count(), difficulty, e.dimension(), e.category());
                         }
@@ -196,7 +199,7 @@ public final class TaskPoolSpec {
                             logger.warning(
                                     gameLog(
                                             MessageConfig.logText(
-                                                    "logs.games.Bingo.pool.to-pool-5")));
+                                                    "logs.games.Bingo.tasks.empty-one-of")));
                         } else {
                             Material display = null;
                             if (e.key() != null && !e.key().isBlank()) {
@@ -231,7 +234,7 @@ public final class TaskPoolSpec {
                             logger.warning(
                                     gameLog(
                                             MessageConfig.logText(
-                                                    "logs.games.Bingo.pool.to-pool-6")));
+                                                    "logs.games.Bingo.tasks.empty-all-of")));
                         } else {
                             Material display = null;
                             if (e.key() != null && !e.key().isBlank()) {
@@ -302,7 +305,7 @@ public final class TaskPoolSpec {
                 logger.warning(
                         gameLog(
                                 MessageConfig.logText(
-                                        "logs.games.Bingo.pool.to-pool-1", e.kind(), e.key())));
+                                        "logs.games.Bingo.tasks.invalid-task", e.kind(), e.key())));
             }
         }
         return b.build();
@@ -314,7 +317,7 @@ public final class TaskPoolSpec {
 
     private static String gameLog(String message) {
         return LogText.formatModuleLog(
-                "Bingo", MessageConfig.logText("logs.games.Bingo.pool.game-log-2"), message);
+                "Bingo", MessageConfig.logText("logs.games.Bingo.tasks.pool-tag"), message);
     }
 
     /** Fluent spec collector that mirrors {@link TaskPool.Builder}; kept for migration tools. */

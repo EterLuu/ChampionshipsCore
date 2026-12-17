@@ -54,7 +54,7 @@ final class RiptideCourseBuild implements AutoCloseable {
             plan(config);
             slot.log(
                     Level.INFO,
-                    MessageConfig.logText("logs.games.RiptideRush.area.start-formal-preparation-3"),
+                    MessageConfig.logText("logs.games.RiptideRush.session.random-course"),
                     "seed="
                             + coursePlan.seed()
                             + " generator="

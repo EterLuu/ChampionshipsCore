@@ -149,7 +149,7 @@ public final class BuildMartBlueprintAuditSubCommand extends BaseSubCommand {
         String map =
                 config == null
                         ? MessageConfig.codeText(
-                                "studio.games.BuildMart.blueprint.command.audit.show-all-1")
+                                "studio.games.BuildMart.blueprint.command.audit.manifest-missing")
                         : config.getAreaName();
         CoreMessages.sendAdminInfo(
                 sender,
@@ -172,7 +172,7 @@ public final class BuildMartBlueprintAuditSubCommand extends BaseSubCommand {
                             : audit.fullyCovered()
                                     ? "✓"
                                     : MessageConfig.codeText(
-                                            "studio.games.BuildMart.blueprint.command.audit.show-all-2",
+                                            "studio.games.BuildMart.blueprint.command.audit.missing-materials",
                                             audit.uncoveredMaterials().size());
             String stars =
                     audit.configuredStars() == audit.suggestedStars()

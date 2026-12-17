@@ -78,8 +78,7 @@ final class DodgeboltArrows {
         meta.getPersistentDataContainer()
                 .set(area.tokenSideKey, PersistentDataType.STRING, side.name());
         meta.displayName(
-                LegacyText.component(
-                        MessageConfig.codeText("games.Dodgebolt.spawn-arrow-token-1")));
+                LegacyText.component(MessageConfig.codeText("games.Dodgebolt.arrow-name")));
         stack.setItemMeta(meta);
         Item item = location.getWorld().dropItem(location, stack);
         item.setPickupDelay(0);
@@ -118,9 +117,7 @@ final class DodgeboltArrows {
         ItemMeta meta = bow.getItemMeta();
         meta.setUnbreakable(true);
         meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
-        meta.displayName(
-                LegacyText.component(
-                        MessageConfig.codeText("games.Dodgebolt.give-bows-to-alive-players-1")));
+        meta.displayName(LegacyText.component(MessageConfig.codeText("games.Dodgebolt.bow-name")));
         bow.setItemMeta(meta);
         player.getInventory().setItem(0, bow);
         player.getInventory().setHeldItemSlot(0);

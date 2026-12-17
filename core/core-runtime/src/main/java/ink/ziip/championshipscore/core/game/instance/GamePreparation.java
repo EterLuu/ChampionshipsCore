@@ -232,9 +232,8 @@ final class GamePreparation {
             }
             instance.logGame(
                     Level.INFO,
-                    MessageConfig.logText("logs.games.common.session.reset-game-1"),
-                    MessageConfig.logText(
-                            "logs.games.common.session.start-final-countdown-1", run.remaining));
+                    MessageConfig.logText("logs.games.common.session.flow-tag"),
+                    MessageConfig.logText("logs.games.common.session.countdown", run.remaining));
             schedule(run, () -> tickCountdown(run, gameTitle, start, onStart));
         } catch (Throwable error) {
             fail(run, error);
@@ -367,9 +366,9 @@ final class GamePreparation {
         if (!belongsToCurrentRun(run)) return;
         instance.logGame(
                 Level.SEVERE,
-                MessageConfig.logText("logs.games.common.session.reset-game-1"),
+                MessageConfig.logText("logs.games.common.session.flow-tag"),
                 MessageConfig.logText(
-                        "logs.games.common.session.start-final-countdown-2", error.getMessage()));
+                        "logs.games.common.session.start-failed", error.getMessage()));
         long cancellation = cancelIntroduction();
         if (revision != cancellation) return;
         cancelCountdown();

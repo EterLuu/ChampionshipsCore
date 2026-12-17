@@ -26,7 +26,7 @@ final class FormalEventMapRename {
         String snapshot = config.captureRuntimeConfiguration();
         if (snapshot == null)
             throw new IllegalStateException(
-                    MessageConfig.codeText("studio.formal-event-map-rename.rename-1"));
+                    MessageConfig.codeText("studio.rename.main-config-unavailable"));
 
         var candidate = copy(snapshot);
         boolean changed = replaceRegistrations(candidate, game, oldName, newName);
