@@ -32,8 +32,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
     private static final String DEFAULT_OWNER = "system:default";
     private static final PlayerVisibilityState DEFAULT_STATE =
             PlayerVisibilityState.all(
-                    DEFAULT_OWNER,
-                    MessageConfig.codeText("player-visibility-manager.default-state-1"));
+                    DEFAULT_OWNER, MessageConfig.codeText("admin.visibility.unrestricted"));
 
     private volatile boolean loaded;
     private long generation;
@@ -250,41 +249,30 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
             else hidden++;
         }
         List<String> result = new ArrayList<>();
+        result.add(MessageConfig.codeText("admin.visibility.mode", state.mode(), state.owner()));
+        result.add(MessageConfig.codeText("admin.visibility.reason", state.reason()));
         result.add(
                 MessageConfig.codeText(
-                        "player-visibility-manager.describe-1", state.mode(), state.owner()));
-        result.add(MessageConfig.codeText("player-visibility-manager.describe-2", state.reason()));
-        result.add(
-                MessageConfig.codeText(
-                        "player-visibility-manager.describe-8",
+                        "admin.visibility.identity",
                         (plugin.getGameManager().getSpectatorManager().isGameSpectator(playerId)
                                 ? participant != null && spectator == null
-                                        ? MessageConfig.codeText(
-                                                "player-visibility-manager.describe-6")
-                                        : MessageConfig.codeText(
-                                                "player-visibility-manager.describe-5")
+                                        ? MessageConfig.codeText("admin.visibility.eliminated")
+                                        : MessageConfig.codeText("admin.visibility.spectator")
                                 : participant != null
-                                        ? MessageConfig.codeText(
-                                                "player-visibility-manager.describe-4")
-                                        : MessageConfig.codeText(
-                                                "player-visibility-manager.describe-3")),
+                                        ? MessageConfig.codeText("admin.visibility.participant")
+                                        : MessageConfig.codeText("admin.visibility.idle")),
                         (forcedAll
-                                ? MessageConfig.codeText("player-visibility-manager.describe-7")
+                                ? MessageConfig.codeText("admin.visibility.always-visible")
                                 : "")));
-        result.add(MessageConfig.codeText("player-visibility-manager.describe-9"));
+        result.add(MessageConfig.codeText("admin.visibility.policy"));
         if (!state.teamIds().isEmpty())
-            result.add(
-                    MessageConfig.codeText(
-                            "player-visibility-manager.describe-10", state.teamIds()));
+            result.add(MessageConfig.codeText("admin.visibility.teams", state.teamIds()));
         if (!state.playerIds().isEmpty())
-            result.add(
-                    MessageConfig.codeText(
-                            "player-visibility-manager.describe-11", state.playerIds()));
+            result.add(MessageConfig.codeText("admin.visibility.players", state.playerIds()));
         UUID session = sessionByPlayer.get(playerId);
         if (session != null)
-            result.add(MessageConfig.codeText("player-visibility-manager.describe-12", session));
-        result.add(
-                MessageConfig.codeText("player-visibility-manager.describe-13", visible, hidden));
+            result.add(MessageConfig.codeText("admin.visibility.session", session));
+        result.add(MessageConfig.codeText("admin.visibility.counts", visible, hidden));
         return List.copyOf(result);
     }
 

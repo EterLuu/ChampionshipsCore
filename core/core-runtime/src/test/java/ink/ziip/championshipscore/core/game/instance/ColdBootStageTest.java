@@ -40,8 +40,7 @@ class ColdBootStageTest {
         assertTrue(
                 messages.getFirst()
                         .contains(
-                                MessageConfig.codeText("base-game-instance.initializing")
-                                        + " · world"));
+                                MessageConfig.codeText("games.common.initializing") + " · world"));
         assertFalse(messages.getFirst().contains("END ·"));
 
         for (var stage :

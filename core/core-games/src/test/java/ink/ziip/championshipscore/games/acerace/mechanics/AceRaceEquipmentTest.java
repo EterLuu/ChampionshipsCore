@@ -29,11 +29,11 @@ class AceRaceEquipmentTest {
         var core = allocate(TestPlugin.class);
         var config = new MessageConfig(core);
         var document = BundledYaml.load("message.yml");
-        document.set("code-text.ace-race-equipment.elytra-1", "Reloaded equipment");
+        document.set("games.AceRace.equipment.elytra", "Reloaded equipment");
         config.loadFromConfiguration(document);
         assertEquals("Reloaded equipment", AceRaceEquipment.ELYTRA.displayName());
         assertEquals("elytra", AceRaceEquipment.ELYTRA.configValue());
-        document.set("code-text", null);
+        document.set("games.AceRace.equipment.elytra", null);
         config.loadFromConfiguration(document);
         assertEquals("鞘翅", AceRaceEquipment.ELYTRA.displayName());
     }

@@ -34,8 +34,8 @@ public class WorldDeleteSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "delete",
-                MessageConfig.codeText("world-delete-sub-command.constructor-1"),
-                MessageConfig.codeText("world-delete-sub-command.constructor-2"));
+                MessageConfig.codeText("admin.world.command.delete.description"),
+                MessageConfig.codeText("admin.world.command.delete.usage"));
     }
 
     @Override

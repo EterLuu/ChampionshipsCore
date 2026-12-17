@@ -24,8 +24,8 @@ public class WorldCreateSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "create",
-                MessageConfig.codeText("world-create-sub-command.constructor-1"),
-                MessageConfig.codeText("world-create-sub-command.constructor-2"));
+                MessageConfig.codeText("admin.world.command.create.description"),
+                MessageConfig.codeText("admin.world.command.create.usage"));
     }
 
     @Override

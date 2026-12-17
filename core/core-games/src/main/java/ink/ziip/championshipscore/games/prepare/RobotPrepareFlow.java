@@ -72,30 +72,34 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
     public static void configureLanes(
             RuntimePlugin plugin, World world, RobotConfig config, int lanes) throws IOException {
         if (lanes < 1 || lanes > VerificationCourse.MAX_LANES)
-            throw new IOException(MessageConfig.codeText("robot.settings"));
+            throw new IOException(MessageConfig.codeText("games.IAmNotARobot.settings"));
 
         if (world == null
                 || (!config.runtimeWorldName().isBlank()
                         && !world.getName().equals(config.runtimeWorldName())))
-            throw new IOException(MessageConfig.codeText("robot.venue-state"));
+            throw new IOException(MessageConfig.codeText("studio.games.IAmNotARobot.venue-state"));
         if (!config.isPrepareWorldBuilt()) {
             for (Vector floor : floors(0))
                 if (!empty(world, floor))
-                    throw new IOException(MessageConfig.codeText("robot.venue-state"));
+                    throw new IOException(
+                            MessageConfig.codeText("studio.games.IAmNotARobot.venue-state"));
             if (!config.beginMasterInitialization())
-                throw new IOException(MessageConfig.codeText("robot.venue-state"));
+                throw new IOException(
+                        MessageConfig.codeText("studio.games.IAmNotARobot.venue-state"));
             buildMasterVenue(plugin, world);
             requireFloors(world, 0);
             if (!config.completeMasterInitialization())
-                throw new IOException(MessageConfig.codeText("robot.venue-state"));
+                throw new IOException(
+                        MessageConfig.codeText("studio.games.IAmNotARobot.venue-state"));
         } else {
             if (!config.beginLaneReplication(config.lanesToClear()))
-                throw new IOException(MessageConfig.codeText("robot.venue-state"));
+                throw new IOException(
+                        MessageConfig.codeText("studio.games.IAmNotARobot.venue-state"));
             requireFloors(world, 0);
         }
         int previousLanes = config.lanesToClear();
         if (previousLanes < 1 || previousLanes > VerificationCourse.MAX_LANES)
-            throw new IOException(MessageConfig.codeText("robot.settings"));
+            throw new IOException(MessageConfig.codeText("games.IAmNotARobot.settings"));
         replicateMasterVenue(plugin, world, config, previousLanes, lanes);
         for (int lane = 1; lane < lanes; lane++) requireFloors(world, lane);
     }
@@ -125,7 +129,7 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
                     .isSolid())
                 throw new IOException(
                         MessageConfig.codeText(
-                                "robot.venue-floor",
+                                "studio.games.IAmNotARobot.venue-floor",
                                 point.getBlockX(),
                                 point.getBlockY(),
                                 point.getBlockZ()));
@@ -208,7 +212,8 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
                             schematic);
             // Only claim new slots once a snapshot exists. A failed snapshot never touched them.
             if (lanes > previousLanes && !config.beginLaneReplication(lanes))
-                throw new IOException(MessageConfig.codeText("robot.venue-state"));
+                throw new IOException(
+                        MessageConfig.codeText("studio.games.IAmNotARobot.venue-state"));
         }
         if (previousLanes > 1) {
             ArenaPreparer.clearAdditionalCopies(
@@ -227,7 +232,7 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
     public List<String> validateForDisplay(PrepareSession session) {
         var errors = super.validate(session);
         if (!((RobotConfig) session.getTarget().config()).validSettings())
-            errors.add(MessageConfig.codeText("robot.settings"));
+            errors.add(MessageConfig.codeText("games.IAmNotARobot.settings"));
         return errors;
     }
 
@@ -238,7 +243,7 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
         var config = (RobotConfig) session.getTarget().config();
         World world = Bukkit.getWorld(config.runtimeWorldName());
         if (world == null) {
-            errors.add(MessageConfig.codeText("robot.venue-state"));
+            errors.add(MessageConfig.codeText("studio.games.IAmNotARobot.venue-state"));
             return errors;
         }
         try {

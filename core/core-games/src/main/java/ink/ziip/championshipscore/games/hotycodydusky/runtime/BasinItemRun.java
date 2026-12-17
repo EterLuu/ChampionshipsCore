@@ -125,7 +125,8 @@ final class BasinItemRun {
                 || !target.getWorld().equals(player.getWorld())
                 || player.getEyeLocation().distanceSquared(target.getLocation()) > 36) return true;
         if (!area.giveLoot(player, p.loot())) {
-            CoreMessages.sendActionBar(player, MessageConfig.codeText("hoty-items.inventory-full"));
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("games.HotyCodyDusky.items.inventory-full"));
             return true;
         }
         pickups.remove(target.getUniqueId());
@@ -134,7 +135,9 @@ final class BasinItemRun {
                 player,
                 LegacyText.component(
                         MessageConfig.codeText(
-                                "hoty-items.pickup", p.loot().title(), p.loot().description())),
+                                "games.HotyCodyDusky.items.pickup",
+                                p.loot().title(),
+                                p.loot().description())),
                 tick);
         player.playSound(player, Sound.ENTITY_ITEM_PICKUP, 0.8f, 1.3f);
         return true;

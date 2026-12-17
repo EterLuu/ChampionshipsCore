@@ -22,7 +22,7 @@ public class SpawnSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "spawn",
-                MessageConfig.codeText("spawn-sub-command.constructor-1"),
+                MessageConfig.codeText("server.command.spawn.description"),
                 "/cc spawn",
                 PLAYER_PERMISSION);
     }

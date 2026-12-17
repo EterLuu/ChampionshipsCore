@@ -24,17 +24,17 @@ class CodeMessagesTest {
         config.loadFromConfiguration(document);
         assertEquals("60秒", CoreMessages.bossBarTime(60));
         assertEquals("1分1秒", CoreMessages.bossBarTime(61));
-        document.set("code-text.duration.seconds", "%seconds%s");
-        document.set("code-text.duration.minutes-seconds", "%minutes%m %seconds%s");
+        document.set("presentation.duration.seconds", "%seconds%s");
+        document.set("presentation.duration.minutes-seconds", "%minutes%m %seconds%s");
         config.loadFromConfiguration(document);
         assertEquals("60s", CoreMessages.bossBarTime(60));
         assertEquals("1m 1s", CoreMessages.bossBarTime(61));
-        document.set("code-text.duration", null);
+        document.set("presentation.duration", null);
         config.loadFromConfiguration(document);
         assertEquals("1分1秒", CoreMessages.bossBarTime(61));
     }
 
-    private static final String KEY = "core-messages.format-admin-info-1";
+    private static final String KEY = "admin.feedback.info";
 
     private static MessageConfig config() throws Exception {
 
@@ -51,9 +51,9 @@ class CodeMessagesTest {
 
     @Test
     void defaultsAreAvailableBeforePluginBootstrapAndPreserveRawColours() {
-        assertEquals(defaults().getString("code-text." + KEY), MessageConfig.codeText(KEY));
+        assertEquals(defaults().getString(KEY), MessageConfig.codeText(KEY));
         assertEquals(
-                defaults().getString("code-text." + KEY).replace("%arg1%", "hello"),
+                defaults().getString(KEY).replace("%arg1%", "hello"),
                 MessageConfig.codeText(KEY, "hello"));
     }
 
@@ -61,7 +61,7 @@ class CodeMessagesTest {
     void argumentsAreInsertedOnceWithoutInterpretingPlaceholderLikePlayerText() throws Exception {
         var config = config();
         var document = defaults();
-        document.set("code-text." + KEY, "%arg2% %arg1% %arg2%");
+        document.set(KEY, "%arg2% %arg1% %arg2%");
         config.loadFromConfiguration(document);
         assertEquals("$1\\ %arg2% $1\\", MessageConfig.codeText(KEY, "%arg2%", "$1\\"));
         assertThrows(IllegalArgumentException.class, () -> MessageConfig.codeText(KEY, "only one"));
@@ -71,10 +71,10 @@ class CodeMessagesTest {
     void explicitEmptyTextIsPreservedAndMalformedReloadDoesNotPublishChanges() throws Exception {
         var config = config();
         var document = defaults();
-        document.set("code-text." + KEY, "");
+        document.set(KEY, "");
         config.loadFromConfiguration(document);
         assertEquals("", MessageConfig.codeText(KEY));
-        document.set("code-text." + KEY, 123);
+        document.set(KEY, 123);
         assertThrows(IllegalArgumentException.class, () -> config.loadFromConfiguration(document));
         assertEquals("", MessageConfig.codeText(KEY));
         assertThrows(IllegalArgumentException.class, () -> MessageConfig.codeText("missing.key"));
@@ -83,7 +83,7 @@ class CodeMessagesTest {
     @Test
     void nullArgumentsRetainJavaConcatenationBehaviour() throws Exception {
         var document = defaults();
-        document.set("code-text." + KEY, "[%arg1%]");
+        document.set(KEY, "[%arg1%]");
         config().loadFromConfiguration(document);
         assertEquals("[null]", MessageConfig.codeText(KEY, (Object) null));
         Object noLabel =

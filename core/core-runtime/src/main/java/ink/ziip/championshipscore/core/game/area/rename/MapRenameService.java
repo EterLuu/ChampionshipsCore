@@ -243,7 +243,7 @@ public final class MapRenameService {
                     MapEditorMessages.MAP_EDITOR_RENAME_PENDING_SYNC_FAILED);
         undo.push(
                 new Rollback(
-                        MessageConfig.codeText("map-rename-service.rollback-runtime-6"),
+                        MessageConfig.logText("logs.studio.rename.rollback-runtime-6"),
                         restorePoints::run));
         if (context.game() == GameTypeEnum.Bingo) {
             Path dir = plugin.paths().bingoAreasDir();
@@ -254,7 +254,7 @@ public final class MapRenameService {
                             context.newName());
             undo.push(
                     new Rollback(
-                            MessageConfig.codeText("map-rename-service.rollback-runtime-2"),
+                            MessageConfig.logText("logs.studio.rename.rollback-runtime-2"),
                             () -> MapConfigFileRename.rollback(file)));
         } else renameTemplate(context, undo);
         runOnMain(() -> registerTarget(context, undo));
@@ -309,13 +309,13 @@ public final class MapRenameService {
                         config, context.game(), context.oldName(), context.newName());
         undo.push(
                 rollbackOnMain(
-                        MessageConfig.codeText("map-rename-service.rollback-runtime-4"),
+                        MessageConfig.logText("logs.studio.rename.rollback-runtime-4"),
                         () -> FormalEventMapRename.rollback(config, formal)));
         // The loader may fail after publishing its first runtime instance.
         var reservation = context.reservation();
         undo.push(
                 rollbackOnMain(
-                        MessageConfig.codeText("map-rename-service.rollback-runtime-1"),
+                        MessageConfig.logText("logs.studio.rename.rollback-runtime-1"),
                         reservation::discardTarget));
         if (!reservation.loadTarget(""))
             throw new IllegalStateException(
@@ -325,7 +325,7 @@ public final class MapRenameService {
     private void failed(RenameContext context, Deque<Rollback> undo, Throwable failure) {
         undo.addLast(
                 rollbackOnMain(
-                        MessageConfig.codeText("map-rename-service.rollback-runtime-7"),
+                        MessageConfig.logText("logs.studio.rename.rollback-runtime-7"),
                         () -> {
                             if (!context.reservation().restoreSource(""))
                                 throw new IllegalStateException(
@@ -341,8 +341,8 @@ public final class MapRenameService {
         plugin.getLogger()
                 .log(
                         Level.SEVERE,
-                        MessageConfig.codeText(
-                                "map-rename-service.execute-2",
+                        MessageConfig.logText(
+                                "logs.studio.rename.execute-2",
                                 context.oldName(),
                                 context.newName()),
                         failure);

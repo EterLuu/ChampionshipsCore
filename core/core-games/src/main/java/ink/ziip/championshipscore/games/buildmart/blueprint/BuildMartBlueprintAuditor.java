@@ -236,20 +236,25 @@ public final class BuildMartBlueprintAuditor {
         int duplicates = blocks.size() - positions.size();
         if (duplicates > 0)
             warnings.add(
-                    MessageConfig.codeText("build-mart-blueprint-auditor.audit-1", duplicates));
+                    MessageConfig.codeText(
+                            "studio.games.BuildMart.blueprint-auditor.audit-1", duplicates));
         if (outOfBounds > 0)
             warnings.add(
-                    MessageConfig.codeText("build-mart-blueprint-auditor.audit-2", outOfBounds));
+                    MessageConfig.codeText(
+                            "studio.games.BuildMart.blueprint-auditor.audit-2", outOfBounds));
         if (strictConnectable > 0)
             warnings.add(
                     MessageConfig.codeText(
-                            "build-mart-blueprint-auditor.audit-3", strictConnectable));
+                            "studio.games.BuildMart.blueprint-auditor.audit-3", strictConnectable));
         if (!inventory.available())
-            warnings.add(MessageConfig.codeText("build-mart-blueprint-auditor.audit-5"));
+            warnings.add(
+                    MessageConfig.codeText("studio.games.BuildMart.blueprint-auditor.audit-5"));
         else if (!uncovered.isEmpty())
-            warnings.add(MessageConfig.codeText("build-mart-blueprint-auditor.audit-4"));
+            warnings.add(
+                    MessageConfig.codeText("studio.games.BuildMart.blueprint-auditor.audit-4"));
         if (blueprint.getStars() != suggested)
-            warnings.add(MessageConfig.codeText("build-mart-blueprint-auditor.audit-6"));
+            warnings.add(
+                    MessageConfig.codeText("studio.games.BuildMart.blueprint-auditor.audit-6"));
 
         return new Audit(
                 blueprint.getId(),

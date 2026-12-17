@@ -14,7 +14,15 @@
 | `config/rules.yml` | 2 | 21 项游戏介绍、赛程和计分简报 |
 | `games/riptiderush/introduction.yml` | 2 | 教学参数，内置资源为 `core/core-games/src/main/resources/riptiderush/introduction.yml` |
 
-`MessageConfig` 用 `@ConfigSections` 声明各 `*Messages` 字段组，`ConfigurationFields` 统一校验路径与类型。拒绝重复路径、分组实例字段和 final 配置字段。分组不独立读盘或重载。主配置先构造 `CoreConfigSnapshot`，校验成功再发布。保留运营自定义值，区分缺键、空串和空列表。`MessageConfig.codeText` 读取 `code-text`，动态参数只替换一次。
+`MessageConfig` 用 `@ConfigSections` 声明各 `*Messages` 字段组，`ConfigurationFields` 统一校验路径与类型。拒绝重复路径、分组实例字段和 final 配置字段。分组不独立读盘或重载。主配置先构造 `CoreConfigSnapshot`，校验成功再发布。保留运营自定义值，区分缺键、空串和空列表。`MessageConfig.codeText` 按完整领域路径取值，`MessageConfig.logText` 读取 `logs` 下的运维日志。动态参数只替换一次。
+
+## 游戏展示目录与消息分区
+
+`config/message.yml` 的 `catalog.games.<PascalCase>` 是 21 项游戏的展示目录。键取自 `GameTypeEnum.configurationName()`。每项含中文名 `name`、英文名 `english-name`、物品材质 `material`、十六进制色 `color`、分类 `category` 与单行简介 `summary`。例如 `catalog.games.CraftingFeast.material` 默认为 `SMOKER`。运行文件可只改一个字段，其余字段继承内置资源。名称须非空，材质须为有效物品，颜色格式为 `#RRGGBB`，分类与简介均为文本。整份配置通过校验后，`MessageConfig.gameCatalog()` 与 `gameDisplay(game)` 才返回新快照。枚举显示名每次读取当前快照。菜单接入目录前仍沿用自身的布局与图标设置。
+
+共享样式和时长归 `presentation`。服务器、管理、赛事、队伍、日常、观战与地图工坊分别使用 `server`、`admin`、`event`、`team`、`daily`、`spectator` 与 `studio`。游戏编辑提示归 `studio.games.<PascalCase>`，局内文案归 `games.<PascalCase>`，共用文案归 `games.common`。消息只使用 MiniMessage 与 `%player%`、`%arg1%` 等百分号参数。侧栏回退模板在交给侧栏时转换为原生字段。Bingo 双语资源也使用从 1 开始的 `%argN%`，原有运行语言覆盖仍可读取。冻结时为协议 12 和共享卡片渲染器转换模板参数，保留既有清单约定。
+
+此次调整保留版本号 2。上线前须按领域迁移已有运行覆盖，核对自定义值、前缀及参数。仅靠版本号无法判断旧路径是否已迁移。
 
 ## 文本与侧栏
 
@@ -73,7 +81,7 @@ GUI 的菜单标题、按钮材质、槽位、状态、lore 和高亮通过 `con
 
 分页容量、条目偏移和点击目标必须来自同一份内容槽位列表，不能显示读取 `layout.content`，点击仍按固定 36/45 或原始槽号计算。可配置列表使用 `MenuLayout` 保存本次打开背包的尺寸、内容、边框和控件槽位快照。固定控件占用的槽位不计入内容容量，边框不能覆盖条目。菜单持有者保存实际渲染的对象标识，点击不得依靠另一份实时排序重新猜测目标。配置重载后，已打开菜单继续使用其原槽位路由，重新打开时读取新布局。子菜单自己的页码与返回上一级的页码分别保存。颜色、目标队伍等列表也须处理自定义内容区容量变小的情况，不能静默截断。
 
-动态 GUI 行通过 `GuiText.row` 读取各菜单的 `.presentation.detail-row` / `.presentation.description-row`，参数 `%message%` 保留原详情或 Bingo 语言组件的显式样式和字面 token。样式归 GUI，行内容归原领域，不能把样式覆盖写在 Java 中，也不能把详情文本重复复制到 GUI 资源。空模板、局部覆盖、删除恢复默认必须一致。物品自身非斜体仍沿用共用工厂规范。Core 的本地反馈与地图编辑牌子通过 `CoreMessages.styled` 使用 `code-text.bingo-area`、`area-list-gui`、`parkour-tag-chaser-button-step` 的完整包装模板，保留已有消息键及运行自定义正文。牌子颜色和粗体由模板决定，物理牌子位置、朝向、蜡封、发光与编辑生命周期仍归原步骤。不改 Worker 已冻结的同伴传送语言。
+动态 GUI 行通过 `GuiText.row` 读取各菜单的 `.presentation.detail-row` / `.presentation.description-row`，参数 `%message%` 保留原详情或 Bingo 语言组件的显式样式和字面 token。样式归 GUI，行内容归原领域，不能把样式覆盖写在 Java 中，也不能把详情文本重复复制到 GUI 资源。空模板、局部覆盖、删除恢复默认必须一致。物品自身非斜体仍沿用共用工厂规范。Core 的本地反馈与地图编辑牌子通过 `CoreMessages.styled` 使用 `games.Bingo`、`studio.area-list`、`studio.games.ParkourTag.chaser` 的完整包装模板，保留已有消息键及运行自定义正文。牌子颜色和粗体由模板决定，物理牌子位置、朝向、蜡封、发光与编辑生命周期仍归原步骤。不改 Worker 已冻结的同伴传送语言。
 
 固定按钮槽位使用该菜单的 `items.<用途>.slot`，已有 `layout.footer.<用途>` 的菜单继续以其为优先入口。渲染和点击不能分别读取。不同状态确实互斥的按钮可以复用槽位，例如成员页第一页的返回按钮与后续页的上一页按钮。`layout.border: []` 表示不填边框。分页内容区必须至少保留一个非控件槽位。声明 `size` 的菜单以内置尺寸为下限，校验拒绝更小的覆盖值，避免渲染悄悄回退。生产加载通过 Paper 的物品注册表校验材质。结构单测与原生材质/背包验证分别报告，不以无服务器的枚举测试替代平台验证。同屏同时存在的两个控件不能占用同一槽位。互斥例外在 `MenuId` 明确声明，不能靠点击分支顺序决定哪个动作获胜。
 
@@ -93,9 +101,9 @@ Core 和 Worker 的玩家选择窗口共用 `PlayerListPresentation` 与平台 `
 
 ## 队伍和成员操作
 
-`/cc team list` 使用 `code-text.team-list-sub-command` 的 `header`、完整 `row`、`summary`、`empty` 和 `names-separator`，由参数传入队伍、在线/离线名单及计数。整行与汇总只插值一次，名称中同名 token 保留。读取只使用语义键，不能用默认行覆盖管理员自定义标签。DAILY 按现有嵌套约定先对正文展开一次 `%prefix%`，再用公共模板工具处理外层 `%message%` / `%prefix%`。不要把这项兼容行为误删，也不要扩展为任意参数递归替换。
+`/cc team list` 使用 `team.list` 的 `header`、完整 `row`、`summary`、`empty` 和 `names-separator`，由参数传入队伍、在线/离线名单及计数。整行与汇总只插值一次，名称中同名 token 保留。读取只使用语义键，不能用默认行覆盖管理员自定义标签。DAILY 按现有嵌套约定先对正文展开一次 `%prefix%`，再用公共模板工具处理外层 `%message%` / `%prefix%`。不要把这项兼容行为误删，也不要扩展为任意参数递归替换。
 
-队伍命令信息的整行标题和成员行分别由 `code-text.team-manager.info-header` / `info-member` 管理，队伍颜色与名字仅作为参数，不在代码中另加边框。侧栏缺少整个 `boards.daily-lobby` 时从随插件发布的 `config/scoreboards.yml` 读取 DAILY 模板及缺省样式，再应用运行样式覆盖。不能在 Java 中另写品牌、页脚和内容。存在但类型错误、空标题或空行列表继续报错，不能把非法配置当作缺省。已有运行模板优先。旧 `code-text.sidebar-configuration.load-1` 至 `load-6` 值保留供历史配置回退参考，当前 DAILY 内容只由 `config/scoreboards.yml` 拥有。初次侧栏配置失败时不显示代码内虚构的品牌标题。
+队伍命令信息的整行标题和成员行分别由 `team.info.header` / `team.info.member` 管理，队伍颜色与名字仅作为参数，不在代码中另加边框。侧栏缺少整个 `boards.daily-lobby` 时从随插件发布的 `config/scoreboards.yml` 读取 DAILY 模板及缺省样式，再应用运行样式覆盖。不能在 Java 中另写品牌、页脚和内容。存在但类型错误、空标题或空行列表继续报错，不能把非法配置当作缺省。已有运行模板优先。当前 DAILY 内容只由 `config/scoreboards.yml` 拥有。初次侧栏配置失败时不显示代码内虚构的品牌标题。
 
 队伍管理每个窗口绑定实际创建它的菜单实例和原连接，操作只接受当前顶层背包。现有队伍及队伍选择列表保存实际对象快照，删除后同名重建不能接收旧点击。创建成功的返回也绑定本次服务完成时的对象。异步查询/修改的反馈使用独立界面请求票据，回到原玩家实体调度器后核对权限、连接、插件、原窗口、最新请求及目标对象。窗口曾经关闭或打开后，即使回到同一个默认背包也不能复用旧反馈。确认和创建按钮在接受后禁止重复提交，但返回/取消仍可操作。数据库和已接受写入继续由 `TeamManager` 现有生命周期及并发保护拥有。界面失效只取消旧反馈，不能另建业务操作表或回滚已接受写入。原生命令权限仍由命令分发器执行，菜单入口和延迟回调独立复查。
 
@@ -139,15 +147,15 @@ Riptide 保留已有 `category`、`entry`、`choice`、`preview` 等十三个窗
 
 ## 身份、聊天与通知
 
-Core 通知中的中性玩家名由 `code-text.core-messages.player-name` / `player-with-team` 完整模板负责。它们不同于参赛身份、TAB 和聊天使用的共享 `presentation.player` 模板，不能用团队颜色替代中性姓名。个人加分 actionbar、足球首次开球副标题及 Core `bingo` 扩展的排名行分别使用 `base-game-instance.points-actionbar`、`game.start-subtitle` 和 `bingo-placeholder.rank-entry`。格式化保留原始数字语义、颜色、缺失排名回退和非首次开球空副标题。不能借文案调整改变计分、排名、身份查询或比赛状态。
+Core 通知中的中性玩家名由 `server.player-identity.name` / `server.player-identity.with-team` 完整模板负责。它们不同于参赛身份、TAB 和聊天使用的共享 `presentation.player` 模板，不能用团队颜色替代中性姓名。个人加分 actionbar、足球首次开球副标题及 Core `bingo` 扩展的排名行分别使用 `games.common.points-actionbar`、`games.common.start-subtitle` 和 `games.Bingo.placeholder.rank-entry`。格式化保留原始数字语义、颜色、缺失排名回退和非首次开球空副标题。不能借文案调整改变计分、排名、身份查询或比赛状态。
 
 玩家身份、Tab 前缀与聊天行的样式统一读取 `config/message.yml` 中 `presentation.player` 下的 `prefix`、`game-label`、`inactive-name-color`、`identity`、`chat`、`daily-chat`。`%player%` 带现有游戏资格决定的队色，`%player_name%` 是不带颜色的姓名。`%label%`、`%prefix%`、`%identity%` 和 `%message%` 按各模板的用途组合。普通参数只替换一次，消息的翻译组件、显式样式、点击及悬停事件不能经字符串转换丢失。名称颜色配置不能改变参赛资格、队伍身份或旁观显隐规则。Core 以不可变 `PlayerTextFormat` 一次替换整组配置。显式空值保留，删除覆盖恢复当前内置默认，类型错误拒绝本次格式更新。
 
 Core 将完整玩家样式冻结为 manifest 的 `presentation.player.*` 字段，Worker 在 PREPARE 校验并沿用快照，包括 DAILY 旁观者的 `presentation.daily-game` 标签。新对局不得使用 Worker 独立样式。旧快照完全没有该前缀时，才读取 common 的历史兼容资源，不补写旧 manifest 或改变哈希。部分字段或未知版本须报错。Worker 尚未接收任何对局时只可使用兼容默认。收到对局后沿用最近的 Core 展示配置。跨服聊天由发送端冻结整行 Adventure JSON 为可选 `renderedJson`，接收端保留该行。旧元数据和正文仍随消息传输，旧消息没有整行字段时按原样式渲染，未知/损坏 JSON 不静默换成另一种内容。旧接收端忽略新增字段。自定义样式须两服均更新后验收。
 
-组合展示中的分隔符和坐标格式也必须有明确的资源所有者。Riptide 踩色提示使用 `code-text.riptide-presentation.floor-separator`，仍直接追加原目标翻译组件，并保持加速破盾提示优先于普通破盾。配置不能改变玩法判断。地图编辑坐标显示使用 `code-text.gui-text.coordinate` 的三个整数参数，不改变坐标存储或解析。大厅 Bingo 奇遇结果标题由 `code-text.daily-bingo-vote-controller.remix-title` / `remix-subtitle` 决定完整布局，`%title%`、`%name%`、`%description%` 来自当前 Bingo 语言，通过平台 `ComponentTemplates` 一次嵌入并保留显式颜色。不要把副标题拆为固定 Java 连接片段。该播报发生在 Core 大厅投票，Worker 对局不重复该流程。不要为纯展示新增随机选择、投票或对局状态。
+组合展示中的分隔符和坐标格式也必须有明确的资源所有者。Riptide 踩色提示使用 `games.RiptideRush.presentation.floor-separator`，仍直接追加原目标翻译组件，并保持加速破盾提示优先于普通破盾。配置不能改变玩法判断。地图编辑坐标显示使用 `studio.coordinate` 的三个整数参数，不改变坐标存储或解析。大厅 Bingo 奇遇结果标题由 `daily.bingo-vote.remix-title` / `remix-subtitle` 决定完整布局，`%title%`、`%name%`、`%description%` 来自当前 Bingo 语言，通过平台 `ComponentTemplates` 一次嵌入并保留显式颜色。不要把副标题拆为固定 Java 连接片段。该播报发生在 Core 大厅投票，Worker 对局不重复该流程。不要为纯展示新增随机选择、投票或对局状态。
 
-BossBar 时间统一使用 common 的 `DurationText` 算法，保留大于 60 秒才切换分钟及秒余数的规则。Core 通过 `CoreMessages.bossBarTime` 读取 `config/message.yml` 的 `code-text.duration.seconds` / `minutes-seconds`。普通游戏、正式赛与大厅沿用该入口。Bingo 投票保留所选语言的 `vote.bossbar-time` 模板。新远端对局将 Core 的两个模板冻结到 presentation，Worker 不读取本地可变语言配置。旧持久化 manifest 同时缺少两键时，仅使用 common 的 `presentation/legacy-bossbar.properties` 历史兼容模板，不补写原快照、不改变其 hash。仅缺一键属于不完整的新快照，应报错。该历史资源不能当作新玩法的默认文案入口。
+BossBar 时间统一使用 common 的 `DurationText` 算法，保留大于 60 秒才切换分钟及秒余数的规则。Core 通过 `CoreMessages.bossBarTime` 读取 `config/message.yml` 的 `presentation.duration.seconds` / `minutes-seconds`。普通游戏、正式赛与大厅沿用该入口。Bingo 投票保留所选语言的 `vote.bossbar-time` 模板。新远端对局将 Core 的两个模板冻结到 presentation，Worker 不读取本地可变语言配置。旧持久化 manifest 同时缺少两键时，仅使用 common 的 `presentation/legacy-bossbar.properties` 历史兼容模板，不补写原快照、不改变其 hash。仅缺一键属于不完整的新快照，应报错。该历史资源不能当作新玩法的默认文案入口。
 
 AuthBridge 与 AuthProxy 的准入、在线踢出封禁文案复用 common 的 `BanPresentation`，由各自 `config.yml` 的完整消息模板及 `ban-presentation` 配置提供默认原因、未知到期时间、日期格式和时区。`expiry-format: raw` 保留 Bridge 原有时间值，Proxy 默认沿用既有日期样式。`expiry-zone: system` 表示服务器时区，也可明确指定 ZoneId。玩家原因和时间只插值一次。准入消息统一从各自 v2 的 `messages` 读取。保留显式空文案、自定义消息和凭据。
 
@@ -155,25 +163,25 @@ AuthBridge 与 AuthProxy 的准入、在线踢出封禁文案复用 common 的 `
 
 世界中的文字实体外观统一由 `presentation/display/TextDisplayStyle` 应用，配置位于 `config/message.yml` 的 `presentation.world-text`。`defaults` 提供朝向 `billboard`、对齐 `alignment`、正整数 `line-width`、`shadowed`、`see-through`、`default-background`、`background`、`text-opacity`、`block-light` 和 `sky-light`。四个 `profiles` 分别对应 `ace-race-name`、`build-mart-materials`、`riptide-instruction`、`riptide-color-target`。生效优先级为运行 profile、内置 profile、运行 defaults、内置 defaults，局部覆盖和删除恢复都使用同一读取入口。背景使用 `#AARRGGBB` 或 `native`，透明度为 0–255。两种光照均为 -1 时沿用环境光，否则各为 0–15。错误字段、枚举、类型、范围或混用环境光与固定光照必须在整组配置发布前拒绝。样式快照不可变，不保存实体或另起刷新任务。
 
-样式应用不得修改实体文本、位置、剔除边界、移动插值、默认查看权限、持久性、无敌/重力、所有者标签或清理规则。Ace Race 姓名仍默认隐藏，由原距离/冲刺与旁观显隐流程控制。姓名的 `code-text.ace-race-area.racer-name` 模板保留队色，未分队时使用模板样式。Riptide 的 `code-text.riptide-introduction-run.color-target` 只渲染 `%block%` 翻译组件，仍追加在原提示后，保留提示根样式继承。BuildMart 材料统计与列布局仍由 `MaterialDisplayFormat` 拥有，默认宽度 4096 避免自动折行干扰原列布局。16 格剔除边界与按钮位置偏移属于实体几何。新实体使用当前样式快照，BuildMart 已有实体在原订单更新入口同时更新样式。Ace Race 和教学实体在原场地重建时采用新样式，不为配置引入全服扫描或新的生命周期。Worker 不创建这四类 Core 游戏资产。以后扩展到 Worker 时须冻结完整配置并验证接收端行为。
+样式应用不得修改实体文本、位置、剔除边界、移动插值、默认查看权限、持久性、无敌/重力、所有者标签或清理规则。Ace Race 姓名仍默认隐藏，由原距离/冲刺与旁观显隐流程控制。姓名的 `games.AceRace.racer-name` 模板保留队色，未分队时使用模板样式。Riptide 的 `games.RiptideRush.introduction.color-target` 只渲染 `%block%` 翻译组件，仍追加在原提示后，保留提示根样式继承。BuildMart 材料统计与列布局仍由 `MaterialDisplayFormat` 拥有，默认宽度 4096 避免自动折行干扰原列布局。16 格剔除边界与按钮位置偏移属于实体几何。新实体使用当前样式快照，BuildMart 已有实体在原订单更新入口同时更新样式。Ace Race 和教学实体在原场地重建时采用新样式，不为配置引入全服扫描或新的生命周期。Worker 不创建这四类 Core 游戏资产。以后扩展到 Worker 时须冻结完整配置并验证接收端行为。
 
-烫手鳕鱼、霜冻决斗、激光方盒共用 `GamePickup`。创建时传入给玩家看的物品和静止或浮动旋转模式。三个游戏均使用浮动旋转，霜冻决斗展示金块，另两款展示具体道具。场地负责生成、领取资格、奖励、冷却和清理，动作栏提示随本局 HUD 刷新。快捷栏物品名通过 `code-text.game-pickup.held-name` 拼合带样式的名称和使用说明。持鱼者技能同样显示效果。激光方盒使用已配置的装备 lore 生成手持说明，`laserbox.item-shield`、`item-grenade`、`item-strike`、`item-reveal` 中的 `%item%` 引用完整名称。
+烫手鳕鱼、霜冻决斗、激光方盒共用 `GamePickup`。创建时传入给玩家看的物品和静止或浮动旋转模式。三个游戏均使用浮动旋转，霜冻决斗展示金块，另两款展示具体道具。场地负责生成、领取资格、奖励、冷却和清理，动作栏提示随本局 HUD 刷新。快捷栏物品名通过 `games.common.game-pickup.held-name` 拼合带样式的名称和使用说明。持鱼者技能同样显示效果。激光方盒使用已配置的装备 lore 生成手持说明，`games.LaserBox.item-shield`、`item-grenade`、`item-strike`、`item-reveal` 中的 `%item%` 引用完整名称。
 
-Frostbite 实际道具统一由 `frostbite/presentation/FrostbiteItemPresentation` 创建，运行场地负责何时发放和使用。名称/描述仍读取既有 `frostbite.item.<类型>` 覆盖。名称样式与拾取提示模板分别来自 `code-text.frostbite-item.display-name` / `pickup-hint`，完整多行 lore 来自 `frostbite.item-presentation.lore`，支持 `%title%`、`%description%` 和显式空列表。参数只插入一次，不强制追加颜色或说明。真实材质、不可破坏、道具类型 PDC 和每把弓的独立 UUID 属于玩法身份，整理展示时必须保持。
+Frostbite 实际道具统一由 `frostbite/presentation/FrostbiteItemPresentation` 创建，运行场地负责何时发放和使用。名称/描述仍读取既有 `games.FrostbiteFrenzy.item.<类型>` 覆盖。名称样式与拾取提示模板分别来自 `games.FrostbiteFrenzy.items.display-name` / `pickup-hint`，完整多行 lore 来自 `games.FrostbiteFrenzy.item-presentation.lore`，支持 `%title%`、`%description%` 和显式空列表。参数只插入一次，不强制追加颜色或说明。真实材质、不可破坏、道具类型 PDC 和每把弓的独立 UUID 属于玩法身份，整理展示时必须保持。
 
-BuildMart 材料标签的 `buildmart.material-display` 在 `config/message.yml` 中定义正整数 `columns`、整体 `style`、完整 `entry` 和列间 `separator`。默认仍是白色、每行两项及“材料 × 数量”。`MaterialDisplayFormat` 在发布配置前校验整份快照，非法列数/模板类型不能替换已接受配置，删除覆盖恢复内置默认，空条目和空分隔符保留。条目通过共享 `ComponentTemplates` 插入 `%material%` 的 Adventure 翻译节点和 `%count%`，不能将客户端材料译名提前转换为纯文本或再展开材料名里的参数。换行按同一快照的列数生成，方块材料计数、普通/黄金区域规则、实体所属场地和清理仍归原机制入口。
+BuildMart 材料标签的 `presentation.material-display` 在 `config/message.yml` 中定义正整数 `columns`、整体 `style`、完整 `entry` 和列间 `separator`。默认仍是白色、每行两项及“材料 × 数量”。`MaterialDisplayFormat` 在发布配置前校验整份快照，非法列数/模板类型不能替换已接受配置，删除覆盖恢复内置默认，空条目和空分隔符保留。条目通过共享 `ComponentTemplates` 插入 `%material%` 的 Adventure 翻译节点和 `%count%`，不能将客户端材料译名提前转换为纯文本或再展开材料名里的参数。换行按同一快照的列数生成，方块材料计数、普通/黄金区域规则、实体所属场地和清理仍归原机制入口。
 
 ## 激光玩法的展示
 
 LaserBox 与 LaserShowdown 共用 `LaserGunMenu` 和 `LaserGunItems`。选枪窗口由 `laser.menus.gun-selection` 配置尺寸、内容、边框、分页控件和各枪样式。`buttons.laser-gun` 统一完整 lore 与 selected 状态，单枪可覆盖字段。默认仍显示五种武器，内容区变小时全部武器必须可分页访问，翻页不能关闭窗口或提前结束本次生命的选择宽限。窗口保存 `MenuLayout` 和实际枪械目标，点击不能按 `10 + 枚举序号` 推断。所有点击绑定当前连接、原背包和游戏提供的回合/角色/生命资格。选择回调打开别的窗口时，只结束原菜单，不能关闭新窗口，关闭回调最多执行一次。
 
-两个激光玩法的击杀、复活和换弹反馈共用 `LaserCombatMessages`，沿用 `laserbox` 语言键。默认文案由正常配置加载提供，游戏类不另写英文兜底。显式空文案保持为空，删除覆盖后恢复内置资源。击杀消息对玩家身份、武器名称及其他参数只展开一次，参数内的占位符不能被后续替换。拾取提示的颜色由对应 `laserbox.item-shield`、`item-grenade`、`item-strike`、`item-reveal` 完整文本决定。旧默认黄色应迁入资源，不在代码中隐式补色。倒计时取整、标题时长与原游戏资格由原有调用路径保持，展示整理不得改变复活或战斗状态。
+两个激光玩法的击杀、复活和换弹反馈共用 `LaserCombatMessages`，沿用 `games.LaserBox` 语言键。默认文案由正常配置加载提供，游戏类不另写英文兜底。显式空文案保持为空，删除覆盖后恢复内置资源。击杀消息对玩家身份、武器名称及其他参数只展开一次，参数内的占位符不能被后续替换。拾取提示的颜色由对应 `games.LaserBox.item-shield`、`item-grenade`、`item-strike`、`item-reveal` 完整文本决定。旧默认黄色应迁入资源，不在代码中隐式补色。倒计时取整、标题时长与原游戏资格由原有调用路径保持，展示整理不得改变复活或战斗状态。
 
-激光玩法的实体装备展示由 `laser.equipment` 管理，枪械继承 `buttons.laser-gun` 的完整名称和 lore 模板，弹药可配置名称、完整 lore 和 glint。两种玩法的选择器与 LaserBox 补给物品共用 `LaserEquipmentItems`，完整颜色与 lore 留在各自配置路径。枪械/弹药保留原生斜体默认，菜单和功能物品沿用各自原有样式。`code-text.laser-equipment` 提供共享物品名称，`laser-gun-controls` 提供枪械操作说明。参数只插入一次，显式空列表不追加固定说明。
+激光玩法的实体装备展示由 `laser.equipment` 管理，枪械继承 `buttons.laser-gun` 的完整名称和 lore 模板，弹药可配置名称、完整 lore 和 glint。两种玩法的选择器与 LaserBox 补给物品共用 `LaserEquipmentItems`，完整颜色与 lore 留在各自配置路径。枪械/弹药保留原生斜体默认，菜单和功能物品沿用各自原有样式。`games.common.laser-equipment` 提供共享物品名称，`games.common.laser-gun-controls` 提供枪械操作说明。参数只插入一次，显式空列表不追加固定说明。
 
 实际枪械材质与原生连射组件、换弹冷却绑定，弹药材质与装备清理绑定。配置加载须校验实际装备及所用状态的材质仍等于机制定义，不能接受后静默忽略或让模板破坏玩法。选枪菜单图标与 PDC 识别的功能物品可独立改材质。模板不得改变枪械属性、不可破坏状态、隐藏属性标记、补给 PDC、弹药数量或游戏资格。迁移旧编号语言键时先核对默认及运行值，将完整说明和原有隐式颜色迁入 GUI。运行 GUI 与消息版本仅在打包及原生验证成功后随对应 JAR 发布。
 
-武器名称、描述、弹匣/射速摘要、选择反馈及战斗 HUD 继续使用 `config/message.yml` 的既有 `laserbox` 译文，不在选枪 GUI 或 Java 中重建一份语言兜底。GUI 标题默认 `%title%`、枪名默认 `%name%`，引用这些既有译文以保留运行覆盖。真实枪械参数与装备材质仍由模型和机制拥有，菜单图标的材质覆盖不改变发给玩家的武器。物品持久标记、耐久和属性沿用共用工厂。参数使用 `MessageTemplate` 单次展开，枪名中含 `%ammo%` 等文本时不得再次求值。
+武器名称、描述、弹匣/射速摘要、选择反馈及战斗 HUD 继续使用 `config/message.yml` 的既有 `games.LaserBox` 译文，不在选枪 GUI 或 Java 中重建一份语言兜底。GUI 标题默认 `%title%`、枪名默认 `%name%`，引用这些既有译文以保留运行覆盖。真实枪械参数与装备材质仍由模型和机制拥有，菜单图标的材质覆盖不改变发给玩家的武器。物品持久标记、耐久和属性沿用共用工厂。参数使用 `MessageTemplate` 单次展开，枪名中含 `%ammo%` 等文本时不得再次求值。
 
 ## 投票、队友选择与异步窗口
 
@@ -213,4 +221,4 @@ Bingo 任务物品由 common `BingoTaskPresentation` 判定正常、隐藏、锁
 
 仅当旧 manifest 完全没有 `gui.card.*` 字段时，读取 common 的 `presentation/legacy-card-menu.properties` 恢复其原 Worker 网格、语言标题和信息卡。不能把历史兼容资源当成新对局的配置来源。只读回退不补写旧快照，不改变其 hash。新字段继续通过既有二进制 codec 与 hash 规则传输，不能为了展示修改历史对局数据。共享卡片修改需同时构建、部署 Core 与 Worker，并在各自支持的平台验证原生背包，区分隔离物品/背包验证与真实玩家或生产验收。
 
-Bingo Worker 的计时条冻结 Core 已有完整 PvP/保护模板，分别使用 `%time%` 和 `%grace%`。新模板必须成对存在。旧 manifest 只在两键都缺失时使用只读 legacy-worker-text.properties 的历史分隔符，侧栏历史排名模板也归此兼容资源，不能改写持久化快照或哈希。Core 同伴传送的既有本地反馈与 Worker 冻结的 Bingo 语言入口分别保留自定义值。Core 无队友样式由 code-text.bingo-compass-listener.no-teammates 包装原消息组件，显式颜色及字面 token 不重新展开。纯展示整理不改变传送资格、线程、会话或目标验证。
+Bingo Worker 的计时条冻结 Core 已有完整 PvP/保护模板，分别使用 `%time%` 和 `%grace%`。新模板必须成对存在。旧 manifest 只在两键都缺失时使用只读 legacy-worker-text.properties 的历史分隔符，侧栏历史排名模板也归此兼容资源，不能改写持久化快照或哈希。Core 同伴传送的既有本地反馈与 Worker 冻结的 Bingo 语言入口分别保留自定义值。Core 无队友样式由 games.Bingo.compass.no-teammates 包装原消息组件，显式颜色及字面 token 不重新展开。纯展示整理不改变传送资格、线程、会话或目标验证。

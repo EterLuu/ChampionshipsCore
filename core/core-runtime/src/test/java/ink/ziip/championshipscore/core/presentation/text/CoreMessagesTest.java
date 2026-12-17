@@ -19,22 +19,22 @@ class CoreMessagesTest {
         var config = MessageConfigurations.defaults();
         var styles =
                 java.util.Map.of(
-                        "bingo-area.unreachable", "&#fff566",
-                        "bingo-area.sent-to", "&#24abff",
-                        "area-list-gui.delete-confirmation", "&#ff5555",
-                        "parkour-tag-chaser-button-step.sign-click", "&#fff566&l",
-                        "parkour-tag-chaser-button-step.sign-become", "&#c070ff&l");
+                        "games.Bingo.unreachable", "&#fff566",
+                        "games.Bingo.sent-to", "&#24abff",
+                        "studio.area-list.delete-confirmation", "&#ff5555",
+                        "studio.games.ParkourTag.chaser.sign-click", "&#fff566&l",
+                        "studio.games.ParkourTag.chaser.sign-become", "&#c070ff&l");
         for (var style : styles.entrySet()) {
             assertEquals(
                     LegacyText.serialize(LegacyText.component(style.getValue() + "plain")),
                     LegacyText.serialize(CoreMessages.styled(style.getKey(), "plain")));
             var custom = new YamlConfiguration();
-            custom.set("code-text." + style.getKey(), "&b[%message%]");
+            custom.set(style.getKey(), "&b[%message%]");
             config.loadFromConfiguration(custom);
             assertEquals(
                     LegacyText.serialize(LegacyText.component("&b[&aValue %message%&b]")),
                     LegacyText.serialize(CoreMessages.styled(style.getKey(), "&aValue %message%")));
-            custom.set("code-text." + style.getKey(), "");
+            custom.set(style.getKey(), "");
             config.loadFromConfiguration(custom);
             assertEquals("", LegacyText.serialize(CoreMessages.styled(style.getKey(), "plain")));
             config.loadFromConfiguration(new YamlConfiguration());
@@ -56,16 +56,16 @@ class CoreMessagesTest {
         assertEquals(
                 LegacyText.translateColorCodes("&#edededAlice &#bababa«&cTeam%arg1%&#bababa»"),
                 CoreMessages.formatPlayerName("Alice", team));
-        document.set("code-text.core-messages.player-name", "&a[%arg1%]");
-        document.set("code-text.core-messages.player-with-team", "%arg2% / &b%arg1%");
+        document.set("server.player-identity.name", "&a[%arg1%]");
+        document.set("server.player-identity.with-team", "%arg2% / &b%arg1%");
         config.loadFromConfiguration(document);
         assertEquals(
                 LegacyText.translateColorCodes("&a[Alice]"),
                 CoreMessages.formatPlayerNameOnly("Alice"));
         assertEquals(
-                LegacyText.translateColorCodes("&cTeam%arg1% / &bAlice%arg2%"),
+                LegacyText.translateColorCodes("&cTeam%arg1%&r / &bAlice%arg2%"),
                 CoreMessages.formatPlayerName("Alice%arg2%", team));
-        document.set("code-text.core-messages.player-with-team", "");
+        document.set("server.player-identity.with-team", "");
         config.loadFromConfiguration(document);
         assertEquals("", CoreMessages.formatPlayerName("Alice", team));
         config.loadFromConfiguration(new YamlConfiguration());

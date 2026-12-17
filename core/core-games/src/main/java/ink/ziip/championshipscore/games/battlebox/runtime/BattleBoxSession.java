@@ -126,8 +126,8 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 || geometry.getSpectatorSpawn() == null) {
             slot.log(
                     Level.WARNING,
-                    MessageConfig.codeText("battle-box-area.try-start-game-1"),
-                    MessageConfig.codeText("battle-box-area.try-start-game-3"));
+                    MessageConfig.logText("logs.games.BattleBox.area.try-start-game-1"),
+                    MessageConfig.logText("logs.games.BattleBox.area.try-start-game-3"));
             throw new IllegalArgumentException("Invalid arena geometry");
         }
         match = new BattleBoxMatch(copyIndex, rightTeam(), leftTeam(), geometry);
@@ -527,7 +527,7 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
         if (chosen == null && type != null) {
             CoreMessages.sendActionBar(
                     player,
-                    MessageConfig.codeText("ux-p3.battlebox-kit-auto-assigned", type.toString()));
+                    MessageConfig.codeText("games.BattleBox.kit-auto-assigned", type.toString()));
         }
         if (type == BBWeaponKitEnum.ARMOR) {
             inventory.setLeggings(new ItemStack(Material.GOLDEN_LEGGINGS));
@@ -539,13 +539,13 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 potionMeta.setColor(Color.fromRGB(0x33EBFF));
                 potionMeta.addCustomEffect(new PotionEffect(PotionEffectType.SPEED, 600, 1), true);
                 potionMeta.displayName(
-                        LegacyText.component(MessageConfig.codeText("ux-p0.battlebox-speed-potion"))
+                        LegacyText.component(MessageConfig.codeText("games.BattleBox.speed-potion"))
                                 .decoration(TextDecoration.ITALIC, false));
                 potionMeta.lore(
                         java.util.List.of(
                                 LegacyText.component(
                                                 MessageConfig.codeText(
-                                                        "ux-p0.battlebox-speed-potion-lore"))
+                                                        "games.BattleBox.speed-potion-lore"))
                                         .decoration(TextDecoration.ITALIC, false)));
                 potion.setItemMeta(potionMeta);
             }
@@ -559,13 +559,13 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 potionMeta.addCustomEffect(
                         new PotionEffect(PotionEffectType.INSTANT_HEALTH, 600, 2), true);
                 potionMeta.displayName(
-                        LegacyText.component(MessageConfig.codeText("ux-p0.battlebox-heal-potion"))
+                        LegacyText.component(MessageConfig.codeText("games.BattleBox.heal-potion"))
                                 .decoration(TextDecoration.ITALIC, false));
                 potionMeta.lore(
                         java.util.List.of(
                                 LegacyText.component(
                                                 MessageConfig.codeText(
-                                                        "ux-p0.battlebox-heal-potion-lore"))
+                                                        "games.BattleBox.heal-potion-lore"))
                                         .decoration(TextDecoration.ITALIC, false)));
                 potion.setItemMeta(potionMeta);
             }

@@ -186,7 +186,7 @@ public final class StudioGeometry {
             if (edits != null) {
                 edits.setPlayerSelection(player, bounds.min(), bounds.max());
                 CoreMessages.sendAdminInfo(
-                        player, MessageConfig.codeText("template-editor.inspect-region"));
+                        player, MessageConfig.codeText("studio.template.inspect-region"));
                 return;
             }
             var center = bounds.min().getMidpoint(bounds.max()).toLocation(player.getWorld());
@@ -196,13 +196,13 @@ public final class StudioGeometry {
         var location = point(session.getTarget().config(), key);
         if (location == null) {
             CoreMessages.sendAdminInfo(
-                    player, MessageConfig.codeText("template-editor.inspect-empty"));
+                    player, MessageConfig.codeText("studio.template.inspect-empty"));
             return;
         }
         var target = location.clone();
         target.setWorld(player.getWorld());
         if (player.teleport(target))
             CoreMessages.sendAdminInfo(
-                    player, MessageConfig.codeText("template-editor.inspect-point"));
+                    player, MessageConfig.codeText("studio.template.inspect-point"));
     }
 }

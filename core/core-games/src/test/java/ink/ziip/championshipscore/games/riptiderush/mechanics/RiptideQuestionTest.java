@@ -152,7 +152,7 @@ class RiptideQuestionTest {
                         directions.add(q.fromRight());
                         int index = q.fromRight() ? q.clues().size() - q.target() : q.target() + 1;
                         assertEquals(
-                                "&#ededed从" + (q.fromRight() ? "右" : "左") + "数第" + index + "项？",
+                                "<primary>从" + (q.fromRight() ? "右" : "左") + "数第" + index + "项？",
                                 q.prompt());
                     }
                 }

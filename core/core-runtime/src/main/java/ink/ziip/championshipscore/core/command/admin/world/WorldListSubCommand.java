@@ -25,7 +25,7 @@ public class WorldListSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "list",
-                MessageConfig.codeText("world-list-sub-command.constructor-1"),
+                MessageConfig.codeText("admin.world.command.list.description"),
                 "/cc admin world list");
     }
 

@@ -29,7 +29,7 @@ final class FeastKitchen {
         this.restaurant = restaurant;
     }
 
-    private static final String MESSAGE_PREFIX = "crafting-feast.";
+    private static final String MESSAGE_PREFIX = "games.CraftingFeast.";
 
     static String text(String key, Object... args) {
         return MessageConfig.codeText(MESSAGE_PREFIX + key, args);

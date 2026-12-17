@@ -44,7 +44,7 @@
 
 ## 地图与蓝图
 
-[Map Studio](../02-games/03-map-editing.md) 不要求玩家绑定世界。`config/gui.yml` v2 的 `map-editor.menus` 下，`studio-hub` 定义入口，`step-list` 定义四页检查器，`prepare-toolbar.items` 只提供指南针和画笔外观。`config/message.yml` v2 提供 `map-editor-session` 和 `code-text.template-editor` 等提示。修改菜单前核对[展示资源契约](../04-development/09-presentation-resources.md#地图编辑和输入)。
+[Map Studio](../02-games/03-map-editing.md) 不要求玩家绑定世界。`config/gui.yml` v2 的 `map-editor.menus` 下，`studio-hub` 定义入口，`step-list` 定义四页检查器，`prepare-toolbar.items` 只提供指南针和画笔外观。`config/message.yml` v2 提供 `studio.session` 和 `studio.template` 等提示。修改菜单前核对[展示资源契约](../04-development/09-presentation-resources.md#地图编辑和输入)。
 
 地图 `timer` 为可选秒数。留空时，`BaseGameConfig.getTimer()` 读取 `config/games.yml` 的对应玩法规则，通常为 `default-timer`。霜冻纷争、合成盛宴、龙蛋狂欢和硫方足球分别读取 `round-limit-seconds`、`default-service-seconds`、`default-round-timer` 和 `regulation-seconds`。在“地图参数覆盖”用 Shift + 右键清除本图时限覆盖。切勿把继承值抄回全部地图。
 

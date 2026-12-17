@@ -63,13 +63,13 @@ class GuiTextTest {
         try {
             Locale.setDefault(Locale.FRANCE);
             assertEquals("-12, 64, 3000", GuiText.coordinate(-12, 64, 3000));
-            document.set("code-text.gui-text.coordinate", "Z=%arg3% Y=%arg2% X=%arg1%");
+            document.set("studio.coordinate", "Z=%arg3% Y=%arg2% X=%arg1%");
             config.loadFromConfiguration(document);
             assertEquals("Z=3000 Y=64 X=-12", GuiText.coordinate(-12, 64, 3000));
-            document.set("code-text.gui-text.coordinate", "");
+            document.set("studio.coordinate", "");
             config.loadFromConfiguration(document);
             assertEquals("", GuiText.coordinate(1, 2, 3));
-            document.set("code-text.gui-text.coordinate", null);
+            document.set("studio.coordinate", null);
             config.loadFromConfiguration(document);
             assertEquals("1, 2, 3", GuiText.coordinate(1, 2, 3));
         } finally {

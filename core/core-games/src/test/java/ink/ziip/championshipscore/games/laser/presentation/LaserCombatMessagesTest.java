@@ -36,10 +36,10 @@ class LaserCombatMessagesTest {
     void combatParametersAreInsertedOnceAndReloadUsesCurrentLanguage() throws Exception {
         var config = config();
         var override = new YamlConfiguration();
-        override.set("laserbox.hit", "%attacker% -> %victim% [%gun%]");
-        override.set("laserbox.headshot", "HEAD %attacker% -> %victim% [%gun%]");
-        override.set("laserbox.reload-complete", "Reload %gun%");
-        override.set("laserbox.guns.rifle.name", "Rifle %gun% $\\");
+        override.set("games.LaserBox.hit", "%attacker% -> %victim% [%gun%]");
+        override.set("games.LaserBox.headshot", "HEAD %attacker% -> %victim% [%gun%]");
+        override.set("games.LaserBox.reload-complete", "Reload %gun%");
+        override.set("games.LaserBox.guns.rifle.name", "Rifle %gun% $\\");
         config.loadFromConfiguration(override);
         String expected = "A %victim% -> V %gun% [G %attacker% $\\]";
         assertEquals(
@@ -60,7 +60,7 @@ class LaserCombatMessagesTest {
                             return null;
                         });
         LaserCombatMessages.showReloadComplete(player, LaserGun.RIFLE);
-        override.set("laserbox.reload-complete", "Changed %gun%");
+        override.set("games.LaserBox.reload-complete", "Changed %gun%");
         config.loadFromConfiguration(override);
         LaserCombatMessages.showReloadComplete(player, LaserGun.RIFLE);
         assertEquals(List.of("Reload Rifle %gun% $\\", "Changed Rifle %gun% $\\"), sent);
@@ -77,9 +77,9 @@ class LaserCombatMessagesTest {
         assertEquals("定点爆破 · 右键打击敌人", LegacyText.plainText(LegacyText.serialize(defaultHint)));
         assertEquals(
                 net.kyori.adventure.text.format.TextColor.color(0xFFF566), defaultHint.color());
-        overrides.set("laserbox.hit", "");
-        overrides.set("laserbox.headshot", "");
-        overrides.set("laserbox.item-strike", "");
+        overrides.set("games.LaserBox.hit", "");
+        overrides.set("games.LaserBox.headshot", "");
+        overrides.set("games.LaserBox.item-strike", "");
         config.loadFromConfiguration(overrides);
         for (LaserGun.HitRegion region : List.of(LaserGun.HitRegion.BODY, LaserGun.HitRegion.HEAD))
             assertEquals("", LaserCombatMessages.elimination(region, "A", "B", "G"));
@@ -94,7 +94,7 @@ class LaserCombatMessagesTest {
         assertEquals(
                 defaultHint,
                 LaserCombatMessages.itemHint("strike", Component.text("定点爆破 · 右键打击敌人")));
-        overrides.set("laserbox.item-strike", "Uncoloured");
+        overrides.set("games.LaserBox.item-strike", "Uncoloured");
         config.loadFromConfiguration(overrides);
         assertNull(LaserCombatMessages.itemHint("strike", Component.text("定点爆破 · 右键打击敌人")).color());
     }

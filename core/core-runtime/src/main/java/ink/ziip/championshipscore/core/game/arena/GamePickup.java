@@ -95,7 +95,7 @@ public final class GamePickup {
     public static Component heldName(Component title, Component description) {
         if (description.equals(Component.empty())) return title;
         return ComponentTemplates.render(
-                        MessageConfig.codeText("game-pickup.held-name"),
+                        MessageConfig.codeText("games.common.game-pickup.held-name"),
                         Map.of("%title%", title, "%description%", description))
                 .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }

@@ -17,9 +17,9 @@ final class FinaleStartSubCommand extends BaseFinaleStartSubCommand {
                 plugin,
                 definition,
                 "start",
-                MessageConfig.codeText("finale-start-sub-command.constructor-1"),
+                MessageConfig.codeText("event.finale.command.start.description"),
                 MessageConfig.codeText(
-                        "finale-start-sub-command.constructor-2",
+                        "event.finale.command.start.usage",
                         definition.commandName(),
                         (definition.supportsPartialRoster() ? " [--force]" : "")));
     }

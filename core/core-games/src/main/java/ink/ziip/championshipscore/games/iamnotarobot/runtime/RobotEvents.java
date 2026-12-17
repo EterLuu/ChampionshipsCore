@@ -87,7 +87,7 @@ final class RobotEvents {
                                         .component(
                                                 ink.ziip.championshipscore.core.config.message
                                                         .MessageConfig.codeText(
-                                                        "ux-p2.robot-warehouse-wrong-role")));
+                                                        "games.IAmNotARobot.warehouse-wrong-role")));
             }
         }
         event.setCancelled(true);

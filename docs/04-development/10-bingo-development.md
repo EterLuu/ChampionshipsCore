@@ -217,8 +217,8 @@ Redis Streams 至少投递一次。处理成功后 `XACK`，失联的待确认�
 
 | 文件 | 维护方式 |
 | --- | --- |
-| `games/bingo/lang/zh_CN.yml` 和 `games/bingo/lang/en_US.yml` | v2 的 `card.win_hint` 使用 `points`、`domination`、`speedrun`、`quantity`、`coop` 五个子键。两种连线模式的 `{0}` 为所需线数。同步调整 `mode` 下的说明和所有难度模板，核对 `dont-edit-this.version` |
-| 同一语言文件中的 `card_difficulty.<档名>.lore` | `{0}` 至 `{4}` 依次显示题目五档权重，`{5}` 显示基础分钟。使用 `BingoRuleText.difficultyLore`，不要在语言里写死比例或时长 |
+| `games/bingo/lang/zh_CN.yml` 和 `games/bingo/lang/en_US.yml` | v2 的 `card.win_hint` 使用 `points`、`domination`、`speedrun`、`quantity`、`coop` 五个子键。两种连线模式的 `%arg1%` 为所需线数。同步调整 `mode` 下的说明和所有难度模板，核对 `dont-edit-this.version` |
+| 同一语言文件中的 `card_difficulty.<档名>.lore` | `%arg1%` 至 `%arg5%` 依次显示题目五档权重，`%arg6%` 显示基础分钟。使用 `BingoRuleText.difficultyLore`，不要在语言里写死比例或时长 |
 | `config/gui.yml` | v2 的 `games.bingo.menus.card.items.info.lore` 使用 `%win-hint%`。保留现有标题、布局、继承和自定义颜色 |
 | `config/rules.yml` | v2 的 `games.Bingo.announcement.points` 描述单格名次和每位成员的连线奖励，移除额外全卡奖励的说法 |
 | `config/games.yml`、地图与自定义卡池 | 核对运营规则与实际分值及局长。按键合并，保留已发布地图、坐标、权重和卡池选择 |

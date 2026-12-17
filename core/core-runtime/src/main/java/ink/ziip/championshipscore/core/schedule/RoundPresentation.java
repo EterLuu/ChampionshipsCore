@@ -39,18 +39,18 @@ class RoundPresentation {
 
     static String roundMatchups(GameTypeEnum game, int round, List<TwoVTwoVector> pairs) {
         List<String> lines = new ArrayList<>();
-        lines.add(MessageConfig.codeText("schedule-manager.round-matchups-border"));
-        lines.add(MessageConfig.codeText("schedule-manager.round-matchups-header", game, round));
+        lines.add(MessageConfig.codeText("event.schedule.round-matchups-border"));
+        lines.add(MessageConfig.codeText("event.schedule.round-matchups-header", game, round));
         for (int i = 0; i < pairs.size(); i++) {
             var pair = pairs.get(i);
             lines.add(
                     MessageConfig.codeText(
-                            "schedule-manager.round-matchups-pair",
+                            "event.schedule.round-matchups-pair",
                             i + 1,
                             pair.getTeamOne().getColoredName(),
                             pair.getTeamTwo().getColoredName()));
         }
-        lines.add(MessageConfig.codeText("schedule-manager.round-matchups-border"));
+        lines.add(MessageConfig.codeText("event.schedule.round-matchups-border"));
         return CoreMessages.getMessage(lines);
     }
 
@@ -79,7 +79,7 @@ class RoundPresentation {
         String rawTitle =
                 totalRounds > 1
                         ? MessageConfig.codeText(
-                                "ux-p1.round-prep-total",
+                                "games.common.round-prep-total",
                                 gameType.toString(),
                                 roundValue,
                                 Math.max(totalRounds, Math.max(1, round)),

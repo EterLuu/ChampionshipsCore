@@ -403,7 +403,7 @@ public final class DailyManager extends BaseManager {
                 Set<UUID> others = new LinkedHashSet<>(session.players());
                 others.remove(player);
                 broadcast(
-                        others, MessageConfig.codeText("ux-p0.daily-teammate-disconnected", name));
+                        others, MessageConfig.codeText("daily.queue.teammate-disconnected", name));
             }
         } else if (isRemoteParticipant(player)) {
             // The worker owns presence from reservation through the return transfer.
@@ -429,7 +429,7 @@ public final class DailyManager extends BaseManager {
             if (name != null) {
                 Set<UUID> others = new LinkedHashSet<>(session.players());
                 others.remove(player);
-                broadcast(others, MessageConfig.codeText("ux-p0.daily-teammate-reconnected", name));
+                broadcast(others, MessageConfig.codeText("daily.queue.teammate-reconnected", name));
             }
         }
         Bukkit.getScheduler()
@@ -444,7 +444,7 @@ public final class DailyManager extends BaseManager {
                                 if (reconnectedToSession) {
                                     CoreMessages.sendActionBar(
                                             online,
-                                            MessageConfig.codeText("ux-p0.daily-rejoin-active"));
+                                            MessageConfig.codeText("daily.queue.rejoin-active"));
                                 }
                                 if (plugin.getSidebarManager() != null)
                                     plugin.getSidebarManager().invalidate(online);
@@ -766,7 +766,7 @@ public final class DailyManager extends BaseManager {
                 .info(
                         LogText.formatModuleLog(
                                 "Daily",
-                                MessageConfig.codeText("daily-manager.cleanup-1"),
+                                MessageConfig.logText("logs.server.daily.cleanup-1"),
                                 "game=" + session.game() + " players=" + players.size()));
         isolationService.unregister(session);
         plugin.getTeamManager().removeTransientTeams(session.teams());

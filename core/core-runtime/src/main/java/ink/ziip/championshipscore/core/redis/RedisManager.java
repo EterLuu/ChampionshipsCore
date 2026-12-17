@@ -105,8 +105,8 @@ public final class RedisManager extends BaseManager {
                     .info(
                             LogText.formatModuleLog(
                                     "Redis",
-                                    MessageConfig.codeText("redis-manager.load-1"),
-                                    MessageConfig.codeText("redis-manager.load-2")));
+                                    MessageConfig.logText("logs.transport.redis.load-1"),
+                                    MessageConfig.logText("logs.transport.redis.load-2")));
             return;
         }
         try {
@@ -141,8 +141,9 @@ public final class RedisManager extends BaseManager {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "Redis",
-                                    MessageConfig.codeText("redis-manager.load-1"),
-                                    MessageConfig.codeText("redis-manager.initialization-failed")),
+                                    MessageConfig.logText("logs.transport.redis.load-1"),
+                                    MessageConfig.logText(
+                                            "logs.transport.redis.initialization-failed")),
                             failure);
             closeResources();
         }
@@ -266,9 +267,9 @@ public final class RedisManager extends BaseManager {
                 .info(
                         LogText.formatModuleLog(
                                 "Redis",
-                                MessageConfig.codeText("redis-manager.load-1"),
-                                MessageConfig.codeText(
-                                        "redis-manager.finish-connection-attempt-1",
+                                MessageConfig.logText("logs.transport.redis.load-1"),
+                                MessageConfig.logText(
+                                        "logs.transport.redis.finish-connection-attempt-1",
                                         instanceId,
                                         dataSyncStream(),
                                         RedisChatTransport.stream(connectionConfig))));
@@ -284,8 +285,8 @@ public final class RedisManager extends BaseManager {
                             Level.WARNING,
                             LogText.formatModuleLog(
                                     "Redis",
-                                    MessageConfig.codeText("redis-manager.load-1"),
-                                    MessageConfig.codeText("redis-manager.retry", attempts)),
+                                    MessageConfig.logText("logs.transport.redis.load-1"),
+                                    MessageConfig.logText("logs.transport.redis.retry", attempts)),
                             failure);
         }
     }
@@ -397,9 +398,10 @@ public final class RedisManager extends BaseManager {
                     .warning(
                             LogText.formatModuleLog(
                                     "Redis",
-                                    MessageConfig.codeText("redis-manager.consume-database-sync-1"),
-                                    MessageConfig.codeText(
-                                            "redis-manager.consume-database-sync-2",
+                                    MessageConfig.logText(
+                                            "logs.transport.redis.consume-database-sync-1"),
+                                    MessageConfig.logText(
+                                            "logs.transport.redis.consume-database-sync-2",
                                             malformed.getMessage())));
             return CompletableFuture.completedFuture(DeliveryDisposition.DEAD_LETTER);
         }

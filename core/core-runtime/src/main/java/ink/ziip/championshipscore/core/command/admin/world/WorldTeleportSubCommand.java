@@ -30,8 +30,8 @@ public class WorldTeleportSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 name,
-                MessageConfig.codeText("world-teleport-sub-command.constructor-1"),
-                MessageConfig.codeText("world-teleport-sub-command.constructor-2"));
+                MessageConfig.codeText("admin.world.command.teleport.description"),
+                MessageConfig.codeText("admin.world.command.teleport.usage"));
     }
 
     @Override

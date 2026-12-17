@@ -24,8 +24,8 @@ public final class MapRenameSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "rename",
-                MessageConfig.codeText("map-rename-sub-command.constructor-1"),
-                MessageConfig.codeText("map-rename-sub-command.constructor-2"));
+                MessageConfig.codeText("studio.command.rename.description"),
+                MessageConfig.codeText("studio.command.rename.usage"));
         renameService = new MapRenameService(plugin);
     }
 

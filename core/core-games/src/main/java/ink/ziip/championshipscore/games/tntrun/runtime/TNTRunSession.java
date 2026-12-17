@@ -100,15 +100,15 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         File schematic = new File(config.mapSchematicsDir(), "arena.schem");
         if (world == null || !schematic.isFile() || config.getCopies() < 1) {
             throw new IllegalStateException(
-                    MessageConfig.codeText("tnt-run-team-area.reset-area-2"));
+                    MessageConfig.logText("logs.games.TNTRun.team-area.reset-area-2"));
         }
         try {
             ArenaPreparer.restoreCopies(
                     plugin, world, schematic, config.getCopyGrid(), config.getCopies());
         } catch (Exception exception) {
             throw new IllegalStateException(
-                    MessageConfig.codeText(
-                            "tnt-run-team-area.reset-area-3", exception.getMessage()),
+                    MessageConfig.logText(
+                            "logs.games.TNTRun.team-area.reset-area-3", exception.getMessage()),
                     exception);
         }
     }
@@ -192,9 +192,9 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                 offlinePlayers++;
                 slot.log(
                         Level.INFO,
-                        MessageConfig.codeText("tnt-run-team-area.start-game-progress-1"),
-                        MessageConfig.codeText(
-                                "tnt-run-team-area.start-game-progress-2",
+                        MessageConfig.logText("logs.games.TNTRun.team-area.start-game-progress-1"),
+                        MessageConfig.logText(
+                                "logs.games.TNTRun.team-area.start-game-progress-2",
                                 plugin.getPlayerManager() != null
                                         ? plugin.getPlayerManager().getPlayerName(uuid)
                                         : uuid.toString(),
@@ -442,12 +442,12 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         var meta = elytra.getItemMeta();
         if (meta != null) {
             meta.displayName(
-                    LegacyText.component(MessageConfig.codeText("ux-p3.tntrun-elytra-name"))
+                    LegacyText.component(MessageConfig.codeText("games.TNTRun.elytra-name"))
                             .decoration(
                                     net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
             meta.lore(
                     List.of(
-                            LegacyText.component(MessageConfig.codeText("ux-p3.tntrun-elytra-lore"))
+                            LegacyText.component(MessageConfig.codeText("games.TNTRun.elytra-lore"))
                                     .decoration(
                                             net.kyori.adventure.text.format.TextDecoration.ITALIC,
                                             false)));
@@ -513,8 +513,9 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
             }
             player.sendTitle(
                     LegacyText.translateColorCodes(
-                            MessageConfig.codeText("elimination.void-title")),
-                    LegacyText.translateColorCodes(MessageConfig.codeText("elimination.out-sub")),
+                            MessageConfig.codeText("games.common.elimination.void-title")),
+                    LegacyText.translateColorCodes(
+                            MessageConfig.codeText("games.common.elimination.out-sub")),
                     0,
                     35,
                     10);

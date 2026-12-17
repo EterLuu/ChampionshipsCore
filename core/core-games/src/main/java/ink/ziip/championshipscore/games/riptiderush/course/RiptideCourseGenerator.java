@@ -73,7 +73,8 @@ public final class RiptideCourseGenerator {
         if (world == null || isGenerating(world))
             return CompletableFuture.failedFuture(
                     new IllegalStateException(
-                            MessageConfig.codeText("riptide-course-generator.schedule-1")));
+                            MessageConfig.codeText(
+                                    "studio.games.RiptideRush.course-generator.schedule-1")));
         var future = new CompletableFuture<Boolean>();
         var platform = config.resolveFinishPlatform();
         var platformSession = platform == null ? null : platform.open(geometry);

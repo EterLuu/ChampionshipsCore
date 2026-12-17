@@ -126,7 +126,9 @@ final class PurpleLift {
             seatRiders(riders, now);
             String label =
                     MessageConfig.codeText(
-                            direction > 0 ? "hoty-items.lift-up" : "hoty-items.lift-down");
+                            direction > 0
+                                    ? "games.HotyCodyDusky.items.lift-up"
+                                    : "games.HotyCodyDusky.items.lift-down");
             Title notice =
                     Title.title(Component.empty(), LegacyText.component(label), RIDER_TITLE_TIMES);
             for (Player rider : riders) rider.showTitle(notice);

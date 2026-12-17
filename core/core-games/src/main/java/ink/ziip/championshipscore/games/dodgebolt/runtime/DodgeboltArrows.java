@@ -78,7 +78,8 @@ final class DodgeboltArrows {
         meta.getPersistentDataContainer()
                 .set(area.tokenSideKey, PersistentDataType.STRING, side.name());
         meta.displayName(
-                LegacyText.component(MessageConfig.codeText("dodgebolt-area.spawn-arrow-token-1")));
+                LegacyText.component(
+                        MessageConfig.codeText("games.Dodgebolt.spawn-arrow-token-1")));
         stack.setItemMeta(meta);
         Item item = location.getWorld().dropItem(location, stack);
         item.setPickupDelay(0);
@@ -119,7 +120,7 @@ final class DodgeboltArrows {
         meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
         meta.displayName(
                 LegacyText.component(
-                        MessageConfig.codeText("dodgebolt-area.give-bows-to-alive-players-1")));
+                        MessageConfig.codeText("games.Dodgebolt.give-bows-to-alive-players-1")));
         bow.setItemMeta(meta);
         player.getInventory().setItem(0, bow);
         player.getInventory().setHeldItemSlot(0);
@@ -162,7 +163,7 @@ final class DodgeboltArrows {
         }
         if (stored != null && !stored.isEmpty()) {
             CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("ux-p3.dodgebolt-arrow-stashed"));
+                    player, MessageConfig.codeText("games.Dodgebolt.arrow-stashed"));
         }
     }
 
@@ -175,19 +176,19 @@ final class DodgeboltArrows {
         }
         if (!remaining.isEmpty()) area.stowedTokens.put(player.getUniqueId(), remaining);
         CoreMessages.sendActionBar(
-                player, MessageConfig.codeText("ux-p3.dodgebolt-arrow-restored"));
+                player, MessageConfig.codeText("games.Dodgebolt.arrow-restored"));
     }
 
     String cantShootReason(@NotNull Player player) {
-        if (area.paused) return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-paused");
+        if (area.paused) return MessageConfig.codeText("games.Dodgebolt.cant-shoot-paused");
         List<ItemStack> stowed = area.stowedTokens.get(player.getUniqueId());
         if (stowed != null && !stowed.isEmpty())
-            return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-stowed");
+            return MessageConfig.codeText("games.Dodgebolt.cant-shoot-stowed");
         DodgeboltSide side = area.sideOf(player);
         if (side != null && !DodgeboltSession.contains(area.shootArea(side), player.getLocation()))
-            return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-stowed");
+            return MessageConfig.codeText("games.Dodgebolt.cant-shoot-stowed");
         if (!hasTokenArrow(player, side))
-            return MessageConfig.codeText("ux-p3.dodgebolt-cant-shoot-no-arrow");
+            return MessageConfig.codeText("games.Dodgebolt.cant-shoot-no-arrow");
         return DodgeboltMessages.DODGEBOLT_CANT_SHOOT;
     }
 

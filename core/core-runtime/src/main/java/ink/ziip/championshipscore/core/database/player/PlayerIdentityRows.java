@@ -56,7 +56,9 @@ final class PlayerIdentityRows {
         UUID source = sources.isEmpty() ? replacement : sources.iterator().next();
         if (source == null)
             return PlayerIdentityMigrationResult.failed(
-                    name, null, MessageConfig.codeText("player-dao-impl.migrate-name-change-2"));
+                    name,
+                    null,
+                    MessageConfig.logText("logs.database.player.migrate-name-change-2"));
         return apply(db, oldName, name, source, replacement == null ? source : replacement);
     }
 
@@ -124,7 +126,7 @@ final class PlayerIdentityRows {
         return PlayerIdentityMigrationResult.failed(
                 username,
                 uuid,
-                MessageConfig.codeText("player-dao-impl.identity-conflict", username));
+                MessageConfig.logText("logs.database.player.identity-conflict", username));
     }
 
     static int update(Connection db, String table, UUID source, UUID target, String name)

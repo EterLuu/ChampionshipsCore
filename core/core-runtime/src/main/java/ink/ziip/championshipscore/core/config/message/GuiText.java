@@ -12,11 +12,11 @@ public final class GuiText {
     }
 
     public static String versus() {
-        return MessageConfig.codeText("gui-text.versus-1");
+        return MessageConfig.codeText("presentation.versus");
     }
 
     public static @org.jetbrains.annotations.NotNull String coordinate(int x, int y, int z) {
-        return MessageConfig.codeText("gui-text.coordinate", x, y, z);
+        return MessageConfig.codeText("studio.coordinate", x, y, z);
     }
 
     private GuiText() {}

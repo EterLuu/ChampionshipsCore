@@ -93,7 +93,7 @@ public final class ArenaPreparer {
                 if (boxes.get(left).overlaps(boxes.get(right))) {
                     throw new IllegalArgumentException(
                             MessageConfig.codeText(
-                                    "arena-preparer.validate-non-overlapping-copies-1",
+                                    "studio.arena-preparer.validate-non-overlapping-copies-1",
                                     left,
                                     right));
                 }

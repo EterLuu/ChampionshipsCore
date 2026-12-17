@@ -45,10 +45,10 @@ public class GameManagerHandler extends BaseListener {
                         Level.SEVERE,
                         LogText.formatModuleLog(
                                 "GameManager",
-                                MessageConfig.codeText(
-                                        "game-manager-handler.warn-lobby-unavailable-1"),
-                                MessageConfig.codeText(
-                                        "game-manager-handler.warn-lobby-unavailable-2")));
+                                MessageConfig.logText(
+                                        "logs.games.common.lobby.warn-lobby-unavailable-1"),
+                                MessageConfig.logText(
+                                        "logs.games.common.lobby.warn-lobby-unavailable-2")));
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

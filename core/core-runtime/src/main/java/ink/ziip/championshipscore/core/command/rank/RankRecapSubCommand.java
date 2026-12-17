@@ -18,7 +18,7 @@ public class RankRecapSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "recap",
-                MessageConfig.codeText("rank-recap-sub-command.constructor-1"),
+                MessageConfig.codeText("event.rank.command.recap.description"),
                 "/cc rank recap");
     }
 

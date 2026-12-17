@@ -20,8 +20,8 @@ public final class EventStopSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "stop",
-                MessageConfig.codeText("event-stop-sub-command.constructor-1"),
-                MessageConfig.codeText("event-stop-sub-command.constructor-2"));
+                MessageConfig.codeText("event.command.stop.description"),
+                MessageConfig.codeText("event.command.stop.usage"));
     }
 
     @Override

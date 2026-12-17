@@ -56,8 +56,8 @@ final class FeastLesson implements AutoCloseable {
                                 plugin.getLogger()
                                         .log(
                                                 Level.SEVERE,
-                                                MessageConfig.codeText(
-                                                        "crafting-feast.tutorial.run-failed"),
+                                                MessageConfig.logText(
+                                                        "logs.games.CraftingFeast.tutorial-failed"),
                                                 error);
                                 area.failLesson(error);
                             }

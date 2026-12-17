@@ -46,7 +46,8 @@ public final class BingoPermanentEffects {
                         logger.warning(
                                 LogText.formatModuleLog(
                                         "Bingo",
-                                        MessageConfig.codeText("bingo-permanent-effects.parse-2"),
+                                        MessageConfig.logText(
+                                                "logs.games.Bingo.permanent-effects.parse-2"),
                                         warning)));
     }
 

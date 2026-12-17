@@ -850,7 +850,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (gun != null) {
             player.setCooldown(gun.material(), 0);
             CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("ux-p2.laser-reload-cancelled"));
+                    player, MessageConfig.codeText("games.LaserBox.reload-cancelled"));
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.45F, 0.75F);
         }
     }

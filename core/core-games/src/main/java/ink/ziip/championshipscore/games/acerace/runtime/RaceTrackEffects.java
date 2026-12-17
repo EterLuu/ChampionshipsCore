@@ -175,7 +175,7 @@ final class RaceTrackEffects {
             // immediately rescale away the first accelerated movement after a pad sends the racer
             // here.
             area.launchPads.releaseFlight(player.getUniqueId());
-            CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p3.acerace-red-boost"));
+            CoreMessages.sendActionBar(player, MessageConfig.codeText("games.AceRace.red-boost"));
             player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.6F, 1.45F);
         }
     }

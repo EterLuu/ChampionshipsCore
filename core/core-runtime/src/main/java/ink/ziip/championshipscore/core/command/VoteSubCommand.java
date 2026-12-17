@@ -21,8 +21,8 @@ public class VoteSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "vote",
-                MessageConfig.codeText("vote-sub-command.constructor-1"),
-                MessageConfig.codeText("vote-sub-command.constructor-2"),
+                MessageConfig.codeText("server.command.vote.description"),
+                MessageConfig.codeText("server.command.vote.usage"),
                 PLAYER_PERMISSION);
     }
 

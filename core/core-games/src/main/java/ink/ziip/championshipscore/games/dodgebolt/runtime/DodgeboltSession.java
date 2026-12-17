@@ -307,12 +307,13 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
             deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.9F, 1.0F);
         }
         player.sendTitle(
-                LegacyText.translateColorCodes(MessageConfig.codeText("elimination.hit-title")),
+                LegacyText.translateColorCodes(
+                        MessageConfig.codeText("games.common.elimination.hit-title")),
                 LegacyText.translateColorCodes(
                         MessageConfig.codeText(
                                 arrowHit
-                                        ? "elimination.hit-arrow-sub"
-                                        : "elimination.hit-hazard-sub")),
+                                        ? "games.common.elimination.hit-arrow-sub"
+                                        : "games.common.elimination.hit-hazard-sub")),
                 0,
                 35,
                 10);
@@ -362,7 +363,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         }
         String playerName =
                 disconnected == null
-                        ? MessageConfig.codeText("dodgebolt-area.pause-match-1")
+                        ? MessageConfig.codeText("games.Dodgebolt.pause-match-1")
                         : CoreMessages.formatPlayerName(plugin, disconnected);
         audience.message(DodgeboltMessages.DODGEBOLT_PAUSED.replace("%player%", playerName));
         sendPauseTitle(disconnected);
@@ -373,7 +374,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     private void sendPauseTitle(@Nullable UUID disconnected) {
         String playerName =
                 disconnected == null
-                        ? MessageConfig.codeText("dodgebolt-area.pause-match-1")
+                        ? MessageConfig.codeText("games.Dodgebolt.pause-match-1")
                         : CoreMessages.formatPlayerName(plugin, disconnected);
         audience.title(
                 DodgeboltMessages.DODGEBOLT_PAUSED_TITLE,

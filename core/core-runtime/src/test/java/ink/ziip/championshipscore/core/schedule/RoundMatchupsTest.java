@@ -41,11 +41,6 @@ class RoundMatchupsTest {
 
     @Test
     void releasingAnEarlierGameCannotClearTheActiveCountdown() throws ReflectiveOperationException {
-        GameMessages.GAME_BATTLE_BOX = "Battle Box";
-        GameMessages.GAME_DODGEBOLT = "Dodgebolt";
-        GameMessages.GAME_DRAGON_EGG_CARNIVAL = "Carnival";
-        GameMessages.GAME_SULFUR_SOCCER = "Soccer";
-        GameMessages.GAME_PARKOUR_TAG = "Parkour Tag";
         GameMessages.GAME_ROUND_PREPARATION_ACTION_BAR = "%game% %round% %time%";
         var server = field(org.bukkit.Bukkit.class, "server");
         var previous = server.get(null);
@@ -95,8 +90,8 @@ class RoundMatchupsTest {
             view.countdown(GameTypeEnum.BattleBox, 2, 4, 5);
             assertEquals(List.of(1.0, 0.9, 0.8, 1.0, 0.8), progress);
             assertEquals(2, created.size());
-            assertTrue(created.get(0).contains("Battle Box"));
-            assertTrue(created.get(1).contains("Parkour Tag"));
+            assertTrue(created.get(0).contains(GameTypeEnum.BattleBox.toString()));
+            assertTrue(created.get(1).contains(GameTypeEnum.ParkourTag.toString()));
             view.clear(GameTypeEnum.BattleBox);
             assertEquals(List.of(created.get(0)), clears);
             view.countdown(GameTypeEnum.ParkourTag, 1, 0, 10);

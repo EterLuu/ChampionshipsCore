@@ -9,7 +9,7 @@ public final class EventTeamsMainCommand extends BaseMainCommand {
         super(
                 plugin,
                 "teams",
-                MessageConfig.codeText("event-teams-main-command.constructor-1"),
+                MessageConfig.codeText("event.command.teams.description"),
                 ADMIN_PERMISSION);
         addSubCommand(new EventTeamImportSubCommand(plugin));
     }

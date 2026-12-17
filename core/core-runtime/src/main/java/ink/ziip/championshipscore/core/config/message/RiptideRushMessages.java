@@ -6,147 +6,147 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class RiptideRushMessages {
     private RiptideRushMessages() {}
 
-    @ConfigOption(path = "riptiderush.start-preparation")
+    @ConfigOption(path = "games.RiptideRush.start-preparation")
     public static String RIPTIDE_RUSH_START_PREPARATION;
 
-    @ConfigOption(path = "riptiderush.game-start-title")
+    @ConfigOption(path = "games.RiptideRush.game-start-title")
     public static String RIPTIDE_RUSH_GAME_START_TITLE;
 
-    @ConfigOption(path = "riptiderush.game-start-subtitle")
+    @ConfigOption(path = "games.RiptideRush.game-start-subtitle")
     public static String RIPTIDE_RUSH_GAME_START_SUBTITLE;
 
-    @ConfigOption(path = "riptiderush.game-end-title")
+    @ConfigOption(path = "games.RiptideRush.game-end-title")
     public static String RIPTIDE_RUSH_GAME_END_TITLE;
 
-    @ConfigOption(path = "riptiderush.game-end-subtitle")
+    @ConfigOption(path = "games.RiptideRush.game-end-subtitle")
     public static String RIPTIDE_RUSH_GAME_END_SUBTITLE;
 
-    @ConfigOption(path = "riptiderush.eliminated")
+    @ConfigOption(path = "games.RiptideRush.eliminated")
     public static String RIPTIDE_RUSH_ELIMINATED;
 
-    @ConfigOption(path = "riptiderush.eliminated-fall")
+    @ConfigOption(path = "games.RiptideRush.eliminated-fall")
     public static String RIPTIDE_RUSH_ELIMINATED_FALL;
 
-    @ConfigOption(path = "riptiderush.eliminated-floor")
+    @ConfigOption(path = "games.RiptideRush.eliminated-floor")
     public static String RIPTIDE_RUSH_ELIMINATED_FLOOR;
 
-    @ConfigOption(path = "riptiderush.eliminated-math")
+    @ConfigOption(path = "games.RiptideRush.eliminated-math")
     public static String RIPTIDE_RUSH_ELIMINATED_MATH;
 
-    @ConfigOption(path = "riptiderush.eliminated-disconnected")
+    @ConfigOption(path = "games.RiptideRush.eliminated-disconnected")
     public static String RIPTIDE_RUSH_ELIMINATED_DISCONNECTED;
 
-    @ConfigOption(path = "riptiderush.winner")
+    @ConfigOption(path = "games.RiptideRush.winner")
     public static String RIPTIDE_RUSH_WINNER;
 
-    @ConfigOption(path = "riptiderush.speed-shield-break")
+    @ConfigOption(path = "games.RiptideRush.speed-shield-break")
     public static String RIPTIDE_RUSH_SPEED_SHIELD_BREAK;
 
-    @ConfigOption(path = "riptiderush.shield-broken")
+    @ConfigOption(path = "games.RiptideRush.shield-broken")
     public static String RIPTIDE_RUSH_SHIELD_BROKEN;
 
-    @ConfigOption(path = "riptiderush.speed-boost-title")
+    @ConfigOption(path = "games.RiptideRush.speed-boost-title")
     public static String RIPTIDE_RUSH_SPEED_BOOST_TITLE;
 
-    @ConfigOption(path = "riptiderush.speed-boost-subtitle")
+    @ConfigOption(path = "games.RiptideRush.speed-boost-subtitle")
     public static String RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE;
 
-    @ConfigOption(path = "riptiderush.final-sprint-title")
+    @ConfigOption(path = "games.RiptideRush.final-sprint-title")
     public static String RIPTIDE_RUSH_FINAL_SPRINT_TITLE;
 
-    @ConfigOption(path = "riptiderush.final-sprint-subtitle")
+    @ConfigOption(path = "games.RiptideRush.final-sprint-subtitle")
     public static String RIPTIDE_RUSH_FINAL_SPRINT_SUBTITLE;
 
-    @ConfigOption(path = "riptiderush.boss-bar")
+    @ConfigOption(path = "games.RiptideRush.boss-bar")
     public static String RIPTIDE_RUSH_BOSS_BAR;
 
-    @ConfigOption(path = "riptiderush.question-title")
+    @ConfigOption(path = "games.RiptideRush.question-title")
     public static String RIPTIDE_RUSH_QUESTION_TITLE;
 
-    @ConfigOption(path = "riptiderush.question-subtitle")
+    @ConfigOption(path = "games.RiptideRush.question-subtitle")
     public static String RIPTIDE_RUSH_QUESTION_SUBTITLE;
 
-    @ConfigOption(path = "riptiderush.math-correct")
+    @ConfigOption(path = "games.RiptideRush.math-correct")
     public static String RIPTIDE_RUSH_MATH_CORRECT;
 
-    @ConfigOption(path = "riptiderush.floor-title")
+    @ConfigOption(path = "games.RiptideRush.floor-title")
     public static String RIPTIDE_RUSH_FLOOR_TITLE;
 
-    @ConfigOption(path = "riptiderush.floor-intro-title")
+    @ConfigOption(path = "games.RiptideRush.floor-intro-title")
     public static String RIPTIDE_RUSH_FLOOR_INTRO_TITLE;
 
-    @ConfigOption(path = "riptiderush.floor-actionbar")
+    @ConfigOption(path = "games.RiptideRush.floor-actionbar")
     public static String RIPTIDE_RUSH_FLOOR_ACTIONBAR;
 
-    @ConfigOption(path = "riptiderush.dodge-title")
+    @ConfigOption(path = "games.RiptideRush.dodge-title")
     public static String RIPTIDE_RUSH_DODGE_TITLE;
 
-    @ConfigOption(path = "riptiderush.dodge-actionbar")
+    @ConfigOption(path = "games.RiptideRush.dodge-actionbar")
     public static String RIPTIDE_RUSH_DODGE_ACTIONBAR;
 
-    @ConfigOption(path = "riptiderush.reason.wrong-floor")
+    @ConfigOption(path = "games.RiptideRush.reason.wrong-floor")
     public static String RIPTIDE_RUSH_REASON_WRONG_FLOOR;
 
-    @ConfigOption(path = "riptiderush.reason.disconnected")
+    @ConfigOption(path = "games.RiptideRush.reason.disconnected")
     public static String RIPTIDE_RUSH_REASON_DISCONNECTED;
 
-    @ConfigOption(path = "riptiderush.reason.wrong-answer")
+    @ConfigOption(path = "games.RiptideRush.reason.wrong-answer")
     public static String RIPTIDE_RUSH_REASON_WRONG_ANSWER;
 
-    @ConfigOption(path = "riptiderush.reason.missed-gate")
+    @ConfigOption(path = "games.RiptideRush.reason.missed-gate")
     public static String RIPTIDE_RUSH_REASON_MISSED_GATE;
 
-    @ConfigOption(path = "riptiderush.reason.left-behind")
+    @ConfigOption(path = "games.RiptideRush.reason.left-behind")
     public static String RIPTIDE_RUSH_REASON_LEFT_BEHIND;
 
-    @ConfigOption(path = "riptiderush.trial-start")
+    @ConfigOption(path = "games.RiptideRush.trial-start")
     public static String RIPTIDE_RUSH_TRIAL_START;
 
-    @ConfigOption(path = "riptiderush.trial-exit")
+    @ConfigOption(path = "games.RiptideRush.trial-exit")
     public static String RIPTIDE_RUSH_TRIAL_EXIT;
 
-    @ConfigOption(path = "riptiderush.trial-finished")
+    @ConfigOption(path = "games.RiptideRush.trial-finished")
     public static String RIPTIDE_RUSH_TRIAL_FINISHED;
 
-    @ConfigOption(path = "riptiderush.trial-fall")
+    @ConfigOption(path = "games.RiptideRush.trial-fall")
     public static String RIPTIDE_RUSH_TRIAL_FALL;
 
-    @ConfigOption(path = "riptiderush.trial-wrong-answer")
+    @ConfigOption(path = "games.RiptideRush.trial-wrong-answer")
     public static String RIPTIDE_RUSH_TRIAL_WRONG_ANSWER;
 
-    @ConfigOption(path = "riptiderush.trial-missed-gate")
+    @ConfigOption(path = "games.RiptideRush.trial-missed-gate")
     public static String RIPTIDE_RUSH_TRIAL_MISSED_GATE;
 
-    @ConfigOption(path = "riptiderush.trial-wrong-floor")
+    @ConfigOption(path = "games.RiptideRush.trial-wrong-floor")
     public static String RIPTIDE_RUSH_TRIAL_WRONG_FLOOR;
 
-    @ConfigOption(path = "riptiderush.trial-side-answer")
+    @ConfigOption(path = "games.RiptideRush.trial-side-answer")
     public static String RIPTIDE_RUSH_TRIAL_SIDE_ANSWER;
 
-    @ConfigOption(path = "riptiderush.trial-dodge")
+    @ConfigOption(path = "games.RiptideRush.trial-dodge")
     public static String RIPTIDE_RUSH_TRIAL_DODGE;
 
-    @ConfigOption(path = "riptiderush.trial-timeout")
+    @ConfigOption(path = "games.RiptideRush.trial-timeout")
     public static String RIPTIDE_RUSH_TRIAL_TIMEOUT;
 
-    @ConfigOption(path = "riptiderush.trial-countdown")
+    @ConfigOption(path = "games.RiptideRush.trial-countdown")
     public static String RIPTIDE_RUSH_TRIAL_COUNTDOWN;
 
-    @ConfigOption(path = "riptiderush.trial-completed")
+    @ConfigOption(path = "games.RiptideRush.trial-completed")
     public static String RIPTIDE_RUSH_TRIAL_COMPLETED;
 
-    @ConfigOption(path = "riptiderush.trial-aborted")
+    @ConfigOption(path = "games.RiptideRush.trial-aborted")
     public static String RIPTIDE_RUSH_TRIAL_ABORTED;
 
-    @ConfigOption(path = "riptiderush.departure-actionbar")
+    @ConfigOption(path = "games.RiptideRush.departure-actionbar")
     public static String RIPTIDE_RUSH_DEPARTURE_ACTIONBAR;
 
-    @ConfigOption(path = "riptiderush.sweep-title")
+    @ConfigOption(path = "games.RiptideRush.sweep-title")
     public static String RIPTIDE_RUSH_SWEEP_TITLE;
 
-    @ConfigOption(path = "riptiderush.reason.fell")
+    @ConfigOption(path = "games.RiptideRush.reason.fell")
     public static String RIPTIDE_RUSH_REASON_FELL;
 
-    @ConfigOption(path = "riptiderush.reason.dodge")
+    @ConfigOption(path = "games.RiptideRush.reason.dodge")
     public static String RIPTIDE_RUSH_REASON_DODGE;
 }

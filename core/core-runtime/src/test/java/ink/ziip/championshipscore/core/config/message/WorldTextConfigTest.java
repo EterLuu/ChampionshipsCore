@@ -21,7 +21,7 @@ class WorldTextConfigTest {
         var config = MessageConfigurations.defaults();
         config.loadFromConfiguration(new YamlConfiguration());
         var original = MessageConfig.worldTextStyle(Profile.ACE_RACE_NAME);
-        var originalName = MessageConfig.codeText("ace-race-area.racer-name");
+        var originalName = MessageConfig.codeText("games.AceRace.racer-name");
         var invalid =
                 Map.<String, Object>of(
                         "line-width",
@@ -42,14 +42,14 @@ class WorldTextConfigTest {
                         5);
         for (var field : invalid.entrySet()) {
             var document = new YamlConfiguration();
-            document.set("code-text.ace-race-area.racer-name", "new");
+            document.set("games.AceRace.racer-name", "new");
             document.set(Profile.ACE_RACE_NAME.path() + "." + field.getKey(), field.getValue());
             assertThrows(
                     IllegalArgumentException.class,
                     () -> config.loadFromConfiguration(document),
                     field.getKey());
             assertSame(original, MessageConfig.worldTextStyle(Profile.ACE_RACE_NAME));
-            assertEquals(originalName, MessageConfig.codeText("ace-race-area.racer-name"));
+            assertEquals(originalName, MessageConfig.codeText("games.AceRace.racer-name"));
         }
         for (String root :
                 List.of(
@@ -93,13 +93,13 @@ class WorldTextConfigTest {
         var original = MessageConfig.worldTextStyle(Profile.RIPTIDE_COLOR_TARGET);
         var custom = new YamlConfiguration();
         custom.set(Profile.RIPTIDE_COLOR_TARGET.path() + ".line-width", 120);
-        custom.set("code-text.riptide-introduction-run.color-target", "&b%block% %prompt%");
+        custom.set("games.RiptideRush.introduction.color-target", "&b%block% %prompt%");
         config.loadFromConfiguration(custom);
         assertEquals(200, original.lineWidth());
         assertEquals(120, MessageConfig.worldTextStyle(Profile.RIPTIDE_COLOR_TARGET).lineWidth());
         assertEquals(
                 "&b%block% %prompt%",
-                MessageConfig.codeText("riptide-introduction-run.color-target"));
+                MessageConfig.codeText("games.RiptideRush.introduction.color-target"));
         config.loadFromConfiguration(new YamlConfiguration());
         assertEquals(original, MessageConfig.worldTextStyle(Profile.RIPTIDE_COLOR_TARGET));
     }

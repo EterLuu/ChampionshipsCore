@@ -207,7 +207,10 @@ final class GameSettlement {
                 || Bukkit.getServer() == null) return;
         int totalSeconds = (int) (DISPLAY_TICKS / 20L);
         final int[] remaining = {totalSeconds};
-        String key = hasNextRound ? "ux-p1.settlement-next-round" : "ux-p1.settlement-to-lobby";
+        String key =
+                hasNextRound
+                        ? "games.common.settlement-next-round"
+                        : "games.common.settlement-to-lobby";
         try {
             displayBar =
                     area.scheduler.runTaskTimer(

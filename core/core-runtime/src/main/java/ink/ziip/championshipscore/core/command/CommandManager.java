@@ -52,7 +52,7 @@ public class CommandManager extends BaseManager {
                 new BaseMainCommand(
                         plugin,
                         "world",
-                        MessageConfig.codeText("admin-world-main-command.constructor-1"),
+                        MessageConfig.codeText("admin.command.world.description"),
                         MainCommand.ADMIN_PERMISSION);
         world.addSubCommand(new WorldTeleportSubCommand(plugin, "tp"));
         mainCommand.addSubCommand(world);
@@ -85,8 +85,8 @@ public class CommandManager extends BaseManager {
                             Level.WARNING,
                             LogText.formatModuleLog(
                                     "Command",
-                                    MessageConfig.codeText("command-manager.unload-1"),
-                                    MessageConfig.codeText("command-manager.unload-2")),
+                                    MessageConfig.logText("logs.server.command.unload-1"),
+                                    MessageConfig.logText("logs.server.command.unload-2")),
                             e);
         }
     }

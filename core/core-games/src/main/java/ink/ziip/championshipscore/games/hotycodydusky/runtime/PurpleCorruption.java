@@ -325,7 +325,8 @@ final class PurpleCorruption {
                         CoreMessages.sendActionBar(
                                 p,
                                 MessageConfig.codeText(
-                                        "hoty-items.exposure", level * 100 / EXPOSURE_LIMIT));
+                                        "games.HotyCodyDusky.items.exposure",
+                                        level * 100 / EXPOSURE_LIMIT));
                 }
             }
         absent.forEach(this::forget);

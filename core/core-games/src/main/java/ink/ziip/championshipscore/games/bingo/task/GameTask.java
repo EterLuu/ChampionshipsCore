@@ -149,7 +149,7 @@ public final class GameTask {
                         "card.completed_by",
                         MessageService.global().tr("card.completed_by"),
                         "card.completed_at",
-                        MessageService.global().tr("card.completed_at"),
+                        MessageService.global().frozenTemplate("card.completed_at"),
                         "card.occupied_by",
                         MessageService.global().tr("card.occupied_by")));
     }

@@ -418,10 +418,9 @@ public final class DatabaseMigrationController {
                     .info(
                             LogText.formatModuleLog(
                                     "Database",
-                                    MessageConfig.codeText("database-migration-controller.apply-1"),
-                                    String.format(
-                                            MessageConfig.codeText(
-                                                    "database-migration-controller.apply-2"),
+                                    MessageConfig.logText("logs.database.migration.apply-1"),
+                                    MessageConfig.logText(
+                                            "logs.database.migration.apply-2",
                                             migration.version(),
                                             migration.name(),
                                             System.currentTimeMillis() - startedAt)));
@@ -603,8 +602,8 @@ public final class DatabaseMigrationController {
                                 LogText.formatModuleLog(
                                         "Database",
                                         "IdentityIndex",
-                                        MessageConfig.codeText(
-                                                "database-migration-controller.ensure-unique-index-1",
+                                        MessageConfig.logText(
+                                                "logs.database.migration.ensure-unique-index-1",
                                                 indexName,
                                                 table,
                                                 column,

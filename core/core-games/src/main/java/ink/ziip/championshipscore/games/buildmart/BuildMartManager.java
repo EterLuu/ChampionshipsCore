@@ -96,10 +96,10 @@ public class BuildMartManager
                         .warning(
                                 LogText.formatModuleLog(
                                         "BuildMart",
-                                        MessageConfig.codeText(
-                                                "build-mart-manager.copy-example-blueprints-2"),
-                                        MessageConfig.codeText(
-                                                "build-mart-manager.copy-example-blueprints-3",
+                                        MessageConfig.logText(
+                                                "logs.games.BuildMart.manager.copy-example-blueprints-2"),
+                                        MessageConfig.logText(
+                                                "logs.games.BuildMart.manager.copy-example-blueprints-3",
                                                 name,
                                                 e.getMessage())));
             }

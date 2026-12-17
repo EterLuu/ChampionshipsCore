@@ -68,7 +68,7 @@ final class DailyStarts {
             plugin.getLogger()
                     .log(
                             java.util.logging.Level.WARNING,
-                            MessageConfig.codeText("daily-manager.start-1"),
+                            MessageConfig.logText("logs.server.daily.start-1"),
                             error);
             return;
         }
@@ -134,9 +134,9 @@ final class DailyStarts {
                             java.util.logging.Level.SEVERE,
                             LogText.formatModuleLog(
                                     "Daily",
-                                    MessageConfig.codeText("daily-manager.finish-start-1"),
-                                    MessageConfig.codeText(
-                                            "daily-manager.finish-start-2", queue.game())),
+                                    MessageConfig.logText("logs.server.daily.finish-start-1"),
+                                    MessageConfig.logText(
+                                            "logs.server.daily.finish-start-2", queue.game())),
                             failure);
         }
         if (failure != null

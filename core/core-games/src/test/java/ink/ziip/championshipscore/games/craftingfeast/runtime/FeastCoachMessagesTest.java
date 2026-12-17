@@ -19,8 +19,9 @@ class FeastCoachMessagesTest {
             var messages =
                     YamlConfiguration.loadConfiguration(
                                     new InputStreamReader(stream, StandardCharsets.UTF_8))
-                            .getConfigurationSection("code-text.crafting-feast.tutorial");
+                            .getConfigurationSection("games.CraftingFeast.tutorial");
             assertNotNull(messages);
+            assertTrue(messages.getRoot().isString("logs.games.CraftingFeast.tutorial-failed"));
             for (var task : FeastTutorial.Task.values())
                 assertTrue(
                         messages.isString("task." + task.name().toLowerCase(Locale.ROOT)),
@@ -60,8 +61,7 @@ class FeastCoachMessagesTest {
                         "delivery-pickup",
                         "finished-title",
                         "practice",
-                        "practice-note",
-                        "run-failed"
+                        "practice-note"
                     })
                 assertTrue(messages.isString(key) && !messages.getString(key).isBlank(), key);
         }

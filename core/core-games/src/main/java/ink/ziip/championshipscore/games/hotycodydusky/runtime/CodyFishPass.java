@@ -49,7 +49,8 @@ final class CodyFishPass {
                 to.playSound(to.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.8f, 1.1f);
                 CoreMessages.sendActionBar(
                         from,
-                        MessageConfig.codeText("hoty-items.immune", area.wave.immunityRemaining()));
+                        MessageConfig.codeText(
+                                "games.HotyCodyDusky.items.immune", area.wave.immunityRemaining()));
             }
             return;
         }
@@ -73,8 +74,8 @@ final class CodyFishPass {
                             from,
                             MessageConfig.codeText(
                                     duel
-                                            ? "hoty-items.tagback-blocked-duel"
-                                            : "hoty-items.tagback-blocked",
+                                            ? "games.HotyCodyDusky.items.tagback-blocked-duel"
+                                            : "games.HotyCodyDusky.items.tagback-blocked",
                                     seconds));
                 }
                 return;
@@ -85,9 +86,9 @@ final class CodyFishPass {
         if (breakVest(to)) {
             applyKnockback(to, origin, 0.25);
             CoreMessages.sendActionBar(
-                    from, MessageConfig.codeText("ux-p3.hoty-vest-broken-passer"));
+                    from, MessageConfig.codeText("games.HotyCodyDusky.vest-broken-passer"));
             CoreMessages.sendActionBar(
-                    to, MessageConfig.codeText("ux-p3.hoty-vest-broken-defender"));
+                    to, MessageConfig.codeText("games.HotyCodyDusky.vest-broken-defender"));
             return;
         }
         if (!area.wave.pass(source, target, duel)) return;
@@ -172,7 +173,8 @@ final class CodyFishPass {
                 HotyCodyDuskyMessages.HOTY_CODY_DUSKY_PLAYER_RECEIVED_CODY.replace(
                                 "%player%", CoreMessages.formatPlayerName(plugin, player))
                         + " "
-                        + MessageConfig.codeText("hoty-items.ability-controls", skill.title()));
+                        + MessageConfig.codeText(
+                                "games.HotyCodyDusky.items.ability-controls", skill.title()));
     }
 
     void removeFish(Player player) {

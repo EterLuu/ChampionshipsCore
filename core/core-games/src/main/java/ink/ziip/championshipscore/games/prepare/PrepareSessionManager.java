@@ -99,8 +99,7 @@ public class PrepareSessionManager extends BaseManager
         if ((actor.role() == ActorPresence.Role.LOBBY_IDLE
                         || actor.editor() instanceof PrepareSession)
                 && !games.reservedOutsideMatch(id)) return true;
-        CoreMessages.sendAdminError(
-                player, MessageConfig.codeText("prepare-session-manager.player-busy"));
+        CoreMessages.sendAdminError(player, MessageConfig.codeText("studio.session.player-busy"));
         return false;
     }
 
@@ -242,7 +241,7 @@ public class PrepareSessionManager extends BaseManager
         var session = getSession(player);
         if (session == null)
             CoreMessages.sendAdminError(
-                    player, MessageConfig.codeText("template-editor.no-session"));
+                    player, MessageConfig.codeText("studio.template.no-session"));
         else if (currentConnection(player, session) && player.hasPermission("cc.admin"))
             StudioWorkbench.replenish(player, session);
     }
@@ -252,7 +251,7 @@ public class PrepareSessionManager extends BaseManager
         var session = getSession(player);
         if (session == null)
             CoreMessages.sendAdminError(
-                    player, MessageConfig.codeText("template-editor.no-session"));
+                    player, MessageConfig.codeText("studio.template.no-session"));
         else handleActionClick(player, session, "discard-draft");
     }
 
@@ -274,7 +273,7 @@ public class PrepareSessionManager extends BaseManager
         var session = getSession(player);
         if (session == null)
             CoreMessages.sendAdminError(
-                    player, MessageConfig.codeText("template-editor.no-session"));
+                    player, MessageConfig.codeText("studio.template.no-session"));
         else
             handleActionClick(
                     player, session, !publish ? "save-draft" : stay ? "publish-stay" : "publish");
@@ -294,7 +293,7 @@ public class PrepareSessionManager extends BaseManager
 
     private void failed(CommandSender sender, Exception e) {
         plugin.getLogger().log(java.util.logging.Level.WARNING, "Template operation failed", e);
-        CoreMessages.sendAdminError(sender, MessageConfig.codeText("template-editor.failure"));
+        CoreMessages.sendAdminError(sender, MessageConfig.codeText("studio.template.failure"));
     }
 
     @Override
@@ -309,7 +308,7 @@ public class PrepareSessionManager extends BaseManager
                     throw new IOException("No such Bingo workspace");
                 finishSession(player, getSession(player), false, false);
                 CoreMessages.sendAdminSuccess(
-                        sender, MessageConfig.codeText("template-editor.discarded"));
+                        sender, MessageConfig.codeText("studio.template.discarded"));
                 return;
             }
             var id = new MapTemplateId(game, map);
@@ -333,7 +332,7 @@ public class PrepareSessionManager extends BaseManager
             } else if (!store.discardDraft(id) && owner == null)
                 throw new IOException("Missing draft");
             CoreMessages.sendAdminSuccess(
-                    sender, MessageConfig.codeText("template-editor.discarded"));
+                    sender, MessageConfig.codeText("studio.template.discarded"));
         } catch (IOException | RuntimeException e) {
             failed(sender, e);
         }
@@ -346,7 +345,7 @@ public class PrepareSessionManager extends BaseManager
             CommandSender sender, java.util.List<MapTemplateId> ids, boolean dryRun) {
         if (upgrade != null) {
             sender.sendMessage(
-                    MessageConfig.codeText("template-editor.upgrade-busy", "upgrade-world"));
+                    MessageConfig.codeText("studio.template.upgrade-busy", "upgrade-world"));
             return;
         }
         upgrade = new TemplateWorldUpgrade(plugin, sender, dryRun, this::activation);
@@ -375,13 +374,13 @@ public class PrepareSessionManager extends BaseManager
                     || store.readManifest(id).map(MapTemplateManifest::previousRevision).orElse(0)
                             <= 0) {
                 CoreMessages.sendAdminError(
-                        sender, MessageConfig.codeText("template-editor.no-previous"));
+                        sender, MessageConfig.codeText("studio.template.no-previous"));
                 return;
             }
             var restored = store.rollbackRevision(id, activation).orElseThrow();
             CoreMessages.sendAdminSuccess(
                     sender,
-                    MessageConfig.codeText("template-editor.restored", restored.currentRevision()));
+                    MessageConfig.codeText("studio.template.restored", restored.currentRevision()));
         } catch (IOException | RuntimeException e) {
             failed(sender, e);
         }
@@ -393,7 +392,7 @@ public class PrepareSessionManager extends BaseManager
             importDraft(game, map, folder, false);
             CoreMessages.sendAdminSuccess(
                     sender,
-                    MessageConfig.codeText("template-editor.imported", game.commandName(), map));
+                    MessageConfig.codeText("studio.template.imported", game.commandName(), map));
         } catch (IOException | RuntimeException error) {
             failed(sender, error);
         }
@@ -516,7 +515,7 @@ public class PrepareSessionManager extends BaseManager
                 CoreMessages.sendAdminSuccess(
                         sender,
                         MessageConfig.codeText(
-                                "template-editor.created", game.commandName(), name));
+                                "studio.template.created", game.commandName(), name));
         } catch (IOException | RuntimeException error) {
             failed(sender, error);
         }
@@ -566,8 +565,7 @@ public class PrepareSessionManager extends BaseManager
         String key = lockKey(gameType, areaName);
         UUID id = player.getUniqueId();
         if (mapLocks.putIfAbsent(key, id) != null) {
-            CoreMessages.sendAdminError(
-                    player, MessageConfig.codeText("prepare-session-manager.map-busy"));
+            CoreMessages.sendAdminError(player, MessageConfig.codeText("studio.session.map-busy"));
             return;
         }
         StudioTarget target = null;
@@ -633,7 +631,7 @@ public class PrepareSessionManager extends BaseManager
         PrepareSession session = sessionOf(id);
         if (session == null) {
             CoreMessages.sendAdminError(
-                    player, MessageConfig.codeText("template-editor.no-session"));
+                    player, MessageConfig.codeText("studio.template.no-session"));
             return;
         }
         finishSession(player, session, true, false);
@@ -831,7 +829,7 @@ public class PrepareSessionManager extends BaseManager
             CoreMessages.sendAdminInfo(
                     player,
                     MessageConfig.codeText(
-                            automatic ? "template-editor.auto-sync" : "template-editor.synced",
+                            automatic ? "studio.template.auto-sync" : "studio.template.synced",
                             session.replication().physicalCount() - 1));
             return true;
         } catch (IOException | RuntimeException failure) {
@@ -853,8 +851,7 @@ public class PrepareSessionManager extends BaseManager
             return;
         }
         if (!target.canSaveMap() || writes.busy(target.config())) {
-            CoreMessages.sendAdminError(
-                    player, MessageConfig.codeText("prepare-session-manager.map-busy"));
+            CoreMessages.sendAdminError(player, MessageConfig.codeText("studio.session.map-busy"));
             return;
         }
         if (publish && !preparePublication(session, player)) return;
@@ -901,7 +898,7 @@ public class PrepareSessionManager extends BaseManager
         boolean publish = request.kind() == PrepareWrites.Kind.PUBLISH;
         if (result == PrepareWrites.Result.SUPERSEDED) {
             CoreMessages.sendAdminInfo(
-                    player, MessageConfig.codeText("prepare-session-manager.edited-during-save"));
+                    player, MessageConfig.codeText("studio.session.edited-during-save"));
         } else if (result == PrepareWrites.Result.FAILED) {
             CoreMessages.sendAdminError(
                     player,
@@ -915,8 +912,8 @@ public class PrepareSessionManager extends BaseManager
                 CoreMessages.sendAdminSuccess(
                         player,
                         publish
-                                ? MessageConfig.codeText("template-editor.published", revision)
-                                : MessageConfig.codeText("template-editor.saved"));
+                                ? MessageConfig.codeText("studio.template.published", revision)
+                                : MessageConfig.codeText("studio.template.saved"));
             } catch (IOException | RuntimeException failure) {
                 failed(player, failure);
             }
@@ -948,20 +945,20 @@ public class PrepareSessionManager extends BaseManager
         ArenaSlotManager<?, ?> mgr = plugin.getGameManager().getAreaManager(gameType);
         var config = mgr == null ? null : mgr.getMapConfig(mapName);
         if (config == null)
-            return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-1");
+            return MessageConfig.codeText("studio.session.get-start-failure-reason-1");
         if (!config.isPreparePublished())
-            return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-2");
+            return MessageConfig.codeText("studio.session.get-start-failure-reason-2");
         if (config.isPrepareDirty())
-            return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-3");
+            return MessageConfig.codeText("studio.session.get-start-failure-reason-3");
         if (!config.isPrepareReady())
-            return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-4");
+            return MessageConfig.codeText("studio.session.get-start-failure-reason-4");
         var owner = mapLocks.get(lockKey(gameType, mapName));
         var editor = owner == null ? null : sessionOf(owner);
         if (writes.busy(config)
                 || owner != null
                         && (editor == null
                                 || !(editor.getTarget() instanceof TemplateEditorTarget)))
-            return MessageConfig.codeText("prepare-session-manager.get-start-failure-reason-5");
+            return MessageConfig.codeText("studio.session.get-start-failure-reason-5");
         return null;
     }
 

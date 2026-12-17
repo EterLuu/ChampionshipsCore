@@ -57,7 +57,7 @@ public class VoteManager extends BaseManager {
 
         CoreMessages.sendMessageToAllPlayers(DailyMessages.VOTE_START_VOTE);
         var clickableVote =
-                LegacyText.component(MessageConfig.codeText("ux-p0.vote-click-hint"))
+                LegacyText.component(MessageConfig.codeText("event.vote.click-hint"))
                         .clickEvent(
                                 net.kyori.adventure.text.event.ClickEvent.runCommand("/cc vote"));
         for (Player online : Bukkit.getOnlinePlayers()) online.sendMessage(clickableVote);
@@ -103,7 +103,7 @@ public class VoteManager extends BaseManager {
             String selectedGame =
                     Optional.ofNullable(getPlayerVote(uuid))
                             .map(GameTypeEnum::toString)
-                            .orElse(MessageConfig.codeText("ux-p0.vote-not-voted-bar"));
+                            .orElse(MessageConfig.codeText("event.vote.not-voted-bar"));
             voteBar.setTitle(
                     LegacyText.translateColorCodes(
                             DailyMessages.VOTE_BOSS_BAR

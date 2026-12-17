@@ -19,8 +19,8 @@ public final class MapCreateSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "create",
-                MessageConfig.codeText("template-editor.create"),
-                MessageConfig.codeText("template-editor.create-usage"),
+                MessageConfig.codeText("studio.template.create"),
+                MessageConfig.codeText("studio.template.create-usage"),
                 ADMIN_PERMISSION);
     }
 

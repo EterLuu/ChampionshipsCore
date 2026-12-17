@@ -21,8 +21,8 @@ public class RulesSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "rules",
-                MessageConfig.codeText("ux-p1.rules-usage"),
-                MessageConfig.codeText("ux-p1.rules-desc"),
+                MessageConfig.codeText("server.command.rules.usage"),
+                MessageConfig.codeText("server.command.rules.description"),
                 PLAYER_PERMISSION);
     }
 
@@ -41,14 +41,16 @@ public class RulesSubCommand extends BaseSubCommand {
             game = GameTypeEnum.fromCommand(args[0]);
             if (game == null) {
                 sender.sendMessage(
-                        LegacyText.component(MessageConfig.codeText("ux-p1.rules-unknown-game")));
+                        LegacyText.component(
+                                MessageConfig.codeText("server.command.rules.unknown-game")));
                 return true;
             }
         } else {
             game = detectCurrentGame(sender);
             if (game == null) {
                 sender.sendMessage(
-                        LegacyText.component(MessageConfig.codeText("ux-p1.rules-no-game")));
+                        LegacyText.component(
+                                MessageConfig.codeText("server.command.rules.no-game")));
                 return true;
             }
         }
@@ -56,12 +58,13 @@ public class RulesSubCommand extends BaseSubCommand {
         List<List<String>> sections =
                 plugin.getConfigurationManager().introductions().sections(game);
         if (sections == null || sections.isEmpty()) {
-            sender.sendMessage(LegacyText.component(MessageConfig.codeText("ux-p1.rules-empty")));
+            sender.sendMessage(
+                    LegacyText.component(MessageConfig.codeText("server.command.rules.empty")));
             return true;
         }
         sender.sendMessage(
                 LegacyText.component(
-                        MessageConfig.codeText("ux-p1.rules-header", game.toString())));
+                        MessageConfig.codeText("server.command.rules.header", game.toString())));
         for (List<String> section : sections) {
             for (String line : section) {
                 sender.sendMessage(LegacyText.component(line));

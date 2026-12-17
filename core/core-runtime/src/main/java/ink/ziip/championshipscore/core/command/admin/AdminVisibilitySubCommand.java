@@ -22,7 +22,7 @@ public final class AdminVisibilitySubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "visibility",
-                MessageConfig.codeText("admin-visibility-sub-command.constructor-1"),
+                MessageConfig.codeText("admin.command.visibility.description"),
                 "/cc admin visibility [player]");
     }
 

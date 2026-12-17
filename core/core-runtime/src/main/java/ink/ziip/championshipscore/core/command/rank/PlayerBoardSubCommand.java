@@ -17,7 +17,7 @@ public class PlayerBoardSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "playerboard",
-                MessageConfig.codeText("player-board-sub-command.constructor-1"),
+                MessageConfig.codeText("server.command.player-board.description"),
                 "/cc rank playerboard");
     }
 

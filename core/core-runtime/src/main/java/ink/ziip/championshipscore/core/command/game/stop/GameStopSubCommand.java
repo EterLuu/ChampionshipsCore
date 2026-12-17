@@ -28,8 +28,8 @@ public final class GameStopSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "stop",
-                MessageConfig.codeText("game-stop-sub-command.constructor-1"),
-                MessageConfig.codeText("game-stop-sub-command.constructor-2"),
+                MessageConfig.codeText("games.common.command.stop.description"),
+                MessageConfig.codeText("games.common.command.stop.usage"),
                 ADMIN_PERMISSION);
     }
 
@@ -68,7 +68,9 @@ public final class GameStopSubCommand extends BaseSubCommand {
                             .distinct()
                             .sorted()
                             .reduce((left, right) -> left + ", " + right)
-                            .orElse(MessageConfig.codeText("game-stop-sub-command.on-command-1"));
+                            .orElse(
+                                    MessageConfig.codeText(
+                                            "games.common.command.stop.on-command-1"));
             CoreMessages.sendAdminError(
                     sender,
                     GameMessages.GAME_STOP_INSTANCE_MISSING
@@ -91,9 +93,9 @@ public final class GameStopSubCommand extends BaseSubCommand {
                                 game,
                                 area,
                                 target.getGameStageEnum().name(),
-                                MessageConfig.codeText("game-stop-sub-command.on-command-2"),
+                                MessageConfig.codeText("games.common.command.stop.on-command-2"),
                                 MessageConfig.codeText(
-                                        "game-stop-sub-command.on-command-3",
+                                        "games.common.command.stop.on-command-3",
                                         sender.getName(),
                                         token)));
         plugin.getGameManager()

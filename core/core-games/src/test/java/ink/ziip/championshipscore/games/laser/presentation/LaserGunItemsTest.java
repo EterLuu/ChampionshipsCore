@@ -31,19 +31,19 @@ class LaserGunItemsTest {
         config.loadFromConfiguration(bundled);
         set(config, "bundledDefaults", bundled);
         var overrides = new YamlConfiguration();
-        overrides.set("laserbox.guns.sniper.name", "");
-        overrides.set("laserbox.guns.rifle.name", "&aCustom %ammo% $\\");
+        overrides.set("games.LaserBox.guns.sniper.name", "");
+        overrides.set("games.LaserBox.guns.rifle.name", "&aCustom %ammo% $\\");
         config.loadFromConfiguration(overrides);
         assertEquals("", LaserGunItems.gunName(LaserGun.SNIPER));
         assertEquals(
                 "Custom %ammo% $\\", LegacyText.plainText(LaserGunItems.gunName(LaserGun.RIFLE)));
         assertEquals(
-                LegacyText.plainText(bundled.getString("laserbox.guns.smg.name")),
+                LegacyText.plainText(bundled.getString("games.LaserBox.guns.smg.name")),
                 LegacyText.plainText(LaserGunItems.gunName(LaserGun.SMG)));
-        overrides.set("laserbox.guns.sniper.name", null);
+        overrides.set("games.LaserBox.guns.sniper.name", null);
         config.loadFromConfiguration(overrides);
         assertEquals(
-                LegacyText.plainText(bundled.getString("laserbox.guns.sniper.name")),
+                LegacyText.plainText(bundled.getString("games.LaserBox.guns.sniper.name")),
                 LegacyText.plainText(LaserGunItems.gunName(LaserGun.SNIPER)));
         for (LaserGun gun : LaserGun.values()) {
             var values = LaserGunItems.presentation(gun);

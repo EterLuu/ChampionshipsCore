@@ -96,7 +96,8 @@ public final class ConquestSupplies {
                     if (tick % 40 == 0)
                         p.sendActionBar(
                                 LegacyText.component(
-                                        MessageConfig.codeText("conquest.supply-full")));
+                                        MessageConfig.codeText(
+                                                "games.FrostbiteConquest.supply-full")));
                     continue;
                 }
                 if (distance < best) {
@@ -129,7 +130,9 @@ public final class ConquestSupplies {
         player.sendMessage(
                 LegacyText.component(
                         MessageConfig.codeText(
-                                "conquest.supply-picked", kind.title(), kind.hint())));
+                                "games.FrostbiteConquest.supply-picked",
+                                kind.title(),
+                                kind.hint())));
         if (player.getLocation() != null) {
             player.playSound(
                     player.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7f, 1.35f);

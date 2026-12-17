@@ -6,7 +6,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 
 public class AdminWorldMainCommand extends BaseMainCommand {
     public AdminWorldMainCommand(RuntimePlugin plugin) {
-        super(plugin, "world", MessageConfig.codeText("admin-world-main-command.constructor-1"));
+        super(plugin, "world", MessageConfig.codeText("admin.command.world.description"));
         addSubCommand(new WorldCreateSubCommand(plugin));
         addSubCommand(new WorldRenameSubCommand(plugin));
         addSubCommand(new WorldDeleteSubCommand(plugin));

@@ -65,7 +65,7 @@ final class BasinPrisons {
             ink.ziip.championshipscore.core.presentation.text.CoreMessages.sendActionBar(
                     p,
                     ink.ziip.championshipscore.core.config.message.MessageConfig.codeText(
-                            "ux-p3.hoty-prison-jailed"));
+                            "games.HotyCodyDusky.prison-jailed"));
         } catch (RuntimeException failure) {
             release(id);
             throw failure;

@@ -71,7 +71,7 @@ public abstract class FourArenaConfig extends BaseGameConfig {
     public ArenaGrid planCopyGrid(Vector size) {
         if (arenaMin == null || arenaMax == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("four-arena-config.boundary-missing"));
+                    MessageConfig.codeText("studio.four-arena-config.boundary-missing"));
         Vector step =
                 new Vector(
                         ArenaLayoutPlanner.rowStep(size).getX(),
@@ -125,7 +125,7 @@ public abstract class FourArenaConfig extends BaseGameConfig {
     public void validateCopies() {
         if (!isCopyLayoutCurrent())
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("four-arena-config.generate-required"));
+                    MessageConfig.codeText("studio.four-arena-config.generate-required"));
         ArenaPreparer.validateNonOverlappingCopies(getCopyGrid(), ARENA_COUNT, copySize);
     }
 

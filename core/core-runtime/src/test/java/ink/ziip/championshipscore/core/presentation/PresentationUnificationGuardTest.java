@@ -52,7 +52,9 @@ class PresentationUnificationGuardTest {
             YamlConfiguration doc = yaml(resource);
             for (Map.Entry<String, Object> entry : doc.getValues(true).entrySet()) {
                 String path = entry.getKey();
-                if (path.endsWith(".background")) continue;
+                if (path.endsWith(".background")
+                        || path.startsWith("palette.")
+                        || (path.startsWith("catalog.games.") && path.endsWith(".color"))) continue;
                 Object value = entry.getValue();
                 if (value instanceof String text) {
                     assertFalse(text.contains("§"), resource + ":" + path + " contains §");
@@ -88,21 +90,21 @@ class PresentationUnificationGuardTest {
         ConfigurationSection spectatorGames = gui.getConfigurationSection("spectator.styles.games");
         assertNotNull(spectatorGames);
 
+        var names =
+                java.util.Arrays.stream(GameTypeEnum.values())
+                        .map(GameTypeEnum::configurationName)
+                        .collect(java.util.stream.Collectors.toSet());
+        assertEquals(21, names.size());
+        assertEquals(names, messages.getConfigurationSection("catalog.games").getKeys(false));
         for (GameTypeEnum game : GameTypeEnum.values()) {
-            String key =
-                    switch (game) {
-                        case RiptideRush -> "riptiderush";
-                        case FrostbiteFrenzy -> "frostbite-showdown";
-                        case FrostbiteConquest -> "frostbite-conquest";
-                        default -> game.commandName();
-                    };
-            String zh = messages.getString("game." + key);
-            String en = messages.getString("game-en." + key);
-            assertNotNull(zh, "Missing game." + key);
-            assertFalse(zh.isBlank(), "Blank game." + key);
-            assertFalse(zh.contains("·"), "Bilingual leak in game." + key + ": " + zh);
-            assertNotNull(en, "Missing game-en." + key);
-            assertFalse(en.isBlank(), "Blank game-en." + key);
+            String key = "catalog.games." + game.configurationName();
+            String zh = messages.getString(key + ".name");
+            String en = messages.getString(key + ".english-name");
+            assertNotNull(zh, key);
+            assertFalse(zh.isBlank() || zh.contains("·"), key);
+            assertNotNull(en, key);
+            assertFalse(en.isBlank(), key);
+            assertTrue(messages.isConfigurationSection("games." + game.configurationName()));
             assertTrue(
                     spectatorGames.isConfigurationSection(game.commandName()),
                     "Missing gui.yml spectator.styles.games." + game.commandName());
@@ -229,25 +231,41 @@ class PresentationUnificationGuardTest {
         for (var key : List.of("position", "lap", "checkpoint", "lap-times", "finished"))
             assertTrue(raceLines.contains("{acerace." + key + "}"), key);
 
-        // Verify zero legacy &0-&f color codes in primary player-facing resources.
-        var legacyColor = java.util.regex.Pattern.compile("(?i)[§]|&(?:#|[0-9a-fklmnorx])");
+        YamlConfiguration messages = yaml("message.yml");
+        assertTrue(messages.getString("event.vote.player-vote", "").startsWith("<prefix:cc>"));
+        assertTrue(messages.getString("presentation.player.chat", "").contains("«%label%<muted>»"));
+        assertEquals("<accent>管理员", messages.getString("presentation.player.admin-label"));
+        var theme = ink.ziip.championshipscore.shared.presentation.ThemePalette.DEFAULT;
+        assertEquals(theme.palette(), messages.getConfigurationSection("palette").getValues(false));
+        assertEquals(
+                theme.prefixes(), messages.getConfigurationSection("prefixes").getValues(false));
+        assertEquals(theme.brand(), messages.getString("brand"));
+    }
+
+    @Test
+    void bundledTextUsesOnlyMiniMessageAndNoPositionalPlaceholders() throws Exception {
+        var legacy = Pattern.compile("(?i)§|&(?:#[0-9a-f]{6}|[0-9a-fk-orx])|\\{[0-9]+}");
         for (String resource :
                 List.of(
+                        "message.yml",
                         "scoreboards.yml",
                         "rules.yml",
                         "config.yml",
                         "bingo/lang/zh_CN.yml",
-                        "bingo/lang/en_US.yml")) {
-            String raw = readResource(resource);
-            assertFalse(
-                    legacyColor.matcher(raw).find(),
-                    "Legacy &color code still present in " + resource);
+                        "bingo/lang/en_US.yml",
+                        "auth-bridge",
+                        "auth-proxy")) {
+            String raw =
+                    resource.startsWith("auth-")
+                            ? java.nio.file.Files.readString(
+                                    java.nio.file.Path.of(
+                                            "../../auth",
+                                            resource,
+                                            "src/main/resources/config.yml"))
+                            : readResource(resource);
+            assertFalse(legacy.matcher(raw).find(), resource);
+            if (resource.equals("message.yml"))
+                assertFalse(Pattern.compile("\\{[\\w.-]+}").matcher(raw).find(), resource);
         }
-
-        YamlConfiguration messages = yaml("message.yml");
-        assertTrue(messages.getString("vote.player-vote", "").contains("&#ffb028&lC&#ff6b18&lC"));
-        assertTrue(
-                messages.getString("presentation.player.chat", "").contains("«%label%&#bababa»"));
-        assertEquals("&#ff6b26管理员", messages.getString("presentation.player.admin-label"));
     }
 }

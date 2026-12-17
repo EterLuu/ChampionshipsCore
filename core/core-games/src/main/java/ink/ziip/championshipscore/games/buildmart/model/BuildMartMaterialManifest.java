@@ -63,8 +63,8 @@ public final class BuildMartMaterialManifest {
                     warn(
                             plugin,
                             config,
-                            MessageConfig.codeText(
-                                    "build-mart-material-manifest.write-1",
+                            MessageConfig.logText(
+                                    "logs.games.BuildMart.material-manifest.write-1",
                                     snapshot.getName(),
                                     exception.getMessage()));
                     return false;
@@ -107,7 +107,8 @@ public final class BuildMartMaterialManifest {
             warn(
                     plugin,
                     config,
-                    MessageConfig.codeText("build-mart-material-manifest.write-2", parent));
+                    MessageConfig.logText(
+                            "logs.games.BuildMart.material-manifest.write-2", parent));
             return false;
         }
         Path temporary = null;
@@ -131,8 +132,8 @@ public final class BuildMartMaterialManifest {
             warn(
                     plugin,
                     config,
-                    MessageConfig.codeText(
-                            "build-mart-material-manifest.write-3",
+                    MessageConfig.logText(
+                            "logs.games.BuildMart.material-manifest.write-3",
                             file.getName(),
                             exception.getMessage()));
             return false;
@@ -289,8 +290,8 @@ public final class BuildMartMaterialManifest {
                 plugin.getWorldEditManager().readSchematicBlockInventory(snapshot);
         if (scanned.volume() != zone.volume()) {
             throw new IllegalStateException(
-                    MessageConfig.codeText(
-                            "build-mart-material-manifest.scan-snapshot-1",
+                    MessageConfig.logText(
+                            "logs.games.BuildMart.material-manifest.scan-snapshot-1",
                             zone.volume(),
                             scanned.volume()));
         }
@@ -414,8 +415,10 @@ public final class BuildMartMaterialManifest {
                         LogText.formatGameLog(
                                 GameTypeEnum.BuildMart,
                                 config.getAreaName(),
-                                MessageConfig.codeText("build-mart-material-manifest.warn-1"),
-                                MessageConfig.codeText("build-mart-material-manifest.warn-2"),
+                                MessageConfig.logText(
+                                        "logs.games.BuildMart.material-manifest.warn-1"),
+                                MessageConfig.logText(
+                                        "logs.games.BuildMart.material-manifest.warn-2"),
                                 message));
     }
 

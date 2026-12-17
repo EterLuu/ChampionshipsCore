@@ -3,8 +3,7 @@ package ink.ziip.championshipscore.games.prepare;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.prepare.gui.ListStepGui;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
-
-import net.kyori.adventure.text.Component;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -55,7 +54,7 @@ public record StudioPointBrush(PrepareStep step, int slot, ItemStack stashed) {
 
     private static void prompt(Player player, int count) {
         player.sendActionBar(
-                Component.text(MessageConfig.codeText("template-editor.brush", count)));
+                LegacyText.component(MessageConfig.codeText("studio.template.brush", count)));
     }
 
     static void finish(

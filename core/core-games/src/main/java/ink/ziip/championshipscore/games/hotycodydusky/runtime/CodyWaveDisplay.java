@@ -119,8 +119,8 @@ final class CodyWaveDisplay {
         PurpleArenaRun.Ability ability = area.terrain.selected(viewer);
         return MessageConfig.codeText(
                 area.terrain.isSkillReady(viewer)
-                        ? "hoty-items.skill-ready"
-                        : "hoty-items.skill-cooldown",
+                        ? "games.HotyCodyDusky.items.skill-ready"
+                        : "games.HotyCodyDusky.items.skill-cooldown",
                 ability.title());
     }
 
@@ -162,10 +162,10 @@ final class CodyWaveDisplay {
         if (area.wave.active() && area.wave.frozenRemaining() > 0) {
             title +=
                     MessageConfig.codeText(
-                            "hoty-items.bossbar-frozen",
+                            "games.HotyCodyDusky.items.bossbar-frozen",
                             CoreMessages.bossBarTime(area.wave.frozenRemaining()));
         } else if (area.wave.isFrenzy()) {
-            title += MessageConfig.codeText("hoty-items.bossbar-frenzy");
+            title += MessageConfig.codeText("games.HotyCodyDusky.items.bossbar-frenzy");
         }
         if (title.contains("%holder%")) {
             title =

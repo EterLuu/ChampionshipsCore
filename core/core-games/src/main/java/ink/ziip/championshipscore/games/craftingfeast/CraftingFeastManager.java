@@ -44,9 +44,10 @@ public final class CraftingFeastManager
                         .warning(
                                 LogText.formatModuleLog(
                                         "CraftingFeast",
-                                        MessageConfig.codeText("crafting-feast-manager.validation"),
-                                        MessageConfig.codeText(
-                                                "crafting-feast-manager.cannot-start",
+                                        MessageConfig.logText(
+                                                "logs.games.CraftingFeast.manager.validation"),
+                                        MessageConfig.logText(
+                                                "logs.games.CraftingFeast.manager.cannot-start",
                                                 name,
                                                 failure.getMessage())));
             }

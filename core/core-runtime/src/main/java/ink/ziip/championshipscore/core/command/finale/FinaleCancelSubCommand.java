@@ -22,7 +22,7 @@ final class FinaleCancelSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "cancel",
-                MessageConfig.codeText("finale-cancel-sub-command.constructor-1"),
+                MessageConfig.codeText("event.finale.command.cancel.description"),
                 "/cc finale " + definition.commandName() + " cancel");
         this.definition = definition;
     }

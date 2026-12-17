@@ -194,7 +194,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
         if (target == null) {
             player.sendMessage(
                     CoreMessages.styled(
-                            "bingo-area.unreachable",
+                            "games.Bingo.unreachable",
                             MapEditorMessages.MAP_EDITOR_BINGO_UNREACHABLE));
             return;
         }
@@ -214,7 +214,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
                         () ->
                                 player.sendMessage(
                                         CoreMessages.styled(
-                                                        "bingo-area.sent-to",
+                                                        "games.Bingo.sent-to",
                                                         MapEditorMessages.MAP_EDITOR_BINGO_SENT_TO)
                                                 .append(LegacyText.component(name))))
                 .exceptionally(
@@ -283,8 +283,9 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     void missingWorld() {
         slot.log(
                 Level.WARNING,
-                MessageConfig.codeText("bingo-area.start-game-progress-1"),
-                MessageConfig.codeText("bingo-area.start-game-progress-2", slot.getWorldName()));
+                MessageConfig.logText("logs.games.Bingo.area.start-game-progress-1"),
+                MessageConfig.logText(
+                        "logs.games.Bingo.area.start-game-progress-2", slot.getWorldName()));
         failPlacement(new IllegalStateException("Bingo world unavailable: " + slot.getWorldName()));
     }
 
@@ -367,7 +368,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
                             if (!change.cells().isEmpty()) {
                                 String key =
                                         switch (activeVariant.remix()) {
-                                            case BLIND -> "bingo-area.start-timed-remix-3";
+                                            case BLIND -> "games.Bingo.remix-blind";
                                             case VARIATION -> {
                                                 for (UUID uuid : participants()) {
                                                     Player player = Bukkit.getPlayer(uuid);
@@ -376,9 +377,9 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
                                                         scheduledRound.ensureLayoutBaselines(
                                                                 player);
                                                 }
-                                                yield "bingo-area.start-timed-remix-2";
+                                                yield "games.Bingo.remix-variation";
                                             }
-                                            case FINALE -> "bingo-area.start-timed-remix-1";
+                                            case FINALE -> "games.Bingo.remix-finale";
                                             default ->
                                                     throw new IllegalStateException(
                                                             "Unexpected remix");

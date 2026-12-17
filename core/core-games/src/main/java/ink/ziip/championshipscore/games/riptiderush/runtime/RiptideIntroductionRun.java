@@ -126,8 +126,8 @@ final class RiptideIntroductionRun implements AutoCloseable {
                                 plugin.getLogger()
                                         .log(
                                                 Level.SEVERE,
-                                                MessageConfig.codeText(
-                                                        "riptide-introduction-arena.run-failed"),
+                                                MessageConfig.logText(
+                                                        "logs.games.RiptideRush.introduction-arena.run-failed"),
                                                 error);
                                 area.abortAndReset();
                             }
@@ -295,7 +295,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                                 ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates
                                         .render(
                                                 MessageConfig.codeText(
-                                                        "riptide-introduction-run.color-target"),
+                                                        "games.RiptideRush.introduction.color-target"),
                                                 Map.of(
                                                         "%block%",
                                                         Component.translatable(
@@ -561,9 +561,9 @@ final class RiptideIntroductionRun implements AutoCloseable {
         dodge = null;
     }
 
-    private static final String MESSAGE_PREFIX = "riptide-introduction-run.";
+    private static final String MESSAGE_PREFIX = "games.RiptideRush.introduction.";
 
-    /** Lesson texts live under {@code code-text.riptide-introduction-run}. */
+    /** Lesson texts live under {@code games.RiptideRush.introduction}. */
     static String text(String key, Object... args) {
         return MessageConfig.codeText(MESSAGE_PREFIX + key, args);
     }

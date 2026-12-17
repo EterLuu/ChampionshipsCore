@@ -47,10 +47,10 @@ class BingoManifestPresentationTest {
                             BingoMode.SPEEDRUN, BingoDifficulty.LITE, 4, BingoRemix.NONE);
             for (var mode : GameRunMode.values()) {
                 document.set("presentation.player.prefix", "custom %label%");
-                document.set("bingo.action-bar-count-down-pvp", "PvP %time%");
-                document.set("bingo.action-bar-count-down-protection", "%grace% / %time%");
-                document.set("code-text.duration.seconds", "%seconds%s");
-                document.set("code-text.duration.minutes-seconds", "%minutes%m %seconds%s");
+                document.set("games.Bingo.action-bar-count-down-pvp", "PvP %time%");
+                document.set("games.Bingo.action-bar-count-down-protection", "%grace% / %time%");
+                document.set("presentation.duration.seconds", "%seconds%s");
+                document.set("presentation.duration.minutes-seconds", "%minutes%m %seconds%s");
                 config.loadFromConfiguration(document);
                 gui.set(
                         "games.bingo.menus.card.items.info.lore",
@@ -64,12 +64,12 @@ class BingoManifestPresentationTest {
                 gui.set(
                         "games.bingo.menus.card.items.task.states.completed.lore",
                         java.util.List.of("first", "%player%", "last"));
-                language.set("card.win_hint.speedrun", "Reach {0} lines");
+                language.set("card.win_hint.speedrun", "Reach %arg1% lines");
                 var original = factory.presentation(mode, vote);
                 document.set("presentation.player.prefix", "");
-                document.set("bingo.action-bar-count-down-pvp", "");
-                document.set("bingo.action-bar-count-down-protection", "changed %time%");
-                document.set("code-text.duration.seconds", "%seconds% sec");
+                document.set("games.Bingo.action-bar-count-down-pvp", "");
+                document.set("games.Bingo.action-bar-count-down-protection", "changed %time%");
+                document.set("presentation.duration.seconds", "%seconds% sec");
                 config.loadFromConfiguration(document);
                 gui.set("games.bingo.menus.card.items.info.lore", java.util.List.of());
                 gui.set(

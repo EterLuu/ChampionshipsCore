@@ -115,7 +115,7 @@ final class RiptideMathSession {
                 var question = answer.gate().question();
                 area.logChallenge(
                         Level.INFO,
-                        MessageConfig.codeText("riptide-rush-area.resolve-player-math-crossings-1"),
+                        MessageConfig.codeText("games.RiptideRush.resolve-player-math-crossings-1"),
                         "player="
                                 + player.getName()
                                 + " level="

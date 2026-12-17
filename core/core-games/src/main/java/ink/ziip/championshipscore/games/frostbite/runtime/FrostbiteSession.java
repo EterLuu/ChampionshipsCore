@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.frostbite.runtime;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.FrostbiteMessages;
-import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
@@ -187,14 +186,14 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             audience.preparation(FrostbiteMessages.FROSTBITE_START_PREPARATION);
             startFinalCountdown(
                     5,
-                    GameMessages.GAME_FROSTBITE,
+                    slot.getGameTypeEnum().toString(),
                     FrostbiteMessages.FROSTBITE_GAME_START_TITLE,
                     FrostbiteMessages.FROSTBITE_GAME_START_SUBTITLE,
                     this::begin);
         } catch (RuntimeException failure) {
             slot.log(
                     Level.SEVERE,
-                    MessageConfig.codeText("frostbite-area.prepare-round-1"),
+                    MessageConfig.logText("logs.games.FrostbiteFrenzy.area.prepare-round-1"),
                     failure.getMessage());
             abortAndReset();
         }
@@ -314,7 +313,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                                                     "%campfire%",
                                                     abilities().camp(id) != null
                                                             ? MessageConfig.codeText(
-                                                                    "frostbite-area.tick-round-2")
+                                                                    "games.FrostbiteFrenzy.tick-round-2")
                                                             : "")));
                 } else {
                     abilities().collect(p);
@@ -330,7 +329,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                                                         "%heated%",
                                                         round.heated(id, tick)
                                                                 ? MessageConfig.codeText(
-                                                                        "frostbite-area.tick-round-1")
+                                                                        "games.FrostbiteFrenzy.tick-round-1")
                                                                 : "")));
                 }
             }
@@ -404,7 +403,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         if (killer == null && victimPlayer != null) {
             audience.message(
                     MessageConfig.codeText(
-                            "frostbite-area.environment-death",
+                            "games.FrostbiteFrenzy.environment-death",
                             CoreMessages.formatPlayerName(plugin, victimPlayer)));
         }
         if (victimPlayer == null) return;
@@ -412,13 +411,13 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         abilities().removeOwnedProps(victim);
         String killerLabel =
                 killer == null
-                        ? MessageConfig.codeText("frostbite-area.death-sub-env")
+                        ? MessageConfig.codeText("games.FrostbiteFrenzy.death-sub-env")
                         : MessageConfig.codeText(
-                                "frostbite-area.death-sub-killer",
+                                "games.FrostbiteFrenzy.death-sub-killer",
                                 CoreMessages.formatPlayerName(plugin, killer));
         victimPlayer.sendTitle(
                 LegacyText.translateColorCodes(
-                        MessageConfig.codeText("frostbite-area.death-title")),
+                        MessageConfig.codeText("games.FrostbiteFrenzy.death-title")),
                 LegacyText.translateColorCodes(killerLabel),
                 0,
                 30,
@@ -521,7 +520,8 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             }
         }
         if (selected == null)
-            throw new IllegalStateException(MessageConfig.codeText("frostbite-area.spawn-1"));
+            throw new IllegalStateException(
+                    MessageConfig.codeText("games.FrostbiteFrenzy.spawn-1"));
         teleport(p, selected.clone());
         plugin.getMovementAuthority().setVelocity(p, new Vector(), 5);
         p.setFallDistance(0);

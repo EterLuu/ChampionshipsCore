@@ -19,8 +19,8 @@ public class TeamDeleteSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "delete",
-                MessageConfig.codeText("team-delete-sub-command.constructor-1"),
-                MessageConfig.codeText("team-delete-sub-command.constructor-2"));
+                MessageConfig.codeText("team.command.delete.description"),
+                MessageConfig.codeText("team.command.delete.usage"));
     }
 
     @Override
@@ -50,13 +50,13 @@ public class TeamDeleteSubCommand extends BaseSubCommand {
                                                     == ink.ziip.championshipscore.api.team
                                                             .TeamManager.TeamDeletionResult.ACTIVE
                                             ? MessageConfig.codeText(
-                                                    "team-delete-sub-command.on-command-2")
+                                                    "team.command.delete.on-command-2")
                                             : result
                                                             == ink.ziip.championshipscore.api.team
                                                                     .TeamManager.TeamDeletionResult
                                                                     .FAILED
                                                     ? MessageConfig.codeText(
-                                                            "team-delete-sub-command.on-command-1")
+                                                            "team.command.delete.on-command-1")
                                                     : AdminMessages.REASON_TEAM_DOES_NOT_EXIST;
                             sender.sendMessage(
                                     TeamMessages.TEAM_DELETED_FAILED

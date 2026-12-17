@@ -466,27 +466,30 @@ public class GameAdmission {
         Set<UUID> roster = new HashSet<>();
         for (var team : teams) {
             if (team == null || !ids.add(team.getId()))
-                return MessageConfig.codeText("game-manager.validate-start-teams-1");
+                return MessageConfig.codeText(
+                        "games.common.start.game-manager.validate-start-teams-1");
             var selected = members.apply(team);
             if (selected.isEmpty())
                 return MessageConfig.codeText(
-                        "game-manager.validate-start-teams-2", team.getName());
+                        "games.common.start.game-manager.validate-start-teams-2", team.getName());
             String sizeFailure = TeamLimits.teamSizeFailure(game, team.getName(), selected.size());
             if (sizeFailure != null) return sizeFailure;
             if (games.participants.teamBusy(team)
                     || schedules != null && schedules.reservesTeam(team, admittingEvent))
                 return MessageConfig.codeText(
-                        "game-manager.validate-start-teams-3", team.getName());
+                        "games.common.start.game-manager.validate-start-teams-3", team.getName());
             for (UUID id : selected) {
                 if (!roster.add(id))
-                    return MessageConfig.codeText("game-manager.validate-start-teams-4", id);
+                    return MessageConfig.codeText(
+                            "games.common.start.game-manager.validate-start-teams-4", id);
                 if (schedules != null && schedules.reservesPlayer(id, admittingEvent)
                         || isPlayerUnavailableForStart(id, game, introduction, mode))
-                    return MessageConfig.codeText("game-manager.validate-start-teams-5", id);
+                    return MessageConfig.codeText(
+                            "games.common.start.game-manager.validate-start-teams-5", id);
             }
         }
         return teams.isEmpty()
-                ? MessageConfig.codeText("game-manager.validate-start-teams-6")
+                ? MessageConfig.codeText("games.common.start.game-manager.validate-start-teams-6")
                 : null;
     }
 

@@ -39,8 +39,8 @@ final class ScoreJournal {
         logger.info(
                 LogText.formatModuleLog(
                         "Rank",
-                        MessageConfig.codeText("rank-manager.load-1"),
-                        MessageConfig.codeText("rank-manager.load-2", count)));
+                        MessageConfig.logText("logs.server.rank.load-1"),
+                        MessageConfig.logText("logs.server.rank.load-2", count)));
         tasks.submit(this::retry)
                 .whenComplete(
                         (ignored, error) -> {
@@ -61,9 +61,9 @@ final class ScoreJournal {
                                 logger.severe(
                                         LogText.formatModuleLog(
                                                 "Rank",
-                                                MessageConfig.codeText("rank-manager.load-1"),
-                                                MessageConfig.codeText(
-                                                        "rank-manager.add-player-points-batch-2",
+                                                MessageConfig.logText("logs.server.rank.load-1"),
+                                                MessageConfig.logText(
+                                                        "logs.server.rank.add-player-points-batch-2",
                                                         entries.size())));
                                 durable.complete(false);
                                 return;

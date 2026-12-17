@@ -18,8 +18,8 @@ final class MapUpgradeWorldSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "upgrade-world",
-                MessageConfig.codeText("template-editor.upgrade-world"),
-                MessageConfig.codeText("template-editor.upgrade-usage"),
+                MessageConfig.codeText("studio.template.upgrade-world"),
+                MessageConfig.codeText("studio.template.upgrade-usage"),
                 ADMIN_PERMISSION);
     }
 
@@ -49,10 +49,10 @@ final class MapUpgradeWorldSubCommand extends BaseSubCommand {
                 return true;
             }
             if (ids.isEmpty())
-                sender.sendMessage(MessageConfig.codeText("template-editor.upgrade-empty"));
+                sender.sendMessage(MessageConfig.codeText("studio.template.upgrade-empty"));
             else plugin.getPrepareSessionManager().upgradeWorlds(sender, List.copyOf(ids), dry);
         } catch (IOException | IllegalArgumentException failure) {
-            sender.sendMessage(MessageConfig.codeText("template-editor.failure"));
+            sender.sendMessage(MessageConfig.codeText("studio.template.failure"));
         }
         return true;
     }

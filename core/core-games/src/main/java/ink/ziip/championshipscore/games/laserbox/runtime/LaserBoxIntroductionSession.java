@@ -116,9 +116,10 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
                 .warning(
                         LogText.formatModuleLog(
                                 "LaserBox",
-                                MessageConfig.codeText("laser-box-manager.introduction"),
-                                MessageConfig.codeText(
-                                        "laser-box-manager.unavailable", REQUIRED_LANES)));
+                                MessageConfig.logText("logs.games.LaserBox.manager.introduction"),
+                                MessageConfig.logText(
+                                        "logs.games.LaserBox.manager.unavailable",
+                                        REQUIRED_LANES)));
     }
 
     private boolean useConfig(String mapName, YamlConfiguration config, World localWorld) {
@@ -134,9 +135,9 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
                 .info(
                         LogText.formatModuleLog(
                                 "LaserBox",
-                                MessageConfig.codeText("laser-box-manager.introduction"),
-                                MessageConfig.codeText(
-                                        "laser-box-manager.bound",
+                                MessageConfig.logText("logs.games.LaserBox.manager.introduction"),
+                                MessageConfig.logText(
+                                        "logs.games.LaserBox.manager.bound",
                                         mapName,
                                         lanes.size(),
                                         localWorld.getName(),

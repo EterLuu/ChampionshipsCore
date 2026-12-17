@@ -185,7 +185,7 @@ final class BuildMartSubmission {
         BuildMartBlueprint blueprint = slot.getBlueprint();
         if (blueprint == null || slot.getBuildAnchor() == null) {
             CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("ux-p2.buildmart-slot-refreshing"));
+                    player, MessageConfig.codeText("games.BuildMart.slot-refreshing"));
             return;
         }
 
@@ -270,7 +270,7 @@ final class BuildMartSubmission {
                     }
                 }
                 CoreMessages.sendActionBar(
-                        player, MessageConfig.codeText("ux-p2.buildmart-mismatch-hint"));
+                        player, MessageConfig.codeText("games.BuildMart.mismatch-hint"));
             }
         }
     }

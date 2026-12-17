@@ -10,7 +10,7 @@ final class FinaleDragonEggCarnivalMainCommand extends BaseMainCommand {
         super(
                 plugin,
                 definition.commandName(),
-                MessageConfig.codeText("finale-dragon-egg-carnival-main-command.constructor-1"));
+                MessageConfig.codeText("event.finale.command.dragon-egg-carnival.description"));
         addSubCommand(new FinaleStartSubCommand(plugin, definition));
         addSubCommand(new FinaleDirectStartSubCommand(plugin, definition));
         addSubCommand(new FinaleCancelSubCommand(plugin, definition));
@@ -19,42 +19,41 @@ final class FinaleDragonEggCarnivalMainCommand extends BaseMainCommand {
                         plugin,
                         definition,
                         "pause",
-                        MessageConfig.codeText(
-                                "finale-dragon-egg-carnival-main-command.constructor-2")));
+                        MessageConfig.codeText("event.finale.command.dragon-egg-carnival.usage")));
         addSubCommand(
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
                         "resume",
                         MessageConfig.codeText(
-                                "finale-dragon-egg-carnival-main-command.constructor-3")));
+                                "event.finale.command.dragon-egg-carnival.constructor-3")));
         addSubCommand(
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
                         "restart-round",
                         MessageConfig.codeText(
-                                "finale-dragon-egg-carnival-main-command.constructor-4")));
+                                "event.finale.command.dragon-egg-carnival.constructor-4")));
         addSubCommand(
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
                         "eliminate",
                         MessageConfig.codeText(
-                                "finale-dragon-egg-carnival-main-command.constructor-5")));
+                                "event.finale.command.dragon-egg-carnival.constructor-5")));
         addSubCommand(
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
                         "force-win",
                         MessageConfig.codeText(
-                                "finale-dragon-egg-carnival-main-command.constructor-6")));
+                                "event.finale.command.dragon-egg-carnival.constructor-6")));
         addSubCommand(
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
                         "stop",
                         MessageConfig.codeText(
-                                "finale-dragon-egg-carnival-main-command.constructor-7")));
+                                "event.finale.command.dragon-egg-carnival.constructor-7")));
     }
 }

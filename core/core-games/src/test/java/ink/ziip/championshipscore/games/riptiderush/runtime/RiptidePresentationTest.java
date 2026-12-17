@@ -20,9 +20,9 @@ class RiptidePresentationTest {
     void customAndEmptySeparatorsKeepTargetTranslationAndFeedbackPriority() throws Exception {
         var config = ink.ziip.championshipscore.support.MessageConfigurations.defaults();
         var document = new org.bukkit.configuration.file.YamlConfiguration();
-        document.set("code-text.riptide-presentation.floor-separator", " &b/ ");
-        document.set("riptiderush.speed-shield-break", "expired");
-        document.set("riptiderush.shield-broken", "shield");
+        document.set("games.RiptideRush.presentation.floor-separator", " &b/ ");
+        document.set("games.RiptideRush.speed-shield-break", "expired");
+        document.set("games.RiptideRush.shield-broken", "shield");
         config.loadFromConfiguration(document);
         Component target = Component.translatable("block.minecraft.red_terracotta");
         // Course-wide expiry takes precedence over an individual break notice.
@@ -31,7 +31,7 @@ class RiptidePresentationTest {
         assertTrue(LegacyText.serialize(rendered).contains("/ "));
         assertTrue(LegacyText.serialize(rendered).contains("expired"));
         assertFalse(LegacyText.serialize(rendered).contains("shield"));
-        document.set("code-text.riptide-presentation.floor-separator", "");
+        document.set("games.RiptideRush.presentation.floor-separator", "");
         config.loadFromConfiguration(document);
         rendered = RiptidePresentation.floorActionbar(target, false, true);
         assertTrue(rendered.children().contains(target));

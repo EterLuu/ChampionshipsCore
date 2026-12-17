@@ -27,7 +27,7 @@ public record FinaleRoster(Set<UUID> right, Set<UUID> left, @Nullable String fai
             if (rightOnline.isEmpty() || leftOnline.isEmpty())
                 failure =
                         MessageConfig.codeText(
-                                "game-start-rules.finale-partial-online",
+                                "games.common.start.rules.finale-partial-online",
                                 right.getName(),
                                 rightOnline.size(),
                                 left.getName(),
@@ -38,7 +38,7 @@ public record FinaleRoster(Set<UUID> right, Set<UUID> left, @Nullable String fai
                 || !leftOnline.equals(leftMembers)) {
             failure =
                     MessageConfig.codeText(
-                            "game-start-rules.finale-all-online",
+                            "games.common.start.rules.finale-all-online",
                             right.getName(),
                             rightOnline.size(),
                             rightMembers.size(),

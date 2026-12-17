@@ -28,11 +28,12 @@ class BuildMartBossBarTest {
                         new InputStreamReader(
                                 getClass().getResourceAsStream("/message.yml"),
                                 StandardCharsets.UTF_8));
-        BuildMartMessages.BUILD_MART_BOSSBAR_TITLE = document.getString("buildmart.bossbar.title");
+        BuildMartMessages.BUILD_MART_BOSSBAR_TITLE =
+                document.getString("games.BuildMart.bossbar.title");
         BuildMartMessages.BUILD_MART_BOSSBAR_GOLDEN_NONE =
-                document.getString("buildmart.bossbar.golden-none");
+                document.getString("games.BuildMart.bossbar.golden-none");
         BuildMartMessages.BUILD_MART_BOSSBAR_GOLDEN_ACTIVE =
-                document.getString("buildmart.bossbar.golden-active");
+                document.getString("games.BuildMart.bossbar.golden-active");
         var config = new BuildMartConfig(allocate(TestPlugin.class), "test");
         config.setTimer(900);
         config.setGoldenRefreshSeconds(180);
@@ -45,18 +46,18 @@ class BuildMartBossBarTest {
         var title = BuildMartSession.class.getDeclaredMethod("bossBarTitle");
         title.setAccessible(true);
         assertEquals(
-                "&#fff566匹配赛建 &#bababa•&#ededed 剩余 &#ff6b2611分40秒 &#bababa•&#ededed"
-                        + " &#ffd866黄金：&#ededed桥 &#bababa（2分40秒）",
+                "<highlight>匹配赛建 <muted>•<primary> 剩余 <accent>11分40秒 <muted>•<primary>"
+                        + " <highlight>黄金：<primary>桥 <muted>（2分40秒）",
                 title.invoke(area));
         ink.ziip.championshipscore.core.game.instance.InstanceFixture.remaining(area.slot(), 60);
         assertEquals(
-                "&#fff566匹配赛建 &#bababa•&#ededed 剩余 &#ff6b2660秒 &#bababa•&#ededed"
-                        + " &#ffd866黄金：&#ededed桥 &#bababa（60秒）",
+                "<highlight>匹配赛建 <muted>•<primary> 剩余 <accent>60秒 <muted>•<primary>"
+                        + " <highlight>黄金：<primary>桥 <muted>（60秒）",
                 title.invoke(area));
         set(area, "currentGolden", null);
         assertEquals(
-                "&#fff566匹配赛建 &#bababa•&#ededed 剩余 &#ff6b2660秒 &#bababa•&#ededed"
-                        + " &#696969黄金：&#ededed无",
+                "<highlight>匹配赛建 <muted>•<primary> 剩余 <accent>60秒 <muted>•<primary>"
+                        + " <subtle>黄金：<primary>无",
                 title.invoke(area));
     }
 }

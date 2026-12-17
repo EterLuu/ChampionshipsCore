@@ -59,7 +59,7 @@ public enum BasinLoot {
 
     BasinLoot(Material material, int cooldownTicks) {
         this.material = material;
-        messageKey = "hoty-items." + name().toLowerCase(Locale.ROOT);
+        messageKey = "games.HotyCodyDusky.items." + name().toLowerCase(Locale.ROOT);
         this.cooldownTicks = cooldownTicks;
     }
 

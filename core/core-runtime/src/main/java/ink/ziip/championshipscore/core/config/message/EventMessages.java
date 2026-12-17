@@ -6,100 +6,100 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class EventMessages {
     private EventMessages() {}
 
-    @ConfigOption(path = "finale.direct-start-invalid")
+    @ConfigOption(path = "event.finale.direct-start-invalid")
     public static String FINALE_DIRECT_START_INVALID;
 
-    @ConfigOption(path = "finale.direct-start-started")
+    @ConfigOption(path = "event.finale.direct-start-started")
     public static String FINALE_DIRECT_START_STARTED;
 
-    @ConfigOption(path = "finale.direct-start-started-forced")
+    @ConfigOption(path = "event.finale.direct-start-started-forced")
     public static String FINALE_DIRECT_START_STARTED_FORCED;
 
-    @ConfigOption(path = "finale.direct-start-failed")
+    @ConfigOption(path = "event.finale.direct-start-failed")
     public static String FINALE_DIRECT_START_FAILED;
 
-    @ConfigOption(path = "finale.direct-start-forced-failed")
+    @ConfigOption(path = "event.finale.direct-start-forced-failed")
     public static String FINALE_DIRECT_START_FORCED_FAILED;
 
-    @ConfigOption(path = "finale.start-team-required")
+    @ConfigOption(path = "event.finale.start-team-required")
     public static String FINALE_START_TEAM_REQUIRED;
 
-    @ConfigOption(path = "finale.cancelled")
+    @ConfigOption(path = "event.finale.cancelled")
     public static String FINALE_CANCELLED;
 
-    @ConfigOption(path = "finale.not-running")
+    @ConfigOption(path = "event.finale.not-running")
     public static String FINALE_NOT_RUNNING;
 
-    @ConfigOption(path = "finale.dodgebolt.area-missing")
+    @ConfigOption(path = "event.finale.dodgebolt.area-missing")
     public static String FINALE_DODGEBOLT_AREA_MISSING;
 
-    @ConfigOption(path = "finale.dodgebolt.control-executed")
+    @ConfigOption(path = "event.finale.dodgebolt.control-executed")
     public static String FINALE_DODGEBOLT_CONTROL_EXECUTED;
 
-    @ConfigOption(path = "finale.dodgebolt.control-state-denied")
+    @ConfigOption(path = "event.finale.dodgebolt.control-state-denied")
     public static String FINALE_DODGEBOLT_CONTROL_STATE_DENIED;
 
-    @ConfigOption(path = "finale.dodgebolt.elimination-invalid")
+    @ConfigOption(path = "event.finale.dodgebolt.elimination-invalid")
     public static String FINALE_DODGEBOLT_ELIMINATION_INVALID;
 
-    @ConfigOption(path = "finale.dodgebolt.eliminated")
+    @ConfigOption(path = "event.finale.dodgebolt.eliminated")
     public static String FINALE_DODGEBOLT_ELIMINATED;
 
-    @ConfigOption(path = "finale.dodgebolt.force-win-invalid")
+    @ConfigOption(path = "event.finale.dodgebolt.force-win-invalid")
     public static String FINALE_DODGEBOLT_FORCE_WIN_INVALID;
 
-    @ConfigOption(path = "finale.dodgebolt.force-win-set")
+    @ConfigOption(path = "event.finale.dodgebolt.force-win-set")
     public static String FINALE_DODGEBOLT_FORCE_WIN_SET;
 
-    @ConfigOption(path = "schedule-finale.game-not-registered")
+    @ConfigOption(path = "event.schedule-finale.game-not-registered")
     public static String SCHEDULE_FINALE_GAME_NOT_REGISTERED;
 
-    @ConfigOption(path = "schedule-finale.game-disabled")
+    @ConfigOption(path = "event.schedule-finale.game-disabled")
     public static String SCHEDULE_FINALE_GAME_DISABLED;
 
-    @ConfigOption(path = "schedule-finale.partial-roster-unsupported")
+    @ConfigOption(path = "event.schedule-finale.partial-roster-unsupported")
     public static String SCHEDULE_FINALE_PARTIAL_ROSTER_UNSUPPORTED;
 
-    @ConfigOption(path = "schedule-finale.emergency-stopped")
+    @ConfigOption(path = "event.schedule-finale.emergency-stopped")
     public static String SCHEDULE_FINALE_EMERGENCY_STOPPED;
 
-    @ConfigOption(path = "schedule-finale.other-running")
+    @ConfigOption(path = "event.schedule-finale.other-running")
     public static String SCHEDULE_FINALE_OTHER_RUNNING;
 
-    @ConfigOption(path = "schedule-finale.map-unavailable")
+    @ConfigOption(path = "event.schedule-finale.map-unavailable")
     public static String SCHEDULE_FINALE_MAP_UNAVAILABLE;
 
-    @ConfigOption(path = "schedule-finale.auto-finalists-unavailable")
+    @ConfigOption(path = "event.schedule-finale.auto-finalists-unavailable")
     public static String SCHEDULE_FINALE_AUTO_FINALISTS_UNAVAILABLE;
 
-    @ConfigOption(path = "schedule-finale.tie-break-required")
+    @ConfigOption(path = "event.schedule-finale.tie-break-required")
     public static String SCHEDULE_FINALE_TIE_BREAK_REQUIRED;
 
-    @ConfigOption(path = "schedule-finale.teams-must-differ")
+    @ConfigOption(path = "event.schedule-finale.teams-must-differ")
     public static String SCHEDULE_FINALE_TEAMS_MUST_DIFFER;
 
-    @ConfigOption(path = "schedule-finale.dragon-egg.scheduled")
+    @ConfigOption(path = "event.schedule-finale.dragon-egg.scheduled")
     public static String SCHEDULE_FINALE_DRAGON_EGG_SCHEDULED;
 
-    @ConfigOption(path = "schedule-finale.dragon-egg.start-failed")
+    @ConfigOption(path = "event.schedule-finale.dragon-egg.start-failed")
     public static String SCHEDULE_FINALE_DRAGON_EGG_START_FAILED;
 
-    @ConfigOption(path = "schedule-finale.dodgebolt.tie-seed")
+    @ConfigOption(path = "event.schedule-finale.dodgebolt.tie-seed")
     public static String SCHEDULE_FINALE_DODGEBOLT_TIE_SEED;
 
-    @ConfigOption(path = "schedule-finale.dodgebolt.scheduled")
+    @ConfigOption(path = "event.schedule-finale.dodgebolt.scheduled")
     public static String SCHEDULE_FINALE_DODGEBOLT_SCHEDULED;
 
-    @ConfigOption(path = "schedule-finale.dodgebolt.scheduled-forced")
+    @ConfigOption(path = "event.schedule-finale.dodgebolt.scheduled-forced")
     public static String SCHEDULE_FINALE_DODGEBOLT_SCHEDULED_FORCED;
 
-    @ConfigOption(path = "schedule-finale.dodgebolt.announcement")
+    @ConfigOption(path = "event.schedule-finale.dodgebolt.announcement")
     public static String SCHEDULE_FINALE_DODGEBOLT_ANNOUNCEMENT;
 
-    @ConfigOption(path = "schedule-finale.dodgebolt.start-failed")
+    @ConfigOption(path = "event.schedule-finale.dodgebolt.start-failed")
     public static String SCHEDULE_FINALE_DODGEBOLT_START_FAILED;
 
-    @ConfigOption(path = "schedule-finale.dodgebolt.forced-start-failed")
+    @ConfigOption(path = "event.schedule-finale.dodgebolt.forced-start-failed")
     public static String SCHEDULE_FINALE_DODGEBOLT_FORCED_START_FAILED;
 
     @ConfigOption(path = "event.unknown-error")

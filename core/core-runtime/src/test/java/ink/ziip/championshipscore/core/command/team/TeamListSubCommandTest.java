@@ -18,17 +18,17 @@ class TeamListSubCommandTest {
         MessageConfigurations.defaults().loadFromConfiguration(new YamlConfiguration());
         assertEquals(
                 "\n"
-                        + "&r&cRed &#696969(2/3 在线)\n"
-                        + "  &#55ff55在线: &#edededAlice&#bababa, &#edededBob\n"
-                        + "  &#ff6b6b离线: &#edededCleo",
+                        + "<reset>&cRed <subtle>(2/3 在线)\n"
+                        + "  <success>在线: <primary>Alice<muted>, <primary>Bob\n"
+                        + "  <danger>离线: <primary>Cleo",
                 TeamListSubCommand.formatTeam("&cRed", List.of("Alice", "Bob"), List.of("Cleo")));
         assertEquals(
                 "\n"
-                        + "&r&cRed &#696969(0/0 在线)\n"
-                        + "  &#55ff55在线: &#ededed&#696969无\n"
-                        + "  &#ff6b6b离线: &#ededed&#696969无",
+                        + "<reset>&cRed <subtle>(0/0 在线)\n"
+                        + "  <success>在线: <primary><subtle>无\n"
+                        + "  <danger>离线: <primary><subtle>无",
                 TeamListSubCommand.formatTeam("&cRed", List.of(), List.of()));
-        assertEquals("\n&#696969共 2 支队伍，2/3 名成员在线", TeamListSubCommand.formatSummary(2, 2, 3));
+        assertEquals("\n<subtle>共 2 支队伍，2/3 名成员在线", TeamListSubCommand.formatSummary(2, 2, 3));
     }
 
     @Test
@@ -36,23 +36,23 @@ class TeamListSubCommandTest {
         var config = MessageConfigurations.defaults();
         var document = new YamlConfiguration();
         document.set(
-                "code-text.team-list-sub-command.row",
+                "team.list.row",
                 "%offline-names% | %team% | %online-names% (%online-count%/%member-count%)");
-        document.set("code-text.team-list-sub-command.names-separator", " / ");
-        document.set("code-text.team-list-sub-command.empty", "empty %team%");
-        document.set("code-text.team-list-sub-command.summary", "%members%/%online% in %teams%");
+        document.set("team.list.names-separator", " / ");
+        document.set("team.list.empty", "empty %team%");
+        document.set("team.list.summary", "%members%/%online% in %teams%");
         config.loadFromConfiguration(document);
         assertEquals(
                 "empty %team% | Team%online-count% | A%team% / B (2/2)",
                 TeamListSubCommand.formatTeam(
                         "Team%online-count%", List.of("A%team%", "B"), List.of()));
         assertEquals("8/3 in 4", TeamListSubCommand.formatSummary(4, 3, 8));
-        document.set("code-text.team-list-sub-command.row", "");
-        document.set("code-text.team-list-sub-command.summary", "");
+        document.set("team.list.row", "");
+        document.set("team.list.summary", "");
         config.loadFromConfiguration(document);
         assertEquals("", TeamListSubCommand.formatTeam("team", List.of("a"), List.of()));
         assertEquals("", TeamListSubCommand.formatSummary(1, 1, 1));
-        document.set("code-text.team-list-sub-command.row", 42);
+        document.set("team.list.row", 42);
         assertThrows(IllegalArgumentException.class, () -> config.loadFromConfiguration(document));
         assertEquals("", TeamListSubCommand.formatTeam("team", List.of("a"), List.of()));
     }

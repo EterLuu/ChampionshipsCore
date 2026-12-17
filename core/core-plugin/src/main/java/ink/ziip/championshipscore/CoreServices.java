@@ -292,10 +292,9 @@ final class CoreServices implements AutoCloseable {
                 .warning(
                         LogText.formatModuleLog(
                                 "Bootstrap",
-                                MessageConfig.codeText(
-                                        "championships-core.finish-manager-bootstrap-2"),
-                                MessageConfig.codeText(
-                                        "championships-core.transport-degraded",
+                                MessageConfig.logText("logs.bootstrap.finish-manager-bootstrap-2"),
+                                MessageConfig.logText(
+                                        "logs.bootstrap.transport-degraded",
                                         transportTimeout.toMillis(),
                                         cause.getClass().getSimpleName())));
         return null;
@@ -323,8 +322,7 @@ final class CoreServices implements AutoCloseable {
                     LogText.formatModuleLog(
                             "Security",
                             "OfflineMode",
-                            MessageConfig.codeText(
-                                    "championships-core.finish-manager-bootstrap-1"));
+                            MessageConfig.logText("logs.bootstrap.finish-manager-bootstrap-1"));
             if (logManager != null) logManager.important(notice);
             else plugin.getLogger().info(notice);
         }
@@ -339,8 +337,8 @@ final class CoreServices implements AutoCloseable {
             logManager.important(
                     LogText.formatModuleLog(
                             "Bootstrap",
-                            MessageConfig.codeText("championships-core.on-disable-1"),
-                            MessageConfig.codeText("championships-core.on-disable-2")));
+                            MessageConfig.logText("logs.bootstrap.on-disable-1"),
+                            MessageConfig.logText("logs.bootstrap.on-disable-2")));
             logManager.close();
             logManager = null;
         }

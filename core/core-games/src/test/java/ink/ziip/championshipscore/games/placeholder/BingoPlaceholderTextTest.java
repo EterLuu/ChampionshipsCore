@@ -62,15 +62,23 @@ class BingoPlaceholderTextTest {
                 ink.ziip.championshipscore.games.bingo.presentation.BingoExpansion.class
                         .getDeclaredMethod("rankEntry", BingoSession.class, int.class);
         rank.setAccessible(true);
-        assertEquals(first.getColoredName() + "&#ededed: 45", rank.invoke(expansion, area, 0));
-        assertEquals(second.getColoredName() + "&#ededed: 20", rank.invoke(expansion, area, 1));
+        assertEquals(
+                first.getColoredName()
+                        + ink.ziip.championshipscore.platform.bukkit.text.LegacyText
+                                .translateColorCodes("&#ededed: 45"),
+                rank.invoke(expansion, area, 0));
+        assertEquals(
+                second.getColoredName()
+                        + ink.ziip.championshipscore.platform.bukkit.text.LegacyText
+                                .translateColorCodes("&#ededed: 20"),
+                rank.invoke(expansion, area, 1));
         assertEquals(ScoreMessages.PLACEHOLDER_NONE, rank.invoke(expansion, area, 2));
         assertEquals(ScoreMessages.PLACEHOLDER_NONE, rank.invoke(expansion, null, 0));
         var document = new YamlConfiguration();
-        document.set("code-text.bingo-placeholder.rank-entry", "%arg2% / %arg1%");
+        document.set("games.Bingo.placeholder.rank-entry", "%arg2% / %arg1%");
         config.loadFromConfiguration(document);
         assertEquals("45 / " + first.getColoredName(), rank.invoke(expansion, area, 0));
-        document.set("code-text.bingo-placeholder.rank-entry", "");
+        document.set("games.Bingo.placeholder.rank-entry", "");
         config.loadFromConfiguration(document);
         assertEquals("", rank.invoke(expansion, area, 0));
         TestObjects.set(area, "round", null);

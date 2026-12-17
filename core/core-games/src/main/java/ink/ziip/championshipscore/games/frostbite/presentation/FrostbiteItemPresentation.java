@@ -28,7 +28,8 @@ public final class FrostbiteItemPresentation {
                             GamePickup.heldName(
                                     LegacyText.component(
                                             MessageConfig.codeText(
-                                                    "frostbite-item.display-name", title)),
+                                                    "games.FrostbiteFrenzy.items.display-name",
+                                                    title)),
                                     LegacyText.component(description)));
                     meta.lore(
                             FrostbiteMessages.FROSTBITE_ITEM_LORE.stream()
@@ -102,6 +103,6 @@ public final class FrostbiteItemPresentation {
 
     public static String pickupHint(FrostbiteItem type) {
         return MessageConfig.codeText(
-                "frostbite-item.pickup-hint", itemTitle(type), itemDescription(type));
+                "games.FrostbiteFrenzy.items.pickup-hint", itemTitle(type), itemDescription(type));
     }
 }

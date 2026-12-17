@@ -22,8 +22,8 @@ public final class EventStartSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "start",
-                MessageConfig.codeText("event-start-sub-command.constructor-1"),
-                MessageConfig.codeText("event-start-sub-command.constructor-2"));
+                MessageConfig.codeText("event.command.start.description"),
+                MessageConfig.codeText("event.command.start.usage"));
     }
 
     @Override
@@ -99,7 +99,7 @@ public final class EventStartSubCommand extends BaseSubCommand {
                                     "%detail%",
                                     reason == null
                                             ? MessageConfig.codeText(
-                                                    "event-start-sub-command.on-command-1")
+                                                    "event.command.start.on-command-1")
                                             : reason));
         } else {
             CoreMessages.sendAdminError(sender, EventMessages.EVENT_START_NO_SCHEDULE);

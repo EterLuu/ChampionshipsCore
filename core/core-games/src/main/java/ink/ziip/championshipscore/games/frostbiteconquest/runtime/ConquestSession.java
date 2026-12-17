@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.games.frostbiteconquest.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.PlayerDecoy;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
@@ -144,12 +143,13 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 round.connect(id, p != null, 0);
                 if (p != null) spawn(p);
             }
-            audience.preparation(MessageConfig.codeText("conquest.start-preparation"));
+            audience.preparation(
+                    MessageConfig.codeText("games.FrostbiteConquest.start-preparation"));
             startFinalCountdown(
                     5,
-                    GameMessages.GAME_FROSTBITE_CONQUEST,
-                    MessageConfig.codeText("conquest.start"),
-                    MessageConfig.codeText("conquest.start-subtitle"),
+                    slot.getGameTypeEnum().toString(),
+                    MessageConfig.codeText("games.FrostbiteConquest.start"),
+                    MessageConfig.codeText("games.FrostbiteConquest.start-subtitle"),
                     () -> {
                         objectivesFlow.createMarkers();
                         showBossBar(Phase.OUTER);
@@ -195,7 +195,9 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         clearSpeed(p);
         equipment(p);
         if (round.seat(p.getUniqueId()).returns() > 0) {
-            p.sendActionBar(LegacyText.component(MessageConfig.codeText("conquest.respawned")));
+            p.sendActionBar(
+                    LegacyText.component(
+                            MessageConfig.codeText("games.FrostbiteConquest.respawned")));
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.55f, 1.35f);
         }
     }
@@ -258,7 +260,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 from.sendActionBar(
                         LegacyText.component(
                                 MessageConfig.codeText(
-                                        "ux-p2.conquest-thawed-ally", to.getName())));
+                                        "games.FrostbiteConquest.thawed-ally", to.getName())));
             }
             return;
         }
@@ -266,7 +268,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         if (round.seat(to.getUniqueId()).heated(tick)) {
             from.playSound(from.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.55F, 1.2F);
             from.sendActionBar(
-                    LegacyText.component(MessageConfig.codeText("ux-p2.conquest-heated-immune")));
+                    LegacyText.component(
+                            MessageConfig.codeText("games.FrostbiteConquest.heated-immune")));
             return;
         }
         round.freeze(to.getUniqueId(), tick);
@@ -285,13 +288,17 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                             .5,
                             .1);
             to.getWorld().playSound(to.getLocation(), Sound.ITEM_TOTEM_USE, 0.65f, 1.1f);
-            to.sendActionBar(LegacyText.component(MessageConfig.codeText("conquest.ember-used")));
+            to.sendActionBar(
+                    LegacyText.component(
+                            MessageConfig.codeText("games.FrostbiteConquest.ember-used")));
             from.playSound(from.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.7f, 1.1f);
             return;
         }
         from.playSound(from.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.75f, 1.35f);
         from.sendActionBar(
-                LegacyText.component(MessageConfig.codeText("conquest.freeze-hit", to.getName())));
+                LegacyText.component(
+                        MessageConfig.codeText(
+                                "games.FrostbiteConquest.freeze-hit", to.getName())));
         removeDecoys(d -> d.owner().equals(to.getUniqueId()));
         clearSpeed(to);
         FrostbiteFrozenEquipment.apply(to.getInventory());
@@ -322,8 +329,10 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                         .08);
         iceEffect(to, Sound.BLOCK_AMETHYST_CLUSTER_BREAK);
         to.sendTitle(
-                LegacyText.translateColorCodes(MessageConfig.codeText("conquest.frozen")),
-                LegacyText.translateColorCodes(MessageConfig.codeText("conquest.rescue")),
+                LegacyText.translateColorCodes(
+                        MessageConfig.codeText("games.FrostbiteConquest.frozen")),
+                LegacyText.translateColorCodes(
+                        MessageConfig.codeText("games.FrostbiteConquest.rescue")),
                 0,
                 20,
                 5);
@@ -334,7 +343,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         int victimTeam = team(victim);
         String nearestSite = nearestSiteLabel(victim.getLocation());
         String alert =
-                MessageConfig.codeText("ux-p2.conquest-ally-frozen", victim.getName(), nearestSite);
+                MessageConfig.codeText(
+                        "games.FrostbiteConquest.ally-frozen", victim.getName(), nearestSite);
         var component = LegacyText.component(alert);
         if (victimTeam < 0 || victimTeam >= members.size()) return;
         for (UUID allyId : members.get(victimTeam)) {
@@ -382,7 +392,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             equipment(p);
         }
         iceEffect(p, Sound.BLOCK_AMETHYST_CLUSTER_PLACE);
-        p.sendActionBar(LegacyText.component(MessageConfig.codeText("conquest.thawed")));
+        p.sendActionBar(
+                LegacyText.component(MessageConfig.codeText("games.FrostbiteConquest.thawed")));
         return true;
     }
 
@@ -549,17 +560,21 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             boolean returning = round.seat(id).state() == State.ACTIVE;
             audience.message(
                     MessageConfig.codeText(
-                            returning ? "conquest.downed-chat" : "conquest.eliminated-chat",
+                            returning
+                                    ? "games.FrostbiteConquest.downed-chat"
+                                    : "games.FrostbiteConquest.eliminated-chat",
                             CoreMessages.formatPlayerName(plugin, p)));
             p.sendTitle(
                     LegacyText.translateColorCodes(
                             MessageConfig.codeText(
-                                    returning ? "conquest.downed-title" : "conquest.hypothermia")),
+                                    returning
+                                            ? "games.FrostbiteConquest.downed-title"
+                                            : "games.FrostbiteConquest.hypothermia")),
                     LegacyText.translateColorCodes(
                             MessageConfig.codeText(
                                     returning
-                                            ? "conquest.downed-sub"
-                                            : "conquest.hypothermia-out-sub")),
+                                            ? "games.FrostbiteConquest.downed-sub"
+                                            : "games.FrostbiteConquest.hypothermia-out-sub")),
                     0,
                     35,
                     10);
@@ -592,7 +607,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     private void showBossBar(Phase phase) {
         timerBar.show(
                 MessageConfig.codeText(
-                        "conquest.boss-clock",
+                        "games.FrostbiteConquest.boss-clock",
                         MessageConfig.codeText(phase.boss),
                         CoreMessages.bossBarTime(remainingSeconds())),
                 remainingSeconds(),
@@ -659,19 +674,31 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     }
 
     enum Phase {
-        OUTER("conquest.boss-outer", "conquest.next-seal", null, null),
-        INNER("conquest.boss-inner", "conquest.next-core", "conquest.seal", "conquest.phase-seal"),
+        OUTER(
+                "games.FrostbiteConquest.boss-outer",
+                "games.FrostbiteConquest.next-seal",
+                null,
+                null),
+        INNER(
+                "games.FrostbiteConquest.boss-inner",
+                "games.FrostbiteConquest.next-core",
+                "games.FrostbiteConquest.seal",
+                "games.FrostbiteConquest.phase-seal"),
         CENTRAL(
-                "conquest.boss-core",
-                "conquest.next-fast",
-                "conquest.core-open",
-                "conquest.phase-core"),
-        FAST("conquest.boss-fast", "conquest.next-limit", "conquest.fast", "conquest.phase-fast"),
+                "games.FrostbiteConquest.boss-core",
+                "games.FrostbiteConquest.next-fast",
+                "games.FrostbiteConquest.core-open",
+                "games.FrostbiteConquest.phase-core"),
+        FAST(
+                "games.FrostbiteConquest.boss-fast",
+                "games.FrostbiteConquest.next-limit",
+                "games.FrostbiteConquest.fast",
+                "games.FrostbiteConquest.phase-fast"),
         OVERTIME(
-                "conquest.boss-overtime",
-                "conquest.next-end",
-                "conquest.overtime",
-                "conquest.phase-overtime");
+                "games.FrostbiteConquest.boss-overtime",
+                "games.FrostbiteConquest.next-end",
+                "games.FrostbiteConquest.overtime",
+                "games.FrostbiteConquest.phase-overtime");
 
         int startTick(ConquestRound.Timing timing) {
             return switch (this) {
@@ -725,20 +752,20 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     public String playerState(UUID id) {
         var seat = round == null ? null : round.seat(id);
-        if (seat == null) return MessageConfig.codeText("conquest.state-viewer");
+        if (seat == null) return MessageConfig.legacyText("games.FrostbiteConquest.state-viewer");
         String key =
                 switch (seat.state()) {
-                    case FROZEN -> "conquest.state-frozen";
+                    case FROZEN -> "games.FrostbiteConquest.state-frozen";
                     case ACTIVE ->
                             seat.cooling()
-                                    ? "conquest.state-cold"
+                                    ? "games.FrostbiteConquest.state-cold"
                                     : seat.heated(tick)
-                                            ? "conquest.state-heated"
-                                            : "conquest.state-active";
-                    case QUEUED -> "conquest.state-queued";
-                    case OUT -> "conquest.state-out";
+                                            ? "games.FrostbiteConquest.state-heated"
+                                            : "games.FrostbiteConquest.state-active";
+                    case QUEUED -> "games.FrostbiteConquest.state-queued";
+                    case OUT -> "games.FrostbiteConquest.state-out";
                 };
-        return MessageConfig.codeText(key);
+        return MessageConfig.legacyText(key);
     }
 
     public String teamScore(UUID id) {
@@ -774,7 +801,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     protected void publishResult() {
-        audience.end(MessageConfig.codeText("conquest.title"), "");
+        audience.end(MessageConfig.codeText("games.FrostbiteConquest.title"), "");
         audience.message(slot.getTeamPointsRank());
     }
 

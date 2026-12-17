@@ -19,7 +19,7 @@ public final class EventUndoSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "undo",
-                MessageConfig.codeText("event-undo-sub-command.constructor-1"),
+                MessageConfig.codeText("event.command.undo.description"),
                 "/cc event undo --confirm");
     }
 

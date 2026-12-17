@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.vote;
 import ink.ziip.championshipscore.core.config.message.ConfiguredGui;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.gui.MenuInventory;
 import ink.ziip.championshipscore.core.gui.MenuLayout;
@@ -130,7 +131,13 @@ final class VoteMenu implements Listener {
             int slot = slots.get(index);
             inventory.setItem(
                     slot,
-                    gameItem(gameType, selected == gameType, totalVotes, highestVotes, holder.bar));
+                    gameItem(
+                            gameType,
+                            selected == gameType,
+                            totalVotes,
+                            highestVotes,
+                            holder.bar,
+                            holder.items.getOrDefault(gameType, "unknown")));
             holder.gamesBySlot.put(slot, gameType);
         }
         if (candidates.isEmpty())
@@ -196,7 +203,8 @@ final class VoteMenu implements Listener {
             boolean selected,
             int totalVotes,
             int highestVotes,
-            VoteBar bar) {
+            VoteBar bar,
+            String itemId) {
         if (!manager.canVoteFor(gameType))
             return configured(
                     "unavailable-game",
@@ -212,7 +220,7 @@ final class VoteMenu implements Listener {
         boolean leading = highestVotes > 0 && votes == highestVotes;
         String state = selected ? "selected" : leading ? "leading" : "available";
         return ConfiguredGui.item(
-                MENU_PATH + ".items.games." + gameId(gameType),
+                MENU_PATH + ".items.games." + itemId,
                 state,
                 Map.of(
                         "game",
@@ -223,7 +231,7 @@ final class VoteMenu implements Listener {
                         percentage,
                         "bar",
                         LegacyText.component(bar.render(votes, Math.max(1, totalVotes)))),
-                styleMaterial(gameType),
+                Material.valueOf(MessageConfig.gameDisplay(gameType).material()),
                 Component.text(gameType.toString()),
                 List.of(),
                 selected);
@@ -313,52 +321,13 @@ final class VoteMenu implements Listener {
         }
     }
 
-    private static String gameId(GameTypeEnum game) {
-        return switch (game) {
-            case Bingo -> "bingo";
-            case ParkourTag -> "parkour-tag";
-            case BattleBox -> "battle-box";
-            case TNTRun -> "tnt-run";
-            case LaserShowdown -> "laser-showdown";
-            case SkyWars -> "sky-wars";
-            case SkyBlockle -> "sky-blockle";
-            case TGTTOS -> "tgttos";
-            case ParkourWarrior -> "parkour-warrior";
-            case HotyCodyDusky -> "hoty-cody-dusky";
-            case CraftingFeast -> "crafting-feast";
-            case IAmNotARobot -> "iamnotarobot";
-            case BuildMart -> "build-mart";
-            case AceRace -> "ace-race";
-            case RiptideRush -> "riptide-rush";
-            case FrostbiteFrenzy -> "frostbite-showdown";
-            case FrostbiteConquest -> "frostbite-conquest";
-            case LaserBox -> "laserbox";
-            default -> "unknown";
-        };
-    }
-
-    private static Material styleMaterial(GameTypeEnum game) {
-        return switch (game) {
-            case Bingo -> Material.FILLED_MAP;
-            case ParkourTag -> Material.GOLDEN_CARROT;
-            case BattleBox -> Material.WHITE_WOOL;
-            case TNTRun -> Material.TNT;
-            case LaserShowdown -> Material.CROSSBOW;
-            case SkyWars -> Material.GRASS_BLOCK;
-            case SkyBlockle -> Material.OAK_SAPLING;
-            case TGTTOS -> Material.FEATHER;
-            case ParkourWarrior -> Material.IRON_BOOTS;
-            case HotyCodyDusky -> Material.COD;
-            case CraftingFeast -> Material.SMOKER;
-            case IAmNotARobot -> Material.COMPARATOR;
-            case BuildMart -> Material.CRAFTING_TABLE;
-            case AceRace -> Material.ELYTRA;
-            case RiptideRush -> Material.OAK_BOAT;
-            case FrostbiteFrenzy -> Material.BLUE_ICE;
-            case FrostbiteConquest -> Material.LODESTONE;
-            case LaserBox -> Material.CROSSBOW;
-            default -> Material.PAPER;
-        };
+    static Map<GameTypeEnum, String> ballotItems() {
+        var items = new java.util.EnumMap<GameTypeEnum, String>(GameTypeEnum.class);
+        for (var key : GuiConfig.sectionKeys(MENU_PATH + ".items.games")) {
+            var game = GameTypeEnum.fromCommand(key);
+            if (game != null) items.put(game, key);
+        }
+        return Map.copyOf(items);
     }
 
     private static ItemStack configured(
@@ -399,6 +368,7 @@ final class VoteMenu implements Listener {
         private final java.util.UUID viewer;
         private final MenuLayout layout;
         private final VoteBar bar = VoteBar.load();
+        private final Map<GameTypeEnum, String> items = ballotItems();
         private final int emptySlot;
         private int page;
         private int pages = 1;

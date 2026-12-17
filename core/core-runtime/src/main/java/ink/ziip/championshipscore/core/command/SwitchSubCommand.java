@@ -21,7 +21,7 @@ public final class SwitchSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "switch",
-                MessageConfig.codeText("switch-sub-command.constructor-1"),
+                MessageConfig.codeText("server.command.switch.description"),
                 "/cc switch [championship|daily]",
                 ADMIN_PERMISSION);
     }

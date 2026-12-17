@@ -13,10 +13,10 @@ public enum ConquestSupply {
     EMBER(FrostbiteItem.PHOENIX),
     MYSTERY(FrostbiteItem.MYSTERY),
     HOT_ROD(FrostbiteItem.HOT_ROD),
-    HOT_SHOT(Material.CROSSBOW, "conquest.hot-shot"),
-    PHOENIX(Material.ECHO_SHARD, "conquest.phoenix"),
-    SCOUT(Material.GLOW_INK_SAC, "conquest.scout"),
-    DECOY(Material.ARMOR_STAND, "conquest.decoy");
+    HOT_SHOT(Material.CROSSBOW, "games.FrostbiteConquest.hot-shot"),
+    PHOENIX(Material.ECHO_SHARD, "games.FrostbiteConquest.phoenix"),
+    SCOUT(Material.GLOW_INK_SAC, "games.FrostbiteConquest.scout"),
+    DECOY(Material.ARMOR_STAND, "games.FrostbiteConquest.decoy");
 
     public final Material material;
     private final String key;
@@ -35,8 +35,8 @@ public enum ConquestSupply {
     }
 
     public String hint() {
-        if (this == EMBER) return MessageConfig.codeText("conquest.ember-hint");
-        if (this == HOT_ROD) return MessageConfig.codeText("conquest.hot-rod-hint");
+        if (this == EMBER) return MessageConfig.codeText("games.FrostbiteConquest.ember-hint");
+        if (this == HOT_ROD) return MessageConfig.codeText("games.FrostbiteConquest.hot-rod-hint");
         return shared == null
                 ? MessageConfig.codeText(key + "-hint")
                 : FrostbiteItemPresentation.itemDescription(shared);

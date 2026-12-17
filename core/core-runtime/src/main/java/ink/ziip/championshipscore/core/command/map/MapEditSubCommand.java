@@ -24,8 +24,8 @@ public final class MapEditSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "edit",
-                MessageConfig.codeText("map-edit-sub-command.constructor-1"),
-                MessageConfig.codeText("map-edit-sub-command.constructor-2"));
+                MessageConfig.codeText("studio.command.edit.description"),
+                MessageConfig.codeText("studio.command.edit.usage"));
     }
 
     @Override

@@ -30,8 +30,8 @@ public final class TeamTestSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "test",
-                MessageConfig.codeText("team-test-sub-command.constructor-1"),
-                MessageConfig.codeText("team-test-sub-command.constructor-2"),
+                MessageConfig.codeText("team.command.test.description"),
+                MessageConfig.codeText("team.command.test.usage"),
                 TEST_PERMISSION);
     }
 
@@ -72,7 +72,7 @@ public final class TeamTestSubCommand extends BaseSubCommand {
             CoreMessages.sendAdminError(
                     sender,
                     MessageConfig.codeText(
-                            "team-test-sub-command.missing",
+                            "team.command.test.missing",
                             missing.size(),
                             String.join(", ", missing)));
             return true;
@@ -88,16 +88,16 @@ public final class TeamTestSubCommand extends BaseSubCommand {
                                             CoreMessages.sendAdminError(
                                                     sender,
                                                     MessageConfig.codeText(
-                                                            "team-test-sub-command.failed",
+                                                            "team.command.test.failed",
                                                             failure == null
                                                                     ? MessageConfig.codeText(
-                                                                            "team-test-sub-command.busy")
+                                                                            "team.command.test.busy")
                                                                     : failure.getMessage()));
                                         } else {
                                             CoreMessages.sendAdminSuccess(
                                                     sender,
                                                     MessageConfig.codeText(
-                                                            "team-test-sub-command.completed",
+                                                            "team.command.test.completed",
                                                             TestRoster.TOTAL_SEATS,
                                                             TestRoster.TEAM_COUNT));
                                         }

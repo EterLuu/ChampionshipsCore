@@ -18,7 +18,7 @@ public class GameMainCommand extends BaseMainCommand {
     public GameMainCommand(RuntimePlugin plugin) {
         // Child commands enforce their own permissions. Automated test controls use a
         // dedicated permission and are intentionally separate from server administration.
-        super(plugin, "game", MessageConfig.codeText("game-main-command.constructor-1"));
+        super(plugin, "game", MessageConfig.codeText("games.common.command.description"));
         addSubCommand(new GameStartMainCommand(plugin));
         addSubCommand(new GameStopSubCommand(plugin));
         addSubCommand(new TestMainCommand(plugin));

@@ -35,7 +35,8 @@ final class ConquestPowerUps {
         var supply = area.supplies.held(p);
         if (supply == ConquestSupply.EMBER) {
             p.sendActionBar(
-                    LegacyText.component(MessageConfig.codeText("ux-p2.conquest-passive-item")));
+                    LegacyText.component(
+                            MessageConfig.codeText("games.FrostbiteConquest.passive-item")));
             return;
         }
         if (supply == null || supply == ConquestSupply.ICE_BOW || supply == ConquestSupply.HOT_SHOT)
@@ -93,7 +94,10 @@ final class ConquestPowerUps {
                 };
         if (used && (supply == ConquestSupply.PHOENIX || supply == ConquestSupply.MYSTERY)) return;
         if (used) area.supplies.consume(p);
-        else p.sendActionBar(LegacyText.component(MessageConfig.codeText("conquest.no-target")));
+        else
+            p.sendActionBar(
+                    LegacyText.component(
+                            MessageConfig.codeText("games.FrostbiteConquest.no-target")));
         p.setCooldown(supply.material, used ? 12 : 6);
     }
 
@@ -177,20 +181,20 @@ final class ConquestPowerUps {
                 .audience()
                 .message(
                         MessageConfig.codeText(
-                                "conquest.phoenix-sacrifice",
+                                "games.FrostbiteConquest.phoenix-sacrifice",
                                 CoreMessages.formatPlayerName(plugin, p),
                                 thawed));
         p.sendTitle(
                 LegacyText.translateColorCodes(
                         MessageConfig.codeText(
                                 returning
-                                        ? "conquest.phoenix-title"
-                                        : "conquest.phoenix-out-title")),
+                                        ? "games.FrostbiteConquest.phoenix-title"
+                                        : "games.FrostbiteConquest.phoenix-out-title")),
                 LegacyText.translateColorCodes(
                         MessageConfig.codeText(
                                 returning
-                                        ? "conquest.phoenix-respawn-sub"
-                                        : "conquest.phoenix-out-sub",
+                                        ? "games.FrostbiteConquest.phoenix-respawn-sub"
+                                        : "games.FrostbiteConquest.phoenix-out-sub",
                                 thawed)),
                 0,
                 35,
@@ -221,7 +225,8 @@ final class ConquestPowerUps {
                 area.scoutUntil.put(other.getUniqueId(), area.tick + 200);
             }
         String label = area.objectivesFlow.siteName(nearest);
-        String report = MessageConfig.codeText("conquest.scout-report", label, found);
+        String report =
+                MessageConfig.codeText("games.FrostbiteConquest.scout-report", label, found);
         for (var other : area.onlineParticipants())
             if (area.team(other) == area.team(p)) other.sendMessage(report);
         // An empty scan is still information.

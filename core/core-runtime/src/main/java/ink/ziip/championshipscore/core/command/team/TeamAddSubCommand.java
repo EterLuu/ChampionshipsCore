@@ -19,8 +19,8 @@ public class TeamAddSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "add",
-                MessageConfig.codeText("team-add-sub-command.constructor-1"),
-                MessageConfig.codeText("team-add-sub-command.constructor-2"));
+                MessageConfig.codeText("team.command.add.description"),
+                MessageConfig.codeText("team.command.add.usage"));
     }
 
     @Override

@@ -22,8 +22,8 @@ public final class DailySubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "daily",
-                MessageConfig.codeText("daily-sub-command.constructor-1"),
-                MessageConfig.codeText("daily-sub-command.constructor-2"),
+                MessageConfig.codeText("daily.command.description"),
+                MessageConfig.codeText("daily.command.usage"),
                 PLAYER_PERMISSION);
     }
 

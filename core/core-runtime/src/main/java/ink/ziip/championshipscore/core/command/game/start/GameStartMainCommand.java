@@ -27,8 +27,8 @@ public final class GameStartMainCommand extends BaseSubCommand {
         super(
                 plugin,
                 "start",
-                MessageConfig.codeText("game-start-main-command.constructor-1"),
-                MessageConfig.codeText("game-start-main-command.constructor-2"),
+                MessageConfig.codeText("games.common.command.start.description"),
+                MessageConfig.codeText("games.common.command.start.usage"),
                 ADMIN_PERMISSION);
     }
 
@@ -63,7 +63,7 @@ public final class GameStartMainCommand extends BaseSubCommand {
                                                                 : new GameStartService.Result(
                                                                         false,
                                                                         MessageConfig.codeText(
-                                                                                "game-start-main-command.on-command-1",
+                                                                                "games.common.command.start.on-command-1",
                                                                                 failure
                                                                                         .getMessage())));
                                             });

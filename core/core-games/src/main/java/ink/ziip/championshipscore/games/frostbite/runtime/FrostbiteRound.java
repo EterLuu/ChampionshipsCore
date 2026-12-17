@@ -26,17 +26,17 @@ public final class FrostbiteRound {
                 || selectedArenas.stream().anyMatch(index -> index < 0 || index >= 4)
                 || new HashSet<>(selectedArenas).size() != selectedArenas.size()) {
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("frostbite-round.constructor-1"));
+                    MessageConfig.logText("logs.games.FrostbiteFrenzy.round.constructor-1"));
         }
         if (teams.size() < 2 || teams.size() > 16 || round < 0 || round > 3)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("frostbite-round.constructor-2"));
+                    MessageConfig.logText("logs.games.FrostbiteFrenzy.round.constructor-2"));
         Map<UUID, Seat> result = new LinkedHashMap<>();
         for (int team = 0; team < teams.size(); team++) {
             var members = teams.get(team).stream().sorted().toList();
             if (members.isEmpty() || members.size() > 4)
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("frostbite-round.constructor-3"));
+                        MessageConfig.logText("logs.games.FrostbiteFrenzy.round.constructor-3"));
             for (int member = 0; member < members.size(); member++) {
                 UUID id = Objects.requireNonNull(members.get(member));
                 // GF(4) yields every opposing pairing once over four rounds for four teams.
@@ -46,7 +46,8 @@ public final class FrostbiteRound {
                 int arena = selectedArenas.get(position % selectedArenas.size());
                 if (result.put(id, new Seat(team, arena)) != null)
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("frostbite-round.constructor-4"));
+                            MessageConfig.logText(
+                                    "logs.games.FrostbiteFrenzy.round.constructor-4"));
             }
         }
         seats = Collections.unmodifiableMap(result);

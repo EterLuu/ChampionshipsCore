@@ -74,14 +74,15 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                                     result.getLong("updatedAt")));
                 } catch (IllegalArgumentException exception) {
                     logFailure(
-                            MessageConfig.codeText("daily-stats-dao-impl.get-player-stats-2"),
+                            MessageConfig.logText("logs.database.daily-stats.get-player-stats-2"),
                             exception);
                 }
             }
             return entries;
         } catch (SQLException exception) {
             logFailure(
-                    MessageConfig.codeText("daily-stats-dao-impl.get-player-stats-1"), exception);
+                    MessageConfig.logText("logs.database.daily-stats.get-player-stats-1"),
+                    exception);
             throw new IllegalStateException("Unable to load DAILY statistics snapshot", exception);
         }
     }
@@ -103,14 +104,15 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                     entries.add(readRecord(result));
                 } catch (IllegalArgumentException exception) {
                     logFailure(
-                            MessageConfig.codeText("daily-stats-dao-impl.get-player-records-2"),
+                            MessageConfig.logText("logs.database.daily-stats.get-player-records-2"),
                             exception);
                 }
             }
             return entries;
         } catch (SQLException exception) {
             logFailure(
-                    MessageConfig.codeText("daily-stats-dao-impl.get-player-records-1"), exception);
+                    MessageConfig.logText("logs.database.daily-stats.get-player-records-1"),
+                    exception);
             throw new IllegalStateException("Unable to load DAILY statistics snapshot", exception);
         }
     }
@@ -162,14 +164,15 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                                     DailyMapMetrics.read(result.getString("metricsJson"))));
                 } catch (IllegalArgumentException exception) {
                     logFailure(
-                            MessageConfig.codeText("daily-stats-dao-impl.get-player-map-stats-2"),
+                            MessageConfig.logText(
+                                    "logs.database.daily-stats.get-player-map-stats-2"),
                             exception);
                 }
             }
             return entries;
         } catch (SQLException exception) {
             logFailure(
-                    MessageConfig.codeText("daily-stats-dao-impl.get-player-map-stats-1"),
+                    MessageConfig.logText("logs.database.daily-stats.get-player-map-stats-1"),
                     exception);
             throw new IllegalStateException("Unable to load DAILY statistics snapshot", exception);
         }
@@ -201,14 +204,15 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                                             result.getLong("achievedAt")));
                 } catch (IllegalArgumentException exception) {
                     logFailure(
-                            MessageConfig.codeText("daily-stats-dao-impl.get-player-pkw-records-2"),
+                            MessageConfig.logText(
+                                    "logs.database.daily-stats.get-player-pkw-records-2"),
                             exception);
                 }
             }
             return entries;
         } catch (SQLException exception) {
             logFailure(
-                    MessageConfig.codeText("daily-stats-dao-impl.get-player-pkw-records-1"),
+                    MessageConfig.logText("logs.database.daily-stats.get-player-pkw-records-1"),
                     exception);
             throw new IllegalStateException("Unable to load DAILY statistics snapshot", exception);
         }
@@ -241,16 +245,16 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                                     result.getLong("maxCompletedTasks")));
                 } catch (IllegalArgumentException exception) {
                     logFailure(
-                            MessageConfig.codeText(
-                                    "daily-stats-dao-impl.get-match-result-map-aggregates-2"),
+                            MessageConfig.logText(
+                                    "logs.database.daily-stats.get-match-result-map-aggregates-2"),
                             exception);
                 }
             }
             return entries;
         } catch (SQLException exception) {
             logFailure(
-                    MessageConfig.codeText(
-                            "daily-stats-dao-impl.get-match-result-map-aggregates-1"),
+                    MessageConfig.logText(
+                            "logs.database.daily-stats.get-match-result-map-aggregates-1"),
                     exception);
             throw new IllegalStateException("Unable to load DAILY statistics snapshot", exception);
         }
@@ -260,7 +264,7 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
     public List<DailyMatchAward> saveMatch(@NotNull List<DailyMatchAward> awards) {
         if (awards.isEmpty()) return List.of();
         return write(
-                MessageConfig.codeText("daily-stats-dao-impl.save-match-1"),
+                MessageConfig.logText("logs.database.daily-stats.save-match-1"),
                 connection -> DailyMatchWriter.write(connection, awards));
     }
 
@@ -313,7 +317,7 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
     public void saveRecords(@NotNull List<DailyRecordEntry> records) {
         if (records.isEmpty()) return;
         write(
-                MessageConfig.codeText("daily-stats-dao-impl.save-records-1"),
+                MessageConfig.logText("logs.database.daily-stats.save-records-1"),
                 connection -> {
                     try (PreparedStatement select =
                                     connection.prepareStatement(
@@ -408,8 +412,9 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                 Level.SEVERE,
                 LogText.formatModuleLog(
                         "Database",
-                        MessageConfig.codeText("daily-stats-dao-impl.log-failure-1"),
-                        MessageConfig.codeText("daily-stats-dao-impl.log-failure-2", operation)),
+                        MessageConfig.logText("logs.database.daily-stats.log-failure-1"),
+                        MessageConfig.logText(
+                                "logs.database.daily-stats.log-failure-2", operation)),
                 exception);
     }
 }

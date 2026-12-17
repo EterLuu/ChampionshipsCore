@@ -392,10 +392,12 @@ public class BuildMartConfig extends BaseGameConfig {
                             LogText.formatGameLog(
                                     GameTypeEnum.BuildMart,
                                     areaName,
-                                    MessageConfig.codeText("build-mart-config.set-base-location-1"),
-                                    MessageConfig.codeText("build-mart-config.set-base-location-2"),
-                                    MessageConfig.codeText(
-                                            "build-mart-config.set-base-location-3",
+                                    MessageConfig.logText(
+                                            "logs.games.BuildMart.config.set-base-location-1"),
+                                    MessageConfig.logText(
+                                            "logs.games.BuildMart.config.set-base-location-2"),
+                                    MessageConfig.logText(
+                                            "logs.games.BuildMart.config.set-base-location-3",
                                             exception.getMessage())));
         }
     }
@@ -537,12 +539,12 @@ public class BuildMartConfig extends BaseGameConfig {
                                 LogText.formatGameLog(
                                         GameTypeEnum.BuildMart,
                                         areaName,
-                                        MessageConfig.codeText(
-                                                "build-mart-config.set-material-zones-1"),
-                                        MessageConfig.codeText(
-                                                "build-mart-config.set-base-location-2"),
-                                        MessageConfig.codeText(
-                                                "build-mart-config.set-material-zones-5")));
+                                        MessageConfig.logText(
+                                                "logs.games.BuildMart.config.set-material-zones-1"),
+                                        MessageConfig.logText(
+                                                "logs.games.BuildMart.config.set-base-location-2"),
+                                        MessageConfig.logText(
+                                                "logs.games.BuildMart.config.set-material-zones-5")));
                 return false;
             }
             return true;
@@ -556,12 +558,12 @@ public class BuildMartConfig extends BaseGameConfig {
                                 LogText.formatGameLog(
                                         GameTypeEnum.BuildMart,
                                         areaName,
-                                        MessageConfig.codeText(
-                                                "build-mart-config.set-material-zones-1"),
-                                        MessageConfig.codeText(
-                                                "build-mart-config.set-material-zones-2"),
-                                        MessageConfig.codeText(
-                                                "build-mart-config.set-material-zones-3",
+                                        MessageConfig.logText(
+                                                "logs.games.BuildMart.config.set-material-zones-1"),
+                                        MessageConfig.logText(
+                                                "logs.games.BuildMart.config.set-material-zones-2"),
+                                        MessageConfig.logText(
+                                                "logs.games.BuildMart.config.set-material-zones-3",
                                                 rollbackException.getMessage())));
             }
             plugin.getLogger()
@@ -569,10 +571,12 @@ public class BuildMartConfig extends BaseGameConfig {
                             LogText.formatGameLog(
                                     GameTypeEnum.BuildMart,
                                     areaName,
-                                    MessageConfig.codeText("build-mart-config.set-base-location-1"),
-                                    MessageConfig.codeText("build-mart-config.set-base-location-2"),
-                                    MessageConfig.codeText(
-                                            "build-mart-config.set-material-zones-4",
+                                    MessageConfig.logText(
+                                            "logs.games.BuildMart.config.set-base-location-1"),
+                                    MessageConfig.logText(
+                                            "logs.games.BuildMart.config.set-base-location-2"),
+                                    MessageConfig.logText(
+                                            "logs.games.BuildMart.config.set-material-zones-4",
                                             exception.getMessage())));
             return false;
         }
@@ -599,12 +603,12 @@ public class BuildMartConfig extends BaseGameConfig {
                             LogText.formatGameLog(
                                     GameTypeEnum.BuildMart,
                                     areaName,
-                                    MessageConfig.codeText(
-                                            "build-mart-config.set-material-zones-1"),
-                                    MessageConfig.codeText(
-                                            "build-mart-config.delete-material-zone-snapshot-1"),
-                                    MessageConfig.codeText(
-                                            "build-mart-config.delete-material-zone-snapshot-2",
+                                    MessageConfig.logText(
+                                            "logs.games.BuildMart.config.set-material-zones-1"),
+                                    MessageConfig.logText(
+                                            "logs.games.BuildMart.config.delete-material-zone-snapshot-1"),
+                                    MessageConfig.logText(
+                                            "logs.games.BuildMart.config.delete-material-zone-snapshot-2",
                                             snapshot.getName())));
         }
     }

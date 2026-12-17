@@ -9,9 +9,9 @@ public final class TeamLimits {
     public static String teamCountFailure(GameTypeEnum game, int count) {
         if (count >= 2 && count <= 16) return null;
         return switch (game) {
-            case FrostbiteConquest -> MessageConfig.codeText("conquest.team-count");
+            case FrostbiteConquest -> MessageConfig.codeText("games.FrostbiteConquest.team-count");
             case FrostbiteFrenzy ->
-                    MessageConfig.codeText("game-start-rules.validate-team-count-4");
+                    MessageConfig.codeText("games.common.start.rules.validate-team-count-4");
             default -> null;
         };
     }
@@ -19,14 +19,18 @@ public final class TeamLimits {
     public static String teamSizeFailure(GameTypeEnum game, String name, int size) {
         return switch (game) {
             case FrostbiteConquest ->
-                    size > 4 ? MessageConfig.codeText("conquest.team-size", name) : null;
+                    size > 4
+                            ? MessageConfig.codeText("games.FrostbiteConquest.team-size", name)
+                            : null;
             case FrostbiteFrenzy ->
-                    size > 4 ? MessageConfig.codeText("frostbite.team-size", name) : null;
+                    size > 4
+                            ? MessageConfig.codeText("games.FrostbiteFrenzy.team-size", name)
+                            : null;
             case SulfurSoccer ->
-                    size > 4 ? MessageConfig.codeText("sulfur-soccer.team-size", name) : null;
+                    size > 4 ? MessageConfig.codeText("games.SulfurSoccer.team-size", name) : null;
             case IAmNotARobot ->
                     size > GameTypeEnum.ROBOT_TRACKS
-                            ? MessageConfig.codeText("robot.team-size", name, size)
+                            ? MessageConfig.codeText("games.IAmNotARobot.team-size", name, size)
                             : null;
             default -> null;
         };

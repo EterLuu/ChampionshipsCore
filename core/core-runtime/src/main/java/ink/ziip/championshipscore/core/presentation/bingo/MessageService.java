@@ -84,6 +84,16 @@ public final class MessageService {
         return getRaw(key) != null;
     }
 
+    // Protocol 12 and the shared card renderer use zero-based brace tokens.
+    // Adapt the template only, before any team, player or time values are inserted.
+    private static final java.util.regex.Pattern ARGUMENT =
+            java.util.regex.Pattern.compile("%arg([1-9][0-9]{0,8})%");
+
+    public String frozenTemplate(String key) {
+        return ARGUMENT.matcher(tr(key))
+                .replaceAll(match -> "{" + (Integer.parseInt(match.group(1)) - 1) + "}");
+    }
+
     public String tr(String key, Object... args) {
         String raw = getRaw(key);
         if (raw == null) {
@@ -104,11 +114,11 @@ public final class MessageService {
         var replacements = new HashMap<String, Component>();
         for (int i = 0; args != null && i < args.length; i++) {
             Object value = args[i];
-            replacements.put(
-                    "{" + i + "}",
+            Component argument =
                     value instanceof Component c
                             ? c
-                            : LegacyText.legacyComponent(String.valueOf(value)));
+                            : LegacyText.legacyComponent(String.valueOf(value));
+            putArgument(replacements, i, argument);
         }
         return ComponentTemplates.render(template, replacements)
                 .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
@@ -148,9 +158,15 @@ public final class MessageService {
     static String format(String raw, Object... args) {
         var replacements = new HashMap<String, String>();
         for (int i = 0; args != null && i < args.length; i++) {
-            replacements.put("{" + i + "}", LegacyText.translateLegacy(String.valueOf(args[i])));
+            putArgument(replacements, i, LegacyText.translateLegacy(String.valueOf(args[i])));
         }
         return MessageTemplate.render(color(raw), replacements);
+    }
+
+    private static <T> void putArgument(Map<String, T> arguments, int index, T value) {
+        arguments.put("%arg" + (index + 1) + "%", value);
+        // Runtime locale overrides may still use the original syntax.
+        arguments.put("{" + index + "}", value);
     }
 
     private String getRaw(String key) {

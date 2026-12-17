@@ -180,7 +180,7 @@ public final class AreaListGui {
                         System.currentTimeMillis() + DELETE_CONFIRMATION_SECONDS * 1000;
                 player.sendMessage(
                         CoreMessages.styled(
-                                "area-list-gui.delete-confirmation",
+                                "studio.area-list.delete-confirmation",
                                 MessageTemplate.render(
                                         MapEditorMessages.MAP_EDITOR_AREA_DELETE_CONFIRMATION,
                                         Map.of(

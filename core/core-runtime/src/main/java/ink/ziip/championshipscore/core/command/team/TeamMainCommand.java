@@ -15,11 +15,7 @@ public class TeamMainCommand extends BaseMainCommand {
     private final TeamManagementMenu menu;
 
     public TeamMainCommand(RuntimePlugin plugin) {
-        super(
-                plugin,
-                "team",
-                MessageConfig.codeText("team-main-command.constructor-1"),
-                TEST_PERMISSION);
+        super(plugin, "team", MessageConfig.codeText("team.command.description"), TEST_PERMISSION);
         menu = new TeamManagementMenu(plugin);
         addSubCommand(new TeamAddSubCommand(plugin));
         addSubCommand(new TeamDeleteSubCommand(plugin));

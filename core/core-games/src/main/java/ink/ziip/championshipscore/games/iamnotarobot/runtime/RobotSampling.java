@@ -160,10 +160,10 @@ final class RobotSampling {
                 player.showTitle(
                         Title.title(
                                 LegacyText.component(
-                                        MessageConfig.codeText("objective.robot-finish-title")),
+                                        MessageConfig.codeText("games.IAmNotARobot.finish-title")),
                                 LegacyText.component(
                                         MessageConfig.codeText(
-                                                "objective.robot-finish-sub", elapsed))));
+                                                "games.IAmNotARobot.finish-sub", elapsed))));
             }
         }
     }
@@ -252,8 +252,10 @@ final class RobotSampling {
     private void announceWarehouseRole(Player p, int slot) {
         String key =
                 slot == 0
-                        ? "ux-p2.robot-warehouse-material"
-                        : slot == 3 ? "ux-p2.robot-warehouse-count" : "ux-p2.robot-warehouse-miner";
+                        ? "games.IAmNotARobot.warehouse-material"
+                        : slot == 3
+                                ? "games.IAmNotARobot.warehouse-count"
+                                : "games.IAmNotARobot.warehouse-miner";
         p.sendActionBar(LegacyText.component(MessageConfig.codeText(key)));
     }
 

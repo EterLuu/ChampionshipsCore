@@ -19,8 +19,8 @@ public class AdminSetMaxPlayerSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "set-max-player",
-                MessageConfig.codeText("admin-set-max-player-sub-command.constructor-1"),
-                MessageConfig.codeText("admin-set-max-player-sub-command.constructor-2"));
+                MessageConfig.codeText("admin.command.set-max-player.description"),
+                MessageConfig.codeText("admin.command.set-max-player.usage"));
     }
 
     @Override

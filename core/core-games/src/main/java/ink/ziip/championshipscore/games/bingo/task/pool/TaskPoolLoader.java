@@ -62,7 +62,10 @@ public final class TaskPoolLoader {
         }
 
         plugin.getLogger()
-                .warning(gameLog(MessageConfig.codeText("task-pool-loader.load-1", selected)));
+                .warning(
+                        gameLog(
+                                MessageConfig.logText(
+                                        "logs.games.Bingo.pool-loader.load-1", selected)));
         LoadResult fallback = loadCard(plugin, DEFAULT_CARD);
         return fallback.spec()
                 .orElseGet(
@@ -70,8 +73,8 @@ public final class TaskPoolLoader {
                             plugin.getLogger()
                                     .warning(
                                             gameLog(
-                                                    MessageConfig.codeText(
-                                                            "task-pool-loader.load-2")));
+                                                    MessageConfig.logText(
+                                                            "logs.games.Bingo.pool-loader.load-2")));
                             return new TaskPoolSpec(List.of());
                         });
     }
@@ -104,16 +107,18 @@ public final class TaskPoolLoader {
             }
             log.info(
                     gameLog(
-                            MessageConfig.codeText(
-                                    "task-pool-loader.load-card-2",
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.load-card-2",
                                     name,
                                     parsed.entries().size())));
             return LoadResult.ok(name, parsed);
         } catch (Exception e) {
             log.warning(
                     gameLog(
-                            MessageConfig.codeText(
-                                    "task-pool-loader.load-card-1", name, e.getMessage())));
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.load-card-1",
+                                    name,
+                                    e.getMessage())));
             return LoadResult.error(name, e.getMessage());
         }
     }
@@ -124,8 +129,8 @@ public final class TaskPoolLoader {
             plugin.getLogger()
                     .warning(
                             gameLog(
-                                    MessageConfig.codeText(
-                                            "task-pool-loader.ensure-default-card-1",
+                                    MessageConfig.logText(
+                                            "logs.games.Bingo.pool-loader.ensure-default-card-1",
                                             dir.getPath())));
             return;
         }
@@ -136,8 +141,8 @@ public final class TaskPoolLoader {
                 plugin.getLogger()
                         .warning(
                                 gameLog(
-                                        MessageConfig.codeText(
-                                                "task-pool-loader.ensure-default-card-3",
+                                        MessageConfig.logText(
+                                                "logs.games.Bingo.pool-loader.ensure-default-card-3",
                                                 DEFAULT_RESOURCE)));
                 return;
             }
@@ -145,14 +150,14 @@ public final class TaskPoolLoader {
             plugin.getLogger()
                     .info(
                             gameLog(
-                                    MessageConfig.codeText(
-                                            "task-pool-loader.ensure-default-card-4")));
+                                    MessageConfig.logText(
+                                            "logs.games.Bingo.pool-loader.ensure-default-card-4")));
         } catch (IOException e) {
             plugin.getLogger()
                     .warning(
                             gameLog(
-                                    MessageConfig.codeText(
-                                            "task-pool-loader.ensure-default-card-2",
+                                    MessageConfig.logText(
+                                            "logs.games.Bingo.pool-loader.ensure-default-card-2",
                                             e.getMessage())));
         }
     }
@@ -171,7 +176,9 @@ public final class TaskPoolLoader {
             Object idObj = raw.get("id");
             if (idObj == null) {
                 log.warning(
-                        gameLog(MessageConfig.codeText("task-pool-loader.parse-1", sourceName)));
+                        gameLog(
+                                MessageConfig.logText(
+                                        "logs.games.Bingo.pool-loader.parse-1", sourceName)));
                 continue;
             }
             String id = String.valueOf(idObj).trim();
@@ -185,8 +192,8 @@ public final class TaskPoolLoader {
             if (!(membersObj instanceof List<?> rawMembers)) {
                 log.warning(
                         gameLog(
-                                MessageConfig.codeText(
-                                        "task-pool-loader.parse-2", sourceName, id)));
+                                MessageConfig.logText(
+                                        "logs.games.Bingo.pool-loader.parse-2", sourceName, id)));
                 continue;
             }
             for (Object m : rawMembers) {
@@ -283,8 +290,10 @@ public final class TaskPoolLoader {
         }
         log.warning(
                 gameLog(
-                        MessageConfig.codeText(
-                                "task-pool-loader.parse-member-1", sourceName, categoryId)));
+                        MessageConfig.logText(
+                                "logs.games.Bingo.pool-loader.parse-member-1",
+                                sourceName,
+                                categoryId)));
         return List.of();
     }
 
@@ -298,7 +307,9 @@ public final class TaskPoolLoader {
         Object raw = member.get("one_of");
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
             log.warning(
-                    gameLog(MessageConfig.codeText("task-pool-loader.parse-one-of-1", sourceName)));
+                    gameLog(
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.parse-one-of-1", sourceName)));
             return List.of();
         }
         LinkedHashSet<String> members = new LinkedHashSet<>();
@@ -314,7 +325,9 @@ public final class TaskPoolLoader {
         }
         if (members.isEmpty()) {
             log.warning(
-                    gameLog(MessageConfig.codeText("task-pool-loader.parse-one-of-2", sourceName)));
+                    gameLog(
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.parse-one-of-2", sourceName)));
             return List.of();
         }
         int count = member.get("count") instanceof Number n ? n.intValue() : 1;
@@ -351,7 +364,9 @@ public final class TaskPoolLoader {
         Object raw = member.get("all_of");
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
             log.warning(
-                    gameLog(MessageConfig.codeText("task-pool-loader.parse-all-of-1", sourceName)));
+                    gameLog(
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.parse-all-of-1", sourceName)));
             return List.of();
         }
         LinkedHashSet<String> members = new LinkedHashSet<>();
@@ -367,7 +382,9 @@ public final class TaskPoolLoader {
         }
         if (members.isEmpty()) {
             log.warning(
-                    gameLog(MessageConfig.codeText("task-pool-loader.parse-all-of-2", sourceName)));
+                    gameLog(
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.parse-all-of-2", sourceName)));
             return List.of();
         }
         int count = member.get("count") instanceof Number n ? n.intValue() : 1;
@@ -398,7 +415,9 @@ public final class TaskPoolLoader {
         Object triggerObj = raw.get("trigger");
         if (triggerObj == null) {
             log.warning(
-                    gameLog(MessageConfig.codeText("task-pool-loader.parse-events-1", sourceName)));
+                    gameLog(
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.parse-events-1", sourceName)));
             return List.of();
         }
         String trigger = String.valueOf(triggerObj).trim().toLowerCase(Locale.ROOT);
@@ -406,7 +425,7 @@ public final class TaskPoolLoader {
         try {
             event = BingoEventTrigger.parse(trigger);
         } catch (IllegalArgumentException unknown) {
-            log.warning(gameLog(MessageConfig.codeText("task-pool-spec.to-pool-7", trigger)));
+            log.warning(gameLog(MessageConfig.logText("logs.games.Bingo.pool.to-pool-7", trigger)));
             return List.of();
         }
         int count;
@@ -419,8 +438,8 @@ public final class TaskPoolLoader {
         } catch (IllegalArgumentException invalid) {
             log.warning(
                     gameLog(
-                            MessageConfig.codeText(
-                                    "task-pool-spec.to-pool-1", trigger, raw.get("count"))));
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool.to-pool-1", trigger, raw.get("count"))));
             return List.of();
         }
         Difficulty difficulty =
@@ -466,8 +485,10 @@ public final class TaskPoolLoader {
             if (members.isEmpty()) {
                 log.warning(
                         gameLog(
-                                MessageConfig.codeText(
-                                        "task-pool-loader.parse-events-2", sourceName, trigger)));
+                                MessageConfig.logText(
+                                        "logs.games.Bingo.pool-loader.parse-events-2",
+                                        sourceName,
+                                        trigger)));
                 return List.of();
             }
             String icon =
@@ -510,8 +531,8 @@ public final class TaskPoolLoader {
         if (form == null) {
             log.warning(
                     gameLog(
-                            MessageConfig.codeText(
-                                    "task-pool-loader.parse-potions-1",
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.parse-potions-1",
                                     sourceName,
                                     raw.get("form"))));
             return List.of();
@@ -521,8 +542,8 @@ public final class TaskPoolLoader {
         if (effectObj == null) {
             log.warning(
                     gameLog(
-                            MessageConfig.codeText(
-                                    "task-pool-loader.parse-potions-2", sourceName)));
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.parse-potions-2", sourceName)));
             return List.of();
         }
         String effect = String.valueOf(effectObj).trim().toLowerCase(Locale.ROOT);
@@ -575,8 +596,11 @@ public final class TaskPoolLoader {
         if (keys.isEmpty()) {
             log.warning(
                     gameLog(
-                            MessageConfig.codeText(
-                                    "task-pool-loader.expand-entry-1", sourceName, key, kind)));
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.expand-entry-1",
+                                    sourceName,
+                                    key,
+                                    kind)));
             return List.of();
         }
 
@@ -654,8 +678,8 @@ public final class TaskPoolLoader {
         } catch (IllegalArgumentException e) {
             log.warning(
                     gameLog(
-                            MessageConfig.codeText(
-                                    "task-pool-loader.parse-difficulty-1",
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.pool-loader.parse-difficulty-1",
                                     sourceName,
                                     key,
                                     value)));
@@ -671,8 +695,8 @@ public final class TaskPoolLoader {
                         () -> {
                             log.warning(
                                     gameLog(
-                                            MessageConfig.codeText(
-                                                    "task-pool-loader.parse-dimension-1",
+                                            MessageConfig.logText(
+                                                    "logs.games.Bingo.pool-loader.parse-dimension-1",
                                                     sourceName,
                                                     key,
                                                     value)));
@@ -682,7 +706,7 @@ public final class TaskPoolLoader {
 
     private static String gameLog(String message) {
         return LogText.formatModuleLog(
-                "Bingo", MessageConfig.codeText("task-pool-loader.game-log-2"), message);
+                "Bingo", MessageConfig.logText("logs.games.Bingo.pool-loader.game-log-2"), message);
     }
 
     public record LoadResult(String name, Optional<TaskPoolSpec> spec, String error) {

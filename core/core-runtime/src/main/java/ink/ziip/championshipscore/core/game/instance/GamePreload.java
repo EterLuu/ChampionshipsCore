@@ -14,7 +14,7 @@ import java.util.logging.Level;
 public final class GamePreload {
 
     private static final String LOG_KEY =
-            "base-game-instance.start-game-preparation-after-preload-1";
+            "logs.games.common.session.start-game-preparation-after-preload-1";
     private final SlotLifecycle<?> area;
     private volatile CompletableFuture<Void> gate;
     private volatile Request current;
@@ -96,8 +96,8 @@ public final class GamePreload {
                                 }
                                 if (!request.tickets.isEmpty())
                                     log(
-                                            MessageConfig.codeText(
-                                                    "base-game-instance.start-game-preparation-after-preload-3",
+                                            MessageConfig.logText(
+                                                    "logs.games.common.session.start-game-preparation-after-preload-3",
                                                     request.tickets.size()));
                                 try {
                                     area.prepareAfterPreload();
@@ -114,8 +114,8 @@ public final class GamePreload {
         if (introduction != null) locations.add(introduction);
         if (!locations.isEmpty())
             log(
-                    MessageConfig.codeText(
-                            "base-game-instance.start-game-preparation-after-preload-2",
+                    MessageConfig.logText(
+                            "logs.games.common.session.start-game-preparation-after-preload-2",
                             locations.size()));
         return ArenaChunkPreloader.preload(
                 area.plugin,
@@ -143,6 +143,6 @@ public final class GamePreload {
     }
 
     private void log(String message) {
-        area.logGame(Level.INFO, MessageConfig.codeText(LOG_KEY), message);
+        area.logGame(Level.INFO, MessageConfig.logText(LOG_KEY), message);
     }
 }

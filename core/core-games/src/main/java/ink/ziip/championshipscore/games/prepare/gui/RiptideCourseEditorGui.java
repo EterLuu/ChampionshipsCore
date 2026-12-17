@@ -133,7 +133,7 @@ public final class RiptideCourseEditorGui {
                                                     ? ""
                                                     : page.type() == RiptideLevelType.COLOR_FLOOR
                                                             ? MessageConfig.codeText(
-                                                                    "riptide-course-editor-gui.open-1")
+                                                                    "studio.games.RiptideRush.course-editor-gui.open-1")
                                                             : page.type().displayName(),
                                             "name",
                                             name)));
@@ -1008,7 +1008,8 @@ public final class RiptideCourseEditorGui {
                     .log(
                             java.util.logging.Level.SEVERE,
                             MessageConfig.codeText(
-                                    "riptide-course-editor-gui.save-building-1", original.id()),
+                                    "studio.games.RiptideRush.course-editor-gui.save-building-1",
+                                    original.id()),
                             error);
             throw new IllegalStateException(text("building-save-failed"), error);
         }

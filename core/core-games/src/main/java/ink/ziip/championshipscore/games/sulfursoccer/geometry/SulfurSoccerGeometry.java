@@ -13,7 +13,7 @@ public final class SulfurSoccerGeometry {
     public static BoundingBox box(Vector first, Vector second) {
         if (!finite(first) || !finite(second))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("sulfur-soccer-geometry.box-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.geometry.box-1"));
         return BoundingBox.of(
                 Vector.getMinimum(first, second),
                 Vector.getMaximum(first, second).add(new Vector(1, 1, 1)));

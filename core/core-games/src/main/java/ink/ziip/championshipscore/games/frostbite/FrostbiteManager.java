@@ -107,8 +107,9 @@ public final class FrostbiteManager
                                                         || t.getMembers().size() > 4)) {
                     log(
                             Level.WARNING,
-                            MessageConfig.codeText("frostbite-area.valid-roster-1"),
-                            MessageConfig.codeText("frostbite-area.valid-roster-2"));
+                            MessageConfig.logText("logs.games.FrostbiteFrenzy.area.valid-roster-1"),
+                            MessageConfig.logText(
+                                    "logs.games.FrostbiteFrenzy.area.valid-roster-2"));
                     return false;
                 }
                 return true;

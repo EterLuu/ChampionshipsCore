@@ -117,8 +117,8 @@ public class BingoExpansion extends BaseGamePlaceholder<ArenaSlot<BingoConfig>> 
             return ScoreMessages.PLACEHOLDER_NONE;
         }
         ChampionshipTeam team = ranked.get(index);
-        return MessageConfig.codeText(
-                "bingo-placeholder.rank-entry", team.getColoredName(), round.score(team));
+        return MessageConfig.legacyText(
+                "games.Bingo.placeholder.rank-entry", team.getColoredName(), round.score(team));
     }
 
     private BingoSession live(ArenaSlot<BingoConfig> slot) {

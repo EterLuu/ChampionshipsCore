@@ -147,10 +147,8 @@ class DailyBingoVoteControllerTest {
                 throws Exception {
             var config = MessageConfigurations.defaults();
             var custom = new YamlConfiguration();
-            custom.set("code-text.daily-bingo-vote-controller.remix-title", "&a[%title%]");
-            custom.set(
-                    "code-text.daily-bingo-vote-controller.remix-subtitle",
-                    "&7%description% / %name%");
+            custom.set("daily.bingo-vote.remix-title", "&a[%title%]");
+            custom.set("daily.bingo-vote.remix-subtitle", "&7%description% / %name%");
             config.loadFromConfiguration(custom);
             var messages = BingoMessages.open(directory, "zh_CN");
             try {
@@ -168,8 +166,8 @@ class DailyBingoVoteControllerTest {
                     assertTrue(LegacyText.serialize(title.subtitle()).contains("§bDescription"));
                     assertTrue(LegacyText.serialize(title.subtitle()).contains("§aName"));
                 }
-                custom.set("code-text.daily-bingo-vote-controller.remix-title", "");
-                custom.set("code-text.daily-bingo-vote-controller.remix-subtitle", "");
+                custom.set("daily.bingo-vote.remix-title", "");
+                custom.set("daily.bingo-vote.remix-subtitle", "");
                 config.loadFromConfiguration(custom);
                 var empty = DailyBingoVoteController.remixTitle(messages, "name", "description");
                 assertEquals("", LegacyText.serialize(empty.title()));

@@ -136,7 +136,9 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         } else {
             giveBackToolToPlayer(player);
             CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("ux-p0.pkw-branch-hint", checkpoint.getName()));
+                    player,
+                    MessageConfig.codeText(
+                            "games.ParkourWarrior.branch-hint", checkpoint.getName()));
         }
         checkpointSound.play(player, false);
     }
@@ -265,7 +267,8 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         Long deadline = backConfirmUntil.get(uuid);
         if (deadline == null || now > deadline) {
             backConfirmUntil.put(uuid, now + 60L);
-            CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p0.pkw-back-confirm"));
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("games.ParkourWarrior.back-confirm"));
             playCue(player, () -> Sound.UI_BUTTON_CLICK, 0.65F, 1.0F);
             return;
         }
@@ -281,7 +284,8 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         runner.returnToBranch(true);
         player.getInventory().remove(Material.BARRIER);
         player.teleport(runner.spawn());
-        CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p0.pkw-back-returned"));
+        CoreMessages.sendActionBar(
+                player, MessageConfig.codeText("games.ParkourWarrior.back-returned"));
         playCue(player, () -> Sound.BLOCK_NOTE_BLOCK_PLING, 0.65F, 1.15F);
     }
 
@@ -303,7 +307,9 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                             .decoration(TextDecoration.ITALIC, false));
             meta.lore(
                     List.of(
-                            LegacyText.component(MessageConfig.codeText("ux-p0.pkw-back-tool-lore"))
+                            LegacyText.component(
+                                            MessageConfig.codeText(
+                                                    "games.ParkourWarrior.back-tool-lore"))
                                     .decoration(TextDecoration.ITALIC, false)));
         }
         barrier.setItemMeta(meta);
@@ -364,8 +370,8 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                     .seeTeammates(
                             uuid,
                             visibilityOwner,
-                            MessageConfig.codeText(
-                                    "parkour-warrior-team-area.start-formal-preparation-1"));
+                            MessageConfig.logText(
+                                    "logs.games.ParkourWarrior.team-area.start-formal-preparation-1"));
 
         plugin.getTeamManager().setCollision(false);
 
@@ -462,8 +468,8 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                     .seeTeammates(
                             player.getUniqueId(),
                             visibilityOwner,
-                            MessageConfig.codeText(
-                                    "parkour-warrior-team-area.start-formal-preparation-1"));
+                            MessageConfig.logText(
+                                    "logs.games.ParkourWarrior.team-area.start-formal-preparation-1"));
     }
 
     public void showOnlinePlayers(Player player) {

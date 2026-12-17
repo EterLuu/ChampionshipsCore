@@ -19,9 +19,9 @@ final class FinaleDirectStartSubCommand extends BaseFinaleStartSubCommand {
                 plugin,
                 definition,
                 "start-direct",
-                MessageConfig.codeText("finale-direct-start-sub-command.constructor-1"),
+                MessageConfig.codeText("event.finale.command.direct-start.description"),
                 MessageConfig.codeText(
-                        "finale-direct-start-sub-command.constructor-2",
+                        "event.finale.command.direct-start.usage",
                         definition.commandName(),
                         (definition.supportsPartialRoster() ? " [--force]" : "")));
     }

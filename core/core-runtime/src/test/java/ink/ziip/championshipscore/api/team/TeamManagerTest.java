@@ -73,11 +73,11 @@ class TeamManagerTest {
                     LegacyText.translateColorCodes(
                             "&#bababa━━━━━━ &cTeam %arg1% &#bababa━━━━━━\nPlayer%arg1%\n"),
                     manager.getTeamInfo(team));
-            document.set("code-text.team-manager.info-header", "[%arg2%]");
-            document.set("code-text.team-manager.info-member", "- %arg1%");
+            document.set("team.info.header", "[%arg2%]");
+            document.set("team.info.member", "- %arg1%");
             config.loadFromConfiguration(document);
             assertEquals("[Team %arg1%]\n- Player%arg1%\n", manager.getTeamInfo(team));
-            document.set("code-text.team-manager.info-header", "");
+            document.set("team.info.header", "");
             config.loadFromConfiguration(document);
             assertEquals("\n- Player%arg1%\n", manager.getTeamInfo(team));
         }

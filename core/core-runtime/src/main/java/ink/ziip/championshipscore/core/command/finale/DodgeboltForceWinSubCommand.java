@@ -22,8 +22,8 @@ final class DodgeboltForceWinSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "force-win",
-                MessageConfig.codeText("dodgebolt-force-win-sub-command.constructor-1"),
-                MessageConfig.codeText("dodgebolt-force-win-sub-command.constructor-2"));
+                MessageConfig.codeText("games.Dodgebolt.command.force-win.description"),
+                MessageConfig.codeText("games.Dodgebolt.command.force-win.usage"));
     }
 
     @Override

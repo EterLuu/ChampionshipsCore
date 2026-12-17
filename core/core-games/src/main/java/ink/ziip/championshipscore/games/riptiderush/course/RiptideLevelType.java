@@ -11,14 +11,26 @@ import java.util.Locale;
  * Semantic level categories. Visual pass obstacles are generator details, not persisted game rules.
  */
 public enum RiptideLevelType {
-    MATH("riptide-level-type.math-1", "riptide-level-type.math-2", Material.RED_CONCRETE),
-    PASS("riptide-level-type.pass-1", "riptide-level-type.pass-2", Material.IRON_BARS),
+    MATH(
+            "games.RiptideRush.level-type.math-1",
+            "games.RiptideRush.level-type.math-2",
+            Material.RED_CONCRETE),
+    PASS(
+            "games.RiptideRush.level-type.pass-1",
+            "games.RiptideRush.level-type.pass-2",
+            Material.IRON_BARS),
     COLOR_FLOOR(
-            "riptide-level-type.color-floor-1",
-            "riptide-level-type.color-floor-2",
+            "games.RiptideRush.level-type.color-floor-1",
+            "games.RiptideRush.level-type.color-floor-2",
             Material.LIME_CONCRETE),
-    DODGE("riptide-level-type.dodge-1", "riptide-level-type.dodge-2", Material.SWEET_BERRIES),
-    RHYTHM("riptide-level-type.rhythm-1", "riptide-level-type.rhythm-2", Material.IRON_TRAPDOOR);
+    DODGE(
+            "games.RiptideRush.level-type.dodge-1",
+            "games.RiptideRush.level-type.dodge-2",
+            Material.SWEET_BERRIES),
+    RHYTHM(
+            "games.RiptideRush.level-type.rhythm-1",
+            "games.RiptideRush.level-type.rhythm-2",
+            Material.IRON_TRAPDOOR);
 
     private final String displayName;
     private final String description;

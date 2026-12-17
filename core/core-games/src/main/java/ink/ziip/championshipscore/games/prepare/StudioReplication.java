@@ -128,7 +128,8 @@ public final class StudioReplication {
             case CraftingFeastConfig c -> c.setRestaurants(value);
             case RobotConfig c -> {
                 if (c.isPrepareWorldBuilt() && !c.beginLaneReplication(c.lanesToClear()))
-                    throw new IllegalStateException(MessageConfig.codeText("robot.venue-state"));
+                    throw new IllegalStateException(
+                            MessageConfig.codeText("studio.games.IAmNotARobot.venue-state"));
                 c.setLanes(value);
             }
             default -> throw new IllegalStateException();
@@ -308,20 +309,21 @@ public final class StudioReplication {
         if (!replication.generated()) return;
         var target = session.getTarget();
         if (!target.canSaveMap() || !session.correctWorld(player))
-            throw new IOException(MessageConfig.codeText("template-editor.failure"));
+            throw new IOException(MessageConfig.codeText("studio.template.failure"));
         replication.sync(player);
     }
 
     private void sync(Player player) throws IOException {
         var region = source();
         if (region == null)
-            throw new IOException(MessageConfig.codeText("four-arena-config.boundary-missing"));
+            throw new IOException(
+                    MessageConfig.codeText("studio.four-arena-config.boundary-missing"));
         if (count() < 1) changeCount(config instanceof HotyCodyDuskyConfig ? 2 : 1);
         if (count() > maxCount() || previousCount() > maxCount() + 1)
             throw new IOException("replication.count");
         invalidate();
         if (!config.markPrepareDirty())
-            throw new IOException(MessageConfig.codeText("template-editor.failure"));
+            throw new IOException(MessageConfig.codeText("studio.template.failure"));
         if (!(config instanceof RobotConfig)) {
             var file =
                     switch (config) {
@@ -341,12 +343,12 @@ public final class StudioReplication {
                         .skip(1)
                         .anyMatch(sourceBox::overlaps))
                     throw new IOException(
-                            MessageConfig.codeText("four-arena-config.source-overlap"));
+                            MessageConfig.codeText("studio.four-arena-config.source-overlap"));
             }
             edits.saveCuboidAsSchematic(world, region.min(), region.size(), file);
             if (!region.size().equals(edits.getSchematicDimensions(file)))
                 throw new IOException(
-                        MessageConfig.codeText("four-arena-config.template-mismatch"));
+                        MessageConfig.codeText("studio.four-arena-config.template-mismatch"));
             if (config instanceof BuildMartConfig c) c.setBaseSourceOrigin(region.min());
             if (config instanceof CraftingFeastConfig c) {
                 ArenaPreparer.clearAdditionalCopies(
@@ -358,6 +360,6 @@ public final class StudioReplication {
         if (!session.isStamped()) throw new IOException(feedback);
         clearPending();
         if (!config.markPrepareDirty())
-            throw new IOException(MessageConfig.codeText("template-editor.failure"));
+            throw new IOException(MessageConfig.codeText("studio.template.failure"));
     }
 }

@@ -6,57 +6,57 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class BingoMessages {
     private BingoMessages() {}
 
-    @ConfigOption(path = "bingo.start-preparation")
+    @ConfigOption(path = "games.Bingo.start-preparation")
     public static String BINGO_START_PREPARATION;
 
-    @ConfigOption(path = "bingo.start-preparation-title")
+    @ConfigOption(path = "games.Bingo.start-preparation-title")
     public static String BINGO_START_PREPARATION_TITLE;
 
-    @ConfigOption(path = "bingo.start-preparation-subtitle")
+    @ConfigOption(path = "games.Bingo.start-preparation-subtitle")
     public static String BINGO_START_PREPARATION_SUBTITLE;
 
-    @ConfigOption(path = "bingo.game-start")
+    @ConfigOption(path = "games.Bingo.game-start")
     public static String BINGO_GAME_START;
 
-    @ConfigOption(path = "bingo.game-start-title")
+    @ConfigOption(path = "games.Bingo.game-start-title")
     public static String BINGO_GAME_START_TITLE;
 
-    @ConfigOption(path = "bingo.game-start-subtitle")
+    @ConfigOption(path = "games.Bingo.game-start-subtitle")
     public static String BINGO_GAME_START_SUBTITLE;
 
-    @ConfigOption(path = "bingo.game-end")
+    @ConfigOption(path = "games.Bingo.game-end")
     public static String BINGO_GAME_END;
 
-    @ConfigOption(path = "bingo.game-end-title")
+    @ConfigOption(path = "games.Bingo.game-end-title")
     public static String BINGO_GAME_END_TITLE;
 
-    @ConfigOption(path = "bingo.game-end-subtitle")
+    @ConfigOption(path = "games.Bingo.game-end-subtitle")
     public static String BINGO_GAME_END_SUBTITLE;
 
-    @ConfigOption(path = "bingo.action-bar-count-down")
+    @ConfigOption(path = "games.Bingo.action-bar-count-down")
     public static String BINGO_ACTION_BAR_COUNT_DOWN;
 
-    @ConfigOption(path = "bingo.action-bar-count-down-pvp")
+    @ConfigOption(path = "games.Bingo.action-bar-count-down-pvp")
     public static String BINGO_ACTION_BAR_COUNT_DOWN_PVP;
 
-    @ConfigOption(path = "bingo.action-bar-count-down-protection")
+    @ConfigOption(path = "games.Bingo.action-bar-count-down-protection")
     public static String BINGO_ACTION_BAR_COUNT_DOWN_PROTECTION;
 
-    @ConfigOption(path = "bingo.pvp-protection")
+    @ConfigOption(path = "games.Bingo.pvp-protection")
     public static String BINGO_PVP_PROTECTION;
 
-    @ConfigOption(path = "bingo.pvp-active")
+    @ConfigOption(path = "games.Bingo.pvp-active")
     public static String BINGO_PVP_ACTIVE;
 
-    @ConfigOption(path = "bingo.pvp-start-count-down")
+    @ConfigOption(path = "games.Bingo.pvp-start-count-down")
     public static String BINGO_PVP_START_COUNT_DOWN;
 
-    @ConfigOption(path = "bingo.pvp-started")
+    @ConfigOption(path = "games.Bingo.pvp-started")
     public static String BINGO_PVP_STARTED;
 
-    @ConfigOption(path = "bingo.task-completed")
+    @ConfigOption(path = "games.Bingo.task-completed")
     public static String BINGO_TASK_COMPLETED;
 
-    @ConfigOption(path = "bingo.game-winner")
+    @ConfigOption(path = "games.Bingo.game-winner")
     public static String BINGO_GAME_WINNER;
 }

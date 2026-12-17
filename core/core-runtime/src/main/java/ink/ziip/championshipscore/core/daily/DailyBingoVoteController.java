@@ -315,10 +315,10 @@ final class DailyBingoVoteController {
     static Title remixTitle(MessageService messages, String name, String description) {
         return Title.title(
                 ComponentTemplates.render(
-                        MessageConfig.codeText("daily-bingo-vote-controller.remix-title"),
+                        MessageConfig.codeText("daily.bingo-vote.remix-title"),
                         Map.of("%title%", LegacyText.component(messages.tr("genesis.title")))),
                 ComponentTemplates.render(
-                        MessageConfig.codeText("daily-bingo-vote-controller.remix-subtitle"),
+                        MessageConfig.codeText("daily.bingo-vote.remix-subtitle"),
                         Map.of(
                                 "%name%", LegacyText.component(name),
                                 "%description%", LegacyText.component(description))));

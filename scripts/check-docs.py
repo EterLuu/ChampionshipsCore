@@ -381,10 +381,13 @@ def check_config_keys(documents, blob):
 
 
 def parse_game_names(message_yml):
-    section = re.search(r"^game:[^\S\n]*\n((?:[ \t].*\n|\n|#.*\n)*)", message_yml, re.MULTILINE)
+    section = re.search(r"^catalog:\n  games:\n((?:    .*\n|\n)*)", message_yml, re.MULTILINE)
     if not section:
         return {}
-    return dict(re.findall(r"^  ([a-z0-9-]+): (.+)$", section[1], re.MULTILINE))
+    entries = re.findall(r'^    (\w+):\n      name: "([^"]+)"$', section[1], re.MULTILINE)
+    if len(dict(entries)) != len(entries):
+        raise ValueError("Duplicate message.yml catalog game")
+    return dict(entries)
 
 
 def check_catalog(name: str, text: str, version: int, expected: set[str]) -> list[str]:
@@ -435,6 +438,8 @@ def check_game_names():
     games = configuration_names(Path(ROOT))
     row = re.compile(r"\| \[([^\]]+)\]\(#[^)]+\) \| `([^`]+)` \| `([^`]+)` \|")
     problems = []
+    if difference := set(names) ^ set(games):
+        problems.append(f"message.yml: catalog.games differs from GameTypeEnum {sorted(difference)}")
     if len(games) != 21:
         problems.append(f"GameTypeEnum: expected 21 games, found {len(games)}")
     game_resources = Path(ROOT, "core/core-games/src/main/resources")
@@ -472,7 +477,7 @@ def check_game_names():
             problems.append(f"docs/02-games/01-games.md: duplicate game {token}")
         tokens.add(token)
         documented.add(config)
-        expected = names.get(config.lower(), names.get(token))
+        expected = names.get(config)
         if expected is None:
             problems.append(f"docs/02-games/01-games.md: {config} has no game display name")
         elif expected.strip("\"'") != display:

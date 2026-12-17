@@ -160,14 +160,16 @@ public class RiptideRushConfig extends BaseGameConfig {
             case DODGE -> dodgeWeight;
             default ->
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("riptide-rush-config.stopped-child-weight-1"));
+                            MessageConfig.codeText(
+                                    "studio.games.RiptideRush.rush-config.stopped-child-weight-1"));
         };
     }
 
     public void setStoppedChildWeight(RiptideLevelType type, int weight) {
         if (weight < 0 || weight > 100)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-rush-config.set-stopped-child-weight-1"));
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.rush-config.set-stopped-child-weight-1"));
         switch (type) {
             case COLOR_FLOOR -> {
                 RiptideStoppedAllocation.allocate(
@@ -191,14 +193,16 @@ public class RiptideRushConfig extends BaseGameConfig {
             }
             default ->
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("riptide-rush-config.stopped-child-weight-1"));
+                            MessageConfig.codeText(
+                                    "studio.games.RiptideRush.rush-config.stopped-child-weight-1"));
         }
     }
 
     public void setSideSweepWeight(int weight) {
         if (weight < 0 || weight > 100)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-rush-config.set-stopped-child-weight-1"));
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.rush-config.set-stopped-child-weight-1"));
         RiptideStoppedAllocation.allocate(
                 stoppedCount,
                 stoppedAllocationMode,
@@ -300,11 +304,11 @@ public class RiptideRushConfig extends BaseGameConfig {
             if (rows.get(i).id().equals(replacement.id())) index = i;
         if (index < 0)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-rush-config.save-building-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.rush-config.save-building-1"));
         rows.set(index, replacement);
         if (configuration == null || configurationPath == null)
             throw new java.io.IOException(
-                    MessageConfig.codeText("riptide-rush-config.save-building-2"));
+                    MessageConfig.codeText("studio.games.RiptideRush.rush-config.save-building-2"));
         setTemplates(rows);
         recordPrepareEdit();
         configuration.set("course.pool", pool);
@@ -344,7 +348,7 @@ public class RiptideRushConfig extends BaseGameConfig {
         if (pool == resolvedPoolSource && resolvedPool != null) return resolvedPool;
         if (pool == null || pool.size() > MAX_POOL_SIZE)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-rush-config.resolve-pool-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.rush-config.resolve-pool-1"));
         List<RiptideLevelTemplate> resolved =
                 pool.stream().map(RiptideLevelTemplate::parse).toList();
         setTemplates(resolved);
@@ -359,7 +363,7 @@ public class RiptideRushConfig extends BaseGameConfig {
     public void setPool(List<Map<String, Object>> rows) {
         if (rows == null || rows.size() > MAX_POOL_SIZE)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-rush-config.resolve-pool-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.rush-config.resolve-pool-1"));
         setTemplates(rows.stream().map(RiptideLevelTemplate::parse).toList());
     }
 
@@ -367,13 +371,14 @@ public class RiptideRushConfig extends BaseGameConfig {
         var resolved = List.copyOf(templates);
         if (resolved.size() > MAX_POOL_SIZE)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-rush-config.resolve-pool-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.rush-config.resolve-pool-1"));
         var ids = new HashSet<String>();
         for (var template : resolved)
             if (!ids.add(template.id()))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
-                                "riptide-rush-config.set-templates-1", template.id()));
+                                "studio.games.RiptideRush.rush-config.set-templates-1",
+                                template.id()));
         // serialize() owns the row, while blueprint.serialize() and floor are already immutable.
         pool =
                 resolved.stream()
@@ -472,7 +477,7 @@ public class RiptideRushConfig extends BaseGameConfig {
                 || timeReserveSeconds < 0
                 || timeReserveSeconds >= getTimer())
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-rush-config.invalid-layout"));
+                    MessageConfig.codeText("studio.games.RiptideRush.rush-config.invalid-layout"));
     }
 
     /** The entire reserved corridor must remain inside the map's owned area. */
@@ -490,7 +495,8 @@ public class RiptideRushConfig extends BaseGameConfig {
         var reserved = resolveGenerationGeometry();
         if (plan.totalSteps() > reserved.totalSteps())
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-rush-config.plan-outside-reserve"));
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.rush-config.plan-outside-reserve"));
         return reserved.withLength(plan.totalSteps());
     }
 

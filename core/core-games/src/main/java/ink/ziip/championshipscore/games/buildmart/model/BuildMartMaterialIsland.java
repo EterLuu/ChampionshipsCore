@@ -11,76 +11,97 @@ import org.jetbrains.annotations.Nullable;
 public enum BuildMartMaterialIsland {
     WHITE(
             "white",
-            MessageConfig.codeText("build-mart-material-island.white-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.white-1"),
             Material.WHITE_WOOL),
     ORANGE(
             "orange",
-            MessageConfig.codeText("build-mart-material-island.orange-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.orange-1"),
             Material.ORANGE_WOOL),
     MAGENTA(
             "magenta",
-            MessageConfig.codeText("build-mart-material-island.magenta-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.magenta-1"),
             Material.MAGENTA_WOOL),
     LIGHT_BLUE(
             "light-blue",
-            MessageConfig.codeText("build-mart-material-island.light-blue-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.light-blue-1"),
             Material.LIGHT_BLUE_WOOL),
     YELLOW(
             "yellow",
-            MessageConfig.codeText("build-mart-material-island.yellow-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.yellow-1"),
             Material.YELLOW_WOOL),
-    LIME("lime", MessageConfig.codeText("build-mart-material-island.lime-1"), Material.LIME_WOOL),
-    PINK("pink", MessageConfig.codeText("build-mart-material-island.pink-1"), Material.PINK_WOOL),
-    GRAY("gray", MessageConfig.codeText("build-mart-material-island.gray-1"), Material.GRAY_WOOL),
+    LIME(
+            "lime",
+            MessageConfig.codeText("games.BuildMart.material-island.lime-1"),
+            Material.LIME_WOOL),
+    PINK(
+            "pink",
+            MessageConfig.codeText("games.BuildMart.material-island.pink-1"),
+            Material.PINK_WOOL),
+    GRAY(
+            "gray",
+            MessageConfig.codeText("games.BuildMart.material-island.gray-1"),
+            Material.GRAY_WOOL),
     LIGHT_GRAY(
             "light-gray",
-            MessageConfig.codeText("build-mart-material-island.light-gray-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.light-gray-1"),
             Material.LIGHT_GRAY_WOOL),
-    CYAN("cyan", MessageConfig.codeText("build-mart-material-island.cyan-1"), Material.CYAN_WOOL),
+    CYAN(
+            "cyan",
+            MessageConfig.codeText("games.BuildMart.material-island.cyan-1"),
+            Material.CYAN_WOOL),
     PURPLE(
             "purple",
-            MessageConfig.codeText("build-mart-material-island.purple-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.purple-1"),
             Material.PURPLE_WOOL),
-    BLUE("blue", MessageConfig.codeText("build-mart-material-island.blue-1"), Material.BLUE_WOOL),
+    BLUE(
+            "blue",
+            MessageConfig.codeText("games.BuildMart.material-island.blue-1"),
+            Material.BLUE_WOOL),
     BROWN(
             "brown",
-            MessageConfig.codeText("build-mart-material-island.brown-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.brown-1"),
             Material.BROWN_WOOL),
     GREEN(
             "green",
-            MessageConfig.codeText("build-mart-material-island.green-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.green-1"),
             Material.GREEN_WOOL),
-    RED("red", MessageConfig.codeText("build-mart-material-island.red-1"), Material.RED_WOOL),
+    RED("red", MessageConfig.codeText("games.BuildMart.material-island.red-1"), Material.RED_WOOL),
     BLACK(
             "black",
-            MessageConfig.codeText("build-mart-material-island.black-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.black-1"),
             Material.BLACK_WOOL),
 
     PLANTS(
             "plants",
-            MessageConfig.codeText("build-mart-material-island.plants-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.plants-1"),
             Material.FLOWERING_AZALEA),
     NETHER(
             "nether",
-            MessageConfig.codeText("build-mart-material-island.nether-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.nether-1"),
             Material.NETHERRACK),
-    TREES("trees", MessageConfig.codeText("build-mart-material-island.trees-1"), Material.OAK_LOG),
+    TREES(
+            "trees",
+            MessageConfig.codeText("games.BuildMart.material-island.trees-1"),
+            Material.OAK_LOG),
     BRICKS(
             "bricks",
-            MessageConfig.codeText("build-mart-material-island.bricks-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.bricks-1"),
             Material.BRICKS),
-    STONE("stone", MessageConfig.codeText("build-mart-material-island.stone-1"), Material.STONE),
+    STONE(
+            "stone",
+            MessageConfig.codeText("games.BuildMart.material-island.stone-1"),
+            Material.STONE),
     MINERALS(
             "minerals",
-            MessageConfig.codeText("build-mart-material-island.minerals-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.minerals-1"),
             Material.DIAMOND_ORE),
     SAND_GRAVEL(
             "sand-gravel",
-            MessageConfig.codeText("build-mart-material-island.sand-gravel-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.sand-gravel-1"),
             Material.SAND),
     COPPER(
             "copper",
-            MessageConfig.codeText("build-mart-material-island.copper-1"),
+            MessageConfig.codeText("games.BuildMart.material-island.copper-1"),
             Material.COPPER_BLOCK);
 
     private final String id;

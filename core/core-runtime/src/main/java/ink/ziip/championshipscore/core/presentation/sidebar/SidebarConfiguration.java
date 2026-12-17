@@ -271,7 +271,7 @@ public final class SidebarConfiguration {
                 value(
                         "ranking.none",
                         ink.ziip.championshipscore.core.config.message.MessageConfig.codeText(
-                                "core-sidebar-manager.render-local-bingo-ranking-1")));
+                                "presentation.sidebar.ranking-empty")));
         for (String stage :
                 List.of(
                         "waiting",

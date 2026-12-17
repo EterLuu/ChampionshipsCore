@@ -6,66 +6,66 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class BattleBoxMessages {
     private BattleBoxMessages() {}
 
-    @ConfigOption(path = "battlebox.start-preparation")
+    @ConfigOption(path = "games.BattleBox.start-preparation")
     public static String BATTLE_BOX_START_PREPARATION;
 
-    @ConfigOption(path = "battlebox.start-preparation-title")
+    @ConfigOption(path = "games.BattleBox.start-preparation-title")
     public static String BATTLE_BOX_START_PREPARATION_TITLE;
 
-    @ConfigOption(path = "battlebox.start-preparation-subtitle")
+    @ConfigOption(path = "games.BattleBox.start-preparation-subtitle")
     public static String BATTLE_BOX_START_PREPARATION_SUBTITLE;
 
-    @ConfigOption(path = "battlebox.game-start-soon-title")
+    @ConfigOption(path = "games.BattleBox.game-start-soon-title")
     public static String BATTLE_BOX_GAME_START_SOON_TITLE;
 
-    @ConfigOption(path = "battlebox.game-start-title")
+    @ConfigOption(path = "games.BattleBox.game-start-title")
     public static String BATTLE_BOX_GAME_START_TITLE;
 
-    @ConfigOption(path = "battlebox.game-start-subtitle")
+    @ConfigOption(path = "games.BattleBox.game-start-subtitle")
     public static String BATTLE_BOX_GAME_START_SUBTITLE;
 
-    @ConfigOption(path = "battlebox.game-end")
+    @ConfigOption(path = "games.BattleBox.game-end")
     public static String BATTLE_BOX_GAME_END;
 
-    @ConfigOption(path = "battlebox.game-end-title")
+    @ConfigOption(path = "games.BattleBox.game-end-title")
     public static String BATTLE_BOX_GAME_END_TITLE;
 
-    @ConfigOption(path = "battlebox.game-end-subtitle")
+    @ConfigOption(path = "games.BattleBox.game-end-subtitle")
     public static String BATTLE_BOX_GAME_END_SUBTITLE;
 
-    @ConfigOption(path = "battlebox.win")
+    @ConfigOption(path = "games.BattleBox.win")
     public static String BATTLE_BOX_WIN;
 
-    @ConfigOption(path = "battlebox.draw")
+    @ConfigOption(path = "games.BattleBox.draw")
     public static String BATTLE_BOX_DRAW;
 
-    @ConfigOption(path = "battlebox.kill-player")
+    @ConfigOption(path = "games.BattleBox.kill-player")
     public static String BATTLE_BOX_KILL_PLAYER;
 
-    @ConfigOption(path = "battlebox.player-leave")
+    @ConfigOption(path = "games.BattleBox.player-leave")
     public static String BATTLE_BOX_PLAYER_LEAVE;
 
-    @ConfigOption(path = "battlebox.kit-choose")
+    @ConfigOption(path = "games.BattleBox.kit-choose")
     public static String BATTLE_BOX_KIT_CHOOSE;
 
-    @ConfigOption(path = "battlebox.kit-already-choose")
+    @ConfigOption(path = "games.BattleBox.kit-already-choose")
     public static String BATTLE_BOX_KIT_ALREADY_CHOOSE;
 
-    @ConfigOption(path = "battlebox.action-bar-count-down")
+    @ConfigOption(path = "games.BattleBox.action-bar-count-down")
     public static String BATTLE_BOX_ACTION_BAR_COUNT_DOWN;
 
-    @ConfigOption(path = "battlebox.show-points")
+    @ConfigOption(path = "games.BattleBox.show-points")
     public static String BATTLE_BOX_SHOW_POINTS;
 
-    @ConfigOption(path = "battlebox.kits.armor")
+    @ConfigOption(path = "games.BattleBox.kits.armor")
     public static String BATTLE_BOX_KITS_ARMOR;
 
-    @ConfigOption(path = "battlebox.kits.speed")
+    @ConfigOption(path = "games.BattleBox.kits.speed")
     public static String BATTLE_BOX_KITS_SPEED;
 
-    @ConfigOption(path = "battlebox.kits.heal")
+    @ConfigOption(path = "games.BattleBox.kits.heal")
     public static String BATTLE_BOX_KITS_HEAL;
 
-    @ConfigOption(path = "battlebox.kits.pull")
+    @ConfigOption(path = "games.BattleBox.kits.pull")
     public static String BATTLE_BOX_KITS_PULL;
 }

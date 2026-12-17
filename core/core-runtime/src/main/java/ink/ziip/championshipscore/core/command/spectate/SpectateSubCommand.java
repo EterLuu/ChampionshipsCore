@@ -28,8 +28,8 @@ public class SpectateSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "spectate",
-                MessageConfig.codeText("spectate-sub-command.constructor-1"),
-                MessageConfig.codeText("spectate-sub-command.constructor-2"),
+                MessageConfig.codeText("spectator.command.description"),
+                MessageConfig.codeText("spectator.command.usage"),
                 PLAYER_PERMISSION);
     }
 

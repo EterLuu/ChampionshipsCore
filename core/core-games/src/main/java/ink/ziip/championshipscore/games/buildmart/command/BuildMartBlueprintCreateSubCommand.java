@@ -40,8 +40,9 @@ public final class BuildMartBlueprintCreateSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "create",
-                MessageConfig.codeText("build-mart-blueprint-create-sub-command.constructor-1"),
-                MessageConfig.codeText("build-mart-blueprint-create-sub-command.constructor-2"));
+                MessageConfig.codeText(
+                        "studio.games.BuildMart.blueprint.command.create.description"),
+                MessageConfig.codeText("studio.games.BuildMart.blueprint.command.create.usage"));
     }
 
     @Override
@@ -116,7 +117,7 @@ public final class BuildMartBlueprintCreateSubCommand extends BaseSubCommand {
                                 BuildMartMessages.BUILD_MART_BLUEPRINT_SAVE_FAILED.replace(
                                         "%detail%",
                                         MessageConfig.codeText(
-                                                "build-mart-blueprint-create-sub-command.on-command-1",
+                                                "studio.games.BuildMart.blueprint.command.create.on-command-1",
                                                 x,
                                                 y,
                                                 z)));

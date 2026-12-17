@@ -20,7 +20,7 @@ public class RankMainCommand extends BaseMainCommand {
         super(
                 plugin,
                 "rank",
-                MessageConfig.codeText("rank-main-command.constructor-1"),
+                MessageConfig.codeText("event.rank.command.description"),
                 PLAYER_PERMISSION);
         addSubCommand(new PlayerBoardSubCommand(plugin));
         addSubCommand(new TeamBoardSubCommand(plugin));

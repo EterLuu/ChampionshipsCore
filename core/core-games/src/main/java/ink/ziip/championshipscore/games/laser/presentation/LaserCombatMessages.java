@@ -69,13 +69,16 @@ public final class LaserCombatMessages {
         int seconds = Math.max(1, (remainingTicks + 19) / 20);
         String subtitle =
                 killerName == null || killerName.isBlank()
-                        ? MessageConfig.codeText("laser.death-sub-env", seconds)
+                        ? MessageConfig.codeText("games.common.laser.death-sub-env", seconds)
                         : MessageConfig.codeText(
-                                headshot ? "laser.death-sub-headshot" : "laser.death-sub-killer",
+                                headshot
+                                        ? "games.common.laser.death-sub-headshot"
+                                        : "games.common.laser.death-sub-killer",
                                 killerName,
                                 seconds);
         victim.sendTitle(
-                LegacyText.translateColorCodes(MessageConfig.codeText("laser.death-title")),
+                LegacyText.translateColorCodes(
+                        MessageConfig.codeText("games.common.laser.death-title")),
                 LegacyText.translateColorCodes(subtitle),
                 0,
                 35,
@@ -84,8 +87,10 @@ public final class LaserCombatMessages {
 
     public static void showRespawned(Player player) {
         player.sendTitle(
-                LegacyText.translateColorCodes(MessageConfig.codeText("laser.respawned-title")),
-                LegacyText.translateColorCodes(MessageConfig.codeText("laser.respawned-sub")),
+                LegacyText.translateColorCodes(
+                        MessageConfig.codeText("games.common.laser.respawned-title")),
+                LegacyText.translateColorCodes(
+                        MessageConfig.codeText("games.common.laser.respawned-sub")),
                 0,
                 20,
                 5);

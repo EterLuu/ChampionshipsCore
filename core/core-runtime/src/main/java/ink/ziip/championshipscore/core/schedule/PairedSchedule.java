@@ -41,7 +41,7 @@ final class PairedSchedule extends RoundSchedule {
                         plan.rounds().size(),
                         CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES))
                     return reject(
-                            MessageConfig.codeText("parkour-tag-area.no-chaser", team.getName()));
+                            MessageConfig.codeText("games.ParkourTag.no-chaser", team.getName()));
         }
         teams = List.copyOf(draw);
         rounds.addAll(seeded);

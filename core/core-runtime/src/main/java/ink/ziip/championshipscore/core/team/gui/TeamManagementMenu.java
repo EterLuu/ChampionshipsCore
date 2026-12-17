@@ -1132,7 +1132,7 @@ public final class TeamManagementMenu implements Listener {
             case INVALID_PLAYER_NAME -> TeamMessages.TEAM_GUI_ADD_MEMBER_INVALID_PLAYER_NAME;
             case TEAM_NOT_FOUND -> TeamMessages.TEAM_GUI_ADD_MEMBER_TEAM_NOT_FOUND;
             case TEAM_FULL -> TeamMessages.TEAM_GUI_ADD_MEMBER_TEAM_FULL;
-            case TEAM_ACTIVE -> MessageConfig.codeText("team-manager.roster-in-use");
+            case TEAM_ACTIVE -> MessageConfig.codeText("team.manage.roster-in-use");
             case OPERATION_IN_PROGRESS -> TeamMessages.TEAM_GUI_ADD_MEMBER_OPERATION_IN_PROGRESS;
             case PLAYER_NOT_FOUND -> TeamMessages.TEAM_GUI_ADD_MEMBER_PLAYER_NOT_REGISTERED;
             case PROFILE_SERVICE_UNAVAILABLE ->

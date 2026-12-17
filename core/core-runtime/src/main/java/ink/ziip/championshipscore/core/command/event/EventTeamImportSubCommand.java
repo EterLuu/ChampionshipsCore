@@ -31,11 +31,11 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
                 plugin,
                 liveSync ? "sync" : "import",
                 liveSync
-                        ? MessageConfig.codeText("event-team-import-sub-command.sync")
-                        : MessageConfig.codeText("event-team-import-sub-command.constructor-1"),
+                        ? MessageConfig.codeText("event.command.team-import.sync")
+                        : MessageConfig.codeText("event.command.team-import.description"),
                 liveSync
                         ? "/cc event sync"
-                        : MessageConfig.codeText("event-team-import-sub-command.constructor-2"));
+                        : MessageConfig.codeText("event.command.team-import.usage"));
         this.liveSync = liveSync;
     }
 
@@ -64,7 +64,7 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
         CoreMessages.sendAdminInfo(
                 sender,
                 liveSync
-                        ? MessageConfig.codeText("event-team-import-sub-command.syncing")
+                        ? MessageConfig.codeText("event.command.team-import.syncing")
                         : EventMessages.EVENT_IMPORT_VALIDATING);
         String source = liveSync ? active.id() : args[0];
         plugin.getScheduleManager()
@@ -117,7 +117,7 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
                                 if (liveSync && !client.hasCredentials())
                                     throw new IllegalStateException(
                                             MessageConfig.codeText(
-                                                    "event-team-import-sub-command.credentials"));
+                                                    "event.command.team-import.credentials"));
                                 var imported =
                                         liveSync
                                                 ? client.fetchEventRoster(source)

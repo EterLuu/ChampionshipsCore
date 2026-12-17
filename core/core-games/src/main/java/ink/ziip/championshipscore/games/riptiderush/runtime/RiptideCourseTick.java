@@ -329,9 +329,9 @@ final class RiptideCourseTick {
                 }
                 player.sendTitle(
                         LegacyText.translateColorCodes(
-                                MessageConfig.codeText("elimination.out-title")),
+                                MessageConfig.codeText("games.common.elimination.out-title")),
                         LegacyText.translateColorCodes(
-                                MessageConfig.codeText("elimination.out-sub")),
+                                MessageConfig.codeText("games.common.elimination.out-sub")),
                         0,
                         35,
                         10);

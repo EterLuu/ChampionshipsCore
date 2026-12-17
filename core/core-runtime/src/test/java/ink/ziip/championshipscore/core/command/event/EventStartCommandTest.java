@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.EventMessages;
-import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.event.EventStateStore;
 import ink.ziip.championshipscore.core.event.EventTeamImport;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
@@ -190,7 +189,6 @@ class EventStartCommandTest {
 
     @Test
     void failedStartDoesNotWarnAboutThePool() throws Exception {
-        GameMessages.GAME_LASER_BOX = "激光方盒";
         EventMessages.EVENT_START_UNAVAILABLE = "%game% unavailable: %detail%";
         saveEvent(List.of(GameTypeEnum.TNTRun));
         schedule.action = ScheduleManager.EventAction.UNAVAILABLE;
@@ -210,7 +208,6 @@ class EventStartCommandTest {
 
     @Test
     void laserBoxFailureShowsTheGameAndActualReasonInsteadOfBingo() {
-        GameMessages.GAME_LASER_BOX = "激光方盒";
         EventMessages.EVENT_START_UNAVAILABLE = "%game%无法启动：%detail%。";
         schedule.action = ScheduleManager.EventAction.UNAVAILABLE;
         schedule.failure = "需要8个空闲场地副本，当前只有1个";

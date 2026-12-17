@@ -6,597 +6,573 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class MapEditorMessages {
     private MapEditorMessages() {}
 
-    @ConfigOption(path = "map-editor-tntrun.elimination-height-set")
+    @ConfigOption(path = "studio.games.TNTRun.elimination-height-set")
     public static String MAP_EDITOR_TNT_ELIMINATION_HEIGHT_SET;
 
-    @ConfigOption(path = "map-editor-tntrun.elimination-height-invalid")
+    @ConfigOption(path = "studio.games.TNTRun.elimination-height-invalid")
     public static String MAP_EDITOR_TNT_ELIMINATION_HEIGHT_INVALID;
 
-    @ConfigOption(path = "map-editor-tntrun.spawn-set")
+    @ConfigOption(path = "studio.games.TNTRun.spawn-set")
     public static String MAP_EDITOR_TNT_SPAWN_SET;
 
-    @ConfigOption(path = "map-editor-sky-island.map-boundaries-set")
+    @ConfigOption(path = "studio.games.SkyWars.map-boundaries-set")
     public static String MAP_EDITOR_SW_MAP_BOUNDARIES_SET;
 
-    @ConfigOption(path = "map-editor-sky-island.border-center-set")
+    @ConfigOption(path = "studio.games.SkyWars.border-center-set")
     public static String MAP_EDITOR_SW_BORDER_CENTER_SET;
 
-    @ConfigOption(path = "map-editor-tgttos.area-type-set")
+    @ConfigOption(path = "studio.games.TGTTOS.area-type-set")
     public static String MAP_EDITOR_TGT_AREA_TYPE_SET;
 
-    @ConfigOption(path = "map-editor-tgttos.spawn-area-flat")
+    @ConfigOption(path = "studio.games.TGTTOS.spawn-area-flat")
     public static String MAP_EDITOR_TGT_SPAWN_AREA_FLAT;
 
-    @ConfigOption(path = "map-editor-tgttos.chicken-spawn-set")
+    @ConfigOption(path = "studio.games.TGTTOS.chicken-spawn-set")
     public static String MAP_EDITOR_TGT_CHICKEN_SPAWN_SET;
 
-    @ConfigOption(path = "map-editor-tgttos.player-spawn-set")
+    @ConfigOption(path = "studio.games.TGTTOS.player-spawn-set")
     public static String MAP_EDITOR_TGT_PLAYER_SPAWN_SET;
 
-    @ConfigOption(path = "map-editor-dodgebolt.step-set")
+    @ConfigOption(path = "studio.games.Dodgebolt.step-set")
     public static String MAP_EDITOR_DODGEBOLT_STEP_SET;
 
-    @ConfigOption(path = "map-editor-dodgebolt.count-required")
+    @ConfigOption(path = "studio.games.Dodgebolt.count-required")
     public static String MAP_EDITOR_DODGEBOLT_COUNT_REQUIRED;
 
-    @ConfigOption(path = "map-editor-dodgebolt.point-unset")
+    @ConfigOption(path = "studio.games.Dodgebolt.point-unset")
     public static String MAP_EDITOR_DODGEBOLT_POINT_UNSET;
 
-    @ConfigOption(path = "map-editor-dodgebolt.spectator-inside")
+    @ConfigOption(path = "studio.games.Dodgebolt.spectator-inside")
     public static String MAP_EDITOR_DODGEBOLT_SPECTATOR_INSIDE;
 
-    @ConfigOption(path = "map-editor-dodgebolt.spectator-outside")
+    @ConfigOption(path = "studio.games.Dodgebolt.spectator-outside")
     public static String MAP_EDITOR_DODGEBOLT_SPECTATOR_OUTSIDE;
 
-    @ConfigOption(path = "map-editor-parkourtag.chaser-aim")
+    @ConfigOption(path = "studio.games.ParkourTag.chaser-aim")
     public static String MAP_EDITOR_TAG_CHASER_AIM;
 
-    @ConfigOption(path = "map-editor-parkourtag.world-not-loaded")
+    @ConfigOption(path = "studio.games.ParkourTag.world-not-loaded")
     public static String MAP_EDITOR_TAG_WORLD_NOT_LOADED;
 
-    @ConfigOption(path = "map-editor-parkourtag.invalid-position")
+    @ConfigOption(path = "studio.games.ParkourTag.invalid-position")
     public static String MAP_EDITOR_TAG_INVALID_POSITION;
 
-    @ConfigOption(path = "map-editor-parkourtag.missing-wall")
+    @ConfigOption(path = "studio.games.ParkourTag.missing-wall")
     public static String MAP_EDITOR_TAG_MISSING_WALL;
 
-    @ConfigOption(path = "map-editor-parkourtag.missing-space")
+    @ConfigOption(path = "studio.games.ParkourTag.missing-space")
     public static String MAP_EDITOR_TAG_MISSING_SPACE;
 
-    @ConfigOption(path = "map-editor-parkourtag.missing-sign-wall")
+    @ConfigOption(path = "studio.games.ParkourTag.missing-sign-wall")
     public static String MAP_EDITOR_TAG_MISSING_SIGN_WALL;
 
-    @ConfigOption(path = "map-editor-parkourtag.chaser-buttons-set")
+    @ConfigOption(path = "studio.games.ParkourTag.chaser-buttons-set")
     public static String MAP_EDITOR_TAG_CHASER_BUTTONS_SET;
 
-    @ConfigOption(path = "map-editor-parkourtag.sign-click")
+    @ConfigOption(path = "studio.games.ParkourTag.sign-click")
     public static String MAP_EDITOR_TAG_SIGN_CLICK;
 
-    @ConfigOption(path = "map-editor-parkourtag.sign-become")
+    @ConfigOption(path = "studio.games.ParkourTag.sign-become")
     public static String MAP_EDITOR_TAG_SIGN_BECOME;
 
-    @ConfigOption(path = "map-editor-parkourtag.prepare-a-set")
+    @ConfigOption(path = "studio.games.ParkourTag.prepare-a-set")
     public static String MAP_EDITOR_TAG_PREPARE_A_SET;
 
-    @ConfigOption(path = "map-editor-parkourtag.prepare-b-set")
+    @ConfigOption(path = "studio.games.ParkourTag.prepare-b-set")
     public static String MAP_EDITOR_TAG_PREPARE_B_SET;
 
-    @ConfigOption(path = "map-editor-parkourtag.track-1-boundary-set")
+    @ConfigOption(path = "studio.games.ParkourTag.track-1-boundary-set")
     public static String MAP_EDITOR_TAG_TRACK_1_BOUNDARY_SET;
 
-    @ConfigOption(path = "map-editor-parkourtag.track-1-chaser-set")
+    @ConfigOption(path = "studio.games.ParkourTag.track-1-chaser-set")
     public static String MAP_EDITOR_TAG_TRACK_1_CHASER_SET;
 
-    @ConfigOption(path = "map-editor-parkourtag.track-2-boundary-set")
+    @ConfigOption(path = "studio.games.ParkourTag.track-2-boundary-set")
     public static String MAP_EDITOR_TAG_TRACK_2_BOUNDARY_SET;
 
-    @ConfigOption(path = "map-editor-parkourtag.track-2-chaser-set")
+    @ConfigOption(path = "studio.games.ParkourTag.track-2-chaser-set")
     public static String MAP_EDITOR_TAG_TRACK_2_CHASER_SET;
 
-    @ConfigOption(path = "map-editor-battlebox.spawn-right-set")
+    @ConfigOption(path = "studio.games.BattleBox.spawn-right-set")
     public static String MAP_EDITOR_BB_SPAWN_RIGHT_SET;
 
-    @ConfigOption(path = "map-editor-battlebox.spawn-left-set")
+    @ConfigOption(path = "studio.games.BattleBox.spawn-left-set")
     public static String MAP_EDITOR_BB_SPAWN_LEFT_SET;
 
-    @ConfigOption(path = "map-editor-battlebox.prepare-right-set")
+    @ConfigOption(path = "studio.games.BattleBox.prepare-right-set")
     public static String MAP_EDITOR_BB_PREPARE_RIGHT_SET;
 
-    @ConfigOption(path = "map-editor-battlebox.prepare-left-set")
+    @ConfigOption(path = "studio.games.BattleBox.prepare-left-set")
     public static String MAP_EDITOR_BB_PREPARE_LEFT_SET;
 
-    @ConfigOption(path = "map-editor-battlebox.wool-set")
+    @ConfigOption(path = "studio.games.BattleBox.wool-set")
     public static String MAP_EDITOR_BB_WOOL_SET;
 
-    @ConfigOption(path = "map-editor-decarnival.world-environment")
+    @ConfigOption(path = "studio.games.DragonEggCarnival.world-environment")
     public static String MAP_EDITOR_DEC_WORLD_ENVIRONMENT;
 
-    @ConfigOption(path = "map-editor-decarnival.fight-region")
+    @ConfigOption(path = "studio.games.DragonEggCarnival.fight-region")
     public static String MAP_EDITOR_DEC_FIGHT_REGION;
 
-    @ConfigOption(path = "map-editor-decarnival.spectator-world")
+    @ConfigOption(path = "studio.games.DragonEggCarnival.spectator-world")
     public static String MAP_EDITOR_DEC_SPECTATOR_WORLD;
 
-    @ConfigOption(path = "map-editor-daily-party.invitation-cannot-accept")
+    @ConfigOption(path = "daily.party.menu.invitation-cannot-accept")
     public static String MAP_EDITOR_DAILY_PARTY_INVITATION_CANNOT_ACCEPT;
 
-    @ConfigOption(path = "map-editor-daily-party.member-joined")
+    @ConfigOption(path = "daily.party.menu.member-joined")
     public static String MAP_EDITOR_DAILY_PARTY_MEMBER_JOINED;
 
-    @ConfigOption(path = "map-editor-daily-party.click-online-to-invite")
+    @ConfigOption(path = "daily.party.menu.click-online-to-invite")
     public static String MAP_EDITOR_DAILY_PARTY_CLICK_ONLINE_TO_INVITE;
 
-    @ConfigOption(path = "map-editor-daily-party.party-disbanded")
+    @ConfigOption(path = "daily.party.menu.disbanded")
     public static String MAP_EDITOR_DAILY_PARTY_DISBANDED;
 
-    @ConfigOption(path = "map-editor-daily-party.party-left")
+    @ConfigOption(path = "daily.party.menu.left")
     public static String MAP_EDITOR_DAILY_PARTY_LEFT;
 
-    @ConfigOption(path = "map-editor-daily-party.party-cannot-modify")
+    @ConfigOption(path = "daily.party.menu.cannot-modify")
     public static String MAP_EDITOR_DAILY_PARTY_CANNOT_MODIFY;
 
-    @ConfigOption(path = "map-editor-daily-party.player-cannot-invite")
+    @ConfigOption(path = "daily.party.menu.player-cannot-invite")
     public static String MAP_EDITOR_DAILY_PARTY_PLAYER_CANNOT_INVITE;
 
-    @ConfigOption(path = "map-editor-daily-party.invitation-sent")
+    @ConfigOption(path = "daily.party.menu.invitation-sent")
     public static String MAP_EDITOR_DAILY_PARTY_INVITATION_SENT;
 
-    @ConfigOption(path = "map-editor-daily-party.invited-by")
+    @ConfigOption(path = "daily.party.menu.invited-by")
     public static String MAP_EDITOR_DAILY_PARTY_INVITED_BY;
 
-    @ConfigOption(path = "map-editor-bingo-teleport.no-teammates")
+    @ConfigOption(path = "games.Bingo.teleport.no-teammates")
     public static String MAP_EDITOR_BINGO_NO_TEAMMATES;
 
-    @ConfigOption(path = "map-editor-bingo-teleport.unreachable")
+    @ConfigOption(path = "games.Bingo.teleport.unreachable")
     public static String MAP_EDITOR_BINGO_UNREACHABLE;
 
-    @ConfigOption(path = "map-editor-bingo-teleport.sent-to")
+    @ConfigOption(path = "games.Bingo.teleport.sent-to")
     public static String MAP_EDITOR_BINGO_SENT_TO;
 
-    @ConfigOption(path = "map-editor-spectator.unavailable")
+    @ConfigOption(path = "spectator.unavailable")
     public static String SPECTATOR_UNAVAILABLE;
 
-    @ConfigOption(path = "map-editor-spectator.left")
+    @ConfigOption(path = "spectator.left")
     public static String SPECTATOR_LEFT;
 
-    @ConfigOption(path = "map-editor-spectator.night-vision-enabled")
+    @ConfigOption(path = "spectator.night-vision-enabled")
     public static String SPECTATOR_NIGHT_VISION_ENABLED;
 
-    @ConfigOption(path = "map-editor-spectator.night-vision-disabled")
+    @ConfigOption(path = "spectator.night-vision-disabled")
     public static String SPECTATOR_NIGHT_VISION_DISABLED;
 
-    @ConfigOption(path = "map-editor-spectator.teleported-to-player")
+    @ConfigOption(path = "spectator.teleported-to-player")
     public static String SPECTATOR_TELEPORTED_TO_PLAYER;
 
-    @ConfigOption(path = "map-editor-spectator.flight-speed")
+    @ConfigOption(path = "spectator.flight-speed")
     public static String SPECTATOR_FLIGHT_SPEED;
 
-    @ConfigOption(path = "map-editor-buildmart.save-failed")
+    @ConfigOption(path = "studio.games.BuildMart.save-failed")
     public static String MAP_EDITOR_BUILD_SAVE_FAILED;
 
-    @ConfigOption(path = "map-editor-buildmart.zone-deleted")
+    @ConfigOption(path = "studio.games.BuildMart.zone-deleted")
     public static String MAP_EDITOR_BUILD_ZONE_DELETED;
 
-    @ConfigOption(path = "map-editor-buildmart.zones-cleared")
+    @ConfigOption(path = "studio.games.BuildMart.zones-cleared")
     public static String MAP_EDITOR_BUILD_ZONES_CLEARED;
 
-    @ConfigOption(path = "map-editor-buildmart.centers-incomplete")
+    @ConfigOption(path = "studio.games.BuildMart.centers-incomplete")
     public static String MAP_EDITOR_BUILD_CENTERS_INCOMPLETE;
 
-    @ConfigOption(path = "map-editor-buildmart.zone-volume-invalid")
+    @ConfigOption(path = "studio.games.BuildMart.zone-volume-invalid")
     public static String MAP_EDITOR_BUILD_ZONE_VOLUME_INVALID;
 
-    @ConfigOption(path = "map-editor-buildmart.zone-saved")
+    @ConfigOption(path = "studio.games.BuildMart.zone-saved")
     public static String MAP_EDITOR_BUILD_ZONE_SAVED;
 
-    @ConfigOption(path = "map-editor-buildmart.zone-updated")
+    @ConfigOption(path = "studio.games.BuildMart.zone-updated")
     public static String MAP_EDITOR_BUILD_ZONE_UPDATED;
 
-    @ConfigOption(path = "map-editor-buildmart.snapshot-failed")
+    @ConfigOption(path = "studio.games.BuildMart.snapshot-failed")
     public static String MAP_EDITOR_BUILD_SNAPSHOT_FAILED;
 
-    @ConfigOption(path = "map-editor-buildmart.base-count-positive")
+    @ConfigOption(path = "studio.games.BuildMart.base-count-positive")
     public static String MAP_EDITOR_BUILD_BASE_COUNT_POSITIVE;
 
-    @ConfigOption(path = "map-editor-buildmart.base-template-missing")
+    @ConfigOption(path = "studio.games.BuildMart.base-template-missing")
     public static String MAP_EDITOR_BUILD_BASE_TEMPLATE_MISSING;
 
-    @ConfigOption(path = "map-editor-buildmart.world-not-loaded")
+    @ConfigOption(path = "studio.games.BuildMart.world-not-loaded")
     public static String MAP_EDITOR_BUILD_WORLD_NOT_LOADED;
 
-    @ConfigOption(path = "map-editor-buildmart.instance-running")
+    @ConfigOption(path = "studio.games.BuildMart.instance-running")
     public static String MAP_EDITOR_BUILD_INSTANCE_RUNNING;
 
-    @ConfigOption(path = "map-editor-buildmart.hub-missing")
+    @ConfigOption(path = "studio.games.BuildMart.hub-missing")
     public static String MAP_EDITOR_BUILD_HUB_MISSING;
 
-    @ConfigOption(path = "map-editor-buildmart.base-origin-missing")
+    @ConfigOption(path = "studio.games.BuildMart.base-origin-missing")
     public static String MAP_EDITOR_BUILD_BASE_ORIGIN_MISSING;
 
-    @ConfigOption(path = "map-editor-buildmart.generate-failed")
+    @ConfigOption(path = "studio.games.BuildMart.generate-failed")
     public static String MAP_EDITOR_BUILD_GENERATE_FAILED;
 
-    @ConfigOption(path = "map-editor-buildmart.base-generated")
+    @ConfigOption(path = "studio.games.BuildMart.base-generated")
     public static String MAP_EDITOR_BUILD_BASE_GENERATED;
 
-    @ConfigOption(path = "map-editor-buildmart.floor-select-first")
+    @ConfigOption(path = "studio.games.BuildMart.floor-select-first")
     public static String MAP_EDITOR_BUILD_FLOOR_SELECT_FIRST;
 
-    @ConfigOption(path = "map-editor-buildmart.floor-invalid")
+    @ConfigOption(path = "studio.games.BuildMart.floor-invalid")
     public static String MAP_EDITOR_BUILD_FLOOR_INVALID;
 
-    @ConfigOption(path = "map-editor-buildmart.floor-recorded")
+    @ConfigOption(path = "studio.games.BuildMart.floor-recorded")
     public static String MAP_EDITOR_BUILD_FLOOR_RECORDED;
 
-    @ConfigOption(path = "map-editor-buildmart.portal-set")
+    @ConfigOption(path = "studio.games.BuildMart.portal-set")
     public static String MAP_EDITOR_BUILD_PORTAL_SET;
 
-    @ConfigOption(path = "map-editor-buildmart.jump-pad-select-first")
+    @ConfigOption(path = "studio.games.BuildMart.jump-pad-select-first")
     public static String MAP_EDITOR_BUILD_JUMP_PAD_SELECT_FIRST;
 
-    @ConfigOption(path = "map-editor-buildmart.jump-pad-added")
+    @ConfigOption(path = "studio.games.BuildMart.jump-pad-added")
     public static String MAP_EDITOR_BUILD_JUMP_PAD_ADDED;
 
-    @ConfigOption(path = "map-editor-buildmart.jump-pad-cleared")
+    @ConfigOption(path = "studio.games.BuildMart.jump-pad-cleared")
     public static String MAP_EDITOR_BUILD_JUMP_PAD_CLEARED;
 
-    @ConfigOption(path = "map-editor-buildmart.jump-pad-updated")
+    @ConfigOption(path = "studio.games.BuildMart.jump-pad-updated")
     public static String MAP_EDITOR_BUILD_JUMP_PAD_UPDATED;
 
-    @ConfigOption(path = "map-editor-buildmart.jump-pad-adjusted")
+    @ConfigOption(path = "studio.games.BuildMart.jump-pad-adjusted")
     public static String MAP_EDITOR_BUILD_JUMP_PAD_ADJUSTED;
 
-    @ConfigOption(path = "map-editor-acerace.line-select-first")
+    @ConfigOption(path = "studio.games.AceRace.line-select-first")
     public static String MAP_EDITOR_ACE_LINE_SELECT_FIRST;
 
-    @ConfigOption(path = "map-editor-acerace.line-invalid")
+    @ConfigOption(path = "studio.games.AceRace.line-invalid")
     public static String MAP_EDITOR_ACE_LINE_INVALID;
 
-    @ConfigOption(path = "map-editor-acerace.start-fall-input")
+    @ConfigOption(path = "studio.games.AceRace.start-fall-input")
     public static String MAP_EDITOR_ACE_START_FALL_INPUT;
 
-    @ConfigOption(path = "map-editor-acerace.start-fall-set")
+    @ConfigOption(path = "studio.games.AceRace.start-fall-set")
     public static String MAP_EDITOR_ACE_START_FALL_SET;
 
-    @ConfigOption(path = "map-editor-acerace.start-line-set")
+    @ConfigOption(path = "studio.games.AceRace.start-line-set")
     public static String MAP_EDITOR_ACE_START_LINE_SET;
 
-    @ConfigOption(path = "map-editor-acerace.finish-line-set")
+    @ConfigOption(path = "studio.games.AceRace.finish-line-set")
     public static String MAP_EDITOR_ACE_FINISH_LINE_SET;
 
-    @ConfigOption(path = "map-editor-acerace.preview-area-missing")
+    @ConfigOption(path = "studio.games.AceRace.preview-area-missing")
     public static String MAP_EDITOR_ACE_PREVIEW_AREA_MISSING;
 
-    @ConfigOption(path = "map-editor-acerace.preview-enabled")
+    @ConfigOption(path = "studio.games.AceRace.preview-enabled")
     public static String MAP_EDITOR_ACE_PREVIEW_ENABLED;
 
-    @ConfigOption(path = "map-editor-acerace.preview-disabled")
+    @ConfigOption(path = "studio.games.AceRace.preview-disabled")
     public static String MAP_EDITOR_ACE_PREVIEW_DISABLED;
 
-    @ConfigOption(path = "map-editor-acerace.progress-fall-input")
+    @ConfigOption(path = "studio.games.AceRace.progress-fall-input")
     public static String MAP_EDITOR_ACE_PROGRESS_FALL_INPUT;
 
-    @ConfigOption(path = "map-editor-acerace.progress-added")
+    @ConfigOption(path = "studio.games.AceRace.progress-added")
     public static String MAP_EDITOR_ACE_PROGRESS_ADDED;
 
-    @ConfigOption(path = "map-editor-acerace.progress-edit-input")
+    @ConfigOption(path = "studio.games.AceRace.progress-edit-input")
     public static String MAP_EDITOR_ACE_PROGRESS_EDIT_INPUT;
 
-    @ConfigOption(path = "map-editor-acerace.progress-missing")
+    @ConfigOption(path = "studio.games.AceRace.progress-missing")
     public static String MAP_EDITOR_ACE_PROGRESS_MISSING;
 
-    @ConfigOption(path = "map-editor-acerace.progress-updated")
+    @ConfigOption(path = "studio.games.AceRace.progress-updated")
     public static String MAP_EDITOR_ACE_PROGRESS_UPDATED;
 
-    @ConfigOption(path = "map-editor-acerace.progress-equipment-updated")
+    @ConfigOption(path = "studio.games.AceRace.progress-equipment-updated")
     public static String MAP_EDITOR_ACE_PROGRESS_EQUIPMENT_UPDATED;
 
-    @ConfigOption(path = "map-editor-acerace.progress-deleted")
+    @ConfigOption(path = "studio.games.AceRace.progress-deleted")
     public static String MAP_EDITOR_ACE_PROGRESS_DELETED;
 
-    @ConfigOption(path = "map-editor-acerace.progress-adjusted")
+    @ConfigOption(path = "studio.games.AceRace.progress-adjusted")
     public static String MAP_EDITOR_ACE_PROGRESS_ADJUSTED;
 
-    @ConfigOption(path = "map-editor-acerace.progress-select-first")
+    @ConfigOption(path = "studio.games.AceRace.progress-select-first")
     public static String MAP_EDITOR_ACE_PROGRESS_SELECT_FIRST;
 
-    @ConfigOption(path = "map-editor-acerace.progress-line-invalid")
+    @ConfigOption(path = "studio.games.AceRace.progress-line-invalid")
     public static String MAP_EDITOR_ACE_PROGRESS_LINE_INVALID;
 
-    @ConfigOption(path = "map-editor-acerace.respawn-bound")
+    @ConfigOption(path = "studio.games.AceRace.respawn-bound")
     public static String MAP_EDITOR_ACE_RESPAWN_BOUND;
 
-    @ConfigOption(path = "map-editor-step.step-set")
+    @ConfigOption(path = "studio.step.step-set")
     public static String MAP_EDITOR_STEP_SET;
 
-    @ConfigOption(path = "map-editor-step.point-added-current")
+    @ConfigOption(path = "studio.step.point-added-current")
     public static String MAP_EDITOR_STEP_POINT_ADDED_CURRENT;
 
-    @ConfigOption(path = "map-editor-step.point-list-cleared")
+    @ConfigOption(path = "studio.step.point-list-cleared")
     public static String MAP_EDITOR_STEP_POINT_LIST_CLEARED;
 
-    @ConfigOption(path = "map-editor-step.introduction-spawn-set")
+    @ConfigOption(path = "studio.step.introduction-spawn-set")
     public static String MAP_EDITOR_STEP_INTRODUCTION_SPAWN_SET;
 
-    @ConfigOption(path = "map-editor-step.deleted")
+    @ConfigOption(path = "studio.step.deleted")
     public static String MAP_EDITOR_STEP_DELETED;
 
-    @ConfigOption(path = "map-editor-step.general-site-boundary-set")
+    @ConfigOption(path = "studio.step.general-site-boundary-set")
     public static String MAP_EDITOR_STEP_GENERAL_SITE_BOUNDARY_SET;
 
-    @ConfigOption(path = "map-editor-step.player-spawn-point-set")
+    @ConfigOption(path = "studio.step.player-spawn-point-set")
     public static String MAP_EDITOR_STEP_PLAYER_SPAWN_POINT_SET;
 
-    @ConfigOption(path = "map-editor-step.go-to-map-world-first")
+    @ConfigOption(path = "studio.step.go-to-map-world-first")
     public static String MAP_EDITOR_STEP_GO_TO_MAP_WORLD_FIRST;
 
-    @ConfigOption(path = "map-editor-step.select-two-worldedit-endpoints")
+    @ConfigOption(path = "studio.step.select-two-worldedit-endpoints")
     public static String MAP_EDITOR_STEP_SELECT_TWO_WORLDEDIT_ENDPOINTS;
 
-    @ConfigOption(path = "map-editor-step.site-boundary-set")
+    @ConfigOption(path = "studio.step.site-boundary-set")
     public static String MAP_EDITOR_STEP_SITE_BOUNDARY_SET;
 
-    @ConfigOption(path = "map-editor-step.spectator-spawn-point-set")
+    @ConfigOption(path = "studio.step.spectator-spawn-point-set")
     public static String MAP_EDITOR_STEP_SPECTATOR_SPAWN_POINT_SET;
 
-    @ConfigOption(path = "map-editor-step.point-adjusted-to")
+    @ConfigOption(path = "studio.step.point-adjusted-to")
     public static String MAP_EDITOR_STEP_POINT_ADJUSTED_TO;
 
-    @ConfigOption(path = "map-editor-step.serial-number-between")
+    @ConfigOption(path = "studio.step.serial-number-between")
     public static String MAP_EDITOR_STEP_SERIAL_NUMBER_BETWEEN;
 
-    @ConfigOption(path = "map-editor-step.track-boundary-set")
+    @ConfigOption(path = "studio.step.track-boundary-set")
     public static String MAP_EDITOR_STEP_TRACK_BOUNDARY_SET;
 
-    @ConfigOption(path = "map-editor-step.updated")
+    @ConfigOption(path = "studio.step.updated")
     public static String MAP_EDITOR_STEP_UPDATED;
 
-    @ConfigOption(path = "map-editor-step.countdown-blocks-closed")
+    @ConfigOption(path = "studio.step.countdown-blocks-closed")
     public static String MAP_EDITOR_STEP_COUNTDOWN_BLOCKS_CLOSED;
 
-    @ConfigOption(path = "map-editor-step.countdown-blocks-mode-set")
+    @ConfigOption(path = "studio.step.countdown-blocks-mode-set")
     public static String MAP_EDITOR_STEP_COUNTDOWN_BLOCKS_MODE_SET;
 
-    @ConfigOption(path = "map-editor-step.countdown-blocks-volume-between")
+    @ConfigOption(path = "studio.step.countdown-blocks-volume-between")
     public static String MAP_EDITOR_STEP_COUNTDOWN_BLOCKS_VOLUME_BETWEEN;
 
-    @ConfigOption(path = "map-editor-step.countdown-blocks-set")
+    @ConfigOption(path = "studio.step.countdown-blocks-set")
     public static String MAP_EDITOR_STEP_COUNTDOWN_BLOCKS_SET;
 
-    @ConfigOption(path = "map-editor-step.checkpoint-select-first")
+    @ConfigOption(path = "studio.step.checkpoint-select-first")
     public static String MAP_EDITOR_STEP_CHECKPOINT_SELECT_FIRST;
 
-    @ConfigOption(path = "map-editor-step.checkpoint-added-current")
+    @ConfigOption(path = "studio.step.checkpoint-added-current")
     public static String MAP_EDITOR_STEP_CHECKPOINT_ADDED_CURRENT;
 
-    @ConfigOption(path = "map-editor-step.checkpoint-updated")
+    @ConfigOption(path = "studio.step.checkpoint-updated")
     public static String MAP_EDITOR_STEP_CHECKPOINT_UPDATED;
 
-    @ConfigOption(path = "map-editor-step.checkpoint-deleted")
+    @ConfigOption(path = "studio.step.checkpoint-deleted")
     public static String MAP_EDITOR_STEP_CHECKPOINT_DELETED;
 
-    @ConfigOption(path = "map-editor-step.checkpoint-reselect")
+    @ConfigOption(path = "studio.step.checkpoint-reselect")
     public static String MAP_EDITOR_STEP_CHECKPOINT_RESELECT;
 
-    @ConfigOption(path = "map-editor-step.checkpoint-adjusted-to")
+    @ConfigOption(path = "studio.step.checkpoint-adjusted-to")
     public static String MAP_EDITOR_STEP_CHECKPOINT_ADJUSTED_TO;
 
-    @ConfigOption(path = "map-editor-step.go-to-editing-site")
-    public static String MAP_EDITOR_STEP_GO_TO_EDITING_SITE;
-
-    @ConfigOption(path = "map-editor-step.schematic-save-failed")
+    @ConfigOption(path = "studio.step.schematic-save-failed")
     public static String MAP_EDITOR_STEP_SCHEMATIC_SAVE_FAILED;
 
-    @ConfigOption(path = "map-editor-step.schematic-saved")
+    @ConfigOption(path = "studio.step.schematic-saved")
     public static String MAP_EDITOR_STEP_SCHEMATIC_SAVED;
 
-    @ConfigOption(path = "map-editor-step.selected-block-recorded")
+    @ConfigOption(path = "studio.step.selected-block-recorded")
     public static String MAP_EDITOR_STEP_SELECTED_BLOCK_RECORDED;
 
-    @ConfigOption(path = "map-editor-step.select-one-block-first")
+    @ConfigOption(path = "studio.step.select-one-block-first")
     public static String MAP_EDITOR_STEP_SELECT_ONE_BLOCK_FIRST;
 
-    @ConfigOption(path = "map-editor-step.selection-must-be-one-block")
+    @ConfigOption(path = "studio.step.selection-must-be-one-block")
     public static String MAP_EDITOR_STEP_SELECTION_MUST_BE_ONE_BLOCK;
 
-    @ConfigOption(path = "map-editor-step.arena-generate-failed")
+    @ConfigOption(path = "studio.step.arena-generate-failed")
     public static String MAP_EDITOR_STEP_ARENA_GENERATE_FAILED;
 
-    @ConfigOption(path = "map-editor-step.arena-generated")
+    @ConfigOption(path = "studio.step.arena-generated")
     public static String MAP_EDITOR_STEP_ARENA_GENERATED;
 
-    @ConfigOption(path = "map-editor-step.arena-template-missing")
+    @ConfigOption(path = "studio.step.arena-template-missing")
     public static String MAP_EDITOR_STEP_ARENA_TEMPLATE_MISSING;
 
-    @ConfigOption(path = "map-editor-step.world-not-loaded")
+    @ConfigOption(path = "studio.step.world-not-loaded")
     public static String MAP_EDITOR_STEP_WORLD_NOT_LOADED;
 
-    @ConfigOption(path = "map-editor-step.arena-max-count")
+    @ConfigOption(path = "studio.step.arena-max-count")
     public static String MAP_EDITOR_STEP_ARENA_MAX_COUNT;
 
-    @ConfigOption(path = "map-editor-step.arena-count-positive")
+    @ConfigOption(path = "studio.step.arena-count-positive")
     public static String MAP_EDITOR_STEP_ARENA_COUNT_POSITIVE;
 
-    @ConfigOption(path = "map-editor-step.arena-total-set")
+    @ConfigOption(path = "studio.step.arena-total-set")
     public static String MAP_EDITOR_STEP_ARENA_TOTAL_SET;
 
-    @ConfigOption(path = "map-editor-step.arena-instance-running")
+    @ConfigOption(path = "studio.step.arena-instance-running")
     public static String MAP_EDITOR_STEP_ARENA_INSTANCE_RUNNING;
 
-    @ConfigOption(path = "map-editor-area.delete-confirmation")
+    @ConfigOption(path = "studio.area.delete-confirmation")
     public static String MAP_EDITOR_AREA_DELETE_CONFIRMATION;
 
-    @ConfigOption(path = "map-editor-input.invalid-number")
+    @ConfigOption(path = "studio.input.invalid-number")
     public static String MAP_EDITOR_INPUT_INVALID_NUMBER;
 
-    @ConfigOption(path = "map-editor-input.number-too-small")
+    @ConfigOption(path = "studio.input.number-too-small")
     public static String MAP_EDITOR_INPUT_NUMBER_TOO_SMALL;
 
-    @ConfigOption(path = "map-editor-input.invalid-integer")
+    @ConfigOption(path = "studio.input.invalid-integer")
     public static String MAP_EDITOR_INPUT_INVALID_INTEGER;
 
-    @ConfigOption(path = "map-editor-input.name-empty")
+    @ConfigOption(path = "studio.input.name-empty")
     public static String MAP_EDITOR_INPUT_NAME_EMPTY;
 
-    @ConfigOption(path = "map-editor-input.name-too-long")
+    @ConfigOption(path = "studio.input.name-too-long")
     public static String MAP_EDITOR_INPUT_NAME_TOO_LONG;
 
-    @ConfigOption(path = "map-editor-input.name-invalid")
+    @ConfigOption(path = "studio.input.name-invalid")
     public static String MAP_EDITOR_INPUT_NAME_INVALID;
 
-    @ConfigOption(path = "map-editor-input.name-already-exists")
+    @ConfigOption(path = "studio.input.name-already-exists")
     public static String MAP_EDITOR_INPUT_NAME_ALREADY_EXISTS;
 
-    @ConfigOption(path = "map-editor-session.game-unavailable")
-    public static String MAP_EDITOR_SESSION_GAME_UNAVAILABLE;
-
-    @ConfigOption(path = "map-editor-session.create-conflict")
+    @ConfigOption(path = "studio.session.create-conflict")
     public static String MAP_EDITOR_SESSION_CREATE_CONFLICT;
 
-    @ConfigOption(path = "map-editor-session.delete-unavailable")
+    @ConfigOption(path = "studio.session.delete-unavailable")
     public static String MAP_EDITOR_SESSION_DELETE_UNAVAILABLE;
 
-    @ConfigOption(path = "map-editor-session.delete-failed")
+    @ConfigOption(path = "studio.session.delete-failed")
     public static String MAP_EDITOR_SESSION_DELETE_FAILED;
 
-    @ConfigOption(path = "map-editor-session.deleted")
+    @ConfigOption(path = "studio.session.deleted")
     public static String MAP_EDITOR_SESSION_DELETED;
 
-    @ConfigOption(path = "map-editor-session.unsupported-game")
+    @ConfigOption(path = "studio.session.unsupported-game")
     public static String MAP_EDITOR_SESSION_UNSUPPORTED_GAME;
 
-    @ConfigOption(path = "map-editor-session.map-missing")
+    @ConfigOption(path = "studio.session.map-missing")
     public static String MAP_EDITOR_SESSION_MAP_MISSING;
 
-    @ConfigOption(path = "map-editor-session.locked-by-editor")
-    public static String MAP_EDITOR_SESSION_LOCKED_BY_EDITOR;
-
-    @ConfigOption(path = "map-editor-session.entered")
+    @ConfigOption(path = "studio.session.entered")
     public static String MAP_EDITOR_SESSION_ENTERED;
 
-    @ConfigOption(path = "map-editor-session.usage-hint")
+    @ConfigOption(path = "studio.session.usage-hint")
     public static String MAP_EDITOR_SESSION_USAGE_HINT;
 
-    @ConfigOption(path = "map-editor-session.exited")
+    @ConfigOption(path = "studio.session.exited")
     public static String MAP_EDITOR_SESSION_EXITED;
 
-    @ConfigOption(path = "map-editor-session.go-to-world")
+    @ConfigOption(path = "studio.session.go-to-world")
     public static String MAP_EDITOR_SESSION_GO_TO_WORLD;
 
-    @ConfigOption(path = "map-editor-session.publish-started")
+    @ConfigOption(path = "studio.session.publish-started")
     public static String MAP_EDITOR_SESSION_PUBLISH_STARTED;
 
-    @ConfigOption(path = "map-editor-session.save-started")
+    @ConfigOption(path = "studio.session.save-started")
     public static String MAP_EDITOR_SESSION_SAVE_STARTED;
 
-    @ConfigOption(path = "map-editor-session.save-failed")
+    @ConfigOption(path = "studio.session.save-failed")
     public static String MAP_EDITOR_SESSION_SAVE_FAILED;
 
-    @ConfigOption(path = "map-editor-session.saved")
-    public static String MAP_EDITOR_SESSION_SAVED;
-
-    @ConfigOption(path = "map-editor-session.publish-failed")
+    @ConfigOption(path = "studio.session.publish-failed")
     public static String MAP_EDITOR_SESSION_PUBLISH_FAILED;
 
-    @ConfigOption(path = "map-editor-session.published")
-    public static String MAP_EDITOR_SESSION_PUBLISHED;
-
-    @ConfigOption(path = "map-editor-session.validation-passed-publish")
+    @ConfigOption(path = "studio.session.validation-passed-publish")
     public static String MAP_EDITOR_SESSION_VALIDATION_PASSED_PUBLISH;
 
-    @ConfigOption(path = "map-editor-session.validation-passed")
+    @ConfigOption(path = "studio.session.validation-passed")
     public static String MAP_EDITOR_SESSION_VALIDATION_PASSED;
 
-    @ConfigOption(path = "map-editor-session.validation-failed")
+    @ConfigOption(path = "studio.session.validation-failed")
     public static String MAP_EDITOR_SESSION_VALIDATION_FAILED;
 
-    @ConfigOption(path = "map-editor-session.validation-error")
+    @ConfigOption(path = "studio.session.validation-error")
     public static String MAP_EDITOR_SESSION_VALIDATION_ERROR;
 
-    @ConfigOption(path = "map-editor-session.world-not-loaded")
+    @ConfigOption(path = "studio.session.world-not-loaded")
     public static String MAP_EDITOR_SESSION_WORLD_NOT_LOADED;
 
-    @ConfigOption(path = "map-editor-session.location-missing")
-    public static String MAP_EDITOR_SESSION_LOCATION_MISSING;
-
-    @ConfigOption(path = "map-editor-session.teleport-failed")
+    @ConfigOption(path = "studio.session.teleport-failed")
     public static String MAP_EDITOR_SESSION_TELEPORT_FAILED;
 
-    @ConfigOption(path = "map-editor-session.teleported")
+    @ConfigOption(path = "studio.session.teleported")
     public static String MAP_EDITOR_SESSION_TELEPORTED;
 
-    @ConfigOption(path = "map-editor-session.snapshot-restored")
+    @ConfigOption(path = "studio.session.snapshot-restored")
     public static String MAP_EDITOR_SESSION_SNAPSHOT_RESTORED;
 
-    @ConfigOption(path = "map-editor-rename.already-running")
+    @ConfigOption(path = "studio.rename.already-running")
     public static String MAP_EDITOR_RENAME_ALREADY_RUNNING;
 
-    @ConfigOption(path = "map-editor-rename.no-manager")
+    @ConfigOption(path = "studio.rename.no-manager")
     public static String MAP_EDITOR_RENAME_NO_MANAGER;
 
-    @ConfigOption(path = "map-editor-rename.source-missing")
+    @ConfigOption(path = "studio.rename.source-missing")
     public static String MAP_EDITOR_RENAME_SOURCE_MISSING;
 
-    @ConfigOption(path = "map-editor-rename.source-not-loaded")
+    @ConfigOption(path = "studio.rename.source-not-loaded")
     public static String MAP_EDITOR_RENAME_SOURCE_NOT_LOADED;
 
-    @ConfigOption(path = "map-editor-rename.invalid-name")
+    @ConfigOption(path = "studio.rename.invalid-name")
     public static String MAP_EDITOR_RENAME_INVALID_NAME;
 
-    @ConfigOption(path = "map-editor-rename.invalid-relative")
+    @ConfigOption(path = "studio.rename.invalid-relative")
     public static String MAP_EDITOR_RENAME_INVALID_RELATIVE;
 
-    @ConfigOption(path = "map-editor-rename.same-name")
+    @ConfigOption(path = "studio.rename.same-name")
     public static String MAP_EDITOR_RENAME_SAME_NAME;
 
-    @ConfigOption(path = "map-editor-rename.target-exists")
+    @ConfigOption(path = "studio.rename.target-exists")
     public static String MAP_EDITOR_RENAME_TARGET_EXISTS;
 
-    @ConfigOption(path = "map-editor-rename.prepare-active")
+    @ConfigOption(path = "studio.rename.prepare-active")
     public static String MAP_EDITOR_RENAME_PREPARE_ACTIVE;
 
-    @ConfigOption(path = "map-editor-rename.event-running")
+    @ConfigOption(path = "studio.rename.event-running")
     public static String MAP_EDITOR_RENAME_EVENT_RUNNING;
 
-    @ConfigOption(path = "map-editor-rename.area-running")
+    @ConfigOption(path = "studio.rename.area-running")
     public static String MAP_EDITOR_RENAME_AREA_RUNNING;
 
-    @ConfigOption(path = "map-editor-rename.target-config-exists")
+    @ConfigOption(path = "studio.rename.target-config-exists")
     public static String MAP_EDITOR_RENAME_TARGET_CONFIG_EXISTS;
 
-    @ConfigOption(path = "map-editor-rename.detach-failed")
+    @ConfigOption(path = "studio.rename.detach-failed")
     public static String MAP_EDITOR_RENAME_DETACH_FAILED;
 
-    @ConfigOption(path = "map-editor-rename.detach-waiting")
+    @ConfigOption(path = "studio.rename.detach-waiting")
     public static String MAP_EDITOR_RENAME_DETACH_WAITING;
 
-    @ConfigOption(path = "map-editor-rename.pending-sync-failed")
+    @ConfigOption(path = "studio.rename.pending-sync-failed")
     public static String MAP_EDITOR_RENAME_PENDING_SYNC_FAILED;
 
-    @ConfigOption(path = "map-editor-rename.new-area-load-failed")
+    @ConfigOption(path = "studio.rename.new-area-load-failed")
     public static String MAP_EDITOR_RENAME_NEW_AREA_LOAD_FAILED;
 
-    @ConfigOption(path = "map-editor-rename.completed")
+    @ConfigOption(path = "studio.rename.completed")
     public static String MAP_EDITOR_RENAME_COMPLETED;
 
-    @ConfigOption(path = "map-editor-rename.failed-restored")
+    @ConfigOption(path = "studio.rename.failed-restored")
     public static String MAP_EDITOR_RENAME_FAILED_RESTORED;
 
-    @ConfigOption(path = "map-editor-command.unknown-game")
+    @ConfigOption(path = "studio.command.unknown-game")
     public static String MAP_EDITOR_COMMAND_UNKNOWN_GAME;
 
-    @ConfigOption(path = "map-editor-command.unsupported-game")
+    @ConfigOption(path = "studio.command.unsupported-game")
     public static String MAP_EDITOR_COMMAND_UNSUPPORTED_GAME;
 
-    @ConfigOption(path = "map-editor-command.no-manager")
-    public static String MAP_EDITOR_COMMAND_NO_MANAGER;
-
-    @ConfigOption(path = "map-editor-command.loading-disabled")
-    public static String MAP_EDITOR_COMMAND_LOADING_DISABLED;
-
-    @ConfigOption(path = "map-editor-command.loading-for-rename")
+    @ConfigOption(path = "studio.command.loading-for-rename")
     public static String MAP_EDITOR_COMMAND_LOADING_FOR_RENAME;
 
-    @ConfigOption(path = "map-editor-command.manager-load-failed")
+    @ConfigOption(path = "studio.command.manager-load-failed")
     public static String MAP_EDITOR_COMMAND_MANAGER_LOAD_FAILED;
 }

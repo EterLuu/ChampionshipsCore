@@ -24,8 +24,8 @@ final class DodgeboltEliminateSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "eliminate",
-                MessageConfig.codeText("dodgebolt-eliminate-sub-command.constructor-1"),
-                MessageConfig.codeText("dodgebolt-eliminate-sub-command.constructor-2"));
+                MessageConfig.codeText("games.Dodgebolt.command.eliminate.description"),
+                MessageConfig.codeText("games.Dodgebolt.command.eliminate.usage"));
     }
 
     @Override

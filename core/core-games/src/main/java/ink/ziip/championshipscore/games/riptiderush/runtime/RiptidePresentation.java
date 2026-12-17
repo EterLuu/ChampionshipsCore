@@ -53,7 +53,8 @@ final class RiptidePresentation {
                         (shieldExpired
                                         ? RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK
                                         : RiptideRushMessages.RIPTIDE_RUSH_SHIELD_BROKEN)
-                                + MessageConfig.codeText("riptide-presentation.floor-separator"))
+                                + MessageConfig.codeText(
+                                        "games.RiptideRush.presentation.floor-separator"))
                 .append(target);
     }
 

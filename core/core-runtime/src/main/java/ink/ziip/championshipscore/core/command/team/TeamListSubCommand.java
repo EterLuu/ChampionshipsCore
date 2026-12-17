@@ -27,7 +27,7 @@ public class TeamListSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "list",
-                MessageConfig.codeText("team-list-sub-command.constructor-1"),
+                MessageConfig.codeText("team.command.list.description"),
                 "/cc team list");
     }
 
@@ -50,8 +50,7 @@ public class TeamListSubCommand extends BaseSubCommand {
             return true;
         }
 
-        StringBuilder message =
-                new StringBuilder(MessageConfig.codeText("team-list-sub-command.header"));
+        StringBuilder message = new StringBuilder(MessageConfig.codeText("team.list.header"));
         int totalMembers = 0;
         int totalOnline = 0;
 
@@ -84,7 +83,7 @@ public class TeamListSubCommand extends BaseSubCommand {
 
     static String formatTeam(String coloredName, List<String> online, List<String> offline) {
         return MessageTemplate.render(
-                MessageConfig.codeText("team-list-sub-command.row"),
+                MessageConfig.codeText("team.list.row"),
                 Map.of(
                         "%team%", coloredName,
                         "%online-count%", Integer.toString(online.size()),
@@ -95,7 +94,7 @@ public class TeamListSubCommand extends BaseSubCommand {
 
     static String formatSummary(int teams, int online, int members) {
         return MessageTemplate.render(
-                MessageConfig.codeText("team-list-sub-command.summary"),
+                MessageConfig.codeText("team.list.summary"),
                 Map.of(
                         "%teams%", Integer.toString(teams),
                         "%online%", Integer.toString(online),
@@ -104,9 +103,8 @@ public class TeamListSubCommand extends BaseSubCommand {
 
     private static String formatNames(List<String> names) {
         return names.isEmpty()
-                ? MessageConfig.codeText("team-list-sub-command.empty")
-                : String.join(
-                        MessageConfig.codeText("team-list-sub-command.names-separator"), names);
+                ? MessageConfig.codeText("team.list.empty")
+                : String.join(MessageConfig.codeText("team.list.names-separator"), names);
     }
 
     @Override
