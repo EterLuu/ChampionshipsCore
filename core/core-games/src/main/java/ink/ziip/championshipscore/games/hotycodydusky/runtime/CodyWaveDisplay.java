@@ -45,7 +45,9 @@ final class CodyWaveDisplay {
                         == Material.GREEN_TERRACOTTA) continue;
                 viewer.spawnParticle(
                         Particle.DUST,
-                        at.clone().add(dx, 1.5, dz),
+                        at.getX() + dx,
+                        at.getY() + 1.5,
+                        at.getZ() + dz,
                         4,
                         0.3,
                         1.4,

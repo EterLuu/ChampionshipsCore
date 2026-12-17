@@ -24,24 +24,29 @@ public final class LaserBeam {
             Vector direction,
             double range,
             Collection<Player> candidates) {
-        Vector start = eye.toVector();
-        Vector forward = direction.clone().normalize();
-        return candidates.stream()
-                .filter(player -> player.getWorld().equals(world))
-                .filter(
-                        player -> {
-                            Vector offset = player.getLocation().toVector().subtract(start);
-                            double along = Math.clamp(offset.dot(forward), 0.0D, range);
-                            return offset.subtract(forward.clone().multiply(along)).lengthSquared()
-                                    <= 64 * 64;
-                        })
-                .toList();
+        double length = direction.length();
+        double fx = direction.getX() / length,
+                fy = direction.getY() / length,
+                fz = direction.getZ() / length;
+        var nearby = new java.util.ArrayList<Player>();
+        for (Player player : candidates) {
+            if (!player.getWorld().equals(world)) continue;
+            double dx = player.getX() - eye.getX(),
+                    dy = player.getY() - eye.getY(),
+                    dz = player.getZ() - eye.getZ();
+            double along = Math.clamp(dx * fx + dy * fy + dz * fz, 0D, range);
+            dx -= fx * along;
+            dy -= fy * along;
+            dz -= fz * along;
+            if (dx * dx + dy * dy + dz * dz <= 64 * 64) nearby.add(player);
+        }
+        return nearby;
     }
 
     public static void draw(
             World world, Location eye, Vector direction, double distance, List<Player> viewers) {
         if (viewers.isEmpty()) return;
-        for (double d = 0; d <= distance; d += d < 24.0D ? 1.0D : 2.0D)
+        for (double d = 0; d <= distance; d = Math.min(distance, d + (d < 24 ? 1.25D : 2.25D))) {
             world.spawnParticle(
                     Particle.DUST,
                     viewers,
@@ -56,5 +61,7 @@ public final class LaserBeam {
                     0,
                     DUST,
                     false);
+            if (d == distance) break;
+        }
     }
 }

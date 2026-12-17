@@ -80,7 +80,11 @@ public final class TaskImageAtlas {
 
     private TaskImageAtlas() {}
 
-    public static synchronized void ensureLoaded() {
+    public static void ensureLoaded() {
+        if (!loaded) load();
+    }
+
+    private static synchronized void load() {
         if (loaded || failed) return;
         try {
             try (InputStream atlasStream = resource(RES + "item_atlas.json")) {
@@ -241,29 +245,30 @@ public final class TaskImageAtlas {
 
     public static BufferedImage statisticCell(
             @Nullable Key itemKey, @Nullable BufferedImage badge) {
-        ensureLoaded();
-        BufferedImage item = null;
-        boolean entitySprite = false;
-        if (itemKey != null) {
-            item = badge != null ? entityImageFor(itemKey) : null;
-            entitySprite = item != null;
-            if (item == null) {
-                item = imageFor(itemKey);
-            }
-        }
-        return TaskCellLayout.compose(STAT_PANEL, STAT_BORDER, item, entitySprite, badge);
+        return composed(false, itemKey, badge);
     }
 
     public static BufferedImage eventCell(@Nullable Key itemKey, @Nullable BufferedImage badge) {
-        ensureLoaded();
-        BufferedImage item = null;
-        boolean entitySprite = false;
-        if (itemKey != null) {
-            item = entityImageFor(itemKey);
-            entitySprite = item != null;
-            if (item == null) item = imageFor(itemKey);
-        }
-        return TaskCellLayout.compose(EVENT_PANEL, EVENT_BORDER, item, entitySprite, badge);
+        return composed(true, itemKey, badge);
+    }
+
+    private record Cell(
+            boolean event, BufferedImage subject, boolean entity, BufferedImage badge) {}
+
+    private static final Map<Cell, BufferedImage> CELLS = new ConcurrentHashMap<>();
+
+    private static BufferedImage composed(boolean event, Key key, BufferedImage badge) {
+        BufferedImage entity = key != null && (event || badge != null) ? entityImageFor(key) : null;
+        BufferedImage subject = entity != null || key == null ? entity : imageFor(key);
+        return CELLS.computeIfAbsent(
+                new Cell(event, subject, entity != null, badge),
+                cell ->
+                        TaskCellLayout.compose(
+                                cell.event ? EVENT_PANEL : STAT_PANEL,
+                                cell.event ? EVENT_BORDER : STAT_BORDER,
+                                cell.subject,
+                                cell.entity,
+                                cell.badge));
     }
 
     public static @Nullable BufferedImage checkBadge() {

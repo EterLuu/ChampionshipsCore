@@ -21,6 +21,7 @@ final class TNTRunFloorTracker implements AutoCloseable {
     private final BooleanSupplier current;
     private final Map<Cell, Removal> pending = new HashMap<>();
     private final List<ArrayDeque<Removal>> due = new ArrayList<>(DELAY_TICKS + 1);
+    private final Location scratch = new Location(null, 0, 0, 0);
     private BukkitTask sampler;
     private boolean closed;
     private long tick;
@@ -57,7 +58,7 @@ final class TNTRunFloorTracker implements AutoCloseable {
     }
 
     private void observe(Player player) {
-        Location location = player.getLocation();
+        Location location = player.getLocation(scratch);
         if (!inside.test(location)) return;
         TNTRunBlockProbe.Hit hit = TNTRunBlockProbe.find(location, .3);
         if (hit == null) return;
@@ -123,11 +124,11 @@ final class TNTRunFloorTracker implements AutoCloseable {
                     "minecraft:block.sand.break",
                     3,
                     1);
-            block.setType(Material.AIR);
+            block.setType(Material.AIR, false);
             if (removal.cell.y > world.getMinHeight()) {
                 Block support =
                         world.getBlockAt(removal.cell.x, removal.cell.y - 1, removal.cell.z);
-                if (support.getType() == removal.support) support.setType(Material.AIR);
+                if (support.getType() == removal.support) support.setType(Material.AIR, false);
             }
         }
     }

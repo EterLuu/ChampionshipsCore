@@ -504,10 +504,23 @@ final class WorkerListener implements BingoObjectiveListener {
         }
     }
 
+    @EventHandler
+    public void onWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        var session = registry.activeSession();
+        var player = event.getPlayer();
+        if (session == null) return;
+        var role = session.participant(player.getUniqueId());
+        if (role == null || !session.connected(player, role)) return;
+        session.cards().forget(role.uuid());
+        if (session.roundPrepared()) session.cards().push(player, role);
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onRespawn(PlayerRespawnEvent event) {
         Location location = registry.respawnLocation(event);
         if (location == null) return;
+        var session = registry.activeSession();
+        if (session != null) session.cards().forget(event.getPlayer().getUniqueId());
         event.setRespawnLocation(location);
         registry.recoverRespawn(event.getPlayer(), false);
     }

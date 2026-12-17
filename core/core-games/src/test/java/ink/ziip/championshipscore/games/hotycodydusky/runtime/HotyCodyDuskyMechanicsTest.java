@@ -1,12 +1,68 @@
 package ink.ziip.championshipscore.games.hotycodydusky.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.util.Transformation;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.function.Consumer;
+
 class HotyCodyDuskyMechanicsTest {
+    @Test
+    void recycledCarpetDoesNotEraseExposureOrShortenItsLifetime() {
+        var world = mock(World.class);
+        var displays = new ArrayList<BlockDisplay>();
+        when(world.spawn(
+                        any(Location.class),
+                        eq(BlockDisplay.class),
+                        org.mockito.ArgumentMatchers.<Consumer<BlockDisplay>>any()))
+                .thenAnswer(
+                        call -> {
+                            var display = mock(BlockDisplay.class);
+                            when(display.isValid()).thenReturn(true);
+                            when(display.teleport(any(Location.class))).thenReturn(true);
+                            displays.add(display);
+                            return display;
+                        });
+        var field = new PurpleCorruption(null);
+        var source = java.util.UUID.randomUUID();
+        var player = mock(org.bukkit.entity.Player.class);
+        when(player.getWorld()).thenReturn(world);
+        when(player.getX()).thenReturn(-.5);
+        when(player.getY()).thenReturn(64.0, 65.0);
+        for (int x = -1; x < 144; x++) {
+            field.corrupt(
+                    new PurpleCorruption.Cell(x, 63, 0),
+                    new Location(world, x + .5, 64, .5),
+                    1,
+                    source,
+                    0);
+        }
+        assertEquals(144, displays.size());
+        verify(displays.getFirst()).teleport(new Location(world, 143.5, 64, .5));
+        assertEquals(source, field.underfoot(player).source());
+        field.expire(599);
+        assertEquals(source, field.underfoot(player).source());
+        field.expire(600);
+        assertNull(field.underfoot(player));
+        field.corrupt(
+                new PurpleCorruption.Cell(-1, 63, 0),
+                new Location(world, -.5, 64, .5),
+                1,
+                source,
+                601);
+        assertEquals(144, displays.size());
+        field.close();
+        field.close();
+        for (var d : displays) verify(d).remove();
+    }
+
     private static Vector3f applyTransform(Transformation t, Vector3f local) {
         return new Vector3f(local)
                 .mul(t.getScale())

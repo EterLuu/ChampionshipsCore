@@ -76,7 +76,47 @@ final class PurpleCorruption {
     // Entity.DATA_TICKS_FROZEN on the supported 26.3 protocol.
     private static final int FROZEN_TICKS_INDEX = 7;
 
-    private record Patch(BlockDisplay display, UUID source, int expires) {}
+    static final int MAX_VISUAL_CARPETS_PER_ARENA = 144;
+
+    record Cell(int x, int y, int z) {}
+
+    record Patch(UUID source, int arena, int expires, Location particleLocation) {}
+
+    private static final class Carpets {
+        private final LinkedHashMap<Cell, BlockDisplay> active = new LinkedHashMap<>();
+        private final Deque<BlockDisplay> idle = new ArrayDeque<>();
+
+        void show(Cell cell, Location top, boolean moved) {
+            BlockDisplay display = active.remove(cell);
+            if (display == null) {
+                display = idle.pollFirst();
+                if (display == null && active.size() >= MAX_VISUAL_CARPETS_PER_ARENA)
+                    display = active.pollFirstEntry().getValue();
+                moved = true;
+            }
+            if (display != null && (!display.isValid() || (moved && !display.teleport(top)))) {
+                display.remove();
+                display = null;
+            }
+            if (display == null) display = spawnCarpet(top);
+            else if (moved) display.setViewRange(0.5f);
+            active.put(cell, display);
+        }
+
+        void retire(Cell cell) {
+            var display = active.remove(cell);
+            if (display == null) return;
+            if (idle.size() < 64 && display.isValid()) {
+                display.setViewRange(0);
+                idle.addLast(display);
+            } else display.remove();
+        }
+
+        void close() {
+            active.values().forEach(BlockDisplay::remove);
+            idle.forEach(BlockDisplay::remove);
+        }
+    }
 
     private static final class Meteor {
         final Location position;
@@ -103,7 +143,9 @@ final class PurpleCorruption {
     }
 
     private final HotyCodyDuskySession area;
-    private final Map<Block, Patch> patches = new HashMap<>();
+    // Equal lifetimes make insertion order expiry order. Refresh moves the cell to the tail.
+    private final LinkedHashMap<Cell, Patch> patches = new LinkedHashMap<>();
+    private final Map<Integer, Carpets> carpets = new HashMap<>();
     private final Map<UUID, Integer> exposure = new HashMap<>();
     private final List<Meteor> meteors = new ArrayList<>();
 
@@ -141,13 +183,37 @@ final class PurpleCorruption {
             Location top = block.getLocation().add(0.5, 0, 0.5);
             top.setY(block.getBoundingBox().getMaxY());
             if (!area.insideBasin(arena, top)) continue;
-            Patch previous = patches.get(block);
-            BlockDisplay display =
-                    previous != null && previous.display().isValid()
-                            ? previous.display()
-                            : spawnCarpet(top);
-            patches.put(block, new Patch(display, source, now + PATCH_LIFETIME));
+            corrupt(new Cell(block.getX(), block.getY(), block.getZ()), top, arena, source, now);
         }
+    }
+
+    void corrupt(Cell cell, Location top, int arena, UUID source, int now) {
+        Patch previous = patches.remove(cell);
+        if (previous != null && previous.arena != arena) carpets.get(previous.arena).retire(cell);
+        var particle = new Location(top.getWorld(), top.getX(), top.getY() + 0.05, top.getZ());
+        patches.put(cell, new Patch(source, arena, now + PATCH_LIFETIME, particle));
+        carpets.computeIfAbsent(arena, k -> new Carpets())
+                .show(
+                        cell,
+                        top,
+                        previous == null || previous.particleLocation.getY() != particle.getY());
+    }
+
+    void expire(int now) {
+        while (!patches.isEmpty() && patches.firstEntry().getValue().expires <= now) {
+            var expired = patches.pollFirstEntry();
+            carpets.get(expired.getValue().arena).retire(expired.getKey());
+        }
+    }
+
+    Patch underfoot(Player player) {
+        int x = Location.locToBlock(player.getX()), z = Location.locToBlock(player.getZ());
+        double y = player.getY();
+        var patch = patches.get(new Cell(x, Location.locToBlock(y - 0.1), z));
+        if (patch == null) patch = patches.get(new Cell(x, Location.locToBlock(y - 1.1), z));
+        return patch != null && patch.particleLocation.getWorld() == player.getWorld()
+                ? patch
+                : null;
     }
 
     private static BlockDisplay spawnCarpet(Location top) {
@@ -218,7 +284,10 @@ final class PurpleCorruption {
                             world.rayTraceBlocks(
                                     at, m.direction, m.speed, FluidCollisionMode.NEVER, true);
                     if (hit == null) {
-                        at.add(m.direction.clone().multiply(m.speed));
+                        at.add(
+                                m.direction.getX() * m.speed,
+                                m.direction.getY() * m.speed,
+                                m.direction.getZ() * m.speed);
                         if (++m.syncTicks >= METEOR_SYNC_INTERVAL) {
                             m.syncTicks = 0;
                             if (m.display != null && m.display.isValid()) m.display.teleport(at);
@@ -227,7 +296,7 @@ final class PurpleCorruption {
                             m.soundTicks = 0;
                             world.playSound(at, Sound.ENTITY_BREEZE_IDLE_AIR, 0.85f, 1.5f);
                         }
-                        if (trails != null) trails.add(at.clone());
+                        if (trails != null) trails.add(at);
                         return false;
                     }
                     m.remove();
@@ -260,18 +329,11 @@ final class PurpleCorruption {
                                 0,
                                 BasinParticles.METEOR_TRAIL);
                     });
-        patches.values()
-                .removeIf(
-                        patch -> {
-                            if (now < patch.expires()) return !patch.display().isValid();
-                            patch.display().remove();
-                            return true;
-                        });
+        expire(now);
         // Offset the ground refresh from the once-per-second item effects.
         if (now % 10 == 5 && !patches.isEmpty()) {
             var ground = new BasinParticleFrame();
-            for (var patch : patches.values())
-                ground.add(patch.display().getLocation().add(0, 0.05, 0));
+            for (var patch : patches.values()) ground.add(patch.particleLocation);
             ground.show(
                     20,
                     12,
@@ -300,9 +362,7 @@ final class PurpleCorruption {
                     forget(id);
                     continue;
                 }
-                Location feet = p.getLocation();
-                Patch patch = patches.get(feet.clone().subtract(0, 0.1, 0).getBlock());
-                if (patch == null) patch = patches.get(feet.subtract(0, 1.1, 0).getBlock());
+                Patch patch = underfoot(p);
                 int level = exposure.getOrDefault(id, 0) + (patch == null ? -1 : 1);
                 if (level <= 0) {
                     forget(id);
@@ -360,7 +420,8 @@ final class PurpleCorruption {
 
     void close() {
         clearExposure();
-        patches.values().forEach(patch -> patch.display().remove());
+        carpets.values().forEach(Carpets::close);
+        carpets.clear();
         patches.clear();
         meteors.forEach(Meteor::remove);
         meteors.clear();

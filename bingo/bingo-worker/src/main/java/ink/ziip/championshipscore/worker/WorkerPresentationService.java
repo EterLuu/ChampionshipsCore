@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.worker;
 
+import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.BingoPresentation;
@@ -24,7 +25,7 @@ final class WorkerPresentationService {
     private WorkerPresentationService() {}
 
     static TextColor teamColor(TeamSnapshot team) {
-        TextColor color = team == null ? null : TextColor.fromHexString(team.colorCode());
+        TextColor color = team == null ? null : TeamColors.parse(team.colorCode());
         return color == null ? NamedTextColor.WHITE : color;
     }
 

@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig;
 import ink.ziip.championshipscore.games.frostbite.model.FrostbiteItem;
 import ink.ziip.championshipscore.games.frostbite.presentation.FrostbiteSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -364,13 +365,12 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                     round.heat(zone.owner, tick + 30);
             }
             if (tick % 10 == 0)
-                zone.center
-                        .getWorld()
-                        .spawnParticle(
+                new NearbyParticles(zone.center)
+                        .emit(
                                 zone.type == FrostbiteItem.BEACON
                                         ? Particle.FLAME
                                         : Particle.SNOWFLAKE,
-                                zone.center,
+                                0,
                                 10,
                                 1.5,
                                 .2,
@@ -385,17 +385,10 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         if (victimPlayer != null && deathLoc != null && deathLoc.getWorld() != null) {
             victimPlayer.playHurtAnimation(0F);
             World w = deathLoc.getWorld();
-            w.spawnParticle(
-                    Particle.BLOCK,
-                    deathLoc.clone().add(0, 1, 0),
-                    16,
-                    .35,
-                    .55,
-                    .35,
-                    0,
-                    Material.PACKED_ICE.createBlockData());
-            w.spawnParticle(
-                    Particle.SNOWFLAKE, deathLoc.clone().add(0, 1, 0), 18, .45, .6, .45, .04);
+            var particles = new NearbyParticles(deathLoc);
+            particles.emit(
+                    Particle.BLOCK, 1, 16, .35, .55, .35, 0, Material.PACKED_ICE.createBlockData());
+            particles.emit(Particle.SNOWFLAKE, 1, 18, .45, .6, .45, .04);
             w.playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.65f, 0.95f);
             w.playSound(deathLoc, Sound.BLOCK_GLASS_BREAK, 0.55f, .75F);
         }

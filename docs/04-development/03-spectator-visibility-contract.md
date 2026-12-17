@@ -34,6 +34,8 @@ Tab 必须对所有查看者保留全部在线玩家。禁止删除或取消列�
 
 `PlayerVisibilityManager.locatorAudiences()` 按同一场地、分区和显隐会话分组，排除负分区和自己，再应用查看者的可见策略。普通选手看不到旁观标记。观众的实体视野不扩大定位范围。`ScopedLocatorBar` 管理世界规则、连接和定位包缓存，按同世界、可见性、发送与接收距离过滤，普通视角过滤潜行和隐身目标，并遵守头饰等因素对原生距离属性的影响。切场撤销旧标记，不能借定位栏修改 Tab 或实体显隐。
 
+Paper 与 Folia 均关闭世界原生定位栏计算，避免每次移动都遍历全场连接。每 5 tick 按分区采样，复用同一连接缓存，仅发送新增、变化和移除的标记。Paper 在主线程完成采样和发送，Folia 在目标实体线程采样、查看者实体线程发送。退出分区、切换世界和插件关闭时清除旧标记。
+
 ## 真实模式与客户端呈现
 
 任何比赛旁观玩家的服务器模式必须是 `GameMode.SPECTATOR`。禁止把 Adventure + 飞行/无碰撞/无敌/隐身药水当作替代旁观实现。Core 与 Worker 共用 `SpectatorStateService` 捕获和恢复真实状态，`SpectatorProtocolGateway` 仅在比赛旁观范围内向自己和其他接收者投影 `GameMode.ADVENTURE`。

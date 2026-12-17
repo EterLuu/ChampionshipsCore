@@ -100,10 +100,6 @@ public record PluginPaths(Path root) {
         return robotDir().resolve("structures");
     }
 
-    public Path robotSliderMapsFile() {
-        return robotDir().resolve("slider-maps.yml");
-    }
-
     public Path pointWalFile() {
         return stateDir().resolve("pending-point-transactions.wal");
     }

@@ -1,10 +1,7 @@
 package ink.ziip.championshipscore.games.iamnotarobot.model;
 
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
-
-import java.util.*;
-import java.util.function.IntPredicate;
-import java.util.function.IntSupplier;
+import ink.ziip.championshipscore.platform.bukkit.map.VirtualMapIds;
 
 public final class SliderMapIds {
     public static final int TILES = SliderHall.MAP_ROWS * SliderHall.MAP_COLUMNS;
@@ -16,25 +13,7 @@ public final class SliderMapIds {
         return (2 * station.ordinal() + round - 1) * TILES + tile;
     }
 
-    /** Keep slot positions even when an individual saved entry is malformed or missing. */
-    public static List<Integer> resolve(List<?> stored, IntPredicate exists, IntSupplier allocate) {
-        List<Integer> ids = new ArrayList<>(COUNT);
-        Set<Integer> used = new HashSet<>();
-        for (int slot = 0; slot < COUNT; slot++) {
-            Object value = slot < stored.size() ? stored.get(slot) : null;
-            int id = resolveSlot(value, used, exists, allocate);
-            ids.add(id);
-        }
-        return ids;
-    }
-
-    public static int resolveSlot(
-            Object value, Set<Integer> used, IntPredicate exists, IntSupplier allocate) {
-        int id = value instanceof Integer n ? n : -1;
-        if (id < 0 || !exists.test(id) || !used.add(id)) {
-            id = allocate.getAsInt();
-            if (!used.add(id)) throw new IllegalStateException("Duplicate allocated map " + id);
-        }
-        return id;
+    public static int id(int slot) {
+        return VirtualMapIds.SLIDER_BASE + java.util.Objects.checkIndex(slot, COUNT);
     }
 }

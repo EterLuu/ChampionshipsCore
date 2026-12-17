@@ -16,9 +16,9 @@ import ink.ziip.championshipscore.core.util.Enchants;
 import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartBlueprint;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.buildmart.geometry.BuildMartMapGeometry;
+import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartArenaMap;
 import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartMaterialDisplays;
 import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartScorer;
-import ink.ziip.championshipscore.games.buildmart.mechanics.BuildMartSelfMapRenderer;
 import ink.ziip.championshipscore.games.buildmart.mechanics.GoldenBlueprintScheduler;
 import ink.ziip.championshipscore.games.buildmart.mechanics.GoldenSubmitConfirmation;
 import ink.ziip.championshipscore.games.buildmart.model.BuildMartMaterialZone;
@@ -49,8 +49,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.meta.MapMeta;
-import org.bukkit.map.MapView;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
@@ -111,7 +109,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
     private final Map<UUID, Location> playerSpawns = new HashMap<>();
 
     final BuildMartMaterialDisplays materialDisplays = new BuildMartMaterialDisplays();
-    private MapView equipmentMap;
+    private BuildMartArenaMap equipmentMap;
 
     private BuildMartResources resources;
 
@@ -148,7 +146,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
     @Override
     public void resetArena() {
         materialDisplays.clear();
-        clearEquipmentMapRenderer();
+        clearEquipmentMap();
         roundClock().cancel();
         resources = null;
         if (!slot.usesConsumableWorld()) restoreMapRegion();
@@ -243,6 +241,16 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         }
 
         recovery.resetParticipants();
+        clearEquipmentMap();
+        var geometry = config.resolveMapGeometry();
+        var hub = geometry.getHub();
+        Location fallback = config.getHubPortalPoint();
+        if (fallback == null) fallback = config.getSpectatorSpawnPoint();
+        if (fallback == null) fallback = world.getSpawnLocation();
+        var center = hub == null ? fallback.toVector() : hub.getCenter();
+        equipmentMap =
+                new BuildMartArenaMap(
+                        world, center.getBlockX(), center.getBlockZ(), this::mapTeammates);
         giveStartingEquipment();
         recovery.setMode(GameMode.SURVIVAL);
 
@@ -314,6 +322,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                         config,
                         zone -> restoreMaterialZone(world, zone));
         resources = current;
+        roundTasks().repeat(GameStageEnum.PROGRESS, 1L, 4L, this::pushMaps);
         eachGameTick(1L, () -> current.tick(participants(), slot::isManagedSpectator));
         roundClock()
                 .start(
@@ -376,7 +385,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         inventory.clear();
         plugin.getMovementAuthority().grantTemporaryFlightExemption(player, 20);
         inventory.setChestplate(unbreakable(new ItemStack(Material.ELYTRA)));
-        inventory.setItemInOffHand(map(183));
+        if (equipmentMap != null) equipmentMap.equip(player);
         inventory.setItem(0, efficientFortunePickaxe());
         inventory.setItem(1, silkTouchPickaxe());
         inventory.setItem(2, efficientUnbreakable(new ItemStack(Material.DIAMOND_SHOVEL)));
@@ -408,22 +417,18 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         }
     }
 
-    private ItemStack map(int mapId) {
-        ItemStack item = new ItemStack(Material.FILLED_MAP);
-        MapMeta meta = item.getItemMeta() instanceof MapMeta mapMeta ? mapMeta : null;
-        if (meta != null) {
-            MapView view = Bukkit.getMap(mapId);
-            if (view != null) {
-                World world = Bukkit.getWorld(slot.getWorldName());
-                if (world != null) {
-                    BuildMartSelfMapRenderer.attach(view, world, this::mapTeammates);
-                    equipmentMap = view;
-                }
-                meta.setMapView(view);
-            }
-            item.setItemMeta(meta);
+    void refreshMap(Player viewer) {
+        if (equipmentMap == null || !contains(viewer.getUniqueId())) return;
+        equipmentMap.forget(viewer.getUniqueId());
+        if (isGameplayParticipant(viewer)) equipmentMap.push(viewer);
+    }
+
+    private void pushMaps() {
+        if (equipmentMap == null) return;
+        for (var id : participants()) {
+            var p = Bukkit.getPlayer(id);
+            if (p != null && isGameplayParticipant(p)) equipmentMap.push(p);
         }
-        return item;
     }
 
     private List<Player> mapTeammates(Player viewer) {
@@ -439,9 +444,9 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         return allies;
     }
 
-    private void clearEquipmentMapRenderer() {
+    private void clearEquipmentMap() {
         if (equipmentMap != null) {
-            BuildMartSelfMapRenderer.detach(equipmentMap);
+            equipmentMap.close();
             equipmentMap = null;
         }
     }
@@ -810,6 +815,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
 
     @Override
     protected void onClose() {
+        clearEquipmentMap();
         resources = null;
         playerSpawns.clear();
     }
@@ -843,7 +849,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
     protected void beforeSettlement() {
 
         materialDisplays.clear();
-        clearEquipmentMapRenderer();
+        clearEquipmentMap();
 
         roundClock().cancel();
         resources = null;
@@ -895,11 +901,13 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
 
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
+        if (equipmentMap != null) equipmentMap.forget(event.getPlayer().getUniqueId());
         goldenConfirmation.remove(event.getPlayer().getUniqueId());
     }
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
+        if (equipmentMap != null) equipmentMap.forget(player.getUniqueId());
         restorePlayer(player, false);
     }
 
@@ -926,11 +934,12 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
             player.setAllowFlight(!config.isInHub(target));
             player.setFlying(false);
             // A reconnecting participant may have lost the live kit while offline. Reuse the same
-            // authoritative kit path as round start/death so the fixed 183 map is restored too.
+            // authoritative kit path as round start/death so the arena map is restored too.
             var inventory = player.getInventory();
             if (!inventory.contains(Material.DIAMOND_PICKAXE)
                     || inventory.getItemInOffHand().getType() != Material.FILLED_MAP
                     || inventory.getChestplate() == null) giveStartingEquipment(player);
+            else if (equipmentMap != null) equipmentMap.equip(player);
             return;
         }
         recovery.teleportToLobby(player);

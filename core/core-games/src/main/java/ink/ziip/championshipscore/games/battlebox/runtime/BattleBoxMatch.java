@@ -157,7 +157,7 @@ public class BattleBoxMatch {
             for (int y = woolMin.getBlockY(); y <= woolMax.getBlockY(); y++) {
                 for (int z = woolMin.getBlockZ(); z <= woolMax.getBlockZ(); z++) {
                     Block block = world.getBlockAt(x, y, z);
-                    block.setType(material);
+                    block.setType(material, false);
                 }
             }
         }

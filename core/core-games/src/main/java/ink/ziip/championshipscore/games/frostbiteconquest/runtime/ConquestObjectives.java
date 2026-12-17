@@ -4,7 +4,9 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.State;
+import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan.SiteOverlay;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
 
 import org.bukkit.*;
@@ -20,7 +22,22 @@ final class ConquestObjectives {
         this.area = area;
     }
 
+    void initializeMap() {
+        var sites = new SiteOverlay[13];
+        for (int i = 0; i < 13; i++)
+            sites[i] =
+                    area.floorPlan.site(
+                            i,
+                            area.objectives.get(i),
+                            area.round.open(i, area.tick),
+                            null,
+                            false,
+                            "");
+        area.floorPlan.update(sites);
+    }
+
     void createMarkers() {
+        initializeMap();
         for (int i = 0; i < area.objectives.size(); i++) {
             Location center =
                     area.objectives.get(i).clone().add(i == 12 ? 4 : 0, i == 12 ? 1.8 : 3.8, 0);
@@ -144,6 +161,7 @@ final class ConquestObjectives {
     void scoreObjectives() {
         Map<Integer, StringJoiner> captured = new HashMap<>();
         Map<UUID, String> personalActions = new HashMap<>();
+        var sites = new SiteOverlay[13];
         int[][] counts = new int[13][area.teams.size()];
         List<List<Player>> siteOccupants = new ArrayList<>(13);
         for (int i = 0; i < 13; i++) siteOccupants.add(new ArrayList<>());
@@ -164,7 +182,9 @@ final class ConquestObjectives {
                 if (area.pointLabels[site] != null && area.markers.containsKey(site))
                     area.markers.get(site).text(null);
                 area.works.closeBeacon(site);
-                area.floorPlan.flag(site, null, null);
+                sites[site] =
+                        area.floorPlan.site(
+                                site, area.objectives.get(site), false, null, false, "");
                 area.pointLabels[site] = null;
                 area.previousOwners[site] = -1;
                 continue;
@@ -174,7 +194,7 @@ final class ConquestObjectives {
             var owner = ownerTeam < 0 ? null : area.teams.get(ownerTeam);
             int prevOwner = area.previousOwners[site];
             area.previousOwners[site] = ownerTeam;
-            area.floorPlan.flag(site, area.objectives.get(site), owner);
+
             area.works.showBeacon(site, area.objectives.get(site), owner);
             String name = siteName(site);
             String rateUnit =
@@ -186,7 +206,17 @@ final class ConquestObjectives {
                                     ? "/2s"
                                     : "/s");
             Location center = area.objectives.get(site);
+            var particles = new NearbyParticles(center);
             int totalOnSite = Arrays.stream(counts[site]).sum();
+            sites[site] =
+                    area.floorPlan.site(
+                            site,
+                            center,
+                            true,
+                            owner,
+                            totalOnSite > 0
+                                    && (owner == null || totalOnSite > counts[site][ownerTeam]),
+                            rateUnit);
             // Ownership transition feedback (capture / flip / lost)
             if (ownerTeam != prevOwner) {
                 if (ownerTeam >= 0) {
@@ -197,25 +227,16 @@ final class ConquestObjectives {
                             MessageConfig.codeText(
                                     "games.FrostbiteConquest.site-captured", name, rateUnit));
                     Color dustColor = teamParticleColor(owner);
-                    center.getWorld()
-                            .spawnParticle(
-                                    Particle.DUST,
-                                    center.clone().add(0, 1.5, 0),
-                                    35,
-                                    1.2,
-                                    1.0,
-                                    1.2,
-                                    0,
-                                    new Particle.DustOptions(dustColor, 1.4f));
-                    center.getWorld()
-                            .spawnParticle(
-                                    Particle.FIREWORK,
-                                    center.clone().add(0, 2.0, 0),
-                                    18,
-                                    .6,
-                                    .6,
-                                    .6,
-                                    .08);
+                    particles.emit(
+                            Particle.DUST,
+                            1.5,
+                            35,
+                            1.2,
+                            1.0,
+                            1.2,
+                            0,
+                            new Particle.DustOptions(dustColor, 1.4f));
+                    particles.emit(Particle.FIREWORK, 2.0, 18, .6, .6, .6, .08);
                 }
                 if (prevOwner >= 0) {
                     teamSound(prevOwner, Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.75f);
@@ -270,17 +291,16 @@ final class ConquestObjectives {
             if (!label.equals(area.pointLabels[site]) && area.markers.containsKey(site))
                 area.markers.get(site).text(LegacyText.component("<info>" + label));
             area.pointLabels[site] = label;
-            center.getWorld()
-                    .spawnParticle(
-                            Particle.END_ROD, center.clone().add(0, 2.5, 0), 3, .3, .6, .3, 0);
+            particles.emit(Particle.END_ROD, 2.5, 3, .3, .6, .3, 0);
             Color ringColor =
                     owner != null
                             ? teamParticleColor(owner)
                             : totalOnSite > 0
                                     ? Color.fromRGB(0xFF, 0xB8, 0x30)
                                     : Color.fromRGB(0x9E, 0xD8, 0xFF);
-            spawnSiteRing(center, ConquestRound.radius(site), ringColor);
+            spawnSiteRing(particles, ConquestRound.radius(site), ringColor);
         }
+        area.floorPlan.update(sites);
         area.playerSiteActions = personalActions;
         Map<Integer, String> actions = new HashMap<>();
         captured.forEach(
@@ -292,24 +312,12 @@ final class ConquestObjectives {
         area.captureActions = actions;
     }
 
-    private void spawnSiteRing(Location center, double radius, Color color) {
-        var world = center.getWorld();
-        if (world == null) return;
+    private void spawnSiteRing(NearbyParticles audience, double radius, Color color) {
+        if (audience.empty()) return;
         var dust = new Particle.DustOptions(color, 1.1f);
-        int points = 16;
-        for (int i = 0; i < points; i++) {
-            double angle = (2.0 * Math.PI * i) / points;
-            world.spawnParticle(
-                    Particle.DUST,
-                    center.getX() + radius * Math.cos(angle),
-                    center.getY() + 0.35,
-                    center.getZ() + radius * Math.sin(angle),
-                    1,
-                    0,
-                    0,
-                    0,
-                    0,
-                    dust);
+        for (int i = 0; i < 16; i++) {
+            double angle = 2 * Math.PI * i / 16;
+            audience.dust(radius * Math.cos(angle), 0.35, radius * Math.sin(angle), dust);
         }
     }
 

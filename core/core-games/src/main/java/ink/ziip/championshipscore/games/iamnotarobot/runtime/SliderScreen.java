@@ -134,7 +134,7 @@ final class SliderScreen {
             if (cursor >= frames.length) return false;
         } else if (applied[tile] != round
                 && (applied[tile] != 0 || Bukkit.getCurrentTick() - born[tile] >= 2)) {
-            frame.setItem(maps.item(edition, hall, round, tile), false);
+            frame.setItem(maps.item(hall, round, tile), false);
             applied[tile] = (byte) round;
             audience.expose(hall, round, tile);
         }
@@ -162,7 +162,6 @@ final class SliderScreen {
         f.setItemDropChance(0);
         identify(f);
 
-        // Paper tests tickCount % cursorInterval == 0 on the very first tracker tick.
         return world.addEntity(f);
     }
 

@@ -30,8 +30,9 @@ class BattleBoxWoolTest {
     }
 
     @Test
-    void resetUsesOnePhysicsEnabledWritePerBlockAndPreservesNeutralColour() throws Exception {
+    void resetWritesEachBlockOnceWithoutPhysicsAndPreservesNeutralColour() throws Exception {
         var f = new Fixture();
+        Arrays.fill(f.blocks, Material.BLUE_WOOL);
         f.match.resetCenterWool();
         assertEquals(9, f.writes);
         for (Material m : f.blocks) assertEquals(Material.WHITE_WOOL, m);
@@ -78,10 +79,8 @@ class BattleBoxWoolTest {
                                                         yield blocks[index];
                                                     }
                                                     case "setType" -> {
-                                                        assertEquals(
-                                                                1,
-                                                                args.length,
-                                                                "default physics is preserved");
+                                                        assertEquals(2, args.length);
+                                                        assertEquals(false, args[1]);
                                                         writes++;
                                                         blocks[index] = (Material) args[0];
                                                         yield null;

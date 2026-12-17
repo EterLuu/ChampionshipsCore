@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.frostbite.mechanics.FrostbiteFrozenEquipment;
 import ink.ziip.championshipscore.games.frostbite.model.FrostbiteItem;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -82,12 +83,9 @@ final class FrostbiteCombat {
         }
         applyFrozenState(victim);
         if (camp != null) {
-            frozenAt.getWorld()
-                    .spawnParticle(
-                            Particle.FLAME, frozenAt.clone().add(0, 1, 0), 40, .45, .7, .45, .03);
-            frozenAt.getWorld()
-                    .spawnParticle(
-                            Particle.LAVA, frozenAt.clone().add(0, 1, 0), 8, .35, .5, .35, .02);
+            var particles = new NearbyParticles(frozenAt);
+            particles.emit(Particle.FLAME, 1, 40, .45, .7, .45, .03);
+            particles.emit(Particle.LAVA, 1, 8, .35, .5, .35, .02);
             area.remove(camp);
             Location returnLocation = camp.location.clone();
             thaw(victim);
@@ -120,15 +118,8 @@ final class FrostbiteCombat {
 
     private void playPhoenixEffect(Player player) {
         player.playEffect(EntityEffect.TOTEM_RESURRECT);
-        player.getWorld()
-                .spawnParticle(
-                        Particle.TOTEM_OF_UNDYING,
-                        player.getLocation().add(0, 1, 0),
-                        80,
-                        .7,
-                        1,
-                        .7,
-                        .1);
+        new NearbyParticles(player.getWorld(), player.getX(), player.getY(), player.getZ())
+                .emit(Particle.TOTEM_OF_UNDYING, 1, 80, .7, 1, .7, .1);
         player.playSound(player.getLocation(), Sound.ITEM_TOTEM_USE, 1F, 1F);
     }
 
@@ -151,9 +142,8 @@ final class FrostbiteCombat {
                         false));
         plugin.getMovementAuthority().setVelocity(victim, new Vector(), 5);
         victim.setFreezeTicks(130);
-        victim.getWorld()
-                .spawnParticle(
-                        Particle.SNOWFLAKE, victim.getLocation().add(0, 1, 0), 25, .4, .7, .4, .02);
+        new NearbyParticles(victim.getWorld(), victim.getX(), victim.getY(), victim.getZ())
+                .emit(Particle.SNOWFLAKE, 1, 25, .4, .7, .4, .02);
         victim.playSound(victim.getLocation(), Sound.BLOCK_GLASS_BREAK, 1, .7F);
         victim.sendActionBar(LegacyText.component(FrostbiteMessages.FROSTBITE_FROZEN));
     }

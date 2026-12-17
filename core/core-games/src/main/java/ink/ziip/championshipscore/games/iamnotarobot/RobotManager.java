@@ -112,8 +112,6 @@ public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<
                                 return true;
                             });
         } else if (install) installPreset();
-        var verification = Bukkit.getWorld(PRESET_WORLD);
-        if (verification != null) checkMapInterval(verification);
     }
 
     private void installPreset() {
@@ -162,46 +160,6 @@ public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<
                         "Could not install verification course; map remains a draft", failure);
             }
         }
-    }
-
-    public void checkMapInterval(World world) {
-        String setting =
-                "maps.item-frame-cursor-update-interval @ "
-                        + world.getWorldPath().resolve("paper-world.yml");
-        try {
-            // Bukkit does not expose the effective, merged per-dimension Paper configuration.
-            var level = world.getClass().getMethod("getHandle").invoke(world);
-            var config = level.getClass().getMethod("paperConfig").invoke(level);
-            var maps = config.getClass().getField("maps").get(config);
-            int interval = maps.getClass().getField("itemFrameCursorUpdateInterval").getInt(maps);
-            logMapInterval(plugin.getLogger(), setting, interval);
-        } catch (ReflectiveOperationException failure) {
-            plugin.getLogger()
-                    .warning(
-                            LogText.formatModuleLog(
-                                    "Robot",
-                                    MessageConfig.logText("logs.games.IAmNotARobot.slider.tag"),
-                                    MessageConfig.logText(
-                                            "logs.games.IAmNotARobot.slider.interval-check-failed",
-                                            setting)));
-        }
-    }
-
-    static void logMapInterval(java.util.logging.Logger logger, String setting, int interval) {
-        String detail =
-                interval > 0
-                        ? MessageConfig.logText(
-                                "logs.games.IAmNotARobot.slider.polling-enabled", interval, setting)
-                        : MessageConfig.logText(
-                                "logs.games.IAmNotARobot.slider.polling-disabled",
-                                interval,
-                                setting);
-        logger.log(
-                interval > 0 ? Level.WARNING : Level.INFO,
-                LogText.formatModuleLog(
-                        "Robot",
-                        MessageConfig.logText("logs.games.IAmNotARobot.slider.tag"),
-                        detail));
     }
 
     private void loadDefinition(String name) {
@@ -279,11 +237,6 @@ public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<
                                             return active >= 1 && active <= EntryTrack.COUNT;
                                         })
                         && super.tryStartGame(teams, players);
-            }
-
-            @Override
-            public void onWorldMounted() {
-                checkMapInterval(getWorld());
             }
 
             @Override

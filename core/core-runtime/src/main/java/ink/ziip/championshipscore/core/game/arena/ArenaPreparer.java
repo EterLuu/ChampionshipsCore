@@ -1,7 +1,11 @@
 package ink.ziip.championshipscore.core.game.arena;
 
+import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldedit.regions.CuboidRegion;
+
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
 
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -78,11 +82,23 @@ public final class ArenaPreparer {
             int firstCopy)
             throws IOException {
         var edits = plugin.getWorldEditManager();
+        // Preserve per-copy hooks in custom managers.
+        var targets = new ArrayList<BlockVector3>();
         for (int i = firstCopy; i < count; i++) {
             Vector origin = grid.origin(i);
-            edits.pasteSchematic(
-                    world, schematic, origin.getBlockX(), origin.getBlockY(), origin.getBlockZ());
+            if (edits.getClass() == WorldEditManager.class)
+                targets.add(
+                        BlockVector3.at(
+                                origin.getBlockX(), origin.getBlockY(), origin.getBlockZ()));
+            else
+                edits.pasteSchematic(
+                        world,
+                        schematic,
+                        origin.getBlockX(),
+                        origin.getBlockY(),
+                        origin.getBlockZ());
         }
+        if (!targets.isEmpty()) edits.pasteSchematicCopies(world, schematic, targets);
     }
 
     /** Refuses an invalid grid before the first block is changed. */
@@ -118,11 +134,19 @@ public final class ArenaPreparer {
             int count,
             Vector size,
             int firstCopy) {
-        if (count < 1 || size == null) return;
+        if (count <= firstCopy || size == null) return;
         try {
+            var edits = plugin.getWorldEditManager();
+            boolean batch = edits.getClass() == WorldEditManager.class;
+            if (batch) {
+                var regions = new ArrayList<CuboidRegion>();
+                for (int i = firstCopy; i < count; i++)
+                    regions.add(WorldEditManager.cuboid(grid.origin(i), size));
+                edits.clearCuboids(world, regions);
+            }
             for (int i = firstCopy; i < count; i++) {
                 Vector origin = grid.origin(i);
-                plugin.getWorldEditManager().clearCuboid(world, origin, size);
+                if (!batch) edits.clearCuboid(world, origin, size);
                 BoundingBox box = BoundingBox.of(origin, origin.clone().add(size));
                 world.getNearbyEntities(box, entity -> !(entity instanceof Player))
                         .forEach(entity -> entity.remove());

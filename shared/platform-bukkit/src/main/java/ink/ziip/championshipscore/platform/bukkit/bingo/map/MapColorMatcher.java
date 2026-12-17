@@ -11,13 +11,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLongArray;
 
 /**
  * Converts true-colour sprites to Minecraft map-palette indices with a perceptual nearest-colour
- * search (CIELAB / CIE94 ΔE94), then lets the renderer write the matched colours via {@link
- * org.bukkit.map.MapCanvas#setPixelColor}. Palette colours are pre-converted to Lab once;
- * per-sprite results are cached so the per-pixel work happens once on load rather than every map
- * tick.
+ * search (CIELAB / CIE94 ΔE94). A bounded RGB cache serves generated art while atlas sprites reuse
+ * their complete palette buffers.
  */
 public final class MapColorMatcher {
     /** A palette colour in CIELAB plus its chroma C = hypot(a, b), precomputed for ΔE94. */
@@ -40,6 +39,10 @@ public final class MapColorMatcher {
     private static volatile Entry[] palette;
     private static volatile Color[] paletteColors;
     private static final Map<BufferedImage, byte[]> CACHE = new ConcurrentHashMap<>();
+
+    // Direct mapped. Publish the complete key and index together so racing evictions only cost a
+    // miss.
+    private static final AtomicLongArray RGB = new AtomicLongArray(1 << 16);
 
     private MapColorMatcher() {}
 
@@ -76,6 +79,17 @@ public final class MapColorMatcher {
     }
 
     public static byte matchColor(int r, int g, int b) {
+        if (((r | g | b) & ~255) != 0) return uncached(r, g, b);
+        int key = (1 << 24) | (r << 16) | (g << 8) | b;
+        int slot = (key * 0x9e3779b9) >>> 16;
+        long entry = RGB.get(slot);
+        if ((entry >>> 8) == key) return (byte) entry;
+        byte index = uncached(r, g, b);
+        RGB.set(slot, ((long) key << 8) | (index & 255));
+        return index;
+    }
+
+    static byte uncached(int r, int g, int b) {
         return nearest(palette(), r, g, b);
     }
 
@@ -93,7 +107,6 @@ public final class MapColorMatcher {
     }
 
     private static byte[] compute(BufferedImage image, int mr, int mg, int mb) {
-        Entry[] pal = palette();
         int w = image.getWidth(), h = image.getHeight();
         byte[] out = new byte[w * h];
         for (int y = 0; y < h; y++) {
@@ -118,7 +131,7 @@ public final class MapColorMatcher {
                     g = g * mg / 255;
                     b = b * mb / 255;
                 }
-                out[y * w + x] = nearest(pal, r, g, b);
+                out[y * w + x] = matchColor(r, g, b);
             }
         }
         return out;

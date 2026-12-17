@@ -213,8 +213,10 @@ final class WorkerProgress {
                 };
         session.forEachOnlineParticipant(
                 (player, snapshot) -> {
-                    if (session.state() == MatchState.RUNNING)
+                    if (session.state() == MatchState.RUNNING) {
+                        session.cards().push(player, snapshot);
                         player.sendMessage(session.message(key));
+                    }
                 });
         if (update.change().end() != null) session.finish("finale-exhausted");
     }

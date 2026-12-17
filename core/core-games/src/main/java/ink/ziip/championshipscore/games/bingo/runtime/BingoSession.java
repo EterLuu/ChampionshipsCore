@@ -138,6 +138,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
 
     private void releaseCardViews() {
         cardViews.release();
+        deliveredRevision = Long.MIN_VALUE;
     }
 
     void cancelScatter() {
@@ -350,7 +351,31 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
                             }
                         },
                         this::finishBout)) return;
+        roundTasks().repeat(GameStageEnum.PROGRESS, 1L, 4L, this::pushCards);
         startTimedRemix();
+    }
+
+    private long deliveredRevision = Long.MIN_VALUE;
+
+    private void pushCards() {
+        if (round == null || round.displayRevision() == deliveredRevision) return;
+        for (var id : participants()) {
+            var p = Bukkit.getPlayer(id);
+            if (p != null) pushCard(p);
+        }
+        for (var p : slot.getOnlineSpectators()) cardViews.push(p, null);
+        deliveredRevision = round.displayRevision();
+    }
+
+    void pushCard(Player p) {
+        if (round == null) return;
+        if (slot.isManagedSpectator(p)) {
+            cardViews.push(p, null);
+            return;
+        }
+        if (!contains(p.getUniqueId())) return;
+        var team = plugin.getTeamManager().getTeamByPlayer(p);
+        if (team != null) cardViews.push(p, team);
     }
 
     private void startTimedRemix() {
@@ -552,6 +577,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
         if (player == null || round == null || player.isDead()) return;
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return;
+        cardViews.push(player, team);
         round.mapItem(player.getUniqueId(), team)
                 .ifPresent(
                         map -> {
@@ -605,22 +631,34 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     /** Bingo spectators use normal item rendering so they can inspect every live team card. */
     @Override
     public void showSpectatorOverlay(@NotNull Player player) {
+        cardViews.forget(player.getUniqueId());
         ensureCardsForSpectator(player);
     }
 
     @Override
     public void clearSpectatorOverlay(@NotNull Player player) {
+        cardViews.resetSelection(player.getUniqueId());
+        cardViews.forget(player.getUniqueId());
         removeSpectatorCards(player);
     }
 
     static final int SPECTATOR_CARD_SLOT = 7;
 
+    public ChampionshipTeam spectatorCardTeam(UUID viewer) {
+        return cardViews.selectedTeam(viewer);
+    }
+
     public boolean handleSpectatorTool(Player player, SpectatorControlAction action) {
+        if (!slot.isManagedSpectator(player) || round == null) return false;
         if (action.slot() != SPECTATOR_CARD_SLOT
                 || !CardMapItem.isCard(player.getInventory().getItem(action.slot()))) return false;
         if (action.rightClick() || action.inventoryClick())
             ink.ziip.championshipscore.games.bingo.gui.CardItemListener.openSpectatorCard(
                     player, this);
+        else {
+            cardViews.cycle(player.getUniqueId());
+            ensureCardsForSpectator(player);
+        }
         return true;
     }
 
@@ -628,7 +666,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
         removeSpectatorCards(player);
         if (round == null) return;
 
-        var card = cardViews.spectatorCard();
+        var card = cardViews.spectatorCard(player);
         if (card == null) return;
         player.getInventory().setItem(SPECTATOR_CARD_SLOT, card);
         player.updateInventory();
@@ -664,6 +702,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
         if (stage != GameStageEnum.PREPARATION
                 && stage != GameStageEnum.COUNTDOWN
                 && stage != GameStageEnum.PROGRESS) return;
+        cardViews.forget(player.getUniqueId());
         if (respawnRecovery == null) respawnRecovery = new PlayerRespawnRecovery(plugin);
         java.util.function.BooleanSupplier current =
                 () ->
@@ -709,6 +748,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
 
         if (round != null) {
             ChampionshipTeam winner = round.finish();
+            pushCards();
             if (slot.getRunMode() == GameRunMode.DAILY)
                 plugin.getDailyManager().statsManager().recordBingoWinner(slot, winner);
             if (winner != null) {
@@ -744,6 +784,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     }
 
     private void retireParticipant(UUID id, @Nullable Player player) {
+        cardViews.forget(id);
         if (round != null) {
             round.layoutProgress().blocks().forget(id);
             round.eventTracker().pauseElapsed(id);
@@ -771,6 +812,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
+        cardViews.forget(player.getUniqueId());
         if (slot.notAreaPlayer(player)) return;
 
         GameStageEnum stage = stage();

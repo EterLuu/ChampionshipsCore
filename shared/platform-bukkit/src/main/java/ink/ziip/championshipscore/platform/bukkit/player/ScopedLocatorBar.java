@@ -39,7 +39,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
-/** Filters native waypoints without changing entity visibility, attributes, or Tab entries. */
+/** Publishes scoped waypoint changes without modifying visibility, attributes, or Tab entries. */
 public final class ScopedLocatorBar extends PacketListenerAbstract
         implements Listener, AutoCloseable {
     private static final Map<Plugin, ScopedLocatorBar> ACTIVE = new ConcurrentHashMap<>();
@@ -84,8 +84,7 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
         plugin.getServer().getOnlinePlayers().forEach(this::connect);
         PacketEvents.getAPI().getEventManager().registerListener(this);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        // Flush markers cached before a mid-session plugin load, then let vanilla recreate
-        // them through the filter. World rules are owned by the global region thread.
+        // Flush native markers cached before a mid-session plugin load.
         for (var world : plugin.getServer().getWorlds()) {
             world.setGameRule(GameRules.LOCATOR_BAR, false);
         }
@@ -104,19 +103,20 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
             captureFrame();
             return;
         }
-        if (next.equals(previous)) return;
-        for (Connection connection : connections.values()) {
-            scheduler.runEntity(
-                    connection.player(),
-                    () -> {
-                        if (!current(connection)) return;
-                        connection
-                                .state()
-                                .reconcile(
-                                        audience(connection.player().getUniqueId()),
-                                        packet -> send(connection, packet));
-                    });
-        }
+        // Native Paper recomputes all waypoint connections for each movement packet,
+        // even when the outgoing packet filter would hide most of the other players.
+        // Capture once per refresh on the main thread and use the same deltas as Folia.
+        if (next.isEmpty() && previous.isEmpty()) return;
+        List<Capture> frame =
+                connections.values().stream()
+                        .filter(
+                                c ->
+                                        next.containsKey(c.player().getUniqueId())
+                                                || previous.containsKey(c.player().getUniqueId()))
+                        .map(this::capture)
+                        .filter(java.util.Objects::nonNull)
+                        .toList();
+        for (Capture viewer : frame) publishFrame(viewer, frame);
     }
 
     private void configureWorlds() {
@@ -125,8 +125,8 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
         for (var world : plugin.getServer().getWorlds()) {
             boolean allow = names.contains(world.getName());
             if (allow) enabled.add(world.getUID());
-            if (!Boolean.valueOf(allow).equals(world.getGameRuleValue(GameRules.LOCATOR_BAR))) {
-                world.setGameRule(GameRules.LOCATOR_BAR, allow);
+            if (Boolean.TRUE.equals(world.getGameRuleValue(GameRules.LOCATOR_BAR))) {
+                world.setGameRule(GameRules.LOCATOR_BAR, false);
             }
         }
         enabledWorlds = Set.copyOf(enabled);
@@ -141,6 +141,25 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
         }
     }
 
+    private Capture capture(Connection connection) {
+        if (!current(connection)) return null;
+        Player player = connection.player();
+        Location at = player.getLocation();
+        var transmit = player.getAttribute(Attribute.WAYPOINT_TRANSMIT_RANGE);
+        var receive = player.getAttribute(Attribute.WAYPOINT_RECEIVE_RANGE);
+        return new Capture(
+                connection,
+                at.getWorld().getUID(),
+                at.getX(),
+                at.getY(),
+                at.getZ(),
+                transmit == null ? 0 : transmit.getValue(),
+                receive == null ? 0 : receive.getValue(),
+                player.isInvisible() || player.isSneaking(),
+                player.getGameMode() == GameMode.SPECTATOR,
+                player.getScoreboardEntryName());
+    }
+
     private void captureFrame() {
         long generation = ++frameGeneration;
         List<CompletableFuture<Capture>> pending =
@@ -148,37 +167,7 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
                         .map(
                                 connection ->
                                         scheduler.supplyEntity(
-                                                connection.player(),
-                                                () -> {
-                                                    if (!current(connection)) return null;
-                                                    Player player = connection.player();
-                                                    Location at = player.getLocation();
-                                                    var transmit =
-                                                            player.getAttribute(
-                                                                    Attribute
-                                                                            .WAYPOINT_TRANSMIT_RANGE);
-                                                    var receive =
-                                                            player.getAttribute(
-                                                                    Attribute
-                                                                            .WAYPOINT_RECEIVE_RANGE);
-                                                    return new Capture(
-                                                            connection,
-                                                            at.getWorld().getUID(),
-                                                            at.getX(),
-                                                            at.getY(),
-                                                            at.getZ(),
-                                                            transmit == null
-                                                                    ? 0
-                                                                    : transmit.getValue(),
-                                                            receive == null
-                                                                    ? 0
-                                                                    : receive.getValue(),
-                                                            player.isInvisible()
-                                                                    || player.isSneaking(),
-                                                            player.getGameMode()
-                                                                    == GameMode.SPECTATOR,
-                                                            player.getScoreboardEntryName());
-                                                }))
+                                                connection.player(), () -> capture(connection)))
                         .toList();
         CompletableFuture.allOf(pending.toArray(CompletableFuture[]::new))
                 .whenComplete(
@@ -259,12 +248,15 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
     }
 
     private void send(Connection connection, LocatorBarState.Change packet) {
-        if (current(connection))
-            PacketEvents.getAPI()
-                    .getPlayerManager()
-                    .sendPacketSilently(
-                            connection.player(),
-                            new WrapperPlayServerWaypoint(packet.operation(), packet.waypoint()));
+        if (current(connection)) sendWaypoint(connection, packet);
+    }
+
+    private static void sendWaypoint(Connection connection, LocatorBarState.Change packet) {
+        PacketEvents.getAPI()
+                .getPlayerManager()
+                .sendPacketSilently(
+                        connection.player(),
+                        new WrapperPlayServerWaypoint(packet.operation(), packet.waypoint()));
     }
 
     @Override
@@ -322,10 +314,7 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onWorldLoad(WorldLoadEvent event) {
-        event.getWorld()
-                .setGameRule(
-                        GameRules.LOCATOR_BAR,
-                        worldSource.get().contains(event.getWorld().getName()));
+        event.getWorld().setGameRule(GameRules.LOCATOR_BAR, false);
     }
 
     @Override
@@ -337,10 +326,14 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
         HandlerList.unregisterAll(this);
         PacketEvents.getAPI().getEventManager().unregisterListener(this);
         List<Connection> released = List.copyOf(connections.values());
+        if (!folia) {
+            for (Connection connection : released) {
+                connection.state().clear(packet -> sendWaypoint(connection, packet));
+            }
+        }
         connections.clear();
         audiences = Map.of();
-        // Disabling the world rule removes cached native markers even on Folia shutdown,
-        // where a disabled plugin can no longer schedule entity tasks.
+        // Folia needs an enabled scheduler owner for cleanup on the viewer thread.
         Plugin packetPlugin = plugin.getServer().getPluginManager().getPlugin("packetevents");
         Plugin cleanupOwner = plugin.isEnabled() ? plugin : packetPlugin;
         if (cleanupOwner != null && cleanupOwner.isEnabled()) {
@@ -357,16 +350,7 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
                                                 != connection.player()) return;
                                 connection
                                         .state()
-                                        .clear(
-                                                packet ->
-                                                        PacketEvents.getAPI()
-                                                                .getPlayerManager()
-                                                                .sendPacketSilently(
-                                                                        connection.player(),
-                                                                        new WrapperPlayServerWaypoint(
-                                                                                packet.operation(),
-                                                                                packet
-                                                                                        .waypoint())));
+                                        .clear(packet -> sendWaypoint(connection, packet));
                             });
                 }
             }

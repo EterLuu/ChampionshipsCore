@@ -4,14 +4,15 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.start.StartReadiness;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,54 +63,48 @@ public final class ArenaChunkPreloader {
             }
         }
 
-        List<CompletableFuture<?>> futures = new ArrayList<>(requested.size());
-        for (ChunkTicket ticket : requested) {
-            World world = ticket.world();
-            if (!ticket.loaded())
-                return CompletableFuture.failedFuture(
-                        new IllegalStateException("Arena world replaced"));
-            futures.add(
-                    world.getChunkAtAsync(ticket.x(), ticket.z(), true)
-                            .thenCompose(
-                                    chunk -> {
-                                        var applied = new CompletableFuture<Void>();
-                                        if (!plugin.isLoaded())
-                                            return CompletableFuture.completedFuture(null);
-                                        try {
-                                            plugin.getServer()
-                                                    .getScheduler()
-                                                    .runTask(
-                                                            plugin,
-                                                            () -> {
-                                                                try {
-                                                                    if (plugin.isLoaded()
-                                                                            && current
-                                                                                    .getAsBoolean())
-                                                                        acquire(
-                                                                                plugin,
-                                                                                ticket,
-                                                                                chunk,
-                                                                                ownedTickets);
-                                                                    applied.complete(null);
-                                                                } catch (RuntimeException failure) {
-                                                                    applied.completeExceptionally(
-                                                                            failure);
-                                                                }
-                                                            });
-                                        } catch (RuntimeException rejected) {
-                                            applied.completeExceptionally(rejected);
-                                        }
-                                        return applied;
-                                    }));
+        if (requested.isEmpty()) return CompletableFuture.completedFuture(null);
+        boolean main = Bukkit.isPrimaryThread();
+        Map<ChunkTicket, CompletableFuture<Chunk>> loads = new LinkedHashMap<>();
+        try {
+            for (ChunkTicket ticket : requested) {
+                World world = ticket.world();
+                if (!ticket.loaded()) throw new IllegalStateException("Arena world replaced");
+                if (main && world.isChunkLoaded(ticket.x(), ticket.z())) {
+                    if (!plugin.isLoaded() || !current.getAsBoolean())
+                        return CompletableFuture.completedFuture(null);
+                    acquire(plugin, ticket, world.getChunkAt(ticket.x(), ticket.z()), ownedTickets);
+                } else {
+                    loads.put(ticket, world.getChunkAtAsync(ticket.x(), ticket.z(), true));
+                }
+            }
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
         }
-        return StartReadiness.all(futures);
+        if (loads.isEmpty()) return CompletableFuture.completedFuture(null);
+
+        // Keep failures fail-fast. Only a successful barrier schedules work, so join never blocks.
+        return StartReadiness.all(loads.values())
+                .thenRunAsync(
+                        () -> {
+                            for (var load : loads.entrySet()) {
+                                if (!plugin.isLoaded() || !current.getAsBoolean()) return;
+                                acquire(
+                                        plugin,
+                                        load.getKey(),
+                                        load.getValue().join(),
+                                        ownedTickets);
+                            }
+                        },
+                        action -> {
+                            if (plugin.isLoaded())
+                                plugin.getServer().getScheduler().runTask(plugin, action);
+                            else action.run();
+                        });
     }
 
     private static void acquire(
-            RuntimePlugin plugin,
-            ChunkTicket ticket,
-            org.bukkit.Chunk chunk,
-            Set<ChunkTicket> owners) {
+            RuntimePlugin plugin, ChunkTicket ticket, Chunk chunk, Set<ChunkTicket> owners) {
         if (!ticket.loaded())
             throw new IllegalStateException("Arena world replaced during preload");
         if (!owners.add(ticket)) return;

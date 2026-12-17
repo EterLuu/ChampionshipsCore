@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.games.hotycodydusky.runtime;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.presentation.display.DisplayAudience;
 
 import net.kyori.adventure.text.Component;
 
@@ -16,7 +15,11 @@ import org.joml.Matrix4f;
 import java.util.*;
 
 final class BasinFootprints {
-    private record Mark(TextDisplay display, Location at, int end) {}
+    static final int MAX_LIVE_MARKS = 160;
+
+    private record Mark(TextDisplay display, int end) {}
+
+    private final Deque<TextDisplay> idle = new ArrayDeque<>();
 
     private static final int RANGE = 16;
 
@@ -44,10 +47,13 @@ final class BasinFootprints {
     }
 
     void tick(int now, Map<Integer, List<Player>> groups) {
-        while (!marks.isEmpty() && marks.getFirst().end() <= now)
-            marks.removeFirst().display().remove();
-        // A player rounding a corner can also discover tracks made before they arrived.
-        if (now % 10 == 0) marks.forEach(this::reveal);
+        while (!marks.isEmpty() && marks.getFirst().end() <= now) {
+            var display = marks.removeFirst().display();
+            if (idle.size() < 32 && display.isValid()) {
+                display.text(Component.empty());
+                idle.addLast(display);
+            } else display.remove();
+        }
         for (var group : groups.values()) {
             for (Player player : group) {
                 int cm = player.getStatistic(Statistic.SPRINT_ONE_CM);
@@ -76,14 +82,28 @@ final class BasinFootprints {
         var color = BasinAppearance.teamColor(plugin.getTeamManager().getTeamByPlayer(owner));
         var glyph = Component.text(left ? "■    " : "    ■", color);
         left = !left;
+        stamp(at, glyph, now);
+    }
+
+    void stamp(Location at, Component glyph, int now) {
         at.setPitch(90);
         TextDisplay display =
+                marks.size() >= MAX_LIVE_MARKS ? marks.removeFirst().display() : idle.pollFirst();
+        if (display != null) {
+            if (display.isValid() && display.teleport(at)) {
+                display.text(glyph);
+                marks.addLast(new Mark(display, now + 100));
+                return;
+            }
+            display.remove();
+        }
+        display =
                 at.getWorld()
                         .spawn(
                                 at,
                                 TextDisplay.class,
                                 e -> {
-                                    e.setVisibleByDefault(false);
+                                    e.setVisibleByDefault(true);
                                     e.setPersistent(false);
                                     e.setViewRange(RANGE / 64f);
                                     e.text(glyph);
@@ -95,17 +115,7 @@ final class BasinFootprints {
                                                     .translation(0, 0, -0.001f)
                                                     .scale(-1, 1, -1));
                                 });
-        Mark mark = new Mark(display, at, now + 100);
-        marks.addLast(mark);
-        reveal(mark);
-    }
-
-    private void reveal(Mark mark) {
-        for (Player viewer : mark.at().getNearbyPlayers(RANGE)) {
-            if (viewer.getLocation().distanceSquared(mark.at()) <= RANGE * RANGE
-                    && !viewer.canSee(mark.display()))
-                DisplayAudience.show(plugin, viewer, mark.display());
-        }
+        marks.addLast(new Mark(display, now + 100));
     }
 
     void forget(UUID id) {
@@ -116,6 +126,8 @@ final class BasinFootprints {
     void close() {
         marks.forEach(m -> m.display().remove());
         marks.clear();
+        idle.forEach(TextDisplay::remove);
+        idle.clear();
         counters.clear();
         budget.last.clear();
     }

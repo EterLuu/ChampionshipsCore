@@ -50,6 +50,7 @@ final class WorkerMatchRegistry {
     private volatile WorkerRoundHandoff handoff;
     private BingoPresentation latestPresentation;
     private boolean latestDaily;
+
     private final WorkerMatchJournal journal;
 
     MovementAuthority movementAuthority() {
@@ -234,6 +235,7 @@ final class WorkerMatchRegistry {
             }
         }
         if (session != null && session.owns(player.getUniqueId())) {
+            session.cards().forget(player.getUniqueId());
             session.arrivals()
                     .admit(player, session.participant(player.getUniqueId()), returnRouter);
             return;

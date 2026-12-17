@@ -18,6 +18,7 @@ import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestSupply;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -136,6 +137,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             playerSiteActions = Map.of();
             floorPlan.prepare(core, ConquestFloorPlan.Bounds.from(config, core), this::mapAllies);
             tick = 0;
+            objectivesFlow.initializeMap();
+            for (var spectator : slot.getOnlineSpectators()) floorPlan.equip(spectator);
             recovery.resetParticipants();
             recovery.setMode(GameMode.ADVENTURE);
             for (UUID id : participants()) {
@@ -278,15 +281,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             clearIce(to);
             equipment(to);
             to.playEffect(EntityEffect.TOTEM_RESURRECT);
-            to.getWorld()
-                    .spawnParticle(
-                            Particle.TOTEM_OF_UNDYING,
-                            to.getLocation().add(0, 1, 0),
-                            28,
-                            .5,
-                            .7,
-                            .5,
-                            .1);
+            new NearbyParticles(to.getWorld(), to.getX(), to.getY(), to.getZ())
+                    .emit(Particle.TOTEM_OF_UNDYING, 1, 28, .5, .7, .5, .1);
             to.getWorld().playSound(to.getLocation(), Sound.ITEM_TOTEM_USE, 0.65f, 1.1f);
             to.sendActionBar(
                     LegacyText.component(
@@ -318,15 +314,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                         255,
                         false,
                         false));
-        to.getWorld()
-                .spawnParticle(
-                        Particle.SNOWFLAKE,
-                        to.getLocation().add(0, 1.5, 0),
-                        50,
-                        .25,
-                        .45,
-                        .25,
-                        .08);
+        new NearbyParticles(to.getWorld(), to.getX(), to.getY(), to.getZ())
+                .emit(Particle.SNOWFLAKE, 1.5, 50, .25, .45, .25, .08);
         iceEffect(to, Sound.BLOCK_AMETHYST_CLUSTER_BREAK);
         to.sendTitle(
                 LegacyText.translateColorCodes(
@@ -411,16 +400,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     private void iceEffect(Player p, Sound sound) {
         Location location = p.getLocation().add(0, 1.3, 0);
-        p.getWorld()
-                .spawnParticle(
-                        Particle.BLOCK,
-                        location,
-                        45,
-                        .45,
-                        .6,
-                        .45,
-                        .08,
-                        Material.ICE.createBlockData());
+        new NearbyParticles(location)
+                .emit(Particle.BLOCK, 0, 45, .45, .6, .45, .08, Material.ICE.createBlockData());
         p.getWorld().playSound(location, sound, 1, 1);
     }
 
@@ -512,7 +493,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 Location loc = p.getLocation(), core = objectives.get(12);
                 boolean outside =
                         tick >= round.timing.seal() && horizontal(loc, core) > radius * radius;
-                if (tick >= round.timing.seal() && tick % 10 == 0) showBoundary(p, core, radius);
+                if (tick >= round.timing.seal() && tick % 10 == 0)
+                    showBoundary(p, core, radius, loc);
                 var seat = round.seat(id);
                 boolean cooling = seat.cooling();
                 round.updateExposure(id, outside, tick);
@@ -526,15 +508,13 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                         if (tick % 20 != 0)
                             objectivesFlow.sendStatus(
                                     p, seat, "", captureActions.getOrDefault(seat.team, ""));
-                        p.getWorld()
-                                .spawnParticle(
-                                        Particle.SNOWFLAKE, loc.add(0, 1.4, 0), 2, .25, .2, .25, 0);
+                        new NearbyParticles(loc).emit(Particle.SNOWFLAKE, 1.4, 2, .25, .2, .25, 0);
                     }
                     if (state == State.FROZEN)
                         plugin.getMovementAuthority()
                                 .setVelocity(p, new org.bukkit.util.Vector(), 5);
                 } else if (round.seat(id).heated(tick) && tick % 2 == 0)
-                    p.getWorld().spawnParticle(Particle.FLAME, loc.add(0, 1, 0), 1, .3, .5, .3, 0);
+                    new NearbyParticles(loc).emit(Particle.FLAME, 1, 1, .3, .5, .3, 0);
             }
         }
         round.advance(tick, losses::add);
@@ -544,17 +524,10 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             Location deathLoc = p.getLocation();
             p.playHurtAnimation(0F);
             World w = deathLoc.getWorld();
-            w.spawnParticle(
-                    Particle.BLOCK,
-                    deathLoc.clone().add(0, 1, 0),
-                    16,
-                    .35,
-                    .55,
-                    .35,
-                    0,
-                    Material.PACKED_ICE.createBlockData());
-            w.spawnParticle(
-                    Particle.SNOWFLAKE, deathLoc.clone().add(0, 1, 0), 18, .45, .6, .45, .04);
+            var particles = new NearbyParticles(deathLoc);
+            particles.emit(
+                    Particle.BLOCK, 1, 16, .35, .55, .35, 0, Material.PACKED_ICE.createBlockData());
+            particles.emit(Particle.SNOWFLAKE, 1, 18, .45, .6, .45, .04);
             w.playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.65f, 0.95f);
             w.playSound(deathLoc, Sound.BLOCK_GLASS_BREAK, 0.55f, 0.75f);
             boolean returning = round.seat(id).state() == State.ACTIVE;
@@ -587,9 +560,11 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         if (tick % 4 == 0)
             supplies.collect(
                     tick, onlineParticipants().stream().filter(this::acting).toList(), this::team);
+        if (tick % 4 == 0 && tick % 20 != 0) pushMap();
         if (tick % 20 != 0) return;
         var previousActions = captureActions;
         objectivesFlow.scoreObjectives();
+        pushMap();
         objectivesFlow.updateRanking();
         boolean prior = round.overtime();
         if (round.finished(tick)) {
@@ -619,24 +594,19 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         p.setFreezeTicks(p.getMaxFreezeTicks() * elapsed / ConquestRound.HYPOTHERMIA_TICKS);
     }
 
-    private void showBoundary(Player player, Location center, double radius) {
-        Location pos = player.getLocation();
+    private static final Particle.DustOptions BOUNDARY_DUST =
+            new Particle.DustOptions(Color.RED, 1);
+
+    private void showBoundary(Player player, Location center, double radius, Location pos) {
         if (Math.abs(Math.sqrt(horizontal(pos, center)) - radius) > 32) return;
         double angle = Math.atan2(pos.getZ() - center.getZ(), pos.getX() - center.getX());
         for (int i = -8; i <= 8; i++) {
             double a = angle + i / radius;
+            double x = center.getX() + radius * Math.cos(a),
+                    z = center.getZ() + radius * Math.sin(a);
             for (int h = -2; h <= 4; h += 2)
                 player.spawnParticle(
-                        Particle.DUST,
-                        center.getX() + radius * Math.cos(a),
-                        pos.getY() + h,
-                        center.getZ() + radius * Math.sin(a),
-                        1,
-                        0,
-                        0,
-                        0,
-                        0,
-                        new Particle.DustOptions(Color.RED, 1));
+                        Particle.DUST, x, pos.getY() + h, z, 1, 0, 0, 0, 0, BOUNDARY_DUST);
         }
     }
 
@@ -668,9 +638,25 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             p.removePotionEffect(PotionEffectType.GLOWING);
     }
 
+    private void pushMap() {
+        for (var id : participants()) {
+            var p = Bukkit.getPlayer(id);
+            if (p != null && (eligible(p) || slot.isManagedSpectator(p))) floorPlan.push(p);
+        }
+        for (var p : slot.getOnlineSpectators()) floorPlan.push(p);
+    }
+
+    @Override
+    public void clearSpectatorOverlay(Player player) {
+        floorPlan.remove(player);
+    }
+
     @Override
     public void showSpectatorOverlay(@NotNull Player player) {
-        if (stage() != GameStageEnum.END && member(player)) floorPlan.equip(player);
+        if (stage() != GameStageEnum.END) {
+            floorPlan.forget(player.getUniqueId());
+            floorPlan.equip(player);
+        }
     }
 
     enum Phase {
@@ -812,7 +798,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         playerSiteActions = Map.of();
         pendingRespawns.clear();
         Arrays.fill(previousOwners, -1);
-        floorPlan.clearFlags();
+        for (var p : slot.getOnlineSpectators()) floorPlan.remove(p);
         for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
@@ -841,6 +827,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     @Override
     public void resetArena() {
         clearArenaEffects();
+        floorPlan.dispose();
         round = null;
         tick = 0;
         rankingRows = List.of();
@@ -889,6 +876,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent e) {
         UUID id = e.getPlayer().getUniqueId();
+        floorPlan.forget(id);
         if (round != null && round.seat(id) != null) {
             removeDecoys(d -> d.owner().equals(id));
             floorPlan.remove(e.getPlayer());
@@ -902,6 +890,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     public void handlePlayerJoin(@NotNull Player p) {
+        floorPlan.forget(p.getUniqueId());
         if (round == null
                 || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), p)
                 || stage() == GameStageEnum.END) return;

@@ -1,10 +1,12 @@
 package ink.ziip.championshipscore.worker;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.TaskCellLayout;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.TaskImageAtlas;
+import ink.ziip.championshipscore.platform.bukkit.map.VirtualMapChannel;
 import ink.ziip.championshipscore.protocol.*;
 
 import net.kyori.adventure.key.Key;
@@ -12,12 +14,11 @@ import net.kyori.adventure.key.Key;
 import org.bukkit.Material;
 import org.bukkit.Statistic;
 import org.bukkit.entity.EntityType;
-import org.bukkit.map.MapCanvas;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,25 +37,29 @@ class WorkerCardMapRendererTest {
             assertSame(face, board.view(null, null).tasks().getFirst());
             var renderer = new WorkerCardMapRenderer(match, 5, null, board);
             var pixels = new PixelCanvas();
-            renderer.render(null, pixels.canvas, null);
-            assertFalse(pixels.colors.isEmpty());
+            pixels.paint(renderer);
+            assertEquals(128 * 128, pixels.colors.size());
             pixels.colors.clear();
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertTrue(pixels.colors.isEmpty());
             claim(board, 1, 0);
             claim(board, 2, 0);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
+            assertTrue(pixels.colors.size() <= 22 * 22);
+            for (int i : pixels.colors.keySet()) {
+                assertTrue(i % 128 >= 28 && i % 128 < 52 && i / 128 >= 28 && i / 128 < 52);
+            }
             assertEquals(Set.of(palette(255, 0, 0), palette(0, 0, 255)), pixels.border());
             claim(board, 5, 0);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertEquals(Set.of(palette(0, 255, 0)), pixels.border());
             pixels.colors.clear();
             var player = player(5);
             assertTrue(board.complete(player, 0, board.objectivesFor(player.uuid()), 15).isEmpty());
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertTrue(pixels.colors.isEmpty());
             board.finish("timer");
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertFalse(pixels.colors.isEmpty());
             assertEquals(Set.of(palette(255, 0, 0)), pixels.border());
         }
@@ -77,7 +82,7 @@ class WorkerCardMapRendererTest {
             var pixels = new PixelCanvas();
             for (int i = 1; i <= 8; i++) {
                 claim(board, i, 0);
-                renderer.render(null, pixels.canvas, null);
+                pixels.paint(renderer);
                 if (i >= 6)
                     assertEquals(
                             i == 8 && viewer != null ? Set.of(palette(170, 0, 170)) : expected,
@@ -98,11 +103,11 @@ class WorkerCardMapRendererTest {
             for (var cell : lines[i]) claim(board, 1, cell);
             claim(board, 5, lines[i][0]);
             claim(board, 5, lines[i][1]);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             int gap = gaps[i][1] * 128 + gaps[i][0];
             assertNotEquals(palette(0, 255, 0), pixels.colors.get(gap));
             claim(board, 5, lines[i][2]);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertEquals(palette(0, 255, 0), pixels.colors.get(gap));
         }
     }
@@ -128,7 +133,7 @@ class WorkerCardMapRendererTest {
             assertEquals(List.of(0, 1, 2, 3, 4, 5, 6, 7, 8), after.order());
             assertTrue(before.details().isEmpty());
             var pixels = new PixelCanvas();
-            new WorkerCardMapRenderer(match, 1, null, board).render(null, pixels.canvas, null);
+            pixels.paint(new WorkerCardMapRenderer(match, 1, null, board));
             assertEquals(count == 3, palette(0, 255, 0).equals(pixels.colors.get(40 * 128 + 51)));
         }
     }
@@ -290,37 +295,51 @@ class WorkerCardMapRendererTest {
             return result;
         }
 
-        final MapCanvas canvas =
-                (MapCanvas)
-                        Proxy.newProxyInstance(
-                                MapCanvas.class.getClassLoader(),
-                                new Class<?>[] {MapCanvas.class},
-                                (proxy, method, args) -> {
-                                    if (method.getName().equals("setPixelColor")) {
-                                        colors.put(
-                                                (int) args[1] * 128 + (int) args[0],
-                                                (Color) args[2]);
-                                        return null;
-                                    }
-                                    throw new UnsupportedOperationException(method.getName());
-                                });
+        final Player viewer = mock(Player.class);
+        final VirtualMapChannel channel =
+                new VirtualMapChannel(
+                        2,
+                        (p, id, scale, icons, patch) -> {
+                            for (int z = 0; z < patch.rows(); z++)
+                                for (int x = 0; x < patch.columns(); x++) {
+                                    var color =
+                                            MapColorMatcher.color(
+                                                    patch.pixels()[z * patch.columns() + x]);
+                                    colors.put((z + patch.z()) * 128 + x + patch.x(), color);
+                                }
+                        });
+
+        void paint(WorkerCardMapRenderer renderer) {
+            renderer.render(channel);
+            channel.push(viewer, List.of());
+        }
     }
 
     @Test
     void amountCoordinatesMatchLocalRendererForItemsAndStatistics() {
-        List<TextDraw> text = new ArrayList<>();
-        MapCanvas canvas = recordingCanvas(text);
+        byte[] item = new byte[16384], stat = new byte[16384];
+        TaskCellLayout.drawAmount(item, 2, 3, 4, false);
+        TaskCellLayout.drawAmount(stat, 2, 3, 12, true);
+        assertEquals(58, item[92 * 128 + 73]);
+        assertEquals(58, stat[91 * 128 + 65]);
+    }
 
-        TaskCellLayout.drawAmount(canvas, 2, 3, 4, false);
-        TaskCellLayout.drawAmount(canvas, 2, 3, 12, true);
-
-        assertEquals(
-                List.of(
-                        new TextDraw(71, 93, "§47;4"),
-                        new TextDraw(70, 92, "§58;4"),
-                        new TextDraw(64, 92, "§47;12"),
-                        new TextDraw(63, 91, "§58;12")),
-                text);
+    @Test
+    void composedImagesAndTheirPaletteBuffersAreReused() {
+        var item = Key.key("minecraft:stone");
+        var badge = TaskImageAtlas.checkBadge();
+        assertNotNull(badge);
+        var stat = TaskImageAtlas.statisticCell(item, badge);
+        var event = TaskImageAtlas.eventCell(item, badge);
+        assertNotSame(stat, event);
+        for (int i = 0; i < 100; i++) {
+            var nextStat = TaskImageAtlas.statisticCell(item, badge);
+            var nextEvent = TaskImageAtlas.eventCell(item, badge);
+            assertSame(stat, nextStat);
+            assertSame(event, nextEvent);
+            assertSame(MapColorMatcher.indices(stat), MapColorMatcher.indices(nextStat));
+            assertSame(MapColorMatcher.indices(event), MapColorMatcher.indices(nextEvent));
+        }
     }
 
     @Test
@@ -414,35 +433,5 @@ class WorkerCardMapRendererTest {
             }
         }
         return matches;
-    }
-
-    private record TextDraw(int x, int y, String text) {}
-
-    private static MapCanvas recordingCanvas(List<TextDraw> text) {
-        return (MapCanvas)
-                Proxy.newProxyInstance(
-                        MapCanvas.class.getClassLoader(),
-                        new Class<?>[] {MapCanvas.class},
-                        (proxy, method, arguments) -> {
-                            if (method.getName().equals("drawText")) {
-                                text.add(
-                                        new TextDraw(
-                                                (int) arguments[0],
-                                                (int) arguments[1],
-                                                (String) arguments[3]));
-                            }
-                            Class<?> returnType = method.getReturnType();
-                            if (!returnType.isPrimitive() || returnType == void.class) return null;
-                            if (returnType == boolean.class) return false;
-                            if (returnType == byte.class) return (byte) 0;
-                            if (returnType == short.class) return (short) 0;
-                            if (returnType == int.class) return 0;
-                            if (returnType == long.class) return 0L;
-                            if (returnType == float.class) return 0F;
-                            if (returnType == double.class) return 0D;
-                            if (returnType == char.class) return '\0';
-                            throw new IllegalStateException(
-                                    "Unsupported primitive return type: " + returnType);
-                        });
     }
 }

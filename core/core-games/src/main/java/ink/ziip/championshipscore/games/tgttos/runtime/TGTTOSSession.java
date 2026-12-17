@@ -68,7 +68,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         if (!slot.usesConsumableWorld())
             for (BlockState blockState : blockStates) {
                 blockState.setType(Material.AIR);
-                blockState.update(true);
+                blockState.update(true, false);
             }
 
         blockStates.clear();

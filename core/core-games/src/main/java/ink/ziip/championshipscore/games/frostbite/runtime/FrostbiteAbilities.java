@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.game.arena.GamePickup;
 import ink.ziip.championshipscore.games.frostbite.model.FrostbiteItem;
 import ink.ziip.championshipscore.games.frostbite.presentation.FrostbiteItemPresentation;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -155,18 +156,9 @@ final class FrostbiteAbilities {
             case WHOABALL -> launch(p, type, p.getLocation().getDirection().multiply(1.4));
             case EXPLOSION -> {
                 p.getWorld().playSound(p.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 1.25f);
-                p.getWorld()
-                        .spawnParticle(
-                                Particle.EXPLOSION, p.getLocation().add(0, 1, 0), 2, .5, .3, .5, 0);
-                p.getWorld()
-                        .spawnParticle(
-                                Particle.SNOWFLAKE,
-                                p.getLocation().add(0, 1, 0),
-                                45,
-                                2.5,
-                                .6,
-                                2.5,
-                                .05);
+                var particles = new NearbyParticles(p.getWorld(), p.getX(), p.getY(), p.getZ());
+                particles.emit(Particle.EXPLOSION, 1, 2, .5, .3, .5, 0);
+                particles.emit(Particle.SNOWFLAKE, 1, 45, 2.5, .6, 2.5, .05);
                 for (Player enemy : area.opponents(p.getUniqueId(), p.getLocation(), 6))
                     area.freeze(p.getUniqueId(), enemy);
                 area.round.selfFreeze(
@@ -250,7 +242,7 @@ final class FrostbiteAbilities {
                 if (e.getHitEntity() instanceof Player p) area.freeze(shot.owner(), p);
             }
             case WHOABALL -> {
-                l.getWorld().spawnParticle(Particle.SNOWFLAKE, l, 100, 2.5, .5, 2.5, .05);
+                new NearbyParticles(l).emit(Particle.SNOWFLAKE, 0, 100, 2.5, .5, 2.5, .05);
                 for (Player p : area.opponents(shot.owner(), l, 5)) area.freeze(shot.owner(), p);
             }
             case AVALANCHE -> {
@@ -267,7 +259,7 @@ final class FrostbiteAbilities {
             }
             default -> {}
         }
-        l.getWorld().spawnParticle(Particle.SNOWFLAKE, l, 15, .5, .5, .5, .02);
+        new NearbyParticles(l).emit(Particle.SNOWFLAKE, 0, 15, .5, .5, .5, .02);
     }
 
     private void place(Player p, FrostbiteItem type) {

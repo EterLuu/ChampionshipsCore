@@ -53,7 +53,7 @@ final class LocatorBarState {
         available.clear();
     }
 
-    /** Folia has no native transmitters; replace its frame using the same connection cache. */
+    /** Diff the scoped frame against markers already sent to this connection. */
     synchronized void replace(Map<UUID, TrackedWaypoint> frame, Consumer<Change> send) {
         for (UUID id : Set.copyOf(available.keySet())) {
             if (!frame.containsKey(id)) {

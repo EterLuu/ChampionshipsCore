@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.platform.bukkit.bingo.map;
 
 import ink.ziip.championshipscore.platform.bukkit.gui.BingoTaskItems;
+import ink.ziip.championshipscore.platform.bukkit.map.VirtualMapChannel;
 import ink.ziip.championshipscore.shared.presentation.BingoTaskPresentation;
 
 import io.papermc.paper.advancement.AdvancementDisplay;
@@ -9,7 +10,6 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.format.TextColor;
 
 import org.bukkit.Statistic;
-import org.bukkit.map.MapCanvas;
 
 import java.awt.image.BufferedImage;
 import java.util.List;
@@ -28,18 +28,28 @@ public final class BingoCardPainter {
     }
 
     private static final int MAX_TEAMS = 6;
-    private final MapCanvas canvas;
+    private final byte[] canvas = new byte[128 * 128];
+
+    public void flush(VirtualMapChannel channel) {
+        channel.updatePixels(canvas);
+    }
+
     private final int width;
     private final int offset;
 
-    public BingoCardPainter(MapCanvas canvas, int width) {
-        this.canvas = canvas;
+    public BingoCardPainter(int width) {
         this.width = width;
         offset = (5 - width) / 2;
     }
 
     public void background() {
-        drawImage(canvas, 0, 0, TaskImageAtlas.background());
+        var image = TaskImageAtlas.background();
+        if (image != null && image.getWidth() == 128 && image.getHeight() == 128)
+            System.arraycopy(MapColorMatcher.indices(image), 0, canvas, 0, canvas.length);
+        else {
+            java.util.Arrays.fill(canvas, (byte) 0);
+            drawImage(canvas, 0, 0, image);
+        }
     }
 
     private int column(int slot) {
@@ -213,7 +223,7 @@ public final class BingoCardPainter {
         {0b1000, 0b1000, 0b1000, 0b1000, 0b1111},
     };
 
-    private static void drawWordBadge(MapCanvas canvas, int x, int y, int[][] glyphs) {
+    private static void drawWordBadge(byte[] canvas, int x, int y, int[][] glyphs) {
         byte foreground = MapColorMatcher.matchColor(255, 221, 85);
         byte shadow = MapColorMatcher.matchColor(28, 28, 30);
         int total = glyphs.length * GLYPH_W + (glyphs.length - 1) * GLYPH_GAP;
@@ -236,7 +246,7 @@ public final class BingoCardPainter {
         }
     }
 
-    private static void drawImage(MapCanvas canvas, int x, int y, BufferedImage image) {
+    private static void drawImage(byte[] canvas, int x, int y, BufferedImage image) {
         if (image == null) return;
         byte[] colors = MapColorMatcher.indices(image);
         for (int iy = 0; iy < image.getHeight(); iy++) {
@@ -248,7 +258,7 @@ public final class BingoCardPainter {
     }
 
     private static void drawImageClipped(
-            MapCanvas canvas,
+            byte[] canvas,
             int x,
             int y,
             BufferedImage image,
@@ -270,7 +280,7 @@ public final class BingoCardPainter {
     }
 
     private static void drawScribbleLine(
-            MapCanvas canvas, int x1, int y1, int x2, int y2, byte color, int radius, long seed) {
+            byte[] canvas, int x1, int y1, int x2, int y2, byte color, int radius, long seed) {
         double dx = x2 - x1, dy = y2 - y1;
         double length = Math.hypot(dx, dy);
         if (length < 1) return;
@@ -290,7 +300,7 @@ public final class BingoCardPainter {
     }
 
     private static void stampBrush(
-            MapCanvas canvas, int centerX, int centerY, int radius, byte color) {
+            byte[] canvas, int centerX, int centerY, int radius, byte color) {
         for (int dy = -radius; dy <= radius; dy++) {
             for (int dx = -radius; dx <= radius; dx++) {
                 if (dx * dx + dy * dy > radius * radius + radius) continue;
@@ -299,7 +309,7 @@ public final class BingoCardPainter {
         }
     }
 
-    private static void drawHaloAndHatch(MapCanvas canvas, int gridX, int gridY, byte color) {
+    private static void drawHaloAndHatch(byte[] canvas, int gridX, int gridY, byte color) {
         final int originX = gridX * 24 + 4, originY = gridY * 24 + 4, size = 24;
         final int halo = 2;
         for (int dy = 1; dy < size - 1; dy++) {
@@ -319,8 +329,7 @@ public final class BingoCardPainter {
         }
     }
 
-    private static void pixel(MapCanvas canvas, int x, int y, byte color) {
-        if (x >= 0 && x < 128 && y >= 0 && y < 128)
-            canvas.setPixelColor(x, y, MapColorMatcher.color(color));
+    private static void pixel(byte[] canvas, int x, int y, byte color) {
+        if (x >= 0 && x < 128 && y >= 0 && y < 128) canvas[y * 128 + x] = color;
     }
 }

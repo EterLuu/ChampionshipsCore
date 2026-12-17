@@ -3,25 +3,27 @@ package ink.ziip.championshipscore.games.bingo.gui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 import ink.ziip.championshipscore.games.bingo.card.BingoCard;
 import ink.ziip.championshipscore.games.bingo.card.CardSize;
 import ink.ziip.championshipscore.games.bingo.task.GameTask;
 import ink.ziip.championshipscore.games.bingo.task.ItemTask;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
+import ink.ziip.championshipscore.platform.bukkit.map.VirtualMapChannel;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 
 import org.bukkit.Material;
-import org.bukkit.map.MapCanvas;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 class BingoCardMapRendererTest {
@@ -33,25 +35,45 @@ class BingoCardMapRendererTest {
             BingoCardMapRenderer renderer =
                     new BingoCardMapRenderer(card, "own", NamedTextColor.GREEN, tiers);
             Pixels pixels = new Pixels();
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
 
             complete(task, "red", NamedTextColor.RED);
             complete(task, "blue", NamedTextColor.BLUE);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertTrue(pixels.firstBorder().contains(palette(NamedTextColor.RED)));
             assertTrue(pixels.firstBorder().contains(palette(NamedTextColor.BLUE)));
 
             complete(task, "yellow", NamedTextColor.YELLOW);
             complete(task, "white", NamedTextColor.WHITE);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             complete(task, "own", NamedTextColor.GREEN);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertEquals(Set.of(palette(NamedTextColor.GREEN)), pixels.firstBorder());
 
             complete(task, "late", NamedTextColor.AQUA);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertEquals(Set.of(palette(NamedTextColor.GREEN)), pixels.firstBorder());
         }
+    }
+
+    @Test
+    void standaloneSendsTheTightBorderRectangle() {
+        var card = card();
+        var renderer = new BingoCardMapRenderer(card, "own", NamedTextColor.GREEN);
+        var pixels = new Pixels();
+        pixels.paint(renderer);
+        assertEquals(16384, pixels.writes);
+        pixels.writes = 0;
+        pixels.paint(renderer);
+        assertEquals(0, pixels.writes);
+        complete(card.getTasks().getFirst(), "own", NamedTextColor.GREEN);
+        pixels.paint(renderer);
+        assertEquals(22 * 22, pixels.writes);
+        assertEquals(Set.of(palette(NamedTextColor.GREEN)), pixels.firstBorder());
+        pixels.writes = 0;
+        pixels.channel.reset();
+        pixels.paint(renderer);
+        assertEquals(16384, pixels.writes);
     }
 
     @Test
@@ -60,7 +82,7 @@ class BingoCardMapRendererTest {
         complete(card.getTasks().getFirst(), "red", NamedTextColor.RED);
         complete(card.getTasks().getFirst(), "blue", NamedTextColor.BLUE);
         Pixels pixels = new Pixels();
-        new BingoCardMapRenderer(card, null, null).render(null, pixels.canvas, null);
+        pixels.paint(new BingoCardMapRenderer(card, null, null));
         assertEquals(
                 Set.of(palette(NamedTextColor.RED), palette(NamedTextColor.BLUE)),
                 pixels.firstBorder());
@@ -87,15 +109,15 @@ class BingoCardMapRendererTest {
             for (int index = 0; index < colors.length; index++) {
                 complete(task, "other-" + index, colors[index]);
                 expected.add(palette(colors[index]));
-                renderer.render(null, pixels.canvas, null);
+                pixels.paint(renderer);
                 assertEquals(expected, pixels.firstBorder());
             }
 
             complete(task, "seventh", NamedTextColor.DARK_PURPLE);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertEquals(expected, pixels.firstBorder());
             complete(task, "own", NamedTextColor.GREEN);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertEquals(
                     viewer == null ? expected : Set.of(palette(NamedTextColor.GREEN)),
                     pixels.firstBorder());
@@ -115,12 +137,12 @@ class BingoCardMapRendererTest {
                 complete(card.getTasks().get(cell), "other", NamedTextColor.RED);
             complete(card.getTasks().get(lines[index][0]), "own", NamedTextColor.GREEN);
             complete(card.getTasks().get(lines[index][1]), "own", NamedTextColor.GREEN);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             int x = gaps[index][0], y = gaps[index][1];
             assertNotEquals(palette(NamedTextColor.GREEN), pixels.colors[y][x]);
 
             complete(card.getTasks().get(lines[index][2]), "own", NamedTextColor.GREEN);
-            renderer.render(null, pixels.canvas, null);
+            pixels.paint(renderer);
             assertEquals(palette(NamedTextColor.GREEN), pixels.colors[y][x]);
         }
     }
@@ -142,19 +164,27 @@ class BingoCardMapRendererTest {
     }
 
     private static final class Pixels {
+        int writes;
         final Color[][] colors = new Color[128][128];
-        final MapCanvas canvas =
-                (MapCanvas)
-                        Proxy.newProxyInstance(
-                                MapCanvas.class.getClassLoader(),
-                                new Class<?>[] {MapCanvas.class},
-                                (proxy, method, args) -> {
-                                    if (method.getName().equals("setPixelColor")) {
-                                        colors[(int) args[1]][(int) args[0]] = (Color) args[2];
-                                        return null;
-                                    }
-                                    throw new UnsupportedOperationException(method.getName());
-                                });
+        final Player viewer = mock(Player.class);
+        final VirtualMapChannel channel =
+                new VirtualMapChannel(
+                        2,
+                        (p, id, scale, icons, patch) -> {
+                            for (int z = 0; z < patch.rows(); z++)
+                                for (int x = 0; x < patch.columns(); x++) {
+                                    var color =
+                                            MapColorMatcher.color(
+                                                    patch.pixels()[z * patch.columns() + x]);
+                                    writes++;
+                                    colors[z + patch.z()][x + patch.x()] = color;
+                                }
+                        });
+
+        void paint(BingoCardMapRenderer renderer) {
+            renderer.render(channel);
+            channel.push(viewer, List.of());
+        }
 
         Set<Color> firstBorder() {
             Set<Color> result = new HashSet<>();

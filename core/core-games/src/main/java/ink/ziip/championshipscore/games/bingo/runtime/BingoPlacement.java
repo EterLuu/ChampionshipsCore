@@ -65,7 +65,7 @@ final class BingoPlacement {
         applyVariantWorldRules();
 
         area.arrivals = new BingoArrivals();
-        area.cardViews.bind(world, area.round);
+        area.cardViews.bind(area.round);
         for (Player spectator : area.slot().getOnlineSpectators()) {
             plugin.getGameManager().getSpectatorManager().refreshPresentation(spectator);
         }
