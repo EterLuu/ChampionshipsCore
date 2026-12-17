@@ -18,11 +18,14 @@ import ink.ziip.championshipscore.games.battlebox.geometry.BattleBoxGeometry;
 import ink.ziip.championshipscore.games.battlebox.model.BBWeaponKitEnum;
 import ink.ziip.championshipscore.games.battlebox.presentation.BattleBoxSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import net.kyori.adventure.text.format.TextDecoration;
 
 import org.bukkit.*;
+import org.bukkit.Particle;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -40,6 +43,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -465,6 +469,56 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 Player player = Bukkit.getPlayer(uuid);
                 if (player != null) setWeaponKit(player);
             }
+        }
+    }
+
+    void woolPlaced(Player player, Block block) {
+        if (stage() != GameStageEnum.PROGRESS
+                || !isGameplayParticipant(player)
+                || match == null
+                || match.isFinished()
+                || !match.isInWool(block.getLocation().toVector())) return;
+        var team = plugin.getTeamManager().getTeamByPlayer(player);
+        if (team == null || block.getType() != team.coloredMaterial("WOOL")) return;
+        var count = match.countWool();
+        int own = team.equals(match.getRight()) ? count.right() : count.left();
+        var pill =
+                CoreMessages.pill(
+                        "games.BattleBox.wool-progress",
+                        Map.of(
+                                "bar",
+                                count.bar(
+                                        match.getRight().getColorCode(),
+                                        match.getLeft().getColorCode())));
+        java.util.function.Consumer<Player> send =
+                viewer -> {
+                    CoreMessages.pushToast(viewer, "wool", pill);
+                    viewer.playSound(
+                            viewer.getLocation(),
+                            Sound.BLOCK_NOTE_BLOCK_CHIME,
+                            .22f,
+                            1.04f + own * .04f);
+                };
+        for (UUID id : participants()) {
+            Player viewer = Bukkit.getPlayer(id);
+            if (viewer != null && isGameplayParticipant(viewer)) send.accept(viewer);
+        }
+        forFocused(
+                focus ->
+                        focus.arena() == match.getCopyIndex()
+                                || match.getRight().equals(focus.team())
+                                || match.getLeft().equals(focus.team()),
+                send);
+        if (count.complete()) {
+            var geometry = match.getGeometry();
+            var center =
+                    geometry.getWoolMin()
+                            .clone()
+                            .add(geometry.getWoolMax())
+                            .multiply(.5)
+                            .toLocation(block.getWorld())
+                            .add(.5, 0, .5);
+            new NearbyParticles(center).emit(Particle.HAPPY_VILLAGER, 1.1, 10, .6, .25, .6, .02);
         }
     }
 

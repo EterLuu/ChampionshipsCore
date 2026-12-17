@@ -8,11 +8,14 @@ public final class TGTTOSSidebar {
     private TGTTOSSidebar() {}
 
     public static void contribute(TGTTOSSession session, SidebarContribution sidebar) {
-        sidebar.put(
-                "tgttos.team-remaining",
-                session.slot().notAreaPlayer(sidebar.player())
-                        ? ScoreMessages.PLACEHOLDER_NONE
-                        : Integer.toString(session.getPlayerTeamNotArrived(sidebar.player())));
+        if (sidebar.overview()) sidebar.omit("tgttos.team-remaining");
+        else
+            sidebar.put(
+                    "tgttos.team-remaining",
+                    session.slot().notAreaPlayer(sidebar.subjectPlayer())
+                            ? ScoreMessages.PLACEHOLDER_NONE
+                            : Integer.toString(
+                                    session.getPlayerTeamNotArrived(sidebar.subjectPlayer())));
         sidebar.put("tgttos.arrived", Integer.toString(session.getArrivedPlayerNums()));
     }
 }

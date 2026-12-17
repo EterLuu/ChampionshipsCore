@@ -29,6 +29,25 @@ public final class GameIntroductions {
     private final Map<GameTypeEnum, List<String>> points;
     private final List<String> nextRoundSoon;
     private final Pacing pacing;
+    private final VotingSettings voting;
+
+    public record VotingSettings(int durationSeconds, int blindFinalSeconds) {
+        public static final VotingSettings DEFAULT = new VotingSettings(90, 15);
+
+        static VotingSettings parse(YamlConfiguration yaml) {
+            return new VotingSettings(
+                    yaml.get("voting.duration-seconds") instanceof Integer duration && duration >= 5
+                            ? duration
+                            : DEFAULT.durationSeconds,
+                    yaml.get("voting.blind-final-seconds") instanceof Integer blind && blind >= 0
+                            ? blind
+                            : DEFAULT.blindFinalSeconds);
+        }
+    }
+
+    public VotingSettings voting() {
+        return voting;
+    }
 
     public record Pacing(
             int openingCountdownSeconds,
@@ -73,7 +92,9 @@ public final class GameIntroductions {
             Map<GameTypeEnum, List<String>> introductions,
             Map<GameTypeEnum, List<String>> points,
             List<String> nextRoundSoon,
-            Pacing pacing) {
+            Pacing pacing,
+            VotingSettings voting) {
+        this.voting = voting;
         this.pacing = pacing;
         this.titles = List.copyOf(titles);
         this.entries = Map.copyOf(entries);
@@ -105,8 +126,9 @@ public final class GameIntroductions {
 
     public static GameIntroductions parse(YamlConfiguration yaml) {
         if (!Integer.valueOf(2).equals(yaml.get("dont-edit-this.version"))
-                || !yaml.getKeys(false)
-                        .equals(Set.of("dont-edit-this", "titles", "schedule", "games")))
+                || !yaml.getKeys(false).containsAll(Set.of("titles", "schedule", "games"))
+                || !Set.of("dont-edit-this", "titles", "schedule", "games", "voting")
+                        .containsAll(yaml.getKeys(false)))
             throw new IllegalArgumentException(
                     "Expected rules.yml version 2 with titles, schedule and games");
         var schedule = yaml.getConfigurationSection("schedule");
@@ -178,7 +200,13 @@ public final class GameIntroductions {
         }
         if (!unknown.isEmpty()) throw new IllegalArgumentException("Unknown games " + unknown);
         return new GameIntroductions(
-                entries, titles, introductions, points, next, Pacing.parse(yaml));
+                entries,
+                titles,
+                introductions,
+                points,
+                next,
+                Pacing.parse(yaml),
+                VotingSettings.parse(yaml));
     }
 
     private static List<String> framed(

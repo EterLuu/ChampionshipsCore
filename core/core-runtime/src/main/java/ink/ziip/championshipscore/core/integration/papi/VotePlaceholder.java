@@ -37,13 +37,13 @@ public class VotePlaceholder extends BasePlaceholder {
                     GameTypeEnum.fromCommand(params.substring("vote_nums_".length()));
             if (gameTypeEnum == null) return null;
 
-            return String.valueOf(voteManager.getVoteNums(gameTypeEnum));
+            return voteManager.displayedVotes(voteManager.getVoteNums(gameTypeEnum));
         }
         if (params.startsWith("vote_count_")) {
             GameTypeEnum gameTypeEnum =
                     GameTypeEnum.fromCommand(params.substring("vote_count_".length()));
             if (gameTypeEnum == null) return null;
-            return String.valueOf(voteManager.getVoteNums(gameTypeEnum));
+            return voteManager.displayedVotes(voteManager.getVoteNums(gameTypeEnum));
         }
 
         /* Player required placeholders */

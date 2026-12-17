@@ -201,6 +201,12 @@ public class ParkourTagMatch {
         return playerSurviveTimes.putIfAbsent(player, elapsed) == null;
     }
 
+    /** The opposite cage hosts the surviving runners of the team whose chaser just cleared. */
+    List<UUID> mirrorSurvivors(ChampionshipTeam caught) {
+        var runners = caught.equals(right) ? getLeftTeamEscapees() : getRightTeamEscapees();
+        return runners.stream().filter(id -> !playerSurviveTimes.containsKey(id)).toList();
+    }
+
     public boolean isEscapee(Player player) {
         return getRightAreaEscapees().contains(player) || getLeftAreaEscapees().contains(player);
     }

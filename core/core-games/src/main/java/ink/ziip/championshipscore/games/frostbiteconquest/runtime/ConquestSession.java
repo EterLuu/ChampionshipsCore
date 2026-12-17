@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.game.arena.PlayerDecoy;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.game.spectate.SpectatorFocus;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.frostbite.mechanics.FrostbiteFrozenEquipment;
@@ -17,6 +18,7 @@ import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.St
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestSupply;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestSidebar;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -57,6 +59,18 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     final Map<UUID, Decoy> decoys = new HashMap<>();
     final Map<UUID, Integer> scoutUntil = new HashMap<>();
     private final Map<UUID, Integer> pendingRespawns = new HashMap<>();
+
+    void milestone(int index, String key, Map<String, ?> args) {
+        var pill = CoreMessages.pill(key, args);
+        forTeam(
+                teams.get(index),
+                p -> {
+                    CoreMessages.pushToast(p, "conquest", pill);
+                    p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .24f, 1.24f);
+                });
+    }
+
+    int[] scoreBands;
     final int[] previousOwners = new int[13];
     Map<UUID, String> playerSiteActions = Map.of();
     List<Location> spawns = List.of(), objectives = List.of();
@@ -132,13 +146,14 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             var core = objectives.get(12);
             works = new ConquestWorks(core);
             works.closePit();
+            scoreBands = new int[teams.size()];
             Arrays.fill(previousOwners, -1);
             pendingRespawns.clear();
             playerSiteActions = Map.of();
             floorPlan.prepare(core, ConquestFloorPlan.Bounds.from(config, core), this::mapAllies);
             tick = 0;
             objectivesFlow.initializeMap();
-            for (var spectator : slot.getOnlineSpectators()) floorPlan.equip(spectator);
+            for (var spectator : slot.getOnlineSpectators()) showSpectatorOverlay(spectator);
             recovery.resetParticipants();
             recovery.setMode(GameMode.ADVENTURE);
             for (UUID id : participants()) {
@@ -205,25 +220,45 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         }
     }
 
-    private List<ConquestFloorPlan.AllyMarker> mapAllies(Player holder) {
+    List<ConquestFloorPlan.AllyMarker> mapAllies(Player holder) {
         if (round == null || holder == null) return List.of();
-        var seat = round.seat(holder.getUniqueId());
-        if (seat == null || seat.team < 0 || seat.team >= members.size()) return List.of();
-        List<ConquestFloorPlan.AllyMarker> allies = new ArrayList<>();
-        for (UUID allyId : members.get(seat.team)) {
-            if (allyId.equals(holder.getUniqueId()) || pendingRespawns.containsKey(allyId))
-                continue;
-            var allySeat = round.seat(allyId);
-            if (allySeat == null
-                    || (allySeat.state() != State.ACTIVE && allySeat.state() != State.FROZEN))
-                continue;
-            Player ally = Bukkit.getPlayer(allyId);
-            if (ally != null && ally.isOnline() && isGameplayParticipant(ally)) {
-                allies.add(
-                        new ConquestFloorPlan.AllyMarker(ally, allySeat.state() == State.FROZEN));
+        var id = holder.getUniqueId();
+        var result = new ArrayList<ConquestFloorPlan.AllyMarker>();
+        if (slot.isManagedSpectator(holder)) {
+            var selected = focus().selected(id);
+            var team = selected == null ? null : selected.team();
+            if (selected != null && selected.player() != null) {
+                var seat = round.seat(selected.player());
+                if (seat != null && isGameplayParticipant(selected.player()))
+                    team = teams.get(seat.team);
             }
+            for (int index = 0; index < members.size(); index++) {
+                if (team != null && !team.equals(teams.get(index))) continue;
+                appendMarkers(result, index, id, team == null);
+            }
+        } else {
+            var seat = round.seat(id);
+            if (seat != null && seat.team >= 0 && seat.team < members.size())
+                appendMarkers(result, seat.team, id, false);
         }
-        return allies;
+        return result;
+    }
+
+    private void appendMarkers(
+            List<ConquestFloorPlan.AllyMarker> result,
+            int index,
+            UUID viewer,
+            boolean representative) {
+        for (var id : members.get(index)) {
+            if (id.equals(viewer) || pendingRespawns.containsKey(id)) continue;
+            var seat = round.seat(id);
+            if (seat == null || (seat.state() != State.ACTIVE && seat.state() != State.FROZEN))
+                continue;
+            var player = Bukkit.getPlayer(id);
+            if (player == null || !player.isOnline() || !isGameplayParticipant(player)) continue;
+            result.add(new ConquestFloorPlan.AllyMarker(player, seat.state() == State.FROZEN));
+            if (representative) break;
+        }
     }
 
     boolean inProgress() {
@@ -648,14 +683,14 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     public void clearSpectatorOverlay(Player player) {
-        floorPlan.remove(player);
+        focus().forget(player.getUniqueId());
+        floorPlan.clearSpectator(player);
     }
 
     @Override
     public void showSpectatorOverlay(@NotNull Player player) {
-        if (stage() != GameStageEnum.END) {
-            floorPlan.forget(player.getUniqueId());
-            floorPlan.equip(player);
+        if (stage() != GameStageEnum.END && slot.isManagedSpectator(player)) {
+            floorPlan.equipSpectator(player);
         }
     }
 
@@ -754,6 +789,10 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         return MessageConfig.legacyText(key);
     }
 
+    public boolean hasSeat(UUID id) {
+        return round != null && round.seat(id) != null;
+    }
+
     public String teamScore(UUID id) {
         return round == null || round.seat(id) == null
                 ? "–"
@@ -798,10 +837,11 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         playerSiteActions = Map.of();
         pendingRespawns.clear();
         Arrays.fill(previousOwners, -1);
-        for (var p : slot.getOnlineSpectators()) floorPlan.remove(p);
+        for (var p : slot.getOnlineSpectators()) clearSpectatorOverlay(p);
         for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
+                if (slot.isManagedSpectator(player)) clearSpectatorOverlay(player);
                 floorPlan.remove(player);
                 clearSpeed(player);
                 if (round != null && round.seat(id).cooling()) player.setFreezeTicks(0);
@@ -917,5 +957,35 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     @Override
     public void contributeSidebar(SidebarContribution sidebar) {
         ConquestSidebar.contribute(this, sidebar);
+    }
+
+    @Override
+    public Set<Integer> spectatorToolSlots() {
+        return Set.of(4);
+    }
+
+    @Override
+    public boolean handleSpectatorTool(Player viewer, SpectatorControlAction action) {
+        if (action.slot() != 4 || round == null || !slot.isManagedSpectator(viewer)) return false;
+        var id = viewer.getUniqueId();
+        var selected = focus().selected(id);
+        int index =
+                selected == null || selected.team() == null
+                        ? 0
+                        : teams.indexOf(selected.team()) + 1;
+        while (index < teams.size()
+                && members.get(index).stream().noneMatch(this::isGameplayParticipant)) index++;
+        var team = index < teams.size() ? teams.get(index) : null;
+        focus().select(id, new SpectatorFocus(-1, team, null));
+        floorPlan.push(viewer);
+        plugin.getGameManager()
+                .getSpectatorManager()
+                .switched(
+                        viewer,
+                        team == null
+                                ? LegacyText.component(
+                                        MessageConfig.codeText("spectator.focus-overview"))
+                                : LegacyText.legacyComponent(team.getColoredName()));
+        return true;
     }
 }

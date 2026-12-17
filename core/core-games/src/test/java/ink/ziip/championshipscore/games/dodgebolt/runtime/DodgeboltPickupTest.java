@@ -12,6 +12,9 @@ import ink.ziip.championshipscore.games.dodgebolt.model.DodgeboltSide;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+
 import org.bukkit.*;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -30,6 +33,8 @@ class DodgeboltPickupTest {
             left = UUID.randomUUID(),
             token = UUID.randomUUID();
     private final List<UUID> removed = new ArrayList<>();
+    private final List<String> confirmations = new ArrayList<>();
+    private final List<Float> volumes = new ArrayList<>();
     private Object previous;
     private DodgeboltSession owner, idle;
     private DodgeboltEvents first, second;
@@ -46,6 +51,18 @@ class DodgeboltPickupTest {
                         (p, m, a) ->
                                 switch (m.getName()) {
                                     case "getUniqueId" -> right;
+                                    case "getName" -> "Archer";
+                                    case "sendActionBar" -> {
+                                        confirmations.add(
+                                                PlainTextComponentSerializer.plainText()
+                                                        .serialize((Component) a[0]));
+                                        yield null;
+                                    }
+                                    case "playSound" -> {
+                                        assertEquals("minecraft:entity.item.pickup", a[1]);
+                                        volumes.add((Float) a[2]);
+                                        yield null;
+                                    }
                                     case "getGameMode" -> GameMode.SURVIVAL;
                                     case "getLocation" -> new Location(world, 1, 1, 1);
                                     default -> throw new AssertionError(m);
@@ -121,6 +138,8 @@ class DodgeboltPickupTest {
         assertTrue(annotation.ignoreCancelled());
         handlers.forEach(handler -> handler.onPickupComplete(event));
         assertNull(owner.droppedTokenSide(item));
+        assertEquals(List.of("箭矢拾取 · Archer"), confirmations);
+        assertEquals(List.of(.20f), volumes);
         owner.clearDroppedTokens();
         assertTrue(removed.isEmpty());
     }

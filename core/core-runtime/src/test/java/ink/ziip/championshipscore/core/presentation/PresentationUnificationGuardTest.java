@@ -104,12 +104,20 @@ class PresentationUnificationGuardTest {
                 String text = String.valueOf(value);
                 String location = resource + ":" + path;
                 assertFalse(legacy.matcher(text).find(), location);
-                if (!path.startsWith("palette.")
-                        && !path.endsWith(".background")
-                        && !path.endsWith(".color"))
+                if (resource.equals("message.yml")) {
+                    if (!path.startsWith("palette.")
+                            && !path.equals("brand")
+                            && !path.matches("catalog[.]games[.][^.]+[.]color")
+                            && !path.matches(
+                                    "presentation[.]world-text[.]profiles[.][^.]+[.]background"))
+                        assertFalse(BARE_HEX.matcher(text).find(), location);
+                } else if (resource.equals("gui.yml") || resource.equals("rules.yml")) {
+                    assertFalse(BARE_HEX.matcher(text).find(), location);
+                } else {
                     assertFalse(
                             BARE_HEX.matcher(COLOR_TAG.matcher(text).replaceAll("")).find(),
                             location);
+                }
                 if (resource.equals("gui.yml")
                         && path.endsWith(".title")
                         && !text.isBlank()

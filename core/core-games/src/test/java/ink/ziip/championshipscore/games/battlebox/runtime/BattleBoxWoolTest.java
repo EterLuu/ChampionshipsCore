@@ -16,6 +16,24 @@ import org.junit.jupiter.api.Test;
 import java.util.*;
 
 class BattleBoxWoolTest {
+
+    @Test
+    void woolBarRoundTripsNineColoredSquaresThroughMiniMessage() {
+        var format = net.kyori.adventure.text.minimessage.MiniMessage.miniMessage();
+        var plain =
+                net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        for (int r = 0; r <= 9; r++)
+            for (int l = 0; l <= 9 - r; l++) {
+                var bar = new BattleBoxMatch.WoolCount(r, l).bar("#cc3355", "#0088cc");
+                var encoded = format.serialize(bar);
+                assertEquals(
+                        "■".repeat(r) + "□".repeat(9 - r - l) + "■".repeat(l),
+                        plain.serialize(format.deserialize(encoded)));
+                if (r > 0) assertTrue(encoded.toLowerCase(Locale.ROOT).contains("#cc3355"));
+                if (l > 0) assertTrue(encoded.toLowerCase(Locale.ROOT).contains("#0088cc"));
+            }
+    }
+
     @Test
     void countsOnlyTeamWoolAndReadsExternalChangesOnTheNextScan() throws Exception {
         var f = new Fixture();

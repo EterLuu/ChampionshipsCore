@@ -231,7 +231,7 @@ final class ShowdownCombat {
         area.syncAmmoItem(player, gun);
         World world = player.getWorld();
         if (world != null)
-            world.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.9F, 1.05F);
+            world.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.28F, 1.05F);
         LaserCombatMessages.showReloadComplete(player, gun);
     }
 }

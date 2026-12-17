@@ -38,6 +38,12 @@ public final class BingoItemCounts {
         }
     }
 
+    int amount(Material material, String effect) {
+        return effect == null
+                ? counts.getOrDefault(material, 0)
+                : potions.getOrDefault(new Potion(material, effect), 0);
+    }
+
     public boolean has(Material material, int count) {
         return counts.getOrDefault(material, 0) >= count;
     }

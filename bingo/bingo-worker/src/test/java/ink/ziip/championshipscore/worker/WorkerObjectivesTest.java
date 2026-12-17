@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoMilestones;
 import ink.ziip.championshipscore.protocol.BingoTaskSpec;
 
 import org.bukkit.Material;
@@ -27,6 +28,78 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 class WorkerObjectivesTest {
+
+    @Test
+    void trackingAndPollingShareHighWaterMarksAndHonorOtherTeamMembersClaims() {
+        var objectives =
+                new WorkerObjectives(
+                        List.of(
+                                new BingoTaskSpec(
+                                        0,
+                                        "craft",
+                                        "event",
+                                        Map.of("trigger", "craft_unique", "count", "4")),
+                                new BingoTaskSpec(
+                                        1,
+                                        "kill",
+                                        "event",
+                                        Map.of(
+                                                "trigger",
+                                                "kill_family",
+                                                "param",
+                                                "UNDEAD",
+                                                "count",
+                                                "10"))));
+        var player = playerWithInventory();
+        var seen = new java.util.ArrayList<String>();
+        java.util.function.Consumer<BingoMilestones.Step> record =
+                step -> seen.add(step.done() + "/" + step.total());
+        objectives.recordDistinct(player, "craft_unique", "LADDER");
+        objectives.matchingEvents(player, i -> true, record);
+        objectives.matching(player, i -> true, record);
+        objectives.recordDistinct(player, "craft_unique", "FURNACE");
+        for (int t = 0; t < 10; t++) {
+            objectives.recordCount(player, "kill_family:UNDEAD");
+            objectives.matchingEvents(player, i -> i == 1, record);
+        }
+        assertEquals(List.of("1/4", "5/10", "9/10"), seen);
+    }
+
+    @Test
+    void milestonesResetOnlyWithTheLayoutAndIgnoreIneligibleCells() {
+        var specs =
+                List.of(
+                        new BingoTaskSpec(
+                                0,
+                                "set",
+                                "all_of",
+                                Map.of("materials", "TORCH,SOUL_TORCH,STONE,DIRT")),
+                        new BingoTaskSpec(
+                                1, "coal", "item", Map.of("material", "COAL", "count", "20")));
+        var objectives = new WorkerObjectives(specs);
+        var contents = new ItemStack[5];
+        var player = playerWithInventory(contents);
+        var materials = List.of(Material.TORCH, Material.SOUL_TORCH, Material.STONE, Material.DIRT);
+        var seen = new java.util.ArrayList<String>();
+        java.util.function.Consumer<BingoMilestones.Step> record =
+                step -> seen.add(step.done() + "/" + step.total());
+        for (int count : List.of(1, 0, 1, 2, 1, 2, 3, 4)) {
+            for (int i = 0; i < 4; i++) contents[i] = i < count ? stack(materials.get(i), 1) : null;
+            objectives.matching(player, i -> true, record);
+        }
+        contents[3] = null;
+        for (int count : List.of(9, 10, 10, 8, 12, 17, 18, 16, 19, 20)) {
+            contents[4] = stack(Material.COAL, count);
+            objectives.matching(player, i -> i == 1, record);
+        }
+        assertEquals(List.of("1/4", "2/4", "3/4", "10/20", "18/20"), seen);
+        var next = objectives.nextLayout(specs);
+        next.matching(player, i -> false, record);
+        assertEquals(5, seen.size());
+        next.matching(player, i -> true, record);
+        assertEquals("3/4", seen.getLast());
+    }
+
     @Test
     void oneInventoryObservationIncludesTheOffhandAndRequiresEachMemberToReachTheCount() {
         var objectives =

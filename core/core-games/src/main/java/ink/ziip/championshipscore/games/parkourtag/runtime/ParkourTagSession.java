@@ -18,6 +18,7 @@ import ink.ziip.championshipscore.games.parkourtag.geometry.ParkourTagGeometry;
 import ink.ziip.championshipscore.games.parkourtag.presentation.ParkourTagSidebar;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import net.kyori.adventure.text.format.TextDecoration;
@@ -619,26 +620,17 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
             victim.playHurtAnimation(0F);
             Location loc = victim.getLocation();
             if (loc != null && loc.getWorld() != null) {
-                loc.getWorld()
-                        .spawnParticle(
-                                Particle.CRIT, loc.clone().add(0, 1, 0), 25, 0.4, 0.6, 0.4, 0.15);
-                loc.getWorld()
-                        .spawnParticle(
-                                Particle.SMOKE, loc.clone().add(0, 1, 0), 15, 0.3, 0.5, 0.3, 0.04);
-                loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_DEATH, 0.85F, 1.0F);
+                new NearbyParticles(loc).emit(Particle.CRIT, 1, 10, .4, .6, .4, .05);
             }
-            victim.sendTitle(
-                    LegacyText.translateColorCodes(
-                            MessageConfig.codeText("games.common.elimination.caught-title")),
-                    LegacyText.translateColorCodes(
+            CoreMessages.pushToast(
+                    victim,
+                    "caught",
+                    LegacyText.component(
                             MessageConfig.codeText(
                                     "games.common.elimination.caught-sub",
-                                    CoreMessages.formatPlayerName(plugin, assailant))),
-                    0,
-                    35,
-                    10);
+                                    CoreMessages.formatPlayerName(plugin, assailant))));
             respawns.deferElimination(victim, spectatorSpawn(), false);
-            assailant.playSound(assailant, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1F);
+            assailant.playSound(assailant, Sound.BLOCK_NOTE_BLOCK_CHIME, .22f, 1.18f);
             addPlayerPoints(
                     assailant.getUniqueId(), config.games().parkourTag().scoring().tagKill());
 
@@ -648,7 +640,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                             .replace("%chaser%", CoreMessages.formatPlayerName(plugin, assailant));
             sendMessageToChaserArea(match, assailant.getUniqueId(), message);
 
-            updateAndAnnounce(match);
+            updateAndAnnounce(match, true);
             return false;
         }
         return true;
@@ -664,6 +656,10 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
 
     /** Recomputes a match's team survival and announces any team that was just fully caught. */
     private void updateAndAnnounce(ParkourTagMatch match) {
+        updateAndAnnounce(match, false);
+    }
+
+    private void updateAndAnnounce(ParkourTagMatch match, boolean tagged) {
         for (ChampionshipTeam caught : match.updateTeamSurviveTimes(elapsed())) {
             String message =
                     ParkourTagMessages.PARKOUR_TAG_WHOLE_TEAM_WAS_KILLED.replace(
@@ -671,6 +667,25 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
             // A team's escapees play in the OPPOSITE cage, so announce there.
             if (caught.equals(match.getRight())) sendMessageToLeftArea(match, message);
             else sendMessageToRightArea(match, message);
+            if (!tagged) continue;
+            var survivors =
+                    match.mirrorSurvivors(caught).stream()
+                            .filter(this::isGameplayParticipant)
+                            .map(Bukkit::getPlayer)
+                            .filter(java.util.Objects::nonNull)
+                            .toList();
+            if (survivors.isEmpty()) continue;
+            int court = caught.equals(match.getRight()) ? 1 : 0;
+            var pill =
+                    LegacyText.component(MessageConfig.codeText("games.ParkourTag.mirror-clear"));
+            java.util.function.Consumer<Player> send =
+                    player -> {
+                        CoreMessages.pushToast(player, "mirror-clear", pill);
+                        player.playSound(
+                                player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .26f, 1.26f);
+                    };
+            survivors.forEach(send);
+            forFocused(focus -> focus.arena() == court, send);
         }
     }
 
@@ -910,5 +925,24 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                         at.getWorld() != null
                                 && at.getWorld().getName().equals(config.runtimeWorldName())
                                 && zone.contains(at));
+    }
+
+    @Override
+    public int focusArena(UUID id) {
+        return locatorArenaOf(id);
+    }
+
+    @Override
+    public boolean focusContains(int index, Location at) {
+        return match != null && (index == 0 ? match.isInLeftArea(at) : match.isInRightArea(at));
+    }
+
+    @Override
+    public java.util.Map<Integer, Location> focusLocations() {
+        if (match == null) return java.util.Map.of();
+        var result = new java.util.LinkedHashMap<Integer, Location>();
+        result.put(0, match.getLeftAreaEscapeeSpawns().getFirst());
+        result.put(1, match.getRightAreaEscapeeSpawns().getFirst());
+        return result;
     }
 }

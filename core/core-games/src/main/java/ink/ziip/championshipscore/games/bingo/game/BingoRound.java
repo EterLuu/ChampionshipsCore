@@ -24,6 +24,7 @@ import ink.ziip.championshipscore.games.bingo.util.BingoTeamAdapter;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoAdvancementBaselines;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoBlockActions;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoMilestones;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveMatcher;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveMatcher.*;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveProgressTracker;
@@ -64,6 +65,18 @@ public final class BingoRound {
     private final CardSize size;
     private final long seed;
     private final BingoBoard board;
+
+    @FunctionalInterface
+    public interface MilestoneListener {
+        void reached(Player player, GameTask task, BingoMilestones.Step step);
+    }
+
+    private MilestoneListener listener = (player, task, step) -> {};
+
+    public void onMilestone(MilestoneListener listener) {
+        this.listener = listener;
+    }
+
     private LayoutProgress layoutProgress = new LayoutProgress();
     private final BingoVariantRules variant;
     private final boolean locksTasks;
@@ -88,6 +101,7 @@ public final class BingoRound {
     private final Map<UUID, ItemStack> playerMapItems = new HashMap<>();
 
     public static final class LayoutProgress {
+        private final BingoMilestones milestones = new BingoMilestones();
 
         private record CompiledCard(
                 BingoStatistics statistics,
@@ -535,7 +549,15 @@ public final class BingoRound {
                         index -> canAttempt(team, index, tasks.get(index)),
                         select.apply(objectives),
                         objectives.statistics(),
-                        eventTracker);
+                        eventTracker,
+                        layoutProgress.milestones.observe(
+                                player.getUniqueId(),
+                                step -> {
+                                    var task = tasks.get(step.cell());
+                                    if (task.isHidden() || !canAttempt(team, step.cell(), task))
+                                        return;
+                                    listener.reached(player, task, step);
+                                }));
         if (matches.isEmpty()) return List.of();
         var completed = new ArrayList<CompletionResult>();
         for (int index : matches)

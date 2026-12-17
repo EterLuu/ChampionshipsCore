@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles.Profile;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
 import ink.ziip.championshipscore.games.iamnotarobot.model.*;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderDeck;
@@ -234,7 +235,7 @@ final class SliderStation {
     }
 
     private void action(Player p, String key, Object... args) {
-        p.sendActionBar(LegacyText.component(RobotSession.text(key, args)));
+        CoreMessages.sendActionBar(p, LegacyText.component(RobotSession.text(key, args)));
     }
 
     void sample(Player p, int tick, boolean solo, boolean done, SliderHall assigned) {
@@ -248,7 +249,7 @@ final class SliderStation {
                             : RobotSession.text("slider-other", ownerName, hall.name(), assigned);
             if (state.intruder(id))
                 hint = RobotSession.text("slider-occupied", ownerName) + " · " + hint;
-            p.sendActionBar(LegacyText.component(hint));
+            CoreMessages.sendActionBar(p, LegacyText.component(hint));
             return;
         }
         if (state.intruder(id)) {
@@ -269,7 +270,8 @@ final class SliderStation {
             equip(p);
             drawHeld(p);
             if (!solo) {
-                p.sendActionBar(
+                CoreMessages.sendActionBar(
+                        p,
                         LegacyText.component(
                                 ink.ziip.championshipscore.core.config.message.MessageConfig
                                         .codeText("games.IAmNotARobot.slider-grip-hint")));
@@ -308,7 +310,7 @@ final class SliderStation {
                 feedback = label(8, 4, .34, 3.4f);
                 text(feedback, "slider-fail");
                 overlayUntil = tick + 40;
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, .85f, .55f);
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, .20f, 1.1f);
             }
             case ALIGNED -> {
                 screen.move(col, 2);
@@ -330,7 +332,7 @@ final class SliderStation {
         var id = state.holder();
         var holder = id == null ? null : Bukkit.getPlayer(id);
         if (holder != null && holdsRail.test(holder))
-            holder.playSound(holder.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, .7f, 1.35f);
+            holder.playSound(holder.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .28f, 1.35f);
         return true;
     }
 

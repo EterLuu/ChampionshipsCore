@@ -391,6 +391,25 @@ public final class ConquestFloorPlan {
         return r << 16 | g << 8 | b;
     }
 
+    public void equipSpectator(Player player) {
+        if (item == null) return;
+        var tool = item.clone();
+        tool.editMeta(
+                meta ->
+                        meta.displayName(
+                                LegacyText.component(
+                                        MessageConfig.codeText("spectator.map-conquest"))));
+        player.getInventory().setItem(4, tool);
+        push(player);
+    }
+
+    public void clearSpectator(Player player) {
+        forget(player.getUniqueId());
+        var current = player.getInventory().getItem(4);
+        if (channel != null && VirtualMaps.boundTo(current, channel.mapId()))
+            player.getInventory().setItem(4, null);
+    }
+
     public void equip(Player player) {
         if (item == null) return;
         player.getInventory().setItemInOffHand(item.clone());

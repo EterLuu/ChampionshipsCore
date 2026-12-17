@@ -40,6 +40,10 @@ values:
     dirty: "<accent><bold>⚠ 修改尚未发布，不能用于比赛</bold>"
     complete: "<success><bold>✓ 配置完整且已发布</bold>"
   game:
+    score-line: "<muted>本局得分：<accent>{score.personal} <subtle>• <muted>本队 <highlight>{score.team}"
+    follow-line: "<muted>{spectator.area}<primary>{spectator.focus} <accent>{score.personal} <subtle>• {viewer.team} <highlight>{score.team}"
+    focus-line: "<muted>{spectator.area}{viewer.team} <subtle>· <highlight>{score.team} <muted>积分"
+    overview: "<muted>全场总览 <subtle>· <primary>队伍积分"
     role-spectator: "观战"
     role-participant: "参赛"
     spectator: "<muted>观战者"
@@ -58,6 +62,11 @@ values:
       end: "<accent>已结束"
   match:
     undecided: "<muted>待定"
+  decarnival:
+    pending: "<muted>待获取"
+  parkourtag:
+    cleared: "<success>已清场"
+    remaining: "<primary>剩余 {count}"
   riptide:
     challenge:
       waiting: "<muted>等待开始"
@@ -128,6 +137,21 @@ boards:
       - ''
       - '{style.footer}'
 
+  voting:
+    title: '{style.title}'
+    lines:
+      - '{style.separator}'
+      - '<primary>第 <accent>{vote.round}<muted>/{vote.round-max} <primary>轮 <muted>• <highlight>{vote.weight}x'
+      - '<muted>剩余时间 <primary>{vote.time}'
+      - '<muted>已投票 <info>{vote.turnout}'
+      - ''
+      - '<muted>我的选择 <primary>{vote.my-choice}'
+      - ''
+      - '<highlight>本轮票选'
+      - '{vote.top-entries}'
+      - '{style.separator}'
+      - '{style.footer}'
+    entry: '<subtle>{vote.rank} <primary>{vote.game} <subtle>· <accent>{vote.count} <muted>票'
   daily-lobby:
     title: '{style.title}'
     lines:
@@ -184,10 +208,23 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
+        - '<muted>中心羊毛：{battlebox.wool}'
         - '<muted>所选套装：<accent>{battlebox.kit}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
+        - '<muted>中心羊毛：{battlebox.wool}'
+        - '<muted>所选套装：<accent>{battlebox.kit}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     ParkourTag:
@@ -197,10 +234,23 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
+        - '<muted>本场剩余：<primary>{parkourtag.runners} <subtle>· <muted>镜像场 {parkourtag.status}'
         - '<muted>本轮角色：<accent>{parkourtag.role}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
+        - '<muted>本场剩余：<primary>{parkourtag.runners} <subtle>· <muted>镜像场 {parkourtag.status}'
+        - '<muted>选手角色：<accent>{parkourtag.role}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     TNTRun:
@@ -210,9 +260,21 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
+        - '<muted>落雨倒计时：<info>{tntrun.rain-countdown} <muted>秒'
         - '<muted>剩余存活：<accent>{tntrun.alive}<muted>人'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>落雨倒计时：<info>{tntrun.rain-countdown} <muted>秒'
+        - '<muted>剩余存活：<accent>{tntrun.alive}<muted>人'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     SkyWars:
@@ -222,11 +284,23 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>边界距离：<danger>{skyisland.border-distance}<muted>格'
         - '<muted>存活队伍：<accent>{skyisland.teams}<muted>队'
         - '<muted>存活玩家：<accent>{skyisland.alive}<muted>人'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>边界距离：<danger>{skyisland.border-distance}<muted>格'
+        - '<muted>存活队伍：<accent>{skyisland.teams}<muted>队'
+        - '<muted>存活玩家：<accent>{skyisland.alive}<muted>人'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     SkyBlockle:
@@ -236,11 +310,23 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>边界距离：<danger>{skyisland.border-distance}<muted>格'
         - '<muted>存活队伍：<accent>{skyisland.teams}<muted>队'
         - '<muted>存活玩家：<accent>{skyisland.alive}<muted>人'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>边界距离：<danger>{skyisland.border-distance}<muted>格'
+        - '<muted>存活队伍：<accent>{skyisland.teams}<muted>队'
+        - '<muted>存活玩家：<accent>{skyisland.alive}<muted>人'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     HotyCodyDusky:
@@ -250,15 +336,28 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>当前阶段：{hoty.phase}'
         - '<muted>我的状态：{hoty.state}'
         - '<muted>持鱼招数：<primary>{hoty.skill}'
-        - ''
         - '<muted>剩余存活：<accent>{hoty.alive-players}<muted>人 <subtle>• <accent>{hoty.alive-teams}<muted>队'
         - '<special>持鱼目标 <muted>({hoty.holder-count})'
         - '{hoty.holders}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>当前阶段：{hoty.phase}'
+        - '<muted>选手状态：{hoty.state}'
+        - '<muted>持鱼招数：<primary>{hoty.skill}'
+        - '<muted>剩余存活：<accent>{hoty.alive-players}<muted>人 <subtle>• <accent>{hoty.alive-teams}<muted>队'
+        - '<special>持鱼目标 <muted>({hoty.holder-count})'
+        - '{hoty.holders}'
         - '{style.footer}'
 
     TGTTOS:
@@ -269,10 +368,22 @@ boards:
         - '{game.round-line}'
         - '<muted>本轮地图：<primary>{game.map}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>已抵达终点：<accent>{tgttos.arrived}'
         - '<muted>本队未抵达：<accent>{tgttos.team-remaining}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>本轮地图：<primary>{game.map}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>已抵达终点：<accent>{tgttos.arrived}'
+        - '<muted>队内未抵达：<accent>{tgttos.team-remaining}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     LaserShowdown:
@@ -284,12 +395,22 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>个人击杀：<accent>{lasershowdown.kills}'
-        - ''
         - '<special>乱斗总榜'
         - '{ranking}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>个人击杀：<accent>{lasershowdown.kills}'
+        - '<special>乱斗总榜'
+        - '{ranking}'
         - '{style.footer}'
 
     ParkourWarrior:
@@ -299,12 +420,23 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
-        - '<special>达成关卡'
         - '<muted>主线：<accent>5-{parkourwarrior.main-total}'
         - '<muted>支线：<primary>1-{parkourwarrior.sub1}/2-{parkourwarrior.sub2}/3-{parkourwarrior.sub3}/4-{parkourwarrior.sub4}'
         - '<muted>星级：<accent>2☆:{parkourwarrior.star2} <primary>3☆:{parkourwarrior.star3} <highlight>4☆:{parkourwarrior.star4} <highlight>5☆:{parkourwarrior.star5}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>主线：<accent>5-{parkourwarrior.main-total}'
+        - '<muted>支线：<primary>1-{parkourwarrior.sub1}/2-{parkourwarrior.sub2}/3-{parkourwarrior.sub3}/4-{parkourwarrior.sub4}'
+        - '<muted>星级：<accent>2☆:{parkourwarrior.star2} <primary>3☆:{parkourwarrior.star3} <highlight>4☆:{parkourwarrior.star4} <highlight>5☆:{parkourwarrior.star5}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     DragonEggCarnival:
@@ -313,9 +445,10 @@ boards:
         - '{style.separator}'
         - '<highlight>最终对决：<highlight><bold>{game.name}</bold>'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
-        - '{decarnival.team} <muted>: <accent>{decarnival.team-wins}<muted>/2'
-        - '{decarnival.rival} <muted>: <accent>{decarnival.rival-wins}<muted>/2'
+        - '{match.right} <accent>{decarnival.right-points} <subtle>· <accent>{decarnival.left-points} {match.left}'
+        - '<muted>第 <primary>{decarnival.round} <muted>局 <subtle>· <muted>龙蛋 {decarnival.egg}'
         - ''
         - '{style.footer}'
 
@@ -328,12 +461,22 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>本队任务：<accent>{viewer.tasks}'
-        - ''
         - '<special>积分总榜'
         - '{ranking}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>已完成任务：<accent>{viewer.tasks}'
+        - '<special>积分总榜'
+        - '{ranking}'
         - '{style.footer}'
 
     IAmNotARobot:
@@ -343,10 +486,21 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>所属队伍：{viewer.team}'
         - '<muted>当前关卡：<info>{robot.room}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>所属队伍：{viewer.team}'
+        - '<muted>当前关卡：<info>{robot.room}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     CraftingFeast:
@@ -356,6 +510,7 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>本队积分：<accent>{craftingfeast.score}'
         - '<muted>订单：<success>{craftingfeast.completed} <subtle>• <muted>流失：<danger>{craftingfeast.missed}'
@@ -363,6 +518,19 @@ boards:
         - '<muted>口碑：{craftingfeast.rating}'
         - '<muted>连单：<highlight>{craftingfeast.streak}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>订单积分：<accent>{craftingfeast.score}'
+        - '<muted>订单：<success>{craftingfeast.completed} <subtle>• <muted>流失：<danger>{craftingfeast.missed}'
+        - '<muted>外卖送出：<info>{craftingfeast.delivered}'
+        - '<muted>口碑：{craftingfeast.rating}'
+        - '<muted>连单：<highlight>{craftingfeast.streak}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     BuildMart:
@@ -372,11 +540,23 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>完成建筑：<accent>{buildmart.completed}'
         - '<muted>累计星数：<accent>{buildmart.stars}'
         - '<highlight>黄金蓝图：<highlight>{buildmart.golden-blueprint}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>完成建筑：<accent>{buildmart.completed}'
+        - '<muted>累计星数：<accent>{buildmart.stars}'
+        - '<highlight>黄金蓝图：<highlight>{buildmart.golden-blueprint}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     Dodgebolt:
@@ -400,6 +580,7 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>当前名次：<accent>{acerace.position}'
         - '<muted>当前圈数：<accent>{acerace.lap}'
@@ -407,6 +588,19 @@ boards:
         - '<muted>圈速：<highlight>{acerace.lap-times}'
         - '<muted>已完赛：<primary>{acerace.finished}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>当前名次：<accent>{acerace.position}'
+        - '<muted>当前圈数：<accent>{acerace.lap}'
+        - '<muted>检查点：<primary>{acerace.checkpoint}'
+        - '<muted>圈速：<highlight>{acerace.lap-times}'
+        - '<muted>已完赛：<primary>{acerace.finished}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     RiptideRush:
@@ -416,11 +610,23 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>航线进度：<accent>{riptide.progress}'
         - '<muted>剩余参赛：<accent>{riptide.alive}<muted>人'
         - '<muted>当前挑战：{riptide.challenge}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>航线进度：<accent>{riptide.progress}'
+        - '<muted>剩余参赛：<accent>{riptide.alive}<muted>人'
+        - '<muted>当前挑战：{riptide.challenge}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     FrostbiteConquest:
@@ -432,12 +638,24 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
+        - '<muted>下一阶段：<primary>{conquest.next}'
         - '<muted>玩家状态：{conquest.state} <subtle>• <accent>{conquest.score}'
-        - ''
         - '<special>积分总榜'
         - '{ranking}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>下一阶段：<primary>{conquest.next}'
+        - '<muted>玩家状态：{conquest.state} <subtle>• <accent>{conquest.score}'
+        - '<special>积分总榜'
+        - '{ranking}'
         - '{style.footer}'
 
     FrostbiteFrenzy:
@@ -447,10 +665,21 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>本局击杀：<accent>{frostbite.kills}'
         - '<muted>玩家状态：{frostbite.state}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>本局击杀：<accent>{frostbite.kills}'
+        - '<muted>玩家状态：{frostbite.state}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     LaserBox:
@@ -460,11 +689,23 @@ boards:
         - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
         - '{game.round-line}'
         - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
         - ''
         - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
         - '<muted>比分：<accent>{laserbox.right-progress} <muted>: <accent>{laserbox.left-progress}'
         - '<muted>本局击杀：<accent>{laserbox.kills}'
         - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
+        - '<muted>比分：<accent>{laserbox.right-progress} <muted>: <accent>{laserbox.left-progress}'
+        - '<muted>本局击杀：<accent>{laserbox.kills}'
+        - '{spectator.leaders}'
         - '{style.footer}'
 
     SulfurSoccer:

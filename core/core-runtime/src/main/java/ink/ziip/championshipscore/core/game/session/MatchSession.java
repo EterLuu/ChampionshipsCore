@@ -8,16 +8,21 @@ import ink.ziip.championshipscore.core.game.flow.*;
 import ink.ziip.championshipscore.core.game.framework.*;
 import ink.ziip.championshipscore.core.game.instance.*;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.spectate.*;
+import ink.ziip.championshipscore.core.game.spectate.SpectatorFocus;
 import ink.ziip.championshipscore.core.game.venue.*;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.spi.game.*;
 
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -194,6 +199,84 @@ public abstract class MatchSession<C extends BaseGameConfig>
         return inside(at);
     }
 
+    private final SpectatorFocusResolver focus = new SpectatorFocusResolver(this);
+
+    public final SpectatorFocusResolver focus() {
+        return focus;
+    }
+
+    public Map<Integer, Location> focusLocations() {
+        if (this instanceof PairedMatchSession<?> && spectatorSpawn() != null)
+            return Map.of(slot.getCopyIndex(), spectatorSpawn());
+        return spectatorArenaLocations();
+    }
+
+    public ChampionshipTeam stationTeam(int arena) {
+        if (!(venue() instanceof TeamLaneVenue)) return null;
+        int index = activeSubArenas.indexOf(arena);
+        return index < 0 || index >= teams.size() ? null : teams.get(index);
+    }
+
+    public boolean focusContains(int arena, Location at) {
+        return venue() instanceof PartitionedGridVenue
+                ? venue().contains(at, List.of(arena))
+                : inside(at);
+    }
+
+    /** Display-only estimates. Settlement always reads the slot ledger directly. */
+    public Optional<Map<UUID, Double>> provisionalScores() {
+        return Optional.empty();
+    }
+
+    protected final void forFocused(
+            java.util.function.Predicate<SpectatorFocus> selected,
+            java.util.function.Consumer<Player> send) {
+        plugin.getGameManager().getSpectatorManager().forFocused(slot, selected, send);
+    }
+
+    protected final void forTeam(ChampionshipTeam team, java.util.function.Consumer<Player> send) {
+        for (UUID id : team.getMembers()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null && isGameplayParticipant(player)) send.accept(player);
+        }
+        forFocused(
+                focus ->
+                        team.equals(focus.team())
+                                || (focus.player() != null
+                                        && team.getMembers().contains(focus.player())),
+                send);
+    }
+
+    public int focusArena(UUID player) {
+        if (slot.getGameTypeEnum().pairedCopies()) return slot.getCopyIndex();
+        if (venue() instanceof TeamLaneVenue || hasTeamBaseMenu()) {
+            for (int i = 0; i < teams.size(); i++)
+                if (teams.get(i).getMembers().contains(player))
+                    return hasTeamBaseMenu() ? i : activeSubArenas.get(i);
+        }
+        return -1;
+    }
+
+    public ChampionshipTeam inspectedTeam(UUID viewer) {
+        return null;
+    }
+
+    public Location spectatorHub() {
+        return spectatorSpawn();
+    }
+
+    public Map<String, Object> spectatorBaseMetrics(ChampionshipTeam team) {
+        return Map.of();
+    }
+
+    public Set<Integer> spectatorToolSlots() {
+        return Set.of();
+    }
+
+    public boolean handleSpectatorTool(Player player, SpectatorControlAction action) {
+        return false;
+    }
+
     public void showSpectatorOverlay(Player player) {}
 
     public void clearSpectatorOverlay(Player player) {}
@@ -285,6 +368,10 @@ public abstract class MatchSession<C extends BaseGameConfig>
 
     public final void addPlayerPoints(UUID id, double amount) {
         if (current() && contains(id)) slot.addPlayerPoints(id, amount);
+    }
+
+    public final void addPlayerPoints(UUID id, double amount, @Nullable String reason) {
+        if (current() && contains(id)) slot.addPlayerPoints(id, amount, reason);
     }
 
     public void handlePlayerDeath(PlayerDeathEvent event) {}

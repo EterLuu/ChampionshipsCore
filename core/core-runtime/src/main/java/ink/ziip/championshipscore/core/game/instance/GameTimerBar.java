@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.core.game.instance;
 
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.Bukkit;
 import org.bukkit.boss.*;
@@ -13,6 +14,7 @@ public class GameTimerBar {
     private final SlotLifecycle<?> area;
     private BossBar bar;
     private int preparationDuration;
+    private int lastCueSecond = -1;
 
     GameTimerBar(SlotLifecycle<?> area) {
         this.area = area;
@@ -20,11 +22,22 @@ public class GameTimerBar {
 
     void preparation(String title, int remaining) {
         preparationDuration = Math.max(Math.max(1, remaining), preparationDuration);
-        show(title, remaining, preparationDuration);
+        show(title, remaining, preparationDuration, BarColor.BLUE);
     }
 
     public void show(String title, int remaining, int duration) {
-        show(title, remaining, duration, BarColor.YELLOW);
+        show(title, remaining, duration, defaultColor(remaining, duration));
+        if (area.isDisposed()
+                || area.getGameStageEnum() != GameStageEnum.PROGRESS
+                || remaining == lastCueSecond) return;
+        lastCueSecond = remaining;
+        if (remaining > 0 && remaining <= 5) area.audience().timerNote(remaining);
+    }
+
+    static BarColor defaultColor(int remaining, int duration) {
+        return remaining > 0 && remaining <= Math.min(30, Math.max(10, duration / 3))
+                ? BarColor.RED
+                : BarColor.YELLOW;
     }
 
     public void show(String title, int remaining, int duration, BarColor color) {
@@ -66,6 +79,7 @@ public class GameTimerBar {
 
     public void clear() {
         preparationDuration = 0;
+        lastCueSecond = -1;
         BossBar previous = bar;
         bar = null;
         if (previous != null) previous.removeAll();

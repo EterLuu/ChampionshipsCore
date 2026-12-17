@@ -12,6 +12,22 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 class GameIntroductionsTest {
+    @Test
+    void votingDefaultsAndOptOut() throws Exception {
+        var yaml = document();
+        var defaults = GameIntroductions.VotingSettings.DEFAULT;
+        assertEquals(defaults, GameIntroductions.parse(yaml).voting());
+        yaml.set("voting", null);
+        assertEquals(defaults, GameIntroductions.parse(yaml).voting());
+        yaml.set("voting.duration-seconds", 4);
+        yaml.set("voting.blind-final-seconds", -1);
+        assertEquals(defaults, GameIntroductions.parse(yaml).voting());
+        yaml.set("voting.duration-seconds", 5);
+        yaml.set("voting.blind-final-seconds", 0);
+        assertEquals(
+                new GameIntroductions.VotingSettings(5, 0), GameIntroductions.parse(yaml).voting());
+    }
+
     private static YamlConfiguration document() throws Exception {
         var yaml = new YamlConfiguration();
         try (var in = GameIntroductionsTest.class.getResourceAsStream("/rules.yml")) {

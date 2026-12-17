@@ -22,7 +22,6 @@ import ink.ziip.championshipscore.games.acerace.model.AceRaceProgress.PlacementR
 import ink.ziip.championshipscore.games.acerace.model.AceRaceProgressPoint;
 import ink.ziip.championshipscore.games.acerace.presentation.AceRaceSidebar;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -234,8 +233,28 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         }
         equipment.handleTrackBlockFeature(player);
 
+        int before = raceProgress.nextPoint(uuid);
+        int markers = track.captured.size();
         handleProgressPoint(player, previous, current);
         handleRespawnPoints(player, previous, current);
+        int reached = raceProgress.nextPoint(uuid);
+        // A single movement may cross several gates and a respawn marker together.
+        if (reached > before || track.captured.size() > markers) {
+            boolean gate = reached > before;
+            CoreMessages.pushToast(
+                    player,
+                    "race",
+                    CoreMessages.pill(
+                            "games.AceRace.checkpoint-progress",
+                            Map.of(
+                                    "cp",
+                                    gate ? reached : track.captured.size(),
+                                    "total",
+                                    gate
+                                            ? course.progressPoints().size()
+                                            : course.respawns().size())));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .22f, 1.24f);
+        }
         handleStartAndFinishLines(player, previous, current);
     }
 
@@ -273,7 +292,6 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         raceProgress.reachPoint(player.getUniqueId(), progressIndex + 1);
         equipment.applyProgressPointEquipment(player, progressPoint.equipment());
         equipment.announceProgressPointEquipment(player, progressPoint.equipment());
-        player.playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 0.7F, 1F);
     }
 
     private void handleRespawnPoints(
@@ -298,8 +316,6 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
             captured.add(index);
             track.respawn =
                     marker.point().destination(plugin.getServer().getWorld(slot.getWorldName()));
-            CoreMessages.sendActionBar(player, MessageConfig.codeText("games.AceRace.checkpoint"));
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.5F, 1.4F);
         }
     }
 
@@ -339,29 +355,20 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
                             .replace("%lap%", String.valueOf(lap))
                             .replace("%total%", String.valueOf(config.getLaps()));
             audience.message(message);
-            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1F);
-            int nextLap = lap + 1;
-            int totalLaps = config.getLaps();
-            long lapMs = Math.max(0L, result.lapMillis());
-            long lapMinutes = lapMs / 60_000L;
-            double lapSec = (lapMs % 60_000L) / 1000.0;
-            String split = String.format(java.util.Locale.ROOT, "%02d:%04.1f", lapMinutes, lapSec);
-            String lapSub =
-                    MessageConfig.codeText("games.AceRace.lap-split", nextLap, totalLaps, split);
-            if (nextLap == totalLaps) {
-                player.sendTitle(
-                        LegacyText.translateColorCodes(
-                                MessageConfig.codeText("games.AceRace.final-lap")),
-                        LegacyText.translateColorCodes(lapSub),
-                        0,
-                        35,
-                        10);
-            } else {
-                CoreMessages.sendActionBar(player, lapSub);
-            }
-            return;
-        }
-        finishPlayer(player);
+        } else finishPlayer(player);
+        long tenths = (Math.max(0L, result.lapMillis()) + 50) / 100;
+        String split =
+                String.format(
+                        java.util.Locale.ROOT,
+                        "%02d:%02d.%d",
+                        tenths / 600,
+                        (tenths / 10) % 60,
+                        tenths % 10);
+        CoreMessages.pushToast(
+                player,
+                "race",
+                CoreMessages.pill("games.AceRace.lap-time", Map.of("lap", lap, "time", split)));
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .22f, 1.36f);
     }
 
     /**
@@ -443,7 +450,6 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
                 AceRaceMessages.ACE_RACE_FINISHED
                         .replace("%player%", CoreMessages.formatPlayerName(plugin, player))
                         .replace("%place%", String.valueOf(place)));
-        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.4F);
         player.removePotionEffect(PotionEffectType.SPEED);
         player.removePotionEffect(PotionEffectType.DOLPHINS_GRACE);
         equipment.applyProgressPointEquipment(player, AceRaceEquipment.NONE);

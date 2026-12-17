@@ -962,4 +962,23 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         super(request);
         laserItemKey = new NamespacedKey(plugin, "lasershowdown-laser-item");
     }
+
+    @Override
+    public int focusArena(UUID id) {
+        var seat = assignments.seat(id);
+        return seat == null ? -1 : seat.arena();
+    }
+
+    @Override
+    public boolean focusContains(int index, Location at) {
+        return config.contains(at, index);
+    }
+
+    @Override
+    public Map<Integer, Location> focusLocations() {
+        Map<Integer, Location> result = new LinkedHashMap<>();
+        for (int i : activeSubArenas)
+            if (!areaLocations.get(i).isEmpty()) result.put(i, areaLocations.get(i).getFirst());
+        return result;
+    }
 }

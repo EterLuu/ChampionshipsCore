@@ -1,7 +1,9 @@
 package ink.ziip.championshipscore.worker;
 
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoMilestones;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
+import ink.ziip.championshipscore.platform.bukkit.hud.ActionBarCompositor;
 import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
@@ -636,6 +638,24 @@ final class WorkerMatchSession {
         clock.start();
     }
 
+    // Guarded by the session lock, including access from different entity regions.
+    private final ActionBarCompositor progressBars = new ActionBarCompositor();
+
+    synchronized void progressStatus(Player player, Component status) {
+        player.sendActionBar(progressBars.ambient(player.getUniqueId(), status));
+    }
+
+    synchronized void milestone(Player player, BingoMilestones.Step step, Component task) {
+        var presentation = manifest.runtimeRules().presentation();
+        String raw = presentation.messages().get("bingo.task-progress");
+        if (raw == null) return; // A frozen match created by an older Core still scores normally.
+        var template = WorkerTheme.format(presentation).parse(raw);
+        player.sendActionBar(
+                progressBars.pushToast(
+                        player.getUniqueId(), "bingo-progress", step.render(template, task)));
+        step.play(player);
+    }
+
     WorkerProgress progress() {
         return progress;
     }
@@ -933,12 +953,17 @@ final class WorkerMatchSession {
 
     private void updateSidebar() {
         var currentState = state();
-        var result = board.result();
+        var result = board.sidebarSnapshot();
         forEachOnlineParticipant(
                 (player, snapshot) -> {
                     if (state() == currentState) {
                         cards.push(player, snapshot);
-                        sidebar.render(player, snapshot, result, currentState);
+                        sidebar.render(
+                                player,
+                                snapshot,
+                                result,
+                                currentState,
+                                cards.selectedTeam(snapshot.uuid()));
                     }
                 });
     }
@@ -961,7 +986,12 @@ final class WorkerMatchSession {
 
     private void refreshSidebar(Player player, PlayerSnapshot viewer) {
         MatchState currentState = state();
-        sidebar.render(player, viewer, board.result(), currentState);
+        sidebar.render(
+                player,
+                viewer,
+                board.sidebarSnapshot(),
+                currentState,
+                cards.selectedTeam(viewer.uuid()));
     }
 
     Component message(String key, String... replacements) {

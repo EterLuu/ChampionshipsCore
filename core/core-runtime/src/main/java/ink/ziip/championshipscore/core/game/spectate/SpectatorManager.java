@@ -14,9 +14,11 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.gui.PlayerListMenuConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorSnapshot;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
+import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
@@ -126,6 +128,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 gameManager
                         .presence()
                         .participantSpectating(player.getUniqueId(), session.area(), false);
+                clearOverlay(player, session);
                 clearPresentation(player, session.external());
                 projectionChanged(player);
             }
@@ -184,7 +187,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
         var session = sessions.computeIfPresent(id, (ignored, current) -> current.renew());
         if (session != null) {
             Player player = Bukkit.getPlayer(id);
-            if (player != null) bindControls(player, session);
+            if (player != null) {
+                clearOverlay(player, session);
+                if (session.external())
+                    player.getInventory().setItem(hotbarSlot("focus-cycler", 2), null);
+                bindControls(player, session);
+            }
         }
     }
 
@@ -250,8 +258,19 @@ public final class SpectatorManager extends BaseManager implements Listener {
         prepareParticipant(player, area);
         applyPresentation(player);
         if (newlyEntered) {
-            CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("spectator.onboard-participant"));
+            var points = area.getPlayerPointsSnapshot().getOrDefault(uuid, 0d);
+            player.showTitle(
+                    net.kyori.adventure.title.Title.title(
+                            Component.empty(),
+                            ComponentTemplates.render(
+                                    MessageConfig.codeText("spectator.onboard-participant"),
+                                    Map.of(
+                                            "%points%",
+                                            Component.text(LegacyText.formatPoints(points)))),
+                            net.kyori.adventure.title.Title.Times.times(
+                                    java.time.Duration.ofMillis(150),
+                                    java.time.Duration.ofMillis(2250),
+                                    java.time.Duration.ofMillis(250))));
         }
         if (destination != null) teleportManaged(player, area, destination, ignored -> {});
     }
@@ -290,6 +309,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         }
         teleportRequests.remove(id);
         inventoryRefresh.forget(id);
+        clearOverlay(player, session);
         sessions.replace(
                 id,
                 session,
@@ -317,6 +337,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         teleportRequests.remove(uuid);
         Player player = Bukkit.getPlayer(uuid);
         if (player != null) {
+            clearOverlay(player, session);
             clearPresentation(player, false);
             projectionChanged(player);
         }
@@ -436,8 +457,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
             slots.add(hotbarSlot("flight-speed", 7));
             slots.add(hotbarSlot("venue-selector", 8));
         } else slots.add(hotbarSlot("participant-controls", 8));
-        if (activeInArea(session.uuid(), session.area()))
+        if (activeInArea(session.uuid(), session.area())) {
             slots.addAll(session.area().spectatorToolSlots());
+            if (session.area().activeSession() != null
+                    && (!session.external() || session.area().activeSession().focus().multi()))
+                slots.add(hotbarSlot(session.external() ? "focus-cycler" : "teammate-follow", 2));
+        }
         packets.bindControls(player, slots, action -> handleControl(player, session, action));
     }
 
@@ -449,6 +474,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (player.getInventory().getItem(slot) == null) return;
         if (activeInArea(session.uuid(), session.area())
                 && session.area().handleSpectatorTool(player, action)) return;
+        if (slot == hotbarSlot(session.external() ? "focus-cycler" : "teammate-follow", 2)
+                && activeInArea(session.uuid(), session.area())) {
+            if (session.external()) cycleLocation(player, session.area(), action);
+            else followTeammate(player, session.area());
+            return;
+        }
         if (!session.external()) {
             if (slot == hotbarSlot("participant-controls", 8))
                 openPlayerTeleportMenu(player, session);
@@ -517,6 +548,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         teleportRequests.remove(uuid);
         SpectatorSession session = sessions.get(uuid);
         if (session != null) {
+            clearOverlay(event.getPlayer(), session);
             sessions.remove(uuid, session);
             clearPassiveState(event.getPlayer());
             InventorySnapshot snapshot = snapshots.get(uuid);
@@ -592,6 +624,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
             return;
         }
         player.closeInventory();
+        clearOverlay(player, session);
         clearPresentation(player, session.external());
         session.area().publishTestState(player);
         forget(uuid);
@@ -610,6 +643,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (!sessions.remove(uuid, session)) return;
         gameManager.presence().participantSpectating(uuid, area, false);
         area.publishTestState(player);
+        clearOverlay(player, session);
         inventoryRefresh.forget(uuid);
         teleportRequests.remove(uuid);
         player.closeInventory();
@@ -666,8 +700,11 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     /** Prefers a live participant in the same instance over the arena's spectator anchor. */
     public org.bukkit.Location defaultDestination(Player viewer, ArenaSlot<?> area) {
+        // During preparation roster admission can precede the move out of the lobby.
+        var worlds = area.eventWorlds();
         List<Player> targets =
                 playersInArea(area, viewer.getUniqueId()).stream()
+                        .filter(target -> worlds.contains(target.getWorld().getName()))
                         .filter(area::isGameplayParticipant)
                         .filter(
                                 target ->
@@ -694,6 +731,15 @@ public final class SpectatorManager extends BaseManager implements Listener {
             ArenaSlot<?> expectedArea,
             @NotNull org.bukkit.Location destination,
             @NotNull java.util.function.Consumer<Boolean> completion) {
+        teleportManaged(player, expectedArea, destination, () -> true, completion);
+    }
+
+    private void teleportManaged(
+            Player player,
+            ArenaSlot<?> expectedArea,
+            org.bukkit.Location destination,
+            BooleanSupplier validTarget,
+            java.util.function.Consumer<Boolean> completion) {
         UUID uuid = player.getUniqueId();
         SpectatorSession expected = sessions.get(uuid);
         if (!loaded
@@ -725,6 +771,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                                                     player, expected)) return;
                                                     boolean success =
                                                             failure == null
+                                                                    && validTarget.getAsBoolean()
                                                                     && player.teleport(location);
                                                     if (success) applyPresentation(player);
                                                     completion.accept(success);
@@ -766,6 +813,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         }
         if (activeInArea(session.uuid(), session.area()))
             session.area().applyManagedSpectatorPresentation(player);
+        refreshTool(player, session);
         bindControls(player, session);
         plugin.getVisibilityManager().reconcilePlayer(player.getUniqueId());
     }
@@ -934,14 +982,30 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 player,
                 area,
                 target.getLocation(),
+                () ->
+                        Bukkit.getPlayer(target.getUniqueId()) == target
+                                && target.isOnline()
+                                && !target.isDead()
+                                && activeInArea(target.getUniqueId(), area),
                 success -> {
-                    if (success)
+                    if (success) {
+                        if (area != null
+                                && area.activeSession() != null
+                                && area.isGameplayParticipant(targetId))
+                            area.activeSession()
+                                    .focus()
+                                    .select(
+                                            player.getUniqueId(),
+                                            new SpectatorFocus(-1, null, targetId));
+                        if (plugin.getSidebarManager() != null)
+                            plugin.getSidebarManager().invalidate(player);
                         feedback(
                                 player,
                                 MapEditorMessages.SPECTATOR_TELEPORTED_TO_PLAYER.replace(
                                         "%player%", name),
                                 "teleported",
                                 1.2F);
+                    }
                 });
     }
 
@@ -961,13 +1025,292 @@ public final class SpectatorManager extends BaseManager implements Listener {
         return Math.round(player.getFlySpeed() * 100F) + "%";
     }
 
+    private void clearOverlay(Player player, SpectatorSession session) {
+        var match = session.area().activeSession();
+        if (match != null) {
+            match.focus().forget(player.getUniqueId());
+            match.clearSpectatorOverlay(player);
+        }
+        if (!session.external()) {
+            restoreTool(player, hotbarSlot("teammate-follow", 2));
+            for (int index : session.area().spectatorToolSlots()) restoreTool(player, index);
+        }
+    }
+
+    private void restoreTool(Player player, int index) {
+        var snapshot = snapshots.get(player.getUniqueId());
+        if (snapshot != null && index >= 0 && index < snapshot.contents().length) {
+            var previous = snapshot.contents()[index];
+            player.getInventory().setItem(index, previous == null ? null : previous.clone());
+        }
+    }
+
+    private void refreshTool(Player player, SpectatorSession session) {
+        var match = session.area().activeSession();
+        if (match == null || !activeInArea(session.uuid(), session.area())) return;
+        if (session.external()) {
+            if (match.focus().multi())
+                setHotbarItem(player.getInventory(), "focus-cycler", Map.of(), null);
+        } else if (!match.focus().teammates(session.uuid()).isEmpty())
+            setHotbarItem(player.getInventory(), "teammate-follow", Map.of(), null);
+        else restoreTool(player, hotbarSlot("teammate-follow", 2));
+    }
+
+    /**
+     * Copies are separate admissions. Reading a nearby court never moves the viewer's roster claim.
+     */
+    List<ArenaSlot<?>> copies(Player viewer, ArenaSlot<?> home) {
+        var type = home.getGameTypeEnum();
+        if (!type.pairedCopies()) return List.of(home);
+        var copies = new java.util.ArrayList<ArenaSlot<?>>();
+        for (var candidate : home.activeSession().focus().activeCopies()) {
+            if (candidate.activeSession() == null
+                    || candidate.getParticipantUniqueIds().isEmpty()
+                    || !java.util.Objects.equals(candidate.getWorldName(), home.getWorldName())
+                    || !gameManager.canJoinSpectatorArea(viewer, candidate)) continue;
+            copies.add(candidate);
+        }
+        copies.sort(Comparator.comparingInt(ArenaSlot::getCopyIndex));
+        return copies;
+    }
+
+    public ArenaSlot<?> focusArea(Player viewer, ArenaSlot<?> home) {
+        var session = sessions.get(viewer.getUniqueId());
+        if (session == null
+                || !session.external()
+                || home != session.area()
+                || !home.getGameTypeEnum().pairedCopies()
+                || home.activeSession() == null
+                || !activeInArea(session.uuid(), home)) return home;
+        var resolver = home.activeSession().focus();
+        if (resolver.selected(session.uuid()) != null) {
+            resolver.resolve(viewer, true);
+            if (resolver.selected(session.uuid()) != null) return home;
+        }
+        var at = viewer.getLocation();
+        if (!home.notInArea(at)) return home;
+        var nearest = home;
+        double best = Double.POSITIVE_INFINITY;
+        for (var copy : copies(viewer, home)) {
+            if (!copy.notInArea(at)) return copy;
+            var spawn = copy.getSpectatorSpawnLocation();
+            if (spawn == null || !java.util.Objects.equals(at.getWorld(), spawn.getWorld()))
+                continue;
+            double distance = spawn.distanceSquared(at);
+            if (distance < best) {
+                nearest = copy;
+                best = distance;
+            }
+        }
+        return nearest;
+    }
+
+    record Court(
+            ArenaSlot<?> area, SpectatorFocusResolver.Destination destination, long generation) {}
+
+    List<Court> courts(Player player, ArenaSlot<?> home) {
+        var result = new java.util.ArrayList<Court>();
+        for (var copy : copies(player, home)) {
+            var match = copy.activeSession();
+            if (match != null)
+                for (var destination : match.focus().destinations())
+                    result.add(new Court(copy, destination, copy.captureGameGeneration()));
+        }
+        return result;
+    }
+
+    void visitCourt(Player viewer, Court court) {
+        var target = court.area();
+        if (target.captureGameGeneration() != court.generation() || target.activeSession() == null)
+            return;
+        if (target.isManagedSpectator(viewer)) {
+            visit(viewer, target, court.destination());
+            return;
+        }
+        if (routes.select(viewer, target, court.destination().location())
+                && target.activeSession() != null) {
+            var pin =
+                    new SpectatorFocus(
+                            court.destination().arena(), court.destination().team(), null);
+            target.activeSession().focus().select(viewer.getUniqueId(), pin);
+            switched(viewer, focusStatus(pin));
+        }
+    }
+
+    public SpectatorFocus focus(Player viewer, ArenaSlot<?> area) {
+        var id = viewer.getUniqueId();
+        var session = sessions.get(id);
+        var match = area.activeSession();
+        if (session == null
+                || match == null
+                || !activeInArea(id, session.area())
+                || (session.area() != area && focusArea(viewer, session.area()) != area))
+            return SpectatorFocus.OVERVIEW;
+        var inspected = match.inspectedTeam(id);
+        if (inspected != null) return new SpectatorFocus(-1, inspected, null);
+        return match.focus().resolve(viewer, session.external());
+    }
+
+    public void showFocus(Player player, SpectatorFocus focus) {
+        var session = sessions.get(player.getUniqueId());
+        if (session == null) return;
+        if (!session.external()) refreshTool(player, session);
+        if (!focus.equals(SpectatorFocus.OVERVIEW))
+            CoreMessages.spectatorStatus(player, focusStatus(focus));
+    }
+
+    private Component focusStatus(SpectatorFocus focus) {
+        Component label;
+        if (focus.player() != null)
+            label = Component.text(plugin.getPlayerManager().getPlayerName(focus.player()));
+        else if (focus.team() != null) label = Component.text(focus.team().getName());
+        else label = Component.text(MessageConfig.codeText("spectator.focus-overview"));
+        if (focus.arena() >= 0) {
+            var region =
+                    ComponentTemplates.render(
+                            MessageConfig.codeText("spectator.focus-area"),
+                            Map.of("%area%", Component.text(focus.arena() + 1)));
+            label =
+                    focus.team() == null
+                            ? region
+                            : region.append(Component.text(" · ")).append(label);
+        }
+        return ComponentTemplates.render(
+                MessageConfig.codeText("spectator.focus-status"), Map.of("%focus%", label));
+    }
+
+    public void notifyScore(ArenaSlot<?> area, ChampionshipTeam team, UUID earner, double points) {
+        var match = area.activeSession();
+        if (match == null) return;
+        int arena = earner == null ? -1 : match.focusArena(earner);
+        forFocused(
+                area,
+                focus -> team.equals(focus.team()) || (arena >= 0 && arena == focus.arena()),
+                viewer -> {
+                    CoreMessages.pushToast(
+                            viewer,
+                            "spectator-score",
+                            ComponentTemplates.render(
+                                    MessageConfig.codeText("spectator.focus-score"),
+                                    Map.of(
+                                            "%team%",
+                                            LegacyText.legacyComponent(team.getColoredName()),
+                                            "%points%",
+                                            Component.text(LegacyText.formatPoints(points)))));
+                    SoundCueProfile.spectatorScore().play(viewer);
+                });
+    }
+
+    public void forFocused(
+            ArenaSlot<?> area,
+            java.util.function.Predicate<SpectatorFocus> selected,
+            java.util.function.Consumer<Player> send) {
+        for (var session : sessions.values()) {
+            if (session.area().getGameTypeEnum() != area.getGameTypeEnum()
+                    || !activeInArea(session.uuid(), session.area())) continue;
+            Player viewer = Bukkit.getPlayer(session.uuid());
+            if (viewer == null || !viewer.isOnline() || focusArea(viewer, session.area()) != area)
+                continue;
+            var focus = focus(viewer, area);
+            if (selected.test(focus)) send.accept(viewer);
+        }
+    }
+
+    private void followTeammate(Player player, ArenaSlot<?> area) {
+        var match = area.activeSession();
+        if (match == null) return;
+        var id = player.getUniqueId();
+        var roster = match.focus().teammates(id);
+        if (roster.isEmpty()) return;
+        var chosen = match.focus().selected(id);
+        int index =
+                chosen == null || chosen.player() == null ? -1 : roster.indexOf(chosen.player());
+        var target = Bukkit.getPlayer(roster.get((index + 1) % roster.size()));
+        if (target == null || !match.isGameplayParticipant(target)) return;
+        int bout = match.boutIndex();
+        teleportManaged(
+                player,
+                area,
+                target.getLocation(),
+                () ->
+                        match.current()
+                                && bout == match.boutIndex()
+                                && Bukkit.getPlayer(target.getUniqueId()) == target
+                                && !target.isDead()
+                                && match.isGameplayParticipant(target),
+                success -> {
+                    if (!success || !match.current() || !match.isGameplayParticipant(target))
+                        return;
+                    match.focus().select(id, new SpectatorFocus(-1, null, target.getUniqueId()));
+                    switched(
+                            player,
+                            ComponentTemplates.render(
+                                    MessageConfig.codeText("spectator.focus-teammate"),
+                                    Map.of("%player%", Component.text(target.getName()))));
+                });
+    }
+
+    public void cycleLocation(Player player, ArenaSlot<?> area, SpectatorControlAction action) {
+        var match = area.activeSession();
+        if (match == null || !match.focus().multi() || !area.isManagedSpectator(player)) return;
+        boolean menu = action.rightClick() || action.inventoryClick();
+        if (area.getGameTypeEnum().pairedCopies() && !menu) {
+            var options = courts(player, area);
+            if (options.isEmpty()) return;
+            var showing = focusArea(player, area);
+            int active = focus(player, showing).arena();
+            int index = -1;
+            for (int i = 0; i < options.size(); i++) {
+                var option = options.get(i);
+                if (option.area() == showing && option.destination().arena() == active) index = i;
+            }
+            visitCourt(player, options.get((index + 1) % options.size()));
+            return;
+        }
+        if (menu) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, .24f, 1.1f);
+            gameManager.openSpectatorLocations(player, area);
+            return;
+        }
+        var next = match.focus().next(focus(player, area).arena());
+        if (next != null) visit(player, area, next);
+    }
+
+    void visit(Player player, ArenaSlot<?> area, SpectatorFocusResolver.Destination destination) {
+        var match = area.activeSession();
+        if (match == null || destination.location() == null) return;
+        teleportManaged(
+                player,
+                area,
+                destination.location(),
+                () -> match.current() && match.focus().destinations().contains(destination),
+                success -> {
+                    if (!success || !match.current()) return;
+                    var next = new SpectatorFocus(destination.arena(), destination.team(), null);
+                    match.focus().select(player.getUniqueId(), next);
+                    switched(
+                            player,
+                            destination.arena() < 0
+                                    ? LegacyText.component(
+                                            MessageConfig.codeText("spectator.focus-hub"))
+                                    : focusStatus(next));
+                });
+    }
+
+    public void switched(Player player, Component text) {
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, .24f, 1.15f);
+        CoreMessages.sendActionBar(player, text);
+        if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidate(player);
+    }
+
     private static void feedback(
             @NotNull Player player, @NotNull String message, @NotNull String style, float pitch) {
-        player.sendActionBar(
+        CoreMessages.sendActionBar(
+                player,
                 ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates.render(
                         GuiConfig.text("spectator.feedback." + style),
                         Map.of("%message%", LegacyText.component(message))));
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, pitch);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.26F, pitch);
     }
 
     private boolean isProtectedSpectator(Entity entity) {

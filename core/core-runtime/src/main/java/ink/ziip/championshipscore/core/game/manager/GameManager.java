@@ -19,6 +19,7 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.game.spectate.SpectateMenu;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.logging.LogText;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameRegistry;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -614,19 +615,24 @@ public class GameManager extends BaseManager {
                         ? plugin.getDailyManager().pendingQueuePlayers(instance)
                         : Set.of();
         var released = participants.release(admission, exit, pending);
+        released.forEach(CoreMessages::clearFeedback);
         if (next) {
             for (UUID id : released) {
                 Player player = Bukkit.getPlayer(id);
                 if (player != null) instance.prepareParticipantForNextRound(player);
             }
         }
-        if (instance.isDisposed()) presence().dispose(instance);
+        if (instance.isDisposed()) {
+            instance.getSpectatorUniqueIds().forEach(CoreMessages::clearFeedback);
+            presence().dispose(instance);
+        }
         spectatorManager.onAreaReleased(instance);
         for (UUID id : released) plugin.getVisibilityManager().reconcilePlayer(id);
     }
 
     public void releaseInstancePlayers(@NotNull ArenaSlot<?> instance, @NotNull Set<UUID> players) {
         for (UUID id : participants.detach(participants.current(instance), players)) {
+            CoreMessages.clearFeedback(id);
             spectatorManager.onParticipantReleased(id, instance);
             plugin.getVisibilityManager().reconcilePlayer(id);
         }
@@ -650,6 +656,10 @@ public class GameManager extends BaseManager {
     }
 
     /** Opens the live arena selector used by the player-facing spectate command. */
+    public void openSpectatorLocations(Player player, ArenaSlot<?> area) {
+        spectateMenu.openLocations(player, area);
+    }
+
     public void openSpectateMenu(@NotNull Player player) {
         spectateMenu.open(player);
     }

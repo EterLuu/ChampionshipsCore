@@ -25,6 +25,7 @@ import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.template.MatchWorld;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
+import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.CustomAdmissionRules;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
@@ -40,6 +41,8 @@ import ink.ziip.championshipscore.spi.game.SpectateMenuDescriptor;
 import ink.ziip.championshipscore.spi.game.SubArenaCapable;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 import ink.ziip.championshipscore.spi.world.TemplateConsumptionMode;
+
+import net.kyori.adventure.text.Component;
 
 import org.bukkit.*;
 import org.bukkit.entity.Item;
@@ -468,6 +471,10 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     public void addPlayerPoints(UUID uuid, double points) {
+        addPlayerPoints(uuid, points, null);
+    }
+
+    public void addPlayerPoints(UUID uuid, double points, @Nullable String reason) {
         if (uuid == null) {
             logGame(
                     Level.WARNING,
@@ -476,11 +483,46 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
                             "logs.games.common.points.missing-player", formatPointChange(points)));
             return;
         }
-        award(uuid, points, true);
+        if (award(uuid, points, reason, false)) {
+            var teams = plugin == null ? null : plugin.getTeamManager();
+            onTeamOrPlayerPointsAwarded(
+                    teams == null ? null : teams.getTeamByPlayer(uuid),
+                    uuid,
+                    points,
+                    reason,
+                    false);
+        }
     }
 
-    private void award(UUID uuid, double points, boolean feedback) {
-        if (!run.scores.award(uuid, points)) return;
+    public void addPlayerPointsToAllTeamMembers(ChampionshipTeam championshipTeam, int points) {
+        addPlayerPointsToAllTeamMembers(championshipTeam, points, null);
+    }
+
+    public void addPlayerPointsToAllTeamMembers(
+            ChampionshipTeam championshipTeam, int points, @Nullable String reason) {
+        boolean awarded = false;
+        for (UUID id : championshipTeam.getMembers()) awarded |= award(id, points, reason, true);
+        if (awarded) onTeamOrPlayerPointsAwarded(championshipTeam, null, points, reason, true);
+    }
+
+    /** Once per accepted award, including a single notification for a whole team. */
+    protected void onTeamOrPlayerPointsAwarded(
+            @Nullable ChampionshipTeam team,
+            @Nullable UUID earner,
+            double points,
+            @Nullable String reason,
+            boolean teamAward) {
+        if (team == null
+                || points <= 0
+                || (!teamAward && points < 15)
+                || plugin == null
+                || plugin.getGameManager() == null) return;
+        var manager = plugin.getGameManager().getSpectatorManager();
+        if (manager != null) manager.notifyScore(slot(), team, earner, points);
+    }
+
+    private boolean award(UUID uuid, double points, @Nullable String reason, boolean teamAward) {
+        if (!run.scores.award(uuid, points)) return false;
         var pm = plugin != null ? plugin.getPlayerManager() : null;
         logGame(
                 Level.INFO,
@@ -490,17 +532,57 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
                         pm != null ? pm.getPlayerName(uuid) : uuid.toString(),
                         uuid,
                         formatPointChange(points)));
-        ChampionshipPlayer championshipPlayer = pm != null ? pm.getPlayer(uuid) : null;
-        if (feedback && championshipPlayer != null)
-            championshipPlayer.sendActionBar(
-                    MessageConfig.codeText("games.common.points-actionbar", points));
-        Player online = Bukkit.getPlayer(uuid);
-        if (online != null && plugin != null && plugin.getSidebarManager() != null)
-            plugin.getSidebarManager().invalidate(online);
+        Player online = plugin == null ? null : Bukkit.getPlayer(uuid);
+        if (online == null) return true;
+        var sidebar = plugin.getSidebarManager();
+        if (sidebar != null) sidebar.invalidateScore(uuid);
+        double multiplier = scoreMultiplier();
+        audience().score(online, points, multiplier, teamAward, reason);
+        return true;
     }
 
-    public void addPlayerPointsToAllTeamMembers(ChampionshipTeam championshipTeam, int points) {
-        for (UUID uuid : championshipTeam.getMembers()) award(uuid, points, false);
+    private double scoreMultiplier() {
+        if (plugin == null
+                || getRunMode() != GameRunMode.EVENT
+                || !Boolean.TRUE.equals(CCConfig.WEIGHTED_SCORE)) return 1D;
+        var ranks = plugin.getRankManager();
+        if (ranks == null) return 1D;
+        int order = ranks.getGameOrder(gameTypeEnum);
+        double effective =
+                ranks.getPointMultiple(order > 0 ? order : ranks.getRound() + 1)
+                        * ranks.getGameWeight(gameTypeEnum);
+        return Double.isFinite(effective) && effective > 0 && Math.abs(effective - 1D) > 1e-6
+                ? effective
+                : 1D;
+    }
+
+    static Component scorePill(
+            double base, double multiplier, boolean team, @Nullable String reason) {
+        String amount = formatPointChange(base * multiplier);
+        Component pill =
+                LegacyText.component(
+                        team
+                                ? MessageConfig.codeText(
+                                        "games.common.team-points-actionbar", amount)
+                                : MessageConfig.codeText("games.common.points-actionbar", amount));
+        if (multiplier != 1D)
+            pill =
+                    pill.append(
+                            LegacyText.component(
+                                    MessageConfig.codeText(
+                                            "games.common.points-weight",
+                                            LegacyText.formatPoints(base),
+                                            java.math.BigDecimal.valueOf(multiplier)
+                                                    .setScale(6, java.math.RoundingMode.HALF_UP)
+                                                    .stripTrailingZeros()
+                                                    .toPlainString())));
+        if (reason != null && !reason.isBlank())
+            pill =
+                    pill.append(
+                            ComponentTemplates.render(
+                                    MessageConfig.codeText("games.common.points-reason"),
+                                    Map.of("%reason%", Component.text(reason))));
+        return pill;
     }
 
     /** Immutable result snapshot for non-formal settlement layers such as DAILY. */
@@ -531,7 +613,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
             plugin.getLogger().log(level, formatted);
     }
 
-    private String formatPointChange(double points) {
+    private static String formatPointChange(double points) {
         return (points >= 0 ? "+" : "") + LegacyText.formatPoints(points);
     }
 
@@ -1035,7 +1117,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
 
     protected void broadcastRuleSection(@NotNull List<String> lines) {
         for (String line : lines) audience().message(LegacyText.translateColorCodes(line));
-        audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1, 1F);
+        audience().arenaSound(Sound.BLOCK_NOTE_BLOCK_PLING, .26f, 1F);
     }
 
     /** One durable chat line at preparation; skips title when countdown follows immediately. */
@@ -1392,11 +1474,13 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
 
     /** Additional read-only tools installed by the active game overlay. */
     public Set<Integer> spectatorToolSlots() {
-        return Set.of();
+        var session = slot().activeSession();
+        return session == null ? Set.of() : session.spectatorToolSlots();
     }
 
     public boolean handleSpectatorTool(Player player, SpectatorControlAction action) {
-        return false;
+        var session = slot().activeSession();
+        return session != null && session.handleSpectatorTool(player, action);
     }
 
     public final void applyManagedSpectatorPresentation(@NotNull Player player) {

@@ -51,10 +51,12 @@ class LaserCombatMessagesTest {
                 LaserCombatMessages.elimination(
                         LaserGun.HitRegion.HEAD, "A %victim%", "V %gun%", "G %attacker% $\\"));
         var sent = new ArrayList<String>();
+        var id = java.util.UUID.randomUUID();
         Player player =
                 proxy(
                         Player.class,
                         (p, m, a) -> {
+                            if (m.getName().equals("getUniqueId")) return id;
                             assertEquals("sendActionBar", m.getName());
                             sent.add(LegacyText.plainText(LegacyText.serialize((Component) a[0])));
                             return null;

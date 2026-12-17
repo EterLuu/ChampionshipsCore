@@ -13,12 +13,14 @@ import ink.ziip.championshipscore.core.player.entry.PlayerIdentityMigrationResul
 import ink.ziip.championshipscore.core.player.identity.PlayerUuidLookupException;
 import ink.ziip.championshipscore.core.player.identity.PlayerUuidSource;
 import ink.ziip.championshipscore.core.player.identity.ProfileUuidResolver;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.redis.sync.DatabaseSyncDomain;
 import ink.ziip.championshipscore.spi.player.entry.PlayerUnknownRemovalResult;
 import ink.ziip.championshipscore.spi.player.entry.PlayerUuidMigration;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,6 +35,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class PlayerManager extends BaseManager {
+    private BukkitTask feedbackExpiry;
     private final Map<UUID, ChampionshipPlayer> cachedPlayers = new ConcurrentHashMap<>();
     private final Map<String, UUID> cachedPlayerUUID = new ConcurrentHashMap<>();
     private final Map<UUID, String> cachedPlayerName = new ConcurrentHashMap<>();
@@ -52,6 +55,10 @@ public class PlayerManager extends BaseManager {
 
     @Override
     public void load() {
+        feedbackExpiry =
+                plugin.getServer()
+                        .getScheduler()
+                        .runTaskTimer(plugin, CoreMessages::expireToasts, 2L, 2L);
         if (uuidSource == PlayerUuidSource.PROFILE_UUID)
             profileUuidResolver =
                     new ProfileUuidResolver(
@@ -67,6 +74,9 @@ public class PlayerManager extends BaseManager {
 
     @Override
     public void unload() {
+        if (feedbackExpiry != null) feedbackExpiry.cancel();
+        feedbackExpiry = null;
+        CoreMessages.clearFeedback();
         var resolver = profileUuidResolver;
         profileUuidResolver = null;
         if (resolver != null) resolver.close();

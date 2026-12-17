@@ -13,6 +13,9 @@ import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+
 import org.bukkit.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -176,7 +179,18 @@ class TNTRunElytraTest {
         }
     }
 
+    @Test
+    void rainWarnsExactlyOnceThreeSecondsBeforeEachWave() throws Exception {
+        try (var f = new Fixture(180)) {
+            f.addPlayer(true);
+            f.start();
+            f.advance(159);
+            assertEquals(List.of(57, 117, 157), f.rainWarnings);
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
+        final List<Integer> rainWarnings = new ArrayList<>();
         final Object previous = field(Bukkit.class, "server").get(null);
         final Area area = InstanceFixture.isolated(Area.class);
         final Map<UUID, Player> online = new HashMap<>();
@@ -219,6 +233,11 @@ class TNTRunElytraTest {
             ink.ziip.championshipscore.core.game.instance.InstanceFixture.silenceTimer(area.slot());
             set(area, "timerBar", area.slot().sessionResources().timer());
             InstanceFixture.plugin(area, plugin);
+            set(
+                    area.slot(),
+                    "audience",
+                    org.mockito.Mockito.mock(
+                            ink.ziip.championshipscore.core.game.instance.GameAudience.class));
             set(area.slot(), "scheduler", scheduler);
             InstanceFixture.configure(area, config);
             InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
@@ -235,6 +254,15 @@ class TNTRunElytraTest {
                         }
 
                         @Override
+                        public void toast(String category, Component pill) {
+                            assertEquals("rain", category);
+                            assertEquals(
+                                    "上方落雨将在 3秒 后开始",
+                                    PlainTextComponentSerializer.plainText().serialize(pill));
+                            rainWarnings.add(area.second);
+                        }
+
+                        @Override
                         public void actionBar(String message) {
                             if (!message.startsWith("rain"))
                                 area.messages.add(area.second + ":bar:" + message);
@@ -243,7 +271,6 @@ class TNTRunElytraTest {
             TNTRunMessages.TNT_RUN_BOSS_BAR = "%time%";
             TNTRunMessages.TNT_RUN_BOSS_BAR_TNT_RAIN = "%time% %rain-time%";
             TNTRunMessages.TNT_RUN_TNT_RAIN = "rain";
-            TNTRunMessages.TNT_RUN_TNT_RAIN_COUNT_DOWN = "rain %time%";
             TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_WARNING = "warning %time%";
             TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_COUNT_DOWN = "countdown %time%";
             TNTRunMessages.TNT_RUN_ELYTRA_REMOVED = "removed";

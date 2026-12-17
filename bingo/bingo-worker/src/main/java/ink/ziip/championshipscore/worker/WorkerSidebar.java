@@ -53,14 +53,32 @@ final class WorkerSidebar {
         sidebar.hide(player);
     }
 
-    void render(Player player, PlayerSnapshot viewer, BingoResult result, MatchState state) {
-        Frame frame = frame(viewer, result, state);
+    void render(
+            Player player,
+            PlayerSnapshot viewer,
+            WorkerBoard.SidebarSnapshot snapshot,
+            MatchState state,
+            Integer inspected) {
+        Frame frame = frame(viewer, snapshot.result(), state, inspected, snapshot.points());
         sidebar.render(player, frame.title(), frame.lines());
     }
 
     Frame frame(PlayerSnapshot viewer, BingoResult result, MatchState currentState) {
+        return frame(viewer, result, currentState, null, Map.of());
+    }
+
+    Frame frame(
+            PlayerSnapshot viewer,
+            BingoResult result,
+            MatchState currentState,
+            Integer inspected,
+            Map<UUID, Integer> points) {
+        Integer viewerTeamId =
+                viewer.role() == ParticipantRole.PLAYER
+                        ? viewer.teamId()
+                        : inspected != null && teams.containsKey(inspected) ? inspected : null;
         if (manifest.runtimeRules().presentation().messages().containsKey("sidebar.line-count")) {
-            return configuredFrame(viewer, result, currentState);
+            return configuredFrame(viewer, result, currentState, viewerTeamId, points);
         }
         List<Component> lines = new ArrayList<>();
         lines.add(message("board.separator"));
@@ -72,9 +90,9 @@ final class WorkerSidebar {
                         WorkerPresentationService.sidebarStatus(
                                 manifest.runtimeRules().presentation(), currentState)));
         lines.add(message("board.teams_header"));
-        Integer viewerTeamId = viewer.role() == ParticipantRole.PLAYER ? viewer.teamId() : null;
+
         for (WorkerSidebarRanking.Entry entry :
-                WorkerSidebarRanking.select(result, teams, viewerTeamId)) {
+                WorkerSidebarRanking.selectBounded(result, teams, viewerTeamId, 8)) {
             TeamSnapshot team = entry.team();
             String key = entry.viewerTeam() ? "board.own_team_score" : "board.team_score";
             Component teamName = Component.text(team.name(), teamColor(team));
@@ -101,29 +119,45 @@ final class WorkerSidebar {
     }
 
     private Frame configuredFrame(
-            PlayerSnapshot viewer, BingoResult result, MatchState currentState) {
+            PlayerSnapshot viewer,
+            BingoResult result,
+            MatchState currentState,
+            Integer viewerTeamId,
+            Map<UUID, Integer> points) {
         BingoPresentation presentation = manifest.runtimeRules().presentation();
+        boolean spectator = viewer.role() != ParticipantRole.PLAYER;
+        var fields = presentation.messages();
+        boolean dual = spectator && fields.containsKey("sidebar.spectator-line-count");
+        String prefix = dual ? "sidebar.spectator-line" : "sidebar.line";
+        var selected = viewerTeamId == null ? null : teams.get(viewerTeamId);
+        String scoreLine =
+                fields.getOrDefault(
+                        !spectator
+                                ? "sidebar.score-line"
+                                : selected == null ? "sidebar.overview" : "sidebar.focus-line",
+                        "");
+        int total =
+                selected == null
+                        ? 0
+                        : selected.members().stream()
+                                .mapToInt(id -> points.getOrDefault(id, 0))
+                                .sum();
         int count;
         try {
-            count =
-                    Integer.parseInt(
-                            presentation.messages().getOrDefault("sidebar.line-count", "0"));
+            count = Integer.parseInt(fields.getOrDefault(prefix + "-count", "0"));
         } catch (NumberFormatException ignored) {
             count = 0;
         }
         String status = WorkerPresentationService.sidebarStatus(presentation, currentState);
         String roundLine = presentation.messages().getOrDefault("sidebar.round-line", "");
-        Integer viewerTeamId = viewer.role() == ParticipantRole.PLAYER ? viewer.teamId() : null;
+
         int viewerTasks =
                 viewerTeamId == null ? 0 : result.completedCells().getOrDefault(viewerTeamId, 0);
         int effectiveCount = count;
         if (roundLine.isBlank()) {
             for (int index = 0; index < count; index++) {
                 if ("{game.round-line}"
-                        .equals(
-                                presentation
-                                        .messages()
-                                        .getOrDefault("sidebar.line." + index, ""))) {
+                        .equals(presentation.messages().getOrDefault(prefix + "." + index, ""))) {
                     effectiveCount--;
                 }
             }
@@ -132,16 +166,30 @@ final class WorkerSidebar {
                 Math.max(1, Math.min(WorkerSidebarRanking.LEADER_LIMIT, 16 - effectiveCount));
         List<Component> lines = new ArrayList<>();
         for (int index = 0; index < count; index++) {
-            String raw = presentation.messages().getOrDefault("sidebar.line." + index, "");
+            String raw = presentation.messages().getOrDefault(prefix + "." + index, "");
             if ("{game.round-line}".equals(raw) && roundLine.isBlank()) continue;
             if ("{ranking}".equals(raw)) {
                 appendConfiguredRanking(lines, result, viewerTeamId, presentation, leaderLimit);
                 continue;
             }
+            if (dual && selected == null && raw.contains("{viewer.tasks}")) continue;
+            raw =
+                    raw.replace("{game.score-line}", scoreLine)
+                            .replace(
+                                    "{score.personal}",
+                                    Integer.toString(points.getOrDefault(viewer.uuid(), 0)))
+                            .replace("{score.team}", Integer.toString(total))
+                            .replace("{spectator.area}", "");
             raw =
                     WorkerPresentationService.sidebarLine(
                             raw, gameName(), status, viewerTasks, roundLine);
-            lines.add(format.parse(raw));
+            Component teamName =
+                    selected == null
+                            ? Component.empty()
+                            : Component.text(selected.name(), teamColor(selected));
+            lines.add(
+                    ComponentTemplates.render(
+                            format.parse(raw), Map.of("{viewer.team}", teamName)));
         }
         if (lines.size() > 15) lines = new ArrayList<>(lines.subList(0, 15));
         return new Frame(

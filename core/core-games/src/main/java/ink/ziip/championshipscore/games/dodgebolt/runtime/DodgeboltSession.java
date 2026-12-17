@@ -20,6 +20,7 @@ import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import lombok.Getter;
 
 import org.bukkit.*;
+import org.bukkit.Sound;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
@@ -33,6 +34,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.Map;
 import java.util.logging.Level;
 
 /** One complete, non-scoring best-of-five Dodgebolt final. */
@@ -218,8 +220,16 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
                 && contains(sideArea(side), player.getLocation());
     }
 
-    void tokenPickedUp(Item item) {
-        droppedTokens.remove(item.getUniqueId());
+    void tokenPickedUp(Player player, Item item) {
+        var side = droppedTokens.remove(item.getUniqueId());
+        if (side == null || !canPickUpToken(player, side)) return;
+        var pill =
+                CoreMessages.pill(
+                        "games.Dodgebolt.arrow-taken", Map.of("player", player.getName()));
+        for (var member :
+                (side == DodgeboltSide.RIGHT ? rightTeam() : leftTeam()).getOnlinePlayers())
+            if (contains(member.getUniqueId())) CoreMessages.pushToast(member, "arrow", pill);
+        player.playSound(player.getLocation(), "minecraft:entity.item.pickup", .20f, 1.25f);
     }
 
     void clearDroppedTokens() {

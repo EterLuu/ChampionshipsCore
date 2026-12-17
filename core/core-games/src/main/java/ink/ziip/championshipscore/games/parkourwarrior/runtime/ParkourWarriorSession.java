@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckPointTypeEn
 import ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckpoint;
 import ink.ziip.championshipscore.games.parkourwarrior.presentation.ParkourWarriorSidebar;
 import ink.ziip.championshipscore.games.registry.GameModule;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
@@ -65,14 +66,10 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     public ParkourWarriorSession(SessionContext<ParkourWarriorConfig> request) {
         this(
                 request,
-                (player, completed) ->
-                        player.playSound(
-                                player,
-                                completed
-                                        ? Sound.ENTITY_PLAYER_LEVELUP
-                                        : Sound.ENTITY_FIREWORK_ROCKET_LAUNCH,
-                                1,
-                                1));
+                (player, completed) -> {
+                    // A section ending the obstacle also emits the completion callback.
+                    if (!completed) SoundCueProfile.step().play(player);
+                });
     }
 
     ParkourWarriorSession(SessionContext<ParkourWarriorConfig> request, CheckpointSound sound) {
@@ -150,7 +147,16 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                 index,
                 checkpoint.getSubCheckpoints().get(index).getLocation(checkpointYaw(checkpoint)));
         recordDailyProgress(uuid, false);
-        checkpointSound.play(player, false);
+        if (checkpoint.getType() != PKWCheckPointTypeEnum.fin
+                && runner.firstClear(checkpoint, index)) {
+            CoreMessages.pushToast(
+                    player,
+                    "parkour-stage",
+                    CoreMessages.pill(
+                            "games.ParkourWarrior.stage-cleared",
+                            Map.of("stage", checkpoint.getName(), "part", index + 1)));
+            checkpointSound.play(player, false);
+        }
         announceCheckpoint(
                 player,
                 checkpoint,
@@ -317,7 +323,19 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         player.getInventory().setItem(8, barrier);
     }
 
+    @Override
+    public Optional<Map<UUID, Double>> provisionalScores() {
+        return stage() == GameStageEnum.PROGRESS
+                ? Optional.of(projectedPoints())
+                : Optional.empty();
+    }
+
     public void calculatePoints() {
+        projectedPoints().forEach(this::addPlayerPoints);
+    }
+
+    private Map<UUID, Double> projectedPoints() {
+        Map<UUID, Double> result = new LinkedHashMap<>();
         for (UUID id : participants()) {
             var runner = runners.get(id);
             if (runner == null) continue;
@@ -329,13 +347,14 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                     slot.getRunMode() == GameRunMode.DAILY
                             ? runner.dailyMultiplier(timedOut)
                             : 1 + gamePointsMultiplier.getOrDefault(team, 0d);
-            addPlayerPoints(
+            result.put(
                     id,
                     BigDecimal.valueOf(points)
                             .multiply(BigDecimal.valueOf(multiplier))
                             .setScale(2, RoundingMode.HALF_UP)
                             .doubleValue());
         }
+        return result;
     }
 
     private Location spawn(UUID id) {

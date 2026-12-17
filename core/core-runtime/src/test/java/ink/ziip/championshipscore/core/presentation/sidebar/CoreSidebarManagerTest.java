@@ -3,34 +3,95 @@ package ink.ziip.championshipscore.core.presentation.sidebar;
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.ChampionshipPlaceholder;
 import ink.ziip.championshipscore.core.integration.papi.SchedulePlaceholder;
 import ink.ziip.championshipscore.core.rank.RankManager;
+import ink.ziip.championshipscore.core.vote.VoteManager;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.SharedSidebar;
+import ink.ziip.championshipscore.spi.game.GameRunMode;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.support.BundledYaml;
 import ink.ziip.championshipscore.support.TestPairedArena;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import net.kyori.adventure.text.Component;
 
 import org.bukkit.Server;
+import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 class CoreSidebarManagerTest {
+    @Test
+    void blindBoardRetainsTurnoutChoiceAndFooterForPlayersAndPreviewForAdmins() throws Exception {
+        var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+        var viewer = mock(org.bukkit.entity.Player.class);
+        var id = UUID.randomUUID();
+        when(viewer.getUniqueId()).thenReturn(id);
+        when(plugin.getGameManager().presence().presenceOf(id))
+                .thenReturn(new ActorPresenceRegistry().presenceOf(id));
+        var vote = mock(VoteManager.class);
+        when(plugin.getVoteManager()).thenReturn(vote);
+        when(vote.isVotingOrRevealing()).thenReturn(true);
+        when(vote.isBlindPhase()).thenReturn(true);
+        when(vote.getRemainingSeconds()).thenReturn(15);
+        when(vote.getTotalVoteCount()).thenReturn(14);
+        when(vote.getEligibleVoterCount()).thenReturn(16);
+        when(vote.getPlayerVote(viewer)).thenReturn(GameTypeEnum.AceRace);
+        when(vote.topCandidates())
+                .thenReturn(
+                        List.of(
+                                new VoteManager.Candidate(GameTypeEnum.AceRace, 8),
+                                new VoteManager.Candidate(GameTypeEnum.BattleBox, 3),
+                                new VoteManager.Candidate(GameTypeEnum.RiptideRush, 2),
+                                new VoteManager.Candidate(GameTypeEnum.TNTRun, 1)));
+        when(vote.displayedVotes(anyInt())).thenReturn(MessageConfig.legacyText("event.vote.mask"));
+        var config =
+                SidebarConfiguration.parse(
+                        ink.ziip.championshipscore.support.BundledYaml.load("scoreboards.yml"));
+        var sidebar = new CoreSidebarManager(plugin);
+        var lines =
+                sidebar.render(viewer, config).lines().stream()
+                        .map(
+                                net.kyori.adventure.text.serializer.plain
+                                                .PlainTextComponentSerializer.plainText()
+                                        ::serialize)
+                        .toList();
+        assertEquals(14, lines.size());
+        assertTrue(lines.get(2).contains("封盘"));
+        assertTrue(lines.get(3).contains("14/16"));
+        assertTrue(lines.get(5).contains(GameTypeEnum.AceRace.toString()));
+        assertTrue(lines.subList(8, 12).stream().allMatch(line -> line.contains("? 票")));
+        assertTrue(lines.getLast().contains("HAMMER"));
+        when(viewer.hasPermission(ink.ziip.championshipscore.core.ChampionshipPermissions.ADMIN))
+                .thenReturn(true);
+        assertTrue(
+                net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                        .serialize(sidebar.render(viewer, config).lines().get(5))
+                        .contains("观战预览"));
+        verify(viewer, never()).getWorld();
+    }
+
     @Test
     void nativeLobbyAgreesWithExternalExpansionsForRankedAndUnrankedPlayers() throws Exception {
         var plugin = allocate(TestPlugin.class);
@@ -124,6 +185,70 @@ class CoreSidebarManagerTest {
 
         games.presence().participantSpectating(id, area, false);
         assertEquals(new CoreSidebarManager.GameView(area, false), manager.gameView(id));
+    }
+
+    @Test
+    void scoreBurstsShareOneSnapshotPerBatchAndYieldToFullRefresh() throws Exception {
+        var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+        when(plugin.isEnabled()).thenReturn(true);
+        var manager = new CoreSidebarManager(plugin);
+        var sidebar = mock(SharedSidebar.class);
+        set(manager, "sidebar", sidebar);
+        set(
+                manager,
+                "configuration",
+                SidebarConfiguration.parse(BundledYaml.load("scoreboards.yml")));
+        when(sidebar.isShown(any())).thenReturn(true);
+        var server = plugin.getServer();
+        var scheduler = server.getScheduler();
+        var task = mock(BukkitTask.class);
+        var work = ArgumentCaptor.forClass(Runnable.class);
+        when(scheduler.runTask(eq(plugin), work.capture())).thenReturn(task);
+        var slot = mock(ArenaSlot.class, RETURNS_DEEP_STUBS);
+        when(slot.getGameTypeEnum()).thenReturn(GameTypeEnum.TNTRun);
+        when(slot.getGameConfig().getConfigName()).thenReturn("astra");
+        when(slot.getGameStageEnum()).thenReturn(GameStageEnum.PROGRESS);
+        when(slot.getRunMode()).thenReturn(GameRunMode.GAME);
+        var players = List.of(mock(Player.class), mock(Player.class));
+        for (Player player : players) {
+            var id = UUID.randomUUID();
+            when(player.getUniqueId()).thenReturn(id);
+            when(player.isOnline()).thenReturn(true);
+            when(plugin.getServer().getPlayer(id)).thenReturn(player);
+            when(plugin.getGameManager().presence().presenceOf(id).activeMatch()).thenReturn(slot);
+            when(plugin.getTeamManager().getTeamByPlayer(player)).thenReturn(null);
+        }
+        doReturn(players).when(server).getOnlinePlayers();
+        var first = players.getFirst().getUniqueId();
+        when(slot.getPlayerPointsSnapshot()).thenReturn(Map.of(first, 12d));
+        for (int i = 0; i < 60; i++) manager.invalidateScore(players.get(i % 2).getUniqueId());
+        assertEquals(1, work.getAllValues().size());
+        verifyNoInteractions(sidebar);
+        work.getValue().run();
+        verify(slot).getPlayerPointsSnapshot();
+        for (Player player : players) verify(sidebar).render(eq(player), any(), any());
+        verify(plugin.getServer(), never()).getOnlinePlayers();
+
+        manager.invalidateScore(first);
+        manager.invalidateAll();
+        manager.invalidateScore(first);
+        assertEquals(2, work.getAllValues().size());
+        work.getValue().run();
+        verify(slot, times(2)).getPlayerPointsSnapshot();
+        verify(plugin.getServer()).getOnlinePlayers();
+
+        manager.invalidateScore(first);
+        var refresh = CoreSidebarManager.class.getDeclaredMethod("refreshAll");
+        refresh.setAccessible(true);
+        refresh.invoke(manager);
+        verify(task).cancel();
+        work.getValue().run();
+        verify(slot, times(3)).getPlayerPointsSnapshot();
+        manager.invalidateScore(first);
+        manager.unload();
+        verify(task, times(2)).cancel();
+        work.getValue().run();
+        verify(slot, times(3)).getPlayerPointsSnapshot();
     }
 
     @Test

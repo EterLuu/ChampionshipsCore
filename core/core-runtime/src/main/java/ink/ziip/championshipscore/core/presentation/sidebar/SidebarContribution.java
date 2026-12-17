@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.presentation.sidebar;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.spectate.SpectatorFocus;
 
 import org.bukkit.entity.Player;
 
@@ -15,7 +16,12 @@ public final class SidebarContribution {
     private final SidebarConfiguration.GameTemplate template;
     private final Map<String, String> values;
     private final Player player;
-    private final ChampionshipTeam viewerTeam;
+    private ChampionshipTeam viewerTeam;
+
+    public void highlight(ChampionshipTeam team) {
+        viewerTeam = team;
+    }
+
     private final boolean spectator;
     private final List<String> lines;
     private final int templateLines;
@@ -38,6 +44,55 @@ public final class SidebarContribution {
         this.viewerTeam = viewerTeam;
         this.spectator = spectator;
         this.templateLines = templateLines;
+    }
+
+    private SpectatorFocus focus = SpectatorFocus.OVERVIEW;
+
+    void focus(SpectatorFocus focus) {
+        this.focus = focus;
+    }
+
+    public int arena() {
+        return focus.arena();
+    }
+
+    public boolean overview() {
+        return spectator && focus.player() == null;
+    }
+
+    public UUID subject() {
+        return focus.player() == null ? viewer() : focus.player();
+    }
+
+    public Player subjectPlayer() {
+        return focus.player() == null
+                ? player
+                : Objects.requireNonNullElse(org.bukkit.Bukkit.getPlayer(focus.player()), player);
+    }
+
+    public void omit(String... keys) {
+        for (String line : lines)
+            for (String key : keys) if (line.contains("{" + key + "}")) slots.put(line, List.of());
+    }
+
+    void leaders(List<ChampionshipTeam> ranked, Function<ChampionshipTeam, String> points) {
+        var rows = new ArrayList<String>();
+        if (spectator && focus.player() == null) {
+            for (var team : ranked.stream().limit(Math.min(3, 16 - templateLines)).toList()) {
+                int index = rows.size();
+                values.put("leader.name." + index, team.getColoredName());
+                values.put("leader.score." + index, points.apply(team));
+                rows.add(
+                        "<subtle>"
+                                + (index + 1)
+                                + " <primary>{leader.name."
+                                + index
+                                + "} <highlight>{leader.score."
+                                + index
+                                + "}");
+            }
+        }
+        slots.put("{spectator.leaders}", rows);
     }
 
     public boolean hasSlot(String token) {

@@ -61,10 +61,12 @@ class LaserGunItemsTest {
         LaserBoxMessages.LASER_BOX_AMMO = "%gun% [%ammo%/%magazine%]";
         LaserBoxMessages.LASER_BOX_RELOAD = "%gun% [%seconds%]";
         List<String> sent = new ArrayList<>();
+        var id = java.util.UUID.randomUUID();
         Player player =
                 proxy(
                         Player.class,
                         (p, m, a) -> {
+                            if (m.getName().equals("getUniqueId")) return id;
                             if (!m.getName().equals("sendActionBar"))
                                 throw new AssertionError(m.getName());
                             sent.add(LegacyText.plainText(LegacyText.serialize((Component) a[0])));

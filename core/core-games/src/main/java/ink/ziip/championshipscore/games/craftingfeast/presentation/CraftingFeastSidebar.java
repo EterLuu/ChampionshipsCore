@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.craftingfeast.presentation;
 
-import ink.ziip.championshipscore.core.config.message.ScoreMessages;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.games.craftingfeast.runtime.CraftingFeastSession;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -9,12 +8,14 @@ public final class CraftingFeastSidebar {
     private CraftingFeastSidebar() {}
 
     public static void contribute(CraftingFeastSession session, SidebarContribution sidebar) {
-        var id = sidebar.viewer();
-        if (sidebar.spectator() || !session.contains(id)) {
-            for (String metric :
-                    java.util.List.of(
-                            "completed", "missed", "rating", "streak", "delivered", "score"))
-                sidebar.put("craftingfeast." + metric, ScoreMessages.PLACEHOLDER_NONE);
+        var id = sidebar.subject();
+        if (sidebar.overview() || !session.contains(id)) {
+            sidebar.omit(
+                    "craftingfeast.completed",
+                    "craftingfeast.rating",
+                    "craftingfeast.streak",
+                    "craftingfeast.delivered",
+                    "craftingfeast.score");
             return;
         }
         sidebar.put("craftingfeast.score", LegacyText.formatPoints(session.score(id)));

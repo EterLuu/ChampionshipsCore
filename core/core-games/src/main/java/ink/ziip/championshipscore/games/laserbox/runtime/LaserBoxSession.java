@@ -24,6 +24,7 @@ import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.games.laserbox.geometry.LaserBoxGeometry;
 import ink.ziip.championshipscore.games.laserbox.presentation.LaserBoxSidebar;
 import ink.ziip.championshipscore.games.registry.GameModule;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -477,7 +478,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     private void playReloadCompleteSound(Player player) {
         World world = player.getWorld();
         if (world != null)
-            world.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.9F, 1.05F);
+            world.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.28F, 1.05F);
     }
 
     /** Called from the hotbar event before Bukkit applies the new selected slot. */
@@ -524,7 +525,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         }
         if (remaining > 0) item.setItemStack(stack.asQuantity(remaining));
         else supplies.remove(item);
-        player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1, 1);
+        SoundCueProfile.step().play(player);
         syncChestplate(player);
         var name = stack.effectiveName();
         pickupHints.announce(
@@ -606,7 +607,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
             int remaining = round.respawnRemaining(id);
             if (remaining > 0 && remaining % 20 == 0 && remaining <= 60) {
                 LaserCombatMessages.showRespawn(player, remaining);
-                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.35F, 1.2F);
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.20F, 1.2F);
             }
         }
         if (!isGameplayParticipant(player)) return true;

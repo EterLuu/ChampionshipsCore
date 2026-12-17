@@ -297,6 +297,7 @@ public final class BingoManifestFactory {
         messages.put("bingo.pvp-protection", BingoMessages.BINGO_PVP_PROTECTION);
         messages.put("bingo.pvp-active", BingoMessages.BINGO_PVP_ACTIVE);
         messages.put("bingo.pvp-countdown", BingoMessages.BINGO_PVP_START_COUNT_DOWN);
+        messages.put("bingo.task-progress", MessageConfig.codeText("games.Bingo.task-progress"));
         messages.put("bingo.pvp-started", BingoMessages.BINGO_PVP_STARTED);
         messages.put("bingo.task-completed", BingoMessages.BINGO_TASK_COMPLETED);
         messages.put(

@@ -9,6 +9,12 @@ public final class BingoSidebar {
 
     public static void contribute(BingoSession session, SidebarContribution sidebar) {
         var current = session.getRound();
+        if (sidebar.spectator() && current == null) sidebar.omit("viewer.tasks");
+        if (sidebar.spectator() && current != null) {
+            var inspected = session.spectatorCardTeam(sidebar.viewer());
+            if (inspected != null) sidebar.highlight(inspected);
+            if (sidebar.viewerTeam() == null) sidebar.omit("viewer.tasks");
+        }
         sidebar.put(
                 "viewer.tasks",
                 Integer.toString(

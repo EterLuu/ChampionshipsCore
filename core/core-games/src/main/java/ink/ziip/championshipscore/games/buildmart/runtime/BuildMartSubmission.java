@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.games.buildmart.reference.ReferenceBuilder;
 import ink.ziip.championshipscore.games.buildmart.state.BuildSlot;
 import ink.ziip.championshipscore.games.buildmart.state.TeamBuildState;
 import ink.ziip.championshipscore.games.registry.GameModule;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.Color;
@@ -193,6 +194,8 @@ final class BuildMartSubmission {
         BuildMartBlueprint.Comparison comparison = blueprint.compare(buildOrigin);
         int matched = comparison.matched();
         if (matched >= blueprint.blockCount()) {
+            new NearbyParticles(slot.getBuildAnchor())
+                    .emit(Particle.HAPPY_VILLAGER, 1, 10, .55, .35, .55, .02);
             if (golden) {
                 completeGoldenBuild(team, state, slot, blueprint);
             } else {
@@ -202,7 +205,7 @@ final class BuildMartSubmission {
             // Golden incomplete submit: clear the build zone (no material return), must rebuild
             // from scratch.
             ReferenceBuilder.clearBuildArea(slot.getBuildAnchor());
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.75F, 0.75F);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.30F, 0.75F);
             playerManager
                     .getPlayer(player.getUniqueId())
                     .sendMessage(
@@ -225,7 +228,7 @@ final class BuildMartSubmission {
                                             String.valueOf(comparison.wrongMaterial()))
                                     .replace("%state%", String.valueOf(comparison.wrongState())));
         } else {
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.65F, 0.8F);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.26F, 0.8F);
             playerManager
                     .getPlayer(player.getUniqueId())
                     .sendMessage(
@@ -301,7 +304,7 @@ final class BuildMartSubmission {
         area.slot().audience().message(completion);
         for (Player player : team.getOnlinePlayers()) {
             CoreMessages.sendActionBar(player, completion);
-            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.5F);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .24f, 1.25f);
         }
     }
 
@@ -333,7 +336,7 @@ final class BuildMartSubmission {
         if (announce) {
             area.slot().audience().message(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
             area.slot().audience().actionBar(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
-            area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_BELL, 1F, 1F);
+            area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_BELL, .24f, 1.16f);
         }
     }
 
@@ -393,7 +396,7 @@ final class BuildMartSubmission {
         area.slot().audience().message(completion);
         for (Player player : team.getOnlinePlayers()) {
             CoreMessages.sendActionBar(player, completion);
-            player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1F, 1F);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .28f, 1.35f);
         }
     }
 

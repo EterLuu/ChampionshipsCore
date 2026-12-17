@@ -239,8 +239,8 @@ final class FeastDeliveryDesk implements AutoCloseable {
         clearSlots();
         delivered += batch.size();
         restaurant.award(points);
-        restaurant.teamActionBar(FeastKitchen.text("delivery-picked", batch.size(), points));
-        restaurant.teamSound(Sound.ENTITY_PLAYER_LEVELUP, 1.4f);
+        restaurant.orderDone(
+                points, slots.get(batch.getFirst().slot()).getLocation().add(.5, 0, .5));
         if (rider != null) rider.leave(true);
     }
 

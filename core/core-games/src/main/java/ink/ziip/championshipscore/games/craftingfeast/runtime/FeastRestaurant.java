@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.craftingfeast.geometry.FeastRoutes;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastGaze;
@@ -14,6 +15,7 @@ import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastSeating;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastTutorial;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -27,6 +29,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
 
 import java.util.*;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 /** A team's tables and kitchen, sharing the owning area's clock, roster and scoring. */
@@ -433,7 +436,8 @@ final class FeastRestaurant implements AutoCloseable {
         if (customer.order.phase() == FeastOrder.Phase.ENTERING
                 || customer.order.phase() == FeastOrder.Phase.SEATING) {
             noticeHold = 1;
-            player.sendActionBar(
+            CoreMessages.sendActionBar(
+                    player,
                     LegacyText.component(
                             ink.ziip.championshipscore.core.config.message.MessageConfig.codeText(
                                     "games.CraftingFeast.guest-moving")));
@@ -463,12 +467,7 @@ final class FeastRestaurant implements AutoCloseable {
         bestStreak = Math.max(bestStreak, streak);
         reputation.served(quick);
         award(points);
-        teamActionBar(
-                FeastKitchen.text("served", customer.ticket(), customer.dish(), points, streak));
-        teamSound(
-                Sound.ENTITY_PLAYER_LEVELUP,
-                customer.guest.vip() || customer.guest.isSpecial() ? 1.6f : 1.9f);
-        customer.particles(Particle.HAPPY_VILLAGER, 10);
+        orderDone(points, customer.seat);
         customer.served = true;
         customer.depart();
         if (coach != null) coach.served(customer.ticket());
@@ -498,6 +497,24 @@ final class FeastRestaurant implements AutoCloseable {
                             / team.getMembers().size());
     }
 
+    void orderDone(int points, Location desk) {
+        var pill = CoreMessages.pill("games.CraftingFeast.order-done", Map.of("pts", points));
+        if (streak >= 2)
+            pill =
+                    pill.append(
+                            CoreMessages.pill(
+                                    "games.CraftingFeast.order-streak", Map.of("streak", streak)));
+        for (Player player : area.onlineTeamPlayers(team)) {
+            CoreMessages.pushToast(player, "order", pill);
+            player.playSound(
+                    player.getLocation(),
+                    Sound.BLOCK_NOTE_BLOCK_CHIME,
+                    .24f,
+                    1.08f + .04f * Math.min(streak, 6));
+        }
+        new NearbyParticles(desk).emit(Particle.HAPPY_VILLAGER, 1, 8, .35, .24, .35, .02);
+    }
+
     void teamActionBar(String text) {
         noticeHold = 2;
         teamActionBarQuietly(text);
@@ -506,7 +523,7 @@ final class FeastRestaurant implements AutoCloseable {
     /** Sends without reserving the bar, for repeating hints that must not hide real notices. */
     void teamActionBarQuietly(String text) {
         for (Player player : area.onlineTeamPlayers(team))
-            player.sendActionBar(LegacyText.component(text));
+            CoreMessages.sendActionBar(player, LegacyText.component(text));
     }
 
     boolean quiet() {

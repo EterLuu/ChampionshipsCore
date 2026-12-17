@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Sound;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
@@ -30,6 +31,7 @@ class RoundPresentation {
         this.roundCount = roundCount;
     }
 
+    private final Map<GameTypeEnum, Integer> lastCueSecond = new EnumMap<>(GameTypeEnum.class);
     private final Map<GameTypeEnum, BossBar> bars = new EnumMap<>(GameTypeEnum.class);
 
     /** Announces the actual pairings, including rounds generated from the latest standings. */
@@ -73,6 +75,8 @@ class RoundPresentation {
             clear(gameType);
             return;
         }
+        if (!Objects.equals(lastCueSecond.put(gameType, seconds), seconds) && seconds <= 3)
+            CoreMessages.playSoundToAllPlayers(Sound.BLOCK_NOTE_BLOCK_HAT, .20f, 1.15f);
         String roundValue = String.valueOf(Math.max(1, round));
         String secondsValue = CoreMessages.bossBarTime(seconds);
         int totalRounds = roundCount.applyAsInt(gameType);
@@ -108,6 +112,7 @@ class RoundPresentation {
     }
 
     void clear(GameTypeEnum game) {
+        lastCueSecond.remove(game);
         var bar = bars.remove(game);
         if (bar != null) bar.removeAll();
     }
@@ -115,5 +120,6 @@ class RoundPresentation {
     void clear() {
         bars.values().forEach(BossBar::removeAll);
         bars.clear();
+        lastCueSecond.clear();
     }
 }

@@ -54,7 +54,7 @@ public final class RankPresentation {
         latest = recap;
         CoreMessages.sendMessageToAllPlayers(summary);
         CoreMessages.sendTitleToAllPlayers(ScoreMessages.RANK_FINAL_TITLE, subtitle, 60);
-        CoreMessages.playSoundToAllPlayers(org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 0.8F, 1.1F);
+        CoreMessages.playSoundToAllPlayers(org.bukkit.Sound.BLOCK_NOTE_BLOCK_CHIME, 0.36F, 1.15F);
         plugin.getServer()
                 .getScheduler()
                 .runTaskLater(

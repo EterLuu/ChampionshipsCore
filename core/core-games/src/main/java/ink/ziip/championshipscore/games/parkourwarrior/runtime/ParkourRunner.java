@@ -10,6 +10,14 @@ import java.util.*;
 /** A runner lives from preparation to permanent exit or arena release, across connections. */
 final class ParkourRunner {
     private final Map<PKWCheckpoint, Integer> progress = new HashMap<>();
+    private final Map<PKWCheckpoint, Integer> highest = new HashMap<>();
+
+    boolean firstClear(PKWCheckpoint checkpoint, int index) {
+        if (index <= highest.getOrDefault(checkpoint, -1)) return false;
+        highest.put(checkpoint, index);
+        return true;
+    }
+
     private volatile ParkourTally tally = ParkourTally.EMPTY;
     private PKWCheckpoint current;
     private volatile PKWCheckpoint finish;

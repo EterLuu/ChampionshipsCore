@@ -17,7 +17,7 @@ dont-edit-this:
 | --- | --- | --- |
 | cc-core · Core | `config.yml` | 运行模式、数据库、身份、队伍、大厅、权重、Redis、远端路由和世界策略 |
 | cc-core · Core | `config/games.yml` | 21 项游戏的开放范围、地图池、日常、榜单、玩法与计分 |
-| cc-core · Core | `config/rules.yml` | 四节介绍、赛程时长、规则公告与计分简报 |
+| cc-core · Core | `config/rules.yml` | 四节介绍、赛程与投票时长、规则公告与计分简报 |
 | cc-core · Core | `config/scoreboards.yml` | 大厅、地图状态、编辑与游戏侧栏 |
 | cc-core · Core | `config/message.yml` | 色板、品牌、前缀、游戏目录、消息、展示样式与日志 |
 | cc-core · Core | `config/gui.yml` | 共享按钮、菜单布局、物品、热栏和交互状态 |
@@ -61,6 +61,12 @@ JAR 中的 21 份 `<game_slug>/map.yml` 和 `riptiderush/introduction.yml` 同�
 | `inter-round-countdown-seconds` | 5 | 正整数。后续轮播下轮提示并等待场地 |
 | `arena-preparation-seconds` | 12 | 本地入场没有独立准备计时时，在最后 5 秒前为介绍预留时间。0 沿用玩法倒计时 |
 
+正式投票开始时读取 `rules.yml` 的 `voting.duration-seconds` 和 `voting.blind-final-seconds`。投票时长至少 5 秒，默认 90 秒。封盘时长至少 0 秒，默认 15 秒，填 0 关闭封盘。缺失或不合法的值分别回退到默认值。封盘期间仍能改票，菜单和侧栏保留投票人数与个人选择，各游戏票数显示为问号。计时结束时确定结果，有效投票经过 50 刻揭晓，平票只在并列第一的游戏中抽选。
+
+`boards.voting` 在投票及揭晓期间代替大厅与地图状态侧栏。游戏、地图编辑与日常大厅沿用原面板。`{vote.top-entries}` 独占一行，按 `boards.voting.entry` 展开至多四行。配置加载时按展开后的最大行数检查 15 行上限。已有 v2 文件缺少投票板时继承内置模板。
+
+游戏模板与地图覆盖可选填 `spectator-lines`，未填写时沿用 `lines`。参赛者的 `{game.score-line}` 组合本局 `{score.personal}` 与 `{score.team}`，观众看到所选选手或队伍的得分。总览中的 `{spectator.leaders}` 最多显示三队。`{ranking}`、`{hoty.holders}` 与榜首列表分别独占一行，按剩余空间展开。远端 Bingo 使用本局清单冻结的两套模板。
+
 [scoreboards.yml](../../core/core-runtime/src/main/resources/scoreboards.yml) 的 `boards` 选择模板，`settings` 控制刷新，`style`、`presentation` 和 `values` 管理公共样式与取值。默认侧栏只填原生 `{...}`，每板最多 15 行。游戏按 `boards.games.<PascalCase>.maps.<地图>` 覆盖。Core 的 `settings.papi-fallback` 默认开启，供自定义外部表达式使用。其他插件可继续查询 [PlaceholderAPI 扩展](../02-games/05-presentation.md#placeholderapi)。
 
 ## 消息、色板与游戏目录
@@ -85,7 +91,7 @@ JAR 中的 21 份 `<game_slug>/map.yml` 和 `riptiderush/introduction.yml` 同�
 | `games` | `common` 共享文案及各游戏局内提示 |
 | `logs` | 运维诊断，按服务和游戏分组 |
 
-`ThemePalette` 的正文、次要和辅助文字用 `<primary>`、`<muted>`、`<subtle>`，重点与强调用 `<highlight>`、`<accent>`，结果和提示用 `<success>`、`<info>`、`<danger>`、`<special>`。颜色值写成带引号的 `"#RRGGBB"`。MiniMessage 支持 `<bold>` 和 `<brand>`。`<prefix:cc>` 中的标识也可选 `admin`、`daily`、`team`、`spectator`、`event` 或 `studio`。资源与业务 Java 统一禁用传统颜色码。
+`ThemePalette` 的正文、次要和辅助文字用 `<primary>`、`<muted>`、`<subtle>`，重点与强调用 `<highlight>`、`<accent>`，结果和提示用 `<success>`、`<info>`、`<danger>`、`<special>`。`palette` 和 `catalog.games.<PascalCase>.color` 使用带引号的 `"#RRGGBB"`，`brand` 显式定义渐变。世界文字背景使用带引号的 `"#AARRGGBB"` 或 `native`。MiniMessage 支持 `<bold>` 和 `<brand>`。`<prefix:cc>` 中的标识也可选 `admin`、`daily`、`team`、`spectator`、`event` 或 `studio`。资源与业务 Java 统一禁用传统颜色码。
 
 消息和菜单按原模板单次展开 `%player%`、`%arg1%` 等参数。参数里的占位符保持原文，玩家输入按普通组件处理。禁止 MessageFormat 位置参数。语义键使用小写连字符，如 `studio.session.start-failure.unpublished`。任何层级不得以数字结尾，包括 `-1`、`-2`，不得用类名、方法名或调用次序代替含义。
 
@@ -98,7 +104,7 @@ catalog:
       name: "王牌竞速"
       english-name: "Ace Race"
       material: ELYTRA
-      color: "#31e061"
+      color: "<success>"
       category: "<subtle>竞速 • 个人赛</subtle>"
       summary: "<muted>驾驭鞘翅与三叉戟完成多圈障碍赛道</muted>"
 ```

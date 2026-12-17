@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 class NativeGameSidebarTest {
     @Test
-    void dragonEggRowsKeepNamesAndWinsTogetherFromEitherSideOrNeutralView() throws Exception {
+    void dragonEggRowsKeepLiveScoresAndEggOwnershipFromEitherSideOrNeutralView() throws Exception {
         var config = SidebarConfiguration.parse(BundledYaml.load("scoreboards.yml"));
         var game = GameTypeEnum.DragonEggCarnival;
         var session = InstanceFixture.isolated(DragonEggCarnivalSession.class);
@@ -40,7 +40,11 @@ class NativeGameSidebarTest {
         var left = new ChampionshipTeam(2, "Left", "blue", "&9", null) {};
         var other = new ChampionshipTeam(3, "Other", "green", "&a", null) {};
         set(session, "teams", List.of(right, left));
-        set(session, "rightTeamPoints", 1);
+        set(
+                session,
+                "teamAdvancements",
+                java.util.Map.of(right, java.util.Set.of("end/dragon_egg")));
+        set(session, "rightTeamPoints", 1250);
         set(session, "leftTeamPoints", 2);
         for (var viewer : Arrays.asList(right, left, other, null)) {
             var values = new HashMap<String, String>();
@@ -49,13 +53,14 @@ class NativeGameSidebarTest {
                             config, game, values, null, config.game(game).base().lines());
             if (viewer != null) assignments.put(contribution.viewer(), viewer);
             session.slot().contributeSidebar(contribution);
-            boolean rightFirst = viewer == right;
-            assertEquals(
-                    (rightFirst ? right : left).getColoredName(), values.get("decarnival.team"));
-            assertEquals(
-                    (rightFirst ? left : right).getColoredName(), values.get("decarnival.rival"));
-            assertEquals(rightFirst ? "1" : "2", values.get("decarnival.team-wins"));
-            assertEquals(rightFirst ? "2" : "1", values.get("decarnival.rival-wins"));
+            assertEquals(right.getColoredName(), values.get("match.right"));
+            assertEquals(left.getColoredName(), values.get("match.left"));
+            assertEquals("1250", values.get("decarnival.right-points"));
+            assertEquals("2", values.get("decarnival.left-points"));
+            assertEquals(right.getColoredName(), values.get("decarnival.egg"));
+            assertEquals("1", values.get("decarnival.round"));
+            org.junit.jupiter.api.Assertions.assertFalse(
+                    config.game(game).base().lines().toString().contains("/2"));
         }
     }
 }

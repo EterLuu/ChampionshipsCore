@@ -21,6 +21,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -123,6 +124,13 @@ public class DragonEggCarnivalEvents {
         AttributeInstance maxHealth = dragon.getAttribute(Attribute.MAX_HEALTH);
         double maximumHealth = maxHealth == null ? dragon.getHealth() : maxHealth.getValue();
         session.recordDragonDamage(player, event.getFinalDamage(), maximumHealth);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEggPickup(EntityPickupItemEvent event) {
+        if (event.getRemaining() == 0
+                && event.getItem().getItemStack().getType() == Material.DRAGON_EGG
+                && event.getEntity() instanceof Player player) session.eggClaimed(player);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

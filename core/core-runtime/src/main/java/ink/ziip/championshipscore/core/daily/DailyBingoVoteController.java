@@ -27,6 +27,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -169,7 +170,7 @@ final class DailyBingoVoteController {
     private void castMode(Player player, ModeChoice choice) {
         if (!allowed(choice)) return;
         modeVotes.put(player.getUniqueId(), choice);
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.26F, 1.2F);
         open(player, Phase.DIFFICULTY);
         refreshOpenMenus();
     }
@@ -177,7 +178,7 @@ final class DailyBingoVoteController {
     private void castDifficulty(Player player, BingoDifficulty choice) {
         if (!allowed(choice)) return;
         difficultyVotes.put(player.getUniqueId(), choice);
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.26F, 1.2F);
         open(player, Phase.LINES);
         refreshOpenMenus();
     }
@@ -185,7 +186,7 @@ final class DailyBingoVoteController {
     private void castLines(Player player, int lines) {
         if (!WIN_LINES.contains(lines)) return;
         lineVotes.put(player.getUniqueId(), lines);
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.26F, 1.2F);
         refreshOpenMenus();
     }
 
@@ -193,7 +194,7 @@ final class DailyBingoVoteController {
         if (!genesisOptions.getOrDefault(player.getUniqueId(), List.of()).contains(material))
             return;
         genesisPicks.put(player.getUniqueId(), material);
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.26F, 1.2F);
         refreshOpenMenus();
     }
 
@@ -377,8 +378,51 @@ final class DailyBingoVoteController {
     private void finishResult(BingoVariantRules rules) {
         CompletableFuture<BingoVariantRules> completion = result;
         closeMenus();
-        resetStateOnly();
-        completion.complete(rules);
+        try {
+            showRules(rules);
+        } finally {
+            resetStateOnly();
+            completion.complete(rules);
+        }
+    }
+
+    private void showRules(BingoVariantRules rules) {
+        MessageService messages = MessageService.global();
+        String mode = messages.tr("mode." + rules.mode().name().toLowerCase(Locale.ROOT) + ".name");
+        String difficulty =
+                messages.tr(
+                        "card_difficulty."
+                                + rules.difficulty().name().toLowerCase(Locale.ROOT)
+                                + ".name");
+        String condition =
+                rules.mode().linesWin()
+                        ? messages.tr("lines_vote.menu_option", rules.winLines())
+                        : rules.mode().fullCardWins()
+                                ? MessageConfig.codeText("daily.bingo-summary.full-card")
+                                : MessageConfig.codeText("daily.bingo-summary.points");
+        var subtitle =
+                ComponentTemplates.render(
+                        MessageConfig.codeText("daily.bingo-summary.subtitle"),
+                        ComponentTemplates.arguments(
+                                Map.of(
+                                        "mode",
+                                        LegacyText.plainText(mode),
+                                        "difficulty",
+                                        LegacyText.plainText(difficulty),
+                                        "lines",
+                                        LegacyText.plainText(condition))));
+        Title card =
+                Title.title(
+                        LegacyText.component(MessageConfig.codeText("daily.bingo-summary.title")),
+                        subtitle,
+                        Title.Times.times(
+                                Duration.ZERO, Duration.ofMillis(2300), Duration.ofMillis(200)));
+        for (UUID id : voters) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null) continue;
+            player.showTitle(card);
+            player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, .28f, 1.18f);
+        }
     }
 
     private void prepareGenesisOptions() {

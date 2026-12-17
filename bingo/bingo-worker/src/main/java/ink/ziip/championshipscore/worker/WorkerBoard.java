@@ -57,6 +57,14 @@ final class WorkerBoard {
     private final MatchManifest manifest;
     private final Map<Integer, TeamSnapshot> teams;
     private final BingoScoringEngine scoring;
+    private final Map<UUID, Integer> awarded = new HashMap<>();
+
+    record SidebarSnapshot(BingoResult result, Map<UUID, Integer> points) {}
+
+    synchronized SidebarSnapshot sidebarSnapshot() {
+        return new SidebarSnapshot(result(), Map.copyOf(awarded));
+    }
+
     private final BingoTaskPresentation taskTheme;
     private final BingoCardPresentation menu;
     // Specs are immutable members of this manifest. Reindexing a variation reuses its face.
@@ -98,6 +106,14 @@ final class WorkerBoard {
         return differentialObjectives.getOrDefault(player, objectives);
     }
 
+    boolean hidden(int cell) {
+        return board.hidden().contains(cell);
+    }
+
+    synchronized Component taskName(WorkerObjectives observed, int cell) {
+        return displays.get(observed.tasks().get(cell)).text().name();
+    }
+
     boolean canAttempt(int team, int cell) {
         return board.canAttempt(team, cell);
     }
@@ -108,8 +124,10 @@ final class WorkerBoard {
         var accepted = board.complete(board.revision(), player.teamId(), player.uuid(), cell, tick);
         if (accepted.isEmpty()) return Optional.empty();
         var decision = accepted.orElseThrow();
+        for (var award : decision.awards())
+            awarded.merge(award.playerId(), award.points(), Integer::sum);
         recordTaskCompletion(player, decision.observation());
-        var name = displays.get(observed.tasks().get(cell)).text().name();
+        var name = taskName(observed, cell);
         return Optional.of(new Completion(decision, board.end(), name));
     }
 

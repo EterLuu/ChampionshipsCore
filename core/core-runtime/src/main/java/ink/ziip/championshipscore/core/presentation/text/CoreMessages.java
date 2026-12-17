@@ -4,6 +4,8 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.platform.bukkit.hud.ActionBarCompositor;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
@@ -159,8 +161,59 @@ public final class CoreMessages {
                 MessageConfig.codeText("admin.feedback.error", message));
     }
 
+    private static final ActionBarCompositor BARS = new ActionBarCompositor();
+    private static final SoundCueProfile SOUNDS = new SoundCueProfile();
+
+    public static void clearFeedback(UUID id) {
+        BARS.clear(id);
+        SOUNDS.clear(id);
+    }
+
+    public static void clearFeedback() {
+        BARS.clear();
+        SOUNDS.clear();
+    }
+
+    public static void expireToasts() {
+        BARS.expire(
+                (id, component) -> {
+                    Player player = Bukkit.getPlayer(id);
+                    if (player != null) player.sendActionBar(component);
+                });
+    }
+
+    public static Component pill(String key, Map<String, ?> values) {
+        return ComponentTemplates.render(
+                MessageConfig.codeText(key), ComponentTemplates.arguments(values));
+    }
+
+    public static void pushToast(Player player, String category, Component pill) {
+        player.sendActionBar(BARS.pushToast(player.getUniqueId(), category, pill));
+    }
+
+    public static List<SoundCueProfile.Cue> scoreCues(UUID id, double amount, boolean team) {
+        return SOUNDS.score(id, amount, team);
+    }
+
+    public static void pushScoreToast(
+            Player player,
+            String category,
+            double amount,
+            java.util.function.DoubleFunction<Component> render) {
+        player.sendActionBar(BARS.pushScoreToast(player.getUniqueId(), category, amount, render));
+    }
+
     public static void sendActionBar(Player player, String message) {
-        player.sendActionBar(LegacyText.component(message));
+        sendActionBar(player, LegacyText.component(message));
+    }
+
+    public static void spectatorStatus(Player player, Component status) {
+        var frame = BARS.fallback(player.getUniqueId(), status);
+        if (frame != null) player.sendActionBar(frame);
+    }
+
+    public static void sendActionBar(Player player, Component status) {
+        player.sendActionBar(BARS.ambient(player.getUniqueId(), status));
     }
 
     public static void sendActionBarToAllPlayers(String message) {

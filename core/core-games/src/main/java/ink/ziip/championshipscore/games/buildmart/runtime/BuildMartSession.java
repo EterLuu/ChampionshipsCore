@@ -26,7 +26,9 @@ import ink.ziip.championshipscore.games.buildmart.presentation.BuildMartSidebar;
 import ink.ziip.championshipscore.games.buildmart.reference.ReferenceBuilder;
 import ink.ziip.championshipscore.games.buildmart.state.BuildSlot;
 import ink.ziip.championshipscore.games.buildmart.state.TeamBuildState;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;
@@ -37,6 +39,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Firework;
@@ -251,6 +254,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         equipmentMap =
                 new BuildMartArenaMap(
                         world, center.getBlockX(), center.getBlockZ(), this::mapTeammates);
+        for (var spectator : slot.getOnlineSpectators()) showSpectatorOverlay(spectator);
         giveStartingEquipment();
         recovery.setMode(GameMode.SURVIVAL);
 
@@ -335,6 +339,22 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                                     && elapsedSeconds % FIREWORK_REFILL_INTERVAL_SECONDS == 0) {
                                 refillFireworks();
                             }
+                            if (seconds >= 10 && seconds <= 15) {
+                                if (seconds == 15)
+                                    audience.arenaSound(
+                                            Sound.BLOCK_NOTE_BLOCK_BELL, .24f, 1.20f, .16f);
+                                // Keep the refill pill visible when the final rocket and lock
+                                // coincide.
+                                audience.actionBar(
+                                        seconds == 10
+                                                ? MessageConfig.codeText(
+                                                        "games.BuildMart.submission-closed")
+                                                : MessageConfig.codeText(
+                                                                "games.BuildMart.submission-closing")
+                                                        .replace(
+                                                                "%sec%",
+                                                                Integer.toString(seconds - 10)));
+                            }
                             timerBar.show(bossBarTitle(), seconds, config.getTimer());
                         },
                         this::finishBout);
@@ -404,16 +424,25 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                     || !player.isOnline()
                     || player.isDead()
                     || player.getGameMode() == GameMode.SPECTATOR
-                    || slot.isManagedSpectator(player)) continue;
+                    || !isGameplayParticipant(player)) continue;
             ItemStack rocket = new ItemStack(Material.FIREWORK_ROCKET, 1);
             FireworkMeta meta = (FireworkMeta) rocket.getItemMeta();
             if (meta != null) {
                 meta.setPower(3);
                 rocket.setItemMeta(meta);
             }
-            for (ItemStack overflow : player.getInventory().addItem(rocket).values()) {
-                player.getWorld().dropItem(player.getLocation(), overflow);
-            }
+            var overflow = player.getInventory().addItem(rocket);
+            for (ItemStack item : overflow.values())
+                player.getWorld().dropItem(player.getLocation(), item);
+            CoreMessages.pushToast(
+                    player,
+                    "fireworks",
+                    LegacyText.component(
+                            MessageConfig.codeText(
+                                    overflow.isEmpty()
+                                            ? "games.BuildMart.rocket-added"
+                                            : "games.BuildMart.rocket-dropped")));
+            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, .18f, 1.25f);
         }
     }
 
@@ -425,18 +454,24 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
 
     private void pushMaps() {
         if (equipmentMap == null) return;
+        for (var spectator : slot.getOnlineSpectators()) equipmentMap.push(spectator);
         for (var id : participants()) {
             var p = Bukkit.getPlayer(id);
-            if (p != null && isGameplayParticipant(p)) equipmentMap.push(p);
+            if (p != null && (isGameplayParticipant(p) || slot.isManagedSpectator(p)))
+                equipmentMap.push(p);
         }
     }
 
     private List<Player> mapTeammates(Player viewer) {
         if (viewer == null || plugin == null || plugin.getTeamManager() == null) return List.of();
-        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(viewer);
-        if (team == null) return List.of();
+        boolean spectator = slot.isManagedSpectator(viewer);
+        ChampionshipTeam team =
+                spectator
+                        ? plugin.getGameManager().getSpectatorManager().focus(viewer, slot).team()
+                        : plugin.getTeamManager().getTeamByPlayer(viewer);
+        if (team == null && !spectator) return List.of();
         List<Player> allies = new ArrayList<>();
-        for (UUID memberId : team.getMembers()) {
+        for (UUID memberId : team == null ? participants() : team.getMembers()) {
             if (memberId.equals(viewer.getUniqueId()) || !contains(memberId)) continue;
             Player ally = Bukkit.getPlayer(memberId);
             if (ally != null && ally.isOnline() && isGameplayParticipant(ally)) allies.add(ally);
@@ -446,6 +481,12 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
 
     private void clearEquipmentMap() {
         if (equipmentMap != null) {
+            for (var spectator : slot.getOnlineSpectators()) clearSpectatorOverlay(spectator);
+            for (var id : participants()) {
+                var viewer = Bukkit.getPlayer(id);
+                if (viewer != null && slot.isManagedSpectator(viewer))
+                    clearSpectatorOverlay(viewer);
+            }
             equipmentMap.close();
             equipmentMap = null;
         }
@@ -1005,5 +1046,52 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
 
     public BuildMartSession(SessionContext<BuildMartConfig> request) {
         super(request);
+    }
+
+    @Override
+    public boolean focusContains(int index, Location at) {
+        Integer seat = seatOf(teams().get(index));
+        return seat != null && config.isInBase(at, seat);
+    }
+
+    @Override
+    public Map<String, Object> spectatorBaseMetrics(ChampionshipTeam team) {
+        var state = teamStateOf(team);
+        return Map.of(
+                "completed",
+                state == null ? 0 : state.getCompletedCount(),
+                "stars",
+                state == null ? 0 : state.getTotalStars());
+    }
+
+    @Override
+    public Set<Integer> spectatorToolSlots() {
+        return Set.of(4);
+    }
+
+    @Override
+    public void showSpectatorOverlay(Player viewer) {
+        if (equipmentMap != null && slot.isManagedSpectator(viewer))
+            equipmentMap.equipSpectator(viewer);
+    }
+
+    @Override
+    public void clearSpectatorOverlay(Player viewer) {
+        if (equipmentMap != null) equipmentMap.clearSpectator(viewer);
+        focus().forget(viewer.getUniqueId());
+    }
+
+    @Override
+    public boolean handleSpectatorTool(Player viewer, SpectatorControlAction action) {
+        if (action.slot() != 4 || equipmentMap == null || !slot.isManagedSpectator(viewer))
+            return false;
+        plugin.getGameManager().getSpectatorManager().cycleLocation(viewer, slot, action);
+        return true;
+    }
+
+    @Override
+    public Location spectatorHub() {
+        var hub = config.getHubPortalPoint();
+        return hub == null ? spectatorSpawn() : hub;
     }
 }

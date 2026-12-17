@@ -68,7 +68,11 @@ public final class BingoEventObjectiveEvaluator {
     private BingoEventObjectiveEvaluator() {}
 
     public static boolean matches(
-            Player player, BingoEventObjectiveRule rule, BingoObjectiveProgressTracker progress) {
+            Player player,
+            BingoEventObjectiveRule rule,
+            BingoObjectiveProgressTracker progress,
+            BingoMilestones.Observer observer,
+            int cell) {
         UUID playerId = player.getUniqueId();
         var trigger = rule.trigger();
         String param = rule.param();
@@ -82,35 +86,71 @@ public final class BingoEventObjectiveEvaluator {
             case WEAR_DYED ->
                     count >= 4
                             ? wearsFullDyedLeatherDistinct(player)
-                            : distinctDyedLeatherColors(player) >= count;
+                            : observer.measure(
+                                    cell, distinctDyedLeatherColors(player), count, true);
             case WEAR_DURATION -> wearDurationMet(player, playerId, param, count, progress);
             case EFFECT -> hasEffect(player, param);
-            case EFFECT_AT_ONCE -> player.getActivePotionEffects().size() >= count;
-            case REACH_LEVEL -> player.getLevel() >= parseIntOr(param, Integer.MAX_VALUE);
+            case EFFECT_AT_ONCE ->
+                    observer.measure(cell, player.getActivePotionEffects().size(), count, true);
+            case REACH_LEVEL ->
+                    observer.measure(
+                            cell, player.getLevel(), parseIntOr(param, Integer.MAX_VALUE), false);
             case REACH -> atReach(player, param);
             case HUNGER_EMPTY -> player.getFoodLevel() == 0;
             case SPY -> spyOn(player, param);
-            case UNIQUE_COLLECT -> distinctMembersHeld(player, rule.members()) >= count;
-            case ALL_COLLECT -> hasAllMembers(player, rule.members());
-            case STACK_OF_64 -> hasStackOf64(player);
+            case UNIQUE_COLLECT ->
+                    observer.measure(
+                            cell, distinctMembersHeld(player, rule.members()), count, true);
+            case ALL_COLLECT ->
+                    !rule.members().isEmpty()
+                            && observer.measure(
+                                    cell,
+                                    storageMembers(player, rule.members()),
+                                    rule.members().size(),
+                                    true);
+            case STACK_OF_64 -> observer.measure(cell, largestStack(player), 64, false);
             case FILL_INVENTORY_UNIQUE -> fillInventoryUniqueMet(player);
-            case CRAFT_UNIQUE -> progress.distinctCount(playerId, "craft_unique") >= count;
-            case EAT_UNIQUE -> progress.distinctCount(playerId, "eat_unique") >= count;
-            case EAT_ALL -> progress.ateAtLeast(playerId, rule.members(), count);
-            case BREED_UNIQUE -> progress.distinctCount(playerId, "breed_unique") >= count;
-            case LEASH_UNIQUE -> distinctLeashedSpecies(player) >= count;
-            case COMPOST_UNIQUE -> progress.distinctCount(playerId, "compost_unique") >= count;
+            case CRAFT_UNIQUE ->
+                    observer.measure(
+                            cell, progress.distinctCount(playerId, "craft_unique"), count, true);
+            case EAT_UNIQUE ->
+                    observer.measure(
+                            cell, progress.distinctCount(playerId, "eat_unique"), count, true);
+            case EAT_ALL ->
+                    observer.measure(cell, progress.eaten(playerId, rule.members()), count, true);
+            case BREED_UNIQUE ->
+                    observer.measure(
+                            cell, progress.distinctCount(playerId, "breed_unique"), count, true);
+            case LEASH_UNIQUE ->
+                    observer.measure(cell, distinctLeashedSpecies(player), count, true);
+            case COMPOST_UNIQUE ->
+                    observer.measure(
+                            cell, progress.distinctCount(playerId, "compost_unique"), count, true);
             case KILL_FAMILY ->
-                    progress.count(playerId, "kill_family:" + param.toUpperCase(Locale.ROOT))
-                            >= count;
+                    observer.measure(
+                            cell,
+                            progress.count(
+                                    playerId, "kill_family:" + param.toUpperCase(Locale.ROOT)),
+                            count,
+                            false);
             case KILL_UNIQUE ->
-                    progress.distinctCount(
-                                    playerId, "kill_unique:" + param.toUpperCase(Locale.ROOT))
-                            >= count;
+                    observer.measure(
+                            cell,
+                            progress.distinctCount(
+                                    playerId, "kill_unique:" + param.toUpperCase(Locale.ROOT)),
+                            count,
+                            true);
             case VISIT_BIOMES ->
-                    visitBiomesMet(player, playerId, param, count, rule.biomeKeys(), progress);
-            case ADVANCEMENT_COUNT -> progress.count(playerId, "advancement_count") >= count;
-            case SPY_UNIQUE -> spyUniqueMet(player, playerId, count, progress);
+                    observer.measure(
+                            cell,
+                            visitBiomes(player, playerId, param, rule.biomeKeys(), progress),
+                            count,
+                            true);
+            case ADVANCEMENT_COUNT ->
+                    observer.measure(
+                            cell, progress.count(playerId, "advancement_count"), count, false);
+            case SPY_UNIQUE ->
+                    observer.measure(cell, spyUnique(player, playerId, progress), count, true);
             default -> false;
         };
     }
@@ -230,11 +270,10 @@ public final class BingoEventObjectiveEvaluator {
         return species.size();
     }
 
-    private static boolean visitBiomesMet(
+    private static int visitBiomes(
             Player player,
             UUID playerId,
             String param,
-            int count,
             Set<String> biomeKeys,
             BingoObjectiveProgressTracker progress) {
         var key = player.getLocation().getBlock().getBiome().getKey();
@@ -243,7 +282,7 @@ public final class BingoEventObjectiveEvaluator {
         if (biomeKeys.contains(shortKey) || biomeKeys.contains(fullKey)) {
             progress.recordDistinct(playerId, "visit_biomes:" + param, fullKey);
         }
-        return progress.distinctCount(playerId, "visit_biomes:" + param) >= count;
+        return progress.distinctCount(playerId, "visit_biomes:" + param);
     }
 
     private static int distinctMembersHeld(Player player, Set<Material> members) {
@@ -256,19 +295,23 @@ public final class BingoEventObjectiveEvaluator {
 
     /** Returns whether the player's storage contains every requested material at least once. */
     public static boolean hasAllMembers(Player player, Set<Material> members) {
-        if (members.isEmpty()) return false;
+        return !members.isEmpty() && storageMembers(player, members) == members.size();
+    }
+
+    private static int storageMembers(Player player, Set<Material> members) {
         Set<Material> held = EnumSet.noneOf(Material.class);
         for (ItemStack item : player.getInventory().getStorageContents()) {
             if (item != null && !item.getType().isAir()) held.add(item.getType());
         }
-        return held.containsAll(members);
+        held.retainAll(members);
+        return held.size();
     }
 
-    private static boolean hasStackOf64(Player player) {
-        for (ItemStack item : player.getInventory().getStorageContents()) {
-            if (item != null && item.getAmount() >= 64) return true;
-        }
-        return false;
+    private static int largestStack(Player player) {
+        int best = 0;
+        for (ItemStack item : player.getInventory().getStorageContents())
+            if (item != null) best = Math.max(best, item.getAmount());
+        return best;
     }
 
     private static boolean spyOn(Player player, String entityType) {
@@ -288,9 +331,9 @@ public final class BingoEventObjectiveEvaluator {
         return result != null && result.getHitEntity() != null;
     }
 
-    private static boolean spyUniqueMet(
-            Player player, UUID playerId, int target, BingoObjectiveProgressTracker progress) {
-        if (!usingSpyglass(player)) return false;
+    private static int spyUnique(
+            Player player, UUID playerId, BingoObjectiveProgressTracker progress) {
+        if (!usingSpyglass(player)) return 0;
         RayTraceResult result =
                 player.getWorld()
                         .rayTraceEntities(
@@ -301,9 +344,9 @@ public final class BingoEventObjectiveEvaluator {
                                         entity instanceof Mob
                                                 && entity != player
                                                 && player.hasLineOfSight(entity));
-        if (result == null || result.getHitEntity() == null) return false;
+        if (result == null || result.getHitEntity() == null) return 0;
         progress.recordDistinct(playerId, "spy_unique", result.getHitEntity().getType().name());
-        return progress.distinctCount(playerId, "spy_unique") >= target;
+        return progress.distinctCount(playerId, "spy_unique");
     }
 
     private static boolean usingSpyglass(Player player) {

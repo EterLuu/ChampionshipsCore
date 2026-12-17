@@ -4,11 +4,15 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.command.MainCommand;
+import ink.ziip.championshipscore.core.config.manager.GameIntroductions.VotingSettings;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
+import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.rank.RankManager;
+import ink.ziip.championshipscore.core.test.TestTelemetryPublisher;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -27,7 +31,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class VoteManager extends BaseManager {
-    private static final int VOTE_DURATION_SECONDS = 90;
+    private static final int[] STEPS = {0, 4, 8, 13, 19, 26, 35, 46};
+    private static final int LOCK_TICK = 50;
+    private VotingSettings settings = VotingSettings.DEFAULT;
+    private BukkitTask revealTask, resolutionTask;
+    private long generation;
+    private long lastLeadNanos;
+    private boolean announcedLead;
+    private boolean revealing;
+    private List<Candidate> standings = List.of();
+
+    private int eligibleVoters;
     private final Map<UUID, GameTypeEnum> playerVotes = new ConcurrentHashMap<>();
     private final Map<UUID, BossBar> voteBars = new ConcurrentHashMap<>();
     private final BukkitScheduler scheduler;
@@ -45,17 +59,82 @@ public class VoteManager extends BaseManager {
         vote = false;
     }
 
+    public record Candidate(GameTypeEnum game, int votes) {}
+
+    public boolean isVoting() {
+        return vote;
+    }
+
+    public boolean isRevealing() {
+        return revealing;
+    }
+
+    public boolean isVotingOrRevealing() {
+        return vote || revealing;
+    }
+
+    public boolean isBlindPhase() {
+        return vote && settings.blindFinalSeconds() > 0 && timer <= settings.blindFinalSeconds();
+    }
+
+    public boolean hideCounts() {
+        return isBlindPhase() || revealing;
+    }
+
+    public String displayedVotes(int count) {
+        return hideCounts() ? MessageConfig.legacyText("event.vote.mask") : Integer.toString(count);
+    }
+
+    public List<Candidate> topCandidates() {
+        return standings.stream().limit(4).toList();
+    }
+
+    private void invalidate() {
+        var sidebar = plugin.getSidebarManager();
+        if (sidebar != null) sidebar.invalidateAll();
+    }
+
+    private void tally() {
+        eligibleVoters = countEligibleVoters();
+        Map<GameTypeEnum, Integer> counts = new EnumMap<>(GameTypeEnum.class);
+        playerVotes.forEach(
+                (id, game) -> {
+                    if (isValidVote(id, game)) counts.merge(game, 1, Integer::sum);
+                });
+        standings =
+                counts.entrySet().stream()
+                        .map(e -> new Candidate(e.getKey(), e.getValue()))
+                        .sorted(
+                                Comparator.comparingInt(Candidate::votes)
+                                        .reversed()
+                                        .thenComparing(c -> c.game().name()))
+                        .toList();
+    }
+
+    private GameTypeEnum soleLeader() {
+        if (standings.isEmpty()
+                || (standings.size() > 1 && standings.get(0).votes() == standings.get(1).votes()))
+            return null;
+        return standings.getFirst().game();
+    }
+
     public void startVote() {
         if (vote) return;
 
-        playerVotes.clear();
-
+        if (revealing || resolutionTask != null) cancelVote();
+        generation++;
+        long current = generation;
+        var config = plugin.getConfigurationManager();
+        settings = config == null ? VotingSettings.DEFAULT : config.introductions().voting();
         vote = true;
-        ink.ziip.championshipscore.core.test.TestTelemetryPublisher.lobby(plugin, "VOTING");
+        TestTelemetryPublisher.lobby(plugin, "VOTING");
 
-        timer = VOTE_DURATION_SECONDS;
+        timer = settings.durationSeconds();
+        tally();
+        invalidate();
 
-        CoreMessages.sendMessageToAllPlayers(DailyMessages.VOTE_START_VOTE);
+        CoreMessages.sendMessageToAllPlayers(
+                DailyMessages.VOTE_START_VOTE.replace("%seconds%", String.valueOf(timer)));
         var clickableVote =
                 LegacyText.component(MessageConfig.codeText("event.vote.click-hint"))
                         .clickEvent(
@@ -63,29 +142,45 @@ public class VoteManager extends BaseManager {
         for (Player online : Bukkit.getOnlinePlayers()) online.sendMessage(clickableVote);
         CoreMessages.sendTitleToAllPlayers(
                 DailyMessages.VOTE_START_VOTE_TITLE, DailyMessages.VOTE_START_VOTE_SUBTITLE);
-        CoreMessages.playSoundToAllPlayers(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.2F);
+        playToAll(() -> Sound.BLOCK_NOTE_BLOCK_PLING, 0.36F, 1.2F);
 
         updateVoteBars();
+        tickSound();
 
         voteTask =
                 scheduler.runTaskTimer(
                         plugin,
                         () -> {
-                            updateVoteBars();
-                            if (timer <= 0) {
+                            if (!vote || current != generation) return;
+                            boolean wasBlind = isBlindPhase();
+                            if (--timer <= 0) {
                                 endVote();
                                 return;
                             }
-
-                            timer--;
+                            if (!wasBlind && isBlindPhase()) invalidate();
+                            tally();
+                            updateVoteBars();
+                            tickSound();
                         },
-                        0,
+                        20L,
                         20L);
+    }
+
+    private static void playToAll(
+            java.util.function.Supplier<Sound> sound, float volume, float pitch) {
+        if (!Bukkit.getOnlinePlayers().isEmpty())
+            CoreMessages.playSoundToAllPlayers(sound.get(), volume, pitch);
+    }
+
+    private void tickSound() {
+        if (timer > 5 || Bukkit.getOnlinePlayers().isEmpty()) return;
+        var cue = SoundCueProfile.timer(timer);
+        CoreMessages.playSoundToAllPlayers(cue.sound(), cue.volume(), cue.pitch());
     }
 
     private void updateVoteBars() {
         String time = CoreMessages.bossBarTime(timer);
-        double progress = Math.max(0D, Math.min(1D, timer / (double) VOTE_DURATION_SECONDS));
+        double progress = Math.max(0D, Math.min(1D, timer / (double) settings.durationSeconds()));
         int totalVotes = getTotalVoteCount();
         int eligibleVoters = getEligibleVoterCount();
         Set<UUID> onlinePlayers = new HashSet<>();
@@ -111,6 +206,8 @@ public class VoteManager extends BaseManager {
                                     .replace("%votes%", String.valueOf(totalVotes))
                                     .replace("%players%", String.valueOf(eligibleVoters))
                                     .replace("%vote%", selectedGame)));
+            voteBar.setColor(
+                    timer <= 5 ? BarColor.RED : isBlindPhase() ? BarColor.BLUE : BarColor.PURPLE);
             voteBar.setProgress(progress);
         }
 
@@ -129,85 +226,127 @@ public class VoteManager extends BaseManager {
         voteBars.clear();
     }
 
-    public void endVote() {
-        if (!vote) return;
+    private void closeBallot() {
         vote = false;
-        ink.ziip.championshipscore.core.test.TestTelemetryPublisher.lobby(plugin, "WAITING");
-        if (voteTask != null) {
-            voteTask.cancel();
-            voteTask = null;
-        }
+        timer = 0;
+        if (voteTask != null) voteTask.cancel();
+        voteTask = null;
         removeVoteBars();
         voteMenu.closeAll();
+    }
 
-        playerVotes
-                .entrySet()
-                .removeIf(
-                        entry ->
-                                isAdmin(entry.getKey())
-                                        || plugin.getTeamManager().getTeamByPlayer(entry.getKey())
-                                                == null
-                                        || !canVoteFor(entry.getValue()));
+    public void cancelVote() {
+        generation++;
+        if (vote) closeBallot();
+        if (revealing) Bukkit.getOnlinePlayers().forEach(Player::clearTitle);
+        if (revealTask != null) revealTask.cancel();
+        if (resolutionTask != null) resolutionTask.cancel();
+        revealTask = resolutionTask = null;
+        finish();
+    }
 
-        Map<GameTypeEnum, Integer> votes = new EnumMap<>(GameTypeEnum.class);
-        for (GameTypeEnum gameTypeEnum : playerVotes.values()) {
-            votes.put(gameTypeEnum, votes.getOrDefault(gameTypeEnum, 0) + 1);
+    private void finish() {
+        revealing = false;
+        announcedLead = false;
+        standings = List.of();
+        playerVotes.clear();
+        TestTelemetryPublisher.lobby(plugin, "WAITING");
+        invalidate();
+    }
+
+    public void endVote() {
+        if (!vote) {
+            cancelVote();
+            return;
         }
-
-        ArrayList<Map.Entry<GameTypeEnum, Integer>> list;
-        list = new ArrayList<>(votes.entrySet());
-        list.sort(
-                Comparator.<Map.Entry<GameTypeEnum, Integer>>comparingInt(Map.Entry::getValue)
-                        .reversed()
-                        .thenComparing(entry -> entry.getKey().name()));
-
-        StringBuilder stringBuilder = new StringBuilder();
-
-        stringBuilder.append(DailyMessages.VOTE_END_VOTE).append("\n");
-
-        int i = 1;
-        for (Map.Entry<GameTypeEnum, Integer> entry : list) {
-            if (i > 3) break;
-            String row =
-                    DailyMessages.VOTE_VOTE_BOARD_ROW
-                            .replace("%game_rank%", String.valueOf(i))
-                            .replace("%game%", entry.getKey().toString())
-                            .replace("%game_votes%", String.valueOf(entry.getValue()));
-
-            stringBuilder.append(row).append("\n");
-            i++;
+        closeBallot();
+        playerVotes.entrySet().removeIf(e -> !isValidVote(e.getKey(), e.getValue()));
+        tally();
+        invalidate();
+        var summary = new StringBuilder(DailyMessages.VOTE_END_VOTE).append("\n");
+        int rank = 1;
+        for (Candidate candidate : standings.stream().limit(3).toList()) {
+            summary.append(
+                            DailyMessages.VOTE_VOTE_BOARD_ROW
+                                    .replace("%game_rank%", String.valueOf(rank++))
+                                    .replace("%game%", candidate.game().toString())
+                                    .replace("%game_votes%", String.valueOf(candidate.votes())))
+                    .append("\n");
         }
-
-        if (list.isEmpty()) {
-            stringBuilder.append(DailyMessages.VOTE_NO_VALID_VOTES);
+        if (standings.isEmpty()) {
+            finish();
             CoreMessages.sendTitleToAllPlayers(
                     DailyMessages.VOTE_END_VOTE_TITLE, DailyMessages.VOTE_NO_VALID_VOTES, 40);
-        } else {
-            int highestVotes = list.getFirst().getValue();
-            List<Map.Entry<GameTypeEnum, Integer>> tied =
-                    list.stream().filter(entry -> entry.getValue() == highestVotes).toList();
-            Map.Entry<GameTypeEnum, Integer> winner =
-                    tied.get(ThreadLocalRandom.current().nextInt(tied.size()));
-            if (tied.size() > 1) {
-                stringBuilder
-                        .append(
-                                DailyMessages.VOTE_TIED_WINNER.replace(
-                                        "%game%", winner.getKey().toString()))
-                        .append("\n");
-            }
-            CoreMessages.sendTitleToAllPlayers(
-                    DailyMessages.VOTE_END_VOTE_TITLE,
-                    DailyMessages.VOTE_END_VOTE_SUBTITLE
-                            .replace("%game%", winner.getKey().toString())
-                            .replace("%votes%", String.valueOf(winner.getValue())),
-                    60);
+            CoreMessages.sendMessageToAllPlayers(
+                    summary.append(DailyMessages.VOTE_NO_VALID_VOTES).toString());
+            playToAll(() -> Sound.ENTITY_EXPERIENCE_ORB_PICKUP, .32f, 1.2f);
+            return;
         }
 
-        CoreMessages.sendMessageToAllPlayers(
-                LegacyText.translateColorCodes(stringBuilder.toString()));
-        CoreMessages.playSoundToAllPlayers(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8F, 1F);
+        int highest = standings.getFirst().votes();
+        List<Candidate> tied = standings.stream().filter(c -> c.votes() == highest).toList();
+        var winner = tied.get(ThreadLocalRandom.current().nextInt(tied.size()));
+        boolean tie = tied.size() > 1;
+        if (tie)
+            summary.append(
+                    DailyMessages.VOTE_TIED_WINNER.replace("%game%", winner.game().toString()));
+        var pool = new ArrayList<>(tie ? tied : topCandidates());
+        if (pool.size() == 1) {
+            for (var game : GameTypeEnum.values()) {
+                if (game != winner.game() && canVoteFor(game)) pool.add(new Candidate(game, 0));
+                if (pool.size() == 4) break;
+            }
+        }
+        reveal(pool, winner, tie, summary.toString());
+    }
 
-        playerVotes.clear();
+    private void reveal(List<Candidate> pool, Candidate winner, boolean tie, String summary) {
+        revealing = true;
+        long current = generation;
+        class Reveal implements Runnable {
+            int step;
+
+            @Override
+            public void run() {
+                if (current != generation || !revealing) return;
+                if (step == STEPS.length) {
+                    revealTask = null;
+                    finish();
+                    String name = winner.game().toString();
+                    CoreMessages.sendTitleToAllPlayers(
+                            MessageConfig.codeText("event.vote.winner", name),
+                            (tie
+                                            ? MessageConfig.codeText("event.vote.tied-subtitle")
+                                            : DailyMessages.VOTE_END_VOTE_SUBTITLE)
+                                    .replace("%game%", name)
+                                    .replace("%votes%", String.valueOf(winner.votes())),
+                            60);
+                    CoreMessages.sendMessageToAllPlayers(summary);
+                    playToAll(() -> Sound.BLOCK_NOTE_BLOCK_CHIME, .34f, 1.15f);
+                    resolutionTask =
+                            scheduler.runTaskLater(
+                                    plugin,
+                                    () -> {
+                                        if (current != generation) return;
+                                        resolutionTask = null;
+                                        playToAll(() -> Sound.BLOCK_NOTE_BLOCK_CHIME, .34f, 1.35f);
+                                    },
+                                    3L);
+                    return;
+                }
+                int index = Math.floorMod(pool.indexOf(winner) + step - STEPS.length, pool.size());
+                int next = step + 1 == STEPS.length ? LOCK_TICK : STEPS[step + 1];
+                int delay = next - STEPS[step];
+                CoreMessages.sendTitleToAllPlayers(
+                        MessageConfig.codeText("event.vote.rolling"),
+                        MessageConfig.codeText("event.vote.candidate", pool.get(index).game()),
+                        delay + 1);
+                playToAll(() -> Sound.BLOCK_NOTE_BLOCK_HAT, .16f, 1.1f + step * .02f);
+                step++;
+                revealTask = scheduler.runTaskLater(plugin, this, (long) delay);
+            }
+        }
+        new Reveal().run();
     }
 
     public GameTypeEnum getPlayerVote(Player player) {
@@ -216,21 +355,40 @@ public class VoteManager extends BaseManager {
 
     GameTypeEnum getPlayerVote(UUID uuid) {
         GameTypeEnum gameType = playerVotes.get(uuid);
-        return isValidVote(uuid, gameType) ? gameType : null;
+        return revealing || isValidVote(uuid, gameType) ? gameType : null;
     }
 
     public int getVoteNums(GameTypeEnum gameTypeEnum) {
-        int i = 0;
-        for (Map.Entry<UUID, GameTypeEnum> entry : playerVotes.entrySet()) {
-            if (gameTypeEnum == entry.getValue() && isValidVote(entry.getKey(), entry.getValue()))
-                i++;
-        }
-        return i;
+        return standings.stream()
+                .filter(c -> c.game() == gameTypeEnum)
+                .mapToInt(Candidate::votes)
+                .findFirst()
+                .orElse(0);
+    }
+
+    private void announceLead(GameTypeEnum previous) {
+        GameTypeEnum leader = soleLeader();
+        if (isBlindPhase() || leader == null || leader == previous) return;
+        long now = System.nanoTime();
+        if (announcedLead && now - lastLeadNanos < 5_000_000_000L) return;
+        lastLeadNanos = now;
+        announcedLead = true;
+        var pill =
+                LegacyText.component(
+                        MessageConfig.codeText("event.vote.lead")
+                                .replace("%game%", leader.toString()));
+        var presence = plugin.getGameManager().presence();
+        for (Player online : Bukkit.getOnlinePlayers())
+            if (presence.presenceOf(online.getUniqueId()).role() == ActorPresence.Role.LOBBY_IDLE)
+                CoreMessages.pushToast(online, "vote-lead", pill);
     }
 
     public boolean vote(Player player, GameTypeEnum gameTypeEnum) {
         if (player.hasPermission(MainCommand.ADMIN_PERMISSION)) {
-            playerVotes.remove(player.getUniqueId());
+            if (vote && playerVotes.remove(player.getUniqueId()) != null) {
+                tally();
+                invalidate();
+            }
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_ADMIN);
             return false;
         }
@@ -262,7 +420,11 @@ public class VoteManager extends BaseManager {
             return false;
         }
 
+        var previous = soleLeader();
         playerVotes.put(player.getUniqueId(), gameTypeEnum);
+        tally();
+        invalidate();
+        announceLead(previous);
         CoreMessages.sendActionBar(
                 player, DailyMessages.VOTE_PLAYER_VOTE.replace("%game%", gameTypeEnum.toString()));
         updateVoteBars();
@@ -282,23 +444,24 @@ public class VoteManager extends BaseManager {
         voteMenu.open(player, adminPreview);
     }
 
-    int getRemainingSeconds() {
+    public int getRemainingSeconds() {
         return timer;
     }
 
-    int getTotalVoteCount() {
-        int votes = 0;
-        for (Map.Entry<UUID, GameTypeEnum> entry : playerVotes.entrySet()) {
-            if (isValidVote(entry.getKey(), entry.getValue())) votes++;
-        }
-        return votes;
+    public int getTotalVoteCount() {
+        return standings.stream().mapToInt(Candidate::votes).sum();
     }
 
-    int getEligibleVoterCount() {
+    public int getEligibleVoterCount() {
+        return isVotingOrRevealing() ? eligibleVoters : countEligibleVoters();
+    }
+
+    private int countEligibleVoters() {
         Set<UUID> players = new HashSet<>();
         for (ChampionshipTeam team : plugin.getTeamManager().getTeamList()) {
             players.addAll(team.getMembers());
         }
+        players.removeIf(this::isAdmin);
         return players.size();
     }
 
@@ -346,14 +509,7 @@ public class VoteManager extends BaseManager {
 
     @Override
     public void unload() {
-        vote = false;
-        if (voteTask != null) {
-            voteTask.cancel();
-            voteTask = null;
-        }
-        removeVoteBars();
-        voteMenu.closeAll();
+        cancelVote();
         HandlerList.unregisterAll(voteMenu);
-        playerVotes.clear();
     }
 }

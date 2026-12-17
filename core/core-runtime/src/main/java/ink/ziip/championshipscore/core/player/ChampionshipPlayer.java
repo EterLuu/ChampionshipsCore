@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.core.player;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import me.clip.placeholderapi.PlaceholderAPI;
@@ -39,7 +40,7 @@ public class ChampionshipPlayer {
     public void sendActionBar(String content) {
         Player player = getPlayer();
         if (player == null) return;
-        player.sendActionBar(LegacyText.component(setPlaceholders(content)));
+        CoreMessages.sendActionBar(player, setPlaceholders(content));
     }
 
     public void setRedScreen() {

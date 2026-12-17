@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.games.bingo.execution.BingoManifestFactory;
 import ink.ziip.championshipscore.games.bingo.task.AllOfTask;
 import ink.ziip.championshipscore.games.bingo.task.EventTask;
 import ink.ziip.championshipscore.games.bingo.task.GameTask;
+import ink.ziip.championshipscore.games.bingo.task.ItemTask;
 import ink.ziip.championshipscore.games.bingo.task.OneOfTask;
 import ink.ziip.championshipscore.games.bingo.task.StatisticHandle;
 import ink.ziip.championshipscore.games.bingo.task.StatisticTask;
@@ -33,6 +34,63 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 class BingoCompletionScoreTest {
+
+    @Test
+    void distinctEventsAndStatisticDeltasShareTheSameMilestoneRules() {
+        var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.NONE);
+        var tasks = f.round.card().getTasks();
+        tasks.get(0).data = new EventTask("craft_unique", "", 3, Dimension.OVERWORLD);
+        tasks.get(1).data = new StatisticTask(new StatisticHandle(Statistic.JUMP), 10);
+        var seen = new ArrayList<String>();
+        f.round.onMilestone((p, task, step) -> seen.add(step.done() + "/" + step.total()));
+        var player = statisticPlayer(RED, 100);
+        f.round.ensureLayoutBaselines(player);
+        int tick = 0;
+        for (String item : List.of("TORCH", "TORCH", "FURNACE", "LADDER")) {
+            f.round.eventTracker().recordDistinct(RED, "craft_unique", item);
+            f.round.tryCompletePollableEvents(player, f.red, ++tick);
+        }
+        for (int jumps : List.of(104, 105, 108, 109, 110, 109))
+            f.round.tryCompleteStatistics(statisticPlayer(RED, jumps), f.red, ++tick);
+        assertEquals(List.of("1/3", "2/3", "5/10", "9/10"), seen);
+        assertEquals(60, f.round.score(f.red));
+    }
+
+    @Test
+    void localProgressUsesPersonalHighWaterMarksAndStopsAfterTeamCompletion() {
+        var f = new Fixture(CardSize.X3, BingoMode.POINTS, BingoRemix.NONE);
+        var tasks = f.round.card().getTasks();
+        var materials = List.of(Material.TORCH, Material.SOUL_TORCH, Material.STONE, Material.DIRT);
+        tasks.get(0).data =
+                new AllOfTask(Set.copyOf(materials), Material.TORCH, null, 1, Dimension.OVERWORLD);
+        tasks.get(1).data = new ItemTask(Material.COAL, 20);
+        var seen = new ArrayList<String>();
+        f.round.onMilestone((player, task, step) -> seen.add(step.done() + "/" + step.total()));
+        var contents = new ItemStack[5];
+        var inventory = proxy(PlayerInventory.class, (p, m, a) -> contents);
+        var player =
+                proxy(
+                        Player.class,
+                        (p, m, a) ->
+                                switch (m.getName()) {
+                                    case "getUniqueId" -> RED;
+                                    case "getName" -> RED.toString();
+                                    case "getInventory" -> inventory;
+                                    default -> throw new AssertionError(m.getName());
+                                });
+        int tick = 0;
+        for (int count : List.of(1, 0, 1, 2, 1, 2, 3, 4, 1)) {
+            for (int i = 0; i < 4; i++) contents[i] = i < count ? stack(materials.get(i), 1) : null;
+            f.round.tryCompleteItems(player, f.red, ++tick);
+        }
+        for (int count : List.of(9, 10, 10, 8, 12, 17, 18, 16, 19, 20, 12)) {
+            contents[4] = stack(Material.COAL, count);
+            f.round.tryCompleteItems(player, f.red, ++tick);
+        }
+        assertEquals(List.of("1/4", "2/4", "3/4", "10/20", "18/20"), seen);
+        assertEquals(60, f.round.score(f.red));
+    }
+
     private static final UUID RED = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID MATE = UUID.fromString("00000000-0000-0000-0000-000000000002");
     private static final UUID BLUE = UUID.fromString("00000000-0000-0000-0000-000000000003");

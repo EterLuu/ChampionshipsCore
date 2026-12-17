@@ -2,6 +2,8 @@ package ink.ziip.championshipscore.games.bingo.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.bingo.game.BingoRoundPlan;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoPermanentEffects;
@@ -9,6 +11,7 @@ import ink.ziip.championshipscore.games.bingo.mechanics.BingoStarterKit;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.SafeScatterService;
 import ink.ziip.championshipscore.protocol.BingoRemix;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -60,6 +63,17 @@ final class BingoPlacement {
                         area.teams());
 
         area.round = plan.round();
+        area.round.onMilestone(
+                (player, task, step) -> {
+                    CoreMessages.pushToast(
+                            player,
+                            "bingo-progress",
+                            step.render(
+                                    LegacyText.component(
+                                            MessageConfig.codeText("games.Bingo.task-progress")),
+                                    task.data.getName()));
+                    step.play(player);
+                });
         area.activeVariant = area.round.variant();
         area.activeDuration = plan.duration();
         applyVariantWorldRules();
