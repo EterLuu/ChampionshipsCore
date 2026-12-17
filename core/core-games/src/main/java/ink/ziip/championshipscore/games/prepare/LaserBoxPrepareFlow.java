@@ -60,10 +60,10 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         plugin -> schematic,
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.games.laserbox.menus.prepare.items.save-template.title")),
+                                        "map-editor.games.LaserBox.menus.prepare.items.save-template.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.games.laserbox.menus.prepare.items.save-template.lore",
+                                        "map-editor.games.LaserBox.menus.prepare.items.save-template.lore",
                                         0))) {
                     @Override
                     protected void onSchematicSaved(
@@ -97,10 +97,10 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         "boundary",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.games.laserbox.menus.prepare.items.boundary.title")),
+                                        "map-editor.games.LaserBox.menus.prepare.items.boundary.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.games.laserbox.menus.prepare.items.boundary.lore",
+                                        "map-editor.games.LaserBox.menus.prepare.items.boundary.lore",
                                         0)),
                         Material.BEDROCK,
                         a -> cfg(a).getAreaPos1() != null && cfg(a).getAreaPos2() != null,
@@ -115,10 +115,10 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         "right-spawn",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.games.laserbox.menus.prepare.items.right-spawn.title")),
+                                        "map-editor.games.LaserBox.menus.prepare.items.right-spawn.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.games.laserbox.menus.prepare.items.right-spawn.lore",
+                                        "map-editor.games.LaserBox.menus.prepare.items.right-spawn.lore",
                                         0)),
                         Material.YELLOW_WOOL,
                         a -> cfg(a).getRightSpawnPoint() != null,
@@ -129,10 +129,10 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         "left-spawn",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.games.laserbox.menus.prepare.items.left-spawn.title")),
+                                        "map-editor.games.LaserBox.menus.prepare.items.left-spawn.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.games.laserbox.menus.prepare.items.left-spawn.lore",
+                                        "map-editor.games.LaserBox.menus.prepare.items.left-spawn.lore",
                                         0)),
                         Material.PURPLE_WOOL,
                         a -> cfg(a).getLeftSpawnPoint() != null,
@@ -143,10 +143,10 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         "spectator",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.games.laserbox.menus.prepare.items.spectator.title")),
+                                        "map-editor.games.LaserBox.menus.prepare.items.spectator.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.games.laserbox.menus.prepare.items.spectator.lore",
+                                        "map-editor.games.LaserBox.menus.prepare.items.spectator.lore",
                                         0)),
                         Material.ENDER_EYE,
                         a -> cfg(a).getSpectatorSpawnPoint() != null,
@@ -157,10 +157,10 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         "supply-points",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.games.laserbox.menus.prepare.items.supply-points.title")),
+                                        "map-editor.games.LaserBox.menus.prepare.items.supply-points.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.games.laserbox.menus.prepare.items.supply-points.lore",
+                                        "map-editor.games.LaserBox.menus.prepare.items.supply-points.lore",
                                         0)),
                         Material.CHEST,
                         a -> cfg(a).getSupplyPoints(),

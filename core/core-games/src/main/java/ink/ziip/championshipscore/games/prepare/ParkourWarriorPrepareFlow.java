@@ -41,10 +41,10 @@ public final class ParkourWarriorPrepareFlow extends PrepareFlowDefinition {
                         "area_pos",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-warrior.items.track-boundary.title")),
+                                        "map-editor.menus.step-list.games.ParkourWarrior.items.track-boundary.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-warrior.items.track-boundary.lore",
+                                        "map-editor.menus.step-list.games.ParkourWarrior.items.track-boundary.lore",
                                         0)),
                         Material.BEDROCK,
                         t -> cfg(t).getAreaPos1() != null && cfg(t).getAreaPos2() != null,
@@ -72,10 +72,10 @@ public final class ParkourWarriorPrepareFlow extends PrepareFlowDefinition {
                         "player_spawn",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-warrior.items.player-spawn.title")),
+                                        "map-editor.menus.step-list.games.ParkourWarrior.items.player-spawn.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-warrior.items.player-spawn.lore",
+                                        "map-editor.menus.step-list.games.ParkourWarrior.items.player-spawn.lore",
                                         0)),
                         Material.PLAYER_HEAD,
                         t -> cfg(t).getPlayerSpawnPoint() != null,

@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.core.vote;
 import ink.ziip.championshipscore.core.config.message.ConfiguredGui;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
-import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.gui.MenuInventory;
 import ink.ziip.championshipscore.core.gui.MenuLayout;
@@ -131,13 +130,7 @@ final class VoteMenu implements Listener {
             int slot = slots.get(index);
             inventory.setItem(
                     slot,
-                    gameItem(
-                            gameType,
-                            selected == gameType,
-                            totalVotes,
-                            highestVotes,
-                            holder.bar,
-                            holder.items.getOrDefault(gameType, "unknown")));
+                    gameItem(gameType, selected == gameType, totalVotes, highestVotes, holder.bar));
             holder.gamesBySlot.put(slot, gameType);
         }
         if (candidates.isEmpty())
@@ -203,8 +196,7 @@ final class VoteMenu implements Listener {
             boolean selected,
             int totalVotes,
             int highestVotes,
-            VoteBar bar,
-            String itemId) {
+            VoteBar bar) {
         if (!manager.canVoteFor(gameType))
             return configured(
                     "unavailable-game",
@@ -220,21 +212,17 @@ final class VoteMenu implements Listener {
         boolean leading = highestVotes > 0 && votes == highestVotes;
         String state = selected ? "selected" : leading ? "leading" : "available";
         return ConfiguredGui.item(
-                MENU_PATH + ".items.games." + itemId,
-                state,
-                Map.of(
-                        "game",
-                        gameType.toString(),
-                        "votes",
-                        votes,
-                        "percentage",
-                        percentage,
-                        "bar",
-                        LegacyText.component(bar.render(votes, Math.max(1, totalVotes)))),
-                Material.valueOf(MessageConfig.gameDisplay(gameType).material()),
-                Component.text(gameType.toString()),
-                List.of(),
-                selected);
+                GuiConfig.gameCard(
+                        MenuId.VOTING_BALLOT,
+                        gameType,
+                        state,
+                        Map.of(
+                                "votes",
+                                votes,
+                                "percentage",
+                                percentage,
+                                "bar",
+                                LegacyText.component(bar.render(votes, Math.max(1, totalVotes))))));
     }
 
     private ItemStack overviewItem(
@@ -321,15 +309,6 @@ final class VoteMenu implements Listener {
         }
     }
 
-    static Map<GameTypeEnum, String> ballotItems() {
-        var items = new java.util.EnumMap<GameTypeEnum, String>(GameTypeEnum.class);
-        for (var key : GuiConfig.sectionKeys(MENU_PATH + ".items.games")) {
-            var game = GameTypeEnum.fromCommand(key);
-            if (game != null) items.put(game, key);
-        }
-        return Map.copyOf(items);
-    }
-
     private static ItemStack configured(
             String item, String state, Map<String, ?> placeholders, Material material) {
         return ConfiguredGui.item(
@@ -368,7 +347,6 @@ final class VoteMenu implements Listener {
         private final java.util.UUID viewer;
         private final MenuLayout layout;
         private final VoteBar bar = VoteBar.load();
-        private final Map<GameTypeEnum, String> items = ballotItems();
         private final int emptySlot;
         private int page;
         private int pages = 1;

@@ -22,10 +22,10 @@ final class BuildMartBaseSchematicStep extends SchematicStep {
                 plugin -> schematic,
                 LegacyText.component(
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.build-mart.items.base-schematic.title")),
+                                "map-editor.menus.step-list.games.BuildMart.items.base-schematic.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.build-mart.items.base-schematic.lore",
+                                "map-editor.menus.step-list.games.BuildMart.items.base-schematic.lore",
                                 0)));
         this.schematic = schematic;
     }

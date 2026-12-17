@@ -120,7 +120,7 @@ public enum BuildMartMaterialIsland {
     }
 
     public @NotNull String titleKey() {
-        return "map-editor.games.build-mart.menus.material-zones.items.island.states."
+        return "map-editor.games.BuildMart.menus.material-zones.items.island.states."
                 + id
                 + ".title";
     }

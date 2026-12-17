@@ -19,10 +19,10 @@ public final class AceRaceMapPreviewStep extends PrepareStep {
                 "map_preview",
                 LegacyText.component(
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.ace-race.items.map-preview.title")),
+                                "map-editor.menus.step-list.games.AceRace.items.map-preview.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.ace-race.items.map-preview.lore",
+                                "map-editor.menus.step-list.games.AceRace.items.map-preview.lore",
                                 0)),
                 Material.END_CRYSTAL,
                 StepCaptureType.TOGGLE);
@@ -38,9 +38,9 @@ public final class AceRaceMapPreviewStep extends PrepareStep {
         CourseEditor area = area(session);
         return area != null && area.isMapEditPreviewEnabled(session)
                 ? GuiConfig.text(
-                        "map-editor.menus.step-list.games.ace-race.items.map-preview.states.enabled.title")
+                        "map-editor.menus.step-list.games.AceRace.items.map-preview.states.enabled.title")
                 : GuiConfig.text(
-                        "map-editor.menus.step-list.games.ace-race.items.map-preview.states.disabled.title");
+                        "map-editor.menus.step-list.games.AceRace.items.map-preview.states.disabled.title");
     }
 
     @Override

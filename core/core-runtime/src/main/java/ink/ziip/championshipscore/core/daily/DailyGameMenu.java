@@ -3,11 +3,13 @@ package ink.ziip.championshipscore.core.daily;
 import static ink.ziip.championshipscore.core.gui.GuiMenu.clickSound;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.message.ConfiguredGui;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.platform.bukkit.gui.GuiMenu;
 import ink.ziip.championshipscore.platform.bukkit.gui.MenuLayoutView;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Bukkit;
@@ -223,9 +225,11 @@ public final class DailyGameMenu {
         int countdown = daily.queueCountdown(game);
         placeholders.put(
                 "countdown",
-                countdown < 0
-                        ? MessageConfig.codeText("daily.queue.countdown-idle")
-                        : MessageConfig.codeText("daily.queue.countdown-seconds", countdown));
+                RichMessageFormat.component(
+                        countdown < 0
+                                ? MessageConfig.codeText("daily.queue.countdown-idle")
+                                : MessageConfig.codeText(
+                                        "daily.queue.countdown-seconds", countdown)));
         placeholders.put(
                 "maps",
                 maps.isEmpty()
@@ -235,22 +239,14 @@ public final class DailyGameMenu {
         placeholders.put("games_played", stat.gamesPlayed());
         placeholders.put("team_size", rules.teamSize());
         placeholders.put("team_count", rules.teams());
-        return holder.item("games." + gameId(game), state, placeholders);
+        return ConfiguredGui.item(
+                GuiConfig.gameCard(MenuId.DAILY_GAME_SELECTION, game, state, placeholders));
     }
 
     private List<String> mapNames(GameTypeEnum game) {
-        List<String> maps =
-                switch (game) {
-                    case CraftingFeast,
-                            Bingo,
-                            AceRace,
-                            DragonEggCarnival,
-                            ParkourWarrior,
-                            LaserShowdown ->
-                            plugin.getGameManager().getAreaManager(game).getAreaNameList();
-                    default -> List.of();
-                };
-        return maps.stream()
+        var manager = plugin.getGameManager().getAreaManager(game);
+        if (manager == null) return List.of();
+        return manager.getAreaNameList().stream()
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .limit(
                         Math.max(
@@ -258,18 +254,6 @@ public final class DailyGameMenu {
                                 GuiConfig.integer(
                                         MENU_PATH + ".presentation.map-preview-limit", 3)))
                 .toList();
-    }
-
-    private static String gameId(GameTypeEnum game) {
-        return switch (game) {
-            case CraftingFeast -> "crafting-feast";
-            case Bingo -> "bingo";
-            case AceRace -> "ace-race";
-            case DragonEggCarnival -> "dragon-egg";
-            case ParkourWarrior -> "parkour-warrior";
-            case LaserShowdown -> "laser-showdown";
-            default -> "unknown";
-        };
     }
 
     private static List<Integer> defaultGameSlots() {

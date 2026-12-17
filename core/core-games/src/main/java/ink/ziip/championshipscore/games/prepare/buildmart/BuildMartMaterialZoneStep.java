@@ -28,7 +28,7 @@ public final class BuildMartMaterialZoneStep extends PrepareStep {
                         GuiConfig.text("map-editor.menus.step-list.items.material-zone.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.build-mart.items.material-zone-step.lore",
+                                "map-editor.menus.step-list.games.BuildMart.items.material-zone-step.lore",
                                 0)),
                 Material.CHEST,
                 StepCaptureType.SELECT);
@@ -47,7 +47,7 @@ public final class BuildMartMaterialZoneStep extends PrepareStep {
         return count == 0
                 ? GuiConfig.text("map-editor.menus.step-list.items.status.states.unset.title")
                 : GuiConfig.text(
-                        "map-editor.menus.step-list.games.build-mart.items.material-zone-step.states.set.title",
+                        "map-editor.menus.step-list.games.BuildMart.items.material-zone-step.states.set.title",
                         Map.of("count", count));
     }
 

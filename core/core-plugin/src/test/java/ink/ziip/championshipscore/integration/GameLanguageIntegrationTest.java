@@ -51,7 +51,7 @@ class GameLanguageIntegrationTest {
     @Test
     void dynamicCourseEditorCategoriesAndVariantsHaveConfiguredPresentation() {
         var gui = resource("gui.yml");
-        String editor = "map-editor.games.riptide-rush.menus.course-editor.";
+        String editor = "map-editor.games.RiptideRush.menus.course-editor.";
         for (String menu :
                 List.of(
                         "category",

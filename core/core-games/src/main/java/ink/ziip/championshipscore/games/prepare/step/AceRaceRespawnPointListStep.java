@@ -24,10 +24,10 @@ public final class AceRaceRespawnPointListStep extends ListStep {
                 "respawn_points",
                 LegacyText.component(
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.ace-race.items.respawn-points.title")),
+                                "map-editor.menus.step-list.games.AceRace.items.respawn-points.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.ace-race.items.respawn-points.lore",
+                                "map-editor.menus.step-list.games.AceRace.items.respawn-points.lore",
                                 0)),
                 Material.RECOVERY_COMPASS,
                 target -> cfg(target).ensureRespawnPoints(),
@@ -117,13 +117,13 @@ public final class AceRaceRespawnPointListStep extends ListStep {
         CourseEditor area = area(session);
         if (area == null || area.getRespawnPointIndexForConfig(index) < 0)
             return GuiConfig.text(
-                    "map-editor.menus.step-list.games.ace-race.items.respawn-binding.states.not-loaded.title");
+                    "map-editor.menus.step-list.games.AceRace.items.respawn-binding.states.not-loaded.title");
         int binding = area.getRespawnPointBinding(index);
         return binding < 0
                 ? GuiConfig.text(
-                        "map-editor.menus.step-list.games.ace-race.items.respawn-binding.states.after-start.title")
+                        "map-editor.menus.step-list.games.AceRace.items.respawn-binding.states.after-start.title")
                 : GuiConfig.text(
-                                "map-editor.menus.step-list.games.ace-race.items.respawn-binding.states.bound.title")
+                                "map-editor.menus.step-list.games.AceRace.items.respawn-binding.states.bound.title")
                         .replace("%line%", String.valueOf(binding + 1));
     }
 
@@ -136,9 +136,9 @@ public final class AceRaceRespawnPointListStep extends ListStep {
                         "%binding%",
                         binding < 0
                                 ? GuiConfig.text(
-                                        "map-editor.menus.step-list.games.ace-race.items.respawn-binding.states.after-start.title")
+                                        "map-editor.menus.step-list.games.AceRace.items.respawn-binding.states.after-start.title")
                                 : GuiConfig.text(
-                                                "map-editor.menus.step-list.games.ace-race.items.respawn-binding.states.bound.title")
+                                                "map-editor.menus.step-list.games.AceRace.items.respawn-binding.states.bound.title")
                                         .replace("%line%", String.valueOf(binding + 1))));
     }
 
@@ -149,14 +149,13 @@ public final class AceRaceRespawnPointListStep extends ListStep {
     @Override
     public @NotNull Component listAddLabel() {
         return LegacyText.component(
-                GuiConfig.text(
-                        "map-editor.menus.step-list.games.ace-race.items.respawn-add.title"));
+                GuiConfig.text("map-editor.menus.step-list.games.AceRace.items.respawn-add.title"));
     }
 
     @Override
     public @NotNull Component listAddHint() {
         return LegacyText.component(
                 GuiConfig.line(
-                        "map-editor.menus.step-list.games.ace-race.items.respawn-add.lore", 0));
+                        "map-editor.menus.step-list.games.AceRace.items.respawn-add.lore", 0));
     }
 }

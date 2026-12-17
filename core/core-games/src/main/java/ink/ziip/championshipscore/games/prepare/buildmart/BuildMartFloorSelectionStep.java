@@ -36,7 +36,7 @@ final class BuildMartFloorSelectionStep extends PrepareStep {
                 name,
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.build-mart.items.base-floor.lore",
+                                "map-editor.menus.step-list.games.BuildMart.items.base-floor.lore",
                                 0)),
                 icon,
                 StepCaptureType.WE_SELECTION);

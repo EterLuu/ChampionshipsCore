@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.games.prepare.PrepareKeys;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
 import ink.ziip.championshipscore.games.prepare.PrepareStep;
 import ink.ziip.championshipscore.games.prepare.StepCaptureType;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 
 import net.kyori.adventure.text.Component;
 
@@ -72,8 +73,8 @@ public final class StepMenuGui {
                                 "title", step.displayName(),
                                 "description", step.description(),
                                 "count", count,
-                                "state", state,
-                                "action", action),
+                                "state", RichMessageFormat.component(state),
+                                "action", RichMessageFormat.component(action)),
                         fallback);
         boolean region =
                 step.captureType() == StepCaptureType.WE_SELECTION

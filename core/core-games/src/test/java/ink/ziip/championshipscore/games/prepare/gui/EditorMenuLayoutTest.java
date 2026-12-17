@@ -20,13 +20,13 @@ import java.util.function.IntFunction;
 class EditorMenuLayoutTest {
     @Test
     void allGamesHaveDistinctHubSlotsAndIcons() throws Exception {
-        var gui = BundledYaml.load("gui.yml");
+        var catalog = BundledYaml.load("message.yml");
         var occupied = new java.util.HashSet<Integer>();
         for (var game : ink.ziip.championshipscore.spi.game.GameTypeEnum.values()) {
             int slot = GameStudioHubGui.slot(game);
             assertTrue(slot >= 0 && slot < 54 && occupied.add(slot));
             assertTrue(
-                    gui.isString("spectator.styles.games." + game.commandName() + ".material"),
+                    catalog.isString("catalog.games." + game.configurationName() + ".material"),
                     game.name());
         }
         assertEquals(21, occupied.size());

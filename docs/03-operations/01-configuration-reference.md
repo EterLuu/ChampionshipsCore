@@ -42,6 +42,8 @@
 
 [scoreboards.yml 默认资源](../../core/core-runtime/src/main/resources/scoreboards.yml)的大厅和全部 21 个游戏只使用原生 `{...}` 字段。赛事大厅按查看者读取积分与排名，游戏按当前会话填值。每板最多 15 行。自定义地图覆盖写在 `boards.games.<PascalCase>.maps.<地图>`。Core 默认启用 `settings.papi-fallback: true`，供自定义模板中的外部表达式使用。现有 PlaceholderAPI 扩展继续供其他插件调用。远程 Bingo 由 Worker 按开局时收到的模板与本场数据渲染。字段见[侧栏记分板](../02-games/05-presentation.md#侧栏记分板)。
 
+游戏菜单使用 `config/message.yml` 的 `catalog.games.<PascalCase>` 作为展示目录。修改通用卡片请编辑 `config/gui.yml` 顶部的 `buttons`，只修改单个游戏时可按[卡片覆盖规则](../04-development/09-presentation-resources.md#大厅组队和排行榜)保留其他默认值。
+
 ## 地图与蓝图
 
 [Map Studio](../02-games/03-map-editing.md) 不要求玩家绑定世界。`config/gui.yml` v2 的 `map-editor.menus` 下，`studio-hub` 定义入口，`step-list` 定义四页检查器，`prepare-toolbar.items` 只提供指南针和画笔外观。`config/message.yml` v2 提供 `studio.session` 和 `studio.template` 等提示。修改菜单前核对[展示资源契约](../04-development/09-presentation-resources.md#地图编辑和输入)。

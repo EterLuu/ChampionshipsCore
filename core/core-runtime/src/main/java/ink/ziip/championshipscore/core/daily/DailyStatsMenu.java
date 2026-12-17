@@ -175,7 +175,7 @@ final class DailyStatsMenu {
                 lore.addAll(
                         metricLines(
                                 DailyStatsMenu.metricRecordLabel(metric, 0),
-                                GuiConfig.text(
+                                GuiConfig.component(
                                         MENU_PATH + ".items.metric.states.no-record.title")));
             } else {
                 recorded = true;
@@ -220,7 +220,7 @@ final class DailyStatsMenu {
                 lore.addAll(
                         metricLines(
                                 DailyStatsMenu.metricRecordLabel(metric, 0),
-                                GuiConfig.text(
+                                GuiConfig.component(
                                         MENU_PATH + ".items.metric.states.no-record.title")));
             } else {
                 recorded = true;
@@ -259,9 +259,10 @@ final class DailyStatsMenu {
         };
     }
 
-    private static List<Component> metricLines(String label, String value) {
+    private static List<Component> metricLines(String label, Object value) {
         return GuiConfig.lines(
-                        MENU_PATH + ".items.metric.lore", Map.of("label", label, "value", value))
+                        MENU_PATH + ".items.metric.lore",
+                        Map.of("label", LegacyText.component(label), "value", value))
                 .stream()
                 .map(LegacyText::component)
                 .toList();

@@ -16,10 +16,10 @@ public final class BuildMartBlueprintStep extends PrepareStep {
         super(
                 "blueprints",
                 LegacyText.component(
-                        GuiConfig.text("map-editor.games.build-mart.menus.blueprints.steps.title")),
+                        GuiConfig.text("map-editor.games.BuildMart.menus.blueprints.steps.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.games.build-mart.menus.blueprints.steps.lore", 0)),
+                                "map-editor.games.BuildMart.menus.blueprints.steps.lore", 0)),
                 Material.BRICKS,
                 StepCaptureType.SELECT);
     }

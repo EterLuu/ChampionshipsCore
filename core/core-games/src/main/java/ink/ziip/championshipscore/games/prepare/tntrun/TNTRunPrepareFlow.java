@@ -52,10 +52,10 @@ public class TNTRunPrepareFlow extends PrepareFlowDefinition {
                         plugin -> schematic,
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.tnt-run.items.save-template.title")),
+                                        "map-editor.menus.step-list.games.TNTRun.items.save-template.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.tnt-run.items.save-template.lore",
+                                        "map-editor.menus.step-list.games.TNTRun.items.save-template.lore",
                                         0))) {
                     @Override
                     protected void onSchematicSaved(
@@ -88,10 +88,10 @@ public class TNTRunPrepareFlow extends PrepareFlowDefinition {
                         "copy_spawn",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.tnt-run.items.spawn.title")),
+                                        "map-editor.menus.step-list.games.TNTRun.items.spawn.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.tnt-run.items.spawn.lore",
+                                        "map-editor.menus.step-list.games.TNTRun.items.spawn.lore",
                                         0)),
                         Material.ELYTRA,
                         t -> cfg(t).getCopySpawn() != null,

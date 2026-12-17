@@ -32,7 +32,7 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
 
     @Override
     public List<PrepareStep> buildSteps(SetupTarget target) {
-        String root = "map-editor.games.craftingfeast.menus.prepare.items.";
+        String root = "map-editor.games.CraftingFeast.menus.prepare.items.";
         List<PrepareStep> steps = new ArrayList<>();
         steps.add(
                 new SchematicStep(
@@ -135,7 +135,7 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
             Material material,
             java.util.function.Function<CraftingFeastConfig, Location> getter,
             java.util.function.BiConsumer<CraftingFeastConfig, Location> setter) {
-        String key = "map-editor.games.craftingfeast.menus.prepare.items." + id;
+        String key = "map-editor.games.CraftingFeast.menus.prepare.items." + id;
         return new StandAndRunStep(
                 id,
                 LegacyText.component(GuiConfig.text(key + ".title")),

@@ -83,8 +83,25 @@ def coordinate_errors(text: str) -> list[str]:
     return problems
 
 
+LEGACY_COLOR = re.compile(r"§|&(?:#[0-9a-f]{6}|[0-9a-fk-orx])", re.IGNORECASE)
+PRESENTATION_YAML = {
+    "config.yml",
+    "games.yml",
+    "gui.yml",
+    "message.yml",
+    "rules.yml",
+    "scoreboards.yml",
+    "zh_CN.yml",
+    "en_US.yml",
+}
+
+
 def resource_errors(relative: Path, text: str, game_resource: bool) -> list[str]:
     errors = []
+    if relative.name in PRESENTATION_YAML:
+        for number, line in enumerate(text.splitlines(), 1):
+            if LEGACY_COLOR.search(line):
+                errors.append(f"line {number}: use MiniMessage instead of legacy color codes")
     if relative.name == "schedule-message.yml" or relative.parts[-2:] == ("bingo", "config.yml"):
         errors.append("retired resource, use games.yml or rules.yml")
     if game_resource and relative.name in {"area.yml", "template.yml"}:
@@ -104,6 +121,9 @@ def test_resource_errors() -> None:
     assert coordinate_errors("- 'custom:world:-1.1:2:3:4:5e-2'")
     assert not coordinate_errors("  yaw: 0\n  pitch: 0\n- 210:5:0:142")
     assert resource_errors(Path("bingo/map.yml"), "world_key: old", True)
+    for marker in ("§a", "&F", "&#12abCD"):
+        assert resource_errors(Path("gui.yml"), marker, False)
+    assert not resource_errors(Path("gui.yml"), 'title: "<primary>GUI"', False)
     for retired in ("schedule-message.yml", "config/schedule-message.yml", "bingo/config.yml"):
         assert resource_errors(Path(retired), "", False)
     for legacy in ("area.yml", "template.yml"):

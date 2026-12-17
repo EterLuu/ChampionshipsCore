@@ -2,7 +2,9 @@ package ink.ziip.championshipscore.core.presentation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarConfiguration;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 import ink.ziip.championshipscore.shared.presentation.ChatLineWidth;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -12,17 +14,31 @@ import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 
 /** Permanent regression guard for unified text, branding, chat width, scoreboards and defaults. */
 class PresentationUnificationGuardTest {
-    private static final Pattern BARE_HEX = Pattern.compile("(?i)(^|[^&<:])#[0-9a-f]{6}");
+    private static final List<String> PRESENTATION =
+            List.of(
+                    "message.yml",
+                    "gui.yml",
+                    "scoreboards.yml",
+                    "rules.yml",
+                    "config.yml",
+                    "bingo/lang/zh_CN.yml",
+                    "bingo/lang/en_US.yml",
+                    "auth-bridge",
+                    "auth-proxy");
+    private static final Pattern BARE_HEX = Pattern.compile("(?i)#[0-9a-f]{6}");
+    private static final Pattern COLOR_TAG =
+            Pattern.compile("(?i)<(?:/?#[0-9a-f]{6}|(?:color|gradient|transition):[^<>]+)>");
 
     private static String readResource(String resource) throws Exception {
+        if (resource.startsWith("auth-"))
+            return java.nio.file.Files.readString(
+                    java.nio.file.Path.of("../../auth", resource, "src/main/resources/config.yml"));
         try (InputStream in =
                 PresentationUnificationGuardTest.class.getResourceAsStream("/" + resource)) {
             assertNotNull(in, "Missing resource: " + resource);
@@ -31,54 +47,73 @@ class PresentationUnificationGuardTest {
     }
 
     private static YamlConfiguration yaml(String resource) throws Exception {
-        try (InputStream in =
-                PresentationUnificationGuardTest.class.getResourceAsStream("/" + resource)) {
-            assertNotNull(in, "Missing resource: " + resource);
-            YamlConfiguration doc = new YamlConfiguration();
-            doc.load(new InputStreamReader(in, StandardCharsets.UTF_8));
-            return doc;
-        }
+        var doc = new YamlConfiguration();
+        doc.loadFromString(readResource(resource));
+        return doc;
     }
 
     @Test
-    void yamlResourcesContainNoSectionSignsOrBareHexColors() throws Exception {
-        for (String resource :
-                List.of(
-                        "message.yml",
-                        "scoreboards.yml",
-                        "rules.yml",
-                        "bingo/lang/zh_CN.yml",
-                        "bingo/lang/en_US.yml")) {
-            YamlConfiguration doc = yaml(resource);
-            for (Map.Entry<String, Object> entry : doc.getValues(true).entrySet()) {
+    void displayTextUsesThemeTagsAndGuiControlsInheritSharedButtons() throws Exception {
+        var legacy = Pattern.compile("(?i)§|&(?:#[0-9a-f]{6}|[0-9a-fk-orx])");
+        for (String resource : PRESENTATION) {
+            var doc = yaml(resource);
+            for (var entry : doc.getValues(true).entrySet()) {
                 String path = entry.getKey();
-                if (path.endsWith(".background")
-                        || path.startsWith("palette.")
-                        || (path.startsWith("catalog.games.") && path.endsWith(".color"))) continue;
                 Object value = entry.getValue();
-                if (value instanceof String text) {
-                    assertFalse(text.contains("§"), resource + ":" + path + " contains §");
+                if (value instanceof ConfigurationSection) continue;
+                String text = String.valueOf(value);
+                String location = resource + ":" + path;
+                assertFalse(legacy.matcher(text).find(), location);
+                if (!path.startsWith("palette.")
+                        && !path.endsWith(".background")
+                        && !path.endsWith(".color"))
                     assertFalse(
-                            BARE_HEX.matcher(text).find(),
-                            resource + ":" + path + " contains bare hex: " + text);
-                } else if (value instanceof List<?> list) {
-                    for (int i = 0; i < list.size(); i++) {
-                        if (list.get(i) instanceof String text) {
-                            assertFalse(
-                                    text.contains("§"),
-                                    resource + ":" + path + "[" + i + "] contains §");
-                            assertFalse(
-                                    BARE_HEX.matcher(text).find(),
-                                    resource
-                                            + ":"
-                                            + path
-                                            + "["
-                                            + i
-                                            + "] contains bare hex: "
-                                            + text);
-                        }
-                    }
-                }
+                            BARE_HEX.matcher(COLOR_TAG.matcher(text).replaceAll("")).find(),
+                            location);
+                if (resource.equals("gui.yml")
+                        && path.endsWith(".title")
+                        && !text.isBlank()
+                        && !List.of("、", "-").contains(text))
+                    assertTrue(
+                            RichMessageFormat.rich(text) || text.matches("(%[\\w.-]+%)+"),
+                            location + " " + text);
+            }
+        }
+        var gui = yaml("gui.yml");
+        for (String key : gui.getKeys(true)) {
+            if (key.matches(
+                    ".*\\.items\\.(previous|next|page|back|close|refresh|confirm|cancel|border|empty)"))
+                assertTrue(gui.isString(key + ".use"), key);
+        }
+        assertEquals(List.of(), GuiConfig.validate(gui));
+        assertFalse(gui.contains("spectator.styles.games"));
+    }
+
+    @Test
+    void gameSectionsUseCanonicalConfigurationNames() throws Exception {
+        var names =
+                java.util.Arrays.stream(GameTypeEnum.values())
+                        .map(GameTypeEnum::configurationName)
+                        .collect(java.util.stream.Collectors.toSet());
+        for (String resource :
+                List.of("games.yml", "rules.yml", "scoreboards.yml", "message.yml", "gui.yml")) {
+            var doc = yaml(resource);
+            for (String path : doc.getKeys(true)) {
+                if (!doc.isConfigurationSection(path)
+                        || !(path.equals("games")
+                                || path.endsWith(".games")
+                                || path.equals("buttons.daily-record.states")
+                                || path.equals("laser.equipment"))) continue;
+                var keys =
+                        new java.util.HashSet<>(doc.getConfigurationSection(path).getKeys(false));
+                if (resource.equals("message.yml")
+                        && (path.equals("games") || path.equals("logs.games")))
+                    keys.remove("common");
+                if (path.equals("map-editor.games")) keys.remove("FourArena");
+                if (path.equals("laser.equipment")) keys.removeAll(List.of("guns", "ammo"));
+                assertTrue(names.containsAll(keys), resource + ":" + path + " " + keys);
+                if (List.of("games.yml", "rules.yml", "scoreboards.yml").contains(resource))
+                    assertEquals(names, keys, resource);
             }
         }
     }
@@ -86,9 +121,6 @@ class PresentationUnificationGuardTest {
     @Test
     void everyGameHasPureChineseNameEnglishTitleAndCompleteRegistrations() throws Exception {
         YamlConfiguration messages = yaml("message.yml");
-        YamlConfiguration gui = yaml("gui.yml");
-        ConfigurationSection spectatorGames = gui.getConfigurationSection("spectator.styles.games");
-        assertNotNull(spectatorGames);
 
         var names =
                 java.util.Arrays.stream(GameTypeEnum.values())
@@ -106,8 +138,11 @@ class PresentationUnificationGuardTest {
             assertFalse(en.isBlank(), key);
             assertTrue(messages.isConfigurationSection("games." + game.configurationName()));
             assertTrue(
-                    spectatorGames.isConfigurationSection(game.commandName()),
-                    "Missing gui.yml spectator.styles.games." + game.commandName());
+                    List.of(
+                                    "#31e061", "#ff6b26", "#24abff", "#fff566", "#c070ff",
+                                    "#8a70ff", "#ededed", "#ff5555", "#82ddf0", "#5ee7ff")
+                            .contains(messages.getString(key + ".color")),
+                    key);
         }
     }
 
@@ -245,24 +280,8 @@ class PresentationUnificationGuardTest {
     @Test
     void bundledTextUsesOnlyMiniMessageAndNoPositionalPlaceholders() throws Exception {
         var legacy = Pattern.compile("(?i)§|&(?:#[0-9a-f]{6}|[0-9a-fk-orx])|\\{[0-9]+}");
-        for (String resource :
-                List.of(
-                        "message.yml",
-                        "scoreboards.yml",
-                        "rules.yml",
-                        "config.yml",
-                        "bingo/lang/zh_CN.yml",
-                        "bingo/lang/en_US.yml",
-                        "auth-bridge",
-                        "auth-proxy")) {
-            String raw =
-                    resource.startsWith("auth-")
-                            ? java.nio.file.Files.readString(
-                                    java.nio.file.Path.of(
-                                            "../../auth",
-                                            resource,
-                                            "src/main/resources/config.yml"))
-                            : readResource(resource);
+        for (String resource : PRESENTATION) {
+            String raw = readResource(resource);
             assertFalse(legacy.matcher(raw).find(), resource);
             if (resource.equals("message.yml"))
                 assertFalse(Pattern.compile("\\{[\\w.-]+}").matcher(raw).find(), resource);

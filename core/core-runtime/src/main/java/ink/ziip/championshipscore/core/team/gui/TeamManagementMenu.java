@@ -205,7 +205,8 @@ public final class TeamManagementMenu implements Listener {
                         "online",
                         team.getOnlinePlayers().size(),
                         "member-unit",
-                        GuiConfig.text(MenuId.TEAMS_MEMBERS.item("member-count-unit") + ".title"));
+                        GuiConfig.component(
+                                MenuId.TEAMS_MEMBERS.item("member-count-unit") + ".title"));
         MenuHolder holder =
                 page(player, Screen.TEAM, teamName, requestedPage, members.size(), values);
         List<Integer> slots = holder.layout.pageSlots(holder.page, members.size());
@@ -590,7 +591,7 @@ public final class TeamManagementMenu implements Listener {
         context.put("pages", holder.pageCount);
         context.put("count", holder.count);
         if (id.equals("page"))
-            context.put("unit", GuiConfig.text(holder.screen.id.item("page-unit") + ".title"));
+            context.put("unit", GuiConfig.component(holder.screen.id.item("page-unit") + ".title"));
         int slot = holder.layout.control(id);
         holder.inventory.setItem(slot, TeamMenuItems.item(holder.screen.id, id, state, context));
         holder.controls.put(slot, id);

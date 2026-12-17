@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.laser.presentation;
 import ink.ziip.championshipscore.core.config.message.ConfiguredGui;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
@@ -27,7 +28,7 @@ public final class LaserEquipmentItems {
     public static ItemStack box(String type, NamespacedKey marker) {
         if (!BOX_TYPES.contains(type))
             throw new IllegalArgumentException("Unknown LaserBox equipment: " + type);
-        ItemStack item = create("laserbox", type, marker, false);
+        ItemStack item = create(GameTypeEnum.LaserBox, type, marker, false);
         item.editMeta(
                 meta -> {
                     var lore = meta.lore();
@@ -43,7 +44,7 @@ public final class LaserEquipmentItems {
     }
 
     public static ItemStack showdownSelector(NamespacedKey marker) {
-        return create("lasershowdown", "gun-selector", marker, true);
+        return create(GameTypeEnum.LaserShowdown, "gun-selector", marker, true);
     }
 
     public static String name(String type) {
@@ -60,10 +61,10 @@ public final class LaserEquipmentItems {
     }
 
     private static ItemStack create(
-            String game, String type, NamespacedKey marker, boolean unbreakable) {
+            GameTypeEnum game, String type, NamespacedKey marker, boolean unbreakable) {
         ItemStack item =
                 ConfiguredGui.item(
-                        "laser.equipment." + game + "." + type,
+                        "laser.equipment." + game.configurationName() + "." + type,
                         Map.of("name", name(type)),
                         Material.PAPER,
                         Component.empty(),

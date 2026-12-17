@@ -43,10 +43,10 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
                         plugin -> schematic,
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.hoty-cody-dusky.items.save-template.title")),
+                                        "map-editor.menus.step-list.games.HotyCodyDusky.items.save-template.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.hoty-cody-dusky.items.save-template.lore",
+                                        "map-editor.menus.step-list.games.HotyCodyDusky.items.save-template.lore",
                                         0))) {
                     @Override
                     protected void onSchematicSaved(
@@ -91,10 +91,10 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
                         "player_spawn",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.hoty-cody-dusky.items.player-spawn.title")),
+                                        "map-editor.menus.step-list.games.HotyCodyDusky.items.player-spawn.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.hoty-cody-dusky.items.player-spawn.lore",
+                                        "map-editor.menus.step-list.games.HotyCodyDusky.items.player-spawn.lore",
                                         0)),
                         Material.PLAYER_HEAD,
                         t -> cfg(t).getCopySpawn() != null || !cfg(t).getSpawnPoints().isEmpty(),

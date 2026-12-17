@@ -23,11 +23,12 @@ class BingoCardMenuConfigTest {
         active.setAccessible(true);
         active.set(null, document);
         var original = BingoCardMenuConfig.taskSnapshot();
-        String root = "games.bingo.menus.card.items.task";
+        String root = "games.Bingo.menus.card.items.task";
         document.set(root + ".states.completed.lore", List.of("first", "%player%", "last"));
         document.set(root + ".states.hidden.title", "secret");
         var current = BingoCardMenuConfig.taskSnapshot();
-        assertEquals("&8?", original.states().get(BingoTaskPresentation.State.HIDDEN).title());
+        assertEquals(
+                "<subtle>?", original.states().get(BingoTaskPresentation.State.HIDDEN).title());
         assertEquals("secret", current.states().get(BingoTaskPresentation.State.HIDDEN).title());
         assertEquals(
                 current, BingoTaskPresentation.from(new BingoPresentation(current.attributes())));
@@ -48,7 +49,7 @@ class BingoCardMenuConfigTest {
         active.setAccessible(true);
         active.set(null, document);
         var original = BingoCardMenuConfig.snapshot();
-        String root = "games.bingo.menus.card";
+        String root = "games.Bingo.menus.card";
         document.set(root + ".screens.x3.size", 54);
         document.set(
                 root + ".screens.x3.layout.content", List.of(40, 38, 36, 31, 29, 27, 22, 20, 18));

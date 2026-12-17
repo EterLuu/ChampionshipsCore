@@ -43,13 +43,15 @@ class LaserShowdownDailyGameAdapterTest {
         assertEquals(16, config.getInt("games.LaserShowdown.daily.max-players"));
         assertEquals(16, config.getInt("games.LaserShowdown.daily.teams"));
         var gui = BundledYaml.load("gui.yml");
-        String card = "daily.menus.game-selection-screen.items.games.laser-showdown";
-        assertNotNull(Material.getMaterial(gui.getString(card + ".material")));
-        assertTrue(gui.getString(card + ".title").contains("激光乱斗"));
+        String card = "buttons.daily-game-card";
+        var messages = BundledYaml.load("message.yml");
+        assertNotNull(
+                Material.getMaterial(messages.getString("catalog.games.LaserShowdown.material")));
+        assertTrue(messages.getString("catalog.games.LaserShowdown.name").contains("激光乱斗"));
         for (String state : List.of("available", "waiting", "selected", "selected-waiting")) {
             List<String> lore = gui.getStringList(card + ".states." + state + ".lore");
-            assertTrue(lore.stream().anyMatch(line -> line.contains("同场乱斗")));
-            assertTrue(lore.stream().anyMatch(line -> line.contains("每队 1 人")));
+            assertTrue(lore.stream().anyMatch(line -> line.contains("%category%")));
+            assertTrue(lore.stream().anyMatch(line -> line.contains("%team_size%")));
             assertTrue(lore.stream().anyMatch(line -> line.contains("%queued%")));
         }
         for (String metric :

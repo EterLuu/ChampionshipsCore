@@ -29,10 +29,10 @@ public final class FourArenaStampStep extends PrepareStep {
                 "stamp",
                 LegacyText.component(
                         GuiConfig.text(
-                                "map-editor.games.four-arena.menus.prepare.items.stamp.title")),
+                                "map-editor.games.FourArena.menus.prepare.items.stamp.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.games.four-arena.menus.prepare.items.stamp.lore", 0)),
+                                "map-editor.games.FourArena.menus.prepare.items.stamp.lore", 0)),
                 Material.DISPENSER,
                 StepCaptureType.STAMP);
     }

@@ -6,10 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.BundledYaml;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Map;
 
 @ExtendWith(ConfigurationStateExtension.class)
 class DailyStatsMenuTest {
@@ -31,6 +35,49 @@ class DailyStatsMenuTest {
         Field active = GuiConfig.class.getDeclaredField("active");
         active.setAccessible(true);
         active.set(null, document);
+    }
+
+    @Test
+    void recordCardsUseCatalogIconsAndColorsWhileMapNamesStayLiteral() {
+        for (var game : GameTypeEnum.values()) {
+            var display = MessageConfig.gameDisplay(game);
+            for (String path :
+                    List.of(ITEMS + ".game", "daily.menus.leaderboard-screen.items.category")) {
+                var item =
+                        DailyRecordItem.spec(
+                                path, game, game.toString(), Map.of(), List.of(), true);
+                assertEquals(display.material(), item.material().name());
+                assertEquals(
+                        display.name(),
+                        PlainTextComponentSerializer.plainText().serialize(item.title()));
+                assertEquals(
+                        TextColor.fromHexString(display.color()), item.title().compact().color());
+                assertTrue(item.glint());
+            }
+        }
+        String map = "<danger>%name%";
+        var item =
+                DailyRecordItem.spec(
+                        ITEMS + ".map",
+                        GameTypeEnum.Bingo,
+                        map,
+                        Map.of("map", map),
+                        List.of(),
+                        false);
+        assertEquals(map, PlainTextComponentSerializer.plainText().serialize(item.title()));
+        document.set("buttons.daily-record.states.Bingo.title", "<success>custom");
+        assertEquals(
+                "custom",
+                PlainTextComponentSerializer.plainText()
+                        .serialize(
+                                DailyRecordItem.spec(
+                                                ITEMS + ".game",
+                                                GameTypeEnum.Bingo,
+                                                "",
+                                                Map.of(),
+                                                List.of(),
+                                                false)
+                                        .title()));
     }
 
     @Test
@@ -106,16 +153,27 @@ class DailyStatsMenuTest {
         assertEquals(
                 List.of("第一最快单圈", "第二最快单圈", "第三最快单圈"),
                 List.of(
-                        DailyStatsMenu.metricRecordLabel(DailyMetric.ACERACE_FASTEST_LAP, 0),
-                        DailyStatsMenu.metricRecordLabel(DailyMetric.ACERACE_FASTEST_LAP, 1),
-                        DailyStatsMenu.metricRecordLabel(DailyMetric.ACERACE_FASTEST_LAP, 2)));
+                        LegacyText.plainText(
+                                DailyStatsMenu.metricRecordLabel(
+                                        DailyMetric.ACERACE_FASTEST_LAP, 0)),
+                        LegacyText.plainText(
+                                DailyStatsMenu.metricRecordLabel(
+                                        DailyMetric.ACERACE_FASTEST_LAP, 1)),
+                        LegacyText.plainText(
+                                DailyStatsMenu.metricRecordLabel(
+                                        DailyMetric.ACERACE_FASTEST_LAP, 2))));
         assertEquals(
                 List.of("第一最快完整三圈", "第二最快完整三圈", "第三最快完整三圈"),
                 List.of(
-                        DailyStatsMenu.metricRecordLabel(DailyMetric.ACERACE_FASTEST_THREE_LAPS, 0),
-                        DailyStatsMenu.metricRecordLabel(DailyMetric.ACERACE_FASTEST_THREE_LAPS, 1),
-                        DailyStatsMenu.metricRecordLabel(
-                                DailyMetric.ACERACE_FASTEST_THREE_LAPS, 2)));
+                        LegacyText.plainText(
+                                DailyStatsMenu.metricRecordLabel(
+                                        DailyMetric.ACERACE_FASTEST_THREE_LAPS, 0)),
+                        LegacyText.plainText(
+                                DailyStatsMenu.metricRecordLabel(
+                                        DailyMetric.ACERACE_FASTEST_THREE_LAPS, 1)),
+                        LegacyText.plainText(
+                                DailyStatsMenu.metricRecordLabel(
+                                        DailyMetric.ACERACE_FASTEST_THREE_LAPS, 2))));
     }
 
     @Test
@@ -200,29 +258,23 @@ class DailyStatsMenuTest {
     void recordsMarkerPreservesCustomLinesOrderAndComponentsWithoutReinterpretingValues() {
         var rows = List.of(LegacyText.component("&aA %records%"), LegacyText.component("&bB"));
         var template = List.of("%name%", "%records%", "", "after");
-        var expanded =
-                DailyRecordItem.expandRecords(
-                        template, java.util.Map.of("name", "%records%"), rows);
+        var expanded = DailyRecordItem.expandRecords(template, Map.of("name", "%records%"), rows);
         assertEquals(List.of("%records%", "A %records%", "B", "", "after"), plain(expanded));
         assertEquals(rows.getFirst(), expanded.get(1));
         assertEquals(
                 List.of("before", "", "after"),
                 plain(
                         DailyRecordItem.expandRecords(
-                                template, java.util.Map.of("name", "before"), List.of())));
+                                template, Map.of("name", "before"), List.of())));
     }
 
     private static List<Component> gameLore(long games, int maps) {
         return DailyRecordItem.lore(
-                ITEMS + ".game-summary",
-                null,
-                java.util.Map.of("games", games, "maps", maps),
-                List.of());
+                ITEMS + ".game-summary", null, Map.of("games", games, "maps", maps), List.of());
     }
 
     private static List<Component> mapLore(long games) {
-        return DailyRecordItem.lore(
-                ITEMS + ".map", null, java.util.Map.of("games", games), List.of());
+        return DailyRecordItem.lore(ITEMS + ".map", null, Map.of("games", games), List.of());
     }
 
     private static List<String> plain(List<Component> lore) {

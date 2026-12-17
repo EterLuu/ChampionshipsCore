@@ -65,7 +65,7 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
                 selection(
                         "hub",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.build-mart.items.hub.title"),
+                                "map-editor.menus.step-list.games.BuildMart.items.hub.title"),
                         Material.CHEST,
                         t -> cfg(t).getHubPos1() != null && cfg(t).getHubPos2() != null,
                         (t, v) -> {
@@ -90,10 +90,10 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
                         "hub_portal",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.build-mart.items.hub-portal.title")),
+                                        "map-editor.menus.step-list.games.BuildMart.items.hub-portal.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.build-mart.items.hub-portal.lore",
+                                        "map-editor.menus.step-list.games.BuildMart.items.hub-portal.lore",
                                         0)),
                         Material.OBSIDIAN,
                         t -> cfg(t).getHubPortalPoint() != null,
@@ -105,7 +105,7 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
                         "golden_display",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.build-mart.items.golden-display.title")),
+                                        "map-editor.menus.step-list.games.BuildMart.items.golden-display.title")),
                         Material.GOLD_BLOCK,
                         t -> cfg(t).getGoldenDisplayPoint() != null,
                         (t, l) -> cfg(t).setGoldenDisplayPoint(l)));
@@ -139,7 +139,7 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
                 LegacyText.component(name),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.build-mart.items.hub.lore", 0)),
+                                "map-editor.menus.step-list.games.BuildMart.items.hub.lore", 0)),
                 icon,
                 predicate,
                 setter,
@@ -168,7 +168,7 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
     private static PrepareStep basePoint(String key, boolean selectedBlock) {
         String display =
                 GuiConfig.text(
-                        "map-editor.menus.step-list.games.build-mart.items.base-floor.title",
+                        "map-editor.menus.step-list.games.BuildMart.items.base-floor.title",
                         Map.of("key", key));
         if (selectedBlock) {
             return new SelectedBlockStep(
@@ -176,7 +176,7 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
                     LegacyText.component(display),
                     LegacyText.component(
                             GuiConfig.line(
-                                    "map-editor.menus.step-list.games.build-mart.items.base-submit.lore",
+                                    "map-editor.menus.step-list.games.BuildMart.items.base-submit.lore",
                                     0)),
                     Material.STONE_BUTTON,
                     t -> cfg(t).hasBaseLocation(key),
@@ -193,7 +193,7 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
         Component description =
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.build-mart.items.base-portal.lore",
+                                "map-editor.menus.step-list.games.BuildMart.items.base-portal.lore",
                                 0));
         return new StandAndRunStep(
                 "base_" + key,

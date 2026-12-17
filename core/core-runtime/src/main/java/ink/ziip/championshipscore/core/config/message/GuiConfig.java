@@ -7,10 +7,13 @@ import ink.ziip.championshipscore.core.game.model.LaserEquipment;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 import ink.ziip.championshipscore.shared.presentation.BingoTaskPresentation;
 import ink.ziip.championshipscore.shared.presentation.InventoryItemTemplate;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 
 import org.bukkit.Material;
@@ -30,6 +33,10 @@ import java.util.function.Predicate;
 
 /** Configurable text used by inventory menus, hotbar controls and map-preparation screens. */
 public final class GuiConfig extends BaseConfigurationFile {
+    private static final Map<String, String> GAME_CARDS =
+            Map.of(
+                    MenuId.DAILY_GAME_SELECTION.item("games"), "daily-game-card",
+                    MenuId.VOTING_BALLOT.item("games"), "voting-game-card");
     private static volatile YamlConfiguration active = new YamlConfiguration();
 
     public GuiConfig(@NotNull RuntimePlugin plugin) {
@@ -162,7 +169,7 @@ public final class GuiConfig extends BaseConfigurationFile {
                     errors.add(path + " references an unknown button");
             } else if ((path.endsWith(".title")
                             || path.startsWith("spectator.feedback.")
-                            || path.equals("games.bingo.hotbar.spectator.speed.feedback"))
+                            || path.equals("games.Bingo.hotbar.spectator.speed.feedback"))
                     && !(value instanceof String)) {
                 errors.add(path + " must be text");
             } else if (path.endsWith(".glint") && !(value instanceof Boolean)) {
@@ -177,6 +184,7 @@ public final class GuiConfig extends BaseConfigurationFile {
                 errors.add(path + " must be text");
             }
         }
+        validateGameSections(errors, document);
         validateBingoCardLayouts(errors, document);
         validateLaserEquipment(errors, document);
         validateHotbarSlots(
@@ -192,7 +200,7 @@ public final class GuiConfig extends BaseConfigurationFile {
         validateHotbarSlots(
                 errors,
                 document,
-                "games.bingo.hotbar.spectator",
+                "games.Bingo.hotbar.spectator",
                 List.of("card", "teleport", "speed"));
         String taskRoot = MenuId.BINGO_CARD.path() + ".items.task";
         if (document.isConfigurationSection(taskRoot)) {
@@ -260,6 +268,39 @@ public final class GuiConfig extends BaseConfigurationFile {
                     });
         }
         return errors;
+    }
+
+    private static void validateGameSections(List<String> errors, YamlConfiguration document) {
+        var roots = new HashSet<>(GAME_CARDS.keySet());
+        roots.addAll(
+                List.of(
+                        "games",
+                        "map-editor.games",
+                        MenuId.MAP_EDITOR_STEP_LIST.path() + ".games",
+                        "buttons.daily-record.states",
+                        "spectator.styles.games",
+                        "laser.equipment"));
+        for (String root : roots) {
+            if (document.isSet(root) && !document.isConfigurationSection(root)) {
+                errors.add(root + " must be a section");
+                continue;
+            }
+            for (String key : sectionKeys(document, root)) {
+                if (root.equals("laser.equipment") && (key.equals("guns") || key.equals("ammo")))
+                    continue;
+                String path = root + "." + key;
+                var game = GameTypeEnum.fromCommand(key);
+                boolean shared = root.equals("map-editor.games") && key.equals("FourArena");
+                if (!document.isConfigurationSection(path)
+                        || (!shared && (game == null || !game.configurationName().equals(key))))
+                    errors.add(path + " must be a canonical game section");
+                if (root.equals("spectator.styles.games")
+                        && document.contains(path + ".color")
+                        && (!(document.get(path + ".color") instanceof String color)
+                                || !color.matches("#[0-9a-fA-F]{6}")))
+                    errors.add(path + ".color must be #RRGGBB");
+            }
+        }
     }
 
     private static void validateHotbarSlots(
@@ -554,13 +595,65 @@ public final class GuiConfig extends BaseConfigurationFile {
                 new ItemSpec(-1, Material.BARRIER, LegacyText.component(path), List.of(), false));
     }
 
+    /** Per-game cards inherit a button even when the operator supplies only one field. */
+    private static String buttonUse(YamlConfiguration document, String path) {
+        String use = document.getString(path + ".use");
+        if (use != null) return use;
+        int last = path.lastIndexOf('.');
+        return last < 0 ? "" : GAME_CARDS.getOrDefault(path.substring(0, last), "");
+    }
+
+    /** Existing team navigation overrides sit between the shared and menu-specific fields. */
+    private static String teamButton(YamlConfiguration document, String path, String use) {
+        if (!path.startsWith("teams.menus.") || !path.endsWith(".items." + use)) return null;
+        String team = "teams.buttons." + use;
+        return document.isConfigurationSection(team) ? team : null;
+    }
+
+    public static ItemSpec gameCard(
+            MenuId menu, GameTypeEnum game, String state, Map<String, ?> metrics) {
+        var display = MessageConfig.gameDisplay(game);
+        var values = new HashMap<String, Object>(metrics);
+        values.put("name", display.name());
+        values.put("game", display.name());
+        values.put("category", RichMessageFormat.component(display.category()));
+        values.put("summary", RichMessageFormat.component(display.summary()));
+        return item(
+                menu.item("games." + game.configurationName()),
+                state,
+                values,
+                new ItemSpec(
+                        -1,
+                        Material.matchMaterial(display.material()),
+                        Component.text(display.name()),
+                        List.of(),
+                        false));
+    }
+
+    public record GameStyle(Material material, Component name) {}
+
+    public static GameStyle spectatorStyle(GameTypeEnum game) {
+        var display = MessageConfig.gameDisplay(game);
+        String path = "spectator.styles.games." + game.configurationName();
+        return new GameStyle(
+                material(path + ".material", Material.matchMaterial(display.material())),
+                Component.text(
+                        display.name(),
+                        TextColor.fromHexString(stringValue(path + ".color", display.color()))));
+    }
+
     /** Raw inherited lore for renderers which insert computed rows before parameter expansion. */
     public static List<String> itemLoreTemplate(String path, String state) {
         String statePath = state == null ? null : path + ".states." + state;
         var lines = stateValueLines(statePath, path, "lore");
         if (lines != null) return lines;
-        String use = stringValue(path + ".use", "");
+        String use = buttonUse(active, path);
         if (use.isBlank()) return List.of();
+        String team = teamButton(active, path, use);
+        if (team != null) {
+            lines = stateValueLines(state == null ? null : team + ".states." + state, team, "lore");
+            if (lines != null) return lines;
+        }
         String template = "buttons." + use;
         lines =
                 stateValueLines(
@@ -574,8 +667,10 @@ public final class GuiConfig extends BaseConfigurationFile {
             String state,
             @NotNull Map<String, ?> placeholders,
             @NotNull ItemSpec fallback) {
-        String use = stringValue(path + ".use", "");
+        String use = buttonUse(active, path);
         ItemSpec template = use.isBlank() ? fallback : button(use, state, placeholders, fallback);
+        String team = teamButton(active, path, use);
+        if (team != null) template = item(team, state, placeholders, template, template);
         return item(path, state, placeholders, fallback, template);
     }
 
@@ -588,12 +683,13 @@ public final class GuiConfig extends BaseConfigurationFile {
     public static InventoryItemTemplate itemTemplate(
             YamlConfiguration document, String path, String state) {
         var fallback = new InventoryItemTemplate("PAPER", "", List.of(), false);
-        String configuredUse = document.getString(path + ".use");
-        String use = configuredUse == null ? "" : configuredUse;
+        String use = buttonUse(document, path);
         var template =
                 use.isBlank()
                         ? fallback
                         : itemTemplateValues(document, "buttons." + use, state, fallback);
+        String team = teamButton(document, path, use);
+        if (team != null) template = itemTemplateValues(document, team, state, template);
         return itemTemplateValues(document, path, state, template);
     }
 

@@ -27,7 +27,7 @@ class BingoRuleTextTest {
     void defaultCardUsesTheActualObjectiveAndCoopTakesPrecedence() throws Exception {
         var gui = BundledYaml.load("gui.yml");
         assertEquals(
-                List.of("%win-hint%"), gui.getStringList("games.bingo.menus.card.items.info.lore"));
+                List.of("%win-hint%"), gui.getStringList("games.Bingo.menus.card.items.info.lore"));
         for (var locale : List.of("zh_CN", "en_US")) {
             var messages = BingoMessages.open(directory, locale);
             try {

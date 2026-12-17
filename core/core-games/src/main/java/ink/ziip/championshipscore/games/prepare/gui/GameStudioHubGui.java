@@ -2,12 +2,15 @@ package ink.ziip.championshipscore.games.prepare.gui;
 
 import ink.ziip.championshipscore.core.config.message.ConfiguredGui;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.setup.StudioMapCatalog;
+import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.gui.MenuInventory;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -18,7 +21,7 @@ import org.bukkit.inventory.Inventory;
 import java.util.*;
 
 public final class GameStudioHubGui {
-    private static final String PATH = "map-editor.menus.studio-hub";
+    private static final String PATH = MenuId.MAP_EDITOR_STUDIO_HUB.path();
 
     private GameStudioHubGui() {}
 
@@ -28,9 +31,8 @@ public final class GameStudioHubGui {
 
         Holder(Player player) {
             owner = player.getUniqueId();
-            inventory =
-                    Bukkit.createInventory(
-                            this, 54, GuiConfig.component(PATH + ".title", Map.of()));
+            var menu = GuiConfig.menu(PATH, 54, "", List.of());
+            inventory = Bukkit.createInventory(this, menu.size(), menu.title());
         }
 
         @Override
@@ -49,10 +51,8 @@ public final class GameStudioHubGui {
         var plugin = manager.getPlugin();
         for (var game : GameTypeEnum.values()) {
             var counts = StudioMapCatalog.counts(plugin, game);
-            var icon =
-                    GuiConfig.material(
-                            "spectator.styles.games." + game.commandName() + ".material",
-                            Material.MAP);
+            var display = MessageConfig.gameDisplay(game);
+            var name = Component.text(display.name(), TextColor.fromHexString(display.color()));
             holder.inventory.setItem(
                     slot(game),
                     ConfiguredGui.item(
@@ -60,13 +60,13 @@ public final class GameStudioHubGui {
                             plugin.getGameManager().isGameEnabled(game) ? "enabled" : "disabled",
                             Map.of(
                                     "game",
-                                    game.toString(),
+                                    name,
                                     "ready",
                                     counts.ready(),
                                     "drafts",
                                     counts.drafts()),
-                            icon,
-                            Component.text(game.toString()),
+                            Material.matchMaterial(display.material()),
+                            name,
                             List.of(),
                             false));
         }

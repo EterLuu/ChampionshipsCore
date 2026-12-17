@@ -32,10 +32,10 @@ public final class SkyIslandPrepareFlow extends SnapshotMapPrepareFlow {
                         "area_pos",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.sky-wars.items.map-borders.title")),
+                                        "map-editor.menus.step-list.games.SkyWars.items.map-borders.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.sky-wars.items.map-borders.lore",
+                                        "map-editor.menus.step-list.games.SkyWars.items.map-borders.lore",
                                         0)),
                         Material.BEDROCK,
                         t -> cfg(t).getAreaPos1() != null && cfg(t).getAreaPos2() != null,
@@ -50,10 +50,10 @@ public final class SkyIslandPrepareFlow extends SnapshotMapPrepareFlow {
                         "boundary_center",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.sky-wars.items.border-center.title")),
+                                        "map-editor.menus.step-list.games.SkyWars.items.border-center.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.sky-wars.items.border-center.lore",
+                                        "map-editor.menus.step-list.games.SkyWars.items.border-center.lore",
                                         0)),
                         Material.COMPASS,
                         t -> cfg(t).getBoundaryCenterPoint() != null,
@@ -80,10 +80,10 @@ public final class SkyIslandPrepareFlow extends SnapshotMapPrepareFlow {
                         "team_spawn_points",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.sky-wars.items.team-spawn.title")),
+                                        "map-editor.menus.step-list.games.SkyWars.items.team-spawn.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.sky-wars.items.team-spawn.lore",
+                                        "map-editor.menus.step-list.games.SkyWars.items.team-spawn.lore",
                                         0)),
                         Material.LIME_WOOL,
                         t -> list(t),

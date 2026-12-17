@@ -32,10 +32,11 @@ class BingoSpectatorControlsConfigTest {
                 language.reload("", locale);
                 var original = BingoSpectatorControlsConfig.snapshot();
                 assertEquals(
-                        "&a&l" + language.tr("spectator.teleport.name"),
+                        "<success><bold>" + language.tr("spectator.teleport.name") + "</bold>",
                         original.items().get("teleport").title());
                 assertEquals(
-                        "&e&l" + language.tr("spectator.speed.feedback"), original.speedFeedback());
+                        "<highlight><bold>" + language.tr("spectator.speed.feedback") + "</bold>",
+                        original.speedFeedback());
                 assertTrue(original.items().get("speed").title().contains("%speed%"));
                 assertEquals(
                         original,

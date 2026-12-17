@@ -61,7 +61,7 @@ class TGTTOSAreaTypeStepTest {
         var session = allocate(PrepareSession.class);
         set(session, "target", target);
         document.set(
-                "map-editor.menus.step-list.games.tgttos.items.area-type.states.selected.title",
+                "map-editor.menus.step-list.games.TGTTOS.items.area-type.states.selected.title",
                 "%option%: %description%");
         document.set(TGTTOSAreaTypeStep.options().get(1).descriptionKey(), "Updated %option%");
         assertEquals("ROAD: Updated %option%", step.stateText(session));

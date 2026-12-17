@@ -460,7 +460,10 @@ def check_game_names():
         *(Path(ROOT, module, "src/main/resources/config.yml") for module in companions),
     ]
     for schema in schemas:
-        if not schema.read_text(encoding="utf-8").startswith("dont-edit-this:\n  version: 2\n"):
+        header = "dont-edit-this:\n  version: 2\n"
+        if schema.name == "gui.yml":
+            header = "dont-edit-this: { version: 2 }\nbuttons:\n"
+        if not schema.read_text(encoding="utf-8").startswith(header):
             problems.append(f"{schema.relative_to(ROOT)}: expected v2 header at the top")
     for name, version in (("games.yml", 2), ("rules.yml", 2)):
         problems.extend(

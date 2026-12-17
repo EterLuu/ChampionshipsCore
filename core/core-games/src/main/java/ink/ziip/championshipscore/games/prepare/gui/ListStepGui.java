@@ -328,7 +328,10 @@ public final class ListStepGui {
                     configured(
                             "binding",
                             "progress-line",
-                            java.util.Map.of("binding", respawnStep.bindingText(session, index))));
+                            java.util.Map.of(
+                                    "binding",
+                                    LegacyText.component(
+                                            respawnStep.bindingText(session, index)))));
         } else if (step instanceof AceRaceProgressPointListStep progressPointStep) {
             holder.inventory.setItem(
                     holder.layout.control("binding"),
@@ -336,7 +339,9 @@ public final class ListStepGui {
                             "binding",
                             "equipment",
                             java.util.Map.of(
-                                    "equipment", progressPointStep.equipmentText(session, index))));
+                                    "equipment",
+                                    LegacyText.component(
+                                            progressPointStep.equipmentText(session, index)))));
         }
         holder.inventory.setItem(
                 holder.layout.control("actual"), configured("actual", null, java.util.Map.of()));

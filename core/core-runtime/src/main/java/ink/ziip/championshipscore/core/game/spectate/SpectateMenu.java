@@ -16,7 +16,6 @@ import ink.ziip.championshipscore.platform.bukkit.gui.GuiMenu;
 import ink.ziip.championshipscore.platform.bukkit.gui.MenuLayoutView;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -258,11 +257,11 @@ public final class SpectateMenu {
         List<SubArenaDestination> destinations = subArenaDestinations(holder.area);
         int pageSize = holder.layout.content().size();
         beginPage(holder, destinations.size());
-        GameStyle style = gameStyle(holder.area.getGameTypeEnum());
+        var style = GuiConfig.spectatorStyle(holder.area.getGameTypeEnum());
         Map<String, Object> summary =
                 Map.of(
                         "game",
-                        styledLabel(style.color(), holder.area.getGameTypeEnum().toString()),
+                        style.name(),
                         "game_color",
                         "",
                         "venue",
@@ -298,7 +297,8 @@ public final class SpectateMenu {
                                 destinations.add(
                                         new SubArenaDestination(
                                                 name,
-                                                gameStyle(instance.getGameTypeEnum()).material(),
+                                                GuiConfig.spectatorStyle(instance.getGameTypeEnum())
+                                                        .material(),
                                                 location)));
         var assigned = instance.spectatorArenaLocations();
         assigned.forEach(
@@ -308,7 +308,8 @@ public final class SpectateMenu {
                                         GuiConfig.text(
                                                 "spectator.menus.sub-arena-selector.items.destination.states.arena.title",
                                                 Map.of("number", index + 1)),
-                                        gameStyle(instance.getGameTypeEnum()).material(),
+                                        GuiConfig.spectatorStyle(instance.getGameTypeEnum())
+                                                .material(),
                                         location)));
         return List.copyOf(destinations);
     }
@@ -384,16 +385,19 @@ public final class SpectateMenu {
         List<BuildMartDestination> destinations = buildMartDestinations(holder.area);
         int pageSize = holder.layout.content().size();
         beginPage(holder, destinations.size());
+        var style = GuiConfig.spectatorStyle(holder.area.getGameTypeEnum());
         setConfigured(
                 holder,
                 "summary",
                 Map.of(
+                        "game",
+                        style.name(),
                         "venue",
                         manager.getSpectatorDisplayName(holder.area),
                         "count",
                         destinations.size()),
                 null,
-                null);
+                style.material());
 
         int from = holder.page * pageSize;
         int to = Math.min(destinations.size(), from + pageSize);
@@ -505,11 +509,11 @@ public final class SpectateMenu {
     }
 
     private ItemStack instanceItem(@NotNull ArenaSlot<?> instance, boolean selected) {
-        GameStyle style = gameStyle(instance.getGameTypeEnum());
+        var style = GuiConfig.spectatorStyle(instance.getGameTypeEnum());
         Map<String, Object> values =
                 Map.of(
                         "game",
-                        styledLabel(style.color(), instance.getGameTypeEnum().toString()),
+                        style.name(),
                         "game_color",
                         "",
                         "venue",
@@ -687,15 +691,6 @@ public final class SpectateMenu {
             Material material, Component name, List<Component> lore, boolean glint) {
         return ink.ziip.championshipscore.core.gui.GuiMenu.item(material, name, lore, glint);
     }
-
-    private static GameStyle gameStyle(GameTypeEnum game) {
-        String path = "spectator.styles.games." + game.commandName();
-        return new GameStyle(
-                GuiConfig.material(path + ".material", Material.ENDER_EYE),
-                GuiConfig.text(path + ".color"));
-    }
-
-    private record GameStyle(Material material, String color) {}
 
     private abstract static class SelectorHolder implements MenuInventory, MenuLayoutView {
         final GuiMenu buttons;

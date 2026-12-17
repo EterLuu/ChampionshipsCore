@@ -32,32 +32,32 @@ public final class TGTTOSAreaTypeStep extends PrepareStep {
                             "BOAT",
                             Material.OAK_BOAT,
                             "BOAT",
-                            "map-editor.games.tgttos.menus.area-type.items.option.boat.title"),
+                            "map-editor.games.TGTTOS.menus.area-type.items.option.boat.title"),
                     new Option(
                             "ROAD",
                             Material.DIAMOND_PICKAXE,
                             "ROAD",
-                            "map-editor.games.tgttos.menus.area-type.items.option.road.title"),
+                            "map-editor.games.TGTTOS.menus.area-type.items.option.road.title"),
                     new Option(
                             "NONE",
                             Material.BARRIER,
                             "NONE",
-                            "map-editor.games.tgttos.menus.area-type.items.option.none.title"),
+                            "map-editor.games.TGTTOS.menus.area-type.items.option.none.title"),
                     new Option(
                             "ELYTRA",
                             Material.ELYTRA,
                             "ELYTRA",
-                            "map-editor.games.tgttos.menus.area-type.items.option.elytra.title"));
+                            "map-editor.games.TGTTOS.menus.area-type.items.option.elytra.title"));
 
     public TGTTOSAreaTypeStep() {
         super(
                 "area_type",
                 LegacyText.component(
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.tgttos.items.area-type.title")),
+                                "map-editor.menus.step-list.games.TGTTOS.items.area-type.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.tgttos.items.area-type.lore", 0)),
+                                "map-editor.menus.step-list.games.TGTTOS.items.area-type.lore", 0)),
                 Material.CHEST,
                 StepCaptureType.SELECT);
     }
@@ -79,8 +79,12 @@ public final class TGTTOSAreaTypeStep extends PrepareStep {
         return option == null
                 ? GuiConfig.text("map-editor.menus.step-list.items.status.states.unset.title")
                 : GuiConfig.text(
-                        "map-editor.menus.step-list.games.tgttos.items.area-type.states.selected.title",
-                        Map.of("option", option.name(), "description", option.description()));
+                        "map-editor.menus.step-list.games.TGTTOS.items.area-type.states.selected.title",
+                        Map.of(
+                                "option",
+                                option.name(),
+                                "description",
+                                GuiConfig.component(option.descriptionKey())));
     }
 
     @Override
