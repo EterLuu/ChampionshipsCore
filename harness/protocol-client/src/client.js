@@ -504,7 +504,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         state.observations.teamPackets - currentReconnect.teamPacketsBefore);
     }
   });
-  trackViewerPackets(client, state);
+  trackViewerPackets(client, state, data);
   client.on('game_state_change', packet => {
     if (packet.reason != null && ![3, 'change_game_mode'].includes(packet.reason)) return;
     const mode = packet.gameMode ?? packet.gamemode ?? packet.mode;

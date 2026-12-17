@@ -4,6 +4,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const { AdaptiveTickGovernor } = require('./tick-governor');
 const { username } = require('./roster');
 const { observer } = require('./core-control');
+const { protocolTotals, checkProtocol, formalVote } = require('./suite-audit');
 const { trigger } = require('./chaos');
 const bot = i => username('autobot', i);
 
@@ -91,6 +92,8 @@ async function execute(ctx) {
       console.log(ok ? 'PASS' : 'FAIL', label);
       (ok ? result.checks : result.errors).push(label);
     };
+    if (m.vote) await formalVote({ clients, command, until, chat, check, wait });
+    const baseline = protocolTotals(clients);
     const governor = run.governor = new AdaptiveTickGovernor(ctl.client, {
       pinned: m.native, minTps: 40, maxTps: suite === 'spectator' ? 60 : 100 });
     await governor.start();
@@ -134,6 +137,7 @@ async function execute(ctx) {
       }
       check('settled', settled >= 4);
       result.server = await probe('counts');
+      result.protocol = checkProtocol(clients, baseline, m.game, suite, check);
       await action.finish();
       if (verifyFaults) await verifyFaults();
       if (ctx.db) {

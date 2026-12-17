@@ -46,6 +46,7 @@ function help() {
   CC_TEST_CORE_SESSION_MODE=single|event|observe (observe waits for external commands and stop file)
   CC_TEST_LEASE_SECRET, CC_TEST_LEASE_SERVER_ID, CC_TEST_LEASE_TTL=3600 (offline automatic sessions)
   CC_TEST_TICK_GOVERNOR=true, CC_TEST_MIN_TPS=20, CC_TEST_MAX_TPS=100, CC_TEST_TPS_LADDER=20,40,60,80,100
+  CC_TEST_WORLD_ROOT=/path/to/isolated/worlds (local map file audit)
   CC_TEST_VERIFY_UX_PROBES=true, CC_TEST_SPECTATOR_PROBE=true
   CC_TEST_DISCONNECT_BOT_LIMIT, CC_TEST_CHAOS_BOT_LIMIT=1, CC_TEST_VOID_PHASES, CC_TEST_DEATH_PHASES
   CC_TEST_CORE_GAME, CC_TEST_CORE_MAP, CC_TEST_CORE_PROFILE
@@ -108,6 +109,7 @@ function config() {
     webRequestTimeoutMs: numberEnv('CC_TEST_WEB_REQUEST_TIMEOUT_MS', DEFAULTS.webRequestTimeoutMs, 1000),
     webProvisionSettleMs: numberEnv('CC_TEST_WEB_PROVISION_SETTLE_MS', DEFAULTS.webProvisionSettleMs, 0),
     credentials: parseCredentials(process.env.CC_TEST_BOT_CREDENTIALS),
+    worldRoot: process.env.CC_TEST_WORLD_ROOT,
     report: process.env.CC_TEST_REPORT || null,
     stopFile: process.env.CC_TEST_STOP_FILE || null,
     coreAutoSession: process.env.CC_TEST_CORE_AUTO_SESSION === 'true',

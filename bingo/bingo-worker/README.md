@@ -23,7 +23,7 @@ PlaceholderAPI 可选；FastBoard、Redis 客户端和内部共享模块已包�
 mvn -B -ntp -pl bingo/bingo-worker -am clean package
 ```
 
-首次安装时，将 `bingo/bingo-worker/target/championships-bingo-worker-1.3-SNAPSHOT.jar` 与 PacketEvents 安装到 Folia 的 `plugins/`。首次启动生成配置时默认 `enabled: false`，`test.enabled: false`；停止服务器后填写配置、准备世界和代理路由，再按部署用途启用 Worker 和测试入口。生产与调试共用时仍只有一个自然世界 ownership slot，不能让正式 Bingo 与测试 Bingo 并发占用同一 Worker。
+首次安装时，将 `bingo/bingo-worker/target/championships-bingo-worker-2.0.0-SNAPSHOT.jar` 与 PacketEvents 安装到 Folia 的 `plugins/`。首次启动生成配置时默认 `enabled: false`，`test.enabled: false`；停止服务器后填写配置、准备世界和代理路由，再按部署用途启用 Worker 和测试入口。生产与调试共用时仍只有一个自然世界 ownership slot，不能让正式 Bingo 与测试 Bingo 并发占用同一 Worker。
 
 ## 配置
 

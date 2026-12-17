@@ -84,6 +84,14 @@ function runGameScenario(game) {
   client.emit('system_chat', phasePacket('Preparation phase'));
   client.emit('action_bar', { text: 'Starting in 3' });
   client.emit('set_title_text', { text: 'GO!' });
+  client.emit('scoreboard_objective', { name: 'side', action: 0, displayText: '比赛' });
+  client.emit('scoreboard_display_objective', { position: 1, name: 'side' });
+  client.emit('scoreboard_score', { itemName: '§a', scoreName: 'side', value: 1, display_name: '当前游戏：' + game });
+  client.emit('action_bar', { text: '本轮 │ 提示' });
+  if (['bingo', 'buildmart', 'frostbite-conquest', 'iamnotarobot'].includes(game)) {
+    const itemDamage = game === 'iamnotarobot' ? 1100000 : 1200000;
+    client.emit('map', { itemDamage, columns: 128, rows: 128, x: 0, y: 0, data: Buffer.alloc(16384) });
+  }
   client.emit('scoreboard_score', { itemName: 'autobot00', scoreName: 'points', value: 0 });
   client.emit('spawn_entity', { entityId: 99, type: data.entitiesByName[ENTITY_TYPES[game] || 'interaction'].id, x: 1, y: 64, z: game === 'dodgebolt' ? 12 : 1 });
   client.emit('entity_destroy', { entityIds: [98] });
@@ -162,6 +170,8 @@ function runGameScenario(game) {
     game,
     phase: state.phase,
     transitions: state.phaseTransitions,
+    hud: state.hud,
+    virtualMaps: state.virtualMaps,
     actionsBeforeDisconnect,
     actionsAfterReconnect: client.writes.length,
     writes: writesBeforeDisconnect.concat(client.writes),

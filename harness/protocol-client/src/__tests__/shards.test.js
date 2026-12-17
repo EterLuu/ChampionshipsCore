@@ -51,6 +51,11 @@ test('the coordinator validates the whole roster against automatic Bingo expecta
   another.serverEvidencePhases = { item: { PROGRESS: 1 }, scoreboard: { PROGRESS: 1, END: 1 } };
   another.scoreHistory = [{ phase: 'END', objective: 'result', value: 1 }];
   values[1].scorePackets = 2;
+  one.virtualMaps = { ids: { 1200000: { items: 1 } } };
+  const noPixels = aggregateShards(matrix, plans, values, 'start');
+  assert.ok(noPixels.validation.errors.includes('missing leased 128x128 map'));
+  assert.ok(noPixels.validation.errors.includes('missing full maps: 1200000'));
+  another.virtualMaps = { leased: 1, ids: { 1200000: { full: 1 } } };
   const passed = aggregateShards(matrix, plans, values, 'start');
   assert.equal(passed.success, true);
   assert.deepEqual(passed.validation.expectedPhases, ['WAITING', 'PROGRESS', 'END']);

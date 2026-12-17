@@ -56,7 +56,7 @@ FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 
    mvn -B -ntp -pl core/core-plugin -am clean package
    ```
 
-3. 首次安装时，将 `core/core-plugin/target/ChampionshipsCore-1.3-SNAPSHOT.jar` 与上表列出的三个必需插件放入服务端 `plugins/`，启动一次生成配置，再停止服务端。
+3. 首次安装时，将 `core/core-plugin/target/ChampionshipsCore-2.0.0-SNAPSHOT.jar` 与上表列出的三个必需插件放入服务端 `plugins/`，启动一次生成配置，再停止服务端。
 4. 编辑 `plugins/ChampionshipsCore/config.yml`，填写数据库凭据、身份模式和大厅位置。下方配置是需要合并到生成文件中的示例，保留其他生成项：
 
    ```yaml
@@ -108,10 +108,10 @@ mvn -B clean package
 
 | 插件 | 产物 | 首次安装位置 |
 | --- | --- | --- |
-| Core | `core/core-plugin/target/ChampionshipsCore-1.3-SNAPSHOT.jar` | Paper 的 `plugins/` |
-| Bingo Worker（可选） | `bingo/bingo-worker/target/championships-bingo-worker-1.3-SNAPSHOT.jar` | 独立 Folia 的 `plugins/` |
-| AuthBridge（可选） | `auth/auth-bridge/target/championships-auth-bridge-1.3-SNAPSHOT.jar` | 带 Core 和 AuthMe 的 Paper `plugins/` |
-| AuthProxy（可选） | `auth/auth-proxy/target/championships-auth-proxy-1.3-SNAPSHOT.jar` | BungeeCord 的 `plugins/` |
+| Core | `core/core-plugin/target/ChampionshipsCore-2.0.0-SNAPSHOT.jar` | Paper 的 `plugins/` |
+| Bingo Worker（可选） | `bingo/bingo-worker/target/championships-bingo-worker-2.0.0-SNAPSHOT.jar` | 独立 Folia 的 `plugins/` |
+| AuthBridge（可选） | `auth/auth-bridge/target/championships-auth-bridge-2.0.0-SNAPSHOT.jar` | 带 Core 和 AuthMe 的 Paper `plugins/` |
+| AuthProxy（可选） | `auth/auth-proxy/target/championships-auth-proxy-2.0.0-SNAPSHOT.jar` | BungeeCord 的 `plugins/` |
 
 共享模块和 Core 的 SPI、运行时与游戏模块会打包进对应插件，无需单独安装。LoadTest 仅用于可丢弃的测试环境，见 [压测插件说明](bingo/bingo-loadtest/README.md)。
 

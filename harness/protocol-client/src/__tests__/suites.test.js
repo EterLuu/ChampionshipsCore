@@ -121,7 +121,10 @@ test('mock RCON match waits for all 68 returns and restores native tick rate', a
   const command = async c => {
     commands.push(c);
     if (c === 'ccprobe counts') return '{"tick":10}';
-    if (c === 'ccprobe roster') return JSON.stringify(Array(68).fill('LOBBY_IDLE'));
+    if (c === 'ccprobe roster') {
+      clients.get('seat0').hud = { player: 1, errors: [] };
+      return JSON.stringify(Array(68).fill('LOBBY_IDLE'));
+    }
     return 'true';
   };
   await execute({dir,clients,command,run:{},bus:new EventEmitter(),log:()=>{},
