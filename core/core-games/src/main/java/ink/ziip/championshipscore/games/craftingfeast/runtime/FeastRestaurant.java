@@ -590,8 +590,8 @@ final class FeastRestaurant implements AutoCloseable {
 
     private static String patienceColor(FeastOrder order) {
         int quarter = order.remaining() * 4;
-        if (quarter > order.patience() * 2) return "&#31e061";
-        return quarter > order.patience() ? "&#fff566" : "&#ff5555";
+        if (quarter > order.patience() * 2) return "<success>";
+        return quarter > order.patience() ? "<highlight>" : "<danger>";
     }
 
     static String patienceBar(FeastOrder order) {
@@ -602,7 +602,7 @@ final class FeastRestaurant implements AutoCloseable {
                         BAR_CELLS);
         return patienceColor(order)
                 + "▮".repeat(filled)
-                + "&#696969"
+                + "<subtle>"
                 + "▮".repeat(BAR_CELLS - filled);
     }
 

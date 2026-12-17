@@ -234,7 +234,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                                             ? updateElytraRemoval(duration - seconds)
                                             : null;
                             if (tntBar != null && elytraBar != null) {
-                                audience.actionBar(tntBar + " &#bababa| " + elytraBar);
+                                audience.actionBar(tntBar + " <muted>| " + elytraBar);
                             } else if (tntBar != null) {
                                 audience.actionBar(tntBar);
                             } else if (elytraBar != null) {

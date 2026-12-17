@@ -55,10 +55,30 @@ class PresentationUnificationGuardTest {
     @Test
     void messageKeysDescribeTheirPurpose() throws Exception {
         var messages = yaml("message.yml");
+        assertEquals(
+                java.util.Set.of(
+                        "dont-edit-this",
+                        "palette",
+                        "brand",
+                        "prefixes",
+                        "catalog",
+                        "presentation",
+                        "server",
+                        "admin",
+                        "event",
+                        "team",
+                        "daily",
+                        "spectator",
+                        "studio",
+                        "games",
+                        "logs"),
+                messages.getKeys(false));
         var numbered = Pattern.compile("[0-9]+(?:\\.|$)");
         var syntax = Pattern.compile("(?:^|\\s)/[a-z][a-z0-9-]*(?:\\s|$)");
         for (String path : messages.getKeys(true)) {
             assertFalse(numbered.matcher(path).find(), path);
+            assertFalse(
+                    path.matches(".*[.](constructor|on-command|on-click|lambda)([.].*)?"), path);
             if (!messages.isString(path)) continue;
             String text = messages.getString(path);
             if (path.endsWith(".usage") || path.endsWith("-usage"))
@@ -117,6 +137,8 @@ class PresentationUnificationGuardTest {
                         .collect(java.util.stream.Collectors.toSet());
         for (String resource :
                 List.of("games.yml", "rules.yml", "scoreboards.yml", "message.yml", "gui.yml")) {
+            assertTrue(
+                    readResource(resource).startsWith("dont-edit-this:\n  version: 2\n"), resource);
             var doc = yaml(resource);
             for (String path : doc.getKeys(true)) {
                 if (!doc.isConfigurationSection(path)
@@ -132,7 +154,9 @@ class PresentationUnificationGuardTest {
                 if (path.equals("map-editor.games")) keys.remove("FourArena");
                 if (path.equals("laser.equipment")) keys.removeAll(List.of("guns", "ammo"));
                 assertTrue(names.containsAll(keys), resource + ":" + path + " " + keys);
-                if (List.of("games.yml", "rules.yml", "scoreboards.yml").contains(resource))
+                if (List.of("games.yml", "rules.yml", "scoreboards.yml").contains(resource)
+                        || path.equals("catalog.games")
+                        || (path.equals("games") && resource.equals("message.yml")))
                     assertEquals(names, keys, resource);
             }
         }

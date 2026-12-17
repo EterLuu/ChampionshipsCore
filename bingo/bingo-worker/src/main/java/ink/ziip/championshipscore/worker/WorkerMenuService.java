@@ -138,9 +138,9 @@ final class WorkerMenuService {
                 && viewer.getWorld().equals(online.getWorld())
                 && org.bukkit.Bukkit.isOwnedByCurrentRegion(online)) {
             long dist = Math.round(viewer.getLocation().distance(online.getLocation()));
-            return " &#696969(" + dim + " · " + dist + "m)";
+            return " <subtle>(" + dim + " · " + dist + "m)";
         }
-        return " &#696969(" + dim + ")";
+        return " <subtle>(" + dim + ")";
     }
 
     static void openSpectatorTargets(

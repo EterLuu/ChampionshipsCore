@@ -127,7 +127,7 @@ mvn -B clean package
 
 Paper 和 Folia 的 `bukkit.yml` 应设置 `settings.update-folder: update`。保留这两类实例的运行 JAR 和其他插件的待更新文件。BungeeCord 不会自动应用更新目录中的插件，AuthProxy 无需暂存。
 
-检查在线人数和比赛状态，在空闲时重启受影响的实例。通过本次启动日志确认插件加载成功、服务就绪。Paper 和 Folia 还要核对暂存包是否已处理，BungeeCord 则要核对 `proxy.log.0` 中的 AuthProxy 启用记录和代理监听状态。
+全套升级按 `cc-bingo` → `cc-core` → `cc-bungeecord` 进行，每次先核实在线人数、比赛与交还状态。详见[三服滚动升级](docs/03-operations/01-deployment-and-migration.md#三服滚动升级)。在空闲时重启受影响的实例。通过本次启动日志确认插件加载成功、服务就绪。Paper 和 Folia 还要核对暂存包是否已处理，BungeeCord 则要核对 `proxy.log.0` 中的 AuthProxy 启用记录和代理监听状态。
 
 ## 配置
 
@@ -138,20 +138,22 @@ Core 的配置位于 `plugins/ChampionshipsCore/`。完整字段和升级核对�
 | `config.yml` v2 | 模式、数据库、身份、队伍、大厅、赛事权重、榜单连接与跨服选项 |
 | `config/games.yml` v2 | 21 项游戏各自的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring` |
 | `games/bingo/` | 地图、题库、标签与双语文案。卡池参数在 `games.Bingo.rules`，执行方式在主配置的 `bingo.execution-mode` |
-| `config/message.yml` v2 / `config/gui.yml` v2 | 消息、菜单和 Map Studio 控件 |
+| `config/message.yml` v2 / `config/gui.yml` v2 | 主题、游戏展示目录、领域消息与声明式菜单 |
 | `config/rules.yml` v2 | 统一赛程公告及每个游戏的目标、玩法、计分和提示，详见[介绍格式](docs/04-development/06-game-integration.md#游戏介绍的统一格式) |
 | `config/scoreboards.yml` v2 | 大厅、地图和 21 项游戏默认侧栏全部用原生 `{...}`，自定义模板可选 PAPI 回退 |
 | `games/` | 共享蓝图、题库、房间结构与教学配置 |
 | `templates/` | 20 个本地游戏的地图定义、资产、草稿和发布版 |
 | `state/` / `logs/` | 持久状态、按需导出和运行日志，详见[资源目录](docs/02-games/03-map-editing.md#资源目录) |
 
+游戏配置键取[游戏指南](docs/02-games/01-games.md)第三列的 PascalCase 名称。`config/message.yml` 的 `catalog.games.<PascalCase>` 统一名称、图标与简介。MiniMessage 使用 `ThemePalette` 的语义色、`<brand>` 和 `<prefix:cc>` 等前缀。消息按用途命名，`%...%` 只展开一次。`config/gui.yml` 通过 `use:` 复用 `buttons.*`，单项覆盖只写差异。详见[展示资源](docs/04-development/09-presentation-resources.md)。
+
 在 Map Studio 中，20 项本地游戏自动进入独立沙盒，直接使用局部坐标。潜行 + F 打开四页检查器，`/cc map save` 保存留场，`/cc map publish` 发布退出，追加 `--stay` 发布后继续编辑。Bingo 两种执行模式都在大厅编辑区域配置。详见[工作室命令](docs/03-reference/01-commands.md#map-studio)。
 
-大厅和 Bingo 的位置按 `{world, x, y, z, yaw, pitch}` 顺序填写，`world` 使用 Bukkit 世界名。本地地图的单点与列表元素都省略世界名，方块向量只写 `{x, y, z}`。
+大厅和 Bingo 的位置按 `{world, x, y, z, yaw, pitch}` 顺序填写，`world` 使用 Bukkit 世界名。本地点位按 `{x, y, z, yaw, pitch}` 写入，位置与角度分别四舍五入至最多四位和两位小数。方块向量只写 `{x, y, z}`。
 
 内置地图均使用 `<game_slug>/map.yml` v2。BuildMart 的源蓝图在 `games/buildmart/blueprints/`，编译缓存位于 `state/cache/buildmart-blueprints/`。AuthBridge、AuthProxy 和 Bingo Worker 在各自插件目录读取 `config.yml` v2，认证插件共用五个准入消息键。
 
-所有版本化配置、Bingo 语言文件、模板清单和材料清单统一使用 `dont-edit-this.version: 2`。模板的 `rev_<N>` 记录内容修订，`world` 记录世界布局、区块 DataVersion 范围及 Paper 配置版本。升级 Paper 后先用 `/cc map upgrade-world --all --dry-run` 检查。世界落后时自动禁用区域硬链接，按[世界升级流程](docs/03-operations/01-deployment-and-migration.md#升级-paper-世界)发布新版。
+所有版本化配置、Bingo 语言文件、模板清单和材料清单统一使用 `dont-edit-this.version: 2`。结构变更由 `ConfigUpgrade` 按文件逐版转换并原子替换。模板的 `current-revision` 选择内容修订 `rev_<N>`，`world` 记录世界布局、区块 DataVersion 范围及 Paper 配置版本。升级 Paper 后先用 `/cc map upgrade-world --all --dry-run` 检查。世界落后时自动禁用区域硬链接，按[世界升级流程](docs/03-operations/01-deployment-and-migration.md#升级-paper-世界)发布新版。
 
 配置变更可在空闲时执行 `/cc admin reload --confirm`；数据库连接等需要重启的变更由命令提示。JAR 更新必须重启。游戏世界、选区和地图资源配置见 [地图编辑指南](docs/02-games/03-map-editing.md)。
 

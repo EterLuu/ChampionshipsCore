@@ -1179,12 +1179,12 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
                 GameMessages.GAME_ROUND_COMPLETE_SUBTITLE != null
                                 && !GameMessages.GAME_ROUND_COMPLETE_SUBTITLE.isBlank()
                         ? GameMessages.GAME_ROUND_COMPLETE_SUBTITLE
-                        : "&#bababaRound Complete";
+                        : "<muted>Round Complete";
         String gameOverSub =
                 GameMessages.GAME_ROUND_END_SUBTITLE != null
                                 && !GameMessages.GAME_ROUND_END_SUBTITLE.isBlank()
                         ? GameMessages.GAME_ROUND_END_SUBTITLE
-                        : "&#bababaGame Over";
+                        : "<muted>Game Over";
         String defaultSubtitle = hasNextRound ? roundCompleteSub : gameOverSub;
         String trimmedSub = subtitle == null ? "" : subtitle.trim();
         String plainSub = LegacyText.plainText(trimmedSub);

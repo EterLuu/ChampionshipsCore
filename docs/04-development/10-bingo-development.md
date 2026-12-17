@@ -215,17 +215,21 @@ Redis Streams 至少投递一次。处理成功后 `XACK`，失联的待确认�
 
 ## 语言与配置迁移
 
+Core 和 Worker 各自校验 `dont-edit-this.version: 2`。Core 经 `PluginLayoutMigrator` 和 `TemplateConfigNormalizer` 校验区域，Worker 在 `migrateIfNeeded` 中沿 `ConfigUpgrade` 的连续步骤升级本机配置。区域位置写作 `{world, x, y, z, yaw, pitch}`，位置最多四位小数，角度最多两位。向量仅写三轴。Bingo 维度由执行端重置，不采用本地模板的 `current-revision` 或 `TemplateWorldFormat`，也不参加 `/cc map upgrade-world`。
+
+`GameDisplayCatalog` 从 `catalog.games.Bingo` 提供图标和名称。`games.Bingo` 与 `logs.games.Bingo` 分别记录玩家文案与日志，键名描述业务含义，禁止数字尾缀和方法名。`gui.yml` 通过 `use:` 复用 `buttons.*`。任务、卡片、观战控件、玩家列表和 `ThemePalette` 的 MiniMessage 标签经 `PresentationBundle` 冻结，包含 `presentation.theme.*`。消息参数 `%...%` 单次插入，侧栏使用原生 `{...}`。
+
 | 文件 | 维护方式 |
 | --- | --- |
 | `games/bingo/lang/zh_CN.yml` 和 `games/bingo/lang/en_US.yml` | v2 的 `card.win_hint` 使用 `points`、`domination`、`speedrun`、`quantity`、`coop` 五个子键。两种连线模式的 `%arg1%` 为所需线数。同步调整 `mode` 下的说明和所有难度模板，核对 `dont-edit-this.version` |
 | 同一语言文件中的 `card_difficulty.<档名>.lore` | `%arg1%` 至 `%arg5%` 依次显示题目五档权重，`%arg6%` 显示基础分钟。使用 `BingoRuleText.difficultyLore`，不要在语言里写死比例或时长 |
 | `config/gui.yml` | v2 的 `games.Bingo.menus.card.items.info.lore` 使用 `%win-hint%`。保留现有标题、布局、继承和自定义颜色 |
-| `config/rules.yml` | v2 的 `games.Bingo.announcement.points` 描述单格名次和每位成员的连线奖励，移除额外全卡奖励的说法 |
+| `config/rules.yml` | v2 的 `games.Bingo.announcement.points` 描述单格名次和每位成员的连线奖励，全卡没有额外奖励 |
 | `config/games.yml`、地图与自定义卡池 | 核对运营规则与实际分值及局长。按键合并，保留已发布地图、坐标、权重和卡池选择 |
 
 `BingoRuleText.winHint` 在 Core 渲染本局提示，协议中的 `card.win_hint` 仍是一段已确定的字符串。协议 12 的任务必须带 `display.text-version=1`、名称、说明行数和各行内容。`WorkerTaskDisplay` 一次解析，地图、菜单和完成消息复用。不能按注册名猜标题或另存 Worker 翻译。任务文本的严格校验与其他独立展示模板的缺省规则分别维护，见[跨服任务与卡片资源](09-presentation-resources.md#跨服任务与卡片资源)。
 
-先对照旧模板和当前运行文件审查每个改动块，保留其他键。含锚点与别名的 GUI 使用与服务器一致的 SnakeYAML 解析，按键和列表下标比对更新前后的值。自定义语言同步调整同类占位符。隔离服加载两端并确认全部题面后，在同一个空闲窗口发布配置和配套插件。不要用旧包热重载已经迁移的语言。
+配置测试逐键比对有效值与列表顺序，覆盖自定义语言、继承、空值与未识别参数。在隔离服对照本地与远端题面，验证重载只影响新局。按[滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级)配套交付。
 
 ## 评审出口
 

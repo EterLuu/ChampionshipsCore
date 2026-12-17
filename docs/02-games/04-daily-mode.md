@@ -2,6 +2,8 @@
 
 自由游玩提供自助大厅匹配，复用游戏实例和地图配置。队列、同行小队、临时队伍、比赛结果与纪录使用独立生命周期，与正式赛事的积分、轮次和赛程表分别管理。代码和配置标识为 `DAILY`/`daily`。
 
+排队参数在 `config/games.yml` 的 `games.<PascalCase>.daily`。大厅图标与名称来自 `catalog.games.<PascalCase>`，游戏卡和战绩卡分别继承 `buttons.daily-game-card`、`buttons.daily-record`。修改样式见[菜单与覆盖](../03-operations/01-configuration-reference.md#菜单与覆盖)。
+
 ## 模式与命令
 
 - `/cc switch daily`：将大厅切换到自由游玩；已有对局不会被中断。

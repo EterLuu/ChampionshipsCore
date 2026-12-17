@@ -21,7 +21,7 @@ mvn -B -ntp -pl auth/auth-bridge,auth/auth-proxy -am clean package
 
 ## 配置
 
-`ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml` 均为 v2。启动时在读取默认值前检查版本头。缺少版本或版本不是整数 2 时拒绝加载。下面是两端共用的片段，填写各自的地址、客户端名和密钥，保留其他设置。
+`ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml` 均为 v2。两端的 `migrateIfNeeded` 在合并默认值前使用 `ConfigUpgrade` 核验整数版本。基线固定为 2，后续按 `v -> v+1` 追加转换，保留各端凭据和自定义消息。越界或缺失版本时停止加载，禁止通过修改版本头跳过转换。下面是两端共用的片段，填写各自的地址、客户端名和密钥，保留其他设置。
 
 ```yaml
 dont-edit-this:
@@ -41,7 +41,7 @@ api:
 
 Bridge 使用 writer key，Proxy 使用独立 reader key。HTTPS 可用于远程接口；非回环 HTTP 只有明确启用 `allow-insecure-private-http` 才被接受。替换生成的 `messages.*` 中账号绑定地址与提示文案，避免沿用模板中的示例或部署地址。
 
-两端统一使用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance` 和 `messages.unavailable`。Bridge 另有 `messages.uuid-mismatch` 和 `messages.username-updated`。封禁缺省文案、时间格式与时区归 `ban-presentation`，后端转发拒绝文案归 `forwarding-ticket.rejected-message`。迁移保留自定义文本和密钥，升级后核对[配置参考](../03-operations/01-configuration-reference.md#配套插件)。
+两端统一使用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance` 和 `messages.unavailable`。Bridge 另有 `messages.uuid-mismatch` 和 `messages.username-updated`。两端使用内置 `ThemePalette` 和 `BanPresentation`，封禁原因与时间按模板单次插值。封禁缺省文案、时间格式与时区归 `ban-presentation`，后端转发拒绝文案归 `forwarding-ticket.rejected-message`。迁移保留自定义文本和密钥，升级后核对[配置参考](../03-operations/01-configuration-reference.md#配套插件)。
 
 Bridge 的 `access` 只管理 `fail-closed-before-first-sync` 和 `admission-owner`。后者有两个选项。
 

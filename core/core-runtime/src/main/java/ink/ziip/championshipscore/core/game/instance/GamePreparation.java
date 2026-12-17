@@ -145,7 +145,7 @@ final class GamePreparation {
                         GameMessages.GAME_INTRODUCTION_SUBTITLE != null
                                         && !GameMessages.GAME_INTRODUCTION_SUBTITLE.isBlank()
                                 ? GameMessages.GAME_INTRODUCTION_SUBTITLE
-                                : "&#bababa%game_en%";
+                                : "<muted>%game_en%";
                 instance.audience()
                         .title(
                                 MessageTemplate.render(

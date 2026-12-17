@@ -1,6 +1,6 @@
 # 游戏指南
 
-`config/games.yml` v2 与 `config/rules.yml` v2 在 `games` 下使用 `GameTypeEnum.configurationName()` 返回的枚举名。霜冻决斗和霜冻纷争分别填写 `FrostbiteFrenzy`、`FrostbiteConquest`，命令使用 `frostbite-showdown`、`frostbite-conquest`。前者管理游戏开关、正式地图、日常队列、同步、规则与分值，后者管理赛前介绍与简报。详见[配置参考](../03-operations/01-configuration-reference.md)。每个游戏的启动类型、轮次和日常支持见[游戏接入表](../04-development/06-game-integration.md#游戏接入表)。地图配置决定各场地的玩法参数。开局选图、选队和分区见 [比赛启动指南](02-game-start.md)，地图制作见 [编辑指南](03-map-editing.md)。
+表中显示名称来自 `config/message.yml` 的 `catalog.games.<PascalCase>.name`。第二列用于命令，第三列是 `GameTypeEnum.configurationName()` 返回的配置名。霜冻决斗和霜冻纷争分别填写 `FrostbiteFrenzy`、`FrostbiteConquest`，命令使用 `frostbite-showdown`、`frostbite-conquest`。`config/games.yml` v2 管理游戏开关、正式地图、日常队列、同步、规则与分值，`config/rules.yml` v2 管理赛前介绍与简报。两份文件都在 `games` 下使用第三列。详见[配置参考](../03-operations/01-configuration-reference.md)。每个游戏的启动类型、轮次和日常支持见[游戏接入表](../04-development/06-game-integration.md#游戏接入表)。地图配置决定各场地的玩法参数。开局选图、选队和分区见 [比赛启动指南](02-game-start.md)，地图制作见 [编辑指南](03-map-editing.md)。
 
 | 显示名称 | 命令标识 | 配置名称 |
 | --- | --- | --- |

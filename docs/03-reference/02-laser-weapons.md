@@ -2,6 +2,8 @@
 
 Core 的 LaserBox、LaserShowdown 和后续 Laser 类玩法共用 `games/laser/`。枪械包不依赖具体游戏的场地、队伍、计分、地图或旁观名单。阶段任务和迟到回调遵循[比赛生命周期](../04-development/07-match-lifecycle.md#时钟和延迟动作)。
 
+菜单样式归 `config/gui.yml` v2，`laser.menus.gun-selection` 与 `buttons.laser-gun` 共享标题、状态和说明。`LaserEquipmentItems` 消费有效物品模板，文案由 `config/message.yml` 提供。展示配置遵循[世界文字与玩法道具](../04-development/09-presentation-resources.md#世界文字与玩法道具)。
+
 | 职责 | 入口 |
 | --- | --- |
 | 枪械材质、弹匣、射速、换弹时长、射程、散布、后坐力、命中部位伤害和距离衰减 | `model/LaserGun` |

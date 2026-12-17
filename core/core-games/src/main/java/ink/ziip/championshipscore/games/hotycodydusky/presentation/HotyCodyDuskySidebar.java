@@ -27,7 +27,7 @@ public final class HotyCodyDuskySidebar {
                 id -> {
                     var team = plugin.getTeamManager().getTeamByPlayer(id);
                     return "  "
-                            + (team == null ? "&#ededed" : team.getColorCode())
+                            + (team == null ? "<primary>" : team.getColorCode())
                             + plugin.getPlayerManager().getPlayerName(id);
                 });
     }

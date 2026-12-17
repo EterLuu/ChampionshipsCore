@@ -42,17 +42,21 @@ world:
 
 `TemplateWorldInspector` 逐个读取非空 Anvil 槽位的根标签，取区块 DataVersion 最小值和最大值。发布服务器版本仅作记录。布局 1 包括嵌套维度或旧根 `level.dat`。布局 2 使用 26.1 起的平铺 `region/` 和 `data/minecraft/`。暂存区清除身份、锁和已有新维度数据的旧根元数据。Paper 配置版本读取 `paper-world.yml` 的 `_version`，缺失记 0。
 
-布局低于 2、最旧区块低于当前服务器、或两端 Paper 版本都已知且模板较旧时，`inst_*`、`run_*` 整个挂载都使用独立复制，每张模板只警告一次。兼容时可启用硬链接暂存，挂载前仍须隔离写入。升级 Paper 后先执行 `/cc map upgrade-world --all --dry-run`，按[部署流程](../03-operations/01-deployment-and-migration.md#升级-paper-世界)处理。
+`TemplateWorldFormat.canLink` 要求目标服务器 DataVersion 已知且为正，布局版本等于当前版本。布局低于 2、最旧区块低于当前服务器、或两端 Paper 版本都已知且模板较旧时，`inst_*`、`run_*` 整个挂载都使用独立复制，每张模板只警告一次。兼容时可对 `.mca` 启用 COW 硬链接暂存，挂载前仍须隔离写入。升级 Paper 后先执行 `/cc map upgrade-world --all --dry-run`，按[部署流程](../03-operations/01-deployment-and-migration.md#升级-paper-世界)处理。
+
+### 升级与一致性验证
+
+`/cc map upgrade-world <game> <map>|--all [--dry-run]` 使用已发布本地世界。`TemplateWorldUpgrade` 串行处理地图，在隔离副本每批最多加载四个过期区块。保存并卸载后，`retainOriginalSlots` 对照原地形、实体与兴趣点，拒绝丢槽并剔除额外槽位。发布前再次检查世界指纹、原清单、草稿和租约。禁止修改原版或用升级命令降级。回滚通过 `/cc map rollback <game> <map>` 切换清单。
 
 用 `CC_TEMPLATE_BASELINE_ROOT` 指向包含 `cc-core`、`cc-bingo` 和 `cc-bungeecord` 三个子目录的受限只读副本，执行根目录 Maven 测试即可启用 `TemplateBaselineTest`。这项验收针对 26.3 首版快照，检查 13 份运行配置的叶键、34 份模板及全部 207,478 个地形区块。升级后续版本时，应重新核对基线样本。
 
 ## 地图配置结构
 
-21 项游戏统一提供 `<game_slug>/map.yml` v2。结构版本 `dont-edit-this.version` 与上文的发布序号独立。地图只记录适用的空间与机制参数。按需读取 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`，向量只含 `{x, y, z}`。只有 TGTTOS 保留 `countdown-block-disappearance`。游戏默认值、正式地图池与计分由 `config/games.yml` 提供。介绍与公告按游戏读 `config/rules.yml`。
+21 项游戏统一提供 `<game_slug>/map.yml` v2。结构版本 `dont-edit-this.version` 与上文的发布序号独立。地图只记录适用的空间与机制参数。按需读取 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`，向量只含 `{x, y, z}`。只有 TGTTOS 保留 `countdown-block-disappearance`。游戏默认值、正式地图池与计分由 `config/games.yml` 提供。介绍与公告按游戏读 `config/rules.yml`。编辑页图标与名称来自 `GameDisplayCatalog`，工作室反馈使用 `studio.*` 语义键和 `ThemePalette`，按钮复用 `config/gui.yml` 的 `buttons.*`。展示资源不写进地图快照。
 
 ## 模板局部坐标
 
-`templates/` 内草稿与每版 `map.yml` 只保存 `{x, y, z, yaw, pitch}` 或向量 `{x, y, z}`。禁止 `world-name`、`world`、`world_key` 及字符串中的世界名前缀。BuildMart 的 `assets/material-manifest.yml` 保留地图名和材料统计，省略世界名。激流教学场地的出生点也使用局部坐标。配置中显式世界只用于 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml`。玩家 PDC 返回点另存完整世界标识。
+`templates/` 内草稿与每版 `map.yml` 只保存 `{x, y, z, yaw, pitch}` 或向量 `{x, y, z}`。三轴和角度分别四舍五入到最多四位和两位小数。禁止把位置写成字符串、携带世界标识或预先加上网格偏移。BuildMart 的 `assets/material-manifest.yml` 保留地图名和材料统计，省略世界名。激流教学场地的出生点也使用局部坐标。配置中显式世界只用于 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml`。这两类位置按 `{world, x, y, z, yaw, pitch}` 排列。`LobbyReturnLocations` 为玩家 PDC 返回点另存完整世界标识。
 
 `BaseGameConfig.runtimeView(world, dx, dz)` 为每个副本或网格单元创建独立视图。仅在解析时把 `(x, y, z)` 转为 `(x + dx, y, z + dz)`，保留朝向。Map Studio 不提供世界选择或确认步骤。`TemplateEditorTarget` 通过 `bindActiveRuntimeWorld` 在内存中解析当前沙盒，偏移为零。编辑只修改工作副本。
 

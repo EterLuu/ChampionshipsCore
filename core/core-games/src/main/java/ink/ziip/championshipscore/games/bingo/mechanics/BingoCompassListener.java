@@ -121,9 +121,9 @@ public final class BingoCompassListener extends BaseListener {
         String dim = MessageConfig.codeText(dimKey);
         if (viewer.getWorld() != null && viewer.getWorld().equals(target.getWorld())) {
             long dist = Math.round(viewer.getLocation().distance(target.getLocation()));
-            return target.getName() + " &#696969(" + dim + " · " + dist + "m)";
+            return target.getName() + " <subtle>(" + dim + " · " + dist + "m)";
         }
-        return target.getName() + " &#696969(" + dim + ")";
+        return target.getName() + " <subtle>(" + dim + ")";
     }
 
     static Component noTeammatesMessage() {

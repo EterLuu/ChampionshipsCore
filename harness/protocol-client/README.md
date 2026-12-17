@@ -21,7 +21,10 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 ```text
 npm test
+npm run test:scenarios
 ```
+
+第一项覆盖客户端与协议处理，第二项按游戏场景检查合成输入。两者都不代表真实服务器验收。验证展示改动时，另在隔离环境核对主题、侧栏、任务和菜单的可见结果。Core 的 [v2 配置](../../docs/03-operations/01-configuration-reference.md) 使用 PascalCase 游戏键，客户端命令使用[游戏指南](../../docs/02-games/01-games.md)第二列。禁止从自定义 MiniMessage 文案反推已有遥测字段，远端场次须区分重载前后的展示快照。
 
 ## 固定窗口连接
 

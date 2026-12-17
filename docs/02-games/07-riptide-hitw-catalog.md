@@ -4,7 +4,7 @@
 
 ## 来源与适配
 
-内置 [目录资源](../../core/core-games/src/main/resources/riptiderush/hitw-walls.json) 为 v6，包含 354 条 Wiki 来源记录和 25 个 ChampionshipsCore 原创墙体。Wiki 记录来源于 [MCC Island Wiki 的 Hole in the Wall 页面](https://mccisland.wiki/Hole_in_the_Wall) 修订 32764，覆盖 13 个子地图。来源 E/D/X 标签标识来源分组，目录的难度值按有效通行截面积评级。
+内置 [目录资源](../../core/core-games/src/main/resources/riptiderush/hitw-walls.json) 的 JSON 目录版本为 v6，独立于地图 YAML 的 v2 结构与 `rev_<N>` 内容修订。目录包含 354 条 Wiki 来源记录和 25 个 ChampionshipsCore 原创墙体。Wiki 记录来源于 [MCC Island Wiki 的 Hole in the Wall 页面](https://mccisland.wiki/Hole_in_the_Wall) 修订 32764，覆盖 13 个子地图。来源 E/D/X 标签标识来源分组，目录的难度值按有效通行截面积评级。
 
 内置建筑快照宽 15 格、高 5 格，包含完整 BlockData 与通行元数据。管理员自建建筑按编辑器尺寸校验，不受该内置尺寸描述约束。保存尺寸、木筏内的可通行区域和实体碰撞空间分别处理，不能用建筑外框宽度代替可通行面积。
 

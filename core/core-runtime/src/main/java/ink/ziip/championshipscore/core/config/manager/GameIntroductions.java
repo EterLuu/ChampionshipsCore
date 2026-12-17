@@ -18,8 +18,8 @@ import java.util.regex.Pattern;
 public final class GameIntroductions {
     private static final List<String> KEYS = List.of("goal", "play", "score", "tips");
     private static final String DEFAULT_HEADER =
-            "&#fff566&l%game% &#bababa•&#ededed %title% &#bababa%index%/%total%";
-    private static final String DEFAULT_LINE = "&#ff6b26• &#ededed%line%";
+            "<highlight><bold>%game% </bold><muted>•<primary> %title% <muted>%index%/%total%";
+    private static final String DEFAULT_LINE = "<accent>• <primary>%line%";
     private final List<String> titles;
     private static final Pattern FORMATTING =
             Pattern.compile("(?i)[§\\p{Cntrl}]|&[0-9a-fklmnorx#]|#[a-f0-9]{6}|[━═]|==");
@@ -197,9 +197,7 @@ public final class GameIntroductions {
                     || !ChatLineWidth.fitsSingleLine(RichMessageFormat.component(line)))
                 throw new IllegalArgumentException(
                         "Invalid single chat line in " + path + " at " + lines.size());
-            highlighted |=
-                    line.toLowerCase(Locale.ROOT).contains("<accent>")
-                            || line.toLowerCase(Locale.ROOT).contains("&#ff6b26");
+            highlighted |= line.toLowerCase(Locale.ROOT).contains("<accent>");
             lines.add(line);
         }
         if (requireHighlight && !highlighted)

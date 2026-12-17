@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.core.test.TestRoster;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
@@ -22,8 +23,10 @@ import java.util.Locale;
 public final class TeamTestSubCommand extends BaseSubCommand {
     private static final String CONFIRM = "--confirm";
     private static final String[] COLOR_CODES = {
-        "&f", "&6", "&d", "&b", "&e", "&a", "&d", "&7",
-        "&7", "&3", "&5", "&9", "&4", "&2", "&c", "&0"
+        "<white>", "<gold>", "<light_purple>", "<aqua>", "<yellow>", "<green>", "<light_purple>",
+                "<gray>",
+        "<gray>", "<dark_aqua>", "<dark_purple>", "<blue>", "<dark_red>", "<dark_green>", "<red>",
+                "<black>"
     };
 
     public TeamTestSubCommand(RuntimePlugin plugin) {
@@ -65,7 +68,8 @@ public final class TeamTestSubCommand extends BaseSubCommand {
                     new TeamImportEntry(
                             String.format(Locale.ROOT, "test%02d", teamIndex + 1),
                             colors[teamIndex],
-                            COLOR_CODES[teamIndex],
+                            LegacyText.untranslateColorCodes(
+                                    LegacyText.translateColorCodes(COLOR_CODES[teamIndex])),
                             members));
         }
         if (!missing.isEmpty()) {

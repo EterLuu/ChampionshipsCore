@@ -1,93 +1,157 @@
-# 配置参考
+# CC 2.0 配置参考
 
-下表路径相对于 `plugins/ChampionshipsCore/`。各文件用独立的 `dont-edit-this.version` 记录结构版本。编辑前先按用途找到文件，保留现有版本头和无关的自定义值。
+先按生效范围选文件。服务器连接影响整个进程，玩法与计分按游戏生效，空间数据随地图发布，远端比赛沿用开局时冻结的展示。修改一个游戏的图标只需改展示目录，调整倒计时则要先分清赛程时钟与本图时限。
 
-| 要做的事 | 文件 | 版本与入口 |
+## 文件与所有者
+
+所有受管配置用 `dont-edit-this.version: 2` 表示结构版本。文件开头固定为两行，版本值是整数。
+
+```yaml
+dont-edit-this:
+  version: 2
+```
+
+下表各行均为 v2。Core 路径相对于 `cc-core` 的 `plugins/ChampionshipsCore/`，模板根目录 T 表示 `templates/<game-slug>/<map>/`，R 表示其下的 `revisions/rev_<N>/`。其他插件从本服 `plugins/` 读取。
+
+| 实例和插件 | 文件 | 管理内容 |
 | --- | --- | --- |
-| 切换大厅模式、连接数据库、Redis 或远端 Worker | `config.yml` | v2，`mode`、`database`、`redis`、`bingo` |
-| 开放游戏、指定正式赛地图、调计分和日常队列 | `config/games.yml` | v2，`games.<PascalCase>` |
-| 改赛前介绍、下轮提示和计分公告 | `config/rules.yml` | v2，`titles`、`schedule`、`games` |
-| 改大厅、地图编辑、地图状态和游戏侧栏 | `config/scoreboards.yml` | v2，`settings`、`style`、`values`、`presentation`、`boards` |
-| 改菜单和通用文案 | `config/gui.yml`、`config/message.yml` | 均为 v2 |
-| 调场地空间、点位和机关 | 各图 `map.yml` 或 `games/bingo/areas/<地图>.yml` | v2，按[地图编辑流程](../02-games/03-map-editing.md)保存 |
+| cc-core · Core | `config.yml` | 运行模式、数据库、身份、队伍、大厅、权重、Redis、远端路由和世界策略 |
+| cc-core · Core | `config/games.yml` | 21 项游戏的开放范围、地图池、日常、榜单、玩法与计分 |
+| cc-core · Core | `config/rules.yml` | 四节介绍、赛程时长、规则公告与计分简报 |
+| cc-core · Core | `config/scoreboards.yml` | 大厅、地图状态、编辑与游戏侧栏 |
+| cc-core · Core | `config/message.yml` | 色板、品牌、前缀、游戏目录、消息、展示样式与日志 |
+| cc-core · Core | `config/gui.yml` | 共享按钮、菜单布局、物品、热栏和交互状态 |
+| cc-core · Core | `games/bingo/lang/zh_CN.yml`、`games/bingo/lang/en_US.yml` | 题面、胜利条件与投票语言 |
+| cc-core · Core | `games/bingo/areas/<map>.yml` | Bingo 本地及远端共用的区域登记 |
+| cc-core · Core | `games/riptiderush/introduction.yml` | 激流教学参数和局部点位 |
+| cc-core · Core | T 下的 `manifest.yml`、R 下的 `revision.yml` | 当前与上一修订、世界格式和消费方式 |
+| cc-core · Core | T 下的 `draft/map.yml`、R 下的 `map.yml` | 可编辑草稿与只读发布配置 |
+| cc-core · Core | T 下的 `draft/draft-meta.yml` | 保存草稿的基准修订和保存时间 |
+| cc-core · Core | 草稿或发布版的 `assets/material-manifest.yml` | BuildMart 材料审查结果 |
+| cc-core · AuthBridge | `ChampionshipsAuthBridge/config.yml` | 资料同步、后端准入、Bot 策略与转发验证 |
+| cc-bingo · Worker | `ChampionshipsBingoWorker/config.yml` | 执行端身份、Redis、返回路由、世界槽、筛种和转发验证 |
+| cc-bungeecord · AuthProxy | `ChampionshipsAuthProxy/config.yml` | 前端准入、缓存、路由和转发签发 |
+
+JAR 中的 21 份 `<game_slug>/map.yml` 和 `riptiderush/introduction.yml` 同样使用 v2。插件描述、测试场景、卡池、标签、难度表和蓝图源文件按各自格式读取。不要给这些文件批量加版本头。
 
 ## 服务器和游戏
 
-数据库连接只使用 `database.ssl-mode` 选择加密模式，默认 `disable`。`ssl-root-cert` 默认为空，PostgreSQL 的 `schema` 默认为 `public`。连接和读取超时分别为 20 秒和 30 秒。
+`config.yml` 控制进程行为。数据库用 `database.ssl-mode` 选择连接模式，默认 `disable`，`ssl-root-cert` 默认空，PostgreSQL 默认 schema 为 `public`，连接和读取超时默认分别为 20 秒和 30 秒。`bingo.execution-mode` 选择 `LOCAL` 或 `REMOTE`。更改连接前先核对[部署步骤](01-deployment-and-migration.md)。
 
-主配置还保留身份、队伍限制、大厅位置、聊天、轮次倍率、榜单连接、测试准入和世界虚拟化。逐项开关、地图池与玩法参数集中在 [games.yml 默认资源](../../core/core-runtime/src/main/resources/games.yml)。21 个游戏必须各有一项，键名与 [游戏指南](../02-games/01-games.md)第三列一致。例如激流勇进的配置名为 `RiptideRush`，命令为 `riptide`，模板目录为 `riptiderush`。
+[游戏目录](../02-games/01-games.md)第三列是 `GameTypeEnum.configurationName()` 的精确值。所有游戏分组都用这个 PascalCase 名称，保留 `TGTTOS` 和 `TNTRun` 等缩写。以激流勇进为例，配置用 `RiptideRush`，命令用 `riptide`，模板目录用 `riptiderush`。
 
-| 每个游戏下的键 | 用法 |
+| [games.yml](../../core/core-runtime/src/main/resources/games.yml) 中 `games.<PascalCase>` 的子项 | 修改依据 |
 | --- | --- |
-| `enabled` | 控制该游戏是否启用 |
-| `formal-maps` | 按注册名列出正式赛地图顺序，空列表通常取登记地图。烫手鳕鱼须先配置地图池 |
-| `leaderboard-sync` | 选择日常榜单同步项目，连接与总开关在主配置 |
-| `daily` | 控制日常开放、人数、队伍容量、倒计时与并发，须有对应适配器 |
-| `rules` | 存放游戏参数及默认时长。跑酷追击的追击次数上限为 `games.ParkourTag.rules.max-chaser-times` |
-| `scoring` | 存放玩法分值与计分系数。正式赛轮次倍率另由赛事或主配置提供 |
+| `enabled` | 是否允许该游戏进入可用目录 |
+| `formal-maps` | 正式赛地图注册名与顺序。默认空列表通常使用已登记地图，烫手鳕鱼需指定地图池 |
+| `leaderboard-sync` | 各游戏的同步项目，连接和总开关仍在主配置 |
+| `daily` | 日常开放、入场人数、队伍容量、倒计时与并发，须有日常适配器 |
+| `rules` | 玩法参数和默认局长，例如 `games.ParkourTag.rules.max-chaser-times` |
+| `scoring` | 分值和系数，赛事轮次倍率独立计算 |
 
-`games.Bingo.rules` 下的 `prefix` 默认为空，`cards.tierlist` 默认为 `default`，`filters.exclude` 和 `filters.caps` 分别为空列表和空映射。Bingo 的卡池选择、难度权重、筛选、语言、投票和奇遇参数已并入 `games.Bingo.rules`，名次与连线分归 `games.Bingo.scoring`。例如把 `games.Bingo.rules.cards.selected` 设为 `default` 会选取 `games/bingo/cards/default.yml`。实际卡片、语言、标签、难度表与地图仍在 `games/bingo/`。本地或远端执行由主配置的 `bingo.execution-mode` 选择。
+`games.Bingo.rules` 选择卡池、难度、筛选、语言、投票和奇遇。`cards.selected` 取 `default` 时读取 `games/bingo/cards/default.yml`。名次与连线奖励归 `games.Bingo.scoring`。题库文件、区域登记和显示语言均由 Core 管理。
 
 ## 介绍、公告和侧栏
 
-[rules.yml 默认资源](../../core/core-runtime/src/main/resources/rules.yml)的 `titles` 定义四节标题。`games.<PascalCase>` 下的 `goal`、`play`、`score`、`tips` 是纯文本说明。`announcement.introduction` 与 `announcement.points` 是两组带色公告。下轮提示由 `schedule.next-round-soon` 提供，`schedule.border` 统一添加边框。计分说明应与实际分值一同更新，详见[介绍格式](../04-development/06-game-integration.md#游戏介绍的统一格式)。
+[rules.yml](../../core/core-runtime/src/main/resources/rules.yml) 用 `titles` 定义 `goal`、`play`、`score`、`tips` 四个标题。每个游戏的同名段落各写 1 至 4 行纯文本，单行最多 30 个码点。`announcement.introduction` 和 `announcement.points` 各至少包含一个 `<accent>`。`schedule.border` 自动包围公告与 `schedule.next-round-soon`。调整分值时同时复核[介绍文字和单行宽度](../04-development/06-game-integration.md#游戏介绍的统一格式)。
 
-赛程时长按游戏秒计，每秒 20 tick。以下三项在 v2 中显式配置。
-
-| `schedule` 下的键 | 默认秒数 | 生效范围 |
+| `schedule` 下的时钟 | 默认游戏秒数 | 约束与触发点 |
 | --- | ---: | --- |
-| `opening-countdown-seconds` | 10 | 首轮和决赛开场，须为正整数。开始时播报介绍，剩 5 秒播报计分或决赛规则。短于 5 秒时两条同时播报 |
-| `inter-round-countdown-seconds` | 5 | 后续轮，须为正整数。开始时播报下轮提示，同时等待场地就绪 |
-| `arena-preparation-seconds` | 12 | 本地入场未完成介绍且没有独立准备计时时，在最后 5 秒前预留的最短时间。设为 0 沿用玩法原倒计时 |
+| `opening-countdown-seconds` | 10 | 正整数。首轮和决赛开场播介绍，剩 5 秒播计分或决赛规则，短于 5 秒时一并播报 |
+| `inter-round-countdown-seconds` | 5 | 正整数。后续轮播下轮提示并等待场地 |
+| `arena-preparation-seconds` | 12 | 本地入场没有独立准备计时时，在最后 5 秒前为介绍预留时间。0 沿用玩法倒计时 |
 
-[scoreboards.yml 默认资源](../../core/core-runtime/src/main/resources/scoreboards.yml)的大厅和全部 21 个游戏只使用原生 `{...}` 字段。赛事大厅按查看者读取积分与排名，游戏按当前会话填值。每板最多 15 行。自定义地图覆盖写在 `boards.games.<PascalCase>.maps.<地图>`。Core 默认启用 `settings.papi-fallback: true`，供自定义模板中的外部表达式使用。现有 PlaceholderAPI 扩展继续供其他插件调用。远程 Bingo 由 Worker 按开局时收到的模板与本场数据渲染。字段见[侧栏记分板](../02-games/05-presentation.md#侧栏记分板)。
+[scoreboards.yml](../../core/core-runtime/src/main/resources/scoreboards.yml) 的 `boards` 选择模板，`settings` 控制刷新，`style`、`presentation` 和 `values` 管理公共样式与取值。默认侧栏只填原生 `{...}`，每板最多 15 行。游戏按 `boards.games.<PascalCase>.maps.<地图>` 覆盖。Core 的 `settings.papi-fallback` 默认开启，供自定义外部表达式使用。其他插件可继续查询 [PlaceholderAPI 扩展](../02-games/05-presentation.md#placeholderapi)。
 
-游戏菜单使用 `config/message.yml` 的 `catalog.games.<PascalCase>` 作为展示目录。修改通用卡片请编辑 `config/gui.yml` 顶部的 `buttons`，只修改单个游戏时可按[卡片覆盖规则](../04-development/09-presentation-resources.md#大厅组队和排行榜)保留其他默认值。
+## 消息、色板与游戏目录
 
-## 地图与蓝图
+[message.yml](../../core/core-runtime/src/main/resources/message.yml) 顶层固定 15 项，含版本元数据。先找使用场景，再定消息名。
 
-[Map Studio](../02-games/03-map-editing.md) 不要求玩家绑定世界。`config/gui.yml` v2 的 `map-editor.menus` 下，`studio-hub` 定义入口，`step-list` 定义四页检查器，`prepare-toolbar.items` 只提供指南针和画笔外观。`config/message.yml` v2 提供 `studio.session` 和 `studio.template` 等提示。修改菜单前核对[展示资源契约](../04-development/09-presentation-resources.md#地图编辑和输入)。
+| 顶层键 | 职责 |
+| --- | --- |
+| `dont-edit-this` | 结构版本 |
+| `palette` | 九种语义颜色 |
+| `brand` | 品牌组件 |
+| `prefixes` | 各场景的完整前缀与间距 |
+| `catalog` | 各游戏的展示资料 |
+| `presentation` | 身份、聊天、时长、世界文字和材料布局 |
+| `server` | 服务器、登录和通用通知 |
+| `admin` | 管理命令、权限与反馈 |
+| `event` | 赛事、投票与决赛 |
+| `team` | 队伍和成员操作 |
+| `daily` | 排队、小队和日常投票 |
+| `spectator` | 观战和传送反馈 |
+| `studio` | 工作室会话、模板、校验与逐游戏采点 |
+| `games` | `common` 共享文案及各游戏局内提示 |
+| `logs` | 运维诊断，按服务和游戏分组 |
 
-地图 `timer` 为可选秒数。留空时，`BaseGameConfig.getTimer()` 读取 `config/games.yml` 的对应玩法规则，通常为 `default-timer`。霜冻纷争、合成盛宴、龙蛋狂欢和硫方足球分别读取 `round-limit-seconds`、`default-service-seconds`、`default-round-timer` 和 `regulation-seconds`。在“地图参数覆盖”用 Shift + 右键清除本图时限覆盖。切勿把继承值抄回全部地图。
+`ThemePalette` 的正文、次要和辅助文字用 `<primary>`、`<muted>`、`<subtle>`，重点与强调用 `<highlight>`、`<accent>`，结果和提示用 `<success>`、`<info>`、`<danger>`、`<special>`。颜色值写成带引号的 `"#RRGGBB"`。MiniMessage 支持 `<bold>` 和 `<brand>`。`<prefix:cc>` 中的标识也可选 `admin`、`daily`、`team`、`spectator`、`event` 或 `studio`。资源与业务 Java 统一禁用传统颜色码。
 
-21 个游戏的内置默认资源均为 `<game_slug>/map.yml`。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、`spawns.introduction`、`spawns.introduction-game-mode` 和 `replication.*`。向量仅有 `{x, y, z}`，禁止 Bukkit 类型标记。只有 TGTTOS 使用 `countdown-block-disappearance`。
+消息和菜单按原模板单次展开 `%player%`、`%arg1%` 等参数。参数里的占位符保持原文，玩家输入按普通组件处理。禁止 MessageFormat 位置参数。语义键使用小写连字符，如 `studio.session.start-failure.unpublished`。任何层级不得以数字结尾，包括 `-1`、`-2`，不得用类名、方法名或调用次序代替含义。
 
-位置只接受有序 YAML 映射，列表元素和嵌套点位采用相同格式。坐标按四舍五入最多保存四位小数，朝向最多两位，零不带负号。`lobby.location` 和 Bingo 的 `spawns.spectator` 在首位写 `world`，使用 Bukkit 世界名。
+`GameDisplayCatalog` 从 `catalog.games.<PascalCase>` 加载六项资料。中英文名须非空，材质必须是有效非空气物品，分类和简介支持受信任的主题标签。以下片段展示一项完整记录，运行文件可以仅覆盖一个字段。
 
 ```yaml
-# 大厅
-lobby:
-  location: {world: world, x: 0.5, y: 80, z: 0.5, yaw: 0, pitch: 0}
-# Bingo 区域文件
-spawns:
-  spectator: {world: bingo, x: 0, y: 128, z: 0, yaw: 90, pitch: 0}
-# 本地地图
-spawn-points:
-  - {x: 43.5, y: 115, z: 186.5, yaw: -178.64, pitch: -2.25}
+catalog:
+  games:
+    AceRace:
+      name: "王牌竞速"
+      english-name: "Ace Race"
+      material: ELYTRA
+      color: "#31e061"
+      category: "<subtle>竞速 • 个人赛</subtle>"
+      summary: "<muted>驾驭鞘翅与三叉戟完成多圈障碍赛道</muted>"
 ```
 
-硫方足球换色方块、合成盛宴资源与工作站、选区端点和副本向量仅写三轴。边界收缩时间和药水效果仍使用原有规则字符串。
+## 菜单与覆盖
 
-20 个本地游戏只在模板草稿和新发布版保存局部坐标，已发布版保持只读。Bingo 在 `REMOTE` 与 `LOCAL` 下均从大厅编辑 `games/bingo/areas/<地图>.yml`，保存会将该图标为待发布。BuildMart 作者维护 `games/buildmart/blueprints/*.yml`，程序把同名编译缓存写入 `state/cache/buildmart-blueprints/*.ccbp`。请保留只有二进制文件的旧蓝图。详见[地图模板与世界虚拟化](../04-development/05-world-templates-and-virtualization.md)。
+[gui.yml](../../core/core-runtime/src/main/resources/gui.yml) 从 `buttons.*` 复用物品。`use: daily-record` 引用 `buttons.daily-record`，局部值按字段覆盖，显式 `lore: []` 清空说明。槽位从 0 起，数组按渲染顺序写成紧凑形式。下例分别展示物品和布局节点的写法。
 
-## 统一版本基线
+```yaml
+items:
+  map: {use: daily-record, lore: ["%records%"]}
+layout:
+  content: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+```
 
-`dont-edit-this.version: 2` 同时适用于上表、`games/bingo/lang/*.yml`、教学配置、地图草稿和发布版、`manifest.yml`、`revision.yml`、BuildMart 的 `assets/material-manifest.yml` 和配套插件。内容修订 `rev_<N>` 由发布与回滚维护。`world` 下的 `format-version`、`min-data-version`、`max-data-version`、`server-data-version`、`paper-world-version` 用于[世界兼容性检查](../04-development/05-world-templates-and-virtualization.md#模板版本与兼容性)。
+| 要改变的界面 | 共享模板 | 单项覆盖入口 |
+| --- | --- | --- |
+| 日常选择 | `daily-game-card` | `daily.menus.game-selection-screen.items.games.<PascalCase>` |
+| 赛事投票 | `voting-game-card` | `voting.menus.ballot.items.games.<PascalCase>` |
+| 统计与榜单 | `daily-record` | `buttons.daily-record.states.<PascalCase>` |
+
+图标、名称和颜色默认来自展示目录。前两种卡片自动继承模板，可仅覆盖某个状态的标题或说明。普通按钮须引用已有模板。`map-editor.games.FourArena` 是共享编辑布局。工作室和观战菜单也复用游戏目录。修改后检查重载结果、分页、空态和点击目标，详见[菜单开发契约](../04-development/09-presentation-resources.md#声明式菜单)。
+
+## 坐标、时限与资产
+
+按下列顺序写 YAML 映射，列表和嵌套点位遵守相同规则。位置四舍五入到最多四位小数，角度最多两位，零不带负号。禁止字符串位置与 Bukkit 序列化标记。
+
+```yaml
+# 主配置
+lobby:
+  location: {world: world, x: 0.5, y: 80, z: 0.5, yaw: 0, pitch: 0}
+# Bingo 区域
+spawns:
+  spectator: {world: bingo, x: 0, y: 128, z: 0, yaw: 90, pitch: 0}
+# 本地模板中的位置与向量
+spawn-points:
+  - {x: 43.1234, y: 115, z: 186.5, yaw: -178.64, pitch: -2.25}
+bounds:
+  min: {x: 0, y: 64, z: 0}
+  max: {x: 63, y: 128, z: 63}
+```
+
+只有大厅和 Bingo 区域位置在首位写 Bukkit 世界名。20 个本地游戏的模板、教学场地和材料清单省略世界名，运行时才绑定场地并平移一次。方块和向量只写三轴。`LobbyReturnLocations` 独立管理玩家 PDC 返回点。
+
+地图可按需声明 `bounds`、`spawns`、`replication`，仅 TGTTOS 使用 `countdown-block-disappearance`。`timer` 省略时继承游戏规则，通常取 `default-timer`。霜冻纷争、合成盛宴、龙蛋狂欢、硫方足球分别取 `round-limit-seconds`、`default-service-seconds`、`default-round-timer`、`regulation-seconds`。在[地图参数覆盖](../02-games/03-map-editing.md#地图参数覆盖)用 Shift + 右键清除覆盖。蓝图源文件归 `games/buildmart/blueprints/`，编译缓存归 `state/cache/buildmart-blueprints/`，保留仅有二进制的蓝图。
 
 ## 配套插件
 
-三个插件在各自服务器的 `plugins/` 下读取独立文件，版本头均为 `dont-edit-this.version: 2`。各自的 `migrateIfNeeded` 在合并默认值前核验版本。当前文件保持原样。版本缺失、非整数或超出支持范围时拒绝加载。
+AuthBridge 与 AuthProxy 共用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance`、`messages.unavailable`。Bridge 另有 `messages.uuid-mismatch` 和 `messages.username-updated`。封禁时间与缺省值由 `ban-presentation` 决定，后端转发拒绝使用 `forwarding-ticket.rejected-message`。按[认证部署](../01-getting-started/01-auth-deployment.md)分别配置读写凭据。Worker 只接收每局冻结的语言、任务、主题、控件与侧栏。
 
-| 文件 | 本机配置 |
-| --- | --- |
-| `ChampionshipsAuthBridge/config.yml` | 资料同步、Bot 策略、准入归属、首次同步前策略和转发凭据验证 |
-| `ChampionshipsAuthProxy/config.yml` | 代理准入、Bot 策略、离线缓存、后端路由和转发凭据签发 |
-| `ChampionshipsBingoWorker/config.yml` | Worker 身份、Redis、返回路由、世界槽、种子筛选、测试和转发凭据验证 |
+## 版本演进与原子写入
 
-两端认证消息共用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance`、`messages.unavailable`。Bridge 另有 `messages.uuid-mismatch` 和 `messages.username-updated`。封禁日期及缺省值归 `ban-presentation`，后端转发拒绝文案归 `forwarding-ticket.rejected-message`。接口地址和密钥按[认证部署](../01-getting-started/01-auth-deployment.md)配置。Worker 不另设游戏规则和侧栏文件。
-
-## 升级核对
-
-1. 在隔离目录保存旧配置副本，核对服务器版本、游戏名、地图池和对应资产。不要先手工提高版本。
-2. Core 启动时由 `PluginLayoutMigrator` 在服务装配前核验上表基线，激流教学配置同为 v2。后续版本通过 `ConfigUpgrade` 逐版转换，在同目录原子替换可写配置。已发布地图只读。低于基线或高于支持版本时停止加载对应配置，恢复匹配的备份后再检查。
-3. 逐项对照自定义值，核对 21 个游戏键、地图版本、侧栏标题与队伍视角。认证与 Worker 配置应核对地址、密钥和超时，避免将密钥写入日志。再次启动确认迁移没有重复改写。
+1. `PluginLayoutMigrator` 在服务装配前检查可写配置、语言、Bingo 区域、教学与草稿。地图由 `TemplateConfigNormalizer` 在内存规范化。配套插件各自执行 `migrateIfNeeded`，先核验版本再套用默认值。
+2. `ConfigUpgrade` 固定基线 2。为每个文件依次追加 `v -> v+1` 步骤，最新版本等于基线加步骤数。拒绝缺失、非整数、低于基线或高于上限的版本。当前版无需重复升级。
+3. 每步在内存中迁移明确的键并保留自定义值和凭据，成功才递增。全部完成后，`ConfigUpgrade.replace` 在目标同目录写临时文件并原子替换，失败清理临时文件。原子性以单个文件为单位。
+4. 核对自定义值、菜单继承、介绍与侧栏，重复启动检查幂等性。版本错误时恢复匹配的配置，禁止手改版本跳过转换。发布版始终只读，结构变化通过草稿和新修订落盘。内容修订及世界格式按[部署指南](01-deployment-and-migration.md)另行验收。

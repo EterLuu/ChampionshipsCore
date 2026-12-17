@@ -68,6 +68,12 @@ Core 从 `config/games.yml` v2 的 `games.Bingo`、地图、语言、`config/rul
 
 `proxy.return-server` 使用 BungeeCord 中的服务名。启用 `ProxyForwardingTicket` 时，在 Worker 与 AuthBridge 设置相同的 `forwarding-ticket.hmac-secret`，按[代理转发凭据](../../docs/01-getting-started/01-auth-deployment.md#代理转发凭据)逐步启用校验。比赛准入、重放和交还见[Worker 开发准则](../../docs/04-development/10-bingo-development.md#远端提交与资源交还)。
 
+## 展示与配置边界
+
+Worker 的 `migrateIfNeeded` 在合并默认值前用 `ConfigUpgrade` 检查 v2 基线。版本变更逐步转换并原子替换。只在本机维护执行环境与连接。区域由 Core 在大厅编辑，位置使用 `{world, x, y, z, yaw, pitch}`。Core 本地模板的世界升级命令不参与 Bingo 世界轮换。
+
+`catalog.games.Bingo` 和 `config/gui.yml` 中的共享按钮由 Core 解析。`PresentationBundle` 携带 `presentation.theme.*` 以及有效的菜单与控件模板，Worker 按局恢复 `ThemePalette`。任务文本、观战控件、队友列表与侧栏都使用冻结资源。MiniMessage 参数单次展开，原生侧栏填 `{...}`。题面或模板损坏时核对配套版本和准备阶段错误，禁止手工改写清单或摘要。参见[展示契约](../../docs/04-development/09-presentation-resources.md#跨服任务与卡片资源)。
+
 ## 出生点搜索
 
 每队在分配区和备用区共用 `scatter-max-tries` 次区块加载额度。默认 32 次，日常 40 次。并发不超过四次。区块内最多检查 256 列，先找本队分区，再尝试与现有队伍保持间隔的候选区块。同队复用同一安全点。地形全部不合格或世界加载失败会中止比赛并进入退场，不能用公共出生点补齐。准备阶段掉线重连先回等待区，搜索完成后再统一安置。详细边界见 [Bingo 开发准则](../../docs/04-development/10-bingo-development.md)。
@@ -139,5 +145,3 @@ exec bash ./bingo-reset-loop.sh -- java -jar folia-26.3-5.jar --nogui
 | 第二局拒绝或旧世界仍在 | 对齐当前 claim、三维度 UUID、内外凭据、监督进程、`RELEASED` 与 Core 的 `workerReleased`。检查正式赛是否还在等相邻轮交接 |
 
 Redis 故障时保留本地 outbox，恢复后按序重投。公共聊天只保留实时窗口。共享实现、线程约束和升级要求见 [开发指南](../../docs/04-development/01-development.md) 与 [旁观契约](../../docs/04-development/03-spectator-visibility-contract.md)。已有 Worker 按[插件升级](../../README.md#插件升级)将同名 JAR 放入 Folia 的 `plugins/update/`，重启后检查 `Bingo worker ready`。共享代码变化时 Core 与 Worker 成对升级。
-
-Core、语言、模板清单和配套插件共用 `dont-edit-this.version: 2`。Core 的本地模板另有内容修订和世界指纹，旧世界暂存时禁用硬链接。`/cc map upgrade-world --all --dry-run` 仅检查 Core 本地模板，Worker 仍按原流程独立重置 Bingo 维度。
