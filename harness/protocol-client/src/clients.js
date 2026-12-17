@@ -99,8 +99,10 @@ async function runClients(settings, signal) {
   if (result.windowEndReason === 'deadline')
     result.fatalErrors.push({ message: 'server-controlled window did not finish before deadline' });
   result.activeAtFinish = states.filter(state => state.active).length;
+  for (const state of states) state.flushHud?.();
   result.players = states.map(state => ({
     name: state.name,
+    hud: state.hud, virtualMaps: state.virtualMaps,
     serverUuid: state.serverUuid || null,
     uuidHistory: state.uuidHistory || [],
     reconnectHistory: state.reconnectHistory || [],

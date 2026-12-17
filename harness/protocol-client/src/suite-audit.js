@@ -1,5 +1,6 @@
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
+const { expectedChannel } = require('./virtual-map-probe');
 const path = require('node:path');
 
 const coefficients = [0,1,1.5,2,2.5,3,3];
@@ -84,4 +85,57 @@ async function verifyExport(ctx) {
   const errors = reconcile(audit(ctx.db), JSON.parse(fs.readFileSync(file)));
   ctx.check('export cells and totals', !errors.length, errors);
 }
-module.exports = { audit, scores, board, reconcile, checkpoint, verifyExport };
+
+function protocolTotals(clients) {
+  const totals = { player: 0, spectator: 0, dual: 0, slider: 0, leased: 0, frames: 0, errors: 0 };
+  for (const { hud, maps } of clients.values()) {
+    for (const key of ['player', 'spectator', 'dual']) totals[key] += hud?.[key] || 0;
+    for (const key of ['slider', 'leased', 'frames']) totals[key] += maps?.[key] || 0;
+    totals.errors += (hud?.errors.length || 0) + (maps?.errors.length || 0);
+  }
+  return totals;
+}
+
+function checkProtocol(clients, baseline, game, suite, check) {
+  const delta = protocolTotals(clients);
+  for (const key of Object.keys(delta)) delta[key] -= baseline[key];
+  check('clean HUD and virtual map packets', delta.errors === 0, delta);
+  check('active player sidebar', delta.player > 0, delta);
+  if (suite === 'spectator') check('active spectator sidebar', delta.spectator > 0, delta);
+  const channel = expectedChannel(game);
+  if (channel) check(channel + ' 128x128 map', delta[channel] > 0, delta);
+  return delta;
+}
+
+// Median arrival offsets tolerate packet batching on individual connections.
+// Compare early and late rolls separately from the short final lock.
+function decelerates(samples) {
+  if (!samples.length || samples.some(times => times.length !== 9)) return false;
+  const median = i => samples.map(t => t[i] - t[0]).sort((a,b) => a-b)[Math.floor(samples.length / 2)];
+  const early = median(3), late = median(7) - median(4);
+  return early > 0 && late > early * 1.4 && median(8) > median(7);
+}
+
+// Run the ballot at native speed after reset while all four choices are eligible.
+async function formalVote({ clients, command, until, chat, check, wait }) {
+  const viewers = () => [...clients.values()];
+  const before = protocolTotals(clients);
+  await command('cc admin vote start');
+  await until(() => viewers().every(p => p.hud?.vote), 'boards.voting', 10000);
+  let seat = 0;
+  for (const [game, n] of [['tntrun', 30], ['battlebox', 20], ['buildmart', 10], ['parkourtag', 4]]) {
+    chat(Array.from({ length: n }, () => seat++), 'cc vote ' + game);
+    await wait(1000);
+  }
+  await until(() => viewers().every(p => p.hud.lastVote?.lobby), 'formal vote reveal', 120000);
+  const failures = viewers().filter(({ hud }) => {
+    const v = hud.lastVote;
+    return hud.errors.length || !v.blind || v.turnout !== '已投票 64/64'
+      || v.counts.join() !== '30,20,10,4' || v.winner !== 'TNT飞跃';
+  });
+  check('formal vote turnout, blind counts and decelerating winner', !failures.length, failures.map(p => p.name));
+  check('decelerating Title arrival times', decelerates(viewers().map(p => p.hud.lastVote.times)));
+  check('dual-slot ActionBar toast', protocolTotals(clients).dual > before.dual);
+}
+
+module.exports = { decelerates, protocolTotals, checkProtocol, formalVote, audit, scores, board, reconcile, checkpoint, verifyExport };

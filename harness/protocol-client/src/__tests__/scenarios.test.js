@@ -12,9 +12,12 @@ for (const game of supportedGameProfiles()) {
     assert.ok(report.actionsBeforeDisconnect > 0, game);
     assert.ok(report.actionsAfterReconnect > 0, game);
     assert.ok(report.writes.some(packet => packet.name === 'window_click'), game);
+    assert.equal(report.hud.maxLines, 1);
+    assert.equal(report.hud.dual, 1);
     const validation = validateReport({
       matrix: report.matrix,
-      players: [{ phase: report.phase, phaseTransitions: report.transitions }],
+      players: [{ phase: report.phase, phaseTransitions: report.transitions,
+        hud: report.hud, virtualMaps: report.virtualMaps }],
       mechanismPackets: report.mechanismPackets,
       mechanismPhases: report.mechanismPhases,
       actionPhases: report.actionPhases,
@@ -24,6 +27,7 @@ for (const game of supportedGameProfiles()) {
       scoreHistory: report.scoreHistory,
       serverEvidence: report.serverEvidence,
     }, {
+      game,
       expectedPhases: 'WAITING,VOTING,PREPARATION,COUNTDOWN,PROGRESS,END',
       expectedServerEvidence: report.matrix.serverEvidence.join(','),
       expectedScoreObjective: 'points',

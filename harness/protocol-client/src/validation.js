@@ -1,3 +1,4 @@
+const { expectedChannel, unmatchedMaps, legacyMapFiles } = require('./virtual-map-probe');
 const { timerErrors } = require('./probes');
 
 function list(value) {
@@ -71,6 +72,23 @@ function validateReport(report, settings = {}) {
   const mechanismPhases = report.mechanismPhases || mergePhaseMaps(report.players, 'mechanismPhases');
   const actionPhases = report.actionPhases || mergePhaseMaps(report.players, 'actionPhases');
   const errors = [];
+  for (const { name, hud, virtualMaps } of report.players || []) {
+    for (const issue of [...(hud?.errors || []), ...(virtualMaps?.errors || [])])
+      errors.push(`${name}: ${issue}`);
+    if (hud?.vote) errors.push(`${name}: incomplete formal vote`);
+  }
+  if (!settings.shard) {
+    const channel = expectedChannel(settings.game);
+    if (progressRequired && channel && !report.players?.some(p => p.virtualMaps?.[channel] > 0))
+      errors.push('missing ' + channel + ' 128x128 map');
+    const missing = unmatchedMaps(report.players || []);
+    if (missing.length) errors.push('missing full maps: ' + missing.slice(0, 10).join(', '));
+    if (settings.worldRoot) {
+      const files = legacyMapFiles(settings.worldRoot);
+      report.legacyMapFiles = files.length;
+      if (files.length) errors.push('legacy maps: ' + files.slice(0, 5).join(', '));
+    }
+  }
   if (settings.verifyUxProbes) {
     for (const player of report.players || []) {
       for (const key of ['doubleTeleportAnomalies', 'setbackStormAnomalies', 'movementLockAnomalies'])

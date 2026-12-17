@@ -16,7 +16,7 @@ Java 25、与项目 API 匹配的 Folia 26.3、可丢弃的测试世界，以及
 mvn -pl bingo/bingo-loadtest -am clean package
 ```
 
-将 `bingo/bingo-loadtest/target/championships-bingo-loadtest-1.3-SNAPSHOT.jar` 临时放进测试服 `plugins/` 后重启。默认 `auto-start: false`，由拥有 `championships.loadtest.admin` 权限的管理员执行：
+将 `bingo/bingo-loadtest/target/championships-bingo-loadtest-2.0.0-SNAPSHOT.jar` 临时放进测试服 `plugins/` 后重启。默认 `auto-start: false`，由拥有 `championships.loadtest.admin` 权限的管理员执行：
 
 ```text
 /chunkstress start

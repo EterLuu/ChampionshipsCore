@@ -1,3 +1,5 @@
+const { trackVirtualMaps } = require('./virtual-map-probe');
+const { trackHud } = require('./hud-ux-probe');
 const { packetText } = require('./phase');
 
 function append(list, value, max = 128) {
@@ -274,7 +276,9 @@ function timerErrors(samples) {
 
 // Each login starts with a new client-side player list. Hiding the entity alone
 // must never evict the corresponding listed profile.
-function trackViewerPackets(client, state) {
+function trackViewerPackets(client, state, data = require('minecraft-data')('26.3')) {
+  trackVirtualMaps(client, state, data);
+  state.flushHud = trackHud(client, state).flush;
   state.tab = new Set();
   state.projectedMode = null;
   state.controlSequence = 0;

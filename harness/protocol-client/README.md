@@ -227,9 +227,20 @@ npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127
 | `npm run suite:ux` | TNTRun、TGTTOS 轮间移动、单次到达、第二轮起 17 秒倒计时与客户端异常 |
 | `npm run suite:all-games` | 21 项开赛到结算，原速 20 TPS 和自适应加速两遍。另跑 12 队和 10 支人数按 2、3、4、1 循环的队伍 |
 | `npm run suite:faults` | 按遥测阶段注入断线、虚空和死亡，核对同轮或次轮落点、道具、动作、连续位移和战斗计分 |
-| `npm run suite:championship` | 六项正式赛、第二项撤销并重赛、榜单、导出和决赛 |
+| `npm run suite:championship` | 封盘与揭晓、六项正式赛、第二项撤销并重赛、榜单、导出和决赛 |
 | `npm run suite:spectator` | 旁观命令、GUI、掉线重连、换场、物理干扰、三类跨轮跟随与严格模式决赛 |
 
 快捷命令后同样可追加 `-- --port=35565 --rcon-port=35575` 等参数。`npm run suite:spectator -- --dry-run` 只打印计划，不连接、不写报告。`--only=game-battlebox,event-tntrun` 按原有顺序选择子集，完整锦标赛禁止截断。`--maps=/path/maps.json` 用游戏命令名覆盖单局地图，例如 `{"battlebox":"evalbox"}`。正式赛遵循服务端 formal-maps。`--sqlite-db` 只读查询有效积分，配合 `--export-dir` 比对本次新导出的 JSON 逐项得分与总分。不要把密钥写入地图文件。
 
 每次使用新报告目录。查看 `results.json` 的阶段、断言、错误、逐 tick 计数和 TPS 记录，`events.jsonl` 的协调指令、遥测和快照，以及 `clients.json` 的 68 份客户端报告。`finished` 只是结束信号。以运行退出码和断言为准。失败后先核对 `cc game test --json status`、比赛和 tick rate，再复原隔离快照。观察器的 `genericProtection` 记录 Bukkit 在换维度时的临时保护，`dirtyLobby` 单独记录永久无敌、错误模式、飞行、碰撞或世界异常。客户端模式来自协议包，按包更新，服务端身份与模式按 tick 统计。
+
+### 虚拟地图、侧栏和投票断言
+
+单进程与分片客户端自动记录每个连接收到的显示内容，重连时清空旧实体和计分板缓存，保留累计证据。检查结果随客户端报告写入，套件还在每场的 `results.json` 中记录 `protocol` 增量。下列检查独立于移动和计时开关 `CC_TEST_VERIFY_UX_PROBES`。
+
+- `players[].virtualMaps` 按 ID 汇总 128×128 全帧、局部更新、仅游标更新、像素字节和图标数。滑块用 1100000 至 1101023，租赁通道用 1200000 至 1999999。越界 ID、矩形越界、长度错误及发光物品展示框的无效地图组件会导致失败。背包中不含地图组件的菜单图标单独计数。合并分片后检查引用和增量是否有对应全帧。指定游戏并要求 PROGRESS 时，人机验证、宾果、匹配赛建和霜冻纷争必须收到各自通道的全帧。套件逐场检查。要覆盖展示框元数据，需让客户端进入滑块房间并确认 `frames` 大于零。
+- 本地协调进程可设置 `CC_TEST_WORLD_ROOT=/path/to/isolated/worlds`。结束时递归只读检查该目录下的 `map_*.dat`，不跟随子目录符号链接，发现文件即失败。未提供目录时只核对协议证据。
+- `players[].hud` 从显示目标、分数、重置和队伍包重建实际侧栏，合并 35 毫秒内的刷新。玩家和观众均检查最多 15 行、未展开的花括号和旧颜色码。PROGRESS 观众的指标值还须避免空白占位“无”和“—”。每场要求参赛者侧栏，旁观套件另要求观众侧栏。ActionBar 用 `│` 分隔两个非空槽，记录 `dual` 和 `lastDual`。
+- `suite:championship` 重置后先在原速执行一次正式投票。使用默认中文 `boards.voting`，确保 TNT 飞跃、斗战方框、匹配赛建、跑酷追击有可投地图，投票预留至少 6 秒公开期和非零封盘期，总时长不超过 120 秒。64 个席位分别投 30、20、10、4 票，68 个客户端均须看到 64/64、四行票数、封盘问号、八次减速揭晓、TNT飞跃胜出和大厅恢复。检查 Title 的停留 tick、各客户端到达时间的中位数及投票期间的双槽提示。其他运行收到正式投票后也会检查遮罩和 Title 序列，采样窗口需覆盖完整投票。
+
+执行 `npm test` 和 `npm run test:scenarios` 可离线验证探针及 21 项游戏的模拟场景。

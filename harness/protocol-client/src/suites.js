@@ -30,6 +30,7 @@ function planSuite(suite, only, maps = {}) {
   plans.championship.splice(1, 0, { ...event('lasershowdown'), undo: true });
   if (suite === 'championship' && only) throw Error('Championship must run in full');
   if (!Object.hasOwn(plans, suite)) throw Error('Unknown suite');
+  plans.championship[0].vote = true;
   const selected = plans[suite].filter(m => !only || only.split(',').includes(m.kind + '-' + m.game));
   if (!selected.length || (only && only.split(',').some(id => !selected.some(m => m.kind + '-' + m.game === id)))) throw Error('No matching scenarios');
   return selected;

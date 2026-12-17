@@ -66,7 +66,7 @@ function shardSettings(settings, plan, report, processes) {
     'reconnectAttempts', 'reconnectDelayMs', 'holdMs', 'stopFile', 'action', 'game', 'voteSlot', 'submitSlot',
     'menuSlot', 'disconnectPhases', 'disconnectDelayMs', 'allowWorldMutation', 'disconnectBotLimit',
     'spectatorProbe', 'verifyUxProbes', 'chaosBotLimit', 'voidPhases', 'deathPhases']) client[key] = settings[key];
-  return { ...client, ...plan, report, rosterStartIndex: settings.startIndex,
+  return { ...client, ...plan, shard: true, report, rosterStartIndex: settings.startIndex,
     forwardTransitions: !!settings.onTransition, forwardSamples: !!settings.onSample,
     intervalMs: settings.intervalMs * processes,
     credentials: credentialsFor(settings, plan), password: settings.credentials ? undefined : settings.password };

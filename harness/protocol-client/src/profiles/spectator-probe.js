@@ -107,6 +107,9 @@ function viewerSample(state) {
     timerRemaining, ruleIntroduction, projectedMode, window, tab, hotbar, entities } = state;
   return { name, active, attempts, stage, game, map, round, role, serverTick, worldReady,
     timerRemaining, ruleIntroduction, projectedMode, windowId: window?.windowId,
+    hud: state.hud,
+    maps: state.virtualMaps && { slider: state.virtualMaps.slider, leased: state.virtualMaps.leased,
+      frames: state.virtualMaps.frames, errors: state.virtualMaps.errors },
     faults: state.faultRecoveries, survivors: state.survivorTransitions,
     alarms: ['doubleTeleportAnomalies','setbackStormAnomalies','movementLockAnomalies','timerAnomalies']
       .reduce((n,k) => n + (state[k]?.length || 0), 0),
