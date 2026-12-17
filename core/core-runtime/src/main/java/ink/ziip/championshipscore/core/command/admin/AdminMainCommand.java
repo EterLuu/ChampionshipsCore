@@ -11,7 +11,7 @@ public class AdminMainCommand extends BaseMainCommand {
         super(
                 plugin,
                 "admin",
-                MessageConfig.codeText("admin-main-command.constructor-1"),
+                MessageConfig.codeText("admin.command.description"),
                 ADMIN_PERMISSION);
         addSubCommand(new AdminVoteMainCommand(plugin));
         addSubCommand(new AdminSetMaxPlayerSubCommand(plugin));

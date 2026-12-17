@@ -148,8 +148,8 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
                 || !config.hasFinishLine()) {
             slot.log(
                     java.util.logging.Level.WARNING,
-                    MessageConfig.codeText("ace-race-area.start-game-preparation-1"),
-                    MessageConfig.codeText("ace-race-area.start-game-preparation-2"));
+                    MessageConfig.logText("logs.games.AceRace.area.start-game-preparation-1"),
+                    MessageConfig.logText("logs.games.AceRace.area.start-game-preparation-2"));
             abortAndReset();
             return;
         }
@@ -298,7 +298,7 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
             captured.add(index);
             track.respawn =
                     marker.point().destination(plugin.getServer().getWorld(slot.getWorldName()));
-            CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p3.acerace-checkpoint"));
+            CoreMessages.sendActionBar(player, MessageConfig.codeText("games.AceRace.checkpoint"));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.5F, 1.4F);
         }
     }
@@ -347,11 +347,11 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
             double lapSec = (lapMs % 60_000L) / 1000.0;
             String split = String.format(java.util.Locale.ROOT, "%02d:%04.1f", lapMinutes, lapSec);
             String lapSub =
-                    MessageConfig.codeText("ux-p3.acerace-lap-split", nextLap, totalLaps, split);
+                    MessageConfig.codeText("games.AceRace.lap-split", nextLap, totalLaps, split);
             if (nextLap == totalLaps) {
                 player.sendTitle(
                         LegacyText.translateColorCodes(
-                                MessageConfig.codeText("ux-p3.acerace-final-lap")),
+                                MessageConfig.codeText("games.AceRace.final-lap")),
                         LegacyText.translateColorCodes(lapSub),
                         0,
                         35,

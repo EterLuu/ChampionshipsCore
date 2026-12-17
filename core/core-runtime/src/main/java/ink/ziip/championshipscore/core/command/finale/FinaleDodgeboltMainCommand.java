@@ -10,7 +10,7 @@ final class FinaleDodgeboltMainCommand extends BaseMainCommand {
         super(
                 plugin,
                 definition.commandName(),
-                MessageConfig.codeText("finale-dodgebolt-main-command.constructor-1"));
+                MessageConfig.codeText("event.finale.command.dodgebolt.description"));
         addSubCommand(new FinaleStartSubCommand(plugin, definition));
         addSubCommand(new FinaleDirectStartSubCommand(plugin, definition));
         addSubCommand(new FinaleCancelSubCommand(plugin, definition));
@@ -18,23 +18,23 @@ final class FinaleDodgeboltMainCommand extends BaseMainCommand {
                 new DodgeboltControlSubCommand(
                         plugin,
                         "pause",
-                        MessageConfig.codeText("finale-dodgebolt-main-command.constructor-2")));
+                        MessageConfig.codeText("event.finale.command.dodgebolt.usage")));
         addSubCommand(
                 new DodgeboltControlSubCommand(
                         plugin,
                         "resume",
-                        MessageConfig.codeText("finale-dodgebolt-main-command.constructor-3")));
+                        MessageConfig.codeText("event.finale.command.dodgebolt.constructor-3")));
         addSubCommand(
                 new DodgeboltControlSubCommand(
                         plugin,
                         "restart-round",
-                        MessageConfig.codeText("finale-dodgebolt-main-command.constructor-4")));
+                        MessageConfig.codeText("event.finale.command.dodgebolt.constructor-4")));
         addSubCommand(new DodgeboltEliminateSubCommand(plugin));
         addSubCommand(new DodgeboltForceWinSubCommand(plugin));
         addSubCommand(
                 new DodgeboltControlSubCommand(
                         plugin,
                         "stop",
-                        MessageConfig.codeText("finale-dodgebolt-main-command.constructor-5")));
+                        MessageConfig.codeText("event.finale.command.dodgebolt.constructor-5")));
     }
 }

@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.api.team.*;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
-import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.manager.GameAdmission;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -741,9 +740,6 @@ class GameStartServiceTest {
             assertNull(manager.getBasePlayerArea(ADMIN));
             assertSame(area, manager.getPlayerSpectatorStatus(ADMIN));
 
-            GameMessages.GAME_FROSTBITE = "Frostbite";
-            GameMessages.GAME_RIPTIDE_RUSH = "RiptideRush";
-            GameMessages.GAME_ACE_RACE = "AceRace";
             var result =
                     new GameStartService(plugin)
                             .startManual(

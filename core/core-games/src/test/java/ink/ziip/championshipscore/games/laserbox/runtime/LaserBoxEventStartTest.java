@@ -11,7 +11,6 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
-import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
@@ -425,7 +424,6 @@ class LaserBoxEventStartTest {
                     "instancesByMap",
                     new ConcurrentHashMap<>(Map.of("laserbox", new ArrayList<>(copies))));
             set(manager, "areaManagers", Map.of(GameTypeEnum.LaserBox, maps));
-            GameMessages.GAME_LASER_BOX = "LaserBox";
             var pairs =
                     List.of(
                             new TwoVTwoVector(new TestTeam(1), new TestTeam(2)),

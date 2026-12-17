@@ -8,10 +8,10 @@ import java.util.Locale;
 
 /** Equipment available for the course segment after a progress point. */
 public enum AceRaceEquipment {
-    NONE("none", "ace-race-equipment.none-1"),
-    ELYTRA("elytra", "ace-race-equipment.elytra-1"),
-    TRIDENT("trident", "ace-race-equipment.trident-1"),
-    DOLPHINS_GRACE("dolphins_grace", "ace-race-equipment.dolphins-grace-1");
+    NONE("none", "games.AceRace.equipment.none"),
+    ELYTRA("elytra", "games.AceRace.equipment.elytra"),
+    TRIDENT("trident", "games.AceRace.equipment.trident"),
+    DOLPHINS_GRACE("dolphins_grace", "games.AceRace.equipment.dolphins-grace");
 
     private final String configValue;
     private final String displayNameKey;

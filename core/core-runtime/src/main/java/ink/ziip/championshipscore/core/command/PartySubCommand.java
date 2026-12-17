@@ -25,8 +25,8 @@ public final class PartySubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "party",
-                MessageConfig.codeText("party-sub-command.constructor-1"),
-                MessageConfig.codeText("party-sub-command.constructor-2"),
+                MessageConfig.codeText("daily.party.command.description"),
+                MessageConfig.codeText("daily.party.command.usage"),
                 PLAYER_PERMISSION);
     }
 
@@ -67,7 +67,7 @@ public final class PartySubCommand extends BaseSubCommand {
                                 "%player%", player.getName()));
                 target.sendMessage(
                         ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
-                                        MessageConfig.codeText("ux-p1.daily-party-click-accept"))
+                                        MessageConfig.codeText("daily.party.click-accept"))
                                 .clickEvent(
                                         net.kyori.adventure.text.event.ClickEvent.runCommand(
                                                 "/cc party accept")));

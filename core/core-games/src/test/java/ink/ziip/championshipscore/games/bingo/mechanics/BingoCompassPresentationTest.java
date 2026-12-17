@@ -25,15 +25,15 @@ class BingoCompassPresentationTest {
                 LegacyText.serialize(BingoCompassListener.noTeammatesMessage()));
 
         var custom = new YamlConfiguration();
-        custom.set("map-editor-bingo-teleport.no-teammates", "&aCustom %message%");
-        custom.set("code-text.bingo-compass-listener.no-teammates", "&b[%message%]");
+        custom.set("games.Bingo.teleport.no-teammates", "&aCustom %message%");
+        custom.set("games.Bingo.compass.no-teammates", "&b[%message%]");
         config.loadFromConfiguration(custom);
         String rendered = LegacyText.serialize(BingoCompassListener.noTeammatesMessage());
         assertEquals("[Custom %message%]", LegacyText.plainText(rendered));
         assertTrue(rendered.contains("§aCustom %message%"));
         assertTrue(rendered.startsWith("§b["));
 
-        custom.set("code-text.bingo-compass-listener.no-teammates", "");
+        custom.set("games.Bingo.compass.no-teammates", "");
         config.loadFromConfiguration(custom);
         assertEquals("", LegacyText.serialize(BingoCompassListener.noTeammatesMessage()));
         config.loadFromConfiguration(new YamlConfiguration());

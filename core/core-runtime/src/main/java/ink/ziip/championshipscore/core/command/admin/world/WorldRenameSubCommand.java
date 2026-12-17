@@ -26,8 +26,8 @@ public class WorldRenameSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "rename",
-                MessageConfig.codeText("world-rename-sub-command.constructor-1"),
-                MessageConfig.codeText("world-rename-sub-command.constructor-2"));
+                MessageConfig.codeText("admin.world.command.rename.description"),
+                MessageConfig.codeText("admin.world.command.rename.usage"));
     }
 
     @Override

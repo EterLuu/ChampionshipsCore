@@ -27,7 +27,8 @@ public final class StartTargets {
     public <T extends ArenaSlot<?>> List<T> copies(
             List<T> pool, ArenaSelection selection, int needed) {
         if (pool.isEmpty() || needed < 1)
-            throw new IllegalArgumentException(MessageConfig.codeText("start-targets.copies-1"));
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("games.common.start.start-targets.copies-1"));
         List<T> selected = new ArrayList<>();
         if (!selection.isExplicit()) {
             selected.addAll(
@@ -47,20 +48,23 @@ public final class StartTargets {
                                         () ->
                                                 new IllegalArgumentException(
                                                         MessageConfig.codeText(
-                                                                "start-targets.copies-2",
+                                                                "games.common.start.start-targets.copies-2",
                                                                 (index + 1))));
                 if (!permitted.test(slot))
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("start-targets.reserved-copy", index + 1));
+                            MessageConfig.codeText(
+                                    "games.common.start.start-targets.reserved-copy", index + 1));
                 if (!available(slot))
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("start-targets.copies-3", (index + 1)));
+                            MessageConfig.codeText(
+                                    "games.common.start.start-targets.copies-3", (index + 1)));
                 selected.add(slot);
             }
         }
         if (selected.size() < needed)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("start-targets.copies-4", needed, selected.size()));
+                    MessageConfig.codeText(
+                            "games.common.start.start-targets.copies-4", needed, selected.size()));
         var result = List.copyOf(selected.subList(0, needed));
         for (var instance : result) {
             instance.validateStartTarget();
@@ -82,7 +86,8 @@ public final class StartTargets {
         if (GameStartRules.topology(game) != GameStartRules.Topology.PAIRED_COPIES
                 && selection.isExplicit()
                 && selection.indices().size() != 1) {
-            throw new IllegalArgumentException(MessageConfig.codeText("start-targets.for-game-1"));
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("games.common.start.start-targets.for-game-1"));
         }
         return copies(
                 pool,

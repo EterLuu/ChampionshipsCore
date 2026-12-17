@@ -72,11 +72,11 @@ final class GamePreparation {
             String phase =
                     MessageConfig.codeText(
                             instance.isInteractiveIntroduction()
-                                    ? "ux-p1.intro-phase-interactive"
-                                    : "ux-p1.intro-phase-rules");
+                                    ? "games.common.intro-phase-interactive"
+                                    : "games.common.intro-phase-rules");
             label =
                     MessageConfig.codeText(
-                            "ux-p1.intro-bossbar",
+                            "games.common.intro-bossbar",
                             instance.getGameTypeEnum().toString(),
                             phase,
                             CoreMessages.bossBarTime(remaining));
@@ -102,7 +102,7 @@ final class GamePreparation {
             }
         }
         player.sendMessage(
-                LegacyText.component(MessageConfig.codeText("ux-p1.rules-footer"))
+                LegacyText.component(MessageConfig.codeText("server.command.rules.footer"))
                         .clickEvent(
                                 net.kyori.adventure.text.event.ClickEvent.runCommand("/cc rules")));
     }
@@ -187,7 +187,8 @@ final class GamePreparation {
                 run.lastSection = section;
                 instance.broadcastRuleSection(rules.get(section));
                 if (section == rules.size() - 1) {
-                    instance.audience().message(MessageConfig.codeText("ux-p1.rules-footer"));
+                    instance.audience()
+                            .message(MessageConfig.codeText("server.command.rules.footer"));
                 }
             }
             if (!currentIntroduction(run)) return;
@@ -231,9 +232,9 @@ final class GamePreparation {
             }
             instance.logGame(
                     Level.INFO,
-                    MessageConfig.codeText("base-game-instance.reset-game-1"),
-                    MessageConfig.codeText(
-                            "base-game-instance.start-final-countdown-1", run.remaining));
+                    MessageConfig.logText("logs.games.common.session.reset-game-1"),
+                    MessageConfig.logText(
+                            "logs.games.common.session.start-final-countdown-1", run.remaining));
             schedule(run, () -> tickCountdown(run, gameTitle, start, onStart));
         } catch (Throwable error) {
             fail(run, error);
@@ -366,9 +367,9 @@ final class GamePreparation {
         if (!belongsToCurrentRun(run)) return;
         instance.logGame(
                 Level.SEVERE,
-                MessageConfig.codeText("base-game-instance.reset-game-1"),
-                MessageConfig.codeText(
-                        "base-game-instance.start-final-countdown-2", error.getMessage()));
+                MessageConfig.logText("logs.games.common.session.reset-game-1"),
+                MessageConfig.logText(
+                        "logs.games.common.session.start-final-countdown-2", error.getMessage()));
         long cancellation = cancelIntroduction();
         if (revision != cancellation) return;
         cancelCountdown();

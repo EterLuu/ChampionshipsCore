@@ -303,10 +303,10 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                 if (plugin.getTeamManager().getTeamByPlayer(uuid) != null) {
                     slot.log(
                             Level.INFO,
-                            MessageConfig.codeText(
-                                    "hoty-cody-dusky-team-area.start-game-progress-1"),
-                            MessageConfig.codeText(
-                                    "hoty-cody-dusky-team-area.start-game-progress-2",
+                            MessageConfig.logText(
+                                    "logs.games.HotyCodyDusky.team-area.start-game-progress-1"),
+                            MessageConfig.logText(
+                                    "logs.games.HotyCodyDusky.team-area.start-game-progress-2",
                                     plugin.getPlayerManager().getPlayerName(uuid),
                                     uuid));
                 }
@@ -463,7 +463,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             if (!outside) {
                 if (outsideSamples.remove(id) != null)
                     CoreMessages.sendActionBar(
-                            player, MessageConfig.codeText("hoty-items.boundary-safe"));
+                            player,
+                            MessageConfig.codeText("games.HotyCodyDusky.items.boundary-safe"));
                 continue;
             }
             int layer = floor != null ? baseY + floor : at.getBlockY();
@@ -479,7 +480,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             } else if (samples % 10 == 1) {
                 CoreMessages.sendActionBar(
                         player,
-                        MessageConfig.codeText("hoty-items.infection-boundary", 6 - samples / 10));
+                        MessageConfig.codeText(
+                                "games.HotyCodyDusky.items.infection-boundary", 6 - samples / 10));
                 player.playSound(player, Sound.UI_BUTTON_CLICK, 0.5f, 2);
             }
         }
@@ -506,7 +508,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         if (wave.tick()) {
             if (wave.scattering()) {
                 clearScatterSpeed();
-                audience.participantActionBar(MessageConfig.codeText("hoty-items.scatter-ended"));
+                audience.participantActionBar(
+                        MessageConfig.codeText("games.HotyCodyDusky.items.scatter-ended"));
                 startWave();
                 return;
             }
@@ -525,7 +528,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             invalidateSidebar();
         } else {
             if (wasImmune && !wave.isImmune()) {
-                audience.participantActionBar(MessageConfig.codeText("hoty-items.immunity-ended"));
+                audience.participantActionBar(
+                        MessageConfig.codeText("games.HotyCodyDusky.items.immunity-ended"));
                 for (UUID id : participants()) {
                     Player player = Bukkit.getPlayer(id);
                     if (player != null
@@ -550,7 +554,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     }
 
     private void onEnterFrenzy() {
-        audience.participantActionBar(MessageConfig.codeText("hoty-items.frenzy-start"));
+        audience.participantActionBar(
+                MessageConfig.codeText("games.HotyCodyDusky.items.frenzy-start"));
         for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player == null || deathPlayer.contains(id) || !isGameplayParticipant(player))
@@ -565,7 +570,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
 
     boolean freezeClock(Player player) {
         if (!canUseBasinItem(player) || !wave.freeze()) return false;
-        audience.actionBar(MessageConfig.codeText("hoty-items.frozen"));
+        audience.actionBar(MessageConfig.codeText("games.HotyCodyDusky.items.frozen"));
         waveDisplay.displayClock();
         invalidateSidebar();
         return true;
@@ -623,8 +628,10 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                     .playSound(player.getLocation(), Sound.ENTITY_FISHING_BOBBER_SPLASH, 1, 0.85f);
             player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_DEATH, 0.8f, 1f);
             player.sendTitle(
-                    LegacyText.translateColorCodes(MessageConfig.codeText("elimination.out-title")),
-                    LegacyText.translateColorCodes(MessageConfig.codeText("elimination.out-sub")),
+                    LegacyText.translateColorCodes(
+                            MessageConfig.codeText("games.common.elimination.out-title")),
+                    LegacyText.translateColorCodes(
+                            MessageConfig.codeText("games.common.elimination.out-sub")),
                     0,
                     35,
                     10);

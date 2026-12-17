@@ -76,7 +76,7 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
         } catch (RuntimeException exception) {
             errors.add(
                     MessageConfig.codeText(
-                            "riptide-rush-prepare-flow.validate-for-display-1",
+                            "studio.games.RiptideRush.validate-for-display-1",
                             GuiConfig.text(
                                     "map-editor.menus.step-list.games.riptide-rush.validation.geometry.title"),
                             exception.getMessage()));
@@ -157,7 +157,7 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
                     .log(
                             Level.SEVERE,
                             MessageConfig.codeText(
-                                    "riptide-rush-prepare-flow.generate-and-save-1",
+                                    "studio.games.RiptideRush.generate-and-save-1",
                                     session.getAreaName()),
                             exception);
             return CompletableFuture.completedFuture(false);

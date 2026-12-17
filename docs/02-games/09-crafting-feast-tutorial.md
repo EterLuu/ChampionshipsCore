@@ -35,7 +35,7 @@
 
 炉具自动补充煤炭，由原版执行点燃、加工和加速。烟熏炉烹饪食物、高炉冶炼对应矿物保留原版加成；玻璃使用普通熔炉。正式比赛与教学共用此逻辑。
 
-`GamePreparation` 继续拥有总计时、取消和开赛回调；`FeastLesson` 负责当前连接的入场与餐厅时钟；`FeastTutorial` 保存顺序进度，拒绝重复和越序完成；`FeastCoach` 只根据顾客与出餐格的真实状态给出规则提示。任务板在点餐窗口后厨一侧，文案位于 `config/message.yml` 的 `code-text.crafting-feast.tutorial`，样式沿用 `presentation.world-text.profiles.crafting-feast-tutorial`。
+`GamePreparation` 继续拥有总计时、取消和开赛回调；`FeastLesson` 负责当前连接的入场与餐厅时钟；`FeastTutorial` 保存顺序进度，拒绝重复和越序完成；`FeastCoach` 只根据顾客与出餐格的真实状态给出规则提示。任务板在点餐窗口后厨一侧，文案位于 `config/message.yml` 的 `games.CraftingFeast.tutorial`，样式沿用 `presentation.world-text.profiles.crafting-feast-tutorial`。
 
 重连使用既有入场整备与本队进度。结束、取消、reset、dispose 时关闭教学，旧提示或回调不能生成新顾客或推进新局；旁观者不能参与教学机制。测试覆盖顺序衔接、交付资格、首单提示时机、真实超时、W1 催动进场、两单完整校验、抵达停留、外卖失败重试、骑手离场及关闭后回调。原生验证需使用真实餐厅与顾客寻路，不能仅用传送代替行走。
 

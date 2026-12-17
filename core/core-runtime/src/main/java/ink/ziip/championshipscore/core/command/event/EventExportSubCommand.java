@@ -25,8 +25,8 @@ public final class EventExportSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "export",
-                MessageConfig.codeText("event-export-sub-command.constructor-1"),
-                MessageConfig.codeText("event-export-sub-command.constructor-2"));
+                MessageConfig.codeText("event.command.export.description"),
+                MessageConfig.codeText("event.command.export.usage"));
     }
 
     @Override
@@ -107,12 +107,12 @@ public final class EventExportSubCommand extends BaseSubCommand {
                         .replace("%file%", exported.toString());
         if (champion == null)
             return new ExportResult(
-                    false, saved + MessageConfig.codeText("event-export-sub-command.preview"));
+                    false, saved + MessageConfig.codeText("event.command.export.preview"));
         try (var client = EventCommandSupport.webClient()) {
             if (!client.hasCredentials())
                 return new ExportResult(
                         false,
-                        saved + MessageConfig.codeText("event-export-sub-command.no-credentials"));
+                        saved + MessageConfig.codeText("event.command.export.no-credentials"));
             client.submitResults(exported);
         } catch (Exception failure) {
             plugin.getLogger()
@@ -122,17 +122,16 @@ public final class EventExportSubCommand extends BaseSubCommand {
                             failure);
             return new ExportResult(
                     true,
-                    MessageConfig.codeText("event-export-sub-command.upload-failed")
+                    MessageConfig.codeText("event.command.export.upload-failed")
                             .replace("%file%", exported.toString())
                             .replace("%champion%", champion)
                             .replace("%detail%", detail(failure)));
         }
         if (!store.markArchived(active.id()))
             return new ExportResult(
-                    true,
-                    saved + MessageConfig.codeText("event-export-sub-command.archive-failed"));
+                    true, saved + MessageConfig.codeText("event.command.export.archive-failed"));
         return new ExportResult(
-                false, saved + MessageConfig.codeText("event-export-sub-command.uploaded"));
+                false, saved + MessageConfig.codeText("event.command.export.uploaded"));
     }
 
     private static String detail(Throwable failure) {

@@ -6,30 +6,30 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class LaserShowdownMessages {
     private LaserShowdownMessages() {}
 
-    @ConfigOption(path = "lasershowdown.start-preparation")
+    @ConfigOption(path = "games.LaserShowdown.start-preparation")
     public static String LASER_SHOWDOWN_START_PREPARATION;
 
-    @ConfigOption(path = "lasershowdown.game-start-soon-title")
+    @ConfigOption(path = "games.LaserShowdown.game-start-soon-title")
     public static String LASER_SHOWDOWN_GAME_START_SOON_TITLE;
 
-    @ConfigOption(path = "lasershowdown.game-start-title")
+    @ConfigOption(path = "games.LaserShowdown.game-start-title")
     public static String LASER_SHOWDOWN_GAME_START_TITLE;
 
-    @ConfigOption(path = "lasershowdown.game-start-subtitle")
+    @ConfigOption(path = "games.LaserShowdown.game-start-subtitle")
     public static String LASER_SHOWDOWN_GAME_START_SUBTITLE;
 
-    @ConfigOption(path = "lasershowdown.game-end-title")
+    @ConfigOption(path = "games.LaserShowdown.game-end-title")
     public static String LASER_SHOWDOWN_GAME_END_TITLE;
 
-    @ConfigOption(path = "lasershowdown.game-end-subtitle")
+    @ConfigOption(path = "games.LaserShowdown.game-end-subtitle")
     public static String LASER_SHOWDOWN_GAME_END_SUBTITLE;
 
-    @ConfigOption(path = "lasershowdown.action-bar-count-down")
+    @ConfigOption(path = "games.LaserShowdown.action-bar-count-down")
     public static String LASER_SHOWDOWN_ACTION_BAR_COUNT_DOWN;
 
-    @ConfigOption(path = "lasershowdown.player-death")
+    @ConfigOption(path = "games.LaserShowdown.player-death")
     public static String LASER_SHOWDOWN_PLAYER_DEATH;
 
-    @ConfigOption(path = "lasershowdown.player-leave")
+    @ConfigOption(path = "games.LaserShowdown.player-leave")
     public static String LASER_SHOWDOWN_PLAYER_LEAVE;
 }

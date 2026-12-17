@@ -28,7 +28,7 @@ final class SulfurShootout {
             for (int y = point.getBlockY(); y <= point.getBlockY() + 1; y++)
                 if (!world.getBlockAt(point.getBlockX(), y, point.getBlockZ()).isPassable())
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("sulfur-soccer-area.validate-penalty-space-1"));
+                            MessageConfig.codeText("games.SulfurSoccer.validate-penalty-space-1"));
         }
         for (int slot = 0; slot < 3; slot++)
             for (Vector point : layout.paneBlocks(slot))
@@ -36,7 +36,7 @@ final class SulfurShootout {
                         .getType()
                         .isAir())
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("sulfur-soccer-area.validate-penalty-space-2"));
+                            MessageConfig.codeText("games.SulfurSoccer.validate-penalty-space-2"));
     }
 
     SulfurSoccerPenaltyLayout penaltyLayout() {
@@ -92,9 +92,9 @@ final class SulfurShootout {
         if (shooter != null && shooter.isOnline()) {
             shooter.sendTitle(
                     ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
-                            MessageConfig.codeText("ux-p2.soccer-shooter-title")),
+                            MessageConfig.codeText("games.SulfurSoccer.shooter-title")),
                     ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
-                            MessageConfig.codeText("ux-p2.soccer-shooter-sub")),
+                            MessageConfig.codeText("games.SulfurSoccer.shooter-sub")),
                     0,
                     40,
                     10);
@@ -103,9 +103,9 @@ final class SulfurShootout {
         if (keeper != null && keeper.isOnline()) {
             keeper.sendTitle(
                     ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
-                            MessageConfig.codeText("ux-p2.soccer-keeper-title")),
+                            MessageConfig.codeText("games.SulfurSoccer.keeper-title")),
                     ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
-                            MessageConfig.codeText("ux-p2.soccer-keeper-sub")),
+                            MessageConfig.codeText("games.SulfurSoccer.keeper-sub")),
                     0,
                     40,
                     10);
@@ -158,7 +158,7 @@ final class SulfurShootout {
                 Player shooter = Bukkit.getPlayer(area.shootout.shooter());
                 if (shooter != null && shooter.isOnline()) {
                     CoreMessages.sendActionBar(
-                            shooter, MessageConfig.codeText("ux-p2.soccer-aim-open"));
+                            shooter, MessageConfig.codeText("games.SulfurSoccer.aim-open"));
                 }
                 area.updateScore();
             } else if (area.ticks % 20 == 0) area.updateScore();
@@ -181,8 +181,8 @@ final class SulfurShootout {
                 .title(
                         MessageConfig.codeText(
                                 scored
-                                        ? "objective.penalty-goal-title"
-                                        : "objective.penalty-miss-title"),
+                                        ? "games.SulfurSoccer.penalty-goal-title"
+                                        : "games.SulfurSoccer.penalty-miss-title"),
                         "");
         area.slot()
                 .audience()

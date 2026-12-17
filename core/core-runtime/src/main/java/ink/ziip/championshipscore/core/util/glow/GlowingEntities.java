@@ -175,9 +175,11 @@ public class GlowingEntities implements Listener {
                     .warning(
                             LogText.formatModuleLog(
                                     "Glow",
-                                    MessageConfig.codeText("glowing-entities.send-flags-1"),
-                                    MessageConfig.codeText(
-                                            "glowing-entities.send-flags-2", e.getMessage())));
+                                    MessageConfig.logText(
+                                            "logs.server.glowing-entities.send-flags-1"),
+                                    MessageConfig.logText(
+                                            "logs.server.glowing-entities.send-flags-2",
+                                            e.getMessage())));
         }
     }
 

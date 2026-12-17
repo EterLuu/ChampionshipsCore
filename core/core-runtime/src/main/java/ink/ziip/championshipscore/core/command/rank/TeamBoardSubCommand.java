@@ -17,7 +17,7 @@ public class TeamBoardSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "teamboard",
-                MessageConfig.codeText("team-board-sub-command.constructor-1"),
+                MessageConfig.codeText("team.command.board.description"),
                 "/cc rank teamboard");
     }
 

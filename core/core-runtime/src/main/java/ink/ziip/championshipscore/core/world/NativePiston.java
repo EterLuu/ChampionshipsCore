@@ -25,7 +25,8 @@ public final class NativePiston {
             access = new Access();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(
-                    MessageConfig.codeText("riptide-native-piston.prepare-1"), failure);
+                    MessageConfig.logText("logs.games.RiptideRush.native-piston.prepare-1"),
+                    failure);
         }
     }
 
@@ -88,7 +89,7 @@ public final class NativePiston {
             }
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(
-                    MessageConfig.codeText("riptide-native-piston.move-1"), failure);
+                    MessageConfig.logText("logs.games.RiptideRush.native-piston.move-1"), failure);
         }
     }
 
@@ -142,7 +143,8 @@ public final class NativePiston {
                     access.position.newInstance(block.getX(), block.getY(), block.getZ()));
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(
-                    MessageConfig.codeText("riptide-native-piston.remove-1"), failure);
+                    MessageConfig.logText("logs.games.RiptideRush.native-piston.remove-1"),
+                    failure);
         }
     }
 
@@ -162,7 +164,8 @@ public final class NativePiston {
             block.setBlockData(carried, false);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(
-                    MessageConfig.codeText("riptide-native-piston.settle-1"), failure);
+                    MessageConfig.logText("logs.games.RiptideRush.native-piston.settle-1"),
+                    failure);
         }
     }
 

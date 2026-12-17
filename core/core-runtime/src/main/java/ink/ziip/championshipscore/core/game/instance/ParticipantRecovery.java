@@ -50,7 +50,7 @@ public class ParticipantRecovery {
         if (results()) {
             waitAtArena(player);
             CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("ux-p0.daily-rejoin-results"));
+                    player, MessageConfig.codeText("daily.queue.rejoin-results"));
             return true;
         }
         if (!preGame()) return false;

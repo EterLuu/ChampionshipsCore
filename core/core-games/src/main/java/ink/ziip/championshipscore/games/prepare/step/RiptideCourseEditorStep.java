@@ -57,7 +57,8 @@ public final class RiptideCourseEditorStep extends PrepareStep {
             case RHYTHM -> RiptideLevelType.RHYTHM;
             default ->
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("riptide-course-editor-step.level-type-1"));
+                            MessageConfig.codeText(
+                                    "studio.games.RiptideRush.course-editor-step.level-type-1"));
         };
     }
 

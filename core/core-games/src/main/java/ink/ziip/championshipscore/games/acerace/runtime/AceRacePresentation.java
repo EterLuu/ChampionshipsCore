@@ -209,7 +209,7 @@ final class AceRacePresentation {
                 .seeSelf(
                         player.getUniqueId(),
                         visibilityOwner,
-                        MessageConfig.codeText("ace-race-area.hide-racer-1"));
+                        MessageConfig.logText("logs.games.AceRace.area.hide-racer-1"));
         for (Player other : Bukkit.getOnlinePlayers()) {
             if (other.equals(player)) continue;
             if (area.contains(other.getUniqueId())
@@ -329,8 +329,10 @@ final class AceRacePresentation {
                         visible,
                         visibilityOwner,
                         visible
-                                ? MessageConfig.codeText("ace-race-area.set-racer-visible-2")
-                                : MessageConfig.codeText("ace-race-area.set-racer-visible-1"));
+                                ? MessageConfig.logText(
+                                        "logs.games.AceRace.area.set-racer-visible-2")
+                                : MessageConfig.logText(
+                                        "logs.games.AceRace.area.set-racer-visible-1"));
     }
 
     private @NotNull TextDisplay ensureRacerNameDisplay(@NotNull Player racer) {
@@ -347,7 +349,7 @@ final class AceRacePresentation {
                                     spawned.text(
                                             ComponentTemplates.render(
                                                     MessageConfig.codeText(
-                                                            "ace-race-area.racer-name"),
+                                                            "games.AceRace.racer-name"),
                                                     Map.of(
                                                             "%player%",
                                                             net.kyori.adventure.text.Component.text(

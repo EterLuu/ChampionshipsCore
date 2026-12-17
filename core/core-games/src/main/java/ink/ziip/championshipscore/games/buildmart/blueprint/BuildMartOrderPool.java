@@ -66,9 +66,10 @@ public class BuildMartOrderPool {
                             .warning(
                                     LogText.formatModuleLog(
                                             "BuildMart",
-                                            MessageConfig.codeText("build-mart-order-pool.load-2"),
-                                            MessageConfig.codeText(
-                                                    "build-mart-order-pool.load-3",
+                                            MessageConfig.logText(
+                                                    "logs.games.BuildMart.order-pool.load-2"),
+                                            MessageConfig.logText(
+                                                    "logs.games.BuildMart.order-pool.load-3",
                                                     blueprint.getId(),
                                                     file.getName())));
                     continue;
@@ -80,9 +81,10 @@ public class BuildMartOrderPool {
                             .warning(
                                     LogText.formatModuleLog(
                                             "BuildMart",
-                                            MessageConfig.codeText("build-mart-order-pool.load-2"),
-                                            MessageConfig.codeText(
-                                                    "build-mart-order-pool.load-4",
+                                            MessageConfig.logText(
+                                                    "logs.games.BuildMart.order-pool.load-2"),
+                                            MessageConfig.logText(
+                                                    "logs.games.BuildMart.order-pool.load-4",
                                                     blueprint.getId(),
                                                     stars)));
                 }
@@ -92,9 +94,9 @@ public class BuildMartOrderPool {
                 .info(
                         LogText.formatModuleLog(
                                 "BuildMart",
-                                MessageConfig.codeText("build-mart-order-pool.load-2"),
-                                MessageConfig.codeText(
-                                        "build-mart-order-pool.load-5",
+                                MessageConfig.logText("logs.games.BuildMart.order-pool.load-2"),
+                                MessageConfig.logText(
+                                        "logs.games.BuildMart.order-pool.load-5",
                                         pool.normal.size(),
                                         pool.golden.size())));
         return pool;

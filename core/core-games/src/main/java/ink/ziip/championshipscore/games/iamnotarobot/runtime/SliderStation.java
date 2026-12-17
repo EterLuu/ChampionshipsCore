@@ -201,7 +201,7 @@ final class SliderStation {
                                     LegacyText.component(
                                                     ink.ziip.championshipscore.core.config.message
                                                             .MessageConfig.codeText(
-                                                            "ux-p2.robot-slider-handle-lore"))
+                                                            "games.IAmNotARobot.slider-handle-lore"))
                                             .decoration(
                                                     net.kyori.adventure.text.format.TextDecoration
                                                             .ITALIC,
@@ -272,7 +272,7 @@ final class SliderStation {
                 p.sendActionBar(
                         LegacyText.component(
                                 ink.ziip.championshipscore.core.config.message.MessageConfig
-                                        .codeText("ux-p2.robot-slider-grip-hint")));
+                                        .codeText("games.IAmNotARobot.slider-grip-hint")));
             }
         } else if (state.move(id, col, tick)) {
             screen.move(col, 2);

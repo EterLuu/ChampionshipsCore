@@ -30,20 +30,22 @@ final class BasinHotbar {
             new NamespacedKey("championshipscore", "hoty_loadout");
     private final String session = UUID.randomUUID().toString();
     private final ItemStack filler =
-            control(Material.STRUCTURE_VOID, MessageConfig.codeText("hoty-items.slot-filled"));
+            control(
+                    Material.STRUCTURE_VOID,
+                    MessageConfig.codeText("games.HotyCodyDusky.items.slot-filled"));
     private final ItemStack barrier =
             control(
                     Material.BARRIER,
-                    MessageConfig.codeText("hoty-items.slot-locked"),
-                    MessageConfig.codeText("hoty-items.slot-locked-hint"));
+                    MessageConfig.codeText("games.HotyCodyDusky.items.slot-locked"),
+                    MessageConfig.codeText("games.HotyCodyDusky.items.slot-locked-hint"));
     private final EnumMap<PurpleArenaRun.Ability, ItemStack> icons =
             new EnumMap<>(PurpleArenaRun.Ability.class);
 
     private final ItemStack wornVest =
             describedControl(
                     Material.PAPER,
-                    MessageConfig.codeText("hoty-items.vest-worn"),
-                    MessageConfig.codeText("hoty-items.vest-worn-hint"));
+                    MessageConfig.codeText("games.HotyCodyDusky.items.vest-worn"),
+                    MessageConfig.codeText("games.HotyCodyDusky.items.vest-worn-hint"));
 
     BasinHotbar() {
         wornVest.setData(DataComponentTypes.ITEM_MODEL, Key.key("leather_chestplate"));
@@ -68,7 +70,7 @@ final class BasinHotbar {
             ink.ziip.championshipscore.core.presentation.text.CoreMessages.sendActionBar(
                     player,
                     ink.ziip.championshipscore.core.config.message.MessageConfig.codeText(
-                            "ux-p3.hoty-vest-already-worn"));
+                            "games.HotyCodyDusky.vest-already-worn"));
             return;
         }
         inv.setChestplate(vest);
@@ -115,11 +117,13 @@ final class BasinHotbar {
                                         describedControl(
                                                 a.icon,
                                                 MessageConfig.codeText(
-                                                        "hoty-items.slot-skill", a.title()),
+                                                        "games.HotyCodyDusky.items.slot-skill",
+                                                        a.title()),
                                                 MessageConfig.codeText(a.messageKey + "-hint"),
-                                                MessageConfig.codeText("hoty-items.slot-controls"),
                                                 MessageConfig.codeText(
-                                                        "hoty-items.slot-shortcuts"))));
+                                                        "games.HotyCodyDusky.items.slot-controls"),
+                                                MessageConfig.codeText(
+                                                        "games.HotyCodyDusky.items.slot-shortcuts"))));
     }
 
     boolean give(Player player, BasinLoot loot) {

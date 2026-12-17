@@ -181,7 +181,8 @@ public class WorldEditManager extends BaseManager {
                 worldEdit.getSessionManager().get(bukkitPlayer).getRegionSelector(weWorld);
         if (!selector.isDefined())
             throw new IllegalStateException(
-                    MessageConfig.codeText("world-edit-manager.save-selection-as-schematic-1"));
+                    MessageConfig.codeText(
+                            "studio.world-edit-manager.save-selection-as-schematic-1"));
         Region region = selector.getRegion();
 
         try (BlockArrayClipboard clipboard = new BlockArrayClipboard(region)) {

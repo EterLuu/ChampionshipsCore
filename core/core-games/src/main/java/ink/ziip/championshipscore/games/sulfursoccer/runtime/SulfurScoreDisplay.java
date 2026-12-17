@@ -29,34 +29,34 @@ final class SulfurScoreDisplay {
         if (area.stage() == GameStageEnum.END)
             return state(
                     SulfurSoccerMessages.SULFUR_SOCCER_STATE_END,
-                    MessageConfig.codeText("sulfur-soccer-area.get-state-text-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.finished"));
         if (area.paused)
             return state(
                     SulfurSoccerMessages.SULFUR_SOCCER_STATE_PAUSED,
-                    MessageConfig.codeText("sulfur-soccer-area.get-state-text-2"));
+                    MessageConfig.codeText("games.SulfurSoccer.reconnect"));
         if (area.isWarmingUp())
             return scoreText(
                     state(
                                     SulfurSoccerMessages.SULFUR_SOCCER_STATE_WARMUP,
-                                    MessageConfig.codeText("sulfur-soccer-area.get-state-text-3"))
+                                    MessageConfig.codeText("games.SulfurSoccer.warmup"))
                             .replace("%time%", warmupTime()));
         if (area.isShootout()) {
             String phase =
                     area.shootout.preparing()
-                            ? MessageConfig.codeText("sulfur-soccer-area.get-state-text-6")
+                            ? MessageConfig.codeText("games.SulfurSoccer.preparing")
                             : area.shootout.struck()
-                                    ? MessageConfig.codeText("sulfur-soccer-area.get-state-text-5")
-                                    : MessageConfig.codeText("sulfur-soccer-area.get-state-text-4");
+                                    ? MessageConfig.codeText("games.SulfurSoccer.judging")
+                                    : MessageConfig.codeText("games.SulfurSoccer.shooting");
             return penaltyText(
                             state(
                                     SulfurSoccerMessages.SULFUR_SOCCER_STATE_SHOOTOUT,
-                                    MessageConfig.codeText("sulfur-soccer-area.get-state-text-7")))
+                                    MessageConfig.codeText("games.SulfurSoccer.shootout-status")))
                     .replace("%phase%", phase);
         }
         return scoreText(
                 state(
                         SulfurSoccerMessages.SULFUR_SOCCER_STATE_REGULATION,
-                        MessageConfig.codeText("sulfur-soccer-area.get-state-text-8")));
+                        MessageConfig.codeText("games.SulfurSoccer.regulation")));
     }
 
     private static String state(String configured, String fallback) {
@@ -94,7 +94,7 @@ final class SulfurScoreDisplay {
         if (area.isShootout() && !area.paused) {
             String bar =
                     penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE)
-                            + MessageConfig.codeText("sulfur-soccer-area.penalty-separator")
+                            + MessageConfig.codeText("games.SulfurSoccer.penalty-separator")
                             + getStateText();
             area.slot().audience().actionBar(bar);
             if (Bukkit.getServer() != null) {
@@ -108,9 +108,10 @@ final class SulfurScoreDisplay {
         String text =
                 area.paused
                         ? (!area.everyoneOnline()
-                                ? MessageConfig.codeText("ux-p2.soccer-paused-offline")
+                                ? MessageConfig.codeText("games.SulfurSoccer.paused-offline")
                                 : area.manuallyPaused
-                                        ? MessageConfig.codeText("ux-p2.soccer-paused-referee")
+                                        ? MessageConfig.codeText(
+                                                "games.SulfurSoccer.paused-referee")
                                         : SulfurSoccerMessages.SULFUR_SOCCER_PAUSED)
                         : area.isWarmingUp()
                                 ? SulfurSoccerMessages.SULFUR_SOCCER_WARMUP_TIME.replace(
@@ -122,7 +123,7 @@ final class SulfurScoreDisplay {
         if (area.isWarmingUp()) {
             timerBar.show(
                     MessageConfig.codeText(
-                            "sulfur-soccer-area.warmup-bossbar",
+                            "games.SulfurSoccer.warmup-bossbar",
                             area.slot().getGameTypeEnum().toString(),
                             getStateText()),
                     Math.max(0, area.match.warmupSeconds()),

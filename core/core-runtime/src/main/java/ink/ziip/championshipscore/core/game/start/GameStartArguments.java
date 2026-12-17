@@ -29,13 +29,13 @@ public record GameStartArguments(
             if (token.equals("--arena") || token.startsWith("--arena=")) {
                 if (arenaSpecified)
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("game-start-arguments.parse-2"));
+                            MessageConfig.codeText("games.common.start.arguments.parse-2"));
                 arenaSpecified = true;
                 String value;
                 if (token.equals("--arena")) {
                     if (++i == tokens.size())
                         throw new IllegalArgumentException(
-                                MessageConfig.codeText("game-start-arguments.parse-3"));
+                                MessageConfig.codeText("games.common.start.arguments.parse-3"));
                     value = tokens.get(i);
                 } else {
                     value = token.substring("--arena=".length());
@@ -43,19 +43,20 @@ public record GameStartArguments(
                 selection = ArenaSelection.parse(value);
             } else if (token.startsWith("--")) {
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("game-start-arguments.parse-1", token));
+                        MessageConfig.codeText("games.common.start.arguments.parse-1", token));
             } else {
                 positional.add(token);
             }
         }
         if (positional.isEmpty() || (!event && positional.size() < 2)) {
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("game-start-arguments.parse-4"));
+                    MessageConfig.codeText("games.common.start.arguments.parse-4"));
         }
         GameTypeEnum game = GameTypeEnum.fromCommand(positional.getFirst());
         if (game == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("game-start-arguments.parse-5", positional.getFirst()));
+                    MessageConfig.codeText(
+                            "games.common.start.arguments.parse-5", positional.getFirst()));
         String map =
                 positional.size() < 2 || positional.get(1).equalsIgnoreCase("auto")
                         ? null
@@ -66,12 +67,12 @@ public record GameStartArguments(
         if (teams.size() == 1 && teams.getFirst().equalsIgnoreCase("all")) teams.clear();
         if (teams.stream().anyMatch(name -> name.equalsIgnoreCase("all"))) {
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("game-start-arguments.parse-6"));
+                    MessageConfig.codeText("games.common.start.arguments.parse-6"));
         }
         if (new HashSet<>(teams.stream().map(name -> name.toLowerCase(Locale.ROOT)).toList()).size()
                 != teams.size()) {
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("game-start-arguments.parse-7"));
+                    MessageConfig.codeText("games.common.start.arguments.parse-7"));
         }
         return new GameStartArguments(game, map, teams, selection);
     }
@@ -94,7 +95,7 @@ public record GameStartArguments(
                 quoted.append(token, 0, token.length() - 1);
                 if (quoted.isEmpty())
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("game-start-arguments.quoted-tokens-1"));
+                            MessageConfig.codeText("games.common.start.arguments.quoted-tokens-1"));
                 result.add(quoted.toString());
                 quoted = null;
             } else {
@@ -103,7 +104,7 @@ public record GameStartArguments(
         }
         if (quoted != null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("game-start-arguments.quoted-tokens-2"));
+                    MessageConfig.codeText("games.common.start.arguments.quoted-tokens-2"));
         return result;
     }
 }

@@ -169,7 +169,8 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
         if (!copyBounds.isEmpty()) {
             if (copyBounds.size() != copies)
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("hoty-cody-dusky-config.get-copy-boxes-1"));
+                        MessageConfig.codeText(
+                                "studio.games.HotyCodyDusky.validation.get-copy-boxes-1"));
             return copyBounds.stream()
                     .map(
                             row -> {
@@ -206,11 +207,11 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
     public Location spawn(int arena) {
         if (arena < 0 || arena >= copies)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("hoty-cody-dusky-config.spawn-1"));
+                    MessageConfig.codeText("studio.games.HotyCodyDusky.validation.spawn-1"));
         if (!spawnPoints.isEmpty()) {
             if (spawnPoints.size() != copies)
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("hoty-cody-dusky-config.spawn-2"));
+                        MessageConfig.codeText("studio.games.HotyCodyDusky.validation.spawn-2"));
             return runtimePoint(spawnPoints.get(arena));
         }
         return copySpawn == null ? null : getCopySpawn().add(getCopyGrid().delta(arena));
@@ -228,39 +229,47 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
                                 || !Double.isFinite(copySize.getY())
                                 || !Double.isFinite(copySize.getZ()))) {
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-1"));
+                    MessageConfig.codeText(
+                            "studio.games.HotyCodyDusky.validation.validate-layout-1"));
         }
         if (!isPrebuilt() && origins == null && copyLayoutOrigin == null && copyLayoutStep == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-2"));
+                    MessageConfig.codeText(
+                            "studio.games.HotyCodyDusky.validation.validate-layout-2"));
         if (origins != null && origins.size() != copies)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-3"));
+                    MessageConfig.codeText(
+                            "studio.games.HotyCodyDusky.validation.validate-layout-3"));
         if (!spawnPoints.isEmpty() && spawnPoints.size() != copies)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("hoty-cody-dusky-config.spawn-2"));
+                    MessageConfig.codeText("studio.games.HotyCodyDusky.validation.spawn-2"));
         if (copySpawn == null && spawnPoints.isEmpty())
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-4"));
+                    MessageConfig.codeText(
+                            "studio.games.HotyCodyDusky.validation.validate-layout-4"));
         var boxes = getCopyBoxes();
         if (boxes.size() != copies)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-1"));
+                    MessageConfig.codeText(
+                            "studio.games.HotyCodyDusky.validation.validate-layout-1"));
         for (int i = 0; i < boxes.size(); i++) {
             var box = boxes.get(i);
             for (int j = 0; j < i; j++)
                 if (box.overlaps(boxes.get(j)))
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-5"));
+                            MessageConfig.codeText(
+                                    "studio.games.HotyCodyDusky.validation.validate-layout-5"));
             if (!spawnPoints.isEmpty()) {
                 var point = spawnPoints.get(i).acceptWorld(runtimeWorldName());
                 if (!box.contains(new Vector(point.x(), point.y(), point.z())))
                     throw new IllegalArgumentException(
                             MessageConfig.codeText(
-                                    "hoty-cody-dusky-config.validate-layout-7", (i + 1)));
+                                    "studio.games.HotyCodyDusky.validation.validate-layout-7",
+                                    (i + 1)));
             } else if (!box.contains(copySpawn.offset(getCopyGrid().delta(i)).toVector()))
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("hoty-cody-dusky-config.validate-layout-6"));
+                        MessageConfig.codeText(
+                                "studio.games.HotyCodyDusky.validation.validate-layout-6"));
         }
     }
 

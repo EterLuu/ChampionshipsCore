@@ -72,7 +72,7 @@ class RuntimeWorldProtectionListenerTest {
                         "/fawe test",
                         "/worldedit:/set stone")) command(command, true);
         command("/weather clear", false);
-        var hint = MessageConfig.codeText("template-runtime.readonly-world-hint");
+        var hint = MessageConfig.codeText("studio.readonly-world-hint");
         assertFalse(hint.isBlank());
         verify(player, times(1)).sendMessage(hint);
     }

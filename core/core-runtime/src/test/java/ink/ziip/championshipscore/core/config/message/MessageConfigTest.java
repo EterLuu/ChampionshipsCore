@@ -5,7 +5,6 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
-import ink.ziip.championshipscore.shared.presentation.PlayerTextFormat;
 import ink.ziip.championshipscore.support.BundledYaml;
 import ink.ziip.championshipscore.support.MessageConfigurations;
 import ink.ziip.championshipscore.support.TestObjects;
@@ -51,22 +50,22 @@ class MessageConfigTest {
     @Nested
     class PlayerTextFormatCases {
         @Test
-        void currentDefaultsPreserveLegacyStylesAndReloadKeepsExplicitEmptyValues()
-                throws Exception {
+        void currentDefaultsUsePaletteStylesAndReloadKeepsExplicitEmptyValues() throws Exception {
             var config = new MessageConfig(TestObjects.allocate(TestPlugin.class));
             var document = BundledYaml.load("message.yml");
             config.loadFromConfiguration(document);
-            assertEquals(PlayerTextFormat.legacy(), MessageConfig.playerTextFormat());
             var prior = MessageConfig.playerTextFormat();
+            assertEquals("<highlight>%game%", prior.gameLabel());
+            assertEquals("<primary>", prior.inactiveNameColor());
             document.set("presentation.player.prefix", "");
             document.set("presentation.player.chat", "%message% / %player%");
             config.loadFromConfiguration(document);
             assertEquals("", MessageConfig.playerTextFormat().prefix());
             assertEquals("%message% / %player%", MessageConfig.playerTextFormat().chat());
-            assertEquals(PlayerTextFormat.legacy(), prior);
+            assertTrue(prior.chat().contains("<muted>"));
             document.set("presentation.player", null);
             config.loadFromConfiguration(document);
-            assertEquals(PlayerTextFormat.legacy(), MessageConfig.playerTextFormat());
+            assertEquals(prior, MessageConfig.playerTextFormat());
         }
 
         @Test
@@ -91,8 +90,8 @@ class MessageConfigTest {
                 throws Exception {
             var config = MessageConfigurations.defaults();
             var document = BundledYaml.load("message.yml");
-            String key = "template-runtime.readonly-world-hint";
-            String path = "code-text." + key;
+            String key = "studio.readonly-world-hint";
+            String path = key;
             String bundled = document.getString(path);
             assertNotNull(bundled);
             assertEquals(config.getLatestVersion(), document.getInt("dont-edit-this.version"));
@@ -108,20 +107,21 @@ class MessageConfigTest {
         void partialOverridesEmptyListsAndRemovedKeysUseOneEffectiveSnapshot() throws Exception {
             var config = MessageConfigurations.defaults();
             var document = new YamlConfiguration();
-            document.set("buildmart.material-display.separator", "");
+            document.set("presentation.material-display.separator", "");
             document.set(
-                    "frostbite.item-presentation.lore", List.of("%title%", "", "%description%"));
+                    "games.FrostbiteFrenzy.item-presentation.lore",
+                    List.of("%title%", "", "%description%"));
             config.loadFromConfiguration(document);
             assertEquals(2, MessageConfig.materialDisplayFormat().columns());
             assertEquals("%material% × %count%", MessageConfig.materialDisplayFormat().entry());
             assertEquals("", MessageConfig.materialDisplayFormat().separator());
             assertEquals(
                     List.of("%title%", "", "%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
-            document.set("frostbite.item-presentation.lore", List.of());
+            document.set("games.FrostbiteFrenzy.item-presentation.lore", List.of());
             config.loadFromConfiguration(document);
             assertEquals(List.of(), FrostbiteMessages.FROSTBITE_ITEM_LORE);
             config.loadFromConfiguration(new YamlConfiguration());
-            assertEquals(List.of("&#bababa%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
+            assertEquals(List.of("<muted>%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
             assertEquals("  ", MessageConfig.materialDisplayFormat().separator());
         }
 
@@ -130,21 +130,21 @@ class MessageConfigTest {
             var config = MessageConfigurations.defaults();
             config.loadFromConfiguration(new YamlConfiguration());
             var format = MessageConfig.materialDisplayFormat();
-            var header = MessageConfig.codeText("team-manager.info-header");
+            var header = MessageConfig.codeText("team.info.header");
             for (Object invalid : List.of(0, -1, 2.5, "2", Long.MAX_VALUE)) {
                 var document = new YamlConfiguration();
-                document.set("buildmart.material-display.columns", invalid);
-                document.set("code-text.team-manager.info-header", "new");
+                document.set("presentation.material-display.columns", invalid);
+                document.set("team.info.header", "new");
                 assertThrows(
                         IllegalArgumentException.class,
                         () -> config.loadFromConfiguration(document),
                         String.valueOf(invalid));
                 assertSame(format, MessageConfig.materialDisplayFormat());
-                assertEquals(header, MessageConfig.codeText("team-manager.info-header"));
+                assertEquals(header, MessageConfig.codeText("team.info.header"));
             }
             for (String key : List.of("style", "entry", "separator")) {
                 var document = new YamlConfiguration();
-                document.set("buildmart.material-display." + key, false);
+                document.set("presentation.material-display." + key, false);
                 assertThrows(
                         IllegalArgumentException.class,
                         () -> config.loadFromConfiguration(document),
@@ -152,10 +152,10 @@ class MessageConfigTest {
                 assertSame(format, MessageConfig.materialDisplayFormat());
             }
             var document = new YamlConfiguration();
-            document.set("frostbite.item-presentation.lore", List.of(42));
+            document.set("games.FrostbiteFrenzy.item-presentation.lore", List.of(42));
             assertThrows(
                     IllegalArgumentException.class, () -> config.loadFromConfiguration(document));
-            assertEquals(List.of("&#bababa%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
+            assertEquals(List.of("<muted>%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
         }
     }
 
@@ -165,20 +165,19 @@ class MessageConfigTest {
         assertEquals(
                 new MessageConfig(allocate(TestPlugin.class)).getLatestVersion(),
                 document.getInt("dont-edit-this.version"));
-        assertTrue(document.getString("code-text.crafting-feast.start-preparation").contains("餐厅"));
-        assertTrue(document.getString("code-text.robot.start-preparation").contains("验证"));
+        assertTrue(document.getString("games.CraftingFeast.start-preparation").contains("餐厅"));
+        assertTrue(document.getString("games.IAmNotARobot.start-preparation").contains("验证"));
         assertFalse(document.contains("acerace.start-preparation-title"));
         assertFalse(document.contains("game.team-game-start-successful"));
-        assertFalse(document.contains("code-text.conquest.ice-bow"));
-        assertFalse(document.contains("code-text.hoty-items.boundary"));
-        assertTrue(document.contains("code-text.hoty-items.infection-boundary"));
-        assertTrue(document.contains("code-text.conquest.hot-shot-hint"));
+        assertFalse(document.contains("games.FrostbiteConquest.ice-bow"));
+        assertFalse(document.contains("games.HotyCodyDusky.items.boundary"));
+        assertTrue(document.contains("games.HotyCodyDusky.items.infection-boundary"));
+        assertTrue(document.contains("games.FrostbiteConquest.hot-shot-hint"));
         for (String group :
                 List.of(
                         "map-asset-rename",
                         "battle-box-schedule-manager",
                         "laser-box-schedule-manager",
-                        "parkour-tag-schedule-manager"))
-            assertFalse(document.contains("code-text." + group));
+                        "parkour-tag-schedule-manager")) assertFalse(document.contains(group));
     }
 }

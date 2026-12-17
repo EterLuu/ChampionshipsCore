@@ -114,9 +114,9 @@ public final class BingoCompassListener extends BaseListener {
         if (target.getWorld() == null) return target.getName();
         String dimKey =
                 switch (target.getWorld().getEnvironment()) {
-                    case NETHER -> "ux-p2.bingo-dim-nether";
-                    case THE_END -> "ux-p2.bingo-dim-end";
-                    default -> "ux-p2.bingo-dim-overworld";
+                    case NETHER -> "games.Bingo.dim-nether";
+                    case THE_END -> "games.Bingo.dim-end";
+                    default -> "games.Bingo.dim-overworld";
                 };
         String dim = MessageConfig.codeText(dimKey);
         if (viewer.getWorld() != null && viewer.getWorld().equals(target.getWorld())) {
@@ -128,7 +128,7 @@ public final class BingoCompassListener extends BaseListener {
 
     static Component noTeammatesMessage() {
         return ComponentTemplates.render(
-                MessageConfig.codeText("bingo-compass-listener.no-teammates"),
+                MessageConfig.codeText("games.Bingo.compass.no-teammates"),
                 Map.of(
                         "%message%",
                         LegacyText.component(MapEditorMessages.MAP_EDITOR_BINGO_NO_TEAMMATES)));

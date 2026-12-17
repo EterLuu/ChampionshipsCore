@@ -180,9 +180,9 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
             eliminatedPlayers.add(uuid);
             slot.log(
                     Level.INFO,
-                    MessageConfig.codeText("sky-island.start-game-progress-1"),
-                    MessageConfig.codeText(
-                            "sky-island.start-game-progress-2",
+                    MessageConfig.logText("logs.games.common.sky-island.start-game-progress-1"),
+                    MessageConfig.logText(
+                            "logs.games.common.sky-island.start-game-progress-2",
                             plugin.getPlayerManager().getPlayerName(uuid),
                             uuid));
         }
@@ -309,11 +309,12 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
                 participant.setRedScreen();
                 String borderHint =
                         location.getY() > bounds.top()
-                                ? MessageConfig.codeText("ux-p3.skyisland-border-high")
+                                ? MessageConfig.codeText("games.common.sky-island.border-high")
                                 : location.getY() < bounds.bottom()
-                                        ? MessageConfig.codeText("ux-p3.skyisland-border-low")
+                                        ? MessageConfig.codeText(
+                                                "games.common.sky-island.border-low")
                                         : MessageConfig.codeText(
-                                                "ux-p3.skyisland-border-horizontal");
+                                                "games.common.sky-island.border-horizontal");
                 participant.sendActionBar(borderHint);
             } else participant.removeRedScreen();
         }
@@ -353,9 +354,9 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         if (hasSurvivor(championshipTeam)) return;
         slot.log(
                 Level.INFO,
-                MessageConfig.codeText("sky-island.add-team-death-player-1"),
-                MessageConfig.codeText(
-                        "sky-island.add-team-death-player-2",
+                MessageConfig.logText("logs.games.common.sky-island.add-team-death-player-1"),
+                MessageConfig.logText(
+                        "logs.games.common.sky-island.add-team-death-player-2",
                         championshipTeam.getName(),
                         championshipTeam.getMembers().stream()
                                 .filter(eliminatedPlayers::contains)
@@ -405,10 +406,10 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
                     if (countSurvivingTeams() <= 1) {
                         slot.log(
                                 Level.INFO,
-                                MessageConfig.codeText(
-                                        "sky-island.schedule-end-if-one-team-remains-1"),
-                                MessageConfig.codeText(
-                                        "sky-island.schedule-end-if-one-team-remains-2",
+                                MessageConfig.logText(
+                                        "logs.games.common.sky-island.schedule-end-if-one-team-remains-1"),
+                                MessageConfig.logText(
+                                        "logs.games.common.sky-island.schedule-end-if-one-team-remains-2",
                                         countSurvivingTeams()));
                         finishBout();
                     }
@@ -709,9 +710,11 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
             if (world == null) {
                 slot.log(
                         Level.WARNING,
-                        MessageConfig.codeText("sky-island.spawn-team-happy-ghasts-1"),
-                        MessageConfig.codeText(
-                                "sky-island.spawn-team-happy-ghasts-2", team.getName()));
+                        MessageConfig.logText(
+                                "logs.games.common.sky-island.spawn-team-happy-ghasts-1"),
+                        MessageConfig.logText(
+                                "logs.games.common.sky-island.spawn-team-happy-ghasts-2",
+                                team.getName()));
                 continue;
             }
 
@@ -719,9 +722,10 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
             if (harness == null) {
                 slot.log(
                         Level.WARNING,
-                        MessageConfig.codeText("sky-island.spawn-team-happy-ghasts-1"),
-                        MessageConfig.codeText(
-                                "sky-island.spawn-team-happy-ghasts-4",
+                        MessageConfig.logText(
+                                "logs.games.common.sky-island.spawn-team-happy-ghasts-1"),
+                        MessageConfig.logText(
+                                "logs.games.common.sky-island.spawn-team-happy-ghasts-4",
                                 team.getName(),
                                 team.getColorName()));
                 continue;
@@ -730,17 +734,19 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
             if (!mounts.spawn(team, baseLocation, harness)) {
                 slot.log(
                         Level.WARNING,
-                        MessageConfig.codeText("sky-island.spawn-team-happy-ghasts-1"),
-                        MessageConfig.codeText(
-                                "sky-island.spawn-team-happy-ghasts-3", team.getName()));
+                        MessageConfig.logText(
+                                "logs.games.common.sky-island.spawn-team-happy-ghasts-1"),
+                        MessageConfig.logText(
+                                "logs.games.common.sky-island.spawn-team-happy-ghasts-3",
+                                team.getName()));
                 continue;
             }
 
             slot.log(
                     Level.INFO,
-                    MessageConfig.codeText("sky-island.spawn-team-happy-ghasts-1"),
-                    MessageConfig.codeText(
-                            "sky-island.spawn-team-happy-ghasts-5",
+                    MessageConfig.logText("logs.games.common.sky-island.spawn-team-happy-ghasts-1"),
+                    MessageConfig.logText(
+                            "logs.games.common.sky-island.spawn-team-happy-ghasts-5",
                             team.getName(),
                             team.getColorName()));
             spawned++;
@@ -769,8 +775,10 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         if (mounts.eliminate(team)) {
             slot.log(
                     Level.INFO,
-                    MessageConfig.codeText("sky-island.spawn-team-happy-ghasts-1"),
-                    MessageConfig.codeText("sky-island.kill-team-happy-ghast-1", team.getName()));
+                    MessageConfig.logText("logs.games.common.sky-island.spawn-team-happy-ghasts-1"),
+                    MessageConfig.logText(
+                            "logs.games.common.sky-island.kill-team-happy-ghast-1",
+                            team.getName()));
         }
     }
 

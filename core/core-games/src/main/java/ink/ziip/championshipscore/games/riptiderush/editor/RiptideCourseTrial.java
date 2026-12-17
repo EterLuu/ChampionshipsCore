@@ -189,8 +189,8 @@ public final class RiptideCourseTrial implements Listener {
                                                     .getLogger()
                                                     .log(
                                                             java.util.logging.Level.SEVERE,
-                                                            MessageConfig.codeText(
-                                                                    "riptide-course-trial.start-1"),
+                                                            MessageConfig.logText(
+                                                                    "logs.games.RiptideRush.course-trial.start-1"),
                                                             error);
                                             trial.finish(
                                                     RiptideRushMessages.RIPTIDE_RUSH_TRIAL_ABORTED

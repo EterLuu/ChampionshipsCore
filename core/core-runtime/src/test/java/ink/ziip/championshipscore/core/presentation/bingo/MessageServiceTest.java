@@ -22,6 +22,18 @@ class MessageServiceTest {
         for (String locale : java.util.List.of("zh_CN", "en_US")) {
             var service = ink.ziip.championshipscore.support.BingoMessages.open(directory, locale);
             try {
+                assertEquals(
+                        "%arg2% / ready",
+                        MessageService.format("%arg1% / %arg2%", "%arg2%", "ready"));
+                org.junit.jupiter.api.Assertions.assertTrue(
+                        service.frozenTemplate("board.team_score").contains("{4}"));
+                org.junit.jupiter.api.Assertions.assertTrue(
+                        service.frozenTemplate("card.completed_at").contains("{0}"));
+                org.junit.jupiter.api.Assertions.assertTrue(
+                        net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                                .plainText()
+                                .serialize(service.component("card.completed_at", "12:34"))
+                                .contains("12:34"));
                 for (String key :
                         java.util.List.of(
                                 "remix.blind-revealed",

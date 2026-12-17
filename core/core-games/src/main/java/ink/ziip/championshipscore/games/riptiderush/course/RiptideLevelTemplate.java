@@ -48,19 +48,19 @@ public record RiptideLevelTemplate(
     public RiptideLevelTemplate {
         if (id == null || !id.matches("[a-z0-9_-]{1,48}"))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-level-template.text-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.level-template.text-1"));
         if (name == null
                 || name.isBlank()
                 || name.length() > 32
                 || name.chars().anyMatch(Character::isISOControl))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-level-template.text-2"));
+                    MessageConfig.codeText("studio.games.RiptideRush.level-template.text-2"));
         if (type == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-level-template.text-3"));
+                    MessageConfig.codeText("studio.games.RiptideRush.level-template.text-3"));
         if (type == RiptideLevelType.RHYTHM && blueprint != null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-level-template.text-4"));
+                    MessageConfig.codeText("studio.games.RiptideRush.level-template.text-4"));
         variant = variant == null ? "AUTO" : variant.toUpperCase(Locale.ROOT);
         if (type == RiptideLevelType.PASS && blueprint != null) variant = "CUSTOM";
         if (type == RiptideLevelType.PASS
@@ -68,11 +68,12 @@ public record RiptideLevelTemplate(
                 && blueprint == null
                 && enabled)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-level-template.text-5"));
+                    MessageConfig.codeText("studio.games.RiptideRush.level-template.text-5"));
         if (!(type == RiptideLevelType.PASS && variant.equals("CUSTOM"))
                 && !variants(type).contains(variant))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-level-template.text-6", name, variant));
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.text-6", name, variant));
         if (type == RiptideLevelType.PASS) maxUses = 1;
         if (weight < 1
                 || weight > 100
@@ -81,7 +82,7 @@ public record RiptideLevelTemplate(
                 || difficulty < 1
                 || difficulty > 3)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-level-template.text-7", name));
+                    MessageConfig.codeText("studio.games.RiptideRush.level-template.text-7", name));
     }
 
     public static List<String> variants(RiptideLevelType type) {
@@ -164,94 +165,222 @@ public record RiptideLevelTemplate(
 
     public static String variantName(String variant) {
         return switch (variant) {
-            case "AUTO" -> MessageConfig.codeText("riptide-level-template.variant-name-1");
-            case "CUSTOM" -> MessageConfig.codeText("riptide-level-template.variant-name-2");
-            case "GAP" -> MessageConfig.codeText("riptide-level-template.variant-name-3");
-            case "JUMP" -> MessageConfig.codeText("riptide-level-template.variant-name-4");
-            case "WEAVE" -> MessageConfig.codeText("riptide-level-template.variant-name-5");
-            case "ADD" -> MessageConfig.codeText("riptide-level-template.variant-name-6");
-            case "SUBTRACT" -> MessageConfig.codeText("riptide-level-template.variant-name-7");
-            case "MULTIPLY" -> MessageConfig.codeText("riptide-level-template.variant-name-8");
-            case "DOUBLE" -> MessageConfig.codeText("riptide-level-template.variant-name-9");
+            case "AUTO" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-1");
+            case "CUSTOM" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-2");
+            case "GAP" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-3");
+            case "JUMP" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-4");
+            case "WEAVE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-5");
+            case "ADD" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-6");
+            case "SUBTRACT" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-7");
+            case "MULTIPLY" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-8");
+            case "DOUBLE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-9");
             case "OBSERVE_COUNT" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-10");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-10");
             case "OBSERVE_ORDER" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-11");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-11");
             case "OBSERVE_EXTREME" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-12");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-12");
             case "OBSERVE_PARITY" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-13");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-13");
             case "OBSERVE_UNIQUE" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-14");
-            case "SHUTTER" -> MessageConfig.codeText("riptide-level-template.variant-name-15");
-            case "ALTERNATING" -> MessageConfig.codeText("riptide-level-template.variant-name-16");
-            case "DOUBLE_BEAT" -> MessageConfig.codeText("riptide-level-template.variant-name-17");
-            case "CENTER_SIDES" -> MessageConfig.codeText("riptide-level-template.variant-name-18");
-            case "SWEEP" -> MessageConfig.codeText("riptide-level-template.variant-name-19");
-            case "IN_OUT" -> MessageConfig.codeText("riptide-level-template.variant-name-20");
-            case "CROSS_BEAT" -> MessageConfig.codeText("riptide-level-template.variant-name-21");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-14");
+            case "SHUTTER" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-15");
+            case "ALTERNATING" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-16");
+            case "DOUBLE_BEAT" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-17");
+            case "CENTER_SIDES" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-18");
+            case "SWEEP" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-19");
+            case "IN_OUT" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-20");
+            case "CROSS_BEAT" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-21");
             case "HORIZONTAL_WINDOW" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-22");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-22");
             case "VERTICAL_WINDOW" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-23");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-23");
             case "WINDOW_SHUTTER" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-24");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-24");
             case "STAGGERED_WINDOWS" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-25");
-            case "TRIPLE_PULSE" -> MessageConfig.codeText("riptide-level-template.variant-name-26");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-25");
+            case "TRIPLE_PULSE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-26");
             case "LEFT_RIGHT_CENTER" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-27");
-            case "EDGE_SWAP" -> MessageConfig.codeText("riptide-level-template.variant-name-28");
-            case "PINBALL" -> MessageConfig.codeText("riptide-level-template.variant-name-29");
-            case "SNAKE" -> MessageConfig.codeText("riptide-level-template.variant-name-30");
-            case "CENTER_PULSE" -> MessageConfig.codeText("riptide-level-template.variant-name-31");
-            case "EDGE_PULSE" -> MessageConfig.codeText("riptide-level-template.variant-name-32");
-            case "FOLD" -> MessageConfig.codeText("riptide-level-template.variant-name-33");
-            case "SPLIT_MERGE" -> MessageConfig.codeText("riptide-level-template.variant-name-34");
-            case "REST_ACCENT" -> MessageConfig.codeText("riptide-level-template.variant-name-35");
-            case "MIRROR_CHASE" -> MessageConfig.codeText("riptide-level-template.variant-name-36");
-            case "DIAGONAL" -> MessageConfig.codeText("riptide-level-template.variant-name-37");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-27");
+            case "EDGE_SWAP" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-28");
+            case "PINBALL" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-29");
+            case "SNAKE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-30");
+            case "CENTER_PULSE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-31");
+            case "EDGE_PULSE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-32");
+            case "FOLD" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-33");
+            case "SPLIT_MERGE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-34");
+            case "REST_ACCENT" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-35");
+            case "MIRROR_CHASE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-36");
+            case "DIAGONAL" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-37");
             case "DOUBLE_WINDOW" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-38");
-            case "BACKBEAT" -> MessageConfig.codeText("riptide-level-template.variant-name-39");
-            case "QUICK_TURN" -> MessageConfig.codeText("riptide-level-template.variant-name-40");
-            case "ORE" -> MessageConfig.codeText("riptide-level-template.variant-name-41");
-            case "LOG" -> MessageConfig.codeText("riptide-level-template.variant-name-42");
-            case "NETHER" -> MessageConfig.codeText("riptide-level-template.variant-name-43");
-            case "COPPER" -> MessageConfig.codeText("riptide-level-template.variant-name-44");
-            case "WOOD" -> MessageConfig.codeText("riptide-level-template.variant-name-45");
-            case "TERRACOTTA" -> MessageConfig.codeText("riptide-level-template.variant-name-46");
-            case "STONE" -> MessageConfig.codeText("riptide-level-template.variant-name-47");
-            case "ZOMBIE" -> MessageConfig.codeText("riptide-level-template.variant-name-48");
-            case "HUSK" -> MessageConfig.codeText("riptide-level-template.variant-name-49");
-            case "SKELETON" -> MessageConfig.codeText("riptide-level-template.variant-name-50");
-            case "SPIDER" -> MessageConfig.codeText("riptide-level-template.variant-name-51");
-            case "CREEPER" -> MessageConfig.codeText("riptide-level-template.variant-name-52");
-            case "TWIN_ORBIT" -> MessageConfig.codeText("riptide-level-template.variant-name-53");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-38");
+            case "BACKBEAT" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-39");
+            case "QUICK_TURN" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-40");
+            case "ORE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-41");
+            case "LOG" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-42");
+            case "NETHER" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-43");
+            case "COPPER" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-44");
+            case "WOOD" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-45");
+            case "TERRACOTTA" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-46");
+            case "STONE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-47");
+            case "ZOMBIE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-48");
+            case "HUSK" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-49");
+            case "SKELETON" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-50");
+            case "SPIDER" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-51");
+            case "CREEPER" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-52");
+            case "TWIN_ORBIT" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-53");
             case "CENTER_RELEASE" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-54");
-            case "EDGE_RELAY" -> MessageConfig.codeText("riptide-level-template.variant-name-55");
-            case "THREE_LANES" -> MessageConfig.codeText("riptide-level-template.variant-name-56");
-            case "SPLIT_HOLD" -> MessageConfig.codeText("riptide-level-template.variant-name-57");
-            case "TRAVEL_PAUSE" -> MessageConfig.codeText("riptide-level-template.variant-name-58");
-            case "NARROW_WIDE" -> MessageConfig.codeText("riptide-level-template.variant-name-59");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-54");
+            case "EDGE_RELAY" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-55");
+            case "THREE_LANES" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-56");
+            case "SPLIT_HOLD" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-57");
+            case "TRAVEL_PAUSE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-58");
+            case "NARROW_WIDE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-59");
             case "CHECKER_PULSE" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-60");
-            case "SIDE_LOCK" -> MessageConfig.codeText("riptide-level-template.variant-name-61");
-            case "CENTER_ECHO" -> MessageConfig.codeText("riptide-level-template.variant-name-62");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-60");
+            case "SIDE_LOCK" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-61");
+            case "CENTER_ECHO" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-62");
             case "LIGHTHOUSE_BEAM" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-63");
-            case "TIDE_FAN" -> MessageConfig.codeText("riptide-level-template.variant-name-64");
-            case "LOCK_CHAMBER" -> MessageConfig.codeText("riptide-level-template.variant-name-65");
-            case "PILOT_LIGHTS" -> MessageConfig.codeText("riptide-level-template.variant-name-66");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-63");
+            case "TIDE_FAN" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-64");
+            case "LOCK_CHAMBER" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-65");
+            case "PILOT_LIGHTS" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-66");
             case "FERRY_CROSSING" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-67");
-            case "REEF_CHANNEL" -> MessageConfig.codeText("riptide-level-template.variant-name-68");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-67");
+            case "REEF_CHANNEL" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-68");
             case "BUOY_TRIANGLE" ->
-                    MessageConfig.codeText("riptide-level-template.variant-name-69");
-            case "FLOOD_TIDE" -> MessageConfig.codeText("riptide-level-template.variant-name-70");
-            case "HARBOR_BELL" -> MessageConfig.codeText("riptide-level-template.variant-name-71");
-            case "RIVER_BRAID" -> MessageConfig.codeText("riptide-level-template.variant-name-72");
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-69");
+            case "FLOOD_TIDE" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-70");
+            case "HARBOR_BELL" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-71");
+            case "RIVER_BRAID" ->
+                    MessageConfig.codeText(
+                            "studio.games.RiptideRush.level-template.variant-name-72");
             default -> variant;
         };
     }
@@ -277,7 +406,10 @@ public record RiptideLevelTemplate(
     public static RiptideLevelTemplate parse(Map<?, ?> row) {
         return new RiptideLevelTemplate(
                 string(row, "id", ""),
-                string(row, "name", MessageConfig.codeText("riptide-level-template.parse-1")),
+                string(
+                        row,
+                        "name",
+                        MessageConfig.codeText("studio.games.RiptideRush.level-template.parse-1")),
                 RiptideLevelType.parse(string(row, "type", "")),
                 string(row, "variant", "AUTO"),
                 Boolean.parseBoolean(string(row, "enabled", "true")),

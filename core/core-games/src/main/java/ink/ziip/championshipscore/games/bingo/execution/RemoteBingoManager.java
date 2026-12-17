@@ -138,11 +138,11 @@ public final class RemoteBingoManager extends BaseManager
                 plugin.getLogger()
                         .info(
                                 activationLog(
-                                        MessageConfig.codeText(
-                                                "remote-bingo-manager.ready", configuredWorkerId)));
+                                        MessageConfig.logText(
+                                                "logs.transport.bingo.ready", configuredWorkerId)));
             } else {
                 plugin.getLogger()
-                        .info(activationLog(MessageConfig.codeText("remote-bingo-manager.drain")));
+                        .info(activationLog(MessageConfig.logText("logs.transport.bingo.drain")));
             }
             initialActivation.complete(null);
         } catch (RuntimeException error) {
@@ -152,7 +152,7 @@ public final class RemoteBingoManager extends BaseManager
 
     private String activationLog(String detail) {
         return LogText.formatModuleLog(
-                "RemoteBingo", MessageConfig.codeText("remote-bingo-manager.activation"), detail);
+                "RemoteBingo", MessageConfig.logText("logs.transport.bingo.activation"), detail);
     }
 
     private void initializationFailed(Throwable failure) {
@@ -160,7 +160,7 @@ public final class RemoteBingoManager extends BaseManager
             plugin.getLogger()
                     .log(
                             Level.SEVERE,
-                            activationLog(MessageConfig.codeText("remote-bingo-manager.failed")),
+                            activationLog(MessageConfig.logText("logs.transport.bingo.failed")),
                             failure);
             closeResources();
         } finally {

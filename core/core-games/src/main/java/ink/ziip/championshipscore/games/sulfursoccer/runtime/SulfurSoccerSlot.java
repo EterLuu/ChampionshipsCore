@@ -94,7 +94,7 @@ public final class SulfurSoccerSlot extends ArenaSlot<SulfurSoccerConfig> implem
         } catch (IllegalArgumentException failure) {
             logGame(
                     Level.WARNING,
-                    MessageConfig.codeText("sulfur-soccer-area.try-start-game-1"),
+                    MessageConfig.logText("logs.games.SulfurSoccer.area.try-start-game-1"),
                     failure.getMessage());
             return false;
         }

@@ -217,7 +217,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         } catch (IllegalArgumentException failure) {
             slot.log(
                     Level.WARNING,
-                    MessageConfig.codeText("sulfur-soccer-area.start-game-preparation-1"),
+                    MessageConfig.logText("logs.games.SulfurSoccer.area.start-game-preparation-1"),
                     failure.getMessage());
             audience.message(
                     SulfurSoccerMessages.SULFUR_SOCCER_START_FAILED + " " + failure.getMessage());
@@ -243,7 +243,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         } catch (IllegalArgumentException failure) {
             slot.log(
                     Level.WARNING,
-                    MessageConfig.codeText("sulfur-soccer-area.start-game-preparation-2"),
+                    MessageConfig.logText("logs.games.SulfurSoccer.area.start-game-preparation-2"),
                     failure.getMessage());
             audience.message(
                     SulfurSoccerMessages.SULFUR_SOCCER_START_FAILED + " " + failure.getMessage());
@@ -262,7 +262,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         }
         if (slot.isEventRun()) beginWarmup();
         else {
-            audience.preparation(MessageConfig.codeText("sulfur-soccer-area.start-preparation"));
+            audience.preparation(MessageConfig.codeText("games.SulfurSoccer.start-preparation"));
             prepareKickoff();
         }
     }
@@ -274,7 +274,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                         : Material.getMaterial(colorName.toUpperCase(Locale.ROOT) + "_CONCRETE");
         if (material == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("sulfur-soccer-area.concrete-material-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.concrete-material-1"));
         return material;
     }
 
@@ -312,7 +312,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                 || concrete == null
                 || !concrete.name().endsWith("_CONCRETE"))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("sulfur-soccer-area.apply-goal-colors-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.apply-goal-colors-1"));
         Map<Vector, Material> original = new LinkedHashMap<>();
         BoundingBox shell = goal.clone().expand(1.0, 1.0, 1.0);
         int minX = (int) Math.floor(shell.getMinX());
@@ -371,7 +371,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                 () ->
                         startFinalCountdown(
                                 config.getKickoffCountdown(),
-                                GameMessages.GAME_SULFUR_SOCCER,
+                                slot.getGameTypeEnum().toString(),
                                 openingKickoff
                                         ? SulfurSoccerMessages.SULFUR_SOCCER_OPENING_TITLE
                                         : SulfurSoccerMessages.SULFUR_SOCCER_RESTART_TITLE,
@@ -695,13 +695,13 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         if (meta != null) {
             meta.displayName(
                     ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
-                                    MessageConfig.codeText("ux-p2.soccer-pearl-name"))
+                                    MessageConfig.codeText("games.SulfurSoccer.pearl-name"))
                             .decoration(
                                     net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
             meta.lore(
                     List.of(
                             ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
-                                            MessageConfig.codeText("ux-p2.soccer-pearl-lore"))
+                                            MessageConfig.codeText("games.SulfurSoccer.pearl-lore"))
                                     .decoration(
                                             net.kyori.adventure.text.format.TextDecoration.ITALIC,
                                             false)));
@@ -755,9 +755,9 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
 
     void refreshKeeperItems(Player player) {
         String[] names = {
-            MessageConfig.codeText("sulfur-soccer-area.restore-player-1"),
-            MessageConfig.codeText("sulfur-soccer-area.restore-player-2"),
-            MessageConfig.codeText("sulfur-soccer-area.restore-player-3")
+            MessageConfig.codeText("games.SulfurSoccer.block-left"),
+            MessageConfig.codeText("games.SulfurSoccer.block-center"),
+            MessageConfig.codeText("games.SulfurSoccer.block-right")
         };
         for (int slot = 0; slot < names.length; slot++) {
             boolean active = slot == keeperSlot;
@@ -777,7 +777,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                         List.of(
                                 net.kyori.adventure.text.Component.text(
                                                 MessageConfig.codeText(
-                                                        "sulfur-soccer-area.restore-player-4"))
+                                                        "games.SulfurSoccer.block-controls"))
                                         .decoration(
                                                 net.kyori.adventure.text.format.TextDecoration
                                                         .ITALIC,

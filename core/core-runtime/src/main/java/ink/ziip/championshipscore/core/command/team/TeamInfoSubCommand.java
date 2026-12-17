@@ -19,8 +19,8 @@ public class TeamInfoSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "info",
-                MessageConfig.codeText("team-info-sub-command.constructor-1"),
-                MessageConfig.codeText("team-info-sub-command.constructor-2"));
+                MessageConfig.codeText("team.command.info.description"),
+                MessageConfig.codeText("team.command.info.usage"));
     }
 
     @Override

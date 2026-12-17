@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 
 @ExtendWith(ConfigurationStateExtension.class)
 class GameMessageIntegrationTest {
-    private static final String KEY = "core-messages.format-admin-info-1";
+    private static final String KEY = "admin.feedback.info";
 
     private static MessageConfig config() throws Exception {
 
@@ -40,8 +40,12 @@ class GameMessageIntegrationTest {
     @Test
     void everyProductionTextReferenceExistsAndSourceContainsNoHanCharacters() throws Exception {
         var defaults = defaults();
-        var reference = Pattern.compile("MessageConfig\\.codeText\\(\\s*\"([^\"]+)\"");
+        var reference =
+                Pattern.compile(
+                        "MessageConfig\\.(?:codeText|logText|legacyText|sidebarTemplate)\\(\\s*\"([^\"]+)\"");
         var errors = new ArrayList<String>();
+        var fieldReads = new java.util.HashSet<String>();
+        var messageField = Pattern.compile("\\b(\\w+Messages)\\s*\\.\\s*([A-Z][A-Z0-9_]*)\\b");
         for (String module :
                 java.util.List.of("core-spi", "core-runtime", "core-games", "core-plugin"))
             try (var sources = Files.walk(Path.of("..", module, "src/main/java"))) {
@@ -54,12 +58,20 @@ class GameMessageIntegrationTest {
                                             Character.UnicodeScript.of(c)
                                                     == Character.UnicodeScript.HAN))
                         errors.add(source + " contains Han characters");
+                    var fields = messageField.matcher(text);
+                    while (fields.find()) fieldReads.add(fields.group(1) + "." + fields.group(2));
                     var matcher = reference.matcher(text);
                     while (matcher.find())
-                        if (!defaults.isString("code-text." + matcher.group(1)))
+                        if (!defaults.isString(matcher.group(1)))
                             errors.add(source + " has missing message: " + matcher.group(1));
                 }
             }
+        for (var field :
+                ink.ziip.championshipscore.core.config.ConfigurationFields.of(
+                        MessageConfig.class)) {
+            String name = field.getDeclaringClass().getSimpleName() + "." + field.getName();
+            if (!fieldReads.contains(name)) errors.add("No production reader for " + name);
+        }
         assertEquals(java.util.List.of(), errors);
     }
 
@@ -69,16 +81,17 @@ class GameMessageIntegrationTest {
         var document = defaults();
         // Trigger enum initialization before replacing its labels.
         RiptideLevelType.MATH.displayName();
-        document.set("code-text." + KEY, "[%arg2%] %arg1% / %arg2%");
-        document.set("code-text.riptide-level-type.math-1", "custom label");
+        document.set(KEY, "[%arg2%] %arg1% / %arg2%");
+        document.set("games.RiptideRush.level-type.math-1", "custom label");
         config.loadFromConfiguration(document);
         assertEquals("[second] first / second", MessageConfig.codeText(KEY, "first", "second"));
         assertEquals("custom label", RiptideLevelType.MATH.displayName());
-        document.set("code-text", null);
+        document.set(KEY, null);
+        document.set("games.RiptideRush.level-type.math-1", null);
         config.loadFromConfiguration(document);
-        assertEquals(defaults().getString("code-text." + KEY), MessageConfig.codeText(KEY));
+        assertEquals(defaults().getString(KEY), MessageConfig.codeText(KEY));
         assertEquals(
-                defaults().getString("code-text.riptide-level-type.math-1"),
+                defaults().getString("games.RiptideRush.level-type.math-1"),
                 RiptideLevelType.MATH.displayName());
     }
 }

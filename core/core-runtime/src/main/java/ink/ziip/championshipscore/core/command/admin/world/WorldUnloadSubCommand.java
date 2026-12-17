@@ -21,8 +21,8 @@ public class WorldUnloadSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "unload",
-                MessageConfig.codeText("world-unload-sub-command.constructor-1"),
-                MessageConfig.codeText("world-unload-sub-command.constructor-2"));
+                MessageConfig.codeText("admin.world.command.unload.description"),
+                MessageConfig.codeText("admin.world.command.unload.usage"));
     }
 
     @Override

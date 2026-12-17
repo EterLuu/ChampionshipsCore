@@ -4,7 +4,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 /** One validated snapshot for material labels; the material itself remains translatable. */
 public record MaterialDisplayFormat(int columns, String style, String entry, String separator) {
-    public static final String PATH = "buildmart.material-display.";
+    public static final String PATH = "presentation.material-display.";
 
     public MaterialDisplayFormat {
         if (columns < 1) throw new IllegalArgumentException(PATH + "columns must be positive");

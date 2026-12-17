@@ -46,7 +46,7 @@ public final class SulfurSoccerEvents {
                     ink.ziip.championshipscore.core.presentation.text.CoreMessages.sendActionBar(
                             event.getPlayer(),
                             ink.ziip.championshipscore.core.config.message.MessageConfig.codeText(
-                                    "ux-p2.soccer-early-swing"));
+                                    "games.SulfurSoccer.early-swing"));
                 }
             }
         } else if (!session.slot().notAreaPlayer(event.getPlayer())

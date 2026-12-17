@@ -186,12 +186,10 @@ class SulfurSoccerSessionTest {
             subtitleMethod.setAccessible(true);
             String originalCount = GameMessages.GAME_START_COUNT_DOWN_TITLE;
             String originalSub = GameMessages.GAME_START_COUNT_DOWN_SUBTITLE;
-            String originalName = GameMessages.GAME_SULFUR_SOCCER;
             try {
                 GameMessages.GAME_START_COUNT_DOWN_TITLE = "&#ff6b26&l%time%";
                 GameMessages.GAME_START_COUNT_DOWN_SUBTITLE =
                         "&#fff566&l%game% &#bababa•&#ededed 即将开始";
-                GameMessages.GAME_SULFUR_SOCCER = "硫方足球";
                 set("gameTypeEnum", ink.ziip.championshipscore.spi.game.GameTypeEnum.SulfurSoccer);
                 assertEquals("&#ff6b26&l5", titleMethod.invoke(area.slot(), 5));
                 assertEquals(
@@ -200,7 +198,6 @@ class SulfurSoccerSessionTest {
             } finally {
                 GameMessages.GAME_START_COUNT_DOWN_TITLE = originalCount;
                 GameMessages.GAME_START_COUNT_DOWN_SUBTITLE = originalSub;
-                GameMessages.GAME_SULFUR_SOCCER = originalName;
             }
         }
 

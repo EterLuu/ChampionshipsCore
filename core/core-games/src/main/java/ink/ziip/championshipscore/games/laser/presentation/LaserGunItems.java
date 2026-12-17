@@ -57,9 +57,9 @@ public final class LaserGunItems {
     static Map<String, String> presentation(LaserGun gun) {
         String controls =
                 switch (gun) {
-                    case SNIPER -> "laser-gun-controls.sniper";
-                    case SMG, MACHINE -> "laser-gun-controls.automatic";
-                    default -> "laser-gun-controls.single";
+                    case SNIPER -> "games.common.laser-gun-controls.sniper";
+                    case SMG, MACHINE -> "games.common.laser-gun-controls.automatic";
+                    default -> "games.common.laser-gun-controls.single";
                 };
         return Map.of(
                 "name", gunName(gun),
@@ -153,7 +153,7 @@ public final class LaserGunItems {
         if (protectionTicks > 0)
             text +=
                     MessageConfig.codeText(
-                            "laser-combat.protection", formatSeconds(protectionTicks));
+                            "games.common.laser-combat.protection", formatSeconds(protectionTicks));
         player.sendActionBar(LegacyText.component(text));
     }
 

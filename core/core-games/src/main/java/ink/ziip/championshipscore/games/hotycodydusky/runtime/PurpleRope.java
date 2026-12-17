@@ -370,7 +370,8 @@ final class PurpleRope {
             if (state == null) {
                 trapped.put(id, new Trapped());
                 p.playSound(p.getLocation(), Sound.BLOCK_SOUL_SAND_STEP, 0.8f, 0.5f);
-                CoreMessages.sendActionBar(p, MessageConfig.codeText("hoty-items.rope-grab"));
+                CoreMessages.sendActionBar(
+                        p, MessageConfig.codeText("games.HotyCodyDusky.items.rope-grab"));
             }
         }
         for (UUID id : List.copyOf(trapped.keySet())) {
@@ -440,7 +441,8 @@ final class PurpleRope {
             tugResetTick = -1;
             whipStartTick = now;
             applyFrame(computeFrame(segmentLength, ANGLES_WHIP_PULL), 5);
-            CoreMessages.sendActionBar(p, MessageConfig.codeText("hoty-items.escaped"));
+            CoreMessages.sendActionBar(
+                    p, MessageConfig.codeText("games.HotyCodyDusky.items.escaped"));
             return true;
         }
 
@@ -474,7 +476,9 @@ final class PurpleRope {
         CoreMessages.sendActionBar(
                 p,
                 MessageConfig.codeText(
-                        clicks % 2 == 0 ? "hoty-items.rope-right" : "hoty-items.rope-left",
+                        clicks % 2 == 0
+                                ? "games.HotyCodyDusky.items.rope-right"
+                                : "games.HotyCodyDusky.items.rope-left",
                         clicks));
     }
 

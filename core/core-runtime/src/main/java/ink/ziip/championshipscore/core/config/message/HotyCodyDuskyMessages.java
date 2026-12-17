@@ -6,48 +6,48 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class HotyCodyDuskyMessages {
     private HotyCodyDuskyMessages() {}
 
-    @ConfigOption(path = "hotycodydusky.start-preparation")
+    @ConfigOption(path = "games.HotyCodyDusky.start-preparation")
     public static String HOTY_CODY_DUSKY_START_PREPARATION;
 
-    @ConfigOption(path = "hotycodydusky.game-start-soon-title")
+    @ConfigOption(path = "games.HotyCodyDusky.game-start-soon-title")
     public static String HOTY_CODY_DUSKY_GAME_START_SOON_TITLE;
 
-    @ConfigOption(path = "hotycodydusky.game-start-title")
+    @ConfigOption(path = "games.HotyCodyDusky.game-start-title")
     public static String HOTY_CODY_DUSKY_GAME_START_TITLE;
 
-    @ConfigOption(path = "hotycodydusky.game-start-subtitle")
+    @ConfigOption(path = "games.HotyCodyDusky.game-start-subtitle")
     public static String HOTY_CODY_DUSKY_GAME_START_SUBTITLE;
 
-    @ConfigOption(path = "hotycodydusky.game-end-title")
+    @ConfigOption(path = "games.HotyCodyDusky.game-end-title")
     public static String HOTY_CODY_DUSKY_GAME_END_TITLE;
 
-    @ConfigOption(path = "hotycodydusky.game-end-subtitle")
+    @ConfigOption(path = "games.HotyCodyDusky.game-end-subtitle")
     public static String HOTY_CODY_DUSKY_GAME_END_SUBTITLE;
 
-    @ConfigOption(path = "hotycodydusky.action-bar-count-down")
+    @ConfigOption(path = "games.HotyCodyDusky.action-bar-count-down")
     public static String HOTY_CODY_DUSKY_ACTION_BAR_COUNT_DOWN;
 
-    @ConfigOption(path = "hotycodydusky.give-cody-to-player")
+    @ConfigOption(path = "games.HotyCodyDusky.give-cody-to-player")
     public static String HOTY_CODY_DUSKY_GIVE_CODY_TO_PLAYER;
 
-    @ConfigOption(path = "hotycodydusky.player-death")
+    @ConfigOption(path = "games.HotyCodyDusky.player-death")
     public static String HOTY_CODY_DUSKY_PLAYER_DEATH;
 
-    @ConfigOption(path = "hotycodydusky.player-received-cody")
+    @ConfigOption(path = "games.HotyCodyDusky.player-received-cody")
     public static String HOTY_CODY_DUSKY_PLAYER_RECEIVED_CODY;
 
-    @ConfigOption(path = "hotycodydusky.player-leave")
+    @ConfigOption(path = "games.HotyCodyDusky.player-leave")
     public static String HOTY_CODY_DUSKY_PLAYER_LEAVE;
 
-    @ConfigOption(path = "hotycodydusky.whole-team-was-killed")
+    @ConfigOption(path = "games.HotyCodyDusky.whole-team-was-killed")
     public static String HOTY_CODY_DUSKY_WHOLE_TEAM_WAS_KILLED;
 
-    @ConfigOption(path = "hotycodydusky.intermission")
+    @ConfigOption(path = "games.HotyCodyDusky.intermission")
     public static String INTERMISSION;
 
-    @ConfigOption(path = "hotycodydusky.immunity")
+    @ConfigOption(path = "games.HotyCodyDusky.immunity")
     public static String IMMUNITY;
 
-    @ConfigOption(path = "hotycodydusky.scatter")
+    @ConfigOption(path = "games.HotyCodyDusky.scatter")
     public static String SCATTER;
 }

@@ -28,7 +28,7 @@ public class AdminReloadSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "reload",
-                MessageConfig.codeText("admin-reload-sub-command.constructor-1"),
+                MessageConfig.codeText("admin.command.reload.description"),
                 "/cc admin reload --confirm");
     }
 

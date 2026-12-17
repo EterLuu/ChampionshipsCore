@@ -207,7 +207,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 
 ## Map Studio
 
-整组命令要求 `cc.admin`。下表的“玩家”要求在线玩家，“编辑者”还需持有当前编辑会话，“均可”包括控制台。游戏使用[命令名](../02-games/01-games.md)，地图使用登记名。建图流程与按键见 [Map Studio 指南](../02-games/03-map-editing.md)。
+整组命令要求 `cc.admin`。下表的“玩家”要求在线玩家，“编辑者”还需持有当前编辑会话，“均可”包括控制台。游戏使用[命令名](../02-games/01-games.md)，地图使用登记名。建图流程与按键见 [Map Studio 指南](../02-games/03-map-editing.md)。命令用法与反馈由 `config/message.yml` 的 `studio.command`、`studio.session` 和 `studio.template` 管理。
 
 | 命令 | 执行者 | 行为 |
 | --- | --- | --- |

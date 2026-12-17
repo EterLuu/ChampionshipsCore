@@ -67,7 +67,7 @@ public final class DailyPartyManager {
                 || !daily.canJoinParty(target)) return null;
         DailyParty party = invite.party();
         if (daily.isPartyInSession(party)) return null;
-        daily.pauseParty(party, MessageConfig.codeText("daily-party-manager.accept-1"));
+        daily.pauseParty(party, MessageConfig.codeText("daily.party.membership-changed"));
         if (!party.add(target)) return null;
         partyByPlayer.put(target, party);
         return party;
@@ -76,7 +76,7 @@ public final class DailyPartyManager {
     public synchronized boolean leave(@NotNull UUID player) {
         DailyParty party = partyByPlayer.get(player);
         if (party == null || daily.isPartyInSession(party)) return false;
-        daily.pauseParty(party, MessageConfig.codeText("daily-party-manager.accept-1"));
+        daily.pauseParty(party, MessageConfig.codeText("daily.party.membership-changed"));
         partyByPlayer.remove(player, party);
         party.remove(player);
         if (party.size() == 0) removeParty(party);
@@ -86,7 +86,7 @@ public final class DailyPartyManager {
     public synchronized boolean disband(@NotNull UUID leader) {
         DailyParty party = partyByPlayer.get(leader);
         if (party == null || !party.isLeader(leader) || daily.isPartyInSession(party)) return false;
-        daily.pauseParty(party, MessageConfig.codeText("daily-party-manager.disband-1"));
+        daily.pauseParty(party, MessageConfig.codeText("daily.party.disband-reason"));
         removeParty(party);
         return true;
     }
@@ -95,7 +95,7 @@ public final class DailyPartyManager {
     synchronized void handleOffline(@NotNull UUID player) {
         DailyParty party = partyByPlayer.get(player);
         if (party == null) return;
-        daily.pauseParty(party, MessageConfig.codeText("daily-party-manager.handle-offline-1"));
+        daily.pauseParty(party, MessageConfig.codeText("daily.party.offline-pause"));
         Set<UUID> members = party.members();
         UUID nextOnline =
                 members.stream()
@@ -111,8 +111,7 @@ public final class DailyPartyManager {
                     newLeader != null
                             ? newLeader.getName()
                             : DailyPartyPresentation.playerName(nextOnline);
-            String notice =
-                    MessageConfig.codeText("ux-p1.daily-party-leader-transferred", leaderName);
+            String notice = MessageConfig.codeText("daily.party.leader-transferred", leaderName);
             for (UUID member : party.members()) {
                 if (Bukkit.getPlayer(member) != null) daily.message(member, notice);
             }

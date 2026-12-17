@@ -6,39 +6,39 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class TGTTOSMessages {
     private TGTTOSMessages() {}
 
-    @ConfigOption(path = "tgttos.start-preparation")
+    @ConfigOption(path = "games.TGTTOS.start-preparation")
     public static String TGTTOS_START_PREPARATION;
 
-    @ConfigOption(path = "tgttos.game-start-soon-title")
+    @ConfigOption(path = "games.TGTTOS.game-start-soon-title")
     public static String TGTTOS_GAME_START_SOON_TITLE;
 
-    @ConfigOption(path = "tgttos.game-start-title")
+    @ConfigOption(path = "games.TGTTOS.game-start-title")
     public static String TGTTOS_GAME_START_TITLE;
 
-    @ConfigOption(path = "tgttos.game-start-subtitle")
+    @ConfigOption(path = "games.TGTTOS.game-start-subtitle")
     public static String TGTTOS_GAME_START_SUBTITLE;
 
-    @ConfigOption(path = "tgttos.game-end-title")
+    @ConfigOption(path = "games.TGTTOS.game-end-title")
     public static String TGTTOS_GAME_END_TITLE;
 
-    @ConfigOption(path = "tgttos.game-end-subtitle")
+    @ConfigOption(path = "games.TGTTOS.game-end-subtitle")
     public static String TGTTOS_GAME_END_SUBTITLE;
 
-    @ConfigOption(path = "tgttos.action-bar-count-down")
+    @ConfigOption(path = "games.TGTTOS.action-bar-count-down")
     public static String TGTTOS_ACTION_BAR_COUNT_DOWN;
 
-    @ConfigOption(path = "tgttos.arrived-at-end-point")
+    @ConfigOption(path = "games.TGTTOS.arrived-at-end-point")
     public static String TGTTOS_ARRIVED_AT_POINT;
 
-    @ConfigOption(path = "tgttos.team-arrived-at-end-point")
+    @ConfigOption(path = "games.TGTTOS.team-arrived-at-end-point")
     public static String TGTTOS_TEAM_ARRIVED_AT_POINT;
 
-    @ConfigOption(path = "tgttos.return-reason.accident")
+    @ConfigOption(path = "games.TGTTOS.return-reason.accident")
     public static String TGTTOS_RETURN_REASON_ACCIDENT;
 
-    @ConfigOption(path = "tgttos.fall-into-void")
+    @ConfigOption(path = "games.TGTTOS.fall-into-void")
     public static String TGTTOS_FALL_INTO_VOID;
 
-    @ConfigOption(path = "tgttos.return-to-start")
+    @ConfigOption(path = "games.TGTTOS.return-to-start")
     public static String TGTTOS_RETURN_TO_START;
 }

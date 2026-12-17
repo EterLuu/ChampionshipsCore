@@ -22,7 +22,7 @@ public final class PlaySubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "play",
-                MessageConfig.codeText("play-sub-command.constructor-1"),
+                MessageConfig.codeText("daily.queue.command.description"),
                 "/cc play [leave|leaderboard]",
                 PLAYER_PERMISSION);
     }

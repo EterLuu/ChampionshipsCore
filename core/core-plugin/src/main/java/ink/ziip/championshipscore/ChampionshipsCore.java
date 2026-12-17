@@ -124,9 +124,9 @@ public final class ChampionshipsCore extends RuntimePlugin {
             String message =
                     LogText.formatModuleLog(
                             "Bootstrap",
-                            MessageConfig.codeText("championships-core.on-enable-1"),
-                            MessageConfig.codeText(
-                                    "championships-core.on-enable-2",
+                            MessageConfig.logText("logs.bootstrap.on-enable-1"),
+                            MessageConfig.logText(
+                                    "logs.bootstrap.on-enable-2",
                                     String.join(", ", missingDependencies)));
             if (getLogManager() != null) getLogManager().important(message);
             else getLogger().severe(message);
@@ -145,10 +145,10 @@ public final class ChampionshipsCore extends RuntimePlugin {
                             scheduleBootstrap(
                                     generation,
                                     failure,
-                                    "championships-core.finish-bootstrap-2",
+                                    "logs.bootstrap.finish-bootstrap-2",
                                     () -> finishManagerBootstrap(generation, startNanos)));
         } catch (RuntimeException failure) {
-            failBootstrap("championships-core.construction-failed", failure);
+            failBootstrap("logs.bootstrap.construction-failed", failure);
         }
     }
 
@@ -173,7 +173,7 @@ public final class ChampionshipsCore extends RuntimePlugin {
                                 try {
                                     action.run();
                                 } catch (RuntimeException error) {
-                                    failBootstrap("championships-core.activation-failed", error);
+                                    failBootstrap("logs.bootstrap.activation-failed", error);
                                 }
                             });
         } catch (RuntimeException rejected) {
@@ -181,7 +181,7 @@ public final class ChampionshipsCore extends RuntimePlugin {
                 getLogger()
                         .log(
                                 Level.SEVERE,
-                                bootstrapError("championships-core.schedule-failed"),
+                                bootstrapError("logs.bootstrap.schedule-failed"),
                                 rejected);
         }
     }
@@ -189,8 +189,8 @@ public final class ChampionshipsCore extends RuntimePlugin {
     private String bootstrapError(String key) {
         return LogText.formatModuleLog(
                 "Bootstrap",
-                MessageConfig.codeText("championships-core.finish-manager-bootstrap-2"),
-                MessageConfig.codeText(key));
+                MessageConfig.logText("logs.bootstrap.finish-manager-bootstrap-2"),
+                MessageConfig.logText(key));
     }
 
     private void failBootstrap(String key, Throwable failure) {
@@ -208,7 +208,7 @@ public final class ChampionshipsCore extends RuntimePlugin {
                                 scheduleBootstrap(
                                         generation,
                                         failure,
-                                        "championships-core.activation-failed",
+                                        "logs.bootstrap.activation-failed",
                                         () -> completeBootstrap(generation, startNanos)));
     }
 
@@ -225,9 +225,9 @@ public final class ChampionshipsCore extends RuntimePlugin {
         String readyMessage =
                 LogText.formatModuleLog(
                         "Bootstrap",
-                        MessageConfig.codeText("championships-core.finish-manager-bootstrap-2"),
-                        MessageConfig.codeText(
-                                "championships-core.ready",
+                        MessageConfig.logText("logs.bootstrap.finish-manager-bootstrap-2"),
+                        MessageConfig.logText(
+                                "logs.bootstrap.ready",
                                 CCConfig.MODE,
                                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)));
         if (getLogManager() != null) getLogManager().important(readyMessage);

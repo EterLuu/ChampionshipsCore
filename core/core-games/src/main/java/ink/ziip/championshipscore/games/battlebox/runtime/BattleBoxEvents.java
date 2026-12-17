@@ -125,7 +125,7 @@ record BattleBoxEvents(BattleBoxSession session) {
         var notice =
                 LegacyText.component(
                         MessageConfig.codeText(
-                                "ux-p3.battlebox-kit-team-claim",
+                                "games.BattleBox.kit-team-claim",
                                 CoreMessages.formatPlayerName(plugin, player),
                                 type.toString()));
         for (Player mate : team.getOnlinePlayers())

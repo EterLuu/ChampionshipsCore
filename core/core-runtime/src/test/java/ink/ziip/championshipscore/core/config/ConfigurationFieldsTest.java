@@ -14,6 +14,18 @@ import java.util.List;
 
 class ConfigurationFieldsTest {
     @Test
+    void allMessageOptionsHaveBundledValues() {
+        var document = ink.ziip.championshipscore.support.BundledYaml.load("message.yml");
+        for (var field :
+                ConfigurationFields.of(
+                        ink.ziip.championshipscore.core.config.message.MessageConfig.class)) {
+            var path = field.getAnnotation(ConfigOption.class).path();
+            assertTrue(document.isSet(path), path);
+            assertTrue(field.getType().isInstance(document.get(path)), path);
+        }
+    }
+
+    @Test
     void serverConfigHasNoChatTemplates() {
         assertFalse(
                 ConfigurationFields.of(CCConfig.class).stream()

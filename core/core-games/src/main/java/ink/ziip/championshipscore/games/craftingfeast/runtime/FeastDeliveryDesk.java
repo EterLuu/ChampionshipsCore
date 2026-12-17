@@ -141,7 +141,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
                                     ? " "
                                             + ink.ziip.championshipscore.core.config.message
                                                     .MessageConfig.codeText(
-                                                    "ux-p2.feast-delivery-misplaced")
+                                                    "games.CraftingFeast.delivery-misplaced")
                                     : "";
             label.text(
                     LegacyText.component(
@@ -150,7 +150,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
                 if (warnedMisplacedSlots.add(slotIndex)) {
                     restaurant.teamActionBar(
                             ink.ziip.championshipscore.core.config.message.MessageConfig.codeText(
-                                    "ux-p2.feast-delivery-wrong-in-slot", order.number()));
+                                    "games.CraftingFeast.delivery-wrong-in-slot", order.number()));
                     restaurant.teamSound(Sound.ENTITY_VILLAGER_NO, 0.85f);
                 }
             } else {
@@ -307,7 +307,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
                             ? FeastKitchen.text("delivery-ready")
                             : misplaced(order)
                                     ? ink.ziip.championshipscore.core.config.message.MessageConfig
-                                            .codeText("ux-p2.feast-delivery-misplaced")
+                                            .codeText("games.CraftingFeast.delivery-misplaced")
                                     : "";
             text.append('\n').append(FeastKitchen.text("delivery-ticket", order.number(), badge));
         }

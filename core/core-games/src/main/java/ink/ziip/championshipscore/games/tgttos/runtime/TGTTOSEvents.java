@@ -107,12 +107,10 @@ public class TGTTOSEvents {
                 String reason =
                         switch (event.getCause()) {
                             case FLY_INTO_WALL ->
-                                    MessageConfig.codeText("tgttos-handler.on-player-damaged-1");
-                            case LAVA ->
-                                    MessageConfig.codeText("tgttos-handler.on-player-damaged-2");
-                            case VOID ->
-                                    MessageConfig.codeText("tgttos-handler.on-player-damaged-3");
-                            default -> MessageConfig.codeText("tgttos-handler.on-player-damaged-4");
+                                    MessageConfig.codeText("games.TGTTOS.on-player-damaged-1");
+                            case LAVA -> MessageConfig.codeText("games.TGTTOS.on-player-damaged-2");
+                            case VOID -> MessageConfig.codeText("games.TGTTOS.on-player-damaged-3");
+                            default -> MessageConfig.codeText("games.TGTTOS.on-player-damaged-4");
                         };
                 session.resetElytraPlayerToStart(player, reason);
                 return;
@@ -180,8 +178,7 @@ public class TGTTOSEvents {
 
         if (session.updateElytraLandingState(player)) {
             session.resetElytraPlayerToStart(
-                    player,
-                    MessageConfig.codeText("tgttos-handler.handle-routed-player-move-low-1"));
+                    player, MessageConfig.codeText("games.TGTTOS.handle-routed-player-move-low-1"));
             return;
         }
 
@@ -198,8 +195,7 @@ public class TGTTOSEvents {
                 if (session.slot().getGameConfig().getAreaType().equals("ELYTRA")) {
                     session.resetElytraPlayerToStart(
                             player,
-                            MessageConfig.codeText(
-                                    "tgttos-handler.handle-routed-player-move-low-2"));
+                            MessageConfig.codeText("games.TGTTOS.handle-routed-player-move-low-2"));
                     return;
                 }
 

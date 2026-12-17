@@ -21,8 +21,8 @@ public class MemberDeleteSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "delete",
-                MessageConfig.codeText("member-delete-sub-command.constructor-1"),
-                MessageConfig.codeText("member-delete-sub-command.constructor-2"));
+                MessageConfig.codeText("team.member.command.delete.description"),
+                MessageConfig.codeText("team.member.command.delete.usage"));
     }
 
     @Override

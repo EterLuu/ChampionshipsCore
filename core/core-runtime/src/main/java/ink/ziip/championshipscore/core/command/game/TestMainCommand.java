@@ -31,7 +31,7 @@ public final class TestMainCommand extends BaseMainCommand {
         super(
                 plugin,
                 "test",
-                MessageConfig.codeText("test-session.description"),
+                MessageConfig.codeText("admin.test-session.description"),
                 TEST_AUTOMATION_PERMISSION);
     }
 
@@ -59,7 +59,8 @@ public final class TestMainCommand extends BaseMainCommand {
                         CoreMessages.sendAdminSuccess(
                                 sender,
                                 MessageConfig.codeText(
-                                        "test-session.created", control.create(args).sessionId()));
+                                        "admin.test-session.created",
+                                        control.create(args).sessionId()));
                 case "lease" -> registerLease(sender, manager, args);
                 case "join" -> join(sender, manager, args);
                 case "leave" -> leave(sender, manager, args);
@@ -71,7 +72,8 @@ public final class TestMainCommand extends BaseMainCommand {
             }
         } catch (RuntimeException failure) {
             CoreMessages.sendAdminError(
-                    sender, MessageConfig.codeText("test-session.error", failure.getMessage()));
+                    sender,
+                    MessageConfig.codeText("admin.test-session.error", failure.getMessage()));
             sendUsage(sender);
         }
         return true;
@@ -92,7 +94,7 @@ public final class TestMainCommand extends BaseMainCommand {
                                                 CoreMessages.sendAdminSuccess(
                                                         sender,
                                                         MessageConfig.codeText(
-                                                                "test-session.lease-registered",
+                                                                "admin.test-session.lease-registered",
                                                                 "cc-web "
                                                                         + count
                                                                         + " Bot lease(s)"));
@@ -100,7 +102,7 @@ public final class TestMainCommand extends BaseMainCommand {
                                                 CoreMessages.sendAdminError(
                                                         sender,
                                                         MessageConfig.codeText(
-                                                                "test-session.error",
+                                                                "admin.test-session.error",
                                                                 failure.getMessage()));
                                         };
                                 if (org.bukkit.Bukkit.isPrimaryThread()) feedback.run();
@@ -111,7 +113,8 @@ public final class TestMainCommand extends BaseMainCommand {
         }
         manager.registerSignedLease(args[1], Instant.now());
         CoreMessages.sendAdminSuccess(
-                sender, MessageConfig.codeText("test-session.lease-registered", "signed token"));
+                sender,
+                MessageConfig.codeText("admin.test-session.lease-registered", "signed token"));
     }
 
     private void join(CommandSender sender, TestSessionManager manager, String[] args) {
@@ -119,7 +122,7 @@ public final class TestMainCommand extends BaseMainCommand {
             throw new IllegalArgumentException("usage: /cc game test join <team>");
         manager.joinDeveloper(Integer.parseInt(args[1]), player);
         CoreMessages.sendAdminSuccess(
-                sender, MessageConfig.codeText("test-session.developer-joined", args[1]));
+                sender, MessageConfig.codeText("admin.test-session.developer-joined", args[1]));
     }
 
     private void leave(CommandSender sender, TestSessionManager manager, String[] args) {
@@ -127,7 +130,7 @@ public final class TestMainCommand extends BaseMainCommand {
             throw new IllegalArgumentException("usage: /cc game test leave");
         String bot = manager.leaveDeveloper(findDeveloperTeam(manager, player), player);
         CoreMessages.sendAdminSuccess(
-                sender, MessageConfig.codeText("test-session.developer-left", bot));
+                sender, MessageConfig.codeText("admin.test-session.developer-left", bot));
     }
 
     private void spectate(CommandSender sender, TestSessionManager manager, String[] args) {
@@ -139,25 +142,25 @@ public final class TestMainCommand extends BaseMainCommand {
             if (!manager.leaveDeveloperSpectator(player))
                 throw new IllegalStateException("you are not spectating the test game");
             CoreMessages.sendAdminSuccess(
-                    sender, MessageConfig.codeText("test-session.spectator-left"));
+                    sender, MessageConfig.codeText("admin.test-session.spectator-left"));
             return;
         }
         if (!manager.spectateDeveloper(player))
             throw new IllegalStateException("test game has no available spectator instance");
         CoreMessages.sendAdminSuccess(
-                sender, MessageConfig.codeText("test-session.spectator-joined"));
+                sender, MessageConfig.codeText("admin.test-session.spectator-joined"));
     }
 
     private void status(CommandSender sender, TestSessionManager manager) {
         var status = manager.status();
         if (status == null) {
-            CoreMessages.sendAdminInfo(sender, MessageConfig.codeText("test-session.none"));
+            CoreMessages.sendAdminInfo(sender, MessageConfig.codeText("admin.test-session.none"));
             return;
         }
         CoreMessages.sendAdminInfo(
                 sender,
                 MessageConfig.codeText(
-                        "test-session.status",
+                        "admin.test-session.status",
                         status.sessionId(),
                         status.mode(),
                         status.state(),
@@ -180,12 +183,13 @@ public final class TestMainCommand extends BaseMainCommand {
                                         if (failure == null)
                                             CoreMessages.sendAdminSuccess(
                                                     sender,
-                                                    MessageConfig.codeText("test-session.stopped"));
+                                                    MessageConfig.codeText(
+                                                            "admin.test-session.stopped"));
                                         else
                                             CoreMessages.sendAdminError(
                                                     sender,
                                                     MessageConfig.codeText(
-                                                            "test-session.error",
+                                                            "admin.test-session.error",
                                                             "cleanup incomplete: "
                                                                     + failure.getMessage()));
                                     };
@@ -209,7 +213,7 @@ public final class TestMainCommand extends BaseMainCommand {
                                             CoreMessages.sendAdminError(
                                                     sender,
                                                     MessageConfig.codeText(
-                                                            "test-session.run-failed",
+                                                            "admin.test-session.run-failed",
                                                             failure == null
                                                                     ? result == null
                                                                             ? "unknown"
@@ -219,7 +223,7 @@ public final class TestMainCommand extends BaseMainCommand {
                                             CoreMessages.sendAdminSuccess(
                                                     sender,
                                                     MessageConfig.codeText(
-                                                            "test-session.run-started",
+                                                            "admin.test-session.run-started",
                                                             result.detail()));
                                     };
                             if (org.bukkit.Bukkit.isPrimaryThread()) feedback.run();
@@ -334,9 +338,11 @@ public final class TestMainCommand extends BaseMainCommand {
         sender.sendMessage(
                 LegacyText.translateColorCodes(
                         AdminMessages.COMMAND_USAGE
-                                .replace("%usage%", MessageConfig.codeText("test-session.usage"))
+                                .replace(
+                                        "%usage%",
+                                        MessageConfig.codeText("admin.test-session.usage"))
                                 .replace(
                                         "%description%",
-                                        MessageConfig.codeText("test-session.description"))));
+                                        MessageConfig.codeText("admin.test-session.description"))));
     }
 }

@@ -249,30 +249,32 @@ public record RiptideCoursePlan(
         public String displayName() {
             return sweep != 0
                     ? MessageConfig.codeText(
-                            "riptide-course-plan.display-name-7",
+                            "games.RiptideRush.course-plan.display-name-7",
                             (sideMath()
                                             ? MessageConfig.codeText(
-                                                    "riptide-course-plan.display-name-4")
+                                                    "games.RiptideRush.course-plan.display-name-4")
                                             : MessageConfig.codeText(
-                                                    "riptide-course-plan.display-name-3"))
+                                                    "games.RiptideRush.course-plan.display-name-3"))
                                     + sideWalls.size(),
                             sideWalls.stream()
                                     .map(
                                             w ->
                                                     w.direction() > 0
                                                             ? MessageConfig.codeText(
-                                                                    "riptide-course-plan.display-name-6")
+                                                                    "games.RiptideRush.course-plan.display-name-6")
                                                             : MessageConfig.codeText(
-                                                                    "riptide-course-plan.display-name-5"))
+                                                                    "games.RiptideRush.course-plan.display-name-5"))
                                     .collect(java.util.stream.Collectors.joining("→")))
                     : template.name()
                             + (wallGroup == 0
                                     ? ""
                                     : (type() == RiptideLevelType.MATH
                                             ? MessageConfig.codeText(
-                                                    "riptide-course-plan.display-name-2", beat)
+                                                    "games.RiptideRush.course-plan.display-name-2",
+                                                    beat)
                                             : MessageConfig.codeText(
-                                                    "riptide-course-plan.display-name-1", beat)));
+                                                    "games.RiptideRush.course-plan.display-name-1",
+                                                    beat)));
         }
 
         public int extent() {

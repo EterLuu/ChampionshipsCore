@@ -201,7 +201,7 @@ public final class DailyLobbyDisplay {
                         ? DailyMessages.DAILY_STATE_PLAYING
                         : queued != null
                                 ? (waitingForArena
-                                        ? MessageConfig.codeText("ux-p1.daily-waiting-slot-state")
+                                        ? MessageConfig.codeText("daily.queue.waiting-slot-state")
                                         : DailyMessages.DAILY_STATE_QUEUED)
                                 : partyWaiting
                                         ? allOnline
@@ -241,7 +241,7 @@ public final class DailyLobbyDisplay {
         } else if (queue.size() >= rules.minPlayers()
                 && DailyGameRegistry.hasEnoughQueueGroups(queue.game(), queue.groupCount())
                 && daily.availableSlotCount(queue.game()) <= 0) {
-            title = MessageConfig.codeText("ux-p1.daily-waiting-slot-bar", queue.game().toString());
+            title = MessageConfig.codeText("daily.queue.waiting-slot-bar", queue.game().toString());
             progress = 1.0D;
         } else {
             title =

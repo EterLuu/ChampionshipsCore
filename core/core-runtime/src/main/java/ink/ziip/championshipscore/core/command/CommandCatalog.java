@@ -18,102 +18,99 @@ public final class CommandCatalog {
 
     private static final List<Entry> PLAYER_COMMANDS =
             List.of(
-                    new Entry(
-                            "/cc spawn",
-                            MessageConfig.codeText("command-catalog.player-commands-1")),
+                    new Entry("/cc spawn", MessageConfig.codeText("server.command.help.spawn")),
                     new Entry(
                             "/cc play [leave|leaderboard]",
-                            MessageConfig.codeText("command-catalog.player-commands-2")),
+                            MessageConfig.codeText("server.command.help.play")),
                     new Entry(
                             "/cc party invite|accept|leave|disband|info",
-                            MessageConfig.codeText("command-catalog.player-commands-3")),
+                            MessageConfig.codeText("server.command.help.party")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.player-commands-4"),
-                            MessageConfig.codeText("command-catalog.player-commands-5")),
+                            MessageConfig.codeText("server.command.help.daily-usage"),
+                            MessageConfig.codeText("server.command.help.daily")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.player-commands-6"),
-                            MessageConfig.codeText("command-catalog.player-commands-7")),
+                            MessageConfig.codeText("server.command.help.vote-usage"),
+                            MessageConfig.codeText("server.command.help.vote")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.player-commands-8"),
-                            MessageConfig.codeText("command-catalog.player-commands-9")),
+                            MessageConfig.codeText("server.command.help.spectate-usage"),
+                            MessageConfig.codeText("server.command.help.spectate")),
                     new Entry(
                             "/cc rank [teamboard|playerboard|info|recap]",
-                            MessageConfig.codeText("command-catalog.player-commands-10")),
+                            MessageConfig.codeText("server.command.help.rank")),
                     new Entry(
-                            MessageConfig.codeText("ux-p1.rules-usage"),
-                            MessageConfig.codeText("ux-p1.rules-desc")));
+                            MessageConfig.codeText("server.command.rules.usage"),
+                            MessageConfig.codeText("server.command.rules.description")));
 
     private static final List<Entry> ADMIN_COMMANDS =
             List.of(
                     new Entry(
                             "/cc switch [championship|daily]",
-                            MessageConfig.codeText("command-catalog.admin-commands-1")),
-                    new Entry(
-                            "/cc team", MessageConfig.codeText("command-catalog.admin-commands-2")),
+                            MessageConfig.codeText("server.command.help.switch")),
+                    new Entry("/cc team", MessageConfig.codeText("server.command.help.teams")),
                     new Entry(
                             "/cc team add|delete|info|list|tphere ...",
-                            MessageConfig.codeText("command-catalog.admin-commands-3")),
+                            MessageConfig.codeText("server.command.help.team-legacy")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-4"),
-                            MessageConfig.codeText("command-catalog.admin-commands-5")),
+                            MessageConfig.codeText("server.command.help.member-usage"),
+                            MessageConfig.codeText("server.command.help.member")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-6"),
-                            MessageConfig.codeText("command-catalog.admin-commands-7")),
+                            MessageConfig.codeText("server.command.help.game-start-usage"),
+                            MessageConfig.codeText("server.command.help.game-start")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-8"),
-                            MessageConfig.codeText("command-catalog.admin-commands-9")),
+                            MessageConfig.codeText("server.command.help.game-stop-usage"),
+                            MessageConfig.codeText("server.command.help.game-stop")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-10"),
-                            MessageConfig.codeText("command-catalog.admin-commands-11")),
+                            MessageConfig.codeText("server.command.help.event-start-usage"),
+                            MessageConfig.codeText("server.command.help.event-start")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-12"),
-                            MessageConfig.codeText("command-catalog.admin-commands-13")),
+                            MessageConfig.codeText("server.command.help.import-usage"),
+                            MessageConfig.codeText("server.command.help.import")),
                     new Entry(
                             "/cc event sync",
-                            MessageConfig.codeText("event-team-import-sub-command.sync")),
+                            MessageConfig.codeText("event.command.team-import.sync")),
                     new Entry(
-                            MessageConfig.codeText("event-export-sub-command.constructor-2"),
-                            MessageConfig.codeText("command-catalog.admin-commands-14")),
+                            MessageConfig.codeText("event.command.export.usage"),
+                            MessageConfig.codeText("server.command.help.export")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-15"),
-                            MessageConfig.codeText("command-catalog.admin-commands-16")),
+                            MessageConfig.codeText("server.command.help.event-stop-usage"),
+                            MessageConfig.codeText("server.command.help.event-stop")),
                     new Entry(
                             "/cc event reset|undo --confirm",
-                            MessageConfig.codeText("command-catalog.admin-commands-17")),
+                            MessageConfig.codeText("server.command.help.reset")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-18"),
-                            MessageConfig.codeText("command-catalog.admin-commands-19")),
+                            MessageConfig.codeText("server.command.help.finale-usage"),
+                            MessageConfig.codeText("server.command.help.finale")),
                     new Entry(
                             "/cc finale dodgebolt"
                                     + " pause|resume|restart-round|eliminate|force-win|stop ...",
-                            MessageConfig.codeText("command-catalog.admin-commands-20")),
+                            MessageConfig.codeText("server.command.help.referee")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-21"),
-                            MessageConfig.codeText("command-catalog.admin-commands-22")),
+                            MessageConfig.codeText("server.command.help.edit-usage"),
+                            MessageConfig.codeText("server.command.help.edit")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-23"),
-                            MessageConfig.codeText("command-catalog.admin-commands-24")),
+                            MessageConfig.codeText("server.command.help.blueprint-usage"),
+                            MessageConfig.codeText("server.command.help.blueprint")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-25"),
-                            MessageConfig.codeText("command-catalog.admin-commands-26")),
+                            MessageConfig.codeText("server.command.help.audit-usage"),
+                            MessageConfig.codeText("server.command.help.audit")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-27"),
-                            MessageConfig.codeText("command-catalog.admin-commands-28")),
+                            MessageConfig.codeText("server.command.help.preview-usage"),
+                            MessageConfig.codeText("server.command.help.preview")),
                     new Entry(
                             "/cc admin vote|world ...",
-                            MessageConfig.codeText("command-catalog.admin-commands-29")),
+                            MessageConfig.codeText("server.command.help.vote-and-world")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-30"),
-                            MessageConfig.codeText("command-catalog.admin-commands-31")),
+                            MessageConfig.codeText("server.command.help.mute-usage"),
+                            MessageConfig.codeText("server.command.help.mute")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-32"),
-                            MessageConfig.codeText("command-catalog.admin-commands-33")),
+                            MessageConfig.codeText("server.command.help.tempmute-usage"),
+                            MessageConfig.codeText("server.command.help.tempmute")),
                     new Entry(
-                            MessageConfig.codeText("command-catalog.admin-commands-34"),
-                            MessageConfig.codeText("command-catalog.admin-commands-35")),
+                            MessageConfig.codeText("server.command.help.unmute-usage"),
+                            MessageConfig.codeText("server.command.help.unmute")),
                     new Entry(
                             "/cc admin reload|sudo|teleport|set-max-player ...",
-                            MessageConfig.codeText("command-catalog.admin-commands-36")));
+                            MessageConfig.codeText("server.command.help.maintenance")));
 
     private CommandCatalog() {}
 

@@ -35,7 +35,8 @@ final class FrostbiteCombat {
         FrostbiteItem item = area.item(attacker.getInventory().getItemInMainHand());
         if (item == FrostbiteItem.AXE && attacker.getAttackCooldown() < .9F) {
             attacker.sendActionBar(
-                    LegacyText.component(MessageConfig.codeText("ux-p2.frostbite-axe-charge")));
+                    LegacyText.component(
+                            MessageConfig.codeText("games.FrostbiteFrenzy.axe-charge")));
             return;
         }
         area.meleeCooldown.put(id, area.tick + 8);

@@ -45,7 +45,7 @@ public final class SulfurSoccerSpawns {
                         rightHalf,
                         rightGoal,
                         alongX,
-                        MessageConfig.codeText("sulfur-soccer-spawns.resolve-1")),
+                        MessageConfig.codeText("games.SulfurSoccer.spawns.resolve-1")),
                 side(
                         world,
                         config,
@@ -53,7 +53,7 @@ public final class SulfurSoccerSpawns {
                         leftHalf,
                         leftGoal,
                         alongX,
-                        MessageConfig.codeText("sulfur-soccer-spawns.resolve-2")),
+                        MessageConfig.codeText("games.SulfurSoccer.spawns.resolve-2")),
                 floorY);
     }
 
@@ -94,7 +94,7 @@ public final class SulfurSoccerSpawns {
                             0);
             if (!half.contains(spawn.toVector()) || insideGoal(config, spawn.toVector()))
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("sulfur-soccer-spawns.side-1", name));
+                        MessageConfig.codeText("games.SulfurSoccer.spawns.side-1", name));
             result.add(spawn);
         }
         int groundY = (int) Math.floor(floorY - 0.01);
@@ -123,10 +123,10 @@ public final class SulfurSoccerSpawns {
         }
         if (keeper == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("sulfur-soccer-spawns.side-2", name));
+                    MessageConfig.codeText("games.SulfurSoccer.spawns.side-2", name));
         if (candidates > 1 && !configuredKeeper)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("sulfur-soccer-spawns.side-3", name));
+                    MessageConfig.codeText("games.SulfurSoccer.spawns.side-3", name));
         result.add(keeper);
         return List.copyOf(result);
     }

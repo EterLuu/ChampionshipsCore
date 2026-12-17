@@ -59,7 +59,7 @@ public final class RiptideRhythmRun implements AutoCloseable {
             active.put(level, gate);
             if (!announcedFirstGate) {
                 announcedFirstGate = true;
-                String hint = MessageConfig.codeText("ux-p0.riptide-rhythm-hint");
+                String hint = MessageConfig.codeText("games.RiptideRush.rhythm-hint");
                 for (Player player : players) CoreMessages.sendActionBar(player, hint);
             }
         }

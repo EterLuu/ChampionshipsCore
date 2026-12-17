@@ -543,8 +543,8 @@ public class TeamManager extends BaseManager {
                         .warning(
                                 LogText.formatModuleLog(
                                         "Daily",
-                                        MessageConfig.codeText(
-                                                "team-manager.remove-transient-teams-1"),
+                                        MessageConfig.logText(
+                                                "logs.server.team.remove-transient-teams-1"),
                                         team.getName() + " | " + exception.getMessage()));
             }
         }
@@ -601,8 +601,8 @@ public class TeamManager extends BaseManager {
                                 LogText.formatModuleLog(
                                         "Team",
                                         "IdentitySync",
-                                        MessageConfig.codeText(
-                                                "team-manager.apply-identity-migration-1",
+                                        MessageConfig.logText(
+                                                "logs.server.team.apply-identity-migration-1",
                                                 migration.username(),
                                                 membership.teamId())));
                 return;
@@ -961,7 +961,7 @@ public class TeamManager extends BaseManager {
         stringBuilder
                 .append(
                         MessageConfig.codeText(
-                                "team-manager.info-header",
+                                "team.info.header",
                                 championshipTeam.getColorCode(),
                                 championshipTeam.getName()))
                 .append("\n");
@@ -970,7 +970,7 @@ public class TeamManager extends BaseManager {
             stringBuilder
                     .append(
                             MessageConfig.codeText(
-                                    "team-manager.info-member", teamMemberEntry.getUsername()))
+                                    "team.info.member", teamMemberEntry.getUsername()))
                     .append("\n");
         }
 

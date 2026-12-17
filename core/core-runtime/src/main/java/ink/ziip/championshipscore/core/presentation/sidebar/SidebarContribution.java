@@ -88,7 +88,7 @@ public final class SidebarContribution {
         String undecided =
                 config.value(
                         "match.undecided",
-                        MessageConfig.codeText("core-sidebar-manager.put-matchup-1"));
+                        MessageConfig.codeText("presentation.sidebar.undecided"));
         values.put("match.right", right == null ? undecided : right.getColoredName());
         values.put("match.left", left == null ? undecided : left.getColoredName());
     }
@@ -99,8 +99,7 @@ public final class SidebarContribution {
                 List.of(
                         value(
                                 "ranking.none",
-                                MessageConfig.codeText(
-                                        "core-sidebar-manager.render-local-bingo-ranking-1"))));
+                                MessageConfig.codeText("presentation.sidebar.ranking-empty"))));
     }
 
     public void ranking(List<ChampionshipTeam> ranked, ToIntFunction<ChampionshipTeam> score) {
@@ -126,12 +125,12 @@ public final class SidebarContribution {
                         own
                                 ? value(
                                         "ranking.bingo-daily-own-row",
-                                        MessageConfig.codeText(
-                                                "core-sidebar-manager.render-local-bingo-ranking-3"))
+                                        MessageConfig.sidebarTemplate(
+                                                "presentation.sidebar.bingo-own-row"))
                                 : value(
                                         "ranking.bingo-daily-row",
-                                        MessageConfig.codeText(
-                                                "core-sidebar-manager.render-local-bingo-ranking-2"));
+                                        MessageConfig.sidebarTemplate(
+                                                "presentation.sidebar.bingo-row"));
             String teamKey = "rank.team." + result.size();
             values.put(teamKey, team.getName());
             String line =

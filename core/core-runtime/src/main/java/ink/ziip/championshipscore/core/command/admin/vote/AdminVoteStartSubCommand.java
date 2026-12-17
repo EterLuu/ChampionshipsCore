@@ -17,7 +17,7 @@ public class AdminVoteStartSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "start",
-                MessageConfig.codeText("admin-vote-start-sub-command.constructor-1"),
+                MessageConfig.codeText("admin.command.vote-start.description"),
                 "/cc admin vote start");
     }
 

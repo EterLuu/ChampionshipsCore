@@ -246,9 +246,9 @@ public class BuildMartBlueprint {
                     .warning(
                             LogText.formatModuleLog(
                                     "BuildMart",
-                                    MessageConfig.codeText("build-mart-blueprint.load-2"),
-                                    MessageConfig.codeText(
-                                            "build-mart-blueprint.load-3",
+                                    MessageConfig.logText("logs.games.BuildMart.blueprint.load-2"),
+                                    MessageConfig.logText(
+                                            "logs.games.BuildMart.blueprint.load-3",
                                             file.getName(),
                                             exception.getMessage())));
             return null;
@@ -275,20 +275,21 @@ public class BuildMartBlueprint {
         Object rawBlocks = yaml.get("blocks");
         if (!(rawBlocks instanceof List<?> rows) || rows.isEmpty())
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("build-mart-blueprint.from-yaml-1"));
+                    MessageConfig.logText("logs.games.BuildMart.blueprint.from-yaml-1"));
         if (yaml.contains("name") && !yaml.isString("name"))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("build-mart-blueprint.from-yaml-2"));
+                    MessageConfig.logText("logs.games.BuildMart.blueprint.from-yaml-2"));
         if (yaml.contains("stars") && !yaml.isInt("stars"))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("build-mart-blueprint.from-yaml-3"));
+                    MessageConfig.logText("logs.games.BuildMart.blueprint.from-yaml-3"));
         List<BlueprintBlock> blocks = new ArrayList<>();
         for (int index = 0; index < rows.size(); index++) {
             Object raw = rows.get(index);
             BlueprintBlock block = raw instanceof String text ? parser.apply(text) : null;
             if (block == null)
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("build-mart-blueprint.from-yaml-4", (index + 1)));
+                        MessageConfig.logText(
+                                "logs.games.BuildMart.blueprint.from-yaml-4", (index + 1)));
             blocks.add(block);
         }
         return new BuildMartBlueprint(
@@ -305,15 +306,17 @@ public class BuildMartBlueprint {
     private static void validateBlocks(List<BlueprintBlock> blocks) {
         if (blocks.isEmpty())
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("build-mart-blueprint.validate-blocks-1"));
+                    MessageConfig.logText("logs.games.BuildMart.blueprint.validate-blocks-1"));
         Set<Integer> occupied = new HashSet<>();
         for (int index = 0; index < blocks.size(); index++) {
             BlueprintBlock b = blocks.get(index);
             String prefix =
-                    MessageConfig.codeText("build-mart-blueprint.validate-blocks-2", (index + 1));
+                    MessageConfig.logText(
+                            "logs.games.BuildMart.blueprint.validate-blocks-2", (index + 1));
             if (b == null || b.getBlockData() == null || isAir(b.getBlockData()))
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("build-mart-blueprint.validate-blocks-3", prefix));
+                        MessageConfig.logText(
+                                "logs.games.BuildMart.blueprint.validate-blocks-3", prefix));
             if (b.getX() < 0
                     || b.getX() > 6
                     || b.getY() < 0
@@ -321,10 +324,12 @@ public class BuildMartBlueprint {
                     || b.getZ() < 0
                     || b.getZ() > 6)
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("build-mart-blueprint.validate-blocks-4", prefix));
+                        MessageConfig.logText(
+                                "logs.games.BuildMart.blueprint.validate-blocks-4", prefix));
             if (!occupied.add(b.getX() * 49 + b.getY() * 7 + b.getZ()))
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("build-mart-blueprint.validate-blocks-5", prefix));
+                        MessageConfig.logText(
+                                "logs.games.BuildMart.blueprint.validate-blocks-5", prefix));
         }
     }
 }

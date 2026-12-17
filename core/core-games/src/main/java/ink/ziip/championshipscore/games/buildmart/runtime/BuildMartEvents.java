@@ -413,7 +413,7 @@ public class BuildMartEvents {
             if (last == null || now - last >= 40L) {
                 lastInventoryFullNoticeAt.put(player.getUniqueId(), now);
                 CoreMessages.sendActionBar(
-                        player, MessageConfig.codeText("ux-p0.buildmart-inventory-full"));
+                        player, MessageConfig.codeText("games.BuildMart.inventory-full"));
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.55F, 0.75F);
             }
         }

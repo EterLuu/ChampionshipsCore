@@ -42,6 +42,7 @@ class VoteMenuTest {
                         .toList();
         var layout = VoteMenu.layout(54);
         assertEquals(18, games.size());
+        assertEquals(new HashSet<>(games), VoteMenu.ballotItems().keySet());
         assertTrue(games.contains(GameTypeEnum.FrostbiteConquest));
         assertTrue(games.contains(GameTypeEnum.IAmNotARobot));
         assertTrue(games.contains(GameTypeEnum.CraftingFeast));

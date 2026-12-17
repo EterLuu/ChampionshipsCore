@@ -49,11 +49,11 @@ public final class LaserEquipmentItems {
     public static String name(String type) {
         return MessageConfig.codeText(
                 switch (type) {
-                    case "gun-selector" -> "laser-equipment.gun-selector";
-                    case "grenade" -> "laser-equipment.grenade";
-                    case "strike" -> "laser-equipment.strike";
-                    case "reveal" -> "laser-equipment.reveal";
-                    case "shield" -> "laser-equipment.shield";
+                    case "gun-selector" -> "games.common.laser-equipment.gun-selector";
+                    case "grenade" -> "games.common.laser-equipment.grenade";
+                    case "strike" -> "games.common.laser-equipment.strike";
+                    case "reveal" -> "games.common.laser-equipment.reveal";
+                    case "shield" -> "games.common.laser-equipment.shield";
                     default ->
                             throw new IllegalArgumentException("Unknown laser equipment: " + type);
                 });

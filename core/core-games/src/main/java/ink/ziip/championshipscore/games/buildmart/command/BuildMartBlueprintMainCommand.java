@@ -9,7 +9,7 @@ public final class BuildMartBlueprintMainCommand extends BaseMainCommand {
         super(
                 plugin,
                 "blueprint",
-                MessageConfig.codeText("build-mart-blueprint-main-command.constructor-1"));
+                MessageConfig.codeText("studio.games.BuildMart.blueprint.command.description"));
         addSubCommand(new BuildMartBlueprintCreateSubCommand(plugin));
         addSubCommand(new BuildMartBlueprintAuditSubCommand(plugin, "audit"));
         addSubCommand(new BuildMartBlueprintAuditSubCommand(plugin, "preview"));

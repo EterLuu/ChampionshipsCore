@@ -37,11 +37,13 @@ public record RiptideBlueprint(
                 || width % 2 == 0
                 || height < 1
                 || height > 16)
-            throw new IllegalArgumentException(MessageConfig.codeText("riptide-blueprint.text-1"));
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("studio.games.RiptideRush.blueprint.text-1"));
         Base64.getDecoder().decode(schematic);
         floor = List.copyOf(floor);
         if (floor.size() > 225)
-            throw new IllegalArgumentException(MessageConfig.codeText("riptide-blueprint.text-2"));
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("studio.games.RiptideRush.blueprint.text-2"));
     }
 
     public Map<String, Object> serialize() {
@@ -104,7 +106,8 @@ public record RiptideBlueprint(
                             .getType()
                             .isAir())
                         throw new IllegalArgumentException(
-                                MessageConfig.codeText("riptide-blueprint.capture-1"));
+                                MessageConfig.codeText(
+                                        "studio.games.RiptideRush.blueprint.capture-1"));
                 }
         List<String> floor = new ArrayList<>();
         if (type == RiptideLevelType.COLOR_FLOOR) {
@@ -126,7 +129,7 @@ public record RiptideBlueprint(
                 if (world.getBlockAt(g.blockX(step, 0), g.floorY() + y, g.blockZ(step, 0))
                         .isPassable())
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("riptide-blueprint.capture-2"));
+                            MessageConfig.codeText("studio.games.RiptideRush.blueprint.capture-2"));
                 if (world.getBlockAt(
                                                 g.blockX(step, gateSide),
                                                 g.floorY() + y,
@@ -140,7 +143,7 @@ public record RiptideBlueprint(
                                         .getType()
                                 != Material.LIGHT_BLUE_CONCRETE)
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("riptide-blueprint.capture-3"));
+                            MessageConfig.codeText("studio.games.RiptideRush.blueprint.capture-3"));
             }
         }
         boolean[][][] solid =
@@ -177,7 +180,7 @@ public record RiptideBlueprint(
             validateMechanicClearance(solid, type);
             if (type == RiptideLevelType.PASS && blocks == 0)
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("riptide-blueprint.capture-5"));
+                        MessageConfig.codeText("studio.games.RiptideRush.blueprint.capture-5"));
             var bytes = new ByteArrayOutputStream();
             try (var writer = BuiltInClipboardFormat.SPONGE_V3_SCHEMATIC.getWriter(bytes)) {
                 writer.write(clipboard);
@@ -190,7 +193,7 @@ public record RiptideBlueprint(
                     floor);
         } catch (IOException | com.sk89q.worldedit.WorldEditException error) {
             throw new IllegalStateException(
-                    MessageConfig.codeText("riptide-blueprint.capture-4"), error);
+                    MessageConfig.codeText("studio.games.RiptideRush.blueprint.capture-4"), error);
         }
     }
 
@@ -215,7 +218,7 @@ public record RiptideBlueprint(
                     if (x != width / 2 && solid[length / 2][x][y])
                         throw new IllegalArgumentException(
                                 MessageConfig.codeText(
-                                        "riptide-blueprint.validate-mechanic-clearance-1"));
+                                        "studio.games.RiptideRush.blueprint.validate-mechanic-clearance-1"));
         }
         if (type == RiptideLevelType.COLOR_FLOOR) {
             for (var slice : solid)
@@ -223,7 +226,7 @@ public record RiptideBlueprint(
                     if (!clear(column, 0, 6))
                         throw new IllegalArgumentException(
                                 MessageConfig.codeText(
-                                        "riptide-blueprint.validate-mechanic-clearance-2"));
+                                        "studio.games.RiptideRush.blueprint.validate-mechanic-clearance-2"));
             return;
         }
     }
@@ -240,11 +243,11 @@ public record RiptideBlueprint(
             allowed.addAll(RiptideColorFloorRun.materials(theme));
         if (floor.size() != width * length || !allowed.containsAll(floor))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-blueprint.validate-floor-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.blueprint.validate-floor-1"));
         var palette = new HashSet<>(floor);
         if (palette.size() < 2)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("riptide-blueprint.validate-floor-2"));
+                    MessageConfig.codeText("studio.games.RiptideRush.blueprint.validate-floor-2"));
         for (var target : palette)
             for (int i = 0; i < floor.size(); i++) {
                 int nearest = Integer.MAX_VALUE;
@@ -258,7 +261,8 @@ public record RiptideBlueprint(
                                                         * (i / width - j / width));
                 if (nearest > 36)
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("riptide-blueprint.validate-floor-3"));
+                            MessageConfig.codeText(
+                                    "studio.games.RiptideRush.blueprint.validate-floor-3"));
             }
     }
 
@@ -284,7 +288,7 @@ public record RiptideBlueprint(
                     || (dimensions.z() != 7
                             && dimensions.z() != RiptideWorkshop.BUILDING_EXTENT * 2 + 1))
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("riptide-blueprint.paste-2"));
+                        MessageConfig.codeText("studio.games.RiptideRush.blueprint.paste-2"));
             if (math)
                 for (var position : clipboard.getRegion()) {
                     if (clipboard.getBlock(position).getBlockType()
@@ -309,7 +313,7 @@ public record RiptideBlueprint(
                             .build());
         } catch (IOException | com.sk89q.worldedit.WorldEditException error) {
             throw new IllegalStateException(
-                    MessageConfig.codeText("riptide-blueprint.paste-1"), error);
+                    MessageConfig.codeText("studio.games.RiptideRush.blueprint.paste-1"), error);
         }
     }
 }

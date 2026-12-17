@@ -38,7 +38,7 @@ public final class ParkourTagRotation {
                         () ->
                                 new IllegalStateException(
                                         MessageConfig.codeText(
-                                                "parkour-tag-area.no-chaser", team.getName())));
+                                                "games.ParkourTag.no-chaser", team.getName())));
     }
 
     void record(UUID id) {

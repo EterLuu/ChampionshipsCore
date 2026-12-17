@@ -94,29 +94,7 @@ public enum GameTypeEnum {
     public @NotNull String englishName() {
         String configured = GameLabels.PROVIDER.englishName(this);
         if (configured != null && !configured.isBlank()) return configured;
-        return switch (this) {
-            case Bingo -> "Bingo";
-            case ParkourTag -> "Parkour Tag";
-            case BattleBox -> "Battle Box";
-            case TNTRun -> "TNT Run";
-            case LaserShowdown -> "Laser Showdown";
-            case SkyWars -> "Sky Wars";
-            case SkyBlockle -> "Sky Blockle";
-            case TGTTOS -> "TGTTOS";
-            case DragonEggCarnival -> "Dragon Egg Carnival";
-            case ParkourWarrior -> "Parkour Warrior";
-            case HotyCodyDusky -> "Hoty Cody Dusky";
-            case BuildMart -> "Build Mart";
-            case CraftingFeast -> "Crafting Feast";
-            case IAmNotARobot -> "I am not a ROBOT";
-            case Dodgebolt -> "Dodgebolt";
-            case AceRace -> "Ace Race";
-            case RiptideRush -> "Riptide Rush";
-            case FrostbiteFrenzy -> "Frostbite Showdown";
-            case FrostbiteConquest -> "Frostbite Conquest";
-            case LaserBox -> "Laser Box";
-            case SulfurSoccer -> "Sulfur Soccer";
-        };
+        return configurationName();
     }
 
     @Override

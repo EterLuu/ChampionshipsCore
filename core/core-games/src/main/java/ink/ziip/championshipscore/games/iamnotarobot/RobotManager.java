@@ -57,8 +57,10 @@ public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<
                         .warning(
                                 LogText.formatModuleLog(
                                         "Robot",
-                                        MessageConfig.codeText("robot-manager.preset"),
-                                        MessageConfig.codeText("robot-manager.unavailable")));
+                                        MessageConfig.logText(
+                                                "logs.games.IAmNotARobot.manager.preset"),
+                                        MessageConfig.logText(
+                                                "logs.games.IAmNotARobot.manager.unavailable")));
         }
     }
 
@@ -151,9 +153,10 @@ public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<
                         .info(
                                 LogText.formatModuleLog(
                                         "Robot",
-                                        MessageConfig.codeText("robot-manager.preset"),
-                                        MessageConfig.codeText(
-                                                "robot-manager.published",
+                                        MessageConfig.logText(
+                                                "logs.games.IAmNotARobot.manager.preset"),
+                                        MessageConfig.logText(
+                                                "logs.games.IAmNotARobot.manager.published",
                                                 PRESET,
                                                 config.getLanes())));
             } catch (IOException failure) {
@@ -179,20 +182,26 @@ public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<
                     .warning(
                             LogText.formatModuleLog(
                                     "Robot",
-                                    MessageConfig.codeText("robot-manager.slider"),
-                                    MessageConfig.codeText("robot-manager.check-failed", setting)));
+                                    MessageConfig.logText("logs.games.IAmNotARobot.manager.slider"),
+                                    MessageConfig.logText(
+                                            "logs.games.IAmNotARobot.manager.check-failed",
+                                            setting)));
         }
     }
 
     static void logMapInterval(java.util.logging.Logger logger, String setting, int interval) {
         String detail =
                 interval > 0
-                        ? MessageConfig.codeText("robot-manager.poll-enabled", interval, setting)
-                        : MessageConfig.codeText("robot-manager.poll-disabled", interval, setting);
+                        ? MessageConfig.logText(
+                                "logs.games.IAmNotARobot.manager.poll-enabled", interval, setting)
+                        : MessageConfig.logText(
+                                "logs.games.IAmNotARobot.manager.poll-disabled", interval, setting);
         logger.log(
                 interval > 0 ? Level.WARNING : Level.INFO,
                 LogText.formatModuleLog(
-                        "Robot", MessageConfig.codeText("robot-manager.slider"), detail));
+                        "Robot",
+                        MessageConfig.logText("logs.games.IAmNotARobot.manager.slider"),
+                        detail));
     }
 
     private void loadDefinition(String name) {

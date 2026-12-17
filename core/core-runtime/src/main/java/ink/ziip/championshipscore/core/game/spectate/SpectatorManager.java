@@ -207,8 +207,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         player.closeInventory();
         applyPresentation(player);
         plugin.getVisibilityManager().clearManualOverrides(uuid);
-        CoreMessages.sendActionBar(
-                player, MessageConfig.codeText("ux-p1.spectator-onboard-external"));
+        CoreMessages.sendActionBar(player, MessageConfig.codeText("spectator.onboard-external"));
     }
 
     /** Called when a game internally turns a participant into an eliminated spectator. */
@@ -252,7 +251,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         applyPresentation(player);
         if (newlyEntered) {
             CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("ux-p1.spectator-onboard-participant"));
+                    player, MessageConfig.codeText("spectator.onboard-participant"));
         }
         if (destination != null) teleportManaged(player, area, destination, ignored -> {});
     }
@@ -869,7 +868,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 player,
                 this,
                 PlayerListMenuConfig.spectatorPlayers(),
-                Map.of("%empty%", MessageConfig.codeText("ux-p0.spectator-list-empty")),
+                Map.of("%empty%", MessageConfig.codeText("spectator.list-empty")),
                 () -> currentConnectionSession(player, expected),
                 () ->
                         playersInArea(expected.area(), player.getUniqueId()).stream()
@@ -893,10 +892,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                             String badge =
                                                     spec
                                                             ? MessageConfig.codeText(
-                                                                    "ux-p1.spectator-out-badge")
+                                                                    "spectator.out-badge")
                                                             : teammate
                                                                     ? MessageConfig.codeText(
-                                                                            "ux-p1.spectator-teammate-badge")
+                                                                            "spectator.teammate-badge")
                                                                     : "";
                                             String coloredName =
                                                     targetTeam != null
@@ -927,11 +926,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                         .findFirst()
                         .orElse(null);
         if (target == null) {
-            feedback(
-                    player,
-                    MessageConfig.codeText("ux-p0.spectator-target-gone"),
-                    "unavailable",
-                    0.8F);
+            feedback(player, MessageConfig.codeText("spectator.target-gone"), "unavailable", 0.8F);
             return;
         }
         String name = target.getName();

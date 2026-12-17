@@ -112,7 +112,7 @@ public class LaserShowdownConfig extends FourArenaConfig {
                 || getArenaMax() == null
                 || !getArenaMin().isInAABB(getArenaMin(), getArenaMax()))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("laser-showdown-config.invalid-spawns"));
+                    MessageConfig.codeText("studio.games.LaserShowdown.validation.invalid-spawns"));
         for (int i = 1; i <= (isPrebuilt() ? ARENA_COUNT : 1); i++) {
             var points = LocationConfig.readList(ensurePlayerSpawnPoints().get("area" + i));
             if (points.isEmpty() || points.size() > 128)
@@ -120,7 +120,8 @@ public class LaserShowdownConfig extends FourArenaConfig {
                         "area"
                                 + i
                                 + " · "
-                                + MessageConfig.codeText("laser-showdown-config.invalid-spawns"));
+                                + MessageConfig.codeText(
+                                        "studio.games.LaserShowdown.validation.invalid-spawns"));
             for (var point : points) {
                 if (point == null
                         || !point.acceptWorld(runtimeWorldName())
@@ -131,7 +132,8 @@ public class LaserShowdownConfig extends FourArenaConfig {
                                     + i
                                     + " · "
                                     + MessageConfig.codeText(
-                                            "laser-showdown-config.spawn-outside", point));
+                                            "studio.games.LaserShowdown.validation.spawn-outside",
+                                            point));
             }
         }
     }

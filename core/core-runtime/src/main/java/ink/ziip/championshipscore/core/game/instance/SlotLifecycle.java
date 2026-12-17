@@ -340,8 +340,8 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         transitionTo(GameStageEnum.WAITING);
         logGame(
                 Level.INFO,
-                MessageConfig.codeText("base-game-instance.reset-game-1"),
-                MessageConfig.codeText("base-game-instance.reset-game-2"));
+                MessageConfig.logText("logs.games.common.session.reset-game-1"),
+                MessageConfig.logText("logs.games.common.session.reset-game-2"));
         onArenaReady();
         return restore;
     }
@@ -453,7 +453,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     public final void prepareArenaSelection(@NotNull ArenaSelection selection) {
         if (getGameStageEnum() != GameStageEnum.WAITING) {
             throw new IllegalStateException(
-                    MessageConfig.codeText("base-game-instance.prepare-arena-selection-1"));
+                    MessageConfig.codeText("games.common.prepare-arena-selection-1"));
         }
         arenaSelection = Objects.requireNonNull(selection);
     }
@@ -471,9 +471,10 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         if (uuid == null) {
             logGame(
                     Level.WARNING,
-                    MessageConfig.codeText("base-game-instance.add-player-points-1"),
-                    MessageConfig.codeText(
-                            "base-game-instance.add-player-points-2", formatPointChange(points)));
+                    MessageConfig.logText("logs.games.common.session.add-player-points-1"),
+                    MessageConfig.logText(
+                            "logs.games.common.session.add-player-points-2",
+                            formatPointChange(points)));
             return;
         }
         award(uuid, points, true);
@@ -484,16 +485,16 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         var pm = plugin != null ? plugin.getPlayerManager() : null;
         logGame(
                 Level.INFO,
-                MessageConfig.codeText("base-game-instance.add-player-points-1"),
-                MessageConfig.codeText(
-                        "base-game-instance.add-player-points-3",
+                MessageConfig.logText("logs.games.common.session.add-player-points-1"),
+                MessageConfig.logText(
+                        "logs.games.common.session.add-player-points-3",
                         pm != null ? pm.getPlayerName(uuid) : uuid.toString(),
                         uuid,
                         formatPointChange(points)));
         ChampionshipPlayer championshipPlayer = pm != null ? pm.getPlayer(uuid) : null;
         if (feedback && championshipPlayer != null)
             championshipPlayer.sendActionBar(
-                    MessageConfig.codeText("base-game-instance.points-actionbar", points));
+                    MessageConfig.codeText("games.common.points-actionbar", points));
         Player online = Bukkit.getPlayer(uuid);
         if (online != null && plugin != null && plugin.getSidebarManager() != null)
             plugin.getSidebarManager().invalidate(online);
@@ -516,15 +517,18 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         var current = getGameStageEnum();
         String stage = current == null ? "-" : current.name();
         if (!initialized && current == GameStageEnum.END)
-            stage = MessageConfig.codeText("base-game-instance.initializing");
+            stage = MessageConfig.codeText("games.common.initializing");
         String formatted = LogText.formatGameLog(gameTypeEnum, area, stage, event, message);
         boolean importantFlow =
                 Level.INFO.equals(level)
-                        && MessageConfig.codeText("base-game-instance.reset-game-1").equals(event)
+                        && MessageConfig.logText("logs.games.common.session.reset-game-1")
+                                .equals(event)
                         && (message.startsWith(
-                                        MessageConfig.codeText("base-game-instance.log-game-1"))
+                                        MessageConfig.logText(
+                                                "logs.games.common.session.log-game-1"))
                                 || message.startsWith(
-                                        MessageConfig.codeText("base-game-instance.log-game-2")));
+                                        MessageConfig.logText(
+                                                "logs.games.common.session.log-game-2")));
         if (importantFlow && plugin != null && plugin.getLogManager() != null)
             plugin.getLogManager().important(formatted);
         else if (plugin != null && plugin.getLogger() != null)
@@ -1051,8 +1055,8 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         if (title != null && !title.isBlank()) audience().title(title, subtitle);
         logGame(
                 Level.INFO,
-                MessageConfig.codeText("base-game-instance.reset-game-1"),
-                MessageConfig.codeText("base-game-instance.announce-game-preparation-1"));
+                MessageConfig.logText("logs.games.common.session.reset-game-1"),
+                MessageConfig.logText("logs.games.common.session.announce-game-preparation-1"));
     }
 
     protected void showPreparationCountdown(int seconds) {
@@ -1150,8 +1154,8 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         audience().title(title, subtitle);
         logGame(
                 Level.INFO,
-                MessageConfig.codeText("base-game-instance.reset-game-1"),
-                MessageConfig.codeText("base-game-instance.log-game-1"));
+                MessageConfig.logText("logs.games.common.session.reset-game-1"),
+                MessageConfig.logText("logs.games.common.session.log-game-1"));
     }
 
     protected void announceGameEnd(String title, String subtitle) {
@@ -1159,8 +1163,8 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         if (!isSettlementAllowed()) {
             logGame(
                     Level.INFO,
-                    MessageConfig.codeText("base-game-instance.reset-game-1"),
-                    MessageConfig.codeText("base-game-instance.announce-game-end-1"));
+                    MessageConfig.logText("logs.games.common.session.reset-game-1"),
+                    MessageConfig.logText("logs.games.common.session.announce-game-end-1"));
             return;
         }
         audience()
@@ -1198,8 +1202,8 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         audience().title(completionTitle, completionSubtitle);
         logGame(
                 Level.INFO,
-                MessageConfig.codeText("base-game-instance.reset-game-1"),
-                MessageConfig.codeText("base-game-instance.announce-game-end-2"));
+                MessageConfig.logText("logs.games.common.session.reset-game-1"),
+                MessageConfig.logText("logs.games.common.session.announce-game-end-2"));
     }
 
     /**
@@ -1376,10 +1380,10 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
                             plugin.getGameManager().leaveSpectating(player);
                             logGame(
                                     Level.WARNING,
-                                    MessageConfig.codeText(
-                                            "base-game-instance.teleport-spectator-async-1"),
-                                    MessageConfig.codeText(
-                                            "base-game-instance.teleport-spectator-async-2",
+                                    MessageConfig.logText(
+                                            "logs.games.common.session.teleport-spectator-async-1"),
+                                    MessageConfig.logText(
+                                            "logs.games.common.session.teleport-spectator-async-2",
                                             player.getName()));
                         });
     }

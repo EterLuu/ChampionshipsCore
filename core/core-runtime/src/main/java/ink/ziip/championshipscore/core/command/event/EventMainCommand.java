@@ -10,7 +10,7 @@ public final class EventMainCommand extends BaseMainCommand {
         super(
                 plugin,
                 "event",
-                MessageConfig.codeText("event-main-command.constructor-1"),
+                MessageConfig.codeText("event.command.description"),
                 ADMIN_PERMISSION);
         addSubCommand(new EventStartSubCommand(plugin));
         addSubCommand(new EventStopSubCommand(plugin));

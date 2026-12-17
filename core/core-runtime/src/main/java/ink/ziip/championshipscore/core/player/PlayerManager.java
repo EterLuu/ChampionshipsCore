@@ -303,8 +303,8 @@ public class PlayerManager extends BaseManager {
                             LogText.formatModuleLog(
                                     "Player",
                                     "IdentitySync",
-                                    MessageConfig.codeText(
-                                            "player-manager.prepare-identity-1",
+                                    MessageConfig.logText(
+                                            "logs.server.player.prepare-identity-1",
                                             username,
                                             currentUuid,
                                             modeFailure.failureReason())));
@@ -324,8 +324,8 @@ public class PlayerManager extends BaseManager {
                             LogText.formatModuleLog(
                                     "Player",
                                     "IdentitySync",
-                                    MessageConfig.codeText(
-                                            "player-manager.prepare-identity-4",
+                                    MessageConfig.logText(
+                                            "logs.server.player.prepare-identity-4",
                                             username,
                                             currentUuid,
                                             result.failureReason())));
@@ -335,8 +335,8 @@ public class PlayerManager extends BaseManager {
                             LogText.formatModuleLog(
                                     "Player",
                                     "IdentitySync",
-                                    MessageConfig.codeText(
-                                            "player-manager.prepare-identity-2",
+                                    MessageConfig.logText(
+                                            "logs.server.player.prepare-identity-2",
                                             username,
                                             result.previousUuids(),
                                             currentUuid,

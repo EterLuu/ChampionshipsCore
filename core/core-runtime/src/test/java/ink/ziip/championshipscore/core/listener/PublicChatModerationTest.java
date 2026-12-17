@@ -318,11 +318,11 @@ class PublicChatModerationTest {
                 assertEquals(
                         dailyMode ? "[" + label + "] Muted » hello" : "Muted «管理员» » hello",
                         PlainTextComponentSerializer.plainText().serialize(adminLine));
-                assertEquals(
-                        "§c§l§nhello",
+                assertTrue(
                         net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
                                 .legacySection()
-                                .serialize(adminLine.children().getLast()));
+                                .serialize(adminLine)
+                                .endsWith("§c§l§nhello"));
                 chatPermissions = Set.of();
             }
         }

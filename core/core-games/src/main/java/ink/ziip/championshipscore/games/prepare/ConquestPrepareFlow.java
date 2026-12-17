@@ -27,7 +27,8 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
         return List.of(
                 new StandAndRunStep(
                         "spectator_spawn",
-                        Component.text(MessageConfig.codeText("conquest.editor-spectator")),
+                        Component.text(
+                                MessageConfig.codeText("studio.games.FrostbiteConquest.spectator")),
                         Component.empty(),
                         Material.ENDER_EYE,
                         t -> map.getSpectatorSpawnPoint() != null,
@@ -35,21 +36,21 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
                         MapEditorMessages.MAP_EDITOR_STEP_SPECTATOR_SPAWN_POINT_SET),
                 points(
                         "spawn-points",
-                        MessageConfig.codeText("conquest.editor-starts"),
+                        MessageConfig.codeText("studio.games.FrostbiteConquest.starts"),
                         16,
                         Material.BLUE_ICE,
                         map::getSpawnPoints,
                         map::setSpawnPoints),
                 points(
                         "objectives",
-                        MessageConfig.codeText("conquest.editor-sites"),
+                        MessageConfig.codeText("studio.games.FrostbiteConquest.sites"),
                         13,
                         Material.LODESTONE,
                         map::getObjectives,
                         map::setObjectives),
                 points(
                         "supply-points",
-                        MessageConfig.codeText("conquest.editor-supplies"),
+                        MessageConfig.codeText("studio.games.FrostbiteConquest.supplies"),
                         map.getSupplyPoints() != null && !map.getSupplyPoints().isEmpty()
                                 ? map.getSupplyPoints().size()
                                 : 32,
@@ -68,7 +69,8 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
         return new ListStep(
                 key,
                 Component.text(name),
-                Component.text(MessageConfig.codeText("conquest.editor-count", count)),
+                Component.text(
+                        MessageConfig.codeText("studio.games.FrostbiteConquest.count", count)),
                 icon,
                 t -> get.get(),
                 (t, v) -> set.accept(v),

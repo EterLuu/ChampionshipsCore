@@ -87,7 +87,8 @@ public final class FrostbiteConfig extends FourArenaConfig {
                 text instanceof ConfiguredLocation typed ? typed : ConfiguredLocation.read(text);
         if (point == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("frostbite-config.parse-point-1"));
+                    MessageConfig.codeText(
+                            "studio.games.FrostbiteFrenzy.validation.parse-point-1"));
         return point.acceptWorld(worldName).resolve(identifier -> null);
     }
 
@@ -108,7 +109,7 @@ public final class FrostbiteConfig extends FourArenaConfig {
         if (!isPrebuilt()) validateCopies();
         if (getTimer() < 30 || getTimer() > 600)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("frostbite-config.validate-1"));
+                    MessageConfig.codeText("studio.games.FrostbiteFrenzy.validation.validate-1"));
         if (arenaMin == null
                 || arenaMax == null
                 || copySpacing < 64
@@ -120,20 +121,21 @@ public final class FrostbiteConfig extends FourArenaConfig {
                         && (arenaMax.getX() - arenaMin.getX() >= copySpacing
                                 || arenaMax.getZ() - arenaMin.getZ() >= copySpacing))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("frostbite-config.validate-3"));
+                    MessageConfig.codeText("studio.games.FrostbiteFrenzy.validation.validate-3"));
         if (spawnPoints.size() < 16
                 || spawnPoints.size() > 128
                 || itemPoints.isEmpty()
                 || itemPoints.size() > 128)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("frostbite-config.validate-4"));
+                    MessageConfig.codeText("studio.games.FrostbiteFrenzy.validation.validate-4"));
         for (var p :
                 java.util.stream.Stream.concat(spawnPoints.stream(), itemPoints.stream())
                         .toList()) {
             var point = p.acceptWorld(runtimeWorldName());
             if (!point.toVector().isInAABB(arenaMin, arenaMax))
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("frostbite-config.validate-5", p));
+                        MessageConfig.codeText(
+                                "studio.games.FrostbiteFrenzy.validation.validate-5", p));
         }
     }
 }

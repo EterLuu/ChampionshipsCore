@@ -93,8 +93,8 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                 || geometry.getRightZone().getEscapeeSpawns().isEmpty()) {
             slot.log(
                     Level.WARNING,
-                    MessageConfig.codeText("parkour-tag-area.try-start-game-1"),
-                    MessageConfig.codeText("parkour-tag-area.try-start-game-3"));
+                    MessageConfig.logText("logs.games.ParkourTag.area.try-start-game-1"),
+                    MessageConfig.logText("logs.games.ParkourTag.area.try-start-game-3"));
             throw new IllegalArgumentException("Invalid arena geometry");
         }
         var rotation =
@@ -230,8 +230,8 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
     }
 
     private void announceCageRoles(ParkourTagMatch match) {
-        String chaserHint = MessageConfig.codeText("ux-p3.pkt-role-chaser-sub");
-        String escapeeHint = MessageConfig.codeText("ux-p3.pkt-role-escapee-sub");
+        String chaserHint = MessageConfig.codeText("games.ParkourTag.role-chaser-sub");
+        String escapeeHint = MessageConfig.codeText("games.ParkourTag.role-escapee-sub");
         Player rightChaser = match.getRightAreaChaserPlayer();
         if (rightChaser != null) CoreMessages.sendActionBar(rightChaser, chaserHint);
         Player leftChaser = match.getLeftAreaChaserPlayer();
@@ -257,7 +257,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                                                     + formatChaserName(match.getLeftAreaChaser());
                             timerBar.show(
                                     MessageConfig.codeText(
-                                            "parkour-tag-area.begin-game-progress-1",
+                                            "games.ParkourTag.begin-game-progress-1",
                                             ParkourTagMessages.PARKOUR_TAG_ACTION_BAR_COUNT_DOWN
                                                     .replace(
                                                             "%time%",
@@ -274,7 +274,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
 
     private String formatChaserName(UUID uuid) {
         return uuid == null
-                ? MessageConfig.codeText("parkour-tag-area.format-chaser-name-1")
+                ? MessageConfig.codeText("games.ParkourTag.format-chaser-name-1")
                 : CoreMessages.formatPlayerNameOnly(plugin.getPlayerManager().getPlayerName(uuid));
     }
 
@@ -521,7 +521,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                 chaserAnnouncement(CoreMessages.formatPlayerName(plugin, player), remaining - 1);
         String bar =
                 MessageConfig.codeText(
-                        "ux-p3.pkt-chaser-selected-bar",
+                        "games.ParkourTag.chaser-selected-bar",
                         CoreMessages.formatPlayerName(plugin, player));
         if (team.equals(match.getRight())) {
             match.setRightAreaChaser(uuid);
@@ -571,7 +571,8 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
             long cdSeconds = match.getRotation().revealCooldownSeconds(team, nowTick);
             CoreMessages.sendActionBar(
                     player,
-                    MessageConfig.codeText("ux-p3.pkt-ender-eye-cd", Math.max(1L, cdSeconds)));
+                    MessageConfig.codeText(
+                            "games.ParkourTag.ender-eye-cd", Math.max(1L, cdSeconds)));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5F, 0.8F);
             return;
         }
@@ -628,10 +629,10 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
             }
             victim.sendTitle(
                     LegacyText.translateColorCodes(
-                            MessageConfig.codeText("elimination.caught-title")),
+                            MessageConfig.codeText("games.common.elimination.caught-title")),
                     LegacyText.translateColorCodes(
                             MessageConfig.codeText(
-                                    "elimination.caught-sub",
+                                    "games.common.elimination.caught-sub",
                                     CoreMessages.formatPlayerName(plugin, assailant))),
                     0,
                     35,

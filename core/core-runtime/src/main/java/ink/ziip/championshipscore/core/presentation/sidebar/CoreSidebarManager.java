@@ -80,8 +80,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                                         .warning(
                                                 LogText.formatModuleLog(
                                                         "Sidebar",
-                                                        MessageConfig.codeText(
-                                                                "core-sidebar-manager.load-1"),
+                                                        MessageConfig.logText(
+                                                                "logs.server.core-sidebar.load-1"),
                                                         warning)));
         Bukkit.getPluginManager().registerEvents(this, plugin);
         scheduleRefresh();
@@ -115,8 +115,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                     .info(
                             LogText.formatModuleLog(
                                     "Sidebar",
-                                    MessageConfig.codeText("core-sidebar-manager.reload-1"),
-                                    MessageConfig.codeText("core-sidebar-manager.reload-3")));
+                                    MessageConfig.logText("logs.server.core-sidebar.reload-1"),
+                                    MessageConfig.logText("logs.server.core-sidebar.reload-3")));
             return true;
         } catch (RuntimeException exception) {
             plugin.getLogger()
@@ -124,9 +124,9 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "Sidebar",
-                                    MessageConfig.codeText("core-sidebar-manager.reload-1"),
-                                    MessageConfig.codeText(
-                                            "core-sidebar-manager.reload-2",
+                                    MessageConfig.logText("logs.server.core-sidebar.reload-1"),
+                                    MessageConfig.logText(
+                                            "logs.server.core-sidebar.reload-2",
                                             exception.getMessage())),
                             exception);
             return false;
@@ -150,14 +150,12 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                     "sidebar.ranking-line",
                     config.value(
                             "ranking.bingo-daily-row",
-                            MessageConfig.codeText(
-                                    "core-sidebar-manager.render-local-bingo-ranking-2")));
+                            MessageConfig.sidebarTemplate("presentation.sidebar.bingo-row")));
             fields.put(
                     "sidebar.own-ranking-line",
                     config.value(
                             "ranking.bingo-daily-own-row",
-                            MessageConfig.codeText(
-                                    "core-sidebar-manager.render-local-bingo-ranking-3")));
+                            MessageConfig.sidebarTemplate("presentation.sidebar.bingo-own-row")));
         }
         return Map.copyOf(fields);
     }
@@ -267,7 +265,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             values.put(
                     "daily.selected-game",
                     "-".equals(daily.selectedGame())
-                            ? MessageConfig.codeText("ux-p1.daily-lobby-idle-hint")
+                            ? MessageConfig.codeText("daily.lobby.idle-hint")
                             : daily.selectedGame());
             values.put("daily.queue-state", daily.queueState());
             values.put("daily.queue-players", Integer.toString(daily.queuePlayers()));
@@ -318,16 +316,14 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 spectator
                         ? config.value(
                                 "game.role-spectator",
-                                MessageConfig.codeText("core-sidebar-manager.render-game-2"))
+                                MessageConfig.codeText("presentation.sidebar.spectator"))
                         : config.value(
                                 "game.role-participant",
-                                MessageConfig.codeText("core-sidebar-manager.render-game-1"));
+                                MessageConfig.codeText("presentation.sidebar.participant"));
         String roundLine = formatRoundLine(config, instance);
         if (spectator && !viewerRole.isBlank()) {
             roundLine =
-                    roundLine
-                            + " "
-                            + MessageConfig.codeText("ux-p1.spectator-status-tag", viewerRole);
+                    roundLine + " " + MessageConfig.legacyText("spectator.status-tag", viewerRole);
         }
         values.put("game.round-line", roundLine);
         values.put("game.run-mode", instance.getRunMode().name());
@@ -342,7 +338,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 viewerTeam == null
                         ? config.value(
                                 "game.spectator",
-                                MessageConfig.codeText("core-sidebar-manager.render-game-3"))
+                                MessageConfig.codeText("presentation.sidebar.spectator-label"))
                         : viewerTeam.getColoredName());
         boolean blankRoundLine = values.getOrDefault("game.round-line", "").isBlank();
         int effectiveTemplateLines =
@@ -371,7 +367,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
 
     static List<String> holderRows(
             List<UUID> holders, UUID viewer, int templateSize, Function<UUID, String> displayName) {
-        if (holders.isEmpty()) return List.of(MessageConfig.codeText("hoty-items.holders-none"));
+        if (holders.isEmpty())
+            return List.of(MessageConfig.legacyText("games.HotyCodyDusky.items.holders-none"));
         // The template already counts the one line which the names replace.
         int slots = Math.max(1, Math.min(5, 16 - templateSize));
         int visible = holders.size() <= slots ? holders.size() : slots - 1;
@@ -384,7 +381,9 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 .map(displayName)
                 .forEach(rows::add);
         if (visible < holders.size())
-            rows.add(MessageConfig.codeText("hoty-items.more-holders", holders.size() - visible));
+            rows.add(
+                    MessageConfig.legacyText(
+                            "games.HotyCodyDusky.items.more-holders", holders.size() - visible));
         return rows;
     }
 
@@ -393,10 +392,10 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             return instance.isInteractiveIntroductionPhase()
                     ? config.value(
                             "game.status.interactive-intro",
-                            MessageConfig.codeText("ux-p1.intro-phase-interactive"))
+                            MessageConfig.codeText("games.common.intro-phase-interactive"))
                     : config.value(
                             "game.status.introduction",
-                            MessageConfig.codeText("ux-p1.intro-phase-rules"));
+                            MessageConfig.codeText("games.common.intro-phase-rules"));
         }
         var stage = instance.getGameStageEnum();
         return config.value(
@@ -420,16 +419,16 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             int total = Math.max(current, totalRounds);
             return config.value(
                             "game.round-event",
-                            MessageConfig.codeText("core-sidebar-manager.round-event"))
+                            MessageConfig.sidebarTemplate("presentation.sidebar.round-event"))
                     .replace("{round}", Integer.toString(current))
                     .replace("{total}", Integer.toString(total));
         }
         if (runMode == GameRunMode.DAILY) {
             return config.value(
-                    "game.round-daily", MessageConfig.codeText("core-sidebar-manager.round-daily"));
+                    "game.round-daily", MessageConfig.codeText("presentation.sidebar.round-daily"));
         }
         return config.value(
-                "game.round-manual", MessageConfig.codeText("core-sidebar-manager.round-manual"));
+                "game.round-manual", MessageConfig.codeText("presentation.sidebar.round-manual"));
     }
 
     static <T> List<T> selectRankingRows(List<T> ranked, T viewerEntry) {
@@ -454,17 +453,17 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 session.getTarget().worldName().isBlank()
                         ? config.value(
                                 "map-edit.world-unbound",
-                                MessageConfig.codeText("core-sidebar-manager.render-edit-1"))
+                                MessageConfig.codeText("presentation.sidebar.edit-lobby"))
                         : session.getTarget().worldName());
         values.put(
                 "edit.world-status",
                 correctWorld
                         ? config.value(
                                 "map-edit.world-correct",
-                                MessageConfig.codeText("core-sidebar-manager.render-edit-3"))
+                                MessageConfig.codeText("presentation.sidebar.edit-valid"))
                         : config.value(
                                 "map-edit.world-wrong",
-                                MessageConfig.codeText("core-sidebar-manager.render-edit-2")));
+                                MessageConfig.codeText("presentation.sidebar.edit-invalid")));
         values.put("edit.done", Integer.toString(session.configDone()));
         values.put("edit.total", Integer.toString(session.configTotal()));
         values.put("edit.errors", Integer.toString(errors.size()));
@@ -502,11 +501,10 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 maps.stream().allMatch(entry -> entry.config().isPrepareReady())
                         ? config.value(
                                 "map-publish.all-ready",
-                                MessageConfig.codeText("core-sidebar-manager.render-map-status-2"))
+                                MessageConfig.codeText("presentation.sidebar.map-published"))
                         : config.value(
                                 "map-publish.any-unpublished",
-                                MessageConfig.codeText(
-                                        "core-sidebar-manager.render-map-status-1")));
+                                MessageConfig.codeText("presentation.sidebar.map-dirty")));
         values.put(
                 "map.runtime-status",
                 maps.stream()
@@ -522,7 +520,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                                 config.value(
                                         "map-status.runtime-unknown",
                                         MessageConfig.codeText(
-                                                "core-sidebar-manager.render-map-status-3"))));
+                                                "presentation.sidebar.map-unknown"))));
         values.put(
                 "map.revision",
                 Integer.toString(
@@ -644,8 +642,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 config != null
                         ? config.value(
                                 "game.spectator",
-                                MessageConfig.codeText("core-sidebar-manager.render-game-3"))
-                        : MessageConfig.codeText("core-sidebar-manager.render-game-3");
+                                MessageConfig.codeText("presentation.sidebar.spectator-label"))
+                        : MessageConfig.codeText("presentation.sidebar.spectator-label");
         Map<String, String> effective = new LinkedHashMap<>();
         effective.put(
                 "viewer.team", viewerTeam == null ? spectatorLabel : viewerTeam.getColoredName());
@@ -668,15 +666,14 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     private static String publishStatus(SidebarConfiguration sidebar, BaseGameConfig config) {
         if (config.isPrepareReady())
             return sidebar.value(
-                    "map-publish.ready",
-                    MessageConfig.codeText("core-sidebar-manager.publish-status-1"));
+                    "map-publish.ready", MessageConfig.codeText("presentation.sidebar.published"));
         if (config.isPreparePublished())
             return sidebar.value(
                     "map-publish.published",
-                    MessageConfig.codeText("core-sidebar-manager.publish-status-2"));
+                    MessageConfig.codeText("presentation.sidebar.unpublished-changes"));
         return sidebar.value(
                 "map-publish.unpublished",
-                MessageConfig.codeText("core-sidebar-manager.publish-status-3"));
+                MessageConfig.codeText("presentation.sidebar.unpublished"));
     }
 
     private static String editWarning(
@@ -687,17 +684,17 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         if (!correctWorld)
             return sidebar.value(
                     "map-edit.world-invalid",
-                    MessageConfig.codeText("core-sidebar-manager.edit-warning-1"));
+                    MessageConfig.codeText("presentation.sidebar.wrong-world"));
         if (!complete)
             return sidebar.value(
                     "map-edit.incomplete",
-                    MessageConfig.codeText("core-sidebar-manager.edit-warning-2"));
+                    MessageConfig.codeText("presentation.sidebar.incomplete"));
         if (config.isPrepareDirty())
             return sidebar.value(
                     "map-edit.dirty",
-                    MessageConfig.codeText("core-sidebar-manager.edit-warning-3"));
+                    MessageConfig.codeText("presentation.sidebar.publish-required"));
         return sidebar.value(
-                "map-edit.complete", MessageConfig.codeText("core-sidebar-manager.edit-warning-4"));
+                "map-edit.complete", MessageConfig.codeText("presentation.sidebar.complete"));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

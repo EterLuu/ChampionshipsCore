@@ -19,7 +19,8 @@ public final class StartAllocation {
         if (teams.size() < 2
                 || teams.size() % 2 != 0
                 || new HashSet<>(teams).size() != teams.size()) {
-            throw new IllegalArgumentException(MessageConfig.codeText("start-allocation.pair-1"));
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("games.common.start.start-allocation.pair-1"));
         }
         List<Pair<T>> result = new ArrayList<>();
         for (int i = 0; i < teams.size(); i += 2)
@@ -32,7 +33,8 @@ public final class StartAllocation {
      */
     public static Map<UUID, Integer> spread(List<List<UUID>> teams, List<Integer> arenas) {
         if (arenas.isEmpty() || new HashSet<>(arenas).size() != arenas.size()) {
-            throw new IllegalArgumentException(MessageConfig.codeText("start-allocation.spread-1"));
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("games.common.start.start-allocation.spread-1"));
         }
         Map<UUID, Integer> result = new LinkedHashMap<>();
         for (int team = 0; team < teams.size(); team++) {
@@ -42,7 +44,7 @@ public final class StartAllocation {
                 if (id == null
                         || result.put(id, arenas.get((team + member) % arenas.size())) != null) {
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("start-allocation.spread-2"));
+                            MessageConfig.codeText("games.common.start.start-allocation.spread-2"));
                 }
             }
         }

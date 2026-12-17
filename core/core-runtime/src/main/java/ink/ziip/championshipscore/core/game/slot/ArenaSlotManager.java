@@ -71,7 +71,7 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
         plugin.getLogger()
                 .log(
                         Level.SEVERE,
-                        MessageConfig.codeText("game-manager.invalid-definition", name),
+                        MessageConfig.logText("logs.games.common.manager.invalid-definition", name),
                         failure);
     }
 
@@ -116,9 +116,11 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
                                 Level.SEVERE,
                                 LogText.formatModuleLog(
                                         "GameManager",
-                                        MessageConfig.codeText("game-manager.load-game-manager-1"),
-                                        MessageConfig.codeText(
-                                                "game-manager.invalid-definition", file)),
+                                        MessageConfig.logText(
+                                                "logs.games.common.manager.load-game-manager-1"),
+                                        MessageConfig.logText(
+                                                "logs.games.common.manager.invalid-definition",
+                                                file)),
                                 exception);
             }
         }
@@ -303,8 +305,8 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
         } catch (IOException exception) {
             plugin.getLogger()
                     .warning(
-                            MessageConfig.codeText(
-                                    "base-game-instance-manager.delete-area-1",
+                            MessageConfig.logText(
+                                    "logs.games.common.maps.delete-area-1",
                                     name,
                                     exception.getMessage()));
             return false;

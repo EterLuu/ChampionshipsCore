@@ -231,9 +231,10 @@ public final class BingoManifestFactory {
         Map<String, String> messages = new java.util.LinkedHashMap<>();
         messages.putAll(MessageConfig.theme().attributes());
         messages.put("card.win_hint", BingoRuleText.winHint(lang, variant));
-        messages.put("duration.seconds", MessageConfig.codeText("duration.seconds"));
+        messages.put("duration.seconds", MessageConfig.codeText("presentation.duration.seconds"));
         messages.put(
-                "duration.minutes-seconds", MessageConfig.codeText("duration.minutes-seconds"));
+                "duration.minutes-seconds",
+                MessageConfig.codeText("presentation.duration.minutes-seconds"));
         messages.putAll(
                 ink.ziip.championshipscore.core.gui.PlayerListMenuConfig.teammates()
                         .attributes(
@@ -300,7 +301,7 @@ public final class BingoManifestFactory {
         messages.put("bingo.task-completed", BingoMessages.BINGO_TASK_COMPLETED);
         messages.put(
                 "bingo.line-completed",
-                MessageConfig.codeText("ux-p2.bingo-line-complete", "%team%", "%points%"));
+                MessageConfig.codeText("games.Bingo.line-complete", "%team%", "%points%"));
         messages.put("bingo.game-winner", BingoMessages.BINGO_GAME_WINNER);
         messages.put("papi.none", ScoreMessages.PLACEHOLDER_NONE);
         messages.put("papi.spectator", ScoreMessages.PLACEHOLDER_SPECTATOR);
@@ -382,7 +383,7 @@ public final class BingoManifestFactory {
                         "board.team_score",
                         "board.own_team_score",
                         "board.footer")) {
-            messages.put(key, lang.tr(key));
+            messages.put(key, lang.frozenTemplate(key));
         }
         if (plugin.getSidebarManager() != null) {
             int currentRound =

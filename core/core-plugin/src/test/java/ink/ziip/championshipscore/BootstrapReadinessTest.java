@@ -146,7 +146,7 @@ class BootstrapReadinessTest {
         assertTrue(main.isEmpty());
         assertEquals(
                 "Remote Bingo control plane ready; worker=bingo-1",
-                MessageConfig.codeText("remote-bingo-manager.ready", "bingo-1"));
+                MessageConfig.logText("logs.transport.bingo.ready", "bingo-1"));
         inputs.get(last).complete(null);
         finish();
         assertEquals(1, logs.size());

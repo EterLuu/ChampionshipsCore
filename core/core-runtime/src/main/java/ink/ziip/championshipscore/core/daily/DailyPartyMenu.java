@@ -167,7 +167,7 @@ final class DailyPartyMenu {
                 targetPlayer.sendMessage(
                         ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
                                         ink.ziip.championshipscore.core.config.message.MessageConfig
-                                                .codeText("ux-p1.daily-party-click-accept"))
+                                                .codeText("daily.party.click-accept"))
                                 .clickEvent(
                                         net.kyori.adventure.text.event.ClickEvent.runCommand(
                                                 "/cc party accept")));

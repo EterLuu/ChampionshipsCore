@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.riptiderush.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.CCConfig;
-import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
 import ink.ziip.championshipscore.core.game.flow.MultiBoutMatchFlow;
@@ -168,8 +167,8 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                     .seeTeammates(
                             uuid,
                             visibilityOwner,
-                            MessageConfig.codeText(
-                                    "riptide-rush-area.finish-formal-preparation-1"));
+                            MessageConfig.logText(
+                                    "logs.games.RiptideRush.area.finish-formal-preparation-1"));
             plugin.getVisibilityManager().reconcilePlayer(uuid);
         }
     }
@@ -211,7 +210,8 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                 .seeTeammates(
                         uuid,
                         visibilityOwner,
-                        MessageConfig.codeText("riptide-rush-area.finish-formal-preparation-1"));
+                        MessageConfig.logText(
+                                "logs.games.RiptideRush.area.finish-formal-preparation-1"));
         plugin.getVisibilityManager().reconcilePlayer(uuid);
     }
 
@@ -264,10 +264,11 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                     if (error != null || !Boolean.TRUE.equals(built)) {
                         slot.log(
                                 Level.SEVERE,
-                                MessageConfig.codeText(
-                                        "riptide-rush-area.start-formal-preparation-3"),
-                                MessageConfig.codeText(
-                                        "riptide-rush-area.start-formal-preparation-5", error));
+                                MessageConfig.logText(
+                                        "logs.games.RiptideRush.area.start-formal-preparation-3"),
+                                MessageConfig.logText(
+                                        "logs.games.RiptideRush.area.start-formal-preparation-5",
+                                        error));
                         abortAndReset();
                         return;
                     }
@@ -277,10 +278,11 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                     } catch (RuntimeException failure) {
                         slot.log(
                                 Level.SEVERE,
-                                MessageConfig.codeText(
-                                        "riptide-rush-area.start-formal-preparation-3"),
-                                MessageConfig.codeText(
-                                        "riptide-rush-area.start-formal-preparation-4", failure));
+                                MessageConfig.logText(
+                                        "logs.games.RiptideRush.area.start-formal-preparation-3"),
+                                MessageConfig.logText(
+                                        "logs.games.RiptideRush.area.start-formal-preparation-4",
+                                        failure));
                         abortAndReset();
                     }
                 });
@@ -300,13 +302,13 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                     .seeTeammates(
                             uuid,
                             visibilityOwner,
-                            MessageConfig.codeText(
-                                    "riptide-rush-area.finish-formal-preparation-1"));
+                            MessageConfig.logText(
+                                    "logs.games.RiptideRush.area.finish-formal-preparation-1"));
         assignAndTeleportSpawns();
         audience.preparation(RiptideRushMessages.RIPTIDE_RUSH_START_PREPARATION);
         startFinalCountdown(
                 5,
-                GameMessages.GAME_RIPTIDE_RUSH,
+                slot.getGameTypeEnum().toString(),
                 RiptideRushMessages.RIPTIDE_RUSH_GAME_START_TITLE,
                 RiptideRushMessages.RIPTIDE_RUSH_GAME_START_SUBTITLE,
                 this::beginGameProgress);
@@ -627,8 +629,8 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                     .seeTeammates(
                             player.getUniqueId(),
                             visibilityOwner,
-                            MessageConfig.codeText(
-                                    "riptide-rush-area.finish-formal-preparation-1"));
+                            MessageConfig.logText(
+                                    "logs.games.RiptideRush.area.finish-formal-preparation-1"));
         else plugin.getVisibilityManager().release(player.getUniqueId(), visibilityOwner);
         plugin.getVisibilityManager().reconcilePlayer(player.getUniqueId());
     }

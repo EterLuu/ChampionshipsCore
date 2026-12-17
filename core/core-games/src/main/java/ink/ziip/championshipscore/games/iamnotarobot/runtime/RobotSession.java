@@ -57,7 +57,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
 
     final RobotSampling sampling = new RobotSampling(this);
 
-    private static final String MESSAGE_PREFIX = "robot.";
+    private static final String MESSAGE_PREFIX = "games.IAmNotARobot.";
 
     record Lane(
             Vector origin,
@@ -328,8 +328,8 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                     audience.preparation(text("start-preparation"));
                     startFinalCountdown(
                             5,
-                            text("name"),
-                            text("start"),
+                            text("name", slot.getGameTypeEnum().toString()),
+                            GameMessages.GAME_START_TITLE,
                             GameMessages.GAME_START_SUBTITLE,
                             this::begin);
                 });

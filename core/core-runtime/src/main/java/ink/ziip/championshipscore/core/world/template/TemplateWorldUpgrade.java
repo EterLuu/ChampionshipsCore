@@ -132,7 +132,7 @@ public final class TemplateWorldUpgrade {
                                                     error);
                                     sender.sendMessage(
                                             MessageConfig.codeText(
-                                                    "template-editor.upgrade-failed", label));
+                                                    "studio.template.upgrade-failed", label));
                                 }
                                 return null;
                             },
@@ -151,7 +151,7 @@ public final class TemplateWorldUpgrade {
             boolean needs = actual.needsUpgrade(server);
             sender.sendMessage(
                     MessageConfig.codeText(
-                            "template-editor.upgrade-status",
+                            "studio.template.upgrade-status",
                             label,
                             needs ? "NEEDS_UPGRADE" : "UP_TO_DATE",
                             actual.formatVersion(),
@@ -164,7 +164,7 @@ public final class TemplateWorldUpgrade {
             try {
                 if (available() == null) {
                     sender.sendMessage(
-                            MessageConfig.codeText("template-editor.upgrade-busy", label));
+                            MessageConfig.codeText("studio.template.upgrade-busy", label));
                     return CompletableFuture.completedFuture(null);
                 }
                 if (actual.maxDataVersion() > server.dataVersion()
@@ -251,13 +251,13 @@ public final class TemplateWorldUpgrade {
                 var activation = available();
                 if (activation == null) {
                     sender.sendMessage(
-                            MessageConfig.codeText("template-editor.upgrade-busy", label));
+                            MessageConfig.codeText("studio.template.upgrade-busy", label));
                     return;
                 }
                 var published = store.publishRevision(candidate, activation);
                 sender.sendMessage(
                         MessageConfig.codeText(
-                                "template-editor.upgrade-done",
+                                "studio.template.upgrade-done",
                                 label,
                                 published.currentRevision()));
             } catch (IOException failure) {

@@ -157,7 +157,8 @@ public final class LaserBoxConfig extends BaseGameConfig {
                 raw instanceof ConfiguredLocation typed ? typed : ConfiguredLocation.read(raw);
         if (point == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("laser-box-config.parse-supply-point-1"));
+                    MessageConfig.codeText(
+                            "studio.games.LaserBox.validation.parse-supply-point-1"));
         point.acceptWorld(worldName);
         return new Vector(point.x(), point.y(), point.z());
     }
@@ -190,13 +191,13 @@ public final class LaserBoxConfig extends BaseGameConfig {
     public void validate() {
         if (getTimer() < 1 || copyCount < 1)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("laser-box-config.validate-1"));
+                    MessageConfig.codeText("studio.games.LaserBox.validation.validate-1"));
         if (!inside(rightSpawnPoint) || !inside(leftSpawnPoint) || !inside(spectatorSpawnPoint))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("laser-box-config.validate-2"));
+                    MessageConfig.codeText("studio.games.LaserBox.validation.validate-2"));
         if (supplyPoints.isEmpty() || supplyPoints.stream().anyMatch(p -> !inside(p)))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("laser-box-config.validate-3"));
+                    MessageConfig.codeText("studio.games.LaserBox.validation.validate-3"));
     }
 
     @Override

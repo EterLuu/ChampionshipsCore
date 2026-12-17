@@ -102,7 +102,7 @@ class ConfigurationLoadingTest {
     @Test
     void messageFieldsStillTranslateLegacyColors() throws Exception {
         var yaml = bundled("message.yml");
-        yaml.set("server-full", "&cFull &dnow");
+        yaml.set("server.full", "&cFull &dnow");
         new MessageConfig(plugin()).loadFromConfiguration(yaml);
         assertEquals("§cFull §dnow", ServerMessages.SERVER_FULL);
     }
@@ -243,7 +243,7 @@ class ConfigurationLoadingTest {
         yaml.set("palette.primary", "#123abc");
         yaml.set("prefixes.local", "<primary>Local ");
         String raw = "<prefix:local><primary>%player%";
-        yaml.set("server-full", raw);
+        yaml.set("server.full", raw);
         config.configuration = yaml;
         config.loadFileOptions();
         assertEquals("§x§1§2§3§a§b§cLocal %player%", ServerMessages.SERVER_FULL);
@@ -251,7 +251,7 @@ class ConfigurationLoadingTest {
         assertEquals(
                 raw,
                 YamlConfiguration.loadConfiguration(config.configurationPath.toFile())
-                        .getString("server-full"));
+                        .getString("server.full"));
         yaml.set("palette.primary", "invalid");
         assertThrows(IllegalArgumentException.class, () -> config.loadFromConfiguration(yaml));
         assertEquals("#123abc", MessageConfig.theme().palette().get("primary"));

@@ -439,6 +439,10 @@ public final class GuiConfig extends BaseConfigurationFile {
         return Map.copyOf(result);
     }
 
+    public static java.util.Set<String> sectionKeys(String path) {
+        return java.util.Set.copyOf(sectionKeys(active, path));
+    }
+
     private static java.util.Set<String> sectionKeys(YamlConfiguration document, String path) {
         var keys = new HashSet<String>();
         var section = document.getConfigurationSection(path);

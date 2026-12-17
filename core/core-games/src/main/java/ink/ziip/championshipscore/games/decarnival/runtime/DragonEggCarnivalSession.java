@@ -70,9 +70,9 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             Set.of("end/kill_dragon", "end/dragon_egg", "end/enter_end_gateway");
 
     private enum RewardEnchant {
-        SHARPNESS(MessageConfig.codeText("dragon-egg-carnival-area.sharpness-1")),
-        PROTECTION(MessageConfig.codeText("dragon-egg-carnival-area.protection-1")),
-        POWER(MessageConfig.codeText("dragon-egg-carnival-area.power-1"));
+        SHARPNESS(MessageConfig.codeText("games.DragonEggCarnival.sharpness-1")),
+        PROTECTION(MessageConfig.codeText("games.DragonEggCarnival.protection-1")),
+        POWER(MessageConfig.codeText("games.DragonEggCarnival.power-1"));
 
         private final String displayName;
 
@@ -185,7 +185,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             return;
         }
         waitingForDragon = true;
-        timerBar.show(MessageConfig.codeText("ux-p3.decarnival-waiting-dragon"), 1, 1);
+        timerBar.show(MessageConfig.codeText("games.DragonEggCarnival.waiting-dragon"), 1, 1);
         roundTasks()
                 .repeat(
                         GameStageEnum.PREPARATION,
@@ -194,7 +194,8 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                         () -> {
                             if (!isVanillaDragonReady()) {
                                 timerBar.show(
-                                        MessageConfig.codeText("ux-p3.decarnival-waiting-dragon"),
+                                        MessageConfig.codeText(
+                                                "games.DragonEggCarnival.waiting-dragon"),
                                         1,
                                         1);
                                 return;
@@ -444,7 +445,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             double progress = after % threshold;
             int pct = Math.min(19, (int) Math.floor((progress / dragonMaxHealth) * 100.0D));
             CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("ux-p3.decarnival-pressure-charge", pct));
+                    player, MessageConfig.codeText("games.DragonEggCarnival.pressure-charge", pct));
             return;
         }
 
@@ -452,7 +453,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         for (Player member : team.getOnlinePlayers()) {
             member.playSound(member.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.35F);
         }
-        String pressureHit = MessageConfig.codeText("ux-p3.decarnival-pressure-hit");
+        String pressureHit = MessageConfig.codeText("games.DragonEggCarnival.pressure-hit");
         for (Player rival : opponent.getOnlinePlayers()) {
             rival.playSound(rival.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.5F, 1.1F);
             CoreMessages.sendActionBar(rival, pressureHit);
@@ -791,7 +792,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                     List.of(
                             ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
                                             MessageConfig.codeText(
-                                                    "ux-p3.decarnival-concrete-lore"))
+                                                    "games.DragonEggCarnival.concrete-lore"))
                                     .decoration(
                                             net.kyori.adventure.text.format.TextDecoration.ITALIC,
                                             false)));
@@ -922,11 +923,11 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     private static String advancementDisplayName(String key) {
         return switch (key) {
             case "end/kill_dragon" ->
-                    MessageConfig.codeText("dragon-egg-carnival-area.advancement-display-name-1");
+                    MessageConfig.codeText("games.DragonEggCarnival.advancement-display-name-1");
             case "end/dragon_egg" ->
-                    MessageConfig.codeText("dragon-egg-carnival-area.advancement-display-name-2");
+                    MessageConfig.codeText("games.DragonEggCarnival.advancement-display-name-2");
             case "end/enter_end_gateway" ->
-                    MessageConfig.codeText("dragon-egg-carnival-area.advancement-display-name-3");
+                    MessageConfig.codeText("games.DragonEggCarnival.advancement-display-name-3");
             default -> key;
         };
     }

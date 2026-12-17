@@ -52,11 +52,16 @@ public final class RiptideDodgeSchedule {
         /** The arrival side relative to the raft, rather than the mob's travel direction. */
         public String arrivalSide() {
             return switch (this) {
-                case NORTH -> MessageConfig.codeText("riptide-dodge-schedule.arrival-side-1");
-                case SOUTH -> MessageConfig.codeText("riptide-dodge-schedule.arrival-side-2");
-                case EAST -> MessageConfig.codeText("riptide-dodge-schedule.arrival-side-3");
-                case WEST -> MessageConfig.codeText("riptide-dodge-schedule.arrival-side-4");
-                case DOWN -> MessageConfig.codeText("riptide-dodge-schedule.arrival-side-5");
+                case NORTH ->
+                        MessageConfig.codeText("games.RiptideRush.dodge-schedule.arrival-side-1");
+                case SOUTH ->
+                        MessageConfig.codeText("games.RiptideRush.dodge-schedule.arrival-side-2");
+                case EAST ->
+                        MessageConfig.codeText("games.RiptideRush.dodge-schedule.arrival-side-3");
+                case WEST ->
+                        MessageConfig.codeText("games.RiptideRush.dodge-schedule.arrival-side-4");
+                case DOWN ->
+                        MessageConfig.codeText("games.RiptideRush.dodge-schedule.arrival-side-5");
             };
         }
     }

@@ -91,7 +91,9 @@ final class BasinTools {
         CoreMessages.sendActionBar(
                 p,
                 MessageConfig.codeText(
-                        armed ? "hoty-items.totem-armed" : "hoty-items.totem-already"));
+                        armed
+                                ? "games.HotyCodyDusky.items.totem-armed"
+                                : "games.HotyCodyDusky.items.totem-already"));
         return true;
     }
 
@@ -265,14 +267,16 @@ final class BasinTools {
                         || kind == BasinLoot.HORN
                         || kind == BasinLoot.TRIDENT
                         || kind == BasinLoot.BAIT)) {
-            CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p3.hoty-tool-wait-wave"));
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("games.HotyCodyDusky.tool-wait-wave"));
             return true;
         }
         if (isJailed(player)
                 && (kind == BasinLoot.CHORUS
                         || kind == BasinLoot.PEARL
                         || kind == BasinLoot.WIND)) {
-            CoreMessages.sendActionBar(player, MessageConfig.codeText("ux-p3.hoty-tool-jailed"));
+            CoreMessages.sendActionBar(
+                    player, MessageConfig.codeText("games.HotyCodyDusky.tool-jailed"));
             return true;
         }
         if (player.hasCooldown(stack)) return true;
@@ -300,14 +304,15 @@ final class BasinTools {
                 Entity target = player.getTargetEntity(4);
                 if (!useKey(player, target)) {
                     CoreMessages.sendActionBar(
-                            player, MessageConfig.codeText("ux-p3.hoty-tool-no-target"));
+                            player, MessageConfig.codeText("games.HotyCodyDusky.tool-no-target"));
                 }
                 return true;
             }
             case CLOCK -> {
                 if (!area.freezeClock(player)) {
                     CoreMessages.sendActionBar(
-                            player, MessageConfig.codeText("ux-p3.hoty-tool-clock-frozen"));
+                            player,
+                            MessageConfig.codeText("games.HotyCodyDusky.tool-clock-frozen"));
                     return true;
                 }
             }
@@ -330,7 +335,7 @@ final class BasinTools {
                 }
                 if (target == null) {
                     CoreMessages.sendActionBar(
-                            player, MessageConfig.codeText("ux-p3.hoty-tool-no-target"));
+                            player, MessageConfig.codeText("games.HotyCodyDusky.tool-no-target"));
                     return true;
                 }
                 meta.setLodestone(target.getLocation());
@@ -345,7 +350,9 @@ final class BasinTools {
                 CoreMessages.sendActionBar(
                         player,
                         MessageConfig.codeText(
-                                "hoty-items.compass-result", target.getName(), 4 - scans));
+                                "games.HotyCodyDusky.items.compass-result",
+                                target.getName(),
+                                4 - scans));
                 return true;
             }
             case DECOY -> {

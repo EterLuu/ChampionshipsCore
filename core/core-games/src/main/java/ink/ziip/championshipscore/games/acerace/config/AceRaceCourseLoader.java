@@ -76,8 +76,8 @@ public final class AceRaceCourseLoader {
             Vector pos2 = VectorConfig.read(section.get("pos2"));
             if (pos1 == null || pos2 == null) {
                 warning.accept(
-                        MessageConfig.codeText("ace-race-area.load-course-points-1"),
-                        MessageConfig.codeText("ace-race-area.load-course-points-2", key));
+                        MessageConfig.logText("logs.games.AceRace.area.load-course-points-1"),
+                        MessageConfig.logText("logs.games.AceRace.area.load-course-points-2", key));
                 continue;
             }
             points.add(
@@ -102,8 +102,9 @@ public final class AceRaceCourseLoader {
             ConfiguredLocation location = configured.get(configIndex);
             if (location == null) {
                 warning.accept(
-                        MessageConfig.codeText("ace-race-area.load-course-points-3"),
-                        MessageConfig.codeText("ace-race-area.load-course-points-4", location));
+                        MessageConfig.logText("logs.games.AceRace.area.load-course-points-3"),
+                        MessageConfig.logText(
+                                "logs.games.AceRace.area.load-course-points-4", location));
                 continue;
             }
             if (location.world() != null
@@ -111,8 +112,9 @@ public final class AceRaceCourseLoader {
                     && !worldName.isBlank()
                     && !worldName.equals(location.world())) {
                 warning.accept(
-                        MessageConfig.codeText("ace-race-area.load-course-points-3"),
-                        MessageConfig.codeText("ace-race-area.load-course-points-5", location));
+                        MessageConfig.logText("logs.games.AceRace.area.load-course-points-3"),
+                        MessageConfig.logText(
+                                "logs.games.AceRace.area.load-course-points-5", location));
                 continue;
             }
             loaded.add(new RespawnMarker(new AceRaceRespawnPoint(location), configIndex, -1));

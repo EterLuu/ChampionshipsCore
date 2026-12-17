@@ -109,7 +109,7 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                             cfg(a).setAreaPos2(values[1]);
                         },
                         CoreMessages.formatAdminSuccess(
-                                MessageConfig.codeText("laser-box-prepare-flow.build-steps-1"))));
+                                MessageConfig.codeText("studio.games.LaserBox.build-steps-1"))));
         steps.add(
                 new StandAndRunStep(
                         "right-spawn",
@@ -123,7 +123,7 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         Material.YELLOW_WOOL,
                         a -> cfg(a).getRightSpawnPoint() != null,
                         (a, location) -> cfg(a).setRightSpawnPoint(location),
-                        MessageConfig.codeText("laser-box-prepare-flow.build-steps-2")));
+                        MessageConfig.codeText("studio.games.LaserBox.build-steps-2")));
         steps.add(
                 new StandAndRunStep(
                         "left-spawn",
@@ -137,7 +137,7 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         Material.PURPLE_WOOL,
                         a -> cfg(a).getLeftSpawnPoint() != null,
                         (a, location) -> cfg(a).setLeftSpawnPoint(location),
-                        MessageConfig.codeText("laser-box-prepare-flow.build-steps-3")));
+                        MessageConfig.codeText("studio.games.LaserBox.build-steps-3")));
         steps.add(
                 new StandAndRunStep(
                         "spectator",
@@ -151,7 +151,7 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         Material.ENDER_EYE,
                         a -> cfg(a).getSpectatorSpawnPoint() != null,
                         (a, location) -> cfg(a).setSpectatorSpawnPoint(location),
-                        MessageConfig.codeText("laser-box-prepare-flow.build-steps-4")));
+                        MessageConfig.codeText("studio.games.LaserBox.build-steps-4")));
         steps.add(
                 new ListStep(
                         "supply-points",

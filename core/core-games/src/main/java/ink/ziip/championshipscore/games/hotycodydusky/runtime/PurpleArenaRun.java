@@ -25,7 +25,7 @@ final class PurpleArenaRun {
 
         Ability(Material icon) {
             this.icon = icon;
-            messageKey = "hoty-items.skill-" + name().toLowerCase(Locale.ROOT);
+            messageKey = "games.HotyCodyDusky.items.skill-" + name().toLowerCase(Locale.ROOT);
         }
 
         String title() {
@@ -77,7 +77,7 @@ final class PurpleArenaRun {
         selections.put(id, selected);
         if (area.holdsFish(p)) area.showSkill(p, selected);
         area.invalidatePlayerSidebar(p);
-        hint(p, "hoty-items.ability", selected.title());
+        hint(p, "games.HotyCodyDusky.items.ability", selected.title());
         return true;
     }
 
@@ -91,7 +91,7 @@ final class PurpleArenaRun {
         UUID id = player.getUniqueId();
         int remaining = cooldown.getOrDefault(id, 0) - now;
         if (remaining > 0) {
-            hint(player, "hoty-items.cooldown", (remaining + 19) / 20);
+            hint(player, "games.HotyCodyDusky.items.cooldown", (remaining + 19) / 20);
             return true;
         }
         Ability ability = selected(player);

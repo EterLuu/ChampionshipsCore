@@ -19,7 +19,7 @@ public final class EventResetSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "reset",
-                MessageConfig.codeText("event-reset-sub-command.constructor-1"),
+                MessageConfig.codeText("event.command.reset.description"),
                 "/cc event reset --confirm");
     }
 

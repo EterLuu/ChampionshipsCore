@@ -39,8 +39,8 @@ public final class FormalEventMapResolver {
                             .orElseThrow(
                                     () ->
                                             new IllegalArgumentException(
-                                                    MessageConfig.codeText(
-                                                            "schedule-manager.start-or-stop-formal-event-1",
+                                                    MessageConfig.logText(
+                                                            "logs.server.schedule.start-or-stop-formal-event-1",
                                                             arguments.map())));
             candidates = List.of(requested);
         } else {
@@ -50,7 +50,7 @@ public final class FormalEventMapResolver {
         }
         if (candidates.isEmpty())
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("schedule-manager.start-or-stop-formal-event-3"));
+                    MessageConfig.logText("logs.server.schedule.start-or-stop-formal-event-3"));
 
         // Only an unconfigured LaserBox rotation allows falling back to a different map.
         var options =

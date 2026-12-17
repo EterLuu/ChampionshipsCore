@@ -133,10 +133,10 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
 
         String modeHint =
                 switch (config.getAreaType()) {
-                    case "ELYTRA" -> MessageConfig.codeText("ux-p3.tgttos-mode-elytra");
-                    case "ROAD" -> MessageConfig.codeText("ux-p3.tgttos-mode-road");
-                    case "BOAT" -> MessageConfig.codeText("ux-p3.tgttos-mode-boat");
-                    default -> MessageConfig.codeText("ux-p3.tgttos-mode-none");
+                    case "ELYTRA" -> MessageConfig.codeText("games.TGTTOS.mode-elytra");
+                    case "ROAD" -> MessageConfig.codeText("games.TGTTOS.mode-road");
+                    case "BOAT" -> MessageConfig.codeText("games.TGTTOS.mode-boat");
+                    default -> MessageConfig.codeText("games.TGTTOS.mode-none");
                 };
         audience.actionBar(modeHint);
 
@@ -222,9 +222,9 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
             }
             player.sendTitle(
                     LegacyText.translateColorCodes(
-                            MessageConfig.codeText("objective.tgttos-finish-title")),
+                            MessageConfig.codeText("games.TGTTOS.finish-title")),
                     LegacyText.translateColorCodes(
-                            MessageConfig.codeText("objective.tgttos-finish-sub", placement + 1)),
+                            MessageConfig.codeText("games.TGTTOS.finish-sub", placement + 1)),
                     0,
                     35,
                     10);

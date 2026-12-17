@@ -23,8 +23,8 @@ public class AdminSudoSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "sudo",
-                MessageConfig.codeText("admin-sudo-sub-command.constructor-1"),
-                MessageConfig.codeText("admin-sudo-sub-command.constructor-2"));
+                MessageConfig.codeText("admin.command.sudo.description"),
+                MessageConfig.codeText("admin.command.sudo.usage"));
     }
 
     @Override

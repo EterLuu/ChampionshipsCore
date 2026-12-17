@@ -108,8 +108,8 @@ public final class TaskPoolSpec {
                         if (!Materials.isCollectObjective(m)) {
                             logger.warning(
                                     gameLog(
-                                            MessageConfig.codeText(
-                                                    "task-pool-spec.to-pool-2", e.key())));
+                                            MessageConfig.logText(
+                                                    "logs.games.Bingo.pool.to-pool-2", e.key())));
                         } else {
                             b.item(m, e.count(), difficulty, e.dimension(), e.category());
                         }
@@ -138,8 +138,8 @@ public final class TaskPoolSpec {
                         if (form == null || !valid) {
                             logger.warning(
                                     gameLog(
-                                            MessageConfig.codeText(
-                                                    "task-pool-spec.to-pool-3", e.key())));
+                                            MessageConfig.logText(
+                                                    "logs.games.Bingo.pool.to-pool-3", e.key())));
                         } else {
                             b.potion(
                                     form,
@@ -162,8 +162,8 @@ public final class TaskPoolSpec {
                         if (!m.isItem()) {
                             logger.warning(
                                     gameLog(
-                                            MessageConfig.codeText(
-                                                    "task-pool-spec.to-pool-4", e.key())));
+                                            MessageConfig.logText(
+                                                    "logs.games.Bingo.pool.to-pool-4", e.key())));
                         } else {
                             b.craft(m, e.count(), difficulty, e.dimension(), e.category());
                         }
@@ -194,7 +194,9 @@ public final class TaskPoolSpec {
                         }
                         if (items.isEmpty()) {
                             logger.warning(
-                                    gameLog(MessageConfig.codeText("task-pool-spec.to-pool-5")));
+                                    gameLog(
+                                            MessageConfig.logText(
+                                                    "logs.games.Bingo.pool.to-pool-5")));
                         } else {
                             Material display = null;
                             if (e.key() != null && !e.key().isBlank()) {
@@ -227,7 +229,9 @@ public final class TaskPoolSpec {
                         }
                         if (items.isEmpty()) {
                             logger.warning(
-                                    gameLog(MessageConfig.codeText("task-pool-spec.to-pool-6")));
+                                    gameLog(
+                                            MessageConfig.logText(
+                                                    "logs.games.Bingo.pool.to-pool-6")));
                         } else {
                             Material display = null;
                             if (e.key() != null && !e.key().isBlank()) {
@@ -297,8 +301,8 @@ public final class TaskPoolSpec {
             } catch (IllegalArgumentException ex) {
                 logger.warning(
                         gameLog(
-                                MessageConfig.codeText(
-                                        "task-pool-spec.to-pool-1", e.kind(), e.key())));
+                                MessageConfig.logText(
+                                        "logs.games.Bingo.pool.to-pool-1", e.kind(), e.key())));
             }
         }
         return b.build();
@@ -310,7 +314,7 @@ public final class TaskPoolSpec {
 
     private static String gameLog(String message) {
         return LogText.formatModuleLog(
-                "Bingo", MessageConfig.codeText("task-pool-spec.game-log-2"), message);
+                "Bingo", MessageConfig.logText("logs.games.Bingo.pool.game-log-2"), message);
     }
 
     /** Fluent spec collector that mirrors {@link TaskPool.Builder}; kept for migration tools. */

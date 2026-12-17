@@ -65,8 +65,8 @@ final class ConquestObjectives {
 
     private String nextEventName() {
         return area.remainingSeconds() < phaseSeconds()
-                ? MessageConfig.codeText("conquest.next-end")
-                : MessageConfig.codeText(phase().next);
+                ? MessageConfig.legacyText("games.FrostbiteConquest.next-end")
+                : MessageConfig.legacyText(phase().next);
     }
 
     String nextEventLine() {
@@ -91,7 +91,9 @@ final class ConquestObjectives {
         } else {
             int seconds = nextEventSeconds();
             if (seconds >= 1 && seconds <= 10) {
-                action = MessageConfig.codeText("conquest.countdown", nextEventName(), seconds);
+                action =
+                        MessageConfig.codeText(
+                                "games.FrostbiteConquest.countdown", nextEventName(), seconds);
                 area.slot()
                         .audience()
                         .participantSound(
@@ -122,8 +124,8 @@ final class ConquestObjectives {
                 seat.cooling()
                         ? MessageConfig.codeText(
                                 seat.state() == State.FROZEN
-                                        ? "conquest.frozen-countdown"
-                                        : "conquest.border-countdown",
+                                        ? "games.FrostbiteConquest.frozen-countdown"
+                                        : "games.FrostbiteConquest.border-countdown",
                                 String.format(
                                         Locale.ROOT, "%.1f", seat.coldRemaining(area.tick) / 20.0))
                         : phase;
@@ -133,9 +135,10 @@ final class ConquestObjectives {
     }
 
     String siteName(int site) {
-        if (site < 8) return MessageConfig.codeText("conquest.outer-site", site + 1);
-        if (site < 12) return MessageConfig.codeText("conquest.inner-site", site - 7);
-        return MessageConfig.codeText("conquest.core");
+        if (site < 8) return MessageConfig.codeText("games.FrostbiteConquest.outer-site", site + 1);
+        if (site < 12)
+            return MessageConfig.codeText("games.FrostbiteConquest.inner-site", site - 7);
+        return MessageConfig.codeText("games.FrostbiteConquest.core");
     }
 
     void scoreObjectives() {
@@ -191,7 +194,8 @@ final class ConquestObjectives {
                     teamSound(ownerTeam, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7f, 1.5f);
                     teamMessage(
                             ownerTeam,
-                            MessageConfig.codeText("conquest.site-captured", name, rateUnit));
+                            MessageConfig.codeText(
+                                    "games.FrostbiteConquest.site-captured", name, rateUnit));
                     Color dustColor = teamParticleColor(owner);
                     center.getWorld()
                             .spawnParticle(
@@ -218,8 +222,11 @@ final class ConquestObjectives {
                     String lostMsg =
                             owner != null
                                     ? MessageConfig.codeText(
-                                            "conquest.site-lost", name, owner.getColoredName())
-                                    : MessageConfig.codeText("conquest.site-contested-lost", name);
+                                            "games.FrostbiteConquest.site-lost",
+                                            name,
+                                            owner.getColoredName())
+                                    : MessageConfig.codeText(
+                                            "games.FrostbiteConquest.site-contested-lost", name);
                     teamMessage(prevOwner, lostMsg);
                 }
             }
@@ -242,12 +249,13 @@ final class ConquestObjectives {
                             occupant.getLocation(), Sound.BLOCK_NOTE_BLOCK_SNARE, 0.28f, 0.95f);
                     personalActions.put(
                             occupant.getUniqueId(),
-                            MessageConfig.codeText("conquest.site-contesting-action", name));
+                            MessageConfig.codeText(
+                                    "games.FrostbiteConquest.site-contesting-action", name));
                 } else if (owner != null) {
                     personalActions.put(
                             occupant.getUniqueId(),
                             MessageConfig.codeText(
-                                    "conquest.site-outnumbered-action",
+                                    "games.FrostbiteConquest.site-outnumbered-action",
                                     name,
                                     owner.getColoredName()));
                 }
@@ -255,8 +263,8 @@ final class ConquestObjectives {
             String state =
                     ownerTeam < 0
                             ? totalOnSite == 0
-                                    ? MessageConfig.codeText("conquest.vacant")
-                                    : MessageConfig.codeText("conquest.contested")
+                                    ? MessageConfig.codeText("games.FrostbiteConquest.vacant")
+                                    : MessageConfig.codeText("games.FrostbiteConquest.contested")
                             : area.teams.get(ownerTeam).getName() + " " + rateUnit;
             String label = name + " " + state;
             if (!label.equals(area.pointLabels[site]) && area.markers.containsKey(site))
@@ -279,7 +287,8 @@ final class ConquestObjectives {
                 (team, names) ->
                         actions.put(
                                 team,
-                                MessageConfig.codeText("conquest.capturing", names.toString())));
+                                MessageConfig.codeText(
+                                        "games.FrostbiteConquest.capturing", names.toString())));
         area.captureActions = actions;
     }
 
@@ -351,8 +360,8 @@ final class ConquestObjectives {
             if (score != lastScore) rank = i + 1;
             lastScore = score;
             String entry =
-                    MessageConfig.codeText(
-                            "conquest.rank-entry",
+                    MessageConfig.legacyText(
+                            "games.FrostbiteConquest.rank-entry",
                             rank,
                             area.teams.get(team).getColoredName(),
                             score);

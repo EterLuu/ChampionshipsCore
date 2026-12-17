@@ -17,7 +17,7 @@ public class GameWeightInfoSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "info",
-                MessageConfig.codeText("game-weight-info-sub-command.constructor-1"),
+                MessageConfig.codeText("games.common.command.weight-info.description"),
                 "/cc rank info");
     }
 

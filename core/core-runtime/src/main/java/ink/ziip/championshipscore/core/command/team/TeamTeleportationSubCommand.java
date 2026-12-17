@@ -21,8 +21,8 @@ public class TeamTeleportationSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "tphere",
-                MessageConfig.codeText("team-teleportation-sub-command.constructor-1"),
-                MessageConfig.codeText("team-teleportation-sub-command.constructor-2"));
+                MessageConfig.codeText("team.command.teleportation.description"),
+                MessageConfig.codeText("team.command.teleportation.usage"));
     }
 
     @Override

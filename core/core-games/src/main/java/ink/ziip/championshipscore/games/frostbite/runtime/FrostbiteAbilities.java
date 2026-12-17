@@ -78,7 +78,8 @@ final class FrostbiteAbilities {
         if (type == null) return;
         if (type == FrostbiteItem.PHOENIX) {
             p.sendActionBar(
-                    LegacyText.component(MessageConfig.codeText("ux-p2.conquest-passive-item")));
+                    LegacyText.component(
+                            MessageConfig.codeText("games.FrostbiteConquest.passive-item")));
             return;
         }
         if (type == FrostbiteItem.BOW || type == FrostbiteItem.AXE || type == FrostbiteItem.ICICLE)
@@ -88,7 +89,8 @@ final class FrostbiteAbilities {
                         || type == FrostbiteItem.FROST_TRAP)
                 && !p.isOnGround()) {
             p.sendActionBar(
-                    LegacyText.component(MessageConfig.codeText("ux-p2.frostbite-ground-only")));
+                    LegacyText.component(
+                            MessageConfig.codeText("games.FrostbiteFrenzy.ground-only")));
             return;
         }
         area.useCooldown.put(p.getUniqueId(), area.tick + 5);
@@ -472,7 +474,7 @@ final class FrostbiteAbilities {
                         area.supplyHints.announce(
                                 p,
                                 LegacyText.component(
-                                        MessageConfig.codeText("frostbite-area.collect-1")),
+                                        MessageConfig.codeText("games.FrostbiteFrenzy.collect-1")),
                                 area.tick);
                     }
                     return;

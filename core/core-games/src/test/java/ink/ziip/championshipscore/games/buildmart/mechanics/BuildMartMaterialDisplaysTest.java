@@ -196,22 +196,22 @@ class BuildMartMaterialDisplaysTest {
     void configurableRowsKeepTranslationNodesAndReadTheLatestAcceptedFormat() throws Exception {
         var config = ink.ziip.championshipscore.support.MessageConfigurations.defaults();
         var document = new YamlConfiguration();
-        document.set("buildmart.material-display.columns", 1);
-        document.set("buildmart.material-display.style", "&6");
-        document.set("buildmart.material-display.entry", "%count% of &b%material%");
+        document.set("presentation.material-display.columns", 1);
+        document.set("presentation.material-display.style", "&6");
+        document.set("presentation.material-display.entry", "%count% of &b%material%");
         config.loadFromConfiguration(document);
         var blueprint = blueprint(data(Material.STONE), data(Material.OAK_PLANKS));
         var text = BuildMartMaterialDisplays.text(blueprint);
         assertEquals("1 of block.minecraft.oak_planks\n1 of block.minecraft.stone", flatten(text));
         assertEquals(2, translationCount(text));
-        document.set("buildmart.material-display.columns", 3);
-        document.set("buildmart.material-display.separator", " | ");
+        document.set("presentation.material-display.columns", 3);
+        document.set("presentation.material-display.separator", " | ");
         config.loadFromConfiguration(document);
         assertEquals(
                 "1 of block.minecraft.oak_planks | 1 of block.minecraft.stone",
                 flatten(BuildMartMaterialDisplays.text(blueprint)));
-        document.set("buildmart.material-display.entry", "");
-        document.set("buildmart.material-display.separator", "");
+        document.set("presentation.material-display.entry", "");
+        document.set("presentation.material-display.separator", "");
         config.loadFromConfiguration(document);
         assertEquals("", flatten(BuildMartMaterialDisplays.text(blueprint)));
         config.loadFromConfiguration(new YamlConfiguration());

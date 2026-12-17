@@ -19,11 +19,11 @@ public record RiptideObservationQuestion(
         implements RiptideQuestion {
     private static final List<String> COLOR_KEYS =
             List.of(
-                    "riptide-observation-question.colors-1",
-                    "riptide-observation-question.colors-2",
-                    "riptide-observation-question.colors-3",
-                    "riptide-observation-question.colors-4",
-                    "riptide-observation-question.colors-5");
+                    "games.RiptideRush.observation-question.red",
+                    "games.RiptideRush.observation-question.blue",
+                    "games.RiptideRush.observation-question.yellow",
+                    "games.RiptideRush.observation-question.green",
+                    "games.RiptideRush.observation-question.purple");
 
     public RiptideObservationQuestion {
         clues = List.copyOf(clues);
@@ -128,27 +128,29 @@ public record RiptideObservationQuestion(
         return switch (variant) {
             case "OBSERVE_COUNT" ->
                     MessageConfig.codeText(
-                            "riptide-observation-question.prompt-1",
+                            "games.RiptideRush.observation-question.count",
                             MessageConfig.codeText(COLOR_KEYS.get(target)));
             case "OBSERVE_ORDER" ->
                     MessageConfig.codeText(
-                            "riptide-observation-question.prompt-4",
+                            "games.RiptideRush.observation-question.order",
                             (fromRight
                                     ? MessageConfig.codeText(
-                                            "riptide-observation-question.prompt-3")
+                                            "games.RiptideRush.observation-question.right")
                                     : MessageConfig.codeText(
-                                            "riptide-observation-question.prompt-2")),
+                                            "games.RiptideRush.observation-question.left")),
                             (fromRight ? clues.size() - target : target + 1));
             case "OBSERVE_EXTREME" ->
                     target == 1
-                            ? MessageConfig.codeText("riptide-observation-question.prompt-6")
-                            : MessageConfig.codeText("riptide-observation-question.prompt-5");
+                            ? MessageConfig.codeText(
+                                    "games.RiptideRush.observation-question.maximum")
+                            : MessageConfig.codeText(
+                                    "games.RiptideRush.observation-question.minimum");
             case "OBSERVE_PARITY" ->
                     target == 1
-                            ? MessageConfig.codeText("riptide-observation-question.prompt-8")
-                            : MessageConfig.codeText("riptide-observation-question.prompt-7");
+                            ? MessageConfig.codeText("games.RiptideRush.observation-question.odd")
+                            : MessageConfig.codeText("games.RiptideRush.observation-question.even");
             case "OBSERVE_UNIQUE" ->
-                    MessageConfig.codeText("riptide-observation-question.prompt-9");
+                    MessageConfig.codeText("games.RiptideRush.observation-question.unique");
             default -> throw new IllegalStateException(variant);
         };
     }

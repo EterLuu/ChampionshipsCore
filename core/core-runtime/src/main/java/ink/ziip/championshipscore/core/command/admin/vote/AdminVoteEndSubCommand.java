@@ -17,7 +17,7 @@ public class AdminVoteEndSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "end",
-                MessageConfig.codeText("admin-vote-end-sub-command.constructor-1"),
+                MessageConfig.codeText("admin.command.vote-end.description"),
                 "/cc admin vote end");
     }
 

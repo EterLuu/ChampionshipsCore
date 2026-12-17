@@ -167,12 +167,12 @@ final class ParkourTagChaserButtonStep extends PrepareStep {
         front.line(
                 1,
                 CoreMessages.styled(
-                        "parkour-tag-chaser-button-step.sign-click",
+                        "studio.games.ParkourTag.chaser.sign-click",
                         MapEditorMessages.MAP_EDITOR_TAG_SIGN_CLICK));
         front.line(
                 2,
                 CoreMessages.styled(
-                        "parkour-tag-chaser-button-step.sign-become",
+                        "studio.games.ParkourTag.chaser.sign-become",
                         MapEditorMessages.MAP_EDITOR_TAG_SIGN_BECOME));
         front.line(3, Component.empty());
         front.setColor(DyeColor.PURPLE);

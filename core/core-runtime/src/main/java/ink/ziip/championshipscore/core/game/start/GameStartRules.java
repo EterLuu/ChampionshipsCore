@@ -26,17 +26,19 @@ public final class GameStartRules {
     public static void validateTeamCount(GameTypeEnum game, int count) {
         if (count < 1)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("game-start-rules.validate-team-count-1"));
+                    MessageConfig.codeText("games.common.start.rules.validate-team-count-1"));
         switch (topology(game)) {
             case PAIRED_FINAL -> {
                 if (count != 2)
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("game-start-rules.validate-team-count-2"));
+                            MessageConfig.codeText(
+                                    "games.common.start.rules.validate-team-count-2"));
             }
             case PAIRED_COPIES -> {
                 if (count < 2 || count % 2 != 0) {
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("game-start-rules.validate-team-count-3"));
+                            MessageConfig.codeText(
+                                    "games.common.start.rules.validate-team-count-3"));
                 }
             }
             case MULTI_TEAM -> {

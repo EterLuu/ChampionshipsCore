@@ -6,12 +6,12 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class ServerMessages {
     private ServerMessages() {}
 
-    @ConfigOption(path = "server-full")
+    @ConfigOption(path = "server.full")
     public static String SERVER_FULL;
 
-    @ConfigOption(path = "no-permission")
+    @ConfigOption(path = "server.no-permission")
     public static String NO_PERMISSION;
 
-    @ConfigOption(path = "server-mode-switched")
+    @ConfigOption(path = "server.mode-switched")
     public static String SERVER_MODE_SWITCHED;
 }

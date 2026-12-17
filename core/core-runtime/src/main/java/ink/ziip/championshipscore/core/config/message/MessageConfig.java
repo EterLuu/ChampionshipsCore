@@ -2,13 +2,16 @@ package ink.ziip.championshipscore.core.config.message;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
+import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.ConfigSections;
+import ink.ziip.championshipscore.core.config.ConfigurationFields;
 import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.presentation.display.TextDisplayStyle;
 import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles;
 import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 import ink.ziip.championshipscore.shared.presentation.PlayerTextFormat;
 import ink.ziip.championshipscore.shared.presentation.ThemePalette;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 
@@ -51,6 +54,7 @@ public class MessageConfig extends BaseConfigurationFile {
 
     private record Presentation(
             java.util.Map<String, String> messages,
+            GameDisplayCatalog catalog,
             PlayerTextFormat playerText,
             MaterialDisplayFormat materials,
             java.util.Map<WorldTextStyles.Profile, TextDisplayStyle> worldText) {}
@@ -58,6 +62,7 @@ public class MessageConfig extends BaseConfigurationFile {
     private static volatile Presentation presentation =
             new Presentation(
                     CODE_DEFAULTS,
+                    GameDisplayCatalog.read(DEFAULT_DOCUMENT, DEFAULT_DOCUMENT),
                     PLAYER_TEXT_DEFAULTS,
                     MATERIAL_DISPLAY_DEFAULTS,
                     WorldTextStyles.read(DEFAULT_DOCUMENT, DEFAULT_DOCUMENT));
@@ -82,14 +87,23 @@ public class MessageConfig extends BaseConfigurationFile {
     }
 
     private static java.util.Map<String, String> loadCodeDefaults() {
-        var section = DEFAULT_DOCUMENT.getConfigurationSection("code-text");
-        if (section == null) throw new IllegalStateException("Missing code-text defaults");
         var defaults = new java.util.LinkedHashMap<String, String>();
-        section.getValues(true)
+        DEFAULT_DOCUMENT
+                .getValues(true)
                 .forEach(
                         (key, value) -> {
-                            if (value instanceof String text) defaults.put(key, text);
+                            if (value instanceof String text
+                                    && !key.startsWith("catalog.")
+                                    && !key.startsWith("palette.")
+                                    && !key.startsWith("prefixes.")
+                                    && !key.equals("brand")
+                                    && !key.startsWith(PlayerTextFormat.PREFIX)
+                                    && !key.startsWith(MaterialDisplayFormat.PATH)
+                                    && !key.startsWith(WorldTextStyles.PATH + "."))
+                                defaults.put(key, text);
                         });
+        for (var field : ConfigurationFields.of(MessageConfig.class))
+            defaults.remove(field.getAnnotation(ConfigOption.class).path());
         return java.util.Map.copyOf(defaults);
     }
 
@@ -107,6 +121,14 @@ public class MessageConfig extends BaseConfigurationFile {
             values.put(path, text);
         }
         return PlayerTextFormat.from(values);
+    }
+
+    public static GameDisplayCatalog gameCatalog() {
+        return presentation.catalog();
+    }
+
+    public static GameDisplayCatalog.Entry gameDisplay(GameTypeEnum game) {
+        return gameCatalog().get(game);
     }
 
     public static ThemePalette theme() {
@@ -157,14 +179,14 @@ public class MessageConfig extends BaseConfigurationFile {
     @Override
     public void loadFromConfiguration(org.bukkit.configuration.file.YamlConfiguration document) {
         var messages = new java.util.LinkedHashMap<>(CODE_DEFAULTS);
-        for (String key : CODE_DEFAULTS.keySet()) {
-            String path = "code-text." + key;
+        for (String path : CODE_DEFAULTS.keySet()) {
             if (!document.isSet(path)) continue;
             Object value = document.get(path);
             if (!(value instanceof String text))
                 throw new IllegalArgumentException(path + " must be text");
-            messages.put(key, text);
+            messages.put(path, text);
         }
+        var catalog = GameDisplayCatalog.read(document, DEFAULT_DOCUMENT);
         var playerText = loadPlayerText(document, PLAYER_TEXT_DEFAULTS);
         var materialDisplay = MaterialDisplayFormat.read(document, MATERIAL_DISPLAY_DEFAULTS);
         var displayStyles = WorldTextStyles.read(document, DEFAULT_DOCUMENT);
@@ -178,13 +200,41 @@ public class MessageConfig extends BaseConfigurationFile {
         RichMessageFormat.install(format);
         presentation =
                 new Presentation(
-                        java.util.Map.copyOf(messages), playerText, materialDisplay, displayStyles);
+                        java.util.Map.copyOf(messages),
+                        catalog,
+                        playerText,
+                        materialDisplay,
+                        displayStyles);
+    }
+
+    public static String logText(String key, Object... arguments) {
+        if (!key.startsWith("logs."))
+            throw new IllegalArgumentException("Not a log template: " + key);
+        return codeText(key, arguments);
+    }
+
+    /** Convert message placeholders to the native sidebar tokens before freezing the board. */
+    public static String sidebarTemplate(String key) {
+        return codeText(key).replaceAll("%(rank[.][a-z-]+|round|total)%", "{$1}");
+    }
+
+    /** Serialize trusted template styling before inserting legacy sidebar or PAPI values. */
+    public static String legacyText(String key, Object... arguments) {
+        return substitute(
+                key,
+                ink.ziip.championshipscore.platform.bukkit.text.LegacyText.translateColorCodes(
+                        codeText(key)),
+                arguments);
     }
 
     /** Raw templates retain each caller's existing colour conversion and work during bootstrap. */
     public static String codeText(String key, Object... arguments) {
         String template = presentation.messages().get(key);
         if (template == null) throw new IllegalArgumentException("Unknown message key: " + key);
+        return substitute(key, template, arguments);
+    }
+
+    private static String substitute(String key, String template, Object[] arguments) {
         if (arguments.length == 0) return template;
         var matcher = ARGUMENT.matcher(template);
         var rendered = new StringBuilder();

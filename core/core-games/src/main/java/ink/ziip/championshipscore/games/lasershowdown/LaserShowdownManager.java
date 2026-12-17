@@ -112,7 +112,8 @@ public class LaserShowdownManager
                     if (!playable.contains(index))
                         throw new IllegalArgumentException(
                                 MessageConfig.codeText(
-                                        "laser-showdown-config.empty-arena", index + 1));
+                                        "studio.games.LaserShowdown.validation.empty-arena",
+                                        index + 1));
                 super.validateSubArenas(selected, teams);
             }
         };

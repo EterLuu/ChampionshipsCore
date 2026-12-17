@@ -72,9 +72,10 @@ public final class ArenaWorldListener extends BaseListener {
                         Level.INFO,
                         LogText.formatModuleLog(
                                 "WorldManager",
-                                MessageConfig.codeText("arena-world-listener.on-entities-load-1"),
-                                MessageConfig.codeText(
-                                        "arena-world-listener.on-entities-load-2",
+                                MessageConfig.logText(
+                                        "logs.server.arena-world-listener.on-entities-load-1"),
+                                MessageConfig.logText(
+                                        "logs.server.arena-world-listener.on-entities-load-2",
                                         world.getName(),
                                         leftovers.size())));
     }

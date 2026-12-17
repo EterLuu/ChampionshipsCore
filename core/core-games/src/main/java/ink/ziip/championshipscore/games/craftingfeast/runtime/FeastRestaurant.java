@@ -436,7 +436,7 @@ final class FeastRestaurant implements AutoCloseable {
             player.sendActionBar(
                     LegacyText.component(
                             ink.ziip.championshipscore.core.config.message.MessageConfig.codeText(
-                                    "ux-p2.feast-guest-moving")));
+                                    "games.CraftingFeast.guest-moving")));
             return;
         }
         if (customer.order.phase() != FeastOrder.Phase.WAITING) return;

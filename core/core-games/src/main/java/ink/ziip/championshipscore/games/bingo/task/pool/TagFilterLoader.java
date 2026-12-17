@@ -56,8 +56,8 @@ public final class TagFilterLoader {
                     plugin.getLogger()
                             .warning(
                                     gameLog(
-                                            MessageConfig.codeText(
-                                                    "tag-filter-loader.load-1",
+                                            MessageConfig.logText(
+                                                    "logs.games.Bingo.tags.load-1",
                                                     file.getName(),
                                                     e.getMessage())));
                 }
@@ -72,8 +72,8 @@ public final class TagFilterLoader {
             plugin.getLogger()
                     .info(
                             gameLog(
-                                    MessageConfig.codeText(
-                                            "tag-filter-loader.load-2",
+                                    MessageConfig.logText(
+                                            "logs.games.Bingo.tags.load-2",
                                             tagToIds.keySet(),
                                             excluded,
                                             caps)));
@@ -87,8 +87,9 @@ public final class TagFilterLoader {
             plugin.getLogger()
                     .warning(
                             gameLog(
-                                    MessageConfig.codeText(
-                                            "tag-filter-loader.ensure-bundled-1", dir.getPath())));
+                                    MessageConfig.logText(
+                                            "logs.games.Bingo.tags.ensure-bundled-1",
+                                            dir.getPath())));
             return;
         }
         for (String name : BUNDLED) {
@@ -100,14 +101,14 @@ public final class TagFilterLoader {
                 plugin.getLogger()
                         .info(
                                 gameLog(
-                                        MessageConfig.codeText(
-                                                "tag-filter-loader.ensure-bundled-3", name)));
+                                        MessageConfig.logText(
+                                                "logs.games.Bingo.tags.ensure-bundled-3", name)));
             } catch (IOException e) {
                 plugin.getLogger()
                         .warning(
                                 gameLog(
-                                        MessageConfig.codeText(
-                                                "tag-filter-loader.ensure-bundled-2",
+                                        MessageConfig.logText(
+                                                "logs.games.Bingo.tags.ensure-bundled-2",
                                                 name,
                                                 e.getMessage())));
             }
@@ -120,6 +121,6 @@ public final class TagFilterLoader {
 
     private static String gameLog(String message) {
         return LogText.formatModuleLog(
-                "Bingo", MessageConfig.codeText("tag-filter-loader.game-log-2"), message);
+                "Bingo", MessageConfig.logText("logs.games.Bingo.tags.game-log-2"), message);
     }
 }

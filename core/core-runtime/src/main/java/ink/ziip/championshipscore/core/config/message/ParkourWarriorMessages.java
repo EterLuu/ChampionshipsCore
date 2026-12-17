@@ -6,57 +6,57 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class ParkourWarriorMessages {
     private ParkourWarriorMessages() {}
 
-    @ConfigOption(path = "parkourwarrior.start-preparation")
+    @ConfigOption(path = "games.ParkourWarrior.start-preparation")
     public static String PARKOUR_WARRIOR_START_PREPARATION;
 
-    @ConfigOption(path = "parkourwarrior.game-start-soon-title")
+    @ConfigOption(path = "games.ParkourWarrior.game-start-soon-title")
     public static String PARKOUR_WARRIOR_GAME_START_SOON_TITLE;
 
-    @ConfigOption(path = "parkourwarrior.game-start-title")
+    @ConfigOption(path = "games.ParkourWarrior.game-start-title")
     public static String PARKOUR_WARRIOR_GAME_START_TITLE;
 
-    @ConfigOption(path = "parkourwarrior.game-start-subtitle")
+    @ConfigOption(path = "games.ParkourWarrior.game-start-subtitle")
     public static String PARKOUR_WARRIOR_GAME_START_SUBTITLE;
 
-    @ConfigOption(path = "parkourwarrior.game-end-title")
+    @ConfigOption(path = "games.ParkourWarrior.game-end-title")
     public static String PARKOUR_WARRIOR_GAME_END_TITLE;
 
-    @ConfigOption(path = "parkourwarrior.game-end-subtitle")
+    @ConfigOption(path = "games.ParkourWarrior.game-end-subtitle")
     public static String PARKOUR_WARRIOR_GAME_END_SUBTITLE;
 
-    @ConfigOption(path = "parkourwarrior.action-bar-count-down")
+    @ConfigOption(path = "games.ParkourWarrior.action-bar-count-down")
     public static String PARKOUR_WARRIOR_ACTION_BAR_COUNT_DOWN;
 
-    @ConfigOption(path = "parkourwarrior.sudden-death-count-down", nullable = true)
+    @ConfigOption(path = "games.ParkourWarrior.sudden-death-count-down", nullable = true)
     public static String PARKOUR_WARRIOR_SUDDEN_DEATH_COUNT_DOWN;
 
-    @ConfigOption(path = "parkourwarrior.sudden-death-start-count-down")
+    @ConfigOption(path = "games.ParkourWarrior.sudden-death-start-count-down")
     public static String PARKOUR_WARRIOR_SUDDEN_DEATH_START_COUNT_DOWN;
 
-    @ConfigOption(path = "parkourwarrior.arrived-at-checkpoint")
+    @ConfigOption(path = "games.ParkourWarrior.arrived-at-checkpoint")
     public static String PARKOUR_WARRIOR_SUB_CHECKPOINT_ENTERED;
 
-    @ConfigOption(path = "parkourwarrior.arrived-at-sub-checkpoint")
+    @ConfigOption(path = "games.ParkourWarrior.arrived-at-sub-checkpoint")
     public static String PARKOUR_WARRIOR_SUB_CHECKPOINT_ARRIVED;
 
-    @ConfigOption(path = "parkourwarrior.complete-sub-checkpoint")
+    @ConfigOption(path = "games.ParkourWarrior.complete-sub-checkpoint")
     public static String PARKOUR_WARRIOR_SUB_CHECKPOINT_COMPLETED;
 
-    @ConfigOption(path = "parkourwarrior.arrived-at-end-point")
+    @ConfigOption(path = "games.ParkourWarrior.arrived-at-end-point")
     public static String PARKOUR_WARRIOR_END_CHECKPOINT_COMPLETED;
 
-    @ConfigOption(path = "parkourwarrior.fall-into-void")
+    @ConfigOption(path = "games.ParkourWarrior.fall-into-void")
     public static String PARKOUR_WARRIOR_FALL_INTO_VOID;
 
-    @ConfigOption(path = "parkourwarrior.kits.back-tool")
+    @ConfigOption(path = "games.ParkourWarrior.kits.back-tool")
     public static String PARKOUR_WARRIOR_KITS_BACK_TOOL_NAME;
 
-    @ConfigOption(path = "parkourwarrior.start-sudden-death")
+    @ConfigOption(path = "games.ParkourWarrior.start-sudden-death")
     public static String PARKOUR_WARRIOR_START_SUDDEN_DEATH;
 
-    @ConfigOption(path = "parkourwarrior.start-sudden-death-title", nullable = true)
+    @ConfigOption(path = "games.ParkourWarrior.start-sudden-death-title", nullable = true)
     public static String PARKOUR_WARRIOR_START_SUDDEN_DEATH_TITLE;
 
-    @ConfigOption(path = "parkourwarrior.start-sudden-death-subtitle", nullable = true)
+    @ConfigOption(path = "games.ParkourWarrior.start-sudden-death-subtitle", nullable = true)
     public static String PARKOUR_WARRIOR_START_SUDDEN_DEATH_SUBTITLE;
 }

@@ -630,11 +630,7 @@ class GamePreparationTest {
             set(plugin, "loaded", true);
             set(plugin, "isEnabled", true);
             field(Bukkit.class, "server").set(null, server);
-            for (String key :
-                    List.of(
-                            "GAME_PREPARATION_COUNT_DOWN",
-                            "GAME_INTRODUCTION_TITLE",
-                            "GAME_PARKOUR_TAG")) {
+            for (String key : List.of("GAME_PREPARATION_COUNT_DOWN", "GAME_INTRODUCTION_TITLE")) {
                 var message =
                         field(
                                 ink.ziip.championshipscore.core.config.message.GameMessages.class,

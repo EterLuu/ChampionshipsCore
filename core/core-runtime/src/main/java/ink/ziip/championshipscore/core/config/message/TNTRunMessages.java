@@ -6,45 +6,45 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 public final class TNTRunMessages {
     private TNTRunMessages() {}
 
-    @ConfigOption(path = "tntrun.start-preparation")
+    @ConfigOption(path = "games.TNTRun.start-preparation")
     public static String TNT_RUN_START_PREPARATION;
 
-    @ConfigOption(path = "tntrun.start-preparation-title")
+    @ConfigOption(path = "games.TNTRun.start-preparation-title")
     public static String TNT_RUN_START_PREPARATION_TITLE;
 
-    @ConfigOption(path = "tntrun.game-start-title")
+    @ConfigOption(path = "games.TNTRun.game-start-title")
     public static String TNT_RUN_GAME_START_TITLE;
 
-    @ConfigOption(path = "tntrun.game-start-subtitle")
+    @ConfigOption(path = "games.TNTRun.game-start-subtitle")
     public static String TNT_RUN_GAME_START_SUBTITLE;
 
-    @ConfigOption(path = "tntrun.boss-bar-tnt-rain")
+    @ConfigOption(path = "games.TNTRun.boss-bar-tnt-rain")
     public static String TNT_RUN_BOSS_BAR_TNT_RAIN;
 
-    @ConfigOption(path = "tntrun.boss-bar")
+    @ConfigOption(path = "games.TNTRun.boss-bar")
     public static String TNT_RUN_BOSS_BAR;
 
-    @ConfigOption(path = "tntrun.game-end-title")
+    @ConfigOption(path = "games.TNTRun.game-end-title")
     public static String TNT_RUN_GAME_END_TITLE;
 
-    @ConfigOption(path = "tntrun.game-end-subtitle")
+    @ConfigOption(path = "games.TNTRun.game-end-subtitle")
     public static String TNT_RUN_GAME_END_SUBTITLE;
 
-    @ConfigOption(path = "tntrun.fall-into-void")
+    @ConfigOption(path = "games.TNTRun.fall-into-void")
     public static String TNT_RUN_FALL_INTO_VOID;
 
-    @ConfigOption(path = "tntrun.tnt-rain")
+    @ConfigOption(path = "games.TNTRun.tnt-rain")
     public static String TNT_RUN_TNT_RAIN;
 
-    @ConfigOption(path = "tntrun.tnt-rain-count-down")
+    @ConfigOption(path = "games.TNTRun.tnt-rain-count-down")
     public static String TNT_RUN_TNT_RAIN_COUNT_DOWN;
 
-    @ConfigOption(path = "tntrun.elytra-removal-warning")
+    @ConfigOption(path = "games.TNTRun.elytra-removal-warning")
     public static String TNT_RUN_ELYTRA_REMOVAL_WARNING;
 
-    @ConfigOption(path = "tntrun.elytra-removal-count-down")
+    @ConfigOption(path = "games.TNTRun.elytra-removal-count-down")
     public static String TNT_RUN_ELYTRA_REMOVAL_COUNT_DOWN;
 
-    @ConfigOption(path = "tntrun.elytra-removed")
+    @ConfigOption(path = "games.TNTRun.elytra-removed")
     public static String TNT_RUN_ELYTRA_REMOVED;
 }

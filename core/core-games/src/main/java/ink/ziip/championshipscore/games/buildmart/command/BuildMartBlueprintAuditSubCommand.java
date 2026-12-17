@@ -36,9 +36,10 @@ public final class BuildMartBlueprintAuditSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 commandName,
-                MessageConfig.codeText("build-mart-blueprint-audit-sub-command.constructor-1"),
                 MessageConfig.codeText(
-                        "build-mart-blueprint-audit-sub-command.constructor-2", commandName));
+                        "studio.games.BuildMart.blueprint.command.audit.description"),
+                MessageConfig.codeText(
+                        "studio.games.BuildMart.blueprint.command.audit.usage", commandName));
     }
 
     @Override
@@ -148,7 +149,7 @@ public final class BuildMartBlueprintAuditSubCommand extends BaseSubCommand {
         String map =
                 config == null
                         ? MessageConfig.codeText(
-                                "build-mart-blueprint-audit-sub-command.show-all-1")
+                                "studio.games.BuildMart.blueprint.command.audit.show-all-1")
                         : config.getAreaName();
         CoreMessages.sendAdminInfo(
                 sender,
@@ -171,7 +172,7 @@ public final class BuildMartBlueprintAuditSubCommand extends BaseSubCommand {
                             : audit.fullyCovered()
                                     ? "✓"
                                     : MessageConfig.codeText(
-                                            "build-mart-blueprint-audit-sub-command.show-all-2",
+                                            "studio.games.BuildMart.blueprint.command.audit.show-all-2",
                                             audit.uncoveredMaterials().size());
             String stars =
                     audit.configuredStars() == audit.suggestedStars()

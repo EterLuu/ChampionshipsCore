@@ -116,8 +116,8 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
                         .severe(
                                 LogText.formatModuleLog(
                                         "Bingo",
-                                        MessageConfig.codeText("bingo-manager.load-2"),
-                                        MessageConfig.codeText("bingo-manager.load-3")));
+                                        MessageConfig.logText("logs.games.Bingo.manager.load-2"),
+                                        MessageConfig.logText("logs.games.Bingo.manager.load-3")));
                 return;
             }
         }
@@ -166,10 +166,10 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
                                             Level.SEVERE,
                                             LogText.formatModuleLog(
                                                     "Bingo",
-                                                    MessageConfig.codeText(
-                                                            "bingo-manager.reload-content-configuration-2"),
-                                                    MessageConfig.codeText(
-                                                            "bingo-manager.reload-content-configuration-3")),
+                                                    MessageConfig.logText(
+                                                            "logs.games.Bingo.manager.reload-content-configuration-2"),
+                                                    MessageConfig.logText(
+                                                            "logs.games.Bingo.manager.reload-content-configuration-3")),
                                             failure);
                             return false;
                         });
@@ -187,9 +187,10 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
                     .info(
                             LogText.formatModuleLog(
                                     "Bingo",
-                                    MessageConfig.codeText("bingo-manager.remote-content"),
-                                    MessageConfig.codeText(
-                                            "bingo-manager.baseline",
+                                    MessageConfig.logText(
+                                            "logs.games.Bingo.manager.remote-content"),
+                                    MessageConfig.logText(
+                                            "logs.games.Bingo.manager.baseline",
                                             "26.3",
                                             spec.entries().size(),
                                             total - spec.entries().size())));

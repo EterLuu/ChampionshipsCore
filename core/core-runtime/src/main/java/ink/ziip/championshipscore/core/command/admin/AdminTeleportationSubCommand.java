@@ -23,8 +23,8 @@ public class AdminTeleportationSubCommand extends BaseSubCommand {
         super(
                 plugin,
                 "teleport",
-                MessageConfig.codeText("admin-teleportation-sub-command.constructor-1"),
-                MessageConfig.codeText("admin-teleportation-sub-command.constructor-2"));
+                MessageConfig.codeText("admin.command.teleportation.description"),
+                MessageConfig.codeText("admin.command.teleportation.usage"));
     }
 
     @Override

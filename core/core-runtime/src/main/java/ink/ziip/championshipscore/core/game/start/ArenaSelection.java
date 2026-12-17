@@ -45,7 +45,8 @@ public record ArenaSelection(Mode mode, List<Integer> indices) {
                 || (mode == Mode.EXPLICIT) == indices.isEmpty()
                 || indices.stream().anyMatch(index -> index < 0)
                 || new HashSet<>(indices).size() != indices.size()) {
-            throw new IllegalArgumentException(MessageConfig.codeText("arena-selection.text-1"));
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("games.common.start.arena-selection.text-1"));
         }
     }
 
@@ -64,7 +65,8 @@ public record ArenaSelection(Mode mode, List<Integer> indices) {
             }
         } catch (NumberFormatException exception) {
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("arena-selection.parse-1"), exception);
+                    MessageConfig.codeText("games.common.start.arena-selection.parse-1"),
+                    exception);
         }
         return new ArenaSelection(result);
     }
@@ -75,10 +77,11 @@ public record ArenaSelection(Mode mode, List<Integer> indices) {
 
     public List<Integer> resolve(int count) {
         if (count < 1)
-            throw new IllegalArgumentException(MessageConfig.codeText("arena-selection.resolve-1"));
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("games.common.start.arena-selection.resolve-1"));
         if (indices.stream().anyMatch(index -> index >= count)) {
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("arena-selection.resolve-2", count));
+                    MessageConfig.codeText("games.common.start.arena-selection.resolve-2", count));
         }
         return !isExplicit() ? IntStream.range(0, count).boxed().toList() : indices;
     }

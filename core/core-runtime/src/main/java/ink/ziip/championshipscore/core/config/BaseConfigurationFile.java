@@ -95,10 +95,10 @@ public abstract class BaseConfigurationFile {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "Config",
-                                    MessageConfig.codeText(
-                                            "base-configuration-file.initialize-configuration-checked-1"),
-                                    MessageConfig.codeText(
-                                            "base-configuration-file.initialize-configuration-checked-2",
+                                    MessageConfig.logText(
+                                            "logs.server.configuration.initialize-configuration-checked-1"),
+                                    MessageConfig.logText(
+                                            "logs.server.configuration.initialize-configuration-checked-2",
                                             getFileName())),
                             exception);
             return false;
@@ -212,10 +212,10 @@ public abstract class BaseConfigurationFile {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "Config",
-                                    MessageConfig.codeText(
-                                            "base-configuration-file.save-options-1"),
-                                    MessageConfig.codeText(
-                                            "base-configuration-file.save-options-2",
+                                    MessageConfig.logText(
+                                            "logs.server.configuration.save-options-1"),
+                                    MessageConfig.logText(
+                                            "logs.server.configuration.save-options-2",
                                             getFileName())),
                             exception);
             return false;
@@ -363,10 +363,10 @@ public abstract class BaseConfigurationFile {
                                     Level.SEVERE,
                                     LogText.formatModuleLog(
                                             "Config",
-                                            MessageConfig.codeText(
-                                                    "base-configuration-file.initialize-configuration-checked-1"),
-                                            MessageConfig.codeText(
-                                                    "base-configuration-file.load-from-configuration-1",
+                                            MessageConfig.logText(
+                                                    "logs.server.configuration.initialize-configuration-checked-1"),
+                                            MessageConfig.logText(
+                                                    "logs.server.configuration.load-from-configuration-1",
                                                     getFileName(),
                                                     option.path())));
                 }
@@ -438,8 +438,8 @@ public abstract class BaseConfigurationFile {
     public static void validateVersion(int actual, int expected, String fileName) {
         if (actual != expected)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "base-configuration-file.validate-version-1",
+                    MessageConfig.logText(
+                            "logs.server.configuration.validate-version-1",
                             fileName,
                             actual,
                             expected));

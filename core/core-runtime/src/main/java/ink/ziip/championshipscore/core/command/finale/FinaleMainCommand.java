@@ -12,7 +12,7 @@ public final class FinaleMainCommand extends BaseMainCommand {
         super(
                 plugin,
                 "finale",
-                MessageConfig.codeText("finale-main-command.constructor-1"),
+                MessageConfig.codeText("event.finale.command.description"),
                 ADMIN_PERMISSION);
         for (FinaleGameDefinition definition : FinaleGameRegistry.definitions()) {
             addGameSubCommand(
@@ -25,7 +25,7 @@ public final class FinaleMainCommand extends BaseMainCommand {
                         default ->
                                 throw new IllegalStateException(
                                         MessageConfig.codeText(
-                                                "finale-main-command.constructor-2",
+                                                "event.finale.command.usage",
                                                 definition.gameType()));
                     });
         }

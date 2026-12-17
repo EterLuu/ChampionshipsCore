@@ -224,8 +224,8 @@ public final class DailyGameMenu {
         placeholders.put(
                 "countdown",
                 countdown < 0
-                        ? MessageConfig.codeText("ux-p0.daily-countdown-idle")
-                        : MessageConfig.codeText("ux-p0.daily-countdown-seconds", countdown));
+                        ? MessageConfig.codeText("daily.queue.countdown-idle")
+                        : MessageConfig.codeText("daily.queue.countdown-seconds", countdown));
         placeholders.put(
                 "maps",
                 maps.isEmpty()

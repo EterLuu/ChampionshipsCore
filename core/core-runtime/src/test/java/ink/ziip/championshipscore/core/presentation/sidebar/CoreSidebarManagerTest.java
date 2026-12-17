@@ -185,13 +185,13 @@ class CoreSidebarManagerTest {
                         "P1",
                         "P2",
                         "P3",
-                        MessageConfig.codeText("hoty-items.more-holders", 2)),
+                        MessageConfig.legacyText("games.HotyCodyDusky.items.more-holders", 2)),
                 rows);
         assertEquals(
-                List.of(MessageConfig.codeText("hoty-items.more-holders", 6)),
+                List.of(MessageConfig.legacyText("games.HotyCodyDusky.items.more-holders", 6)),
                 CoreSidebarManager.holderRows(holders, viewer, 15, UUID::toString));
         assertEquals(
-                List.of(MessageConfig.codeText("hoty-items.holders-none")),
+                List.of(MessageConfig.legacyText("games.HotyCodyDusky.items.holders-none")),
                 CoreSidebarManager.holderRows(List.of(), viewer, 12, UUID::toString));
     }
 

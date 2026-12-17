@@ -36,8 +36,8 @@ public final class CoreMessages {
     public static String bossBarTime(long seconds) {
         return DurationText.bossBarSeconds(
                 seconds,
-                MessageConfig.codeText("duration.seconds"),
-                MessageConfig.codeText("duration.minutes-seconds"));
+                MessageConfig.codeText("presentation.duration.seconds"),
+                MessageConfig.codeText("presentation.duration.minutes-seconds"));
     }
 
     public static String dailyMessage(String message) {
@@ -91,16 +91,21 @@ public final class CoreMessages {
     public static String formatPlayerName(@NotNull String name, @Nullable ChampionshipTeam team) {
         return team == null
                 ? formatPlayerNameOnly(name)
-                : MessageTemplate.render(
-                        LegacyText.translateColorCodes(
-                                MessageConfig.codeText("core-messages.player-with-team")),
-                        Map.of("%arg1%", name, "%arg2%", team.getColoredName()));
+                : LegacyText.serialize(
+                        ComponentTemplates.render(
+                                MessageConfig.codeText("server.player-identity.with-team"),
+                                Map.of(
+                                        "%arg1%",
+                                        Component.text(name),
+                                        "%arg2%",
+                                        LegacyText.legacyComponent(team.getColoredName()))));
     }
 
     /** Neutral player name for messages which already display the team separately. */
     public static String formatPlayerNameOnly(@NotNull String name) {
         return MessageTemplate.render(
-                LegacyText.translateColorCodes(MessageConfig.codeText("core-messages.player-name")),
+                LegacyText.translateColorCodes(
+                        MessageConfig.codeText("server.player-identity.name")),
                 Map.of("%arg1%", name));
     }
 
@@ -141,17 +146,17 @@ public final class CoreMessages {
 
     public static String formatAdminSuccess(String message) {
         return LegacyText.translateColorCodes(
-                MessageConfig.codeText("core-messages.format-admin-success-1", message));
+                MessageConfig.codeText("admin.feedback.success", message));
     }
 
     public static String formatAdminInfo(String message) {
         return LegacyText.translateColorCodes(
-                MessageConfig.codeText("core-messages.format-admin-info-1", message));
+                MessageConfig.codeText("admin.feedback.info", message));
     }
 
     public static String formatAdminError(String message) {
         return LegacyText.translateColorCodes(
-                MessageConfig.codeText("core-messages.format-admin-error-1", message));
+                MessageConfig.codeText("admin.feedback.error", message));
     }
 
     public static void sendActionBar(Player player, String message) {

@@ -44,7 +44,7 @@ public final class RuntimeWorldProtectionListener extends BaseListener {
         var last = warned.get(id);
         if (last == null || now - last >= 3_000_000_000L) {
             warned.put(id, now);
-            player.sendMessage(MessageConfig.codeText("template-runtime.readonly-world-hint"));
+            player.sendMessage(MessageConfig.codeText("studio.readonly-world-hint"));
         }
     }
 

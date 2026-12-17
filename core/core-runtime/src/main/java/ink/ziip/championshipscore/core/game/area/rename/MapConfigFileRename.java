@@ -20,10 +20,10 @@ final class MapConfigFileRename {
             throws Exception {
         if (!Files.isRegularFile(oldPath))
             throw new IllegalStateException(
-                    MessageConfig.codeText("map-config-file-rename.rename-1", oldPath));
+                    MessageConfig.codeText("studio.map-config-file-rename.rename-1", oldPath));
         if (Files.exists(newPath))
             throw new IllegalStateException(
-                    MessageConfig.codeText("map-config-file-rename.rename-2", newPath));
+                    MessageConfig.codeText("studio.map-config-file-rename.rename-2", newPath));
         byte[] original = Files.readAllBytes(oldPath);
         Path temporary =
                 oldPath.resolveSibling(

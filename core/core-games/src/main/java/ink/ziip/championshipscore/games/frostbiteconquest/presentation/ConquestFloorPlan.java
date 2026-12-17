@@ -158,7 +158,8 @@ public final class ConquestFloorPlan {
                 meta -> {
                     meta.setMapView(view);
                     meta.displayName(
-                            LegacyText.component(MessageConfig.codeText("conquest.floor-plan")));
+                            LegacyText.component(
+                                    MessageConfig.codeText("games.FrostbiteConquest.floor-plan")));
                 });
     }
 

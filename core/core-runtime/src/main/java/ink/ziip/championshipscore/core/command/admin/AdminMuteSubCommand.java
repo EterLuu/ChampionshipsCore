@@ -37,14 +37,14 @@ public final class AdminMuteSubCommand extends BaseSubCommand {
                 plugin,
                 action.name().toLowerCase(java.util.Locale.ROOT),
                 switch (action) {
-                    case MUTE -> MessageConfig.codeText("admin-mute-sub-command.constructor-1");
-                    case TEMPMUTE -> MessageConfig.codeText("admin-mute-sub-command.constructor-2");
-                    case UNMUTE -> MessageConfig.codeText("admin-mute-sub-command.constructor-3");
+                    case MUTE -> MessageConfig.codeText("admin.command.mute.description");
+                    case TEMPMUTE -> MessageConfig.codeText("admin.command.mute.usage");
+                    case UNMUTE -> MessageConfig.codeText("admin.command.mute.constructor-3");
                 },
                 switch (action) {
-                    case MUTE -> MessageConfig.codeText("admin-mute-sub-command.constructor-4");
-                    case TEMPMUTE -> MessageConfig.codeText("admin-mute-sub-command.constructor-5");
-                    case UNMUTE -> MessageConfig.codeText("admin-mute-sub-command.constructor-6");
+                    case MUTE -> MessageConfig.codeText("admin.command.mute.constructor-4");
+                    case TEMPMUTE -> MessageConfig.codeText("admin.command.mute.constructor-5");
+                    case UNMUTE -> MessageConfig.codeText("admin.command.mute.constructor-6");
                 },
                 ADMIN_PERMISSION);
         this.action = action;

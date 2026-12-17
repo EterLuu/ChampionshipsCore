@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.games.laserbox.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
@@ -329,7 +328,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         audience.preparation(LaserBoxMessages.LASER_BOX_START_PREPARATION);
         startFinalCountdown(
                 firstRoundGunSelectionWindow ? 15 : 5,
-                GameMessages.GAME_LASER_BOX,
+                slot.getGameTypeEnum().toString(),
                 LaserBoxMessages.LASER_BOX_GAME_START_TITLE,
                 LaserBoxMessages.LASER_BOX_GAME_START_SUBTITLE,
                 this::begin);
@@ -406,7 +405,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         }
         if (type.equals("strike") && strikeCooldown > round.tick()) {
             CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("ux-p2.laser-strike-cooldown"));
+                    player, MessageConfig.codeText("games.LaserBox.strike-cooldown"));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5F, 0.8F);
             return;
         }
@@ -438,7 +437,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                                 .toList();
                 if (targets.isEmpty()) {
                     CoreMessages.sendActionBar(
-                            player, MessageConfig.codeText("ux-p2.laser-strike-no-target"));
+                            player, MessageConfig.codeText("games.LaserBox.strike-no-target"));
                     player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5F, 0.8F);
                     return;
                 }
@@ -454,7 +453,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                 player.playSound(player.getLocation(), Sound.ENTITY_BLAZE_SHOOT, 0.65F, 1.35F);
                 CoreMessages.sendActionBar(
                         player,
-                        MessageConfig.codeText("ux-p2.laser-strike-launched", targets.size()));
+                        MessageConfig.codeText("games.LaserBox.strike-launched", targets.size()));
             }
             case "reveal" -> {
                 held.setAmount(held.getAmount() - 1);
@@ -470,7 +469,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                 player.playSound(
                         player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.8F, 1.25F);
                 CoreMessages.sendActionBar(
-                        player, MessageConfig.codeText("ux-p2.laser-reveal-launched"));
+                        player, MessageConfig.codeText("games.LaserBox.reveal-launched"));
             }
         }
     }
