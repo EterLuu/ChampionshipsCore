@@ -178,7 +178,7 @@ public final class DailyLeaderboardMenu {
                                 metricLore(
                                         metric,
                                         GuiConfig.text(metric.labelKey() + ".title"),
-                                        empty));
+                                        LegacyText.component(empty)));
                 } else
                     for (int index = 0; index < values.size(); index++)
                         lore.addAll(
@@ -194,11 +194,11 @@ public final class DailyLeaderboardMenu {
                 MENU_PATH + ".items.records", null, "", Map.of(), lore, false);
     }
 
-    private static List<Component> metricLore(DailyMetric metric, String label, String value) {
+    private static List<Component> metricLore(DailyMetric metric, String label, Object value) {
         return GuiConfig.item(
                         MENU_PATH + ".items.personal-metric",
                         metric.format().name(),
-                        Map.of("label", label, "value", value))
+                        Map.of("label", LegacyText.component(label), "value", value))
                 .lore();
     }
 
@@ -217,7 +217,7 @@ public final class DailyLeaderboardMenu {
             lore.addAll(
                     lines(
                             "metric-title",
-                            Map.of("label", GuiConfig.text(metric.labelKey() + ".title"))));
+                            Map.of("label", GuiConfig.component(metric.labelKey() + ".title"))));
             if (entries.isEmpty()) {
                 lore.addAll(lines("metric-empty", Map.of()));
                 continue;
@@ -251,7 +251,7 @@ public final class DailyLeaderboardMenu {
             lore.addAll(
                     lines(
                             "metric-title",
-                            Map.of("label", GuiConfig.text(metric.labelKey() + ".title"))));
+                            Map.of("label", GuiConfig.component(metric.labelKey() + ".title"))));
             List<DailyLeaderboardEntry> entries = stats.leaderboard(metric, map);
             if (entries.isEmpty()) {
                 lore.addAll(lines("metric-empty", Map.of()));

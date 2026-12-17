@@ -43,10 +43,10 @@ public class BingoPrepareFlow extends PrepareFlowDefinition {
                         "spectator_spawn",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.bingo.items.spectator-spawn.title")),
+                                        "map-editor.menus.step-list.games.Bingo.items.spectator-spawn.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.bingo.items.spectator-spawn.lore",
+                                        "map-editor.menus.step-list.games.Bingo.items.spectator-spawn.lore",
                                         0)),
                         Material.ENDER_EYE,
                         t -> true,

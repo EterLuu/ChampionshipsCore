@@ -11,7 +11,7 @@ import java.util.Map;
 
 /** Resolves Core GUI settings and the selected Bingo language before freezing a worker match. */
 public final class BingoSpectatorControlsConfig {
-    public static final String PATH = "games.bingo.hotbar.spectator";
+    public static final String PATH = "games.Bingo.hotbar.spectator";
 
     private BingoSpectatorControlsConfig() {}
 

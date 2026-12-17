@@ -99,7 +99,9 @@ public final class CountdownBlockDisappearanceStep extends PrepareStep {
                 "map-editor.menus.step-list.items.countdown-blocks.states.enabled.title",
                 Map.of(
                         "mode",
-                        Mode.from(config.getCountdownBlockDisappearanceMode()).displayName()));
+                        LegacyText.component(
+                                Mode.from(config.getCountdownBlockDisappearanceMode())
+                                        .displayName())));
     }
 
     @Override

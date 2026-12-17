@@ -28,10 +28,10 @@ final class BuildMartStampStep extends PrepareStep {
                 "stamp",
                 LegacyText.component(
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.build-mart.items.stamp.title")),
+                                "map-editor.menus.step-list.games.BuildMart.items.stamp.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.build-mart.items.stamp.lore", 0)),
+                                "map-editor.menus.step-list.games.BuildMart.items.stamp.lore", 0)),
                 Material.DISPENSER,
                 StepCaptureType.STAMP);
         this.base = base;

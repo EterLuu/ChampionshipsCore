@@ -28,10 +28,10 @@ public final class BuildMartJumpPadListStep extends PrepareStep {
                 "jump_pads",
                 LegacyText.component(
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.build-mart.items.jump-pads.title")),
+                                "map-editor.menus.step-list.games.BuildMart.items.jump-pads.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.build-mart.items.jump-pads.lore",
+                                "map-editor.menus.step-list.games.BuildMart.items.jump-pads.lore",
                                 0)),
                 Material.ORANGE_WOOL,
                 StepCaptureType.LIST);
@@ -90,11 +90,11 @@ public final class BuildMartJumpPadListStep extends PrepareStep {
             entries.add(
                     new ListEntry(
                             GuiConfig.text(
-                                    "map-editor.menus.step-list.games.build-mart.items.jump-pad-entry.title",
+                                    "map-editor.menus.step-list.games.BuildMart.items.jump-pad-entry.title",
                                     java.util.Map.of("number", i + 1)),
                             List.of(
                                     GuiConfig.line(
-                                            "map-editor.menus.step-list.games.build-mart.items.jump-pad-entry.lore",
+                                            "map-editor.menus.step-list.games.BuildMart.items.jump-pad-entry.lore",
                                             0,
                                             java.util.Map.of(
                                                     "range",
@@ -104,7 +104,7 @@ public final class BuildMartJumpPadListStep extends PrepareStep {
                                                             format(min),
                                                             format(max)))),
                                     GuiConfig.line(
-                                            "map-editor.menus.step-list.games.build-mart.items.jump-pad-entry.lore",
+                                            "map-editor.menus.step-list.games.BuildMart.items.jump-pad-entry.lore",
                                             1,
                                             java.util.Map.of("top", formatY(max.getY() + 1))))));
         }
@@ -160,14 +160,14 @@ public final class BuildMartJumpPadListStep extends PrepareStep {
     public @NotNull Component listAddLabel() {
         return LegacyText.component(
                 GuiConfig.text(
-                        "map-editor.menus.step-list.games.build-mart.items.jump-pad-add.title"));
+                        "map-editor.menus.step-list.games.BuildMart.items.jump-pad-add.title"));
     }
 
     @Override
     public @NotNull Component listAddHint() {
         return LegacyText.component(
                 GuiConfig.line(
-                        "map-editor.menus.step-list.games.build-mart.items.jump-pad-add.lore", 0));
+                        "map-editor.menus.step-list.games.BuildMart.items.jump-pad-add.lore", 0));
     }
 
     private static JumpPadZone selection(@NotNull PrepareSession session, @NotNull Player player) {

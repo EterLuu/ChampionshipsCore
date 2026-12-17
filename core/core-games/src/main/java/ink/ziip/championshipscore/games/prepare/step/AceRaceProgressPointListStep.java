@@ -37,10 +37,10 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
                 "progress_points",
                 LegacyText.component(
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.ace-race.items.progress-points.title")),
+                                "map-editor.menus.step-list.games.AceRace.items.progress-points.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.ace-race.items.progress-points.lore",
+                                "map-editor.menus.step-list.games.AceRace.items.progress-points.lore",
                                 0)),
                 Material.LIME_CONCRETE,
                 StepCaptureType.LIST);
@@ -83,7 +83,7 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
                 player,
                 session,
                 GuiConfig.text(
-                        "map-editor.menus.step-list.games.ace-race.items.progress-fall-height.title"),
+                        "map-editor.menus.step-list.games.AceRace.items.progress-fall-height.title"),
                 defaultFallY,
                 fallY ->
                         AceRaceEquipmentGui.open(
@@ -142,22 +142,22 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
             entries.add(
                     new ListEntry(
                             GuiConfig.text(
-                                    "map-editor.menus.step-list.games.ace-race.items.progress-entry.title",
+                                    "map-editor.menus.step-list.games.AceRace.items.progress-entry.title",
                                     placeholders),
                             List.of(
                                     GuiConfig.line(
-                                            "map-editor.menus.step-list.games.ace-race.items.progress-entry.lore",
+                                            "map-editor.menus.step-list.games.AceRace.items.progress-entry.lore",
                                             0,
                                             placeholders),
                                     GuiConfig.line(
-                                            "map-editor.menus.step-list.games.ace-race.items.progress-entry.lore",
+                                            "map-editor.menus.step-list.games.AceRace.items.progress-entry.lore",
                                             1),
                                     GuiConfig.line(
-                                            "map-editor.menus.step-list.games.ace-race.items.progress-entry.lore",
+                                            "map-editor.menus.step-list.games.AceRace.items.progress-entry.lore",
                                             2,
                                             placeholders),
                                     GuiConfig.line(
-                                            "map-editor.menus.step-list.games.ace-race.items.progress-entry.lore",
+                                            "map-editor.menus.step-list.games.AceRace.items.progress-entry.lore",
                                             3,
                                             placeholders))));
         }
@@ -185,7 +185,7 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
                 player,
                 session,
                 GuiConfig.text(
-                        "map-editor.menus.step-list.games.ace-race.items.progress-fall-height.title"),
+                        "map-editor.menus.step-list.games.AceRace.items.progress-fall-height.title"),
                 defaultFallY,
                 fallY ->
                         AceRaceEquipmentGui.open(
@@ -228,9 +228,9 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
         ConfigurationSection progressPoint = progressPoint(session, index);
         if (progressPoint == null)
             return GuiConfig.text(
-                    "map-editor.menus.step-list.games.ace-race.items.progress-binding.states.missing.title");
+                    "map-editor.menus.step-list.games.AceRace.items.progress-binding.states.missing.title");
         return GuiConfig.text(
-                        "map-editor.menus.step-list.games.ace-race.items.progress-binding.states.current.title")
+                        "map-editor.menus.step-list.games.AceRace.items.progress-binding.states.current.title")
                 .replace(
                         "%equipment%",
                         AceRaceEquipment.fromConfig(progressPoint.getString("equipment"))
@@ -383,14 +383,14 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
     public @NotNull Component listAddLabel() {
         return LegacyText.component(
                 GuiConfig.text(
-                        "map-editor.menus.step-list.games.ace-race.items.progress-add.title"));
+                        "map-editor.menus.step-list.games.AceRace.items.progress-add.title"));
     }
 
     @Override
     public @NotNull Component listAddHint() {
         return LegacyText.component(
                 GuiConfig.line(
-                        "map-editor.menus.step-list.games.ace-race.items.progress-add.lore", 0));
+                        "map-editor.menus.step-list.games.AceRace.items.progress-add.lore", 0));
     }
 
     private record Gate(@NotNull Vector pos1, @NotNull Vector pos2) {}

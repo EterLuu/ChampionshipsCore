@@ -68,10 +68,10 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                         plugin -> schematic,
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.battle-box.items.save-template.title")),
+                                        "map-editor.menus.step-list.games.BattleBox.items.save-template.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.battle-box.items.save-template.lore",
+                                        "map-editor.menus.step-list.games.BattleBox.items.save-template.lore",
                                         0))) {
                     @Override
                     public String capture(
@@ -114,10 +114,10 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                         "area_pos",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.battle-box.items.arena-boundary.title")),
+                                        "map-editor.menus.step-list.games.BattleBox.items.arena-boundary.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.battle-box.items.arena-boundary.lore",
+                                        "map-editor.menus.step-list.games.BattleBox.items.arena-boundary.lore",
                                         0)),
                         Material.BEDROCK,
                         a -> cfg(a).getAreaPos1() != null && cfg(a).getAreaPos2() != null,
@@ -149,10 +149,10 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                         "right_spawn",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.battle-box.items.spawn-right.title")),
+                                        "map-editor.menus.step-list.games.BattleBox.items.spawn-right.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.battle-box.items.spawn-right.lore",
+                                        "map-editor.menus.step-list.games.BattleBox.items.spawn-right.lore",
                                         0)),
                         Material.GREEN_WOOL,
                         a -> cfg(a).getRightSpawnPoint() != null,
@@ -165,10 +165,10 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                         "left_spawn",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.battle-box.items.spawn-left.title")),
+                                        "map-editor.menus.step-list.games.BattleBox.items.spawn-left.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.battle-box.items.spawn-left.lore",
+                                        "map-editor.menus.step-list.games.BattleBox.items.spawn-left.lore",
                                         0)),
                         Material.RED_WOOL,
                         a -> cfg(a).getLeftSpawnPoint() != null,
@@ -181,10 +181,10 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                         "right_prepare_spot",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.battle-box.items.prepare-right.title")),
+                                        "map-editor.menus.step-list.games.BattleBox.items.prepare-right.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.battle-box.items.prepare-right.lore",
+                                        "map-editor.menus.step-list.games.BattleBox.items.prepare-right.lore",
                                         0)),
                         Material.GREEN_STAINED_GLASS,
                         a -> cfg(a).getRightPrepareSpot() != null,
@@ -197,10 +197,10 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                         "left_prepare_spot",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.battle-box.items.prepare-left.title")),
+                                        "map-editor.menus.step-list.games.BattleBox.items.prepare-left.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.battle-box.items.prepare-left.lore",
+                                        "map-editor.menus.step-list.games.BattleBox.items.prepare-left.lore",
                                         0)),
                         Material.RED_STAINED_GLASS,
                         a -> cfg(a).getLeftPrepareSpot() != null,
@@ -213,10 +213,10 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                         "wool_pos",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.battle-box.items.wool-area.title")),
+                                        "map-editor.menus.step-list.games.BattleBox.items.wool-area.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.battle-box.items.wool-area.lore",
+                                        "map-editor.menus.step-list.games.BattleBox.items.wool-area.lore",
                                         0)),
                         Material.YELLOW_WOOL,
                         a -> cfg(a).getWoolPos1() != null && cfg(a).getWoolPos2() != null,
@@ -231,10 +231,10 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                         "potion_spawn_points",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.battle-box.items.potion-spawn.title")),
+                                        "map-editor.menus.step-list.games.BattleBox.items.potion-spawn.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.battle-box.items.potion-spawn.lore",
+                                        "map-editor.menus.step-list.games.BattleBox.items.potion-spawn.lore",
                                         0)),
                         Material.LIME_WOOL,
                         a -> cfg(a).getPotionSpawnPoints(),

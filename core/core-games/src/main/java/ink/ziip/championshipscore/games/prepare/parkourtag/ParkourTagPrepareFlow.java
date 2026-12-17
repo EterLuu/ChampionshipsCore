@@ -71,10 +71,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         plugin -> schematic,
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.template.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.template.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.template.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.template.lore",
                                         0))) {
                     @Override
                     public String capture(
@@ -117,10 +117,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "area_pos",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.arena-boundary.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.arena-boundary.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.arena-boundary.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.arena-boundary.lore",
                                         0)),
                         Material.BEDROCK,
                         a -> cfg(a).getAreaPos1() != null && cfg(a).getAreaPos2() != null,
@@ -152,10 +152,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "right_prepare_spot",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.prepare-a.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.prepare-a.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.prepare-a.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.prepare-a.lore",
                                         0)),
                         Material.GREEN_WOOL,
                         a -> cfg(a).getRightPrepareSpot() != null,
@@ -168,10 +168,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "left_prepare_spot",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.prepare-b.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.prepare-b.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.prepare-b.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.prepare-b.lore",
                                         0)),
                         Material.RED_WOOL,
                         a -> cfg(a).getLeftPrepareSpot() != null,
@@ -184,10 +184,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "right_chaser_button",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.chaser-a.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.chaser-a.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.chaser-a.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.chaser-a.lore",
                                         0)),
                         a -> cfg(a).getRightChaserButton(),
                         (a, loc) -> cfg(a).setRightChaserButton(loc)));
@@ -197,10 +197,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "left_chaser_button",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.chaser-b.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.chaser-b.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.chaser-b.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.chaser-b.lore",
                                         0)),
                         a -> cfg(a).getLeftChaserButton(),
                         (a, loc) -> cfg(a).setLeftChaserButton(loc)));
@@ -210,10 +210,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "right_area_pos",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-1-boundary.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-1-boundary.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-1-boundary.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-1-boundary.lore",
                                         0)),
                         Material.GREEN_STAINED_GLASS,
                         a ->
@@ -231,10 +231,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "right_chaser_spawn",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-1-chaser.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-1-chaser.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-1-chaser.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-1-chaser.lore",
                                         0)),
                         Material.GREEN_CONCRETE,
                         a -> cfg(a).getRightAreaChaserSpawnPoint() != null,
@@ -247,10 +247,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "right_escapee_spawns",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-1-escapee.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-1-escapee.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-1-escapee.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-1-escapee.lore",
                                         0)),
                         Material.LIME_WOOL,
                         ParkourTagConfig::getRightAreaEscapeeSpawnPoints,
@@ -261,10 +261,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "left_area_pos",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-2-boundary.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-2-boundary.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-2-boundary.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-2-boundary.lore",
                                         0)),
                         Material.RED_STAINED_GLASS,
                         a ->
@@ -282,10 +282,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "left_chaser_spawn",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-2-chaser.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-2-chaser.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-2-chaser.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-2-chaser.lore",
                                         0)),
                         Material.RED_CONCRETE,
                         a -> cfg(a).getLeftAreaChaserSpawnPoint() != null,
@@ -298,10 +298,10 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                         "left_escapee_spawns",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-2-escapee.title")),
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-2-escapee.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.parkour-tag.items.track-2-escapee.lore",
+                                        "map-editor.menus.step-list.games.ParkourTag.items.track-2-escapee.lore",
                                         0)),
                         Material.ORANGE_WOOL,
                         ParkourTagConfig::getLeftAreaEscapeeSpawnPoints,

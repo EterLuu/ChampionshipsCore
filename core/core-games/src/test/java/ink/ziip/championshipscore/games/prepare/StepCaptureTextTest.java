@@ -36,7 +36,8 @@ class StepCaptureTextTest {
                             + type.name().toLowerCase(Locale.ROOT).replace('_', '-')
                             + ".title";
             assertTrue(document.isString(actionPath), actionPath);
-            String action = GuiConfig.text(actionPath);
+            var action = GuiConfig.component(actionPath);
+            String label = plain.serialize(action);
             var rendered =
                     GuiConfig.lines(
                             item + ".lore",
@@ -52,11 +53,11 @@ class StepCaptureTextTest {
                                     "action",
                                     action));
             assertEquals(
-                    List.of("设置目标位置", "待设置", action),
+                    List.of("设置目标位置", "待设置", label),
                     rendered.stream().map(LegacyText::component).map(plain::serialize).toList(),
                     type.name());
-            assertFalse(action.contains("%"), action);
-            assertFalse(action.startsWith("map-editor."), action);
+            assertFalse(label.contains("%"), label);
+            assertFalse(label.startsWith("map-editor."), label);
         }
     }
 

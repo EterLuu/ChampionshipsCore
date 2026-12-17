@@ -53,16 +53,16 @@ class BingoManifestPresentationTest {
                 document.set("presentation.duration.minutes-seconds", "%minutes%m %seconds%s");
                 config.loadFromConfiguration(document);
                 gui.set(
-                        "games.bingo.menus.card.items.info.lore",
+                        "games.Bingo.menus.card.items.info.lore",
                         java.util.List.of("before", "%win-hint%", "after"));
                 gui.set(
                         "spectator.menus.player-teleport-selector.items.player.lore",
                         java.util.List.of("first", "%player%", "last"));
                 gui.set(
-                        "games.bingo.menus.teammate-teleport.items.teammate.lore",
+                        "games.Bingo.menus.teammate-teleport.items.teammate.lore",
                         java.util.List.of("first", "%player%", "last"));
                 gui.set(
-                        "games.bingo.menus.card.items.task.states.completed.lore",
+                        "games.Bingo.menus.card.items.task.states.completed.lore",
                         java.util.List.of("first", "%player%", "last"));
                 language.set("card.win_hint.speedrun", "Reach %arg1% lines");
                 var original = factory.presentation(mode, vote);
@@ -71,15 +71,15 @@ class BingoManifestPresentationTest {
                 document.set("games.Bingo.action-bar-count-down-protection", "changed %time%");
                 document.set("presentation.duration.seconds", "%seconds% sec");
                 config.loadFromConfiguration(document);
-                gui.set("games.bingo.menus.card.items.info.lore", java.util.List.of());
+                gui.set("games.Bingo.menus.card.items.info.lore", java.util.List.of());
                 gui.set(
                         "spectator.menus.player-teleport-selector.items.player.lore",
                         java.util.List.of());
                 gui.set(
-                        "games.bingo.menus.teammate-teleport.items.teammate.lore",
+                        "games.Bingo.menus.teammate-teleport.items.teammate.lore",
                         java.util.List.of());
                 gui.set(
-                        "games.bingo.menus.card.items.task.states.completed.lore",
+                        "games.Bingo.menus.card.items.task.states.completed.lore",
                         java.util.List.of());
                 language.set("card.win_hint.speedrun", "New goal {0}");
                 var newer = factory.presentation(mode, vote);

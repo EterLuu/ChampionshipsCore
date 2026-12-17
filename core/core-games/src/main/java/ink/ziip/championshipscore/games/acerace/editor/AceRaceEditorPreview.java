@@ -9,8 +9,6 @@ import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
-import net.kyori.adventure.text.Component;
-
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.persistence.PersistentDataType;
@@ -318,17 +316,14 @@ public final class AceRaceEditorPreview implements AutoCloseable {
                                 spawned.setShowingBottom(false);
                                 spawned.setInvulnerable(true);
                                 spawned.setPersistent(false);
-                                String name =
+                                spawned.customName(
                                         marker.binding() < 0
-                                                ? GuiConfig.text(
-                                                        "map-editor.menus.step-list.games.ace-race.items.map-preview.states.marker-start.title")
-                                                : GuiConfig.text(
-                                                                "map-editor.menus.step-list.games.ace-race.items.map-preview.states.marker-bound.title")
-                                                        .replace(
-                                                                "%order%",
-                                                                String.valueOf(
-                                                                        marker.binding() + 1));
-                                spawned.customName(Component.text(name));
+                                                ? GuiConfig.component(
+                                                        "map-editor.menus.step-list.games.AceRace.items.map-preview.states.marker-start.title")
+                                                : GuiConfig.component(
+                                                        "map-editor.menus.step-list.games.AceRace.items.map-preview.states.marker-bound.title",
+                                                        java.util.Map.of(
+                                                                "order", marker.binding() + 1)));
                                 spawned.setCustomNameVisible(true);
                                 spawned.getPersistentDataContainer()
                                         .set(areaKey, PersistentDataType.STRING, course.areaName());

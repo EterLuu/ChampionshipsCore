@@ -55,6 +55,7 @@ public enum MenuId {
     LASER_GUN_SELECTION("laser.menus.gun-selection", true),
 
     // Map editor
+    MAP_EDITOR_STUDIO_HUB("map-editor.menus.studio-hub"),
     MAP_EDITOR_PREPARE_TOOLBAR("map-editor.menus.prepare-toolbar"),
     MAP_EDITOR_INPUT("map-editor.menus.input"),
     MAP_EDITOR_AREA_LIST("map-editor.menus.area-list", true),
@@ -69,64 +70,64 @@ public enum MenuId {
     MAP_EDITOR_STEP_LIST("map-editor.menus.step-list", true),
 
     // Map editor — game-specific sub-menus
-    ACE_RACE_EQUIPMENT("map-editor.games.ace-race.menus.equipment"),
-    ACE_RACE_RESPAWN_BINDING("map-editor.games.ace-race.menus.respawn-binding", true),
-    RIPTIDE_RUSH_EDITOR("map-editor.games.riptide-rush.menus.course-editor"),
+    ACE_RACE_EQUIPMENT("map-editor.games.AceRace.menus.equipment"),
+    ACE_RACE_RESPAWN_BINDING("map-editor.games.AceRace.menus.respawn-binding", true),
+    RIPTIDE_RUSH_EDITOR("map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_STOPPED(
-            "map-editor.games.riptide-rush.menus.course-editor.stopped",
+            "map-editor.games.RiptideRush.menus.course-editor.stopped",
             false,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_SIDE(
-            "map-editor.games.riptide-rush.menus.course-editor.side",
+            "map-editor.games.RiptideRush.menus.course-editor.side",
             false,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_CATEGORY(
-            "map-editor.games.riptide-rush.menus.course-editor.category",
+            "map-editor.games.RiptideRush.menus.course-editor.category",
             true,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_SIDE_POOL(
-            "map-editor.games.riptide-rush.menus.course-editor.side-pool",
+            "map-editor.games.RiptideRush.menus.course-editor.side-pool",
             true,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_ENTRY(
-            "map-editor.games.riptide-rush.menus.course-editor.entry",
+            "map-editor.games.RiptideRush.menus.course-editor.entry",
             false,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_ADD(
-            "map-editor.games.riptide-rush.menus.course-editor.add",
+            "map-editor.games.RiptideRush.menus.course-editor.add",
             true,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_CHOICE(
-            "map-editor.games.riptide-rush.menus.course-editor.choice",
+            "map-editor.games.RiptideRush.menus.course-editor.choice",
             true,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_WORKSHOP(
-            "map-editor.games.riptide-rush.menus.course-editor.workshop",
+            "map-editor.games.RiptideRush.menus.course-editor.workshop",
             false,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_ABANDON(
-            "map-editor.games.riptide-rush.menus.course-editor.abandon",
+            "map-editor.games.RiptideRush.menus.course-editor.abandon",
             false,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_DELETE(
-            "map-editor.games.riptide-rush.menus.course-editor.delete",
+            "map-editor.games.RiptideRush.menus.course-editor.delete",
             false,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_COURSE(
-            "map-editor.games.riptide-rush.menus.course-editor.course",
+            "map-editor.games.RiptideRush.menus.course-editor.course",
             false,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_PREVIEW(
-            "map-editor.games.riptide-rush.menus.course-editor.preview",
+            "map-editor.games.RiptideRush.menus.course-editor.preview",
             true,
-            "map-editor.games.riptide-rush.menus.course-editor"),
+            "map-editor.games.RiptideRush.menus.course-editor"),
     RIPTIDE_PLACEMENT(
-            "map-editor.games.riptide-rush.menus.course-editor.placement",
+            "map-editor.games.RiptideRush.menus.course-editor.placement",
             false,
-            "map-editor.games.riptide-rush.menus.course-editor"),
-    TGTTOS_AREA_TYPE("map-editor.games.tgttos.menus.area-type", true),
-    BUILD_MART_MATERIAL_ZONES("map-editor.games.build-mart.menus.material-zones", true),
-    BUILD_MART_BLUEPRINTS("map-editor.games.build-mart.menus.blueprints", true),
+            "map-editor.games.RiptideRush.menus.course-editor"),
+    TGTTOS_AREA_TYPE("map-editor.games.TGTTOS.menus.area-type", true),
+    BUILD_MART_MATERIAL_ZONES("map-editor.games.BuildMart.menus.material-zones", true),
+    BUILD_MART_BLUEPRINTS("map-editor.games.BuildMart.menus.blueprints", true),
 
     // Team management — sub-screens
     TEAMS_ADD_PLAYER("teams.menus.add-player", true),
@@ -138,11 +139,11 @@ public enum MenuId {
     TEAMS_INPUT("teams.menus.input"),
 
     // Bingo (core side only; the worker renders from the match manifest, not gui.yml)
-    BINGO_TEAMMATE_TELEPORT("games.bingo.menus.teammate-teleport", true),
-    BINGO_CARD("games.bingo.menus.card"),
-    BINGO_CARD_X3("games.bingo.menus.card.screens.x3", false, "games.bingo.menus.card"),
-    BINGO_CARD_X4("games.bingo.menus.card.screens.x4", false, "games.bingo.menus.card"),
-    BINGO_CARD_X5("games.bingo.menus.card.screens.x5", false, "games.bingo.menus.card");
+    BINGO_TEAMMATE_TELEPORT("games.Bingo.menus.teammate-teleport", true),
+    BINGO_CARD("games.Bingo.menus.card"),
+    BINGO_CARD_X3("games.Bingo.menus.card.screens.x3", false, "games.Bingo.menus.card"),
+    BINGO_CARD_X4("games.Bingo.menus.card.screens.x4", false, "games.Bingo.menus.card"),
+    BINGO_CARD_X5("games.Bingo.menus.card.screens.x5", false, "games.Bingo.menus.card");
 
     private final String path;
     private final boolean paged;

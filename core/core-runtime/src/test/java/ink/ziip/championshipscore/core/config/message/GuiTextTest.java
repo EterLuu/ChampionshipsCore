@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.config.message;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.support.BundledYaml;
 import ink.ziip.championshipscore.support.MessageConfigurations;
 
@@ -28,24 +29,18 @@ class GuiTextTest {
                         "map-editor.menus.list-editor.presentation.detail-row",
                         "daily.menus.bingo-vote.presentation.description-row")) {
             assertEquals(
-                    "§7plain",
-                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.serialize(
-                            GuiText.row(path, "plain")));
+                    LegacyText.serialize(LegacyText.component("<muted>plain")),
+                    LegacyText.serialize(GuiText.row(path, "plain")));
             document.set(path, "&b[%message%]");
             assertEquals(
                     "§b[§aValue %message%§b]",
-                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.serialize(
-                            GuiText.row(path, "&aValue %message%")));
+                    LegacyText.serialize(GuiText.row(path, "&aValue %message%")));
             document.set(path, "");
-            assertEquals(
-                    "",
-                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.serialize(
-                            GuiText.row(path, "plain")));
+            assertEquals("", LegacyText.serialize(GuiText.row(path, "plain")));
             document.set(path, null);
             assertEquals(
-                    "§7plain",
-                    ink.ziip.championshipscore.platform.bukkit.text.LegacyText.serialize(
-                            GuiText.row(path, "plain")));
+                    LegacyText.serialize(LegacyText.component("<muted>plain")),
+                    LegacyText.serialize(GuiText.row(path, "plain")));
             document.set(path, 12);
             assertTrue(
                     GuiConfig.validate(document).stream()

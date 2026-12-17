@@ -68,7 +68,7 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
                 != null)
             errors.add(
                     GuiConfig.text(
-                            "map-editor.games.riptide-rush.menus.course-editor.items.finish-building.title"));
+                            "map-editor.games.RiptideRush.menus.course-editor.items.finish-building.title"));
         RiptideRushConfig config = cfg(session.getTarget());
         RiptideCourseGeometry geometry;
         try {
@@ -78,7 +78,7 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
                     MessageConfig.codeText(
                             "studio.games.RiptideRush.validate-for-display-1",
                             GuiConfig.text(
-                                    "map-editor.menus.step-list.games.riptide-rush.validation.geometry.title"),
+                                    "map-editor.menus.step-list.games.RiptideRush.validation.geometry.title"),
                             exception.getMessage()));
             return errors;
         }
@@ -91,7 +91,7 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
                 && geometry.totalSteps() / (levelCount + 1D) < config.getMinimumLevelSpacing())
             errors.add(
                     GuiConfig.text(
-                            "map-editor.menus.step-list.games.riptide-rush.validation.spacing.title"));
+                            "map-editor.menus.step-list.games.RiptideRush.validation.spacing.title"));
         if (config.getTimer() < 1
                 || !(config.hasValidMovementSpeeds()
                         && config.getHorizontalPadding() >= 0D
@@ -100,20 +100,20 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
                         && Double.isFinite(config.getFallDistance())))
             errors.add(
                     GuiConfig.text(
-                            "map-editor.menus.step-list.games.riptide-rush.validation.movement.title"));
+                            "map-editor.menus.step-list.games.RiptideRush.validation.movement.title"));
         if (!validBlock(config.getRaftMaterial())
                 || !validBlock(config.getObstacleMaterial())
                 || !validTrail(config.getTrailMaterial()))
             errors.add(
                     GuiConfig.text(
-                            "map-editor.menus.step-list.games.riptide-rush.validation.materials.title"));
+                            "map-editor.menus.step-list.games.RiptideRush.validation.materials.title"));
         if (config.getMathPreviewBlocks() < 1
                 || config.getMinimumOperand() < 0
                 || config.getMaximumOperand() < config.getMinimumOperand()
                 || config.getMaximumOperand() > Integer.MAX_VALUE / 2)
             errors.add(
                     GuiConfig.text(
-                            "map-editor.menus.step-list.games.riptide-rush.validation.math.title"));
+                            "map-editor.menus.step-list.games.RiptideRush.validation.math.title"));
         try {
             config.nextCourseSeed(); // Reject malformed explicitly fixed seeds during publication.
             RiptideCoursePlanner.validateInputs(config, config.getPreviewSeed());

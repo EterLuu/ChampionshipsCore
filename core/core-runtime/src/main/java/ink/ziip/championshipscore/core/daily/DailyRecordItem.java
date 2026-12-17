@@ -1,11 +1,13 @@
 package ink.ziip.championshipscore.core.daily;
 
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.gui.GuiItemLore;
 import ink.ziip.championshipscore.core.gui.GuiMenu;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -25,20 +27,40 @@ final class DailyRecordItem {
             Map<String, ?> parameters,
             List<Component> records,
             boolean glint) {
+        var item = spec(path, game, name, parameters, records, glint);
+        return GuiMenu.item(item.material(), item.title(), item.lore(), item.glint());
+    }
+
+    static GuiConfig.ItemSpec spec(
+            String path,
+            GameTypeEnum game,
+            String name,
+            Map<String, ?> parameters,
+            List<Component> records,
+            boolean glint) {
         var values = new HashMap<String, Object>(parameters);
-        values.put("name", name);
-        if (game != null) values.put("game", game.toString());
+        String state = game == null ? null : game.configurationName();
+        Material icon = Material.PAPER;
+        Component title = Component.text(name);
+        if (game != null) {
+            var display = MessageConfig.gameDisplay(game);
+            icon = Material.matchMaterial(display.material());
+            var color = TextColor.fromHexString(display.color());
+            title = Component.text(parameters.containsKey("map") ? name : display.name(), color);
+            values.put("game", Component.text(display.name(), color));
+        }
+        values.put("name", title);
         var spec =
                 GuiConfig.item(
                         path,
-                        game == null ? null : game.name(),
+                        state,
                         values,
-                        new GuiConfig.ItemSpec(
-                                -1, Material.PAPER, Component.text(name), List.of(), glint));
-        return GuiMenu.item(
+                        new GuiConfig.ItemSpec(-1, icon, title, List.of(), glint));
+        return new GuiConfig.ItemSpec(
+                spec.slot(),
                 spec.material(),
                 spec.title(),
-                lore(path, game == null ? null : game.name(), values, records),
+                lore(path, state, values, records),
                 spec.glint());
     }
 

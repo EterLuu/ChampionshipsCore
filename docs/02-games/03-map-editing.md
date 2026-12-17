@@ -2,7 +2,7 @@
 
 拥有 `cc.admin` 的玩家在大厅执行 `/cc map` 即可打开地图工作室。**Studio Hub** 按游戏列出全部 21 个项目，显示启用状态、可用地图数和草稿数。同一张图可以同时有可用发布版和新草稿。点击游戏进入地图列表，左键打开地图。浏览目录不会启用停用的游戏，进入编辑时按需加载管理器。
 
-工作室的操作提示集中在 `config/message.yml` 的 `studio` 下。采点栏使用 `studio.template.brush` 和 `<prefix:studio>`。各游戏的专用提示按配置名放在 `studio.games.<PascalCase>`。
+工作室的操作提示集中在 `config/message.yml` 的 `studio` 下。采点栏使用 `studio.template.brush` 和 `<prefix:studio>`。各游戏的专用提示按配置名放在 `studio.games.<PascalCase>`。入口图标和游戏名颜色来自 `catalog.games.<PascalCase>`。专用编辑界面与步骤分别使用 `config/gui.yml` 的 `map-editor.games.<PascalCase>` 和 `map-editor.menus.step-list.games.<PascalCase>`。
 
 ## 从新图到首次发布
 

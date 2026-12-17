@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.daily;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.core.game.model.LaserEquipment;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
@@ -198,27 +199,28 @@ public enum DailyMetric {
         long minutes = (totalSeconds % 3_600L) / 60L;
         long seconds = totalSeconds % 60L;
         String duration = "%02d:%02d:%02d".formatted(hours, minutes, seconds);
-        return switch (metric) {
-            case PKW_STARS_TIME ->
-                    GuiConfig.line(
-                            valueKey(metric),
-                            0,
-                            Map.of(
-                                    "stars",
-                                    Long.toString(Math.round(value)),
-                                    "duration",
-                                    duration));
-            case PKW_POINTS_TIME ->
-                    GuiConfig.line(
-                            valueKey(metric),
-                            0,
-                            Map.of(
-                                    "points",
-                                    Long.toString(Math.round(value)),
-                                    "duration",
-                                    duration));
-            default -> format(metric, value);
-        };
+        return LegacyText.plainText(
+                switch (metric) {
+                    case PKW_STARS_TIME ->
+                            GuiConfig.line(
+                                    valueKey(metric),
+                                    0,
+                                    Map.of(
+                                            "stars",
+                                            Long.toString(Math.round(value)),
+                                            "duration",
+                                            duration));
+                    case PKW_POINTS_TIME ->
+                            GuiConfig.line(
+                                    valueKey(metric),
+                                    0,
+                                    Map.of(
+                                            "points",
+                                            Long.toString(Math.round(value)),
+                                            "duration",
+                                            duration));
+                    default -> format(metric, value);
+                });
     }
 
     private static @NotNull String valueKey(@NotNull DailyMetric metric) {

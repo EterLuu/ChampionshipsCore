@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.game.model.LaserEquipment;
+import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.BundledYaml;
 
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -28,6 +31,21 @@ import java.util.stream.Stream;
 
 @ExtendWith(ConfigurationStateExtension.class)
 class GuiConfigParsingTest {
+    @Test
+    void teamNavigationPreservesIntermediateOverridesWithSharedUse() throws Exception {
+        var gui = new YamlConfiguration();
+        gui.setDefaults(BundledYaml.load("gui.yml"));
+        activate(gui);
+        String path = MenuId.TEAMS_MEMBERS.item("previous");
+        gui.set("teams.buttons.previous.title", "team");
+        gui.set("teams.buttons.previous.lore", List.of("shared"));
+        assertEquals("team", GuiConfig.itemTemplate(gui, path, null).title());
+        assertEquals(List.of("shared"), GuiConfig.itemLoreTemplate(path, null));
+        gui.set(path + ".lore", List.of());
+        assertEquals(List.of(), GuiConfig.itemTemplate(gui, path, null).lore());
+        assertEquals(List.of(), GuiConfig.itemLoreTemplate(path, null));
+    }
+
     @Test
     void snapshotsWithOnlyBundledUseReferencesMatchCompleteDocumentsIncludingSharedBingoItems() {
         var defaults = BundledYaml.load("gui.yml");
@@ -74,7 +92,7 @@ class GuiConfigParsingTest {
         var active = GuiConfig.class.getDeclaredField("active");
         active.setAccessible(true);
         active.set(null, document);
-        String path = "games.bingo.menus.card.items.info";
+        String path = "games.Bingo.menus.card.items.info";
         document.set("buttons.frozen-info.material", "EMERALD");
         document.set("buttons.frozen-info.title", "%title%");
         document.set("buttons.frozen-info.lore", List.of("first", "%win-hint%", "last"));
@@ -143,36 +161,99 @@ class GuiConfigParsingTest {
     }
 
     @Test
-    void laserBoxBallotHasItsNameInEveryState() throws Exception {
-        var bundled = BundledYaml.load("gui.yml");
-        String path = "voting.menus.ballot.items.games.laserbox";
-        assertEquals("CROSSBOW", bundled.getString(path + ".material"));
-        // Use the fallback material because Paper's material registry needs a running server.
-        bundled.set(path + ".material", null);
-        activate(bundled);
-        var fallback =
-                new GuiConfig.ItemSpec(
-                        -1,
-                        org.bukkit.Material.CROSSBOW,
-                        net.kyori.adventure.text.Component.empty(),
-                        List.of(),
-                        false);
+    void everyGameInheritsItsCatalogAndFullCardInEveryState() throws Exception {
+        var gui = BundledYaml.load("gui.yml");
+        activate(gui);
         var plain = PlainTextComponentSerializer.plainText();
-        for (String state : List.of("available", "selected", "leading")) {
-            var item =
-                    GuiConfig.item(
-                            path,
-                            state,
-                            Map.of("bar", "■■□□□□□□", "votes", 2, "percentage", 25),
-                            fallback);
-            assertTrue(plain.serialize(item.title()).contains("激光方盒"), state);
-            assertEquals(org.bukkit.Material.CROSSBOW, item.material());
-            assertFalse(item.lore().isEmpty());
+        for (var game : GameTypeEnum.values()) {
+            var display = MessageConfig.gameDisplay(game);
+            var style = GuiConfig.spectatorStyle(game);
+            assertEquals(
+                    net.kyori.adventure.text.format.TextColor.fromHexString(display.color()),
+                    style.name().color());
+            assertEquals(display.material(), style.material().name());
+            for (var menu : List.of(MenuId.DAILY_GAME_SELECTION, MenuId.VOTING_BALLOT)) {
+                boolean daily = menu == MenuId.DAILY_GAME_SELECTION;
+                assertFalse(gui.contains(menu.item("games")));
+                for (String state :
+                        daily
+                                ? List.of("available", "waiting", "selected", "selected-waiting")
+                                : List.of("available", "selected", "leading")) {
+                    var card =
+                            GuiConfig.gameCard(menu, game, state, Map.of("votes", 2, "queued", 3));
+                    assertEquals(display.material(), card.material().name());
+                    assertTrue(plain.serialize(card.title()).contains(display.name()));
+                    assertEquals(state.startsWith("selected"), card.glint());
+                    for (int i = 0; i < 2; i++) {
+                        var fragment =
+                                RichMessageFormat.component(
+                                        i == 0 ? display.category() : display.summary());
+                        assertEquals(
+                                plain.serialize(fragment), plain.serialize(card.lore().get(i)));
+                        assertEquals(fragment.color(), card.lore().get(i).compact().color());
+                    }
+                    assertTrue(
+                            card.lore().stream()
+                                    .map(plain::serialize)
+                                    .anyMatch(line -> line.contains(daily ? "排队：3/" : "2票")));
+                }
+            }
+        }
+    }
+
+    @Test
+    void partialOverridesInheritCardFieldsAndRejectNoncanonicalKeys() throws Exception {
+        var gui = new YamlConfiguration();
+        gui.setDefaults(BundledYaml.load("gui.yml"));
+        activate(gui);
+        for (var menu : List.of(MenuId.DAILY_GAME_SELECTION, MenuId.VOTING_BALLOT)) {
+            String path = menu.item("games.CraftingFeast");
+            gui.set(path + ".states.selected.title", "<success>custom %name%");
+            gui.set(path + ".states.available.lore", List.of());
+            var card = GuiConfig.gameCard(menu, GameTypeEnum.CraftingFeast, "selected", Map.of());
+            assertTrue(card.glint());
             assertTrue(
-                    item.lore().stream()
-                            .map(plain::serialize)
-                            .anyMatch(line -> line.contains("2票")));
-            assertEquals(state.equals("selected"), item.glint());
+                    PlainTextComponentSerializer.plainText()
+                            .serialize(card.title())
+                            .startsWith("custom "));
+            assertFalse(card.lore().isEmpty());
+            assertEquals(
+                    List.of(),
+                    GuiConfig.gameCard(menu, GameTypeEnum.CraftingFeast, "available", Map.of())
+                            .lore());
+            assertEquals("SMOKER", card.material().name());
+            gui.set(path + ".material", "DIAMOND");
+            assertEquals("DIAMOND", GuiConfig.itemTemplate(gui, path, "selected").material());
+        }
+        gui.set("spectator.styles.games.Bingo.color", "#123456");
+        assertEquals(
+                "#123456",
+                GuiConfig.spectatorStyle(GameTypeEnum.Bingo).name().color().asHexString());
+        gui.set("buttons.daily-record.states.Bingo.material", "MAP");
+        assertEquals(
+                "MAP",
+                GuiConfig.itemTemplate(gui, MenuId.DAILY_STATISTICS.item("game"), "Bingo")
+                        .material());
+        assertEquals(List.of(), GuiConfig.validate(gui));
+        gui.set("spectator.styles.games.Bingo.color", "invalid");
+        assertFalse(GuiConfig.validate(gui).isEmpty());
+        gui.set("spectator.styles.games.Bingo.color", null);
+        for (String root :
+                List.of(
+                        "games",
+                        "map-editor.games",
+                        "map-editor.menus.step-list.games",
+                        "spectator.styles.games",
+                        "buttons.daily-record.states",
+                        "laser.equipment",
+                        MenuId.DAILY_GAME_SELECTION.item("games"),
+                        MenuId.VOTING_BALLOT.item("games"))) {
+            var invalid = new YamlConfiguration();
+            invalid.set(root + ".ace-race.title", "old");
+            assertTrue(
+                    GuiConfig.validate(invalid).stream()
+                            .anyMatch(e -> e.contains(root + ".ace-race")),
+                    root);
         }
     }
 
@@ -369,7 +450,7 @@ class GuiConfigParsingTest {
         var defaults = BundledYaml.load("gui.yml");
         var config = new YamlConfiguration();
         config.setDefaults(defaults);
-        String base = "map-editor.games.riptide-rush.menus.course-editor";
+        String base = "map-editor.games.RiptideRush.menus.course-editor";
         assertEquals(List.of(), GuiConfig.validate(config));
         config.set(base + ".items.save-building.slot", 28);
         assertTrue(
@@ -437,7 +518,7 @@ class GuiConfigParsingTest {
                 List.of(
                         "laser.equipment.ammo.material",
                         "SPECTRAL_ARROW",
-                        "laser.equipment.laserbox.grenade.material",
+                        "laser.equipment.LaserBox.grenade.material",
                         "EMERALD"));
         rows.add(row("cosmetic and utility materials", values(utility.toArray())));
 
@@ -471,7 +552,7 @@ class GuiConfigParsingTest {
         rows.add(row("centred team lists", values(centred.toArray())));
 
         // Bingo task masks cannot reveal the task and the full summary must be a list.
-        String card = "games.bingo.menus.card";
+        String card = "games.Bingo.menus.card";
         String hidden = card + ".items.task.states.hidden.title";
         String summary = card + ".task-presentation.completion-summary";
         rows.add(row("literal percent in mask", values(hidden, "secret 100%")));
@@ -690,8 +771,8 @@ class GuiConfigParsingTest {
                 GuiConfig.validate(document).stream()
                         .anyMatch(error -> error.contains("share slot 8")));
         document = new YamlConfiguration();
-        document.set("games.bingo.hotbar.spectator.card.slot", 4);
-        document.set("games.bingo.hotbar.spectator.speed.slot", 4);
+        document.set("games.Bingo.hotbar.spectator.card.slot", 4);
+        document.set("games.Bingo.hotbar.spectator.speed.slot", 4);
         assertTrue(
                 GuiConfig.validate(document).stream()
                         .anyMatch(error -> error.contains("share slot 4")));
@@ -701,13 +782,13 @@ class GuiConfigParsingTest {
     void spectatorHotbarRejectsInvalidSlotsAndNonTextFeedbackButAllowsEmptyText() {
         for (Object invalid : List.of(-1, 9, "2", 1.5)) {
             var document = new YamlConfiguration();
-            document.set("games.bingo.hotbar.spectator.card.slot", invalid);
+            document.set("games.Bingo.hotbar.spectator.card.slot", invalid);
             assertFalse(GuiConfig.validate(document).isEmpty(), invalid.toString());
         }
         for (String key :
                 List.of(
                         "spectator.feedback.speed",
-                        "games.bingo.hotbar.spectator.speed.feedback")) {
+                        "games.Bingo.hotbar.spectator.speed.feedback")) {
             var document = new YamlConfiguration();
             document.set(key, false);
             assertFalse(GuiConfig.validate(document).isEmpty(), key);

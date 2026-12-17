@@ -22,22 +22,14 @@ import org.bukkit.inventory.meta.SkullMeta;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /** Complete team-menu templates; only native identity and dye data come from runtime objects. */
 final class TeamMenuItems {
-    private static final Set<String> NAVIGATION = Set.of("previous", "next", "page", "close");
-
     private TeamMenuItems() {}
 
     static ItemStack item(MenuId menu, String id, String state, Map<String, ?> values) {
-        GuiConfig.ItemSpec spec;
-        if (NAVIGATION.contains(id)) {
-            var fallback = GuiConfig.item("buttons." + id, state, values);
-            fallback = GuiConfig.item("teams.buttons." + id, state, values, fallback);
-            spec = GuiConfig.item(menu.item(id), state, values, fallback);
-        } else spec = GuiConfig.item(menu.item(id), state, values);
+        var spec = GuiConfig.item(menu.item(id), state, values);
         return GuiMenu.item(spec.material(), spec.title(), spec.lore(), spec.glint());
     }
 
@@ -70,10 +62,11 @@ final class TeamMenuItems {
 
     static Component colorLabel(String color) {
         return GuiConfig.component(
-                MenuId.TEAMS_COLOR_PICKER.item("color")
-                        + ".states."
-                        + colorState(color)
-                        + ".title");
+                        MenuId.TEAMS_COLOR_PICKER.item("color")
+                                + ".states."
+                                + colorState(color)
+                                + ".title")
+                .colorIfAbsent(TextColor.fromHexString(colorHex(color)));
     }
 
     static String colorHex(String color) {
@@ -104,7 +97,7 @@ final class TeamMenuItems {
         var spec = GuiConfig.item(menu.item("color"), colorState(color), values, status);
         return GuiMenu.item(
                 spec.material(),
-                spec.title(),
+                spec.title().colorIfAbsent(TextColor.fromHexString(colorHex(color))),
                 GuiItemLore.expand(
                         GuiConfig.itemLoreTemplate(menu.item("color"), colorState(color)),
                         values,

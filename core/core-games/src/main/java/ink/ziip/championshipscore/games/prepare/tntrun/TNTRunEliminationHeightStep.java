@@ -21,7 +21,7 @@ import java.util.Map;
 /** Inputs an absolute fall-elimination Y without requiring the editor to fly into the void. */
 final class TNTRunEliminationHeightStep extends PrepareStep {
     private static final String PATH =
-            "map-editor.menus.step-list.games.tnt-run.items.elimination-height";
+            "map-editor.menus.step-list.games.TNTRun.items.elimination-height";
 
     TNTRunEliminationHeightStep() {
         super(

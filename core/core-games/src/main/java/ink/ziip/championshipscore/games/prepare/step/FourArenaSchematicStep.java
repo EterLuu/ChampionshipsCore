@@ -21,10 +21,10 @@ public final class FourArenaSchematicStep extends SchematicStep {
                 plugin -> templateFile(target),
                 LegacyText.component(
                         GuiConfig.text(
-                                "map-editor.games.four-arena.menus.prepare.items.save-template.title")),
+                                "map-editor.games.FourArena.menus.prepare.items.save-template.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.games.four-arena.menus.prepare.items.save-template.lore",
+                                "map-editor.games.FourArena.menus.prepare.items.save-template.lore",
                                 0)));
     }
 

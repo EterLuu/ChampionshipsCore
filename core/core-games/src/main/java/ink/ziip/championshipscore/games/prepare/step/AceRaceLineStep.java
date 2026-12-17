@@ -26,19 +26,19 @@ public final class AceRaceLineStep extends PrepareStep {
                 LegacyText.component(
                         start
                                 ? GuiConfig.text(
-                                        "map-editor.menus.step-list.games.ace-race.items.start-line.title")
+                                        "map-editor.menus.step-list.games.AceRace.items.start-line.title")
                                 : GuiConfig.text(
-                                        "map-editor.menus.step-list.games.ace-race.items.finish-line.title")),
+                                        "map-editor.menus.step-list.games.AceRace.items.finish-line.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                        "map-editor.menus.step-list.games.ace-race.items.start-line.lore",
+                                        "map-editor.menus.step-list.games.AceRace.items.start-line.lore",
                                         0)
                                 + (start
                                         ? GuiConfig.line(
-                                                "map-editor.menus.step-list.games.ace-race.items.start-line.lore",
+                                                "map-editor.menus.step-list.games.AceRace.items.start-line.lore",
                                                 1)
                                         : GuiConfig.line(
-                                                "map-editor.menus.step-list.games.ace-race.items.finish-line.lore",
+                                                "map-editor.menus.step-list.games.AceRace.items.finish-line.lore",
                                                 1))),
                 start ? Material.LIME_WOOL : Material.ORANGE_WOOL,
                 StepCaptureType.WE_SELECTION);
@@ -91,7 +91,7 @@ public final class AceRaceLineStep extends PrepareStep {
                     player,
                     session,
                     GuiConfig.text(
-                            "map-editor.menus.step-list.games.ace-race.items.start-fall-height.title"),
+                            "map-editor.menus.step-list.games.AceRace.items.start-fall-height.title"),
                     config.getStartFallY(),
                     value -> {
                         config.setStartFallY(value);

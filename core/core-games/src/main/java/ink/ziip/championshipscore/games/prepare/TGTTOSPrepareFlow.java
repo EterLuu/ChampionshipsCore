@@ -72,9 +72,9 @@ public final class TGTTOSPrepareFlow extends PrepareFlowDefinition {
                 optionalList(
                         "monster_spawn_points",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.tgttos.items.monster-spawn.title"),
+                                "map-editor.menus.step-list.games.TGTTOS.items.monster-spawn.title"),
                         GuiConfig.line(
-                                "map-editor.menus.step-list.games.tgttos.items.monster-spawn.lore",
+                                "map-editor.menus.step-list.games.TGTTOS.items.monster-spawn.lore",
                                 0),
                         Material.ZOMBIE_HEAD,
                         t -> cfg(t).templateMonsterSpawnPoints(),
@@ -84,10 +84,10 @@ public final class TGTTOSPrepareFlow extends PrepareFlowDefinition {
                         "chicken_spawn_area",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.tgttos.items.chicken-spawn-area.title")),
+                                        "map-editor.menus.step-list.games.TGTTOS.items.chicken-spawn-area.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.tgttos.items.chicken-spawn-area.lore",
+                                        "map-editor.menus.step-list.games.TGTTOS.items.chicken-spawn-area.lore",
                                         0)),
                         Material.EGG,
                         TGTTOSSpawnAreaStep.SpawnType.CHICKEN));
@@ -96,10 +96,10 @@ public final class TGTTOSPrepareFlow extends PrepareFlowDefinition {
                         "player_spawn_area",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.menus.step-list.games.tgttos.items.player-spawn-area.title")),
+                                        "map-editor.menus.step-list.games.TGTTOS.items.player-spawn-area.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.menus.step-list.games.tgttos.items.player-spawn-area.lore",
+                                        "map-editor.menus.step-list.games.TGTTOS.items.player-spawn-area.lore",
                                         0)),
                         Material.PLAYER_HEAD,
                         TGTTOSSpawnAreaStep.SpawnType.PLAYER));
@@ -158,7 +158,7 @@ public final class TGTTOSPrepareFlow extends PrepareFlowDefinition {
             @Override
             public String stateText(PrepareSession session) {
                 return GuiConfig.text(
-                        "map-editor.menus.step-list.games.tgttos.items.monster-spawn.states.count.title",
+                        "map-editor.menus.step-list.games.TGTTOS.items.monster-spawn.states.count.title",
                         java.util.Map.of("count", listCount(session)));
             }
         };

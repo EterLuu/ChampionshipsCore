@@ -322,7 +322,7 @@ public final class BuildMartMaterialZoneGui {
                                         "order",
                                         index + 1,
                                         "name",
-                                        island.displayName(),
+                                        GuiConfig.component(island.titleKey()),
                                         "count",
                                         grouped.getOrDefault(island, List.of()).size(),
                                         "center",
@@ -369,7 +369,7 @@ public final class BuildMartMaterialZoneGui {
                             center == null ? "unconfigured" : null,
                             Map.of(
                                     "name",
-                                    holder.island.displayName(),
+                                    GuiConfig.component(holder.island.titleKey()),
                                     "center",
                                     center == null ? "" : compact(center)),
                             holder.island.icon()));
@@ -387,7 +387,7 @@ public final class BuildMartMaterialZoneGui {
                                 "count",
                                 overview ? config.getMaterialZones().size() : zones.size(),
                                 "island",
-                                overview ? "" : holder.island.displayName()),
+                                overview ? "" : GuiConfig.component(holder.island.titleKey())),
                         overview ? Material.COMPASS : Material.PAPER));
         if (holder.page > 0)
             inventory.setItem(
@@ -448,12 +448,12 @@ public final class BuildMartMaterialZoneGui {
     private static @NotNull String islandName(@Nullable BuildMartMaterialIsland island) {
         return island == null
                 ? GuiConfig.text(
-                        "map-editor.games.build-mart.menus.material-zones.items.uncategorized.title")
+                        "map-editor.games.BuildMart.menus.material-zones.items.uncategorized.title")
                 : island.displayName();
     }
 
-    private static String compact(BuildMartMaterialZone zone) {
-        return GuiConfig.text(
+    private static Component compact(BuildMartMaterialZone zone) {
+        return GuiConfig.component(
                 PATH + ".items.range-format.title",
                 Map.of(
                         "min-x",
@@ -470,8 +470,8 @@ public final class BuildMartMaterialZoneGui {
                         zone.maxZ()));
     }
 
-    private static String compact(Vector center) {
-        return GuiConfig.text(
+    private static Component compact(Vector center) {
+        return GuiConfig.component(
                 PATH + ".items.coordinate-format.title",
                 Map.of(
                         "x",

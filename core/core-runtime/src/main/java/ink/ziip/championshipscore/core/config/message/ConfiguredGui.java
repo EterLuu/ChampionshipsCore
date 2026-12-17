@@ -47,6 +47,10 @@ public final class ConfiguredGui {
                         placeholders,
                         new GuiConfig.ItemSpec(
                                 -1, fallbackMaterial, fallbackTitle, fallbackLore, fallbackGlint));
+        return item(spec);
+    }
+
+    public static @NotNull ItemStack item(GuiConfig.ItemSpec spec) {
         ItemStack stack = new ItemStack(spec.material());
         ItemMeta meta = stack.getItemMeta();
         if (meta != null) {

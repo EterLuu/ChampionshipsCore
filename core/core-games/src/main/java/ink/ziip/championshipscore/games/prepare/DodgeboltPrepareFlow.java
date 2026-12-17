@@ -11,6 +11,8 @@ import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.games.prepare.step.WeSelectionStep;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
+import net.kyori.adventure.text.Component;
+
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -33,7 +35,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 selection(
                         "area",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.area.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.area.title"),
                         Material.BEDROCK,
                         t -> cfg(t).getAreaPos1() != null && cfg(t).getAreaPos2() != null,
                         (t, v) -> {
@@ -44,7 +46,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 selection(
                         "spectator_area",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.spectator-area.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.spectator-area.title"),
                         Material.SPYGLASS,
                         t ->
                                 cfg(t).getSpectatorAreaPos1() != null
@@ -57,7 +59,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 selection(
                         "platform",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.platform.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.platform.title"),
                         Material.SMOOTH_STONE,
                         t -> cfg(t).getPlatformPos1() != null && cfg(t).getPlatformPos2() != null,
                         (t, v) -> {
@@ -68,7 +70,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 selection(
                         "right_area",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.right-area.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.right-area.title"),
                         Material.RED_STAINED_GLASS,
                         t -> cfg(t).getRightAreaPos1() != null && cfg(t).getRightAreaPos2() != null,
                         (t, v) -> {
@@ -79,7 +81,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 selection(
                         "left_area",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.left-area.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.left-area.title"),
                         Material.BLUE_STAINED_GLASS,
                         t -> cfg(t).getLeftAreaPos1() != null && cfg(t).getLeftAreaPos2() != null,
                         (t, v) -> {
@@ -90,7 +92,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 selection(
                         "right_shoot",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.right-shoot.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.right-shoot.title"),
                         Material.RED_CONCRETE,
                         t ->
                                 cfg(t).getRightShootPos1() != null
@@ -103,7 +105,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 selection(
                         "left_shoot",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.left-shoot.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.left-shoot.title"),
                         Material.BLUE_CONCRETE,
                         t -> cfg(t).getLeftShootPos1() != null && cfg(t).getLeftShootPos2() != null,
                         (t, v) -> {
@@ -121,7 +123,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 list(
                         "right_spawns",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.right-spawn.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.right-spawn.title"),
                         Material.RED_WOOL,
                         t -> cfg(t).getRightSpawnPoints(),
                         (t, l) -> cfg(t).setRightSpawnPoints(l)));
@@ -129,7 +131,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 list(
                         "left_spawns",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.left-spawn.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.left-spawn.title"),
                         Material.BLUE_WOOL,
                         t -> cfg(t).getLeftSpawnPoints(),
                         (t, l) -> cfg(t).setLeftSpawnPoints(l)));
@@ -137,7 +139,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 location(
                         "right_arrow",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.right-arrow.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.right-arrow.title"),
                         Material.ARROW,
                         t -> hasPoint(cfg(t).getRightArrowSpawnPoint()),
                         (t, l) -> cfg(t).setRightArrowSpawnPoint(cfg(t).capturePoint(l))));
@@ -145,7 +147,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 location(
                         "left_arrow",
                         GuiConfig.text(
-                                "map-editor.menus.step-list.games.dodgebolt.items.left-arrow.title"),
+                                "map-editor.menus.step-list.games.Dodgebolt.items.left-arrow.title"),
                         Material.SPECTRAL_ARROW,
                         t -> hasPoint(cfg(t).getLeftArrowSpawnPoint()),
                         (t, l) -> cfg(t).setLeftArrowSpawnPoint(cfg(t).capturePoint(l))));
@@ -159,28 +161,42 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
         requireCount(
                 errors,
                 GuiConfig.text(
-                        "map-editor.menus.step-list.games.dodgebolt.items.right-spawn.title"),
+                        "map-editor.menus.step-list.games.Dodgebolt.items.right-spawn.title"),
                 config.getRightSpawnPoints(),
                 4);
         requireCount(
                 errors,
-                GuiConfig.text("map-editor.menus.step-list.games.dodgebolt.items.left-spawn.title"),
+                GuiConfig.text("map-editor.menus.step-list.games.Dodgebolt.items.left-spawn.title"),
                 config.getLeftSpawnPoints(),
                 4);
         requirePoint(
                 errors,
                 GuiConfig.text(
-                        "map-editor.menus.step-list.games.dodgebolt.items.right-arrow.title"),
+                        "map-editor.menus.step-list.games.Dodgebolt.items.right-arrow.title"),
                 config.getRightArrowSpawnPoint());
         requirePoint(
                 errors,
-                GuiConfig.text("map-editor.menus.step-list.games.dodgebolt.items.left-arrow.title"),
+                GuiConfig.text("map-editor.menus.step-list.games.Dodgebolt.items.left-arrow.title"),
                 config.getLeftArrowSpawnPoint());
         if (!isInSpectatorArea(config, config.getSpectatorSpawnPoint()))
             errors.add(MapEditorMessages.MAP_EDITOR_DODGEBOLT_SPECTATOR_INSIDE);
         if (isInArea(config, config.getSpectatorSpawnPoint()))
             errors.add(MapEditorMessages.MAP_EDITOR_DODGEBOLT_SPECTATOR_OUTSIDE);
         return errors;
+    }
+
+    private static Component description(String step) {
+        String id =
+                switch (step) {
+                    case "left_spawns" -> "left-spawn";
+                    case "right_spawns" -> "right-spawn";
+                    default -> step.replace('_', '-');
+                };
+        String root =
+                step.equals("spectator_spawn")
+                        ? "map-editor.menus.step-list.items."
+                        : "map-editor.menus.step-list.games.Dodgebolt.items.";
+        return LegacyText.component(GuiConfig.line(root + id + ".lore", 0));
     }
 
     private static WeSelectionStep selection(
@@ -192,10 +208,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
         return new WeSelectionStep(
                 key,
                 LegacyText.component(name),
-                LegacyText.component(
-                        GuiConfig.line(
-                                "map-editor.menus.step-list.games.dodgebolt.items." + key + ".lore",
-                                0)),
+                description(key),
                 icon,
                 set,
                 setter,
@@ -212,8 +225,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
         return new StandAndRunStep(
                 key,
                 LegacyText.component(name),
-                LegacyText.component(
-                        GuiConfig.line("map-editor.menus.step-list.items.stand-run.lore", 0)),
+                description(key),
                 icon,
                 set,
                 setter,
@@ -230,10 +242,7 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
         return new ListStep(
                 key,
                 LegacyText.component(name),
-                LegacyText.component(
-                        GuiConfig.line(
-                                "map-editor.menus.step-list.games.dodgebolt.items." + key + ".lore",
-                                0)),
+                description(key),
                 icon,
                 t -> values(getter.apply(t)),
                 setter,

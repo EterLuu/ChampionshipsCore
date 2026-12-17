@@ -18,7 +18,7 @@
 
 ## 游戏展示目录与消息分区
 
-`config/message.yml` 的 `catalog.games.<PascalCase>` 是 21 项游戏的展示目录。键取自 `GameTypeEnum.configurationName()`。每项含中文名 `name`、英文名 `english-name`、物品材质 `material`、十六进制色 `color`、分类 `category` 与单行简介 `summary`。例如 `catalog.games.CraftingFeast.material` 默认为 `SMOKER`。运行文件可只改一个字段，其余字段继承内置资源。名称须非空，材质须为有效物品，颜色格式为 `#RRGGBB`，分类与简介均为文本。整份配置通过校验后，`MessageConfig.gameCatalog()` 与 `gameDisplay(game)` 才返回新快照。枚举显示名每次读取当前快照。菜单接入目录前仍沿用自身的布局与图标设置。
+`config/message.yml` 的 `catalog.games.<PascalCase>` 是 21 项游戏的展示目录。键取自 `GameTypeEnum.configurationName()`。每项含中文名 `name`、英文名 `english-name`、物品材质 `material`、十六进制色 `color`、分类 `category` 与单行简介 `summary`。例如 `catalog.games.CraftingFeast.material` 默认为 `SMOKER`。运行文件可只改一个字段，其余字段继承内置资源。名称须非空，材质须为有效物品，颜色格式为 `#RRGGBB`，分类与简介均为文本。整份配置通过校验后，`MessageConfig.gameCatalog()` 与 `gameDisplay(game)` 才返回新快照。枚举显示名每次读取当前快照。日常游戏、赛事投票、战绩、排行榜、旁观场地和地图工作室共用这份目录。改动图标或主题色后，重新打开窗口即可查看重载后的效果。
 
 共享样式和时长归 `presentation`。服务器、管理、赛事、队伍、日常、观战与地图工坊分别使用 `server`、`admin`、`event`、`team`、`daily`、`spectator` 与 `studio`。游戏编辑提示归 `studio.games.<PascalCase>`，局内文案归 `games.<PascalCase>`，共用文案归 `games.common`。消息只使用 MiniMessage 与 `%player%`、`%arg1%` 等百分号参数。侧栏回退模板在交给侧栏时转换为原生字段。Bingo 双语资源也使用从 1 开始的 `%argN%`，原有运行语言覆盖仍可读取。冻结时为协议 12 和共享卡片渲染器转换模板参数，保留既有清单约定。
 
@@ -73,6 +73,10 @@ GUI 修改须验证默认资源的引用与语义键、中文术语、完整多�
 
 GUI 的菜单标题、按钮材质、槽位、状态、lore 和高亮通过 `config/gui.yml`、`GuiConfig`、`ConfiguredGui` 及现有 `GuiMenu` 入口管理。键表达用途，不新增 `text-001` 等编号键。相同文本但不同用途可以独立配置，不按字面内容强制合并。读取多行 lore 使用列表入口，禁止将 `lore.2` 当字符串路径。按钮动作依据所属菜单和当前状态判断，不能依赖可配置名称或材质识别功能。
 
+内置 GUI 使用 MiniMessage 语义色与样式。文件开头的版本头后紧跟 `buttons`。例如 `previous: { use: previous, slot: 45 }` 继承上一页按钮，黑色边框用 `border-dark`。标题和说明用双引号，槽位列表用单行数组。队色选择器中未显式着色的染料名称继承原生染料色。
+
+游戏键统一使用 `GameTypeEnum.configurationName()`，包括 `map-editor.games.AceRace`、`map-editor.games.RiptideRush`、`map-editor.menus.step-list.games.BuildMart`、`games.Bingo` 和 `laser.equipment.LaserBox`。`map-editor.games.FourArena` 是共用场地布局。命令名和模板目录保持原样。升级 v2 时先迁移旧键并保留自定义字段，旧游戏键会导致 GUI 校验失败。
+
 运行文件是对内置资源的覆盖。验证和渲染共用合并内置默认值后的有效配置，检查菜单尺寸、内容/边框/底部槽位、按钮引用、标题、lore 和 glint 的类型。只改一个按钮字段时，其余字段继承原配置。缩小菜单时也要校验继承的槽位。Bukkit 带显式 fallback 的 `getString(path, fallback)` 会绕过资源默认，不能用它读取已挂载 defaults 的字段。显式空字符串和空列表与缺键不同，重载时不得混淆。
 
 冻结物品模板同样必须继承内置 `use`，不能因运行文件省略引用而丢失共享按钮字段。只有显式空 `use` 才取消该引用。Core 冻结给 Worker 的 Bingo 卡片和玩家菜单仍通过现有 presentation schema 传递有效值，Worker 不重新解析 Core GUI，也不新增第二份默认样式。
@@ -93,11 +97,11 @@ Core 和 Worker 的玩家选择窗口共用 `PlayerListPresentation` 与平台 `
 
 玩家选择窗口同时绑定原所有者、原 Player 连接、原会话 token 或角色快照及当前背包。翻页重读当前名单，夹取页码并清空上一页目标。选择须核对目标仍在原名单。关闭事件可能改变身份，因此关闭后、分派选择前再次检查连接和原会话。选择直接回到原所有者，禁止经当前 registry 把旧窗口目标转交新局。旁观身份和区块预热、最新请求、最终传送仍由现有 Core `SpectatorManager` / Worker 会话统一入口负责，菜单不得另建旁观状态。
 
-旁观热栏与操作反馈的样式同样属于配置。Core 的 `spectator.feedback.*` 用 `%message%` 嵌入原消息组件，保留消息中的显式颜色，不在 Java 中强制覆盖根样式。Worker 热栏由 Core 的 `games.bingo.hotbar.spectator` 配置，`teleport` / `speed` 包含槽位、材质、标题、完整 lore 和 glint，`card.slot` 为只读卡保留槽位，`speed.feedback` 控制操作反馈。Core 先解析当前 Bingo 语言的 `%name%`、`%hint%`、`%faster%`、`%slower%` 和 `%message%`，保留运行时 `%speed%` 与冻结的 `%prefix%`，普通参数单次插值、不递归解释前缀内容，再通过 common 的 `SpectatorControlsPresentation` 冻结为 `gui.spectator-controls.*`。Worker 使用平台 `InventoryItems` 渲染，不另拼颜色或说明。卡与两种控件必须占用不同的 0–8 槽位。Core 外部旁观热栏也检查冲突，互斥的参赛者入口不与外部场地入口比较。新快照的字段缺失或版本错误须拒绝，接收端 PREPARE 校验原生物品材质。完全没有新前缀的历史快照才读取兼容资源，并复现原先的根样式覆盖，不改写旧快照或哈希。PDC 动作、旁观身份、资格、速度边界、恢复和传送仍由原管理器/会话拥有，展示配置不得改变这些契约。
+旁观热栏与操作反馈的样式同样属于配置。Core 的 `spectator.feedback.*` 用 `%message%` 嵌入原消息组件，保留消息中的显式颜色，不在 Java 中强制覆盖根样式。Worker 热栏由 Core 的 `games.Bingo.hotbar.spectator` 配置，`teleport` / `speed` 包含槽位、材质、标题、完整 lore 和 glint，`card.slot` 为只读卡保留槽位，`speed.feedback` 控制操作反馈。Core 先解析当前 Bingo 语言的 `%name%`、`%hint%`、`%faster%`、`%slower%` 和 `%message%`，保留运行时 `%speed%` 与冻结的 `%prefix%`，普通参数单次插值、不递归解释前缀内容，再通过 common 的 `SpectatorControlsPresentation` 冻结为 `gui.spectator-controls.*`。Worker 使用平台 `InventoryItems` 渲染，不另拼颜色或说明。卡与两种控件必须占用不同的 0–8 槽位。Core 外部旁观热栏也检查冲突，互斥的参赛者入口不与外部场地入口比较。新快照的字段缺失或版本错误须拒绝，接收端 PREPARE 校验原生物品材质。完全没有新前缀的历史快照才读取兼容资源，并复现原先的根样式覆盖，不改写旧快照或哈希。PDC 动作、旁观身份、资格、速度边界、恢复和传送仍由原管理器/会话拥有，展示配置不得改变这些契约。
 
 场地旁观选择器的场地、比赛分区和匹配赛建位置页面共用 `MenuLayout` 与窗口归属检查。每个窗口冻结尺寸、内容、边框、控件和空态覆盖槽。自动刷新与分页更新同一个背包，点击只使用实际渲染的目标表。旧连接、旧管理器、停止后的排队事件和已被替换的窗口不得操作当前菜单。旧管理器关闭时只关闭自己的窗口。场地与传送资格仍由 `GameManager` / `SpectatorManager` 决定，菜单不保存平行的旁观状态，已移除的场地或位置不得凭旧条目进入。
 
-场地菜单的游戏图标/颜色和阶段颜色由 `spectator.styles.games.<命令标识>` / `spectator.styles.stages` 读取，键使用 `GameTypeEnum.commandName()` 与 `Locale.ROOT`，覆盖全部游戏。展示分隔符由 `spectator.presentation.separator` 提供。真实材料、队伍颜色等数据生成缺省图标时，显式物品配置仍应优先。不得声明一个永远被代码覆盖的 `material` 或 `glint`。队伍说明通过完整 lore 中的 `%teams%` 行展开，明确的空列表保持为空，选中状态不得强制追加固定行。跨菜单家族的动态行展开共用 `GuiItemLore`，先识别模板行标记，再单次插值普通参数，不能把玩家、队伍或场地名称中的同名占位符当成模板再次处理。
+场地菜单默认读取展示目录的图标与名称颜色。可在 `spectator.styles.games.<PascalCase>` 单独覆盖 `material` 或 `color`（带引号的 `#RRGGBB`）。阶段颜色仍按阶段小写键读取 `spectator.styles.stages`。展示分隔符由 `spectator.presentation.separator` 提供。真实材料、队伍颜色等数据生成缺省图标时，显式物品配置仍应优先。不得声明一个永远被代码覆盖的 `material` 或 `glint`。队伍说明通过完整 lore 中的 `%teams%` 行展开，明确的空列表保持为空，选中状态不得强制追加固定行。跨菜单家族的动态行展开共用 `GuiItemLore`，先识别模板行标记，再单次插值普通参数，不能把玩家、队伍或场地名称中的同名占位符当成模板再次处理。
 
 ## 队伍和成员操作
 
@@ -115,7 +119,11 @@ Core 和 Worker 的玩家选择窗口共用 `PlayerListPresentation` 与平台 `
 
 日常战绩与排行榜各自有 `screens.overview` 和 `screens.detail`，由 `DailyMenuPage` 共用分页与导航。支持的居中页面可将 `layout.content` 写成“条目数 → 槽位列表”。例如 `"1": [22]`、`"2": [21, 23]`。最大列表扣除固定控件后决定每页容量，其余列表只控制尾页排列。数量键必须等于列表长度，所有槽位均须有效且唯一。固定控件占用了某个居中位置时，该页回退到完整内容列表中的可用槽位，不覆盖按钮。普通列表如 `[16, 10]` 仍按原顺序分页，完全替代居中表。渲染必须使用 `MenuLayout.pageSlots`，点击保存实际对象或使用带总数的 `index`。仅在 `MenuId.supportsContentArrangements` 声明已接入的菜单开放这种配置，不能给仍按固定顺序点击的页面启用。空态位置也不能覆盖固定按钮。
 
-日常成绩卡片共用 `DailyRecordItem` 和 `buttons.daily-record` 的游戏图标/颜色状态。完整 lore 中单独一行 `%records%` 插入动态成绩，其他行完整保留。先识别模板中的行标记，再单次展开参数，玩家名或地图名中相同文本不得被当成第二个标记。动态成绩行和固定说明使用各自的语义模板，不按 lore 的固定行号硬拆，修改模板长度不得丢行。日常菜单使用 `screens.overview` 与 `screens.detail` 两套布局，默认居中表，摘要、榜首行和地图卡片分别有独立模板，父级按钮槽位可覆盖。
+游戏选择使用 `buttons.daily-game-card` 的 `available`、`waiting`、`selected`、`selected-waiting` 四种状态。投票使用 `buttons.voting-game-card` 的 `available`、`selected`、`leading` 三种状态。两者从展示目录提供图标与 `%name%`，将受信任的 `%category%` 和 `%summary%` 解析成组件后插入。队列和场次数据由日常菜单提供，票数、百分比和进度条由投票菜单提供。
+
+按游戏定制时，在 `daily.menus.game-selection-screen.items.games.<PascalCase>` 或 `voting.menus.ballot.items.games.<PascalCase>` 下只写要改的字段，无需重复声明 `use`。例如 `daily.menus.game-selection-screen.items.games.CraftingFeast.states.selected.title` 仅替换合成盛宴选中时的标题。读取顺序为本地状态、本地通用字段、共享状态、共享通用字段，材质缺省使用目录图标。
+
+日常成绩卡片共用 `DailyRecordItem` 和 `buttons.daily-record`。图标与 `%name%` 的颜色来自展示目录，地图卡片保留地图名。可用 `buttons.daily-record.states.<PascalCase>` 定制单项。完整 lore 中单独一行 `%records%` 插入动态成绩，其他行完整保留。先识别模板中的行标记，再单次展开参数，玩家名或地图名中相同文本不得被当成第二个标记。动态成绩行和固定说明使用各自的语义模板，不按 lore 的固定行号硬拆，修改模板长度不得丢行。日常菜单使用 `screens.overview` 与 `screens.detail` 两套布局，默认居中表，摘要、榜首行和地图卡片分别有独立模板，父级按钮槽位可覆盖。
 
 日常大厅、游戏选择和组队窗口同样由 `DailyMenuPage` 保存布局。游戏卡片与在线候选人按配置容量完整分页，自动刷新名单时夹取页码并重建实际目标，不能按在线人数截断。固定功能菜单只配置各 `items.<用途>.slot`，不保留无效的 `layout.content`。空态使用 `layout.overlay.empty`，可放在内容区但不得覆盖按钮。旧组队窗口的操作须核对原小队引用和 revision，接受邀请前核对原 `PendingInvite`。身份或邀请改变时只刷新，后续点击才作用于新对象。
 
@@ -187,7 +195,7 @@ LaserBox 与 LaserShowdown 共用 `LaserGunMenu` 和 `LaserGunItems`。选枪窗
 
 锦标赛投票窗口同样保存 `MenuLayout`，配置内容容量不足时分页，不向未配置槽位补入候选。所有候选均可访问，页码在自动刷新或候选减少时夹取。显示、点击、前后页与关闭共用原窗口的控件快照。空态只在没有候选时覆盖其配置位置，不算固定控件。它不得与常驻按钮冲突。投票进度条的长度及填充/空白符号由 `voting.menus.ballot.presentation` 提供，计算仍采用原舍入规则。窗口绑定原 VoteMenu、玩家当前连接和正在查看的背包，旧管理器清理或旧点击不能处理新窗口。管理员预览仍不能投票。
 
-Bingo 队友传送使用同一个玩家列表窗口，配置入口为 `games.bingo.menus.teammate-teleport`，其有效配置冻结为 `gui.teammates.*`。条目读取 `items.teammate`，翻页等控件继承共享按钮，菜单在 `config/gui.yml` 预留页脚并设置默认内容区，父级按钮可覆盖。Core 的旁观监听器只分派自己拥有的共享窗口，Bingo 监听器只分派原 Bingo 实例的窗口，防止一次点击被处理两遍。队友名单使用资源定义的完整分页布局，不按在线人数截断。
+Bingo 队友传送使用同一个玩家列表窗口，配置入口为 `games.Bingo.menus.teammate-teleport`，其有效配置冻结为 `gui.teammates.*`。条目读取 `items.teammate`，翻页等控件继承共享按钮，菜单在 `config/gui.yml` 预留页脚并设置默认内容区，父级按钮可覆盖。Core 的旁观监听器只分派自己拥有的共享窗口，Bingo 监听器只分派原 Bingo 实例的窗口，防止一次点击被处理两遍。队友名单使用资源定义的完整分页布局，不按在线人数截断。
 
 队友传送请求由原 `BingoSession` / `WorkerMatchSession` 的 `PlayerTargetTeleports` 管理，不能由物品 PDC 或当前 registry 猜测目标。源和目标都必须是原回合的正常游戏玩家、同队、当前连接、存活且位于 Bingo 世界。不得把旁观者作为参赛者传送的源或目标。目标实体线程先捕获位置，异步预热区块后再次验证目标，在查看者实体线程紧邻 `teleportAsync` 前核对源资格、目标角色快照和最新请求。成功提示同样返回查看者实体线程并重查资格。新的选择覆盖旧请求。离场、断线、死亡、真实模式变化和结束/reset/dispose 取消相关出入请求，旧实例清理不能取消新实例请求。Core 保留原回合引用与游戏 generation。Worker 保留原 roster 的 PlayerSnapshot。该服务只保存待传送请求，不拥有或复制旁观身份、显隐策略或游戏 roster。Folia 验证必须包含真实跨区域实体调度，不得以纯背包代理测试声称线程验证完成。
 
@@ -207,7 +215,7 @@ Core 使用平台 `FrozenBingoTaskText` 一次生成完整名称及 lore。协�
 
 `BingoRuleText` 用本局规则生成 `card.win_hint`，卡片和投票显示取决于相同参数。双语 v2 迁移的子键、难度参数、GUI 与赛程文案见[语言与配置迁移](10-bingo-development.md#语言与配置迁移)。验证完整任务池、七类题目、双语组件样式、二进制往返和损坏清单的预备拒绝。任务文本要求只涉及该组字段，其他共享展示仍按各自 schema 规则处理缺省与显式空值。
 
-Bingo 卡片的逻辑尺寸只由 `CardSize` 保存。背包布局由 `games.bingo.menus.card.screens.x3/x4/x5` 分别配置尺寸和全部任务槽位。每个列表必须正好覆盖 9/16/25 个任务，槽位唯一、不越界，不能占用信息卡。布局顺序只改变呈现位置，不改变任务编号、连线、完成状态或变体的逻辑顺序。信息卡默认继承父级 `items.info.slot`，单个窗口可用 `layout.footer.info` 覆盖。校验与渲染采用相同优先级。
+Bingo 卡片的逻辑尺寸只由 `CardSize` 保存。背包布局由 `games.Bingo.menus.card.screens.x3/x4/x5` 分别配置尺寸和全部任务槽位。每个列表必须正好覆盖 9/16/25 个任务，槽位唯一、不越界，不能占用信息卡。布局顺序只改变呈现位置，不改变任务编号、连线、完成状态或变体的逻辑顺序。信息卡默认继承父级 `items.info.slot`，单个窗口可用 `layout.footer.info` 覆盖。校验与渲染采用相同优先级。
 
 Core 与 Worker 卡片共用平台 `BingoCardMenu` / `InventoryItems`，不各自维护一套固定网格或信息物品。Core 通过 `BingoCardMenuConfig` 读取有效 GUI，并将完整 `BingoCardPresentation` 作为 `gui.card.*` 字段冻结到 manifest 的 presentation。Worker 只使用这份快照，Core 后续重载不会改变进行中的远端对局。模板快照通过 `GuiConfig.itemTemplate` 复用本地/共享按钮与状态继承，不依赖原生物品注册表。真正的材质有效性在 Core 配置加载和 Worker PREPARE 的接收端注册表上核对。未知版本、部分字段、缺格、无效材质等必须拒绝，不能静默恢复成默认样式。
 
@@ -215,7 +223,7 @@ Core 与 Worker 卡片共用平台 `BingoCardMenu` / `InventoryItems`，不各�
 
 Bingo 任务物品由 common `BingoTaskPresentation` 判定正常、隐藏、锁定、本队完成、被其他队伍占领五种显示状态，并由平台 `BingoTaskItems` 渲染。Core 和 Worker 只适配任务与已接受的完成事实，不重复实现状态装饰。未有任何队伍完成时，隐藏/锁定任务的名称、说明、物品数量及地图图标都不得泄露任务内容。完成后按本队、其他队伍和中立视角处理。Domination 的其他队伍显示占领状态，中立汇总仍显示原任务。地图沿用原有任务图像、队色边框和连线机制，仅复用隐藏判断与遮罩材质，不使用 GUI 的完成障碍物覆盖地图任务。
 
-`games.bingo.menus.card.items.task` 定义正常物品，`states.hidden/locked/completed/occupied` 定义状态的完整材质、标题、lore 与 glint。`TASK` 仅在非遮罩状态表示原任务图标。正常状态 glint 是原任务高亮的开关，已有任一完成时不再额外高亮。完成/占领状态按配置独立高亮。`task-presentation` 保存备用材质、完成名单分隔符、玩家身份模板、完成汇总完整行模板与未知/短/长时钟模板。`%description%` 和 `%completion-summary%` 是显式完整行占位，未配置的行不得自动追加。后者仅在有完成记录时展开 `task-presentation.completion-summary` 的完整行（默认空行与完成者名单）。显式空 lore 保持为空。隐藏/锁定的标题和 lore 不允许任务数据占位，且不得使用 `TASK` 材质。候选 GUI 在激活前和 Worker PREPARE 原生注册表均须校验。未配置的字段回退到父级或内置默认。
+`games.Bingo.menus.card.items.task` 定义正常物品，`states.hidden/locked/completed/occupied` 定义状态的完整材质、标题、lore 与 glint。`TASK` 仅在非遮罩状态表示原任务图标。正常状态 glint 是原任务高亮的开关，已有任一完成时不再额外高亮。完成/占领状态按配置独立高亮。`task-presentation` 保存备用材质、完成名单分隔符、玩家身份模板、完成汇总完整行模板与未知/短/长时钟模板。`%description%` 和 `%completion-summary%` 是显式完整行占位，未配置的行不得自动追加。后者仅在有完成记录时展开 `task-presentation.completion-summary` 的完整行（默认空行与完成者名单）。显式空 lore 保持为空。隐藏/锁定的标题和 lore 不允许任务数据占位，且不得使用 `TASK` 材质。候选 GUI 在激活前和 Worker PREPARE 原生注册表均须校验。未配置的字段回退到父级或内置默认。
 
 任务样式冻结为独立 `gui.card-task.*` schema。只有整个前缀缺失时读取 common 的历史样式资源，部分字段或未知版本须拒绝。旧 manifest 的哈希不修改。隐藏泄露、占领状态和完成信息属于共享行为修复，不以兼容为由保留错误显示。原版可翻译任务、描述、原生成就图标组件及药水颜色必须保留，不能把富文本先转换成 legacy 字符串再拼回去。`ComponentTemplates` 只替换一次，普通参数保留自身队色。任务状态标题可明确覆盖整个名称树的颜色和删除线。完成记录在接受时保存实际完成者 UUID、当时姓名/队伍和游戏时间。合作模式给其他队伍计入同一完成者，不能改成被计分队伍的身份。Worker 的地图名单从同一份记录派生，不另建一份可漂移的展示完成状态。玩家退出或名单变化不应丢失历史完成信息。完成时钟通过 `DurationText.clock` 统一算法并固定数字区域设置，时间样式来自配置。共享变更需对两端、两种语言、三种卡片尺寸、正常/占领/合作/中立状态以及原生物品数据和地图遮罩分别验证，明确隔离验证的边界。
 
