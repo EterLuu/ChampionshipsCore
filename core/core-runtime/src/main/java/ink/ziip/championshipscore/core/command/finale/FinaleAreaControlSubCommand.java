@@ -33,14 +33,15 @@ final class FinaleAreaControlSubCommand extends BaseSubCommand {
                 name,
                 description,
                 MessageConfig.codeText(
-                        "event.finale.command.area-control.constructor-3",
+                        "event.finale.command.area-control.usage",
                         definition.commandName(),
                         name,
                         ("force-win".equals(name)
-                                ? MessageConfig.codeText("event.finale.command.area-control.usage")
+                                ? MessageConfig.codeText(
+                                        "event.finale.command.area-control.team-arg")
                                 : "eliminate".equals(name)
                                         ? MessageConfig.codeText(
-                                                "event.finale.command.area-control.description")
+                                                "event.finale.command.area-control.player-arg")
                                         : "")));
         this.definition = definition;
     }

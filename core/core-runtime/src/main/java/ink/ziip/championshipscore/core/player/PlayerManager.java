@@ -304,7 +304,7 @@ public class PlayerManager extends BaseManager {
                                     "Player",
                                     "IdentitySync",
                                     MessageConfig.logText(
-                                            "logs.server.player.prepare-identity-1",
+                                            "logs.server.identity.mode-check-failed",
                                             username,
                                             currentUuid,
                                             modeFailure.failureReason())));
@@ -325,7 +325,7 @@ public class PlayerManager extends BaseManager {
                                     "Player",
                                     "IdentitySync",
                                     MessageConfig.logText(
-                                            "logs.server.player.prepare-identity-4",
+                                            "logs.server.identity.sync-failed",
                                             username,
                                             currentUuid,
                                             result.failureReason())));
@@ -336,7 +336,7 @@ public class PlayerManager extends BaseManager {
                                     "Player",
                                     "IdentitySync",
                                     MessageConfig.logText(
-                                            "logs.server.player.prepare-identity-2",
+                                            "logs.server.identity.migrated",
                                             username,
                                             result.previousUuids(),
                                             currentUuid,

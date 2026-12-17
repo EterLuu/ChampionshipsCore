@@ -18,23 +18,27 @@ final class FinaleDodgeboltMainCommand extends BaseMainCommand {
                 new DodgeboltControlSubCommand(
                         plugin,
                         "pause",
-                        MessageConfig.codeText("event.finale.command.dodgebolt.usage")));
+                        MessageConfig.codeText(
+                                "event.finale.command.dodgebolt.pause-description")));
         addSubCommand(
                 new DodgeboltControlSubCommand(
                         plugin,
                         "resume",
-                        MessageConfig.codeText("event.finale.command.dodgebolt.constructor-3")));
+                        MessageConfig.codeText(
+                                "event.finale.command.dodgebolt.resume-description")));
         addSubCommand(
                 new DodgeboltControlSubCommand(
                         plugin,
                         "restart-round",
-                        MessageConfig.codeText("event.finale.command.dodgebolt.constructor-4")));
+                        MessageConfig.codeText(
+                                "event.finale.command.dodgebolt.restart-description")));
         addSubCommand(new DodgeboltEliminateSubCommand(plugin));
         addSubCommand(new DodgeboltForceWinSubCommand(plugin));
         addSubCommand(
                 new DodgeboltControlSubCommand(
                         plugin,
                         "stop",
-                        MessageConfig.codeText("event.finale.command.dodgebolt.constructor-5")));
+                        MessageConfig.codeText(
+                                "event.finale.command.dodgebolt.abort-description")));
     }
 }

@@ -48,9 +48,7 @@ public class RankDaoImpl implements RankDao {
             while (resultSet.next()) entries.add(readPlayerPoint(resultSet));
             return Optional.of(List.copyOf(entries));
         } catch (SQLException exception) {
-            logFailure(
-                    MessageConfig.logText("logs.database.rank.get-all-valid-player-points-1"),
-                    exception);
+            logFailure(MessageConfig.logText("logs.database.rank.points-query"), exception);
             return Optional.empty();
         }
     }
@@ -130,9 +128,9 @@ public class RankDaoImpl implements RankDao {
                             Level.INFO,
                             LogText.formatModuleLog(
                                     "Database",
-                                    MessageConfig.logText("logs.database.rank.add-player-points-2"),
+                                    MessageConfig.logText("logs.database.rank.points-tag"),
                                     MessageConfig.logText(
-                                            "logs.database.rank.add-player-points-3",
+                                            "logs.database.rank.points-change",
                                             entry.getUsername(),
                                             entry.getTeam(),
                                             entry.getGame().name(),
@@ -149,7 +147,7 @@ public class RankDaoImpl implements RankDao {
             }
             return true;
         } catch (SQLException exception) {
-            logFailure(MessageConfig.logText("logs.database.rank.add-player-points-1"), exception);
+            logFailure(MessageConfig.logText("logs.database.rank.batch-write"), exception);
             return false;
         }
     }
@@ -182,8 +180,7 @@ public class RankDaoImpl implements RankDao {
                 return Optional.of(gameStatusEntries);
             }
         } catch (SQLException exception) {
-            logFailure(
-                    MessageConfig.logText("logs.database.rank.get-game-status-list-1"), exception);
+            logFailure(MessageConfig.logText("logs.database.rank.status-query"), exception);
             return Optional.empty();
         }
     }
@@ -320,8 +317,8 @@ public class RankDaoImpl implements RankDao {
                 Level.SEVERE,
                 LogText.formatModuleLog(
                         "Database",
-                        MessageConfig.logText("logs.database.rank.add-player-points-2"),
-                        MessageConfig.logText("logs.database.rank.log-failure-1", operation)),
+                        MessageConfig.logText("logs.database.rank.points-tag"),
+                        MessageConfig.logText("logs.database.rank.operation-failed", operation)),
                 exception);
     }
 }

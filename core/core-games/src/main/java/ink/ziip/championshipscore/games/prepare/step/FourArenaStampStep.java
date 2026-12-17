@@ -55,7 +55,7 @@ public final class FourArenaStampStep extends PrepareStep {
     public String stamp(@NotNull PrepareSession session, @NotNull Player player, int count) {
         if (count != FourArenaConfig.ARENA_COUNT)
             return CoreMessages.formatAdminError(
-                    MessageConfig.codeText("studio.four-arena-config.four-required"));
+                    MessageConfig.codeText("studio.four-arenas.four-required"));
         if (!session.getTarget().canSaveMap())
             return CoreMessages.formatAdminError(
                     MapEditorMessages.MAP_EDITOR_STEP_ARENA_INSTANCE_RUNNING);
@@ -79,7 +79,7 @@ public final class FourArenaStampStep extends PrepareStep {
                             .add(new Vector(1, 1, 1));
             if (!size.equals(expected))
                 throw new IllegalArgumentException(
-                        MessageConfig.codeText("studio.four-arena-config.template-mismatch"));
+                        MessageConfig.codeText("studio.four-arenas.template-mismatch"));
             ArenaPreparer.validateNonOverlappingCopies(next, count, size);
             if (config.hasCopyLayout()) {
                 BoundingBox source = ArenaPreparer.copyBoxes(next, 1, size).getFirst();
@@ -88,7 +88,7 @@ public final class FourArenaStampStep extends PrepareStep {
                         .stream()
                         .anyMatch(source::overlaps))
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("studio.four-arena-config.source-overlap"));
+                            MessageConfig.codeText("studio.four-arenas.source-overlap"));
             }
             config.setCopiesGenerated(false);
             session.setStamped(false);

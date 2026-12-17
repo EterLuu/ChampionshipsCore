@@ -307,12 +307,12 @@ final class LaserBoxCombat {
                         ? strike
                                 ? LaserEquipmentItems.name("strike")
                                 : owner == null
-                                        ? MessageConfig.logText("logs.games.LaserBox.area.hit-1")
+                                        ? MessageConfig.logText("logs.games.LaserBox.session.venue")
                                         : LaserBoxMessages.LASER_BOX_SPECIAL_ATTACK_NAME
                         : LaserGunItems.gunName(weapon);
         String attackerName =
                 owner == null
-                        ? MessageConfig.logText("logs.games.LaserBox.area.hit-1")
+                        ? MessageConfig.logText("logs.games.LaserBox.session.venue")
                         : CoreMessages.formatPlayerName(plugin, owner);
         area.slot()
                 .audience()

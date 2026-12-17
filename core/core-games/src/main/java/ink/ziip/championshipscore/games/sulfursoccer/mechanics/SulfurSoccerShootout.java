@@ -36,7 +36,7 @@ public final class SulfurSoccerShootout {
                 || right.size() > 4
                 || left.size() > 4)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("games.SulfurSoccer.shootout.constructor-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.shootout.invalid-team-size"));
         this.right = List.copyOf(right);
         this.left = List.copyOf(left);
     }
@@ -126,10 +126,10 @@ public final class SulfurSoccerShootout {
     public void finishAttempt(boolean scored) {
         if (winner != null)
             throw new IllegalStateException(
-                    MessageConfig.codeText("games.SulfurSoccer.shootout.finish-attempt-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.shootout.already-finished"));
         if (scored && !struck)
             throw new IllegalStateException(
-                    MessageConfig.codeText("games.SulfurSoccer.shootout.finish-attempt-2"));
+                    MessageConfig.codeText("games.SulfurSoccer.shootout.shot-required"));
         if (scored) {
             if (shootingSide() == SulfurSoccerSide.RIGHT) rightGoals++;
             else leftGoals++;

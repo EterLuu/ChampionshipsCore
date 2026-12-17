@@ -289,8 +289,7 @@ public final class RiptideIntroductionSession implements AutoCloseable {
         plugin.getLogger()
                 .log(
                         Level.SEVERE,
-                        MessageConfig.logText(
-                                "logs.games.RiptideRush.introduction-arena.load-failed"),
+                        MessageConfig.logText("logs.games.RiptideRush.introduction.load-failed"),
                         error);
         close();
     }

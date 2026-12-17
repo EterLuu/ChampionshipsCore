@@ -88,7 +88,7 @@ public final class FrostbiteConfig extends FourArenaConfig {
         if (point == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.FrostbiteFrenzy.validation.parse-point-1"));
+                            "studio.games.FrostbiteFrenzy.validation.missing-point"));
         return point.acceptWorld(worldName).resolve(identifier -> null);
     }
 
@@ -109,7 +109,8 @@ public final class FrostbiteConfig extends FourArenaConfig {
         if (!isPrebuilt()) validateCopies();
         if (getTimer() < 30 || getTimer() > 600)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.FrostbiteFrenzy.validation.validate-1"));
+                    MessageConfig.codeText(
+                            "studio.games.FrostbiteFrenzy.validation.settings-out-of-range"));
         if (arenaMin == null
                 || arenaMax == null
                 || copySpacing < 64
@@ -121,13 +122,15 @@ public final class FrostbiteConfig extends FourArenaConfig {
                         && (arenaMax.getX() - arenaMin.getX() >= copySpacing
                                 || arenaMax.getZ() - arenaMin.getZ() >= copySpacing))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.FrostbiteFrenzy.validation.validate-3"));
+                    MessageConfig.codeText(
+                            "studio.games.FrostbiteFrenzy.validation.invalid-boundaries"));
         if (spawnPoints.size() < 16
                 || spawnPoints.size() > 128
                 || itemPoints.isEmpty()
                 || itemPoints.size() > 128)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.FrostbiteFrenzy.validation.validate-4"));
+                    MessageConfig.codeText(
+                            "studio.games.FrostbiteFrenzy.validation.invalid-point-count"));
         for (var p :
                 java.util.stream.Stream.concat(spawnPoints.stream(), itemPoints.stream())
                         .toList()) {
@@ -135,7 +138,7 @@ public final class FrostbiteConfig extends FourArenaConfig {
             if (!point.toVector().isInAABB(arenaMin, arenaMax))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
-                                "studio.games.FrostbiteFrenzy.validation.validate-5", p));
+                                "studio.games.FrostbiteFrenzy.validation.invalid-point", p));
         }
     }
 }

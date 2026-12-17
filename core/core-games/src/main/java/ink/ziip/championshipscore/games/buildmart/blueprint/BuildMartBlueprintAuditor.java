@@ -237,24 +237,30 @@ public final class BuildMartBlueprintAuditor {
         if (duplicates > 0)
             warnings.add(
                     MessageConfig.codeText(
-                            "studio.games.BuildMart.blueprint-auditor.audit-1", duplicates));
+                            "studio.games.BuildMart.blueprint.audit-issues.duplicate-coordinates",
+                            duplicates));
         if (outOfBounds > 0)
             warnings.add(
                     MessageConfig.codeText(
-                            "studio.games.BuildMart.blueprint-auditor.audit-2", outOfBounds));
+                            "studio.games.BuildMart.blueprint.audit-issues.out-of-bounds",
+                            outOfBounds));
         if (strictConnectable > 0)
             warnings.add(
                     MessageConfig.codeText(
-                            "studio.games.BuildMart.blueprint-auditor.audit-3", strictConnectable));
+                            "studio.games.BuildMart.blueprint.audit-issues.strict-connections",
+                            strictConnectable));
         if (!inventory.available())
             warnings.add(
-                    MessageConfig.codeText("studio.games.BuildMart.blueprint-auditor.audit-5"));
+                    MessageConfig.codeText(
+                            "studio.games.BuildMart.blueprint.audit-issues.manifest-missing"));
         else if (!uncovered.isEmpty())
             warnings.add(
-                    MessageConfig.codeText("studio.games.BuildMart.blueprint-auditor.audit-4"));
+                    MessageConfig.codeText(
+                            "studio.games.BuildMart.blueprint.audit-issues.materials-uncovered"));
         if (blueprint.getStars() != suggested)
             warnings.add(
-                    MessageConfig.codeText("studio.games.BuildMart.blueprint-auditor.audit-6"));
+                    MessageConfig.codeText(
+                            "studio.games.BuildMart.blueprint.audit-issues.stars-mismatch"));
 
         return new Audit(
                 blueprint.getId(),

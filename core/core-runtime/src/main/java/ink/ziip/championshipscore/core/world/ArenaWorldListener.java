@@ -72,10 +72,9 @@ public final class ArenaWorldListener extends BaseListener {
                         Level.INFO,
                         LogText.formatModuleLog(
                                 "WorldManager",
+                                MessageConfig.logText("logs.server.arena-cleanup.tag"),
                                 MessageConfig.logText(
-                                        "logs.server.arena-world-listener.on-entities-load-1"),
-                                MessageConfig.logText(
-                                        "logs.server.arena-world-listener.on-entities-load-2",
+                                        "logs.server.arena-cleanup.mobs-removed",
                                         world.getName(),
                                         leftovers.size())));
     }

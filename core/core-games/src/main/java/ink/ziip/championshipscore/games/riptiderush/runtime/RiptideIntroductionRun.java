@@ -127,7 +127,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                                         .log(
                                                 Level.SEVERE,
                                                 MessageConfig.logText(
-                                                        "logs.games.RiptideRush.introduction-arena.run-failed"),
+                                                        "logs.games.RiptideRush.introduction.run-failed"),
                                                 error);
                                 area.abortAndReset();
                             }

@@ -74,15 +74,13 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                                     result.getLong("updatedAt")));
                 } catch (IllegalArgumentException exception) {
                     logFailure(
-                            MessageConfig.logText("logs.database.daily-stats.get-player-stats-2"),
+                            MessageConfig.logText("logs.database.daily-stats.player.parse"),
                             exception);
                 }
             }
             return entries;
         } catch (SQLException exception) {
-            logFailure(
-                    MessageConfig.logText("logs.database.daily-stats.get-player-stats-1"),
-                    exception);
+            logFailure(MessageConfig.logText("logs.database.daily-stats.player.query"), exception);
             throw new IllegalStateException("Unable to load DAILY statistics snapshot", exception);
         }
     }
@@ -104,15 +102,13 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                     entries.add(readRecord(result));
                 } catch (IllegalArgumentException exception) {
                     logFailure(
-                            MessageConfig.logText("logs.database.daily-stats.get-player-records-2"),
+                            MessageConfig.logText("logs.database.daily-stats.records.parse"),
                             exception);
                 }
             }
             return entries;
         } catch (SQLException exception) {
-            logFailure(
-                    MessageConfig.logText("logs.database.daily-stats.get-player-records-1"),
-                    exception);
+            logFailure(MessageConfig.logText("logs.database.daily-stats.records.query"), exception);
             throw new IllegalStateException("Unable to load DAILY statistics snapshot", exception);
         }
     }
@@ -164,16 +160,13 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                                     DailyMapMetrics.read(result.getString("metricsJson"))));
                 } catch (IllegalArgumentException exception) {
                     logFailure(
-                            MessageConfig.logText(
-                                    "logs.database.daily-stats.get-player-map-stats-2"),
+                            MessageConfig.logText("logs.database.daily-stats.maps.parse"),
                             exception);
                 }
             }
             return entries;
         } catch (SQLException exception) {
-            logFailure(
-                    MessageConfig.logText("logs.database.daily-stats.get-player-map-stats-1"),
-                    exception);
+            logFailure(MessageConfig.logText("logs.database.daily-stats.maps.query"), exception);
             throw new IllegalStateException("Unable to load DAILY statistics snapshot", exception);
         }
     }
@@ -205,14 +198,14 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                 } catch (IllegalArgumentException exception) {
                     logFailure(
                             MessageConfig.logText(
-                                    "logs.database.daily-stats.get-player-pkw-records-2"),
+                                    "logs.database.daily-stats.parkour-warrior.parse"),
                             exception);
                 }
             }
             return entries;
         } catch (SQLException exception) {
             logFailure(
-                    MessageConfig.logText("logs.database.daily-stats.get-player-pkw-records-1"),
+                    MessageConfig.logText("logs.database.daily-stats.parkour-warrior.query"),
                     exception);
             throw new IllegalStateException("Unable to load DAILY statistics snapshot", exception);
         }
@@ -245,16 +238,14 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                                     result.getLong("maxCompletedTasks")));
                 } catch (IllegalArgumentException exception) {
                     logFailure(
-                            MessageConfig.logText(
-                                    "logs.database.daily-stats.get-match-result-map-aggregates-2"),
+                            MessageConfig.logText("logs.database.daily-stats.map-history.parse"),
                             exception);
                 }
             }
             return entries;
         } catch (SQLException exception) {
             logFailure(
-                    MessageConfig.logText(
-                            "logs.database.daily-stats.get-match-result-map-aggregates-1"),
+                    MessageConfig.logText("logs.database.daily-stats.map-history.query"),
                     exception);
             throw new IllegalStateException("Unable to load DAILY statistics snapshot", exception);
         }
@@ -264,7 +255,7 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
     public List<DailyMatchAward> saveMatch(@NotNull List<DailyMatchAward> awards) {
         if (awards.isEmpty()) return List.of();
         return write(
-                MessageConfig.logText("logs.database.daily-stats.save-match-1"),
+                MessageConfig.logText("logs.database.daily-stats.match-save"),
                 connection -> DailyMatchWriter.write(connection, awards));
     }
 
@@ -317,7 +308,7 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
     public void saveRecords(@NotNull List<DailyRecordEntry> records) {
         if (records.isEmpty()) return;
         write(
-                MessageConfig.logText("logs.database.daily-stats.save-records-1"),
+                MessageConfig.logText("logs.database.daily-stats.records-save"),
                 connection -> {
                     try (PreparedStatement select =
                                     connection.prepareStatement(
@@ -412,9 +403,9 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
                 Level.SEVERE,
                 LogText.formatModuleLog(
                         "Database",
-                        MessageConfig.logText("logs.database.daily-stats.log-failure-1"),
+                        MessageConfig.logText("logs.database.daily-stats.tag"),
                         MessageConfig.logText(
-                                "logs.database.daily-stats.log-failure-2", operation)),
+                                "logs.database.daily-stats.operation-failed", operation)),
                 exception);
     }
 }

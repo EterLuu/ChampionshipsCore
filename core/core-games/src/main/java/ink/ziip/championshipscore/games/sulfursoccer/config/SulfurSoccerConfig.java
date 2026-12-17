@@ -131,7 +131,7 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
                 || point.getY() >= 320)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.SulfurSoccer.validation.parse-color-block-3"));
+                            "studio.games.SulfurSoccer.validation.invalid-color-coordinate"));
         return point;
     }
 
@@ -150,14 +150,15 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
                 raw instanceof ConfiguredLocation typed ? typed : ConfiguredLocation.read(raw);
         if (point == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.SulfurSoccer.validation.parse-spawn-1"));
+                    MessageConfig.codeText("studio.games.SulfurSoccer.validation.missing-spawn"));
         return point.acceptWorld(runtimeWorldName()).resolve(identifier -> null);
     }
 
     public void validate() {
         if (getGoalsToWin() < 1 || kickoffCountdown < 1 || kickoffCountdown > 60)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.SulfurSoccer.validation.validate-2"));
+                    MessageConfig.codeText(
+                            "studio.games.SulfurSoccer.validation.invalid-match-settings"));
         BoundingBox field = SulfurSoccerGeometry.box(areaPos1, areaPos2);
         BoundingBox right = SulfurSoccerGeometry.box(rightAreaPos1, rightAreaPos2);
         BoundingBox left = SulfurSoccerGeometry.box(leftAreaPos1, leftAreaPos2);
@@ -165,32 +166,34 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
         BoundingBox leftGoal = SulfurSoccerGeometry.box(leftGoalPos1, leftGoalPos2);
         if (!field.contains(right) || !field.contains(left) || right.overlaps(left))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.SulfurSoccer.validation.validate-3"));
+                    MessageConfig.codeText("studio.games.SulfurSoccer.validation.invalid-halves"));
         if (!right.contains(rightGoal) || !left.contains(leftGoal))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.SulfurSoccer.validation.validate-4"));
+                    MessageConfig.codeText("studio.games.SulfurSoccer.validation.invalid-goals"));
         validateSpawns(
                 rightSpawnPoints,
                 right,
                 rightGoal,
-                MessageConfig.codeText("studio.games.SulfurSoccer.validation.validate-5"));
+                MessageConfig.codeText("studio.games.SulfurSoccer.validation.right-team"));
         validateSpawns(
                 leftSpawnPoints,
                 left,
                 leftGoal,
-                MessageConfig.codeText("studio.games.SulfurSoccer.validation.validate-6"));
+                MessageConfig.codeText("studio.games.SulfurSoccer.validation.left-team"));
         if (ballSpawnPoint == null
                 || !SulfurSoccerGeometry.finite(ballSpawnPoint.toVector())
                 || !field.contains(ballSpawnPoint.toVector())
                 || rightGoal.contains(ballSpawnPoint.toVector())
                 || leftGoal.contains(ballSpawnPoint.toVector()))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.SulfurSoccer.validation.validate-7"));
+                    MessageConfig.codeText(
+                            "studio.games.SulfurSoccer.validation.invalid-ball-spawn"));
         if (spectatorSpawnPoint == null
                 || !SulfurSoccerGeometry.finite(spectatorSpawnPoint.toVector())
                 || field.contains(spectatorSpawnPoint.toVector()))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.SulfurSoccer.validation.validate-8"));
+                    MessageConfig.codeText(
+                            "studio.games.SulfurSoccer.validation.unsafe-spectator"));
         double floorY = Math.floor(parseSpawn(rightSpawnPoints.getFirst()).getY() - 0.01) + 1;
         SulfurSoccerPenaltyLayout.resolve(field, rightGoal, leftGoal, floorY);
         SulfurSoccerPenaltyLayout.resolve(field, leftGoal, rightGoal, floorY);
@@ -205,13 +208,13 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
         if (blocks == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.SulfurSoccer.validation.validate-color-blocks-1"));
+                            "studio.games.SulfurSoccer.validation.missing-color-blocks"));
         for (var raw : blocks) {
             Vector point = parseColorBlock(raw);
             if (!unique.add(point) || pitch.contains(point))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
-                                "studio.games.SulfurSoccer.validation.validate-color-blocks-2"));
+                                "studio.games.SulfurSoccer.validation.conflicting-color-blocks"));
         }
     }
 
@@ -220,14 +223,15 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
         if (spawns == null || spawns.size() != 4)
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.SulfurSoccer.validation.validate-spawns-1", name));
+                            "studio.games.SulfurSoccer.validation.wrong-spawn-count", name));
         HashSet<Vector> unique = new HashSet<>();
         for (var raw : spawns) {
             Vector point = parseSpawn(raw).toVector();
             if (!half.contains(point) || goal.contains(point) || !unique.add(point))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
-                                "studio.games.SulfurSoccer.validation.validate-spawns-2", name));
+                                "studio.games.SulfurSoccer.validation.invalid-spawn-positions",
+                                name));
         }
     }
 

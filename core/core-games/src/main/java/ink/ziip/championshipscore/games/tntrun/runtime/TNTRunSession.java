@@ -100,7 +100,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         File schematic = new File(config.mapSchematicsDir(), "arena.schem");
         if (world == null || !schematic.isFile() || config.getCopies() < 1) {
             throw new IllegalStateException(
-                    MessageConfig.logText("logs.games.TNTRun.team-area.reset-area-2"));
+                    MessageConfig.logText("logs.games.TNTRun.session.reset-prerequisites-missing"));
         }
         try {
             ArenaPreparer.restoreCopies(
@@ -108,7 +108,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         } catch (Exception exception) {
             throw new IllegalStateException(
                     MessageConfig.logText(
-                            "logs.games.TNTRun.team-area.reset-area-3", exception.getMessage()),
+                            "logs.games.TNTRun.session.reset-failed", exception.getMessage()),
                     exception);
         }
     }
@@ -192,9 +192,9 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                 offlinePlayers++;
                 slot.log(
                         Level.INFO,
-                        MessageConfig.logText("logs.games.TNTRun.team-area.start-game-progress-1"),
+                        MessageConfig.logText("logs.games.TNTRun.session.player-tag"),
                         MessageConfig.logText(
-                                "logs.games.TNTRun.team-area.start-game-progress-2",
+                                "logs.games.TNTRun.session.offline-elimination",
                                 plugin.getPlayerManager() != null
                                         ? plugin.getPlayerManager().getPlayerName(uuid)
                                         : uuid.toString(),

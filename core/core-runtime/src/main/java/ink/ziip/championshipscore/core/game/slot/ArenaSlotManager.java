@@ -71,7 +71,8 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
         plugin.getLogger()
                 .log(
                         Level.SEVERE,
-                        MessageConfig.logText("logs.games.common.manager.invalid-definition", name),
+                        MessageConfig.logText(
+                                "logs.games.common.registration.invalid-definition", name),
                         failure);
     }
 
@@ -117,9 +118,9 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
                                 LogText.formatModuleLog(
                                         "GameManager",
                                         MessageConfig.logText(
-                                                "logs.games.common.manager.load-game-manager-1"),
+                                                "logs.games.common.registration.load-tag"),
                                         MessageConfig.logText(
-                                                "logs.games.common.manager.invalid-definition",
+                                                "logs.games.common.registration.invalid-definition",
                                                 file)),
                                 exception);
             }
@@ -306,7 +307,7 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
             plugin.getLogger()
                     .warning(
                             MessageConfig.logText(
-                                    "logs.games.common.maps.delete-area-1",
+                                    "logs.games.common.maps.config-delete-failed",
                                     name,
                                     exception.getMessage()));
             return false;

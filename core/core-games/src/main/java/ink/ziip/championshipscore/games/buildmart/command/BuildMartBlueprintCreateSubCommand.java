@@ -117,7 +117,7 @@ public final class BuildMartBlueprintCreateSubCommand extends BaseSubCommand {
                                 BuildMartMessages.BUILD_MART_BLUEPRINT_SAVE_FAILED.replace(
                                         "%detail%",
                                         MessageConfig.codeText(
-                                                "studio.games.BuildMart.blueprint.command.create.on-command-1",
+                                                "studio.games.BuildMart.blueprint.command.create.unsupported-block",
                                                 x,
                                                 y,
                                                 z)));

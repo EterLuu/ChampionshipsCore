@@ -69,7 +69,8 @@ final class RiptideMovingWall {
                         || (dimensions.z() != 7
                                 && dimensions.z() != RiptideWorkshop.BUILDING_EXTENT * 2 + 1))
                     throw new IllegalArgumentException(
-                            MessageConfig.logText("logs.games.RiptideRush.moving-wall.compile-2"));
+                            MessageConfig.logText(
+                                    "logs.games.RiptideRush.moving-wall.size-mismatch"));
                 for (var position : clipboard.getRegion()) {
                     var block = clipboard.getFullBlock(position);
                     if (block.getBlockType().getMaterial().isAir()) continue;
@@ -78,7 +79,7 @@ final class RiptideMovingWall {
                 }
             } catch (IOException failure) {
                 throw new IllegalStateException(
-                        MessageConfig.logText("logs.games.RiptideRush.moving-wall.compile-1"),
+                        MessageConfig.logText("logs.games.RiptideRush.moving-wall.read-failed"),
                         failure);
             }
         } else {
@@ -95,7 +96,7 @@ final class RiptideMovingWall {
         result = new ArrayList<>(fitStoppedDeck(g, result));
         if (result.isEmpty())
             throw new IllegalArgumentException(
-                    MessageConfig.logText("logs.games.RiptideRush.moving-wall.compile-3"));
+                    MessageConfig.logText("logs.games.RiptideRush.moving-wall.empty-deck"));
         // Animate the leading cells first: a trailing cell's temporary piston must not erase
         // a moving entity that was already created for a cell in front of it.
         result.sort(leadingFirst(-wall.direction() * g.stepZ(), wall.direction() * g.stepX()));

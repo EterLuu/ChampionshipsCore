@@ -103,10 +103,10 @@ public final class FrostbiteMessages {
     @ConfigOption(path = "games.FrostbiteFrenzy.item.glow.description")
     public static String FROSTBITE_ITEM_GLOW_DESCRIPTION;
 
-    @ConfigOption(path = "games.FrostbiteFrenzy.item.hot_rod.title")
+    @ConfigOption(path = "games.FrostbiteFrenzy.item.hot-rod.title")
     public static String FROSTBITE_ITEM_HOT_ROD_TITLE;
 
-    @ConfigOption(path = "games.FrostbiteFrenzy.item.hot_rod.description")
+    @ConfigOption(path = "games.FrostbiteFrenzy.item.hot-rod.description")
     public static String FROSTBITE_ITEM_HOT_ROD_DESCRIPTION;
 
     @ConfigOption(path = "games.FrostbiteFrenzy.item.icicle.title")
@@ -139,10 +139,10 @@ public final class FrostbiteMessages {
     @ConfigOption(path = "games.FrostbiteFrenzy.item.speed.description")
     public static String FROSTBITE_ITEM_SPEED_DESCRIPTION;
 
-    @ConfigOption(path = "games.FrostbiteFrenzy.item.frost_trap.title")
+    @ConfigOption(path = "games.FrostbiteFrenzy.item.frost-trap.title")
     public static String FROSTBITE_ITEM_FROST_TRAP_TITLE;
 
-    @ConfigOption(path = "games.FrostbiteFrenzy.item.frost_trap.description")
+    @ConfigOption(path = "games.FrostbiteFrenzy.item.frost-trap.description")
     public static String FROSTBITE_ITEM_FROST_TRAP_DESCRIPTION;
 
     @ConfigOption(path = "games.FrostbiteFrenzy.item.whoaball.title")

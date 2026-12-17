@@ -70,9 +70,9 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             Set.of("end/kill_dragon", "end/dragon_egg", "end/enter_end_gateway");
 
     private enum RewardEnchant {
-        SHARPNESS(MessageConfig.codeText("games.DragonEggCarnival.sharpness-1")),
-        PROTECTION(MessageConfig.codeText("games.DragonEggCarnival.protection-1")),
-        POWER(MessageConfig.codeText("games.DragonEggCarnival.power-1"));
+        SHARPNESS(MessageConfig.codeText("games.DragonEggCarnival.enchantments.sharpness")),
+        PROTECTION(MessageConfig.codeText("games.DragonEggCarnival.enchantments.protection")),
+        POWER(MessageConfig.codeText("games.DragonEggCarnival.enchantments.power"));
 
         private final String displayName;
 
@@ -923,11 +923,11 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     private static String advancementDisplayName(String key) {
         return switch (key) {
             case "end/kill_dragon" ->
-                    MessageConfig.codeText("games.DragonEggCarnival.advancement-display-name-1");
+                    MessageConfig.codeText("games.DragonEggCarnival.advancements.kill-dragon");
             case "end/dragon_egg" ->
-                    MessageConfig.codeText("games.DragonEggCarnival.advancement-display-name-2");
+                    MessageConfig.codeText("games.DragonEggCarnival.advancements.dragon-egg");
             case "end/enter_end_gateway" ->
-                    MessageConfig.codeText("games.DragonEggCarnival.advancement-display-name-3");
+                    MessageConfig.codeText("games.DragonEggCarnival.advancements.end-gateway");
             default -> key;
         };
     }

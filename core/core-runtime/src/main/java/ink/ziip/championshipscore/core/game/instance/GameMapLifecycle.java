@@ -113,9 +113,9 @@ final class GameMapLifecycle {
         instance.transitionTo(GameStageEnum.END);
         instance.logGame(
                 Level.INFO,
-                MessageConfig.logText("logs.games.common.session.load-map-1"),
+                MessageConfig.logText("logs.games.common.map-load.world-tag"),
                 MessageConfig.logText(
-                        "logs.games.common.session.load-map-2", instance.getWorldName()));
+                        "logs.games.common.map-load.started", instance.getWorldName()));
 
         File target = plugin.getWorldManager().getWorldFolder(instance.getWorldName());
         World loadedWorld = plugin.getServer().getWorld(instance.getWorldName());
@@ -123,9 +123,9 @@ final class GameMapLifecycle {
                 && !plugin.getWorldManager().unloadForRestore(instance.getWorldName(), false)) {
             instance.logGame(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.load-map-4", instance.getWorldName()));
+                            "logs.games.common.map-load.unload-failed", instance.getWorldName()));
             result.complete(false);
             return result;
         }
@@ -154,9 +154,9 @@ final class GameMapLifecycle {
                                 instance.logGame(
                                         Level.SEVERE,
                                         MessageConfig.logText(
-                                                "logs.games.common.session.load-map-1"),
+                                                "logs.games.common.map-load.world-tag"),
                                         MessageConfig.logText(
-                                                "logs.games.common.session.load-map-5",
+                                                "logs.games.common.map-load.task-failed",
                                                 instance.getWorldName(),
                                                 error.getMessage()));
                             result.complete(error == null && Boolean.TRUE.equals(success));
@@ -174,19 +174,18 @@ final class GameMapLifecycle {
         if (!filesReady) {
             instance.logGame(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.finish-map-load-1",
-                            instance.getWorldName()));
+                            "logs.games.common.map-load.rebuild-failed", instance.getWorldName()));
             return false;
         }
         long filesReadyAt = System.nanoTime();
         if (!plugin.getWorldManager().loadWorld(instance.getWorldName(), environment, false)) {
             instance.logGame(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.finish-map-load-2",
+                            "logs.games.common.map-load.world-load-failed",
                             instance.getWorldName()));
             return false;
         }
@@ -196,9 +195,9 @@ final class GameMapLifecycle {
         long finishedAt = System.nanoTime();
         instance.logGame(
                 Level.INFO,
-                MessageConfig.logText("logs.games.common.session.load-map-1"),
+                MessageConfig.logText("logs.games.common.map-load.world-tag"),
                 MessageConfig.logText(
-                        "logs.games.common.session.finish-map-load-5",
+                        "logs.games.common.map-load.timing",
                         instance.getWorldName(),
                         elapsedMillis(startedAt, unloadedAt),
                         elapsedMillis(unloadedAt, filesReadyAt),
@@ -232,9 +231,8 @@ final class GameMapLifecycle {
             instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(
                     Level.INFO,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
-                    MessageConfig.logText(
-                            "logs.games.common.session.load-published-map-or-draft-1"));
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
+                    MessageConfig.logText("logs.games.common.draft.unpublished"));
             return CompletableFuture.completedFuture(true);
         }
         String name = instance.getWorldName();
@@ -272,10 +270,9 @@ final class GameMapLifecycle {
                 return CompletableFuture.completedFuture(false);
             instance.logGame(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.load-published-map-or-draft-2",
-                            template.getPath()));
+                            "logs.games.common.draft.template-missing", template.getPath()));
         }
         return CompletableFuture.completedFuture(loadDraftWorld(environment));
     }
@@ -286,17 +283,15 @@ final class GameMapLifecycle {
         instance.transitionTo(GameStageEnum.END);
         instance.logGame(
                 Level.INFO,
-                MessageConfig.logText("logs.games.common.session.load-map-1"),
-                MessageConfig.logText(
-                        "logs.games.common.session.load-draft-world-1", instance.getWorldName()));
+                MessageConfig.logText("logs.games.common.map-load.world-tag"),
+                MessageConfig.logText("logs.games.common.draft.loading", instance.getWorldName()));
 
         if (!plugin.getWorldManager().loadWorld(instance.getWorldName(), environment, false)) {
             instance.logGame(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.load-draft-world-2",
-                            instance.getWorldName()));
+                            "logs.games.common.draft.load-failed", instance.getWorldName()));
             return false;
         }
 
@@ -304,8 +299,8 @@ final class GameMapLifecycle {
         instance.transitionTo(GameStageEnum.WAITING);
         instance.logGame(
                 Level.INFO,
-                MessageConfig.logText("logs.games.common.session.load-map-1"),
-                MessageConfig.logText("logs.games.common.session.load-draft-world-3"));
+                MessageConfig.logText("logs.games.common.map-load.world-tag"),
+                MessageConfig.logText("logs.games.common.draft.ready"));
         return true;
     }
 
@@ -322,17 +317,17 @@ final class GameMapLifecycle {
         if (!instance.canSaveMap() || !reserveReplacement()) {
             instance.logGame(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
-                    MessageConfig.logText("logs.games.common.session.save-map-1"));
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
+                    MessageConfig.logText("logs.games.common.map-save.instance-busy"));
             return CompletableFuture.completedFuture(false);
         }
 
         instance.transitionTo(GameStageEnum.END);
         instance.logGame(
                 Level.INFO,
-                MessageConfig.logText("logs.games.common.session.load-map-1"),
+                MessageConfig.logText("logs.games.common.map-load.world-tag"),
                 MessageConfig.logText(
-                        "logs.games.common.session.save-map-2", instance.getWorldName()));
+                        "logs.games.common.map-save.started", instance.getWorldName()));
         instance.teleportAllSpectators(instance.getLobbyLocation());
 
         World editWorld = plugin.getServer().getWorld(instance.getWorldName());
@@ -340,9 +335,9 @@ final class GameMapLifecycle {
             instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.save-map-3", instance.getWorldName()));
+                            "logs.games.common.map-save.world-missing", instance.getWorldName()));
             return CompletableFuture.completedFuture(false);
         }
         for (Player player : editWorld.getPlayers()) {
@@ -355,9 +350,9 @@ final class GameMapLifecycle {
             instance.transitionTo(GameStageEnum.WAITING);
             instance.logGame(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.save-map-4", instance.getWorldName()));
+                            "logs.games.common.map-save.unload-failed", instance.getWorldName()));
             return CompletableFuture.completedFuture(false);
         }
 
@@ -388,9 +383,10 @@ final class GameMapLifecycle {
             if (!loadDraftWorld(environment))
                 instance.logGame(
                         Level.SEVERE,
-                        MessageConfig.logText("logs.games.common.session.load-map-1"),
+                        MessageConfig.logText("logs.games.common.map-load.world-tag"),
                         MessageConfig.logText(
-                                "logs.games.common.session.save-map-5", instance.getWorldName()));
+                                "logs.games.common.map-save.reload-failed",
+                                instance.getWorldName()));
             return CompletableFuture.completedFuture(false);
         }
         return restoreMap(environment)
@@ -410,9 +406,10 @@ final class GameMapLifecycle {
                     if (backup.exists() && !plugin.getWorldManager().deleteWorldFiles(backup))
                         instance.logGame(
                                 Level.WARNING,
-                                MessageConfig.logText("logs.games.common.session.load-map-1"),
+                                MessageConfig.logText("logs.games.common.map-load.world-tag"),
                                 MessageConfig.logText(
-                                        "logs.games.common.session.save-map-6", backup.getPath()));
+                                        "logs.games.common.map-save.revision-cleanup-failed",
+                                        backup.getPath()));
                     return true;
                 });
     }
@@ -422,9 +419,9 @@ final class GameMapLifecycle {
             plugin.getWorldManager().deleteWorldFiles(staging);
             instance.logGame(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.stage-published-template-1",
+                            "logs.games.common.publication.staging-failed",
                             instance.getWorldName()));
             return false;
         }
@@ -439,25 +436,24 @@ final class GameMapLifecycle {
             } catch (Exception rollback) {
                 instance.logGame(
                         Level.SEVERE,
-                        MessageConfig.logText("logs.games.common.session.load-map-1"),
+                        MessageConfig.logText("logs.games.common.map-load.world-tag"),
                         MessageConfig.logText(
-                                "logs.games.common.session.stage-published-template-2",
+                                "logs.games.common.publication.rollback-failed",
                                 rollback.getMessage()));
             }
             instance.logGame(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.stage-published-template-3",
-                            exception.getMessage()));
+                            "logs.games.common.publication.switch-failed", exception.getMessage()));
             return false;
         }
         if (!plugin.getWorldManager().deleteWorldFiles(source))
             instance.logGame(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.stage-published-template-4",
+                            "logs.games.common.publication.workspace-cleanup-failed",
                             source.getPath()));
         return true;
     }
@@ -470,9 +466,8 @@ final class GameMapLifecycle {
                 && !plugin.getWorldManager().unloadForRestore(instance.getWorldName(), false)) {
             instance.logGame(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
-                    MessageConfig.logText(
-                            "logs.games.common.session.rollback-published-template-1"));
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
+                    MessageConfig.logText("logs.games.common.revision-rollback.unload-failed"));
             return CompletableFuture.completedFuture(false);
         }
         return runAsyncFileOperation(
@@ -487,9 +482,9 @@ final class GameMapLifecycle {
                                 instance.logGame(
                                         Level.SEVERE,
                                         MessageConfig.logText(
-                                                "logs.games.common.session.load-map-1"),
+                                                "logs.games.common.map-load.world-tag"),
                                         MessageConfig.logText(
-                                                "logs.games.common.session.rollback-published-template-3",
+                                                "logs.games.common.revision-rollback.failed",
                                                 exception.getMessage()));
                                 return false;
                             }
@@ -506,9 +501,9 @@ final class GameMapLifecycle {
                                                                 instance.logGame(
                                                                         Level.SEVERE,
                                                                         MessageConfig.logText(
-                                                                                "logs.games.common.session.load-map-1"),
+                                                                                "logs.games.common.map-load.world-tag"),
                                                                         MessageConfig.logText(
-                                                                                "logs.games.common.session.rollback-published-template-2"));
+                                                                                "logs.games.common.revision-rollback.restored"));
                                                                 return false;
                                                             });
                                         }));
@@ -533,9 +528,9 @@ final class GameMapLifecycle {
                         } catch (Throwable throwable) {
                             instance.logGame(
                                     Level.SEVERE,
-                                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                                     MessageConfig.logText(
-                                            "logs.games.common.session.run-async-file-operation-2",
+                                            "logs.games.common.file-tasks.operation-failed",
                                             throwable.getMessage()));
                             result.complete(false);
                         }
@@ -543,9 +538,9 @@ final class GameMapLifecycle {
         } catch (RuntimeException exception) {
             instance.logGame(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.common.session.load-map-1"),
+                    MessageConfig.logText("logs.games.common.map-load.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.common.session.run-async-file-operation-1",
+                            "logs.games.common.file-tasks.submission-failed",
                             exception.getMessage()));
             result.complete(false);
         }

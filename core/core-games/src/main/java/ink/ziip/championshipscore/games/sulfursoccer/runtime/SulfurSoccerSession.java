@@ -217,7 +217,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         } catch (IllegalArgumentException failure) {
             slot.log(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.SulfurSoccer.area.start-game-preparation-1"),
+                    MessageConfig.logText("logs.games.SulfurSoccer.session.spawn-tag"),
                     failure.getMessage());
             audience.message(
                     SulfurSoccerMessages.SULFUR_SOCCER_START_FAILED + " " + failure.getMessage());
@@ -243,7 +243,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         } catch (IllegalArgumentException failure) {
             slot.log(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.SulfurSoccer.area.start-game-preparation-2"),
+                    MessageConfig.logText("logs.games.SulfurSoccer.session.penalty-field-tag"),
                     failure.getMessage());
             audience.message(
                     SulfurSoccerMessages.SULFUR_SOCCER_START_FAILED + " " + failure.getMessage());
@@ -274,7 +274,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                         : Material.getMaterial(colorName.toUpperCase(Locale.ROOT) + "_CONCRETE");
         if (material == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("games.SulfurSoccer.concrete-material-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.field.unknown-team-color"));
         return material;
     }
 
@@ -312,7 +312,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                 || concrete == null
                 || !concrete.name().endsWith("_CONCRETE"))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("games.SulfurSoccer.apply-goal-colors-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.field.invalid-goal-colors"));
         Map<Vector, Material> original = new LinkedHashMap<>();
         BoundingBox shell = goal.clone().expand(1.0, 1.0, 1.0);
         int minX = (int) Math.floor(shell.getMinX());

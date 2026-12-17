@@ -502,9 +502,8 @@ final class PendingPointTransactionStore {
                 Level.SEVERE,
                 LogText.formatModuleLog(
                         "Rank",
-                        MessageConfig.logText("logs.server.pending-point-transaction-store.load-1"),
-                        MessageConfig.logText(
-                                "logs.server.pending-point-transaction-store.save-1", file)),
+                        MessageConfig.logText("logs.server.pending-points.file-tag"),
+                        MessageConfig.logText("logs.server.pending-points.write-failed", file)),
                 failure);
     }
 }

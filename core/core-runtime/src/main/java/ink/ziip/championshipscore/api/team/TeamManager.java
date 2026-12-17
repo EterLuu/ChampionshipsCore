@@ -544,7 +544,7 @@ public class TeamManager extends BaseManager {
                                 LogText.formatModuleLog(
                                         "Daily",
                                         MessageConfig.logText(
-                                                "logs.server.team.remove-transient-teams-1"),
+                                                "logs.server.team.temporary-cleanup-tag"),
                                         team.getName() + " | " + exception.getMessage()));
             }
         }
@@ -602,7 +602,7 @@ public class TeamManager extends BaseManager {
                                         "Team",
                                         "IdentitySync",
                                         MessageConfig.logText(
-                                                "logs.server.team.apply-identity-migration-1",
+                                                "logs.server.team.migration-team-missing",
                                                 migration.username(),
                                                 membership.teamId())));
                 return;

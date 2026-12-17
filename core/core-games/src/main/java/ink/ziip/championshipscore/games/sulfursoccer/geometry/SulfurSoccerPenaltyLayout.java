@@ -33,7 +33,7 @@ public record SulfurSoccerPenaltyLayout(
         int width = (int) (alongX ? goal.getWidthZ() : goal.getWidthX());
         if (width < 3 || floorY < goal.getMinY() || floorY + 1.8 > goal.getMaxY())
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("games.SulfurSoccer.penalty-layout.resolve-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.penalty.goal-too-small"));
         double across = laneMin + width / 2.0;
         double ballDepth = Math.floor(face - direction * 5.5) + 0.5;
         Vector ball = point(alongX, ballDepth, floorY, across);
@@ -51,7 +51,7 @@ public record SulfurSoccerPenaltyLayout(
                 || otherGoal.contains(ball)
                 || otherGoal.contains(shooter))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("games.SulfurSoccer.penalty-layout.resolve-2"));
+                    MessageConfig.codeText("games.SulfurSoccer.penalty.insufficient-space"));
         // Put the temporary glass one full block outside the goal mouth.  Using floor on
         // the half-block expression is asymmetric for negative coordinates (for example,
         // floor(-25.5) == -26), which points into the negative-Z goal frame instead of the
@@ -78,7 +78,7 @@ public record SulfurSoccerPenaltyLayout(
     public List<Vector> paneBlocks(int slot) {
         if (slot < 0 || slot > 2)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("games.SulfurSoccer.penalty-layout.pane-blocks-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.penalty.invalid-direction"));
         int lane = (alongX ? direction : -direction) > 0 ? 2 - slot : slot;
         int first = laneMin + lane * laneWidth / 3;
         int end = laneMin + (lane + 1) * laneWidth / 3;

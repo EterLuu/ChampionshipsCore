@@ -55,17 +55,18 @@ public final class WebLeaderboardManager extends BaseManager {
                     .info(
                             LogText.formatModuleLog(
                                     "WebLeaderboard",
-                                    MessageConfig.logText("logs.transport.leaderboard.load-3"),
+                                    MessageConfig.logText("logs.transport.leaderboard.sync-tag"),
                                     MessageConfig.logText(
-                                            "logs.transport.leaderboard.load-4", interval)));
+                                            "logs.transport.leaderboard.enabled", interval)));
         } catch (Exception exception) {
             plugin.getLogger()
                     .log(
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "WebLeaderboard",
-                                    MessageConfig.logText("logs.transport.leaderboard.load-1"),
-                                    MessageConfig.logText("logs.transport.leaderboard.load-2")),
+                                    MessageConfig.logText("logs.transport.leaderboard.config-tag"),
+                                    MessageConfig.logText(
+                                            "logs.transport.leaderboard.invalid-config")),
                             exception);
         }
     }
@@ -98,9 +99,10 @@ public final class WebLeaderboardManager extends BaseManager {
                         .info(
                                 LogText.formatModuleLog(
                                         "WebLeaderboard",
-                                        MessageConfig.logText("logs.transport.leaderboard.send-1"),
                                         MessageConfig.logText(
-                                                "logs.transport.leaderboard.send-2")));
+                                                "logs.transport.leaderboard.recovery-tag"),
+                                        MessageConfig.logText(
+                                                "logs.transport.leaderboard.recovered")));
             }
             consecutiveFailures = 0;
         } catch (Exception exception) {
@@ -118,9 +120,9 @@ public final class WebLeaderboardManager extends BaseManager {
                             Level.WARNING,
                             LogText.formatModuleLog(
                                     "WebLeaderboard",
-                                    MessageConfig.logText("logs.transport.leaderboard.load-3"),
+                                    MessageConfig.logText("logs.transport.leaderboard.sync-tag"),
                                     MessageConfig.logText(
-                                            "logs.transport.leaderboard.log-failure-1",
+                                            "logs.transport.leaderboard.sync-failed",
                                             consecutiveFailures)),
                             failure);
             return;
@@ -132,9 +134,9 @@ public final class WebLeaderboardManager extends BaseManager {
                     .warning(
                             LogText.formatModuleLog(
                                     "WebLeaderboard",
-                                    MessageConfig.logText("logs.transport.leaderboard.load-3"),
+                                    MessageConfig.logText("logs.transport.leaderboard.sync-tag"),
                                     MessageConfig.logText(
-                                            "logs.transport.leaderboard.log-failure-2",
+                                            "logs.transport.leaderboard.web-unavailable",
                                             consecutiveFailures)));
         }
     }

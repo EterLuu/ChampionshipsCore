@@ -45,9 +45,9 @@ public final class CraftingFeastManager
                                 LogText.formatModuleLog(
                                         "CraftingFeast",
                                         MessageConfig.logText(
-                                                "logs.games.CraftingFeast.manager.validation"),
+                                                "logs.games.CraftingFeast.map.validation-tag"),
                                         MessageConfig.logText(
-                                                "logs.games.CraftingFeast.manager.cannot-start",
+                                                "logs.games.CraftingFeast.map.start-blocked",
                                                 name,
                                                 failure.getMessage())));
             }

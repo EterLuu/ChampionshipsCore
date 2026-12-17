@@ -107,10 +107,10 @@ public class TGTTOSEvents {
                 String reason =
                         switch (event.getCause()) {
                             case FLY_INTO_WALL ->
-                                    MessageConfig.codeText("games.TGTTOS.on-player-damaged-1");
-                            case LAVA -> MessageConfig.codeText("games.TGTTOS.on-player-damaged-2");
-                            case VOID -> MessageConfig.codeText("games.TGTTOS.on-player-damaged-3");
-                            default -> MessageConfig.codeText("games.TGTTOS.on-player-damaged-4");
+                                    MessageConfig.codeText("games.TGTTOS.reset-reason.obstacle");
+                            case LAVA -> MessageConfig.codeText("games.TGTTOS.reset-reason.lava");
+                            case VOID -> MessageConfig.codeText("games.TGTTOS.reset-reason.fall");
+                            default -> MessageConfig.codeText("games.TGTTOS.reset-reason.accident");
                         };
                 session.resetElytraPlayerToStart(player, reason);
                 return;
@@ -178,7 +178,7 @@ public class TGTTOSEvents {
 
         if (session.updateElytraLandingState(player)) {
             session.resetElytraPlayerToStart(
-                    player, MessageConfig.codeText("games.TGTTOS.handle-routed-player-move-low-1"));
+                    player, MessageConfig.codeText("games.TGTTOS.reset-reason.landing"));
             return;
         }
 
@@ -195,7 +195,7 @@ public class TGTTOSEvents {
                 if (session.slot().getGameConfig().getAreaType().equals("ELYTRA")) {
                     session.resetElytraPlayerToStart(
                             player,
-                            MessageConfig.codeText("games.TGTTOS.handle-routed-player-move-low-2"));
+                            MessageConfig.codeText("games.TGTTOS.reset-reason.out-of-bounds"));
                     return;
                 }
 

@@ -66,7 +66,7 @@ public final class AdminMessages {
     @ConfigOption(path = "server.command.help-more")
     public static String COMMAND_HELP_MORE;
 
-    @ConfigOption(path = "server.command.usage")
+    @ConfigOption(path = "server.command.usage-template")
     public static String COMMAND_USAGE;
 
     @ConfigOption(path = "server.command.catalog-header")

@@ -44,8 +44,9 @@ public final class TierlistLoader {
             plugin.getLogger()
                     .warning(
                             gameLog(
-                                    MessageConfig.logText("logs.games.Bingo.tiers.load-1"),
-                                    MessageConfig.logText("logs.games.Bingo.tiers.load-2", name)));
+                                    MessageConfig.logText("logs.games.Bingo.tiers.tag"),
+                                    MessageConfig.logText(
+                                            "logs.games.Bingo.tiers.inline-fallback", name)));
             return Tierlist.EMPTY;
         }
         try {
@@ -57,22 +58,22 @@ public final class TierlistLoader {
             plugin.getLogger()
                     .info(
                             gameLog(
-                                    MessageConfig.logText("logs.games.Bingo.tiers.load-1"),
+                                    MessageConfig.logText("logs.games.Bingo.tiers.tag"),
                                     MessageConfig.logText(
-                                            "logs.games.Bingo.tiers.load-5",
+                                            "logs.games.Bingo.tiers.loaded",
                                             name,
                                             (tierlist.isEmpty()
                                                     ? MessageConfig.logText(
-                                                            "logs.games.Bingo.tiers.load-4")
+                                                            "logs.games.Bingo.tiers.no-valid-rules")
                                                     : ""))));
             return tierlist;
         } catch (Exception e) {
             plugin.getLogger()
                     .warning(
                             gameLog(
-                                    MessageConfig.logText("logs.games.Bingo.tiers.load-1"),
+                                    MessageConfig.logText("logs.games.Bingo.tiers.tag"),
                                     MessageConfig.logText(
-                                            "logs.games.Bingo.tiers.load-3",
+                                            "logs.games.Bingo.tiers.parse-failed",
                                             name,
                                             e.getMessage())));
             return Tierlist.EMPTY;
@@ -84,8 +85,9 @@ public final class TierlistLoader {
         if (tiers == null) {
             log.warning(
                     gameLog(
-                            MessageConfig.logText("logs.games.Bingo.tiers.load-1"),
-                            MessageConfig.logText("logs.games.Bingo.tiers.parse-1", sourceName)));
+                            MessageConfig.logText("logs.games.Bingo.tiers.tag"),
+                            MessageConfig.logText(
+                                    "logs.games.Bingo.tiers.missing-section", sourceName)));
             return Tierlist.EMPTY;
         }
         Map<Difficulty, List<String>> map = new EnumMap<>(Difficulty.class);
@@ -94,9 +96,11 @@ public final class TierlistLoader {
             if (tier == null) {
                 log.warning(
                         gameLog(
-                                MessageConfig.logText("logs.games.Bingo.tiers.load-1"),
+                                MessageConfig.logText("logs.games.Bingo.tiers.tag"),
                                 MessageConfig.logText(
-                                        "logs.games.Bingo.tiers.parse-2", sourceName, key)));
+                                        "logs.games.Bingo.tiers.invalid-difficulty",
+                                        sourceName,
+                                        key)));
                 continue;
             }
             List<String> tokens = new ArrayList<>(tiers.getStringList(key));
@@ -111,9 +115,9 @@ public final class TierlistLoader {
             plugin.getLogger()
                     .warning(
                             gameLog(
-                                    MessageConfig.logText("logs.games.Bingo.tiers.load-1"),
+                                    MessageConfig.logText("logs.games.Bingo.tiers.tag"),
                                     MessageConfig.logText(
-                                            "logs.games.Bingo.tiers.ensure-bundled-1",
+                                            "logs.games.Bingo.tiers.directory-failed",
                                             dir.getPath())));
             return;
         }
@@ -126,16 +130,16 @@ public final class TierlistLoader {
                 plugin.getLogger()
                         .info(
                                 gameLog(
-                                        MessageConfig.logText("logs.games.Bingo.tiers.load-1"),
+                                        MessageConfig.logText("logs.games.Bingo.tiers.tag"),
                                         MessageConfig.logText(
-                                                "logs.games.Bingo.tiers.ensure-bundled-3", name)));
+                                                "logs.games.Bingo.tiers.generated", name)));
             } catch (IOException e) {
                 plugin.getLogger()
                         .warning(
                                 gameLog(
-                                        MessageConfig.logText("logs.games.Bingo.tiers.load-1"),
+                                        MessageConfig.logText("logs.games.Bingo.tiers.tag"),
                                         MessageConfig.logText(
-                                                "logs.games.Bingo.tiers.ensure-bundled-2",
+                                                "logs.games.Bingo.tiers.export-failed",
                                                 name,
                                                 e.getMessage())));
             }

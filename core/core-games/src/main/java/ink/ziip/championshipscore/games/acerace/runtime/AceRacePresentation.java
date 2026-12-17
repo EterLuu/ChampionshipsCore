@@ -209,7 +209,7 @@ final class AceRacePresentation {
                 .seeSelf(
                         player.getUniqueId(),
                         visibilityOwner,
-                        MessageConfig.logText("logs.games.AceRace.area.hide-racer-1"));
+                        MessageConfig.logText("logs.games.AceRace.visibility.hidden-at-start"));
         for (Player other : Bukkit.getOnlinePlayers()) {
             if (other.equals(player)) continue;
             if (area.contains(other.getUniqueId())
@@ -330,9 +330,9 @@ final class AceRacePresentation {
                         visibilityOwner,
                         visible
                                 ? MessageConfig.logText(
-                                        "logs.games.AceRace.area.set-racer-visible-2")
+                                        "logs.games.AceRace.visibility.nearby-visible")
                                 : MessageConfig.logText(
-                                        "logs.games.AceRace.area.set-racer-visible-1"));
+                                        "logs.games.AceRace.visibility.hidden-by-race-rules"));
     }
 
     private @NotNull TextDisplay ensureRacerNameDisplay(@NotNull Player racer) {

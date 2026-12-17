@@ -28,7 +28,8 @@ final class SulfurShootout {
             for (int y = point.getBlockY(); y <= point.getBlockY() + 1; y++)
                 if (!world.getBlockAt(point.getBlockX(), y, point.getBlockZ()).isPassable())
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("games.SulfurSoccer.validate-penalty-space-1"));
+                            MessageConfig.codeText(
+                                    "games.SulfurSoccer.penalty.positions-obstructed"));
         }
         for (int slot = 0; slot < 3; slot++)
             for (Vector point : layout.paneBlocks(slot))
@@ -36,7 +37,7 @@ final class SulfurShootout {
                         .getType()
                         .isAir())
                     throw new IllegalArgumentException(
-                            MessageConfig.codeText("games.SulfurSoccer.validate-penalty-space-2"));
+                            MessageConfig.codeText("games.SulfurSoccer.penalty.panes-obstructed"));
     }
 
     SulfurSoccerPenaltyLayout penaltyLayout() {

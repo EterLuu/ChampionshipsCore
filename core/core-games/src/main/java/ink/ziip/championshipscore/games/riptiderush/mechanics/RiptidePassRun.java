@@ -131,7 +131,7 @@ public final class RiptidePassRun implements AutoCloseable {
                                         + display.subtitle()
                                         + " &#bababa• "
                                         + MessageConfig.codeText(
-                                                "games.RiptideRush.pass-run.tick-1",
+                                                "games.RiptideRush.answer-countdown",
                                                 String.format(
                                                         Locale.ROOT, "%.1f", remaining / 20D)));
             }
@@ -214,7 +214,8 @@ public final class RiptidePassRun implements AutoCloseable {
                     if (!adapted.setBlock(
                             BlockVector3.at(x, y, z), cell.block(), SideEffectSet.none()))
                         throw new IllegalStateException(
-                                MessageConfig.logText("logs.games.RiptideRush.pass-run.render-1"));
+                                MessageConfig.logText(
+                                        "logs.games.RiptideRush.moving-wall.display-spawn-failed"));
                     block.getState().update(true, false);
                 }
             }

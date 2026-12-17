@@ -26,8 +26,7 @@ public final class RiptideCoursePlanner {
             RiptideRushConfig c, RiptideLevelTemplate template, long seed) {
         if (template.variant().equals("CUSTOM") && template.blueprint() == null)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "studio.games.RiptideRush.course-planner.template-preview-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.trial.unsaved-building"));
         var g = c.resolveGeometry();
         validateEnvironment(c, g);
         int step =
@@ -39,8 +38,7 @@ public final class RiptideCoursePlanner {
                                         : .5));
         if (step < 16 || step + g.halfLength() + 8 >= g.totalSteps())
             throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "studio.games.RiptideRush.course-planner.template-preview-2"));
+                    MessageConfig.codeText("studio.games.RiptideRush.trial.route-too-short"));
         Random random = new Random(seed);
         var variants =
                 new ArrayList<>(
@@ -56,7 +54,7 @@ public final class RiptideCoursePlanner {
         if (variants.isEmpty())
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.RiptideRush.course-planner.template-preview-3"));
+                            "studio.games.RiptideRush.trial.insufficient-transfer-time"));
         String variant = variants.get(random.nextInt(variants.size()));
         var level =
                 new RiptideCoursePlan.Level(
@@ -95,11 +93,11 @@ public final class RiptideCoursePlanner {
         throw new IllegalArgumentException(
                 config.isAdaptiveLayout()
                         ? MessageConfig.codeText(
-                                "studio.games.RiptideRush.course-planner.adaptive-no-fit",
+                                "studio.games.RiptideRush.course.adaptive-no-fit",
                                 minimum,
                                 geometry.totalSteps(),
                                 config.getTimer() - config.getTimeReserveSeconds())
-                        : MessageConfig.codeText("studio.games.RiptideRush.course-planner.plan-1"));
+                        : MessageConfig.codeText("studio.games.RiptideRush.course.no-safe-route"));
     }
 
     /** Checks configuration and pool capacity without attempting a course arrangement. */
@@ -121,7 +119,7 @@ public final class RiptideCoursePlanner {
                     || building.height() > config.getClearHeight())
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
-                                "studio.games.RiptideRush.course-planner.validate-inputs-1",
+                                "studio.games.RiptideRush.course.building-size-mismatch",
                                 template.name()));
             if (template.type() == RiptideLevelType.COLOR_FLOOR)
                 RiptideBlueprint.validateFloor(
@@ -141,7 +139,7 @@ public final class RiptideCoursePlanner {
             if (available < needed)
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
-                                "studio.games.RiptideRush.course-planner.validate-inputs-2",
+                                "studio.games.RiptideRush.course.insufficient-levels",
                                 type.displayName(),
                                 needed,
                                 available));
@@ -253,13 +251,11 @@ public final class RiptideCoursePlanner {
                 || c.getRhythmCount() < 0
                 || total > 64)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "studio.games.RiptideRush.course-planner.validate-settings-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.course.invalid-quotas"));
         int spacing = (int) (g.totalSteps() / (total + 1D));
         if (spacing < Math.max(c.getMinimumLevelSpacing(), g.raftLength() + 5))
             throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "studio.games.RiptideRush.course-planner.validate-settings-2"));
+                    MessageConfig.codeText("studio.games.RiptideRush.course.insufficient-spacing"));
         validateEnvironment(c, g);
     }
 
@@ -272,26 +268,23 @@ public final class RiptideCoursePlanner {
                 || c.getClearHeight() < 5
                 || c.getClearHeight() > 16)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "studio.games.RiptideRush.course-planner.validate-environment-1"));
+                    MessageConfig.codeText("studio.games.RiptideRush.course.invalid-dimensions"));
         if (c.getTimer() < 1 || c.getTimer() > 3600 || !c.hasValidMovementSpeeds())
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
-                            "studio.games.RiptideRush.course-planner.validate-environment-2"));
+                            "studio.games.RiptideRush.course.invalid-speed-or-duration"));
         if (c.getMinimumOperand() < 0
                 || c.getMaximumOperand() < c.getMinimumOperand()
                 || c.getMaximumOperand() > Integer.MAX_VALUE / 2)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "studio.games.RiptideRush.course-planner.validate-environment-3"));
+                    MessageConfig.codeText("studio.games.RiptideRush.course.invalid-math-range"));
         if (c.getMathPreviewBlocks() < 1
                 || !Double.isFinite(c.getHorizontalPadding())
                 || c.getHorizontalPadding() < 0
                 || !Double.isFinite(c.getFallDistance())
                 || c.getFallDistance() <= 0)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "studio.games.RiptideRush.course-planner.validate-environment-4"));
+                    MessageConfig.codeText("studio.games.RiptideRush.course.invalid-distances"));
     }
 
     /**

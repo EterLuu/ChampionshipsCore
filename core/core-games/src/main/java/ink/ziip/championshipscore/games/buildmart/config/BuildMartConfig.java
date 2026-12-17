@@ -392,12 +392,10 @@ public class BuildMartConfig extends BaseGameConfig {
                             LogText.formatGameLog(
                                     GameTypeEnum.BuildMart,
                                     areaName,
+                                    MessageConfig.logText("logs.games.BuildMart.base.config-tag"),
+                                    MessageConfig.logText("logs.games.BuildMart.base.save-tag"),
                                     MessageConfig.logText(
-                                            "logs.games.BuildMart.config.set-base-location-1"),
-                                    MessageConfig.logText(
-                                            "logs.games.BuildMart.config.set-base-location-2"),
-                                    MessageConfig.logText(
-                                            "logs.games.BuildMart.config.set-base-location-3",
+                                            "logs.games.BuildMart.base.save-failed",
                                             exception.getMessage())));
         }
     }
@@ -540,11 +538,10 @@ public class BuildMartConfig extends BaseGameConfig {
                                         GameTypeEnum.BuildMart,
                                         areaName,
                                         MessageConfig.logText(
-                                                "logs.games.BuildMart.config.set-material-zones-1"),
+                                                "logs.games.BuildMart.material-zones.tag"),
+                                        MessageConfig.logText("logs.games.BuildMart.base.save-tag"),
                                         MessageConfig.logText(
-                                                "logs.games.BuildMart.config.set-base-location-2"),
-                                        MessageConfig.logText(
-                                                "logs.games.BuildMart.config.set-material-zones-5")));
+                                                "logs.games.BuildMart.material-zones.manifest-rollback")));
                 return false;
             }
             return true;
@@ -559,11 +556,11 @@ public class BuildMartConfig extends BaseGameConfig {
                                         GameTypeEnum.BuildMart,
                                         areaName,
                                         MessageConfig.logText(
-                                                "logs.games.BuildMart.config.set-material-zones-1"),
+                                                "logs.games.BuildMart.material-zones.tag"),
                                         MessageConfig.logText(
-                                                "logs.games.BuildMart.config.set-material-zones-2"),
+                                                "logs.games.BuildMart.material-zones.rollback-tag"),
                                         MessageConfig.logText(
-                                                "logs.games.BuildMart.config.set-material-zones-3",
+                                                "logs.games.BuildMart.material-zones.rollback-failed",
                                                 rollbackException.getMessage())));
             }
             plugin.getLogger()
@@ -571,12 +568,10 @@ public class BuildMartConfig extends BaseGameConfig {
                             LogText.formatGameLog(
                                     GameTypeEnum.BuildMart,
                                     areaName,
+                                    MessageConfig.logText("logs.games.BuildMart.base.config-tag"),
+                                    MessageConfig.logText("logs.games.BuildMart.base.save-tag"),
                                     MessageConfig.logText(
-                                            "logs.games.BuildMart.config.set-base-location-1"),
-                                    MessageConfig.logText(
-                                            "logs.games.BuildMart.config.set-base-location-2"),
-                                    MessageConfig.logText(
-                                            "logs.games.BuildMart.config.set-material-zones-4",
+                                            "logs.games.BuildMart.material-zones.save-failed",
                                             exception.getMessage())));
             return false;
         }
@@ -604,11 +599,11 @@ public class BuildMartConfig extends BaseGameConfig {
                                     GameTypeEnum.BuildMart,
                                     areaName,
                                     MessageConfig.logText(
-                                            "logs.games.BuildMart.config.set-material-zones-1"),
+                                            "logs.games.BuildMart.material-zones.tag"),
                                     MessageConfig.logText(
-                                            "logs.games.BuildMart.config.delete-material-zone-snapshot-1"),
+                                            "logs.games.BuildMart.material-zones.delete-tag"),
                                     MessageConfig.logText(
-                                            "logs.games.BuildMart.config.delete-material-zone-snapshot-2",
+                                            "logs.games.BuildMart.material-zones.snapshot-delete-failed",
                                             snapshot.getName())));
         }
     }

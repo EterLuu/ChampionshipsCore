@@ -84,6 +84,12 @@ def coordinate_errors(text: str) -> list[str]:
 
 
 LEGACY_COLOR = re.compile(r"§|&(?:#[0-9a-f]{6}|[0-9a-fk-orx])", re.IGNORECASE)
+# Match block and inline keys, skipping quoted message text and trailing comments.
+MESSAGE_KEY = re.compile(
+    r"""(?:^\s*(?:-\s+)?|[{,]\s*)['"]?([\w.-]+)['"]?\s*:"""
+    r"""|"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|#.*"""
+)
+NUMBERED_SEGMENT = re.compile(r"[0-9]+(?:\.|$)")
 PRESENTATION_YAML = {
     "config.yml",
     "games.yml",
@@ -102,6 +108,10 @@ def resource_errors(relative: Path, text: str, game_resource: bool) -> list[str]
         for number, line in enumerate(text.splitlines(), 1):
             if LEGACY_COLOR.search(line):
                 errors.append(f"line {number}: use MiniMessage instead of legacy color codes")
+            if relative.name == "message.yml":
+                for key in MESSAGE_KEY.finditer(line):
+                    if key[1] and NUMBERED_SEGMENT.search(key[1]):
+                        errors.append(f"line {number}: message key ends in digits: {key[1]}")
     if relative.name == "schedule-message.yml" or relative.parts[-2:] == ("bingo", "config.yml"):
         errors.append("retired resource, use games.yml or rules.yml")
     if game_resource and relative.name in {"area.yml", "template.yml"}:
@@ -116,6 +126,10 @@ def resource_errors(relative: Path, text: str, game_resource: bool) -> list[str]
 
 
 def test_resource_errors() -> None:
+    for key in ("constructor-3", "'audit-12'", '"msg1"', "step_2", "group-1.child"):
+        assert resource_errors(Path("message.yml"), f"root:\n  {key}: value", False)
+        assert resource_errors(Path("message.yml"), f"root: {{nested: {{{key}: value}}}}", False)
+    assert not resource_errors(Path("message.yml"), 'track-1-spawn: "x, point-2: %arg1%"', False)
     assert coordinate_errors("point: {x: 1, y: 2, z: 3, pitch: 0, yaw: 0}")
     assert coordinate_errors("  pitch: 0\n  yaw: 0")
     assert coordinate_errors("- 'custom:world:-1.1:2:3:4:5e-2'")

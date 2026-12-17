@@ -766,7 +766,7 @@ public final class DailyManager extends BaseManager {
                 .info(
                         LogText.formatModuleLog(
                                 "Daily",
-                                MessageConfig.logText("logs.server.daily.cleanup-1"),
+                                MessageConfig.logText("logs.server.daily.cleanup-tag"),
                                 "game=" + session.game() + " players=" + players.size()));
         isolationService.unregister(session);
         plugin.getTeamManager().removeTransientTeams(session.teams());

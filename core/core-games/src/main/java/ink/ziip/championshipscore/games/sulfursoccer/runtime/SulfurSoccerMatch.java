@@ -26,7 +26,7 @@ public final class SulfurSoccerMatch {
         regulationTicks = Math.multiplyExact(duration, 20);
         if (goalsToWin < 1)
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("games.SulfurSoccer.match.constructor-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.match.invalid-goal-target"));
         this.goalsToWin = goalsToWin;
     }
 
@@ -45,7 +45,7 @@ public final class SulfurSoccerMatch {
                 || rightGoals != 0
                 || leftGoals != 0)
             throw new IllegalStateException(
-                    MessageConfig.codeText("games.SulfurSoccer.match.start-warmup-1"));
+                    MessageConfig.codeText("games.SulfurSoccer.match.warmup-too-late"));
         warmupTicks = Math.multiplyExact(seconds, 20);
         playing = true;
     }

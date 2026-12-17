@@ -14,8 +14,7 @@ public final class ConfiguredArenaGrid implements ArenaGrid {
 
     public ConfiguredArenaGrid(List<Vector> origins) {
         if (origins.isEmpty())
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.configured-arena-grid.constructor-1"));
+            throw new IllegalArgumentException(MessageConfig.codeText("studio.layout.empty-grid"));
         this.origins = origins.stream().map(Vector::clone).toList();
     }
 
@@ -23,7 +22,7 @@ public final class ConfiguredArenaGrid implements ArenaGrid {
     public Vector origin(int index) {
         if (index < 0 || index >= origins.size())
             throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.configured-arena-grid.origin-1"));
+                    MessageConfig.codeText("studio.layout.copy-out-of-range"));
         return origins.get(index).clone();
     }
 }

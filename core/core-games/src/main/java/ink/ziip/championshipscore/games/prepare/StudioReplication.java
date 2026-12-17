@@ -316,8 +316,7 @@ public final class StudioReplication {
     private void sync(Player player) throws IOException {
         var region = source();
         if (region == null)
-            throw new IOException(
-                    MessageConfig.codeText("studio.four-arena-config.boundary-missing"));
+            throw new IOException(MessageConfig.codeText("studio.four-arenas.boundary-missing"));
         if (count() < 1) changeCount(config instanceof HotyCodyDuskyConfig ? 2 : 1);
         if (count() > maxCount() || previousCount() > maxCount() + 1)
             throw new IOException("replication.count");
@@ -343,12 +342,12 @@ public final class StudioReplication {
                         .skip(1)
                         .anyMatch(sourceBox::overlaps))
                     throw new IOException(
-                            MessageConfig.codeText("studio.four-arena-config.source-overlap"));
+                            MessageConfig.codeText("studio.four-arenas.source-overlap"));
             }
             edits.saveCuboidAsSchematic(world, region.min(), region.size(), file);
             if (!region.size().equals(edits.getSchematicDimensions(file)))
                 throw new IOException(
-                        MessageConfig.codeText("studio.four-arena-config.template-mismatch"));
+                        MessageConfig.codeText("studio.four-arenas.template-mismatch"));
             if (config instanceof BuildMartConfig c) c.setBaseSourceOrigin(region.min());
             if (config instanceof CraftingFeastConfig c) {
                 ArenaPreparer.clearAdditionalCopies(

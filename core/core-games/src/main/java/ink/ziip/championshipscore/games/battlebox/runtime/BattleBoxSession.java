@@ -126,8 +126,8 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 || geometry.getSpectatorSpawn() == null) {
             slot.log(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.BattleBox.area.try-start-game-1"),
-                    MessageConfig.logText("logs.games.BattleBox.area.try-start-game-3"));
+                    MessageConfig.logText("logs.games.BattleBox.session.start-tag"),
+                    MessageConfig.logText("logs.games.BattleBox.session.incomplete-map"));
             throw new IllegalArgumentException("Invalid arena geometry");
         }
         match = new BattleBoxMatch(copyIndex, rightTeam(), leftTeam(), geometry);

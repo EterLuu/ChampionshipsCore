@@ -13,8 +13,7 @@ import java.util.logging.Level;
 /** Main-thread owner of the shared start barrier and each request's chunk tickets. */
 public final class GamePreload {
 
-    private static final String LOG_KEY =
-            "logs.games.common.session.start-game-preparation-after-preload-1";
+    private static final String LOG_KEY = "logs.games.common.preload.chunk-tag";
     private final SlotLifecycle<?> area;
     private volatile CompletableFuture<Void> gate;
     private volatile Request current;
@@ -97,7 +96,7 @@ public final class GamePreload {
                                 if (!request.tickets.isEmpty())
                                     log(
                                             MessageConfig.logText(
-                                                    "logs.games.common.session.start-game-preparation-after-preload-3",
+                                                    "logs.games.common.preload.completed",
                                                     request.tickets.size()));
                                 try {
                                     area.prepareAfterPreload();
@@ -113,10 +112,7 @@ public final class GamePreload {
         var introduction = area.resolveIntroductionSpawnPoint();
         if (introduction != null) locations.add(introduction);
         if (!locations.isEmpty())
-            log(
-                    MessageConfig.logText(
-                            "logs.games.common.session.start-game-preparation-after-preload-2",
-                            locations.size()));
+            log(MessageConfig.logText("logs.games.common.preload.started", locations.size()));
         return ArenaChunkPreloader.preload(
                 area.plugin,
                 locations,

@@ -283,9 +283,9 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     void missingWorld() {
         slot.log(
                 Level.WARNING,
-                MessageConfig.logText("logs.games.Bingo.area.start-game-progress-1"),
+                MessageConfig.logText("logs.games.Bingo.session.world-tag"),
                 MessageConfig.logText(
-                        "logs.games.Bingo.area.start-game-progress-2", slot.getWorldName()));
+                        "logs.games.Bingo.session.world-missing", slot.getWorldName()));
         failPlacement(new IllegalStateException("Bingo world unavailable: " + slot.getWorldName()));
     }
 

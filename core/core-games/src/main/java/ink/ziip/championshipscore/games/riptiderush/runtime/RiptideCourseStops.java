@@ -142,7 +142,7 @@ final class RiptideCourseStops implements AutoCloseable {
         }
         area.logChallenge(
                 Level.INFO,
-                MessageConfig.codeText("games.RiptideRush.show-color-floor-round-1"),
+                MessageConfig.codeText("games.RiptideRush.color-floor-round"),
                 "stage="
                         + floorNumber
                         + " round="
@@ -177,7 +177,7 @@ final class RiptideCourseStops implements AutoCloseable {
                 boolean correct = colorFloorRun.matches(feet, geometry, completedSteps);
                 area.logChallenge(
                         Level.INFO,
-                        MessageConfig.codeText("games.RiptideRush.tick-color-floor-1"),
+                        MessageConfig.codeText("games.RiptideRush.floor-verdict"),
                         "player="
                                 + player.getName()
                                 + " stage="
@@ -224,7 +224,7 @@ final class RiptideCourseStops implements AutoCloseable {
         dodgeEntities = new RiptideDodgeEntities(geometry, completedSteps);
         area.logChallenge(
                 Level.INFO,
-                MessageConfig.codeText("games.RiptideRush.begin-reached-dodge-1"),
+                MessageConfig.codeText("games.RiptideRush.dodge-challenge"),
                 "phase="
                         + phase
                         + " variant="

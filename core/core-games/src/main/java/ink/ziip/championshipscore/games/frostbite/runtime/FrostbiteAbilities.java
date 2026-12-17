@@ -474,7 +474,8 @@ final class FrostbiteAbilities {
                         area.supplyHints.announce(
                                 p,
                                 LegacyText.component(
-                                        MessageConfig.codeText("games.FrostbiteFrenzy.collect-1")),
+                                        MessageConfig.codeText(
+                                                "games.FrostbiteFrenzy.inventory-full")),
                                 area.tick);
                     }
                     return;

@@ -303,10 +303,9 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                 if (plugin.getTeamManager().getTeamByPlayer(uuid) != null) {
                     slot.log(
                             Level.INFO,
+                            MessageConfig.logText("logs.games.HotyCodyDusky.session.player-tag"),
                             MessageConfig.logText(
-                                    "logs.games.HotyCodyDusky.team-area.start-game-progress-1"),
-                            MessageConfig.logText(
-                                    "logs.games.HotyCodyDusky.team-area.start-game-progress-2",
+                                    "logs.games.HotyCodyDusky.session.offline-elimination",
                                     plugin.getPlayerManager().getPlayerName(uuid),
                                     uuid));
                 }

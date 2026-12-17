@@ -85,8 +85,8 @@ public class CommandManager extends BaseManager {
                             Level.WARNING,
                             LogText.formatModuleLog(
                                     "Command",
-                                    MessageConfig.logText("logs.server.command.unload-1"),
-                                    MessageConfig.logText("logs.server.command.unload-2")),
+                                    MessageConfig.logText("logs.server.command.unload-tag"),
+                                    MessageConfig.logText("logs.server.command.unregister-failed")),
                             e);
         }
     }

@@ -39,7 +39,7 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
         steps.add(
                 selection(
                         "field",
-                        MessageConfig.codeText("studio.games.SulfurSoccer.build-steps-1"),
+                        MessageConfig.codeText("studio.games.SulfurSoccer.step.boundary"),
                         Material.BEDROCK,
                         SulfurSoccerConfig::getAreaPos1,
                         SulfurSoccerConfig::getAreaPos2,
@@ -50,7 +50,7 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
         steps.add(
                 selection(
                         "right-half",
-                        MessageConfig.codeText("studio.games.SulfurSoccer.build-steps-2"),
+                        MessageConfig.codeText("studio.games.SulfurSoccer.step.right-half"),
                         Material.RED_WOOL,
                         SulfurSoccerConfig::getRightAreaPos1,
                         SulfurSoccerConfig::getRightAreaPos2,
@@ -61,7 +61,7 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
         steps.add(
                 selection(
                         "left-half",
-                        MessageConfig.codeText("studio.games.SulfurSoccer.build-steps-3"),
+                        MessageConfig.codeText("studio.games.SulfurSoccer.step.left-half"),
                         Material.BLUE_WOOL,
                         SulfurSoccerConfig::getLeftAreaPos1,
                         SulfurSoccerConfig::getLeftAreaPos2,
@@ -72,7 +72,7 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
         steps.add(
                 selection(
                         "right-goal",
-                        MessageConfig.codeText("studio.games.SulfurSoccer.build-steps-4"),
+                        MessageConfig.codeText("studio.games.SulfurSoccer.step.right-goal"),
                         Material.RED_STAINED_GLASS,
                         SulfurSoccerConfig::getRightGoalPos1,
                         SulfurSoccerConfig::getRightGoalPos2,
@@ -83,7 +83,7 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
         steps.add(
                 selection(
                         "left-goal",
-                        MessageConfig.codeText("studio.games.SulfurSoccer.build-steps-5"),
+                        MessageConfig.codeText("studio.games.SulfurSoccer.step.left-goal"),
                         Material.BLUE_STAINED_GLASS,
                         SulfurSoccerConfig::getLeftGoalPos1,
                         SulfurSoccerConfig::getLeftGoalPos2,
@@ -94,28 +94,28 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
         steps.add(
                 point(
                         "ball",
-                        MessageConfig.codeText("studio.games.SulfurSoccer.build-steps-6"),
+                        MessageConfig.codeText("studio.games.SulfurSoccer.step.ball-spawn"),
                         Material.SLIME_BALL,
                         SulfurSoccerConfig::getBallSpawnPoint,
                         SulfurSoccerConfig::setBallSpawnPoint));
         steps.add(
                 point(
                         "spectator",
-                        MessageConfig.codeText("studio.games.SulfurSoccer.build-steps-7"),
+                        MessageConfig.codeText("studio.games.SulfurSoccer.step.spectator"),
                         Material.ENDER_EYE,
                         SulfurSoccerConfig::getSpectatorSpawnPoint,
                         SulfurSoccerConfig::setSpectatorSpawnPoint));
         steps.add(
                 spawns(
                         "right-spawns",
-                        MessageConfig.codeText("studio.games.SulfurSoccer.build-steps-8"),
+                        MessageConfig.codeText("studio.games.SulfurSoccer.step.right-spawns"),
                         Material.RED_CONCRETE,
                         SulfurSoccerConfig::getRightSpawnPoints,
                         SulfurSoccerConfig::setRightSpawnPoints));
         steps.add(
                 spawns(
                         "left-spawns",
-                        MessageConfig.codeText("studio.games.SulfurSoccer.build-steps-9"),
+                        MessageConfig.codeText("studio.games.SulfurSoccer.step.left-spawns"),
                         Material.BLUE_CONCRETE,
                         SulfurSoccerConfig::getLeftSpawnPoints,
                         SulfurSoccerConfig::setLeftSpawnPoints));
@@ -190,12 +190,15 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
         return new WeSelectionStep(
                 key,
                 LegacyText.component(name),
-                Component.text(MessageConfig.codeText("studio.games.SulfurSoccer.selection-1")),
+                Component.text(
+                        MessageConfig.codeText(
+                                "studio.games.SulfurSoccer.instructions.goal-selection")),
                 icon,
                 t -> first.apply(cfg(t)) != null && second.apply(cfg(t)) != null,
                 (t, v) -> setter.accept(cfg(t), v),
                 CoreMessages.formatAdminSuccess(
-                        MessageConfig.codeText("studio.games.SulfurSoccer.selection-2", name)));
+                        MessageConfig.codeText(
+                                "studio.games.SulfurSoccer.instructions.selection-saved", name)));
     }
 
     private static StandAndRunStep point(
@@ -207,12 +210,15 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
         return new StandAndRunStep(
                 key,
                 LegacyText.component(name),
-                Component.text(MessageConfig.codeText("studio.games.SulfurSoccer.point-1")),
+                Component.text(
+                        MessageConfig.codeText(
+                                "studio.games.SulfurSoccer.instructions.point-selection")),
                 icon,
                 t -> getter.apply(cfg(t)) != null,
                 (t, l) -> setter.accept(cfg(t), l),
                 CoreMessages.formatAdminSuccess(
-                        MessageConfig.codeText("studio.games.SulfurSoccer.selection-2", name)));
+                        MessageConfig.codeText(
+                                "studio.games.SulfurSoccer.instructions.selection-saved", name)));
     }
 
     private static ListStep spawns(
@@ -224,7 +230,9 @@ public final class SulfurSoccerPrepareFlow extends SnapshotMapPrepareFlow {
         return new ListStep(
                 key,
                 LegacyText.component(name),
-                Component.text(MessageConfig.codeText("studio.games.SulfurSoccer.spawns-1")),
+                Component.text(
+                        MessageConfig.codeText(
+                                "studio.games.SulfurSoccer.instructions.spawn-placement")),
                 icon,
                 t -> getter.apply(cfg(t)),
                 (t, list) -> setter.accept(cfg(t), list),

@@ -58,7 +58,7 @@ docs/
 | 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | [21 项架构矩阵](04-development/06-game-integration.md#二十一项游戏场地与会话架构矩阵)、[接入骨架](04-development/06-game-integration.md#新游戏接入骨架)与[动态分区](04-development/06-game-integration.md#地图副本与动态分区缩放) |
 | 4.7 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | [场地阶段](04-development/07-match-lifecycle.md#场地阶段)、事件作用域、游戏时钟、结算与跨轮交接 |
 | 4.8 | [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库迁移、积分重放、赛事同步与发布 |
-| 4.9 | [配置快照、MiniMessage、声明式 GUI 与展示资源](04-development/09-presentation-resources.md) | 配置版本、游戏展示目录、消息分区、语义色与前缀、共享按钮与游戏卡片覆盖、原生侧栏、PAPI 和跨服展示 |
+| 4.9 | [配置快照、MiniMessage、声明式 GUI 与展示资源](04-development/09-presentation-resources.md) | 配置版本、游戏展示目录、[消息键命名与迁移](04-development/09-presentation-resources.md#消息键命名与迁移)、语义色与前缀、共享按钮与游戏卡片覆盖、原生侧栏、PAPI 和跨服展示 |
 | 4.10 | [Bingo 共享引擎与 Folia Worker 开发准则](04-development/10-bingo-development.md) | 本地会话与远端场次、题库、判题、赛果、重放与世界交还 |
 
 ## 5. 检查与验证（05-validation）

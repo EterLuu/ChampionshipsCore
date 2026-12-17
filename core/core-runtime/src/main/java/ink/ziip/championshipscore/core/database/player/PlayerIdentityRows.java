@@ -56,9 +56,7 @@ final class PlayerIdentityRows {
         UUID source = sources.isEmpty() ? replacement : sources.iterator().next();
         if (source == null)
             return PlayerIdentityMigrationResult.failed(
-                    name,
-                    null,
-                    MessageConfig.logText("logs.database.player.migrate-name-change-2"));
+                    name, null, MessageConfig.logText("logs.database.player.old-uuid-missing"));
         return apply(db, oldName, name, source, replacement == null ? source : replacement);
     }
 

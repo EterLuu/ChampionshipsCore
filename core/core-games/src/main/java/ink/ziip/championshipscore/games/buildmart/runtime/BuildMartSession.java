@@ -140,8 +140,8 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         if (!configured)
             slot.log(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.BuildMart.area.can-start-configured-map-1"),
-                    MessageConfig.logText("logs.games.BuildMart.area.can-start-configured-map-2"));
+                    MessageConfig.logText("logs.games.BuildMart.session.start-tag"),
+                    MessageConfig.logText("logs.games.BuildMart.session.invalid-map-or-capacity"));
         return configured;
     }
 
@@ -169,7 +169,8 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         File schematic = config.getBaseSchematicFile();
         if (world == null || !schematic.isFile() || config.getBaseCount() < 1)
             throw new IllegalStateException(
-                    MessageConfig.logText("logs.games.BuildMart.area.restore-map-region-1"));
+                    MessageConfig.logText(
+                            "logs.games.BuildMart.session.reset-prerequisites-missing"));
         try {
             ArenaPreparer.restoreCopies(
                     plugin, world, schematic, config.getBaseGrid(), config.getBaseCount() + 1);
@@ -190,8 +191,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
             }
         } catch (Exception exception) {
             throw new IllegalStateException(
-                    MessageConfig.logText("logs.games.BuildMart.area.restore-map-region-2"),
-                    exception);
+                    MessageConfig.logText("logs.games.BuildMart.session.reset-failed"), exception);
         }
     }
 
@@ -235,10 +235,9 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         if (world == null) {
             slot.log(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.BuildMart.area.start-game-progress-1"),
+                    MessageConfig.logText("logs.games.BuildMart.session.world-tag"),
                     MessageConfig.logText(
-                            "logs.games.BuildMart.area.start-game-progress-2",
-                            slot.getWorldName()));
+                            "logs.games.BuildMart.session.world-missing", slot.getWorldName()));
             abortAndReset();
             return;
         }
@@ -350,9 +349,9 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         } catch (Exception exception) {
             slot.log(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.BuildMart.area.restore-material-zone-1"),
+                    MessageConfig.logText("logs.games.BuildMart.session.material-zone-tag"),
                     MessageConfig.logText(
-                            "logs.games.BuildMart.area.restore-material-zone-2",
+                            "logs.games.BuildMart.session.snapshot-restore-failed",
                             zone.snapshotId(),
                             exception.getMessage()));
         }

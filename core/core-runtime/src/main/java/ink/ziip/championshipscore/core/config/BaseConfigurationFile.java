@@ -95,11 +95,9 @@ public abstract class BaseConfigurationFile {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "Config",
+                                    MessageConfig.logText("logs.server.config-file.load-tag"),
                                     MessageConfig.logText(
-                                            "logs.server.configuration.initialize-configuration-checked-1"),
-                                    MessageConfig.logText(
-                                            "logs.server.configuration.initialize-configuration-checked-2",
-                                            getFileName())),
+                                            "logs.server.config-file.load-failed", getFileName())),
                             exception);
             return false;
         }
@@ -212,11 +210,9 @@ public abstract class BaseConfigurationFile {
                             Level.SEVERE,
                             LogText.formatModuleLog(
                                     "Config",
+                                    MessageConfig.logText("logs.server.config-file.save-tag"),
                                     MessageConfig.logText(
-                                            "logs.server.configuration.save-options-1"),
-                                    MessageConfig.logText(
-                                            "logs.server.configuration.save-options-2",
-                                            getFileName())),
+                                            "logs.server.config-file.save-failed", getFileName())),
                             exception);
             return false;
         }
@@ -364,9 +360,9 @@ public abstract class BaseConfigurationFile {
                                     LogText.formatModuleLog(
                                             "Config",
                                             MessageConfig.logText(
-                                                    "logs.server.configuration.initialize-configuration-checked-1"),
+                                                    "logs.server.config-file.load-tag"),
                                             MessageConfig.logText(
-                                                    "logs.server.configuration.load-from-configuration-1",
+                                                    "logs.server.config-file.missing-path",
                                                     getFileName(),
                                                     option.path())));
                 }
@@ -439,7 +435,7 @@ public abstract class BaseConfigurationFile {
         if (actual != expected)
             throw new IllegalArgumentException(
                     MessageConfig.logText(
-                            "logs.server.configuration.validate-version-1",
+                            "logs.server.config-file.version-mismatch",
                             fileName,
                             actual,
                             expected));

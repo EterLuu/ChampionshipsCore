@@ -74,7 +74,7 @@ public final class RiptideCourseGenerator {
             return CompletableFuture.failedFuture(
                     new IllegalStateException(
                             MessageConfig.codeText(
-                                    "studio.games.RiptideRush.course-generator.schedule-1")));
+                                    "studio.games.RiptideRush.course.generation-in-progress")));
         var future = new CompletableFuture<Boolean>();
         var platform = config.resolveFinishPlatform();
         var platformSession = platform == null ? null : platform.open(geometry);

@@ -93,8 +93,8 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                 || geometry.getRightZone().getEscapeeSpawns().isEmpty()) {
             slot.log(
                     Level.WARNING,
-                    MessageConfig.logText("logs.games.ParkourTag.area.try-start-game-1"),
-                    MessageConfig.logText("logs.games.ParkourTag.area.try-start-game-3"));
+                    MessageConfig.logText("logs.games.ParkourTag.session.start-tag"),
+                    MessageConfig.logText("logs.games.ParkourTag.session.incomplete-map"));
             throw new IllegalArgumentException("Invalid arena geometry");
         }
         var rotation =
@@ -257,7 +257,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                                                     + formatChaserName(match.getLeftAreaChaser());
                             timerBar.show(
                                     MessageConfig.codeText(
-                                            "games.ParkourTag.begin-game-progress-1",
+                                            "games.ParkourTag.chaser-suffix",
                                             ParkourTagMessages.PARKOUR_TAG_ACTION_BAR_COUNT_DOWN
                                                     .replace(
                                                             "%time%",
@@ -274,7 +274,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
 
     private String formatChaserName(UUID uuid) {
         return uuid == null
-                ? MessageConfig.codeText("games.ParkourTag.format-chaser-name-1")
+                ? MessageConfig.codeText("games.ParkourTag.chaser-pending")
                 : CoreMessages.formatPlayerNameOnly(plugin.getPlayerManager().getPlayerName(uuid));
     }
 

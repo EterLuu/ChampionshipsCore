@@ -97,9 +97,9 @@ public class BuildMartManager
                                 LogText.formatModuleLog(
                                         "BuildMart",
                                         MessageConfig.logText(
-                                                "logs.games.BuildMart.manager.copy-example-blueprints-2"),
+                                                "logs.games.BuildMart.examples.blueprint-tag"),
                                         MessageConfig.logText(
-                                                "logs.games.BuildMart.manager.copy-example-blueprints-3",
+                                                "logs.games.BuildMart.examples.export-failed",
                                                 name,
                                                 e.getMessage())));
             }

@@ -292,7 +292,7 @@ final class CoreServices implements AutoCloseable {
                 .warning(
                         LogText.formatModuleLog(
                                 "Bootstrap",
-                                MessageConfig.logText("logs.bootstrap.finish-manager-bootstrap-2"),
+                                MessageConfig.logText("logs.bootstrap.startup-tag"),
                                 MessageConfig.logText(
                                         "logs.bootstrap.transport-degraded",
                                         transportTimeout.toMillis(),
@@ -322,7 +322,7 @@ final class CoreServices implements AutoCloseable {
                     LogText.formatModuleLog(
                             "Security",
                             "OfflineMode",
-                            MessageConfig.logText("logs.bootstrap.finish-manager-bootstrap-1"));
+                            MessageConfig.logText("logs.bootstrap.offline-mode-warning"));
             if (logManager != null) logManager.important(notice);
             else plugin.getLogger().info(notice);
         }
@@ -337,8 +337,8 @@ final class CoreServices implements AutoCloseable {
             logManager.important(
                     LogText.formatModuleLog(
                             "Bootstrap",
-                            MessageConfig.logText("logs.bootstrap.on-disable-1"),
-                            MessageConfig.logText("logs.bootstrap.on-disable-2")));
+                            MessageConfig.logText("logs.shutdown.tag"),
+                            MessageConfig.logText("logs.shutdown.completed")));
             logManager.close();
             logManager = null;
         }
