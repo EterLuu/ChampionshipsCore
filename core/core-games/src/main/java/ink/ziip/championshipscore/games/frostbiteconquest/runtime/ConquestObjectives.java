@@ -130,7 +130,7 @@ final class ConquestObjectives {
                                         Locale.ROOT, "%.1f", seat.coldRemaining(area.tick) / 20.0))
                         : phase;
         if (!capture.isEmpty())
-            status = status.isEmpty() ? capture : status + " &#bababa• " + capture;
+            status = status.isEmpty() ? capture : status + " <muted>• " + capture;
         player.sendActionBar(LegacyText.component(status));
     }
 
@@ -268,7 +268,7 @@ final class ConquestObjectives {
                             : area.teams.get(ownerTeam).getName() + " " + rateUnit;
             String label = name + " " + state;
             if (!label.equals(area.pointLabels[site]) && area.markers.containsKey(site))
-                area.markers.get(site).text(LegacyText.component("&#24abff" + label));
+                area.markers.get(site).text(LegacyText.component("<info>" + label));
             area.pointLabels[site] = label;
             center.getWorld()
                     .spawnParticle(

@@ -79,15 +79,23 @@ CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.cha
 
 SQL、连接、迁移和 DAO 归 `database`。命令与 GUI 校验权限、解析输入并调用领域服务。改命令同步检查 `ChampionshipPermissions`、`plugin.yml`、别名、帮助、控制台入口及补全。
 
+### 展示和玩法的接入边界
+
+`config.yml` 只保存服务器选项。新增玩法应先在 `config/games.yml` 定义参数与计分，再在 `config/rules.yml` 写说明。局内 HUD 和日志分别归 `games.<PascalCase>` 和 `logs.games.<PascalCase>`，游戏资料统一归 `config/message.yml` 的 `catalog.games.<PascalCase>`。`GameDisplayCatalog` 供工作室、投票、日常、战绩和观战共同读取。
+
+`ThemePalette` 通过 MiniMessage 提供语义色、品牌与前缀。消息键按用途命名，禁止数字尾缀和类名、方法名转储。普通参数按 `%...%` 单次替换，外部值插入普通组件。`config/gui.yml` 以 `use:` 复用 `buttons.*`，只覆盖差异字段，槽位数组写作 `[0, 1, 2]`。侧栏只贡献原生 `{...}` 字段。跨服展示按场次冻结，热重载不能更新已交付的快照。
+
 ## 坐标配置
 
-20 个本地游戏共用模板局部坐标。单点、列表元素和嵌套位置都使用有序 YAML 映射 `{x, y, z, yaw, pitch}`。模板的 `map.yml`、内置草稿和 BuildMart 材料清单禁止写入 `world-name`、`world`、`world_key` 或世界名前缀。方块选区通过 `VectorConfig` 转换为纯 `{x, y, z}`，不写 Bukkit 类型标记。禁止自动序列化 Bukkit Location。
+20 个本地游戏共用模板局部坐标。单点、列表元素和嵌套位置都使用有序 YAML 映射 `{x, y, z, yaw, pitch}`。模板的 `map.yml`、内置草稿和 BuildMart 材料清单禁止写入世界字段、世界名前缀或网格偏移。方块选区通过 `VectorConfig` 转换为纯 `{x, y, z}`，不写 Bukkit 类型标记。禁止自动序列化 Bukkit Location。
 
 ```yaml
 spawn: {x: 10.5, y: 80, z: -20.5, yaw: 90, pitch: 0}
 spawn-points:
   - {x: 10.5, y: 80, z: -20.5, yaw: 90, pitch: 0}
 ```
+
+位置最多保留四位小数，角度最多两位，四舍五入后消除负零。`TemplateConfigNormalizer` 只在内存规范化发布版，新增内容通过草稿和新修订落盘。`current-revision` 选定 `rev_<N>`，世界格式和区块范围另由 `TemplateWorldFormat` 校验。
 
 地图单点字段声明为 `@ConfigOption ConfiguredLocation`。setter 用 `captureLocation`，getter 用 `resolveLocation`。编辑器用 `config.capturePoint(location)` 构建 `List<ConfiguredLocation>`，用 `LocationConfig.writeList` 和 `config.writeCoordinate(section, path, location)` 写入。配置加载时用 `ConfiguredLocation.read` 校验有限数，`acceptWorld` 允许局部点，并在两侧都有世界标识时核对一致性。未挂载时可计算几何，传送、读取方块或检查高度前须确认世界已加载。
 
@@ -98,7 +106,7 @@ var point = view.runtimePoint(raw);
 
 `runtimeView` 只在运行视图中绑定世界并平移 X/Z。[Map Studio](../02-games/03-map-editing.md) 不提供世界绑定步骤。模板目标通过 `bindActiveRuntimeWorld` 在内存中解析临时世界，偏移为零，世界标识不写入 YAML。Bingo 两种执行模式均留在大厅编辑。已投影的坐标列表不能再次应用偏移。详见[世界虚拟化契约](05-world-templates-and-virtualization.md#模板局部坐标)。
 
-只有 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml` 的坐标可显式写 `world`。这些位置使用 `LocationConfig.write` 保留未加载的世界标识。`LobbyReturnLocations` 独立编解码玩家 PDC 返回点，保留完整世界前缀。
+只有 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml` 的坐标使用 `{world, x, y, z, yaw, pitch}`。这些位置使用 `LocationConfig.write` 保留未加载的世界标识。`LobbyReturnLocations` 独立编解码玩家 PDC 返回点，保留完整世界前缀。
 
 新增配置字段通过 `ConfigOption` 和 `ConfigurationValueReader` 加载，不在每个游戏中复制字符串解析器。全局与地图配置使用同一字段加载器，完成整份文档的转换后再发布字段。缺少覆盖值时读取内置默认或字段初值，删除可选点不会继续保留旧传送目标。非法列表项、非有限数字、整数位置的小数和溢出必须报错，不悄悄过滤或截断。
 
@@ -119,7 +127,7 @@ var point = view.runtimePoint(raw);
 
 ## 格式、验证与文档维护
 
-从仓库根目录执行。Java 采用脚本固定版本的 Google Java Format，AOSP 四空格。Python 3.11+ 脚本放 `scripts/`，按 `pyproject.toml` 使用 Ruff。
+从仓库根目录执行。Java 采用脚本固定版本的 Google Java Format，AOSP 四空格。Python 3.11+ 脚本放 `scripts/`，按 `pyproject.toml` 使用 Ruff。首次运行按[开发检查](../../scripts/README.md#开发检查)安装 PyYAML 与 Ruff。
 
 ```bash
 scripts/format-java.sh --check

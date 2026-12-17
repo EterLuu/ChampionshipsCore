@@ -88,10 +88,10 @@ final class SliderStation {
 
     String color() {
         return switch (hall) {
-            case A -> "&#6090ff";
-            case B -> "&#ff6b26";
-            case C -> "&#31e061";
-            case D -> "&#c070ff";
+            case A -> "<#6090ff>";
+            case B -> "<accent>";
+            case C -> "<success>";
+            case D -> "<special>";
         };
     }
 

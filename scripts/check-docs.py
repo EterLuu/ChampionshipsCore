@@ -118,6 +118,9 @@ RETIRED_IDENTIFIERS = {
     "GameInstanceHandler",
     "RemoteBingoInstance",
     "ScheduleMessageConfig",
+    "SidebarTokenMigration",
+    "MapTemplateMigrator",
+    "PluginConfigLocationMigrator",
     "PrepareModeInventory",
     "ConfirmWorldStep",
     "RiptideIntroductionArenaStep",
@@ -421,14 +424,63 @@ def check_catalog(name: str, text: str, version: int, expected: set[str]) -> lis
     return problems
 
 
+RETIRED_CONFIG = re.compile(
+    r"config/schedule-message\.yml|games/bingo/config\.yml|world_key|database\.tls"
+    r"|schema-version|chat\.(?:player|daily|refugee|spectator)(?![a-z0-9_-])"
+    r"|code-text\.|game-en\.|ux-p[0-3]|map-editor-(?:daily-party|spectator|bingo-teleport)"
+    r"|(?:config|games|gui|message|rules|scoreboards|map|introduction|manifest|draft-meta|revision"
+    r"|material-manifest|zh_CN|en_US)\.yml[`*\s]*(?:[（(]\s*)?v(?!2(?!\d))\d+"
+    r"|&#(?:[0-9a-f]{6}|RRGGBB)|x:y:z:yaw:pitch"
+    r"|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?::[-+]?(?:\d+(?:\.\d*)?|\.\d+)){4}",
+    re.I,
+)
+
+
 def check_retired_config(documents):
-    pattern = re.compile(r"config/schedule-message\.yml|games/bingo/config\.yml")
     return [
         f"{os.path.relpath(path, ROOT)}:{number}: retired configuration -> {match[0]}"
         for path, text in documents
         for number, line in enumerate(text.splitlines(), 1)
-        if (match := pattern.search(line))
+        for match in RETIRED_CONFIG.finditer(line)
     ]
+
+
+def test_retired_config():
+    examples = [
+        "config/schedule-message.yml",
+        "games/bingo/config.yml",
+        "world_key",
+        "database.tls",
+        "schema-version",
+        "chat.player",
+        "chat.daily",
+        "chat.refugee",
+        "chat.spectator",
+        "code-text.foo",
+        "game-en.foo",
+        "ux-p0",
+        "ux-p1",
+        "ux-p2",
+        "ux-p3",
+        "map-editor-daily-party",
+        "map-editor-spectator",
+        "map-editor-bingo-teleport",
+        "`config.yml` v27",
+        "config/games.yml v1",
+        "gui.yml v65",
+        "gui.yml（v65）",
+        "message.yml v77",
+        "map.yml v1",
+        "&#RRGGBB",
+        "&#Ed0012",
+        "x:y:z:yaw:pitch",
+        "world:-2:3:4.5:6:0",
+    ]
+    for example in examples:
+        assert check_retired_config([("nested/README.md", f"```yaml\n示例{example}\n```")]), example
+    for name in ("SidebarTokenMigration", "MapTemplateMigrator", "PluginConfigLocationMigrator"):
+        assert check_retired_identifiers([("AGENTS.md", f"示例{name}.run()")])
+    assert not check_retired_config([("README.md", "`games.yml` v2，票据 v1，<accent>，1:2:3:4")])
 
 
 def check_game_names():
@@ -439,7 +491,9 @@ def check_game_names():
     row = re.compile(r"\| \[([^\]]+)\]\(#[^)]+\) \| `([^`]+)` \| `([^`]+)` \|")
     problems = []
     if difference := set(names) ^ set(games):
-        problems.append(f"message.yml: catalog.games differs from GameTypeEnum {sorted(difference)}")
+        problems.append(
+            f"message.yml: catalog.games differs from GameTypeEnum {sorted(difference)}"
+        )
     if len(games) != 21:
         problems.append(f"GameTypeEnum: expected 21 games, found {len(games)}")
     game_resources = Path(ROOT, "core/core-games/src/main/resources")
@@ -461,8 +515,6 @@ def check_game_names():
     ]
     for schema in schemas:
         header = "dont-edit-this:\n  version: 2\n"
-        if schema.name == "gui.yml":
-            header = "dont-edit-this: { version: 2 }\nbuttons:\n"
         if not schema.read_text(encoding="utf-8").startswith(header):
             problems.append(f"{schema.relative_to(ROOT)}: expected v2 header at the top")
     for name, version in (("games.yml", 2), ("rules.yml", 2)):
@@ -500,6 +552,7 @@ def check_game_names():
 
 
 def main():
+    test_retired_config()
     documents = list(load_text(markdown_files()))
     java_classes = {os.path.basename(p)[:-5] for p in walk_files(lambda n: n.endswith(".java"))}
     blob = "\n".join(

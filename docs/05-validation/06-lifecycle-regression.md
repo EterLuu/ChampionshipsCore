@@ -32,7 +32,7 @@ Bingo 本地和跨服的可核算题卡、双轮交接、世界重建、恢复�
 先在无比赛时建立临时用于检查的第三支正式队伍。
 
 ```text
-/cc team add Reserve green &a
+/cc team add Reserve green #55ff55
 /cc team member add Reserve Racer05
 /cc event start acerace trial Red --arena 2
 /cc team member delete Red Racer01

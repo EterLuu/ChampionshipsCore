@@ -259,7 +259,7 @@ public final class BingoManifestFactory {
                 "game.introduction-subtitle",
                 GameMessages.GAME_INTRODUCTION_SUBTITLE != null
                         ? GameMessages.GAME_INTRODUCTION_SUBTITLE
-                        : "&#bababa%game_en%");
+                        : "<muted>%game_en%");
         messages.put("game.start-countdown-title", GameMessages.GAME_START_COUNT_DOWN_TITLE);
         messages.put("game.start-countdown-subtitle", GameMessages.GAME_START_COUNT_DOWN_SUBTITLE);
         messages.put("game.start-action-bar", GameMessages.GAME_START_ACTION_BAR);
@@ -278,7 +278,7 @@ public final class BingoManifestFactory {
                 hasNextRound
                         ? (GameMessages.GAME_ROUND_COMPLETE_SUBTITLE != null
                                 ? GameMessages.GAME_ROUND_COMPLETE_SUBTITLE
-                                : "&#bababaRound Complete")
+                                : "<muted>Round Complete")
                         : GameMessages.GAME_ROUND_END_SUBTITLE);
         messages.put("bingo.start-preparation", BingoMessages.BINGO_START_PREPARATION);
         messages.put("bingo.start-preparation-title", BingoMessages.BINGO_START_PREPARATION_TITLE);

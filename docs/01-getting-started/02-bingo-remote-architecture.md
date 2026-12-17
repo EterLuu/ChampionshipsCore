@@ -48,7 +48,9 @@ mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am clean package
 
 Core 是正式积分和数据库的唯一权威，负责冻结队伍、名册、任务、规则与展示快照，独立重放 Worker 的完成观察，验证结果哈希后写入积分。Worker 不直接访问 Core 数据库。
 
-两端共用任务判定、装备、效果、世界规则、安全散落、玩家状态和队伍展示。计分由 `bingo/bingo-rules` 负责。消息、语言、任务富文本与 `config/scoreboards.yml` 从 Core 冻结到 manifest，Worker 不维护另一份玩法配置。
+两端共用任务判定、装备、效果、世界规则、安全散落、玩家状态和队伍展示。计分由 `bingo/bingo-rules` 负责。Core 用 `catalog.games.Bingo` 提供游戏资料，以 `ThemePalette` 解析 MiniMessage，从 `config/gui.yml` 取得 `buttons.*` 继承后的有效控件。题面、`presentation.theme.*`、玩家列表、控件与原生侧栏随开局快照冻结。Worker 校验 `PresentationBundle` 并填充本局字段。重载只影响新场次，既有比赛重连使用同一份快照。
+
+区域文件 `games/bingo/areas/<map>.yml` 用 v2 结构，位置写作 `{world, x, y, z, yaw, pitch}`。两种执行模式均在 Core 大厅编辑。Worker 的维度轮换独立于本地模板修订和 `/cc map upgrade-world`。
 
 事件题的触发器和参数约束由 `BingoEventTrigger` 定义。`BingoObjectiveListener` 通过两端现有监听器接收实际动作，`BingoEventObjectiveRule` 与 `BingoEventObjectiveEvaluator` 共享匹配和轮询语义。两端按布局编译规则。额外的累计事件更新只检查事件题。参见[事件题的准入与路由](../04-development/10-bingo-development.md#事件题的准入与路由)。
 
@@ -214,8 +216,8 @@ Worker 等所有人实际离服后写入 `.championships-bingo-reset` 并关服�
 ## 升级与回退
 
 1. 确认代理、两端无人在线，无赛程、活动测试或交接，积分待写、Worker 待发目录、命令与事件流的 pending 和 lag 已清空，核对死信。检查旧 `test-releases/*.release`、活动 `matches/*.claim` 和重置标记。先用原来成对的进程完成旧流程。旧终态必须从实际世界和玩家状态确认交还。
-2. 按[语言与配置迁移](../04-development/10-bingo-development.md#语言与配置迁移)合并 Core 双语 v2、GUI 和赛程文案，保留自定义卡池、语言和地图。只更改版本号会遗漏结构变化。语言 v6 会被新版本拒绝。
-3. 检查数据库迁移权限。Core 自动迁移至 v21。其中 v17 按同场同代 inbox 最大序号回填 `lastEventSeq`，没有记录取 0。对旧行 `workerReleased` 为 NULL 的记录，只把 `FINISHED` 和 `ABORTED` 回填为已释放。已有明确释放值的记录不会被再次回填。恢复中的非终态仍需交还。
+2. 按[语言与配置迁移](../04-development/10-bingo-development.md#语言与配置迁移)合并 Core 双语 v2、GUI 和赛程文案，保留自定义卡池、语言和地图。按 `ConfigUpgrade` 的版本步骤转换可写文件，禁止手工抬高版本。
+3. 检查数据库迁移权限与当前迁移记录。按场次和代次核对 `lastEventSeq`、inbox 和 `workerReleased`。恢复中的非终态仍需交还。数据库版本与 YAML 结构版本独立。
 4. 按[插件升级](../../README.md#插件升级)准备配套构建。在空闲窗口先更新 Worker 及有变动的监督脚本。脚本单独部署在容器的启动路径，重启整个实例才能载入，勿直接覆盖运行中的脚本。确认恢复完成和 `Bingo worker ready`，再启用配套配置并重启 Core。两次重启之间复核空闲，禁止试赛。协议号为 12，禁止混用会猜测题面、缺回程信号或使用不同结果摘要的版本。
 5. 核实新启动日志、控制面、数据库版本及就绪键持续续期，检查未交还数与队列。只有代理配置或组件有改动时才需同步安排代理重启。故障演练、试赛和负载验证都使用隔离环境。
 6. 回退也先停止准入，等新版本完成交还及持久化。配套切回两端和匹配的语言结构。检查目标版本对数据库、outbox 和凭据的支持，在隔离库验证迁移方案。不要手改版本表、伪造回执、清空消费组或强删占用文件。

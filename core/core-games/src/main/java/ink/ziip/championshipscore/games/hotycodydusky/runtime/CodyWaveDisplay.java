@@ -114,7 +114,7 @@ final class CodyWaveDisplay {
                 || area.stage() != GameStageEnum.PROGRESS
                 || area.deathPlayer.contains(viewer)
                 || area.terrain == null) {
-            return "&#bababa-";
+            return "<muted>-";
         }
         PurpleArenaRun.Ability ability = area.terrain.selected(viewer);
         return MessageConfig.codeText(

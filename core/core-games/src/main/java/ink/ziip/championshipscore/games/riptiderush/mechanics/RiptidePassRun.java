@@ -126,10 +126,10 @@ public final class RiptidePassRun implements AutoCloseable {
                 subtitle =
                         LegacyText.translateColorCodes(
                                 (tick < RiptideSideSweep.WARNING_TICKS
-                                                ? warning + " &#bababa• "
+                                                ? warning + " <muted>• "
                                                 : "")
                                         + display.subtitle()
-                                        + " &#bababa• "
+                                        + " <muted>• "
                                         + MessageConfig.codeText(
                                                 "games.RiptideRush.answer-countdown",
                                                 String.format(

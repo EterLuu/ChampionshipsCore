@@ -178,8 +178,8 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         round = new LaserBoxRound(config.games().laserBox().rules().initialSideScore());
         timer = slot.introductionSeconds();
         audience.title(
-                "&#fff566&l" + slot.getGameTypeEnum().toString(),
-                "&#bababa" + slot.getGameTypeEnum().englishName(),
+                "<highlight><bold>" + slot.getGameTypeEnum().toString(),
+                "<muted>" + slot.getGameTypeEnum().englishName(),
                 100);
         audience.introduce();
 

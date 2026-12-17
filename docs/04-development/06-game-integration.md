@@ -74,6 +74,14 @@
 6. **补全公开入口。** 核对默认游戏开关、`formal-maps`、投票、命令补全与权限、规则介绍、语言、GUI、`config/scoreboards.yml` v2 的原生侧栏字段、外部 PAPI、正式排名和统计。游戏名称、队名、分数和角色显示按[旁观契约](03-spectator-visibility-contract.md)逐端核对。更新[游戏指南](../02-games/01-games.md)、本表及[无人测试支持范围](../06-unattended-testing/03-game-test-progress.md)。测试覆盖范围写实际能力。
 7. **建立可失败的验证。** 先验证纯规则、坏配置和容量拒绝，再检查所有启动模式、延迟完成、中止与复用。执行[比赛启动检查](../05-validation/01-game-start-validation.md)及[隔离服回归](../05-validation/06-lifecycle-regression.md)。包移动后用干净构建排除残留类。
 
+### 新游戏的配置与展示验收
+
+- [ ] 各受管文件从相同的 v2 块头开始。按 `GameTypeEnum.configurationName()` 在 `games.yml`、`rules.yml` 和 `scoreboards.yml` 注册。独立测试默认值、非法游戏名、缺失字段和原生侧栏，明确每个 `{...}` 值的会话来源。
+- [ ] `message.yml` 在 `catalog.games.<PascalCase>` 登记中英文名、物品、颜色、分类与简介。`GameDisplayCatalog` 提供卡片资料。分别补齐局内、编辑和日志文案，使用语义键和 `ThemePalette` 的 MiniMessage 标签，禁止数字尾缀及按 Java 方法命名。`%...%` 只展开一次。
+- [ ] `gui.yml` 的按钮以 `use:` 引用 `buttons.*`，按游戏覆写差异，槽位写作 `[0, 1, 2]`。检查日常、投票、战绩、观战和工作室对同一目录的读取，覆盖空列表与分页。
+- [ ] 本地点位按 `{x, y, z, yaw, pitch}`，向量按 `{x, y, z}`，位置和角度最多保留四位、两位小数。大厅与 Bingo 区域才在首位写 `world`。验证结构版本、`current-revision` 对应的 `rev_<N>` 和 `TemplateWorldFormat` 互相独立，世界落后时禁用硬链接并可在隔离副本升级。
+- [ ] 同步更新枚举数量断言、默认资源、三列游戏指南、七列接入表与此页架构矩阵。执行[开发检查](../../scripts/README.md#开发检查)，含共享行为时验证 Core 与 Worker。
+
 ## 玩法能力接口
 
 公共入口通过 `spi/game/` 调用玩法能力。`scripts/check-source-layout.py` 检查公共代码对具体运行类的引用。新增玩法时按职责接入以下接口。
@@ -252,6 +260,8 @@ public final class ExampleSidebar {
 下面仅示范单个游戏的结构。编辑时保留同文件中其他游戏及四个公共标题。填入的规则和数值要核对当前玩法与运营配置。
 
 ```yaml
+dont-edit-this:
+  version: 2
 games:
   AceRace:
     goal: [按顺序通过检查点，尽快到达终点。]

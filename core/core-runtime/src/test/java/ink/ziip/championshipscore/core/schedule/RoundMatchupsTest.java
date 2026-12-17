@@ -28,9 +28,9 @@ class RoundMatchupsTest {
             assertFalse(config.scheduleIntroduction(game).isEmpty());
             assertFalse(config.schedulePoints(game).isEmpty());
         }
-        yaml.set("games.SkyBlockle.announcement.introduction", List.of("&#ff6b26edited"));
+        yaml.set("games.SkyBlockle.announcement.introduction", List.of("<accent>edited"));
         var next = GameIntroductions.parse(yaml);
-        assertEquals("&#ff6b26edited", next.scheduleIntroduction(GameTypeEnum.SkyBlockle).get(1));
+        assertEquals("<accent>edited", next.scheduleIntroduction(GameTypeEnum.SkyBlockle).get(1));
         assertEquals(
                 config.scheduleIntroduction(GameTypeEnum.SkyWars),
                 next.scheduleIntroduction(GameTypeEnum.SkyWars));

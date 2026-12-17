@@ -209,8 +209,8 @@ final class RiptideIntroductionRun implements AutoCloseable {
                 area.slot()
                         .audience()
                         .title(
-                                "&#fff566&l" + text("stage." + key + ".name"),
-                                "&#ededed" + text("stage." + key + ".tip"));
+                                "<highlight><bold>" + text("stage." + key + ".name"),
+                                "<primary>" + text("stage." + key + ".tip"));
             if (stage == RiptideIntroductionLesson.Stage.FOLLOW)
                 area.slot().audience().participantSound(Sound.BLOCK_BELL_USE, 1F, 1.2F);
             if (stage == RiptideIntroductionLesson.Stage.FINISH)

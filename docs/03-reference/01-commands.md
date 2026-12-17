@@ -74,8 +74,8 @@
 例如：
 
 ```text
-/cc team add red_rabbits red &c
-/cc team add aqua_axolotls light_blue &b
+/cc team add red_rabbits red #ff5555
+/cc team add aqua_axolotls light_blue #55ffff
 ```
 
 第二个参数必须是以下 Minecraft 颜色之一：
@@ -85,7 +85,7 @@ white orange magenta light_blue yellow lime pink gray
 light_gray cyan purple blue brown green red black
 ```
 
-第三个参数用于生成队伍彩色名称和消息，可以使用 `&` 颜色代码。队伍内部名称和颜色名都应保持唯一，否则可能与主计分板队伍冲突。
+第三个参数用于生成队伍彩色名称和消息，示例使用六位 RGB 值。队伍内部名称和颜色名都应保持唯一，否则可能与主计分板队伍冲突。
 
 数据库数字 ID 会自动生成，不需要手工输入。
 
@@ -229,6 +229,12 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 `/cc map save` 与 `/cc map publish` 都按[统一坐标格式](../03-operations/01-configuration-reference.md)写入单点和点位列表。
 
 Bingo 在 `REMOTE` 和 `LOCAL` 下都从大厅直接编辑。`create` 只用无来源参数的形式。`save` 写回区域配置并标记待发布，`publish --stay` 保留编辑锁，`discard` 只放弃本次未保存的改动。指定地图的草稿删除、回滚、导入仅适用于 20 个本地模板游戏。
+
+### 世界升级示例
+
+管理员可在游戏内或控制台执行。先运行 `/cc map upgrade-world --all --dry-run`，再对目标图执行 `/cc map upgrade-world <游戏> <地图> --dry-run`。`--dry-run` 只能放在末尾。确认需要升级且没有草稿、编辑和运行占用后，去掉该参数。`--all` 与单图参数互斥，Bingo 区域不参加。
+
+升级按地图串行执行，完成后再次试运行并核对新修订。世界落后时运行副本自动禁用区域硬链接。需要恢复内容时使用 `/cc map rollback <游戏> <地图>`，详见[验收与回滚](../03-operations/01-deployment-and-migration.md#升级-paper-世界)。
 
 ### 匹配赛建蓝图
 

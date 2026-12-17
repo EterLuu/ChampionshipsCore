@@ -507,12 +507,12 @@ final class JointRig {
         int distance = piston.extension();
         String color =
                 !judged
-                        ? "&#24abff"
-                        : result.outcome() == JointFit.Outcome.PASS ? "&#31e061" : "&#ff5555";
+                        ? "<info>"
+                        : result.outcome() == JointFit.Outcome.PASS ? "<success>" : "<danger>";
         String bar =
                 color
                         + "■".repeat(distance)
-                        + "&#696969"
+                        + "<subtle>"
                         + "■".repeat(JointPlaza.STROKE - distance);
         if (track == null || !track.isValid()) track = label(JointPlaza.TRACK, bar);
         else if (!bar.equals(trackText)) labelText(track, JointPlaza.TRACK, bar);

@@ -7,7 +7,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from game_catalog import bundled_maps
+import yaml
+
+from game_catalog import bundled_maps, configuration_names
 
 # Unicode Script=Han, including radicals, compatibility forms and supplementary ideographs.
 HAN = re.compile(
@@ -32,119 +34,241 @@ TEST_ANNOTATION = re.compile(
 )
 
 
-def template_world_keys(relative: Path, text: str) -> list[int]:
-    if relative.parts[0] == "bingo" or (
-        relative.name != "map.yml" and relative != Path("riptiderush/introduction.yml")
-    ):
-        return []
-    # Include inline mappings and list entries, as well as ordinary block mappings.
-    key = re.compile(r"""(?:^\s*(?:-\s+)?|[{,]\s*)['"]?(?:world-name|world_key|world)['"]?\s*:""")
-    return [
-        number
-        for number, line in enumerate(text.splitlines(), 1)
-        if key.search(line.partition("#")[0])
-    ]
-
-
-def test_template_world_keys() -> None:
-    sample = "world-name: arena\n  world: x\n- 'world_key': y\nspawn: {x: 1, \"world\": z}"
-    for path in (
-        "laserbox/map.yml",
-        "hotycodydusky/map.yml",
-        "riptiderush/introduction.yml",
-    ):
-        assert template_world_keys(Path(path), sample) == [1, 2, 3, 4]
-        assert not template_world_keys(Path(path), "# world: old\nworld-built: true\nx: 1")
-    assert not template_world_keys(Path("bingo/map.yml"), sample)
-
-
-VECTOR_MARKER = re.compile(
-    r"""(?:^|[\s{,])['"]?==['"]?\s*:\s*['"]?(?:org\.bukkit\.util\.)?Vector\b"""
-)
-
-
-LEGACY_WORLD = re.compile(r"""\bworld_key['"]?\s*:""")
-NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
-LEGACY_POINT = re.compile(rf"{NUMBER}(?::{NUMBER}){{4}}")
-ANGLE_KEY = re.compile(r"""(?:^|[,{\s])['"]?(yaw|pitch)['"]?\s*:""")
-
-
-def coordinate_errors(text: str) -> list[str]:
-    problems = []
-    previous = None
-    for number, line in enumerate(text.splitlines(), 1):
-        code = line.partition("#")[0]
-        if LEGACY_POINT.search(code):
-            problems.append(f"line {number}: use a coordinate mapping")
-        for angle in ANGLE_KEY.findall(code):
-            if angle == "pitch" and previous != "yaw":
-                problems.append(f"line {number}: yaw must precede pitch")
-            previous = angle
-    return problems
-
-
-LEGACY_COLOR = re.compile(r"§|&(?:#[0-9a-f]{6}|[0-9a-fk-orx])", re.IGNORECASE)
-# Match block and inline keys, skipping quoted message text and trailing comments.
-MESSAGE_KEY = re.compile(
-    r"""(?:^\s*(?:-\s+)?|[{,]\s*)['"]?([\w.-]+)['"]?\s*:"""
-    r"""|"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|#.*"""
-)
-NUMBERED_SEGMENT = re.compile(r"[0-9]+(?:\.|$)")
-PRESENTATION_YAML = {
+HEADER = "dont-edit-this:\n  version: 2\n"
+MANAGED = {
     "config.yml",
     "games.yml",
     "gui.yml",
     "message.yml",
     "rules.yml",
     "scoreboards.yml",
-    "zh_CN.yml",
-    "en_US.yml",
+    "map.yml",
+    "introduction.yml",
+    "manifest.yml",
+    "draft-meta.yml",
+    "revision.yml",
+    "material-manifest.yml",
+}
+# Each exception is local to the one section which actually owns it.
+GAME_SECTIONS = {
+    "games.yml": {"games": set()},
+    "rules.yml": {"games": set()},
+    "scoreboards.yml": {"boards.games": set()},
+    "message.yml": {
+        "catalog.games": set(),
+        "games": {"common"},
+        "studio.games": set(),
+        "logs.games": {"common"},
+    },
+    "gui.yml": {
+        "map-editor.games": {"FourArena"},
+        "map-editor.menus.step-list.games": set(),
+        "games": set(),
+        "buttons.daily-record.states": set(),
+        "laser.equipment": {"guns", "ammo"},
+        "daily.menus.game-selection-screen.items.games": set(),
+        "voting.menus.ballot.items.games": set(),
+        "spectator.styles.games": set(),
+    },
+}
+COMPLETE = {
+    ("games.yml", "games"),
+    ("rules.yml", "games"),
+    ("scoreboards.yml", "boards.games"),
+    ("message.yml", "catalog.games"),
+    ("message.yml", "games"),
+}
+NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+LEGACY_POINT = re.compile(rf"{NUMBER}(?::{NUMBER}){{4}}")
+LEGACY_COLOR = re.compile(r"§|&(?:#[0-9a-f]{6}|[0-9a-fk-orx])", re.I)
+JAVA_COLOR = re.compile(r"§[0-9a-fk-orx]|&(?:#[0-9a-f]{6}|[0-9a-fk-or])", re.I)
+SERIALIZER_ROOT = Path(
+    "shared/platform-bukkit/src/main/java/ink/ziip/championshipscore/platform/bukkit"
+)
+SERIALIZERS = {
+    SERIALIZER_ROOT / "text" / name for name in ("LegacyText.java", "RichMessageFormat.java")
 }
 
 
-def resource_errors(relative: Path, text: str, game_resource: bool) -> list[str]:
+def java_color_errors(path: Path, text: str) -> list[str]:
+    if path in SERIALIZERS:
+        return []
+    # Inspect literals, including text blocks. Query parameters are URI data.
+    tokens = re.compile(
+        r'//[^\n]*|/\*.*?\*/|(""".*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')', re.S
+    )
     errors = []
-    if relative.name in PRESENTATION_YAML:
-        for number, line in enumerate(text.splitlines(), 1):
-            if LEGACY_COLOR.search(line):
-                errors.append(f"line {number}: use MiniMessage instead of legacy color codes")
-            if relative.name == "message.yml":
-                for key in MESSAGE_KEY.finditer(line):
-                    if key[1] and NUMBERED_SEGMENT.search(key[1]):
-                        errors.append(f"line {number}: message key ends in digits: {key[1]}")
-    if relative.name == "schedule-message.yml" or relative.parts[-2:] == ("bingo", "config.yml"):
+    for token in tokens.finditer(text):
+        if not token[1]:
+            continue
+        literal = re.sub(r"\\u+([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), token[1])
+        if JAVA_COLOR.search(re.sub(r"&[a-zA-Z_]\w+=", "", literal)):
+            line = text.count("\n", 0, token.start()) + 1
+            errors.append(f"line {line}: use MiniMessage, not a legacy color literal")
+    return errors
+
+
+def resource_errors(relative: Path, text: str, game_resource: bool, games: set[str]) -> list[str]:
+    name = relative.name
+    errors = []
+    managed = name in MANAGED or relative.parts[-3:-1] == ("bingo", "lang")
+    if managed and "bingo-loadtest" not in relative.parts and not text.startswith(HEADER):
+        errors.append("expected exact v2 header at the top")
+    if name == "schedule-message.yml" or relative.parts[-2:] == ("bingo", "config.yml"):
         errors.append("retired resource, use games.yml or rules.yml")
-    if game_resource and relative.name in {"area.yml", "template.yml"}:
+    if game_resource and name in {"area.yml", "template.yml"}:
         errors.append("bundled game defaults must use <game_slug>/map.yml")
-    if LEGACY_WORLD.search(text):
-        errors.append("use world and a Bukkit world name")
-    if relative.name in {"map.yml", "introduction.yml", "config.yml"}:
-        errors.extend(coordinate_errors(text))
-    if VECTOR_MARKER.search(text):
-        errors.append("Vector must be a raw coordinate section")
+    for number, line in enumerate(text.splitlines(), 1):
+        if LEGACY_COLOR.search(line):
+            errors.append(f"line {number}: use MiniMessage instead of legacy color codes")
+        if "world_key" in line:
+            errors.append(f"line {number}: retired world key")
+        if name == "message.yml" and re.search(r"\{\d+(?:,[^}]*)?}", line):
+            errors.append(f"line {number}: use named message placeholders")
+
+    sections = GAME_SECTIONS.get(name, {})
+    found = set()
+    local = (
+        game_resource
+        and name in {"map.yml", "introduction.yml", "material-manifest.yml"}
+        and "bingo" not in relative.parts
+    )
+
+    def visit(node, path):
+        line = node.start_mark.line + 1
+        if path in sections and not isinstance(node, yaml.MappingNode):
+            errors.append(f"line {line}: {path} must be a game mapping")
+        if isinstance(node, yaml.SequenceNode):
+            if (
+                name == "gui.yml"
+                and node.value
+                and not node.flow_style
+                and all(
+                    isinstance(item, yaml.ScalarNode) and item.value.isdigit()
+                    for item in node.value
+                )
+            ):
+                errors.append(f"line {line}: use a compact flow array for slots")
+            for item in node.value:
+                visit(item, path + "[]")
+        elif isinstance(node, yaml.ScalarNode):
+            if LEGACY_POINT.search(node.value):
+                errors.append(f"line {line}: use a coordinate mapping")
+        elif isinstance(node, yaml.MappingNode):
+            keys = set()
+            for key, value in node.value:
+                location = f"line {key.start_mark.line + 1}"
+                if not isinstance(key, yaml.ScalarNode):
+                    errors.append(f"{location}: expected a scalar key")
+                    continue
+                field = key.value
+                child = f"{path}.{field}" if path else field
+                if field in keys:
+                    errors.append(f"{location}: duplicate key {child}")
+                if field == "pitch" and "yaw" not in keys:
+                    errors.append(f"{location}: yaw must precede pitch in the same mapping")
+                if local and field in {"world", "world-name"}:
+                    errors.append(f"{location}: template coordinates must omit world keys")
+                if (
+                    field == "=="
+                    and isinstance(value, yaml.ScalarNode)
+                    and value.value
+                    in {"Vector", "org.bukkit.util.Vector", "org.bukkit.Location", "Location"}
+                ):
+                    errors.append(f"{location}: use a raw coordinate mapping")
+                if name == "message.yml":
+                    if re.search(r"\d+(?:\.|$)", field):
+                        errors.append(f"{location}: message key ends in digits: {child}")
+                    elif path not in sections and (
+                        not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", field)
+                        or field in {"constructor", "on-command", "on-click", "lambda"}
+                    ):
+                        errors.append(f"{location}: use a semantic message key: {child}")
+                if path in sections and (
+                    field not in games | sections[path] or not isinstance(value, yaml.MappingNode)
+                ):
+                    errors.append(f"{location}: expected canonical game section at {child}")
+                keys.add(field)
+                visit(value, child)
+            if path in sections:
+                found.add(path)
+                if (name, path) in COMPLETE and (missing := games - keys):
+                    errors.append(f"{path}: missing games {sorted(missing)}")
+
+    # Compose nodes (no constructors) to keep quoted keys, duplicates, order and source lines.
+    try:
+        document = yaml.compose(text, Loader=yaml.BaseLoader)
+        if document is not None:
+            visit(document, "")
+    except (yaml.YAMLError, RecursionError) as error:
+        errors.append(
+            f"invalid YAML: {type(error).__name__} at {getattr(error, 'problem_mark', None)}"
+        )
+    for resource, path in sorted(COMPLETE):
+        if name == resource and path not in found:
+            errors.append(f"missing {path}")
     return errors
 
 
 def test_resource_errors() -> None:
-    for key in ("constructor-3", "'audit-12'", '"msg1"', "step_2", "group-1.child"):
-        assert resource_errors(Path("message.yml"), f"root:\n  {key}: value", False)
-        assert resource_errors(Path("message.yml"), f"root: {{nested: {{{key}: value}}}}", False)
-    assert not resource_errors(Path("message.yml"), 'track-1-spawn: "x, point-2: %arg1%"', False)
-    assert coordinate_errors("point: {x: 1, y: 2, z: 3, pitch: 0, yaw: 0}")
-    assert coordinate_errors("  pitch: 0\n  yaw: 0")
-    assert coordinate_errors("- 'custom:world:-1.1:2:3:4:5e-2'")
-    assert not coordinate_errors("  yaw: 0\n  pitch: 0\n- 210:5:0:142")
-    assert resource_errors(Path("bingo/map.yml"), "world_key: old", True)
-    for marker in ("§a", "&F", "&#12abCD"):
-        assert resource_errors(Path("gui.yml"), marker, False)
-    assert not resource_errors(Path("gui.yml"), 'title: "<primary>GUI"', False)
-    for retired in ("schedule-message.yml", "config/schedule-message.yml", "bingo/config.yml"):
-        assert resource_errors(Path(retired), "", False)
-    for legacy in ("area.yml", "template.yml"):
-        assert resource_errors(Path("bingo", legacy), "", True)
-    for marker in ("==: Vector", "p: {'==': 'Vector'}", "- ==: org.bukkit.util.Vector"):
-        assert resource_errors(Path("config.yml"), marker, False)
-    assert not resource_errors(Path("bingo/map.yml"), "pos: {x: 1, y: 2, z: 3}", True)
+    def check(name, body, header=HEADER):
+        return resource_errors(Path(name), header + body, True, {"Bingo"})
+
+    java = Path("Example.java")
+    for marker in ("§x", "§a", "&F", "&l", "&r", "&#12abCD"):
+        assert java_color_errors(java, f'String s = "a{marker}b";')
+        assert not java_color_errors(SERIALIZER_ROOT / "text/LegacyText.java", f'"{marker}"')
+        assert check("map.yml", f'label: "{marker}"')
+    assert not java_color_errors(java, '"&limit=100" + "<accent>" /* "&a" */')
+    assert java_color_errors(java, r'"\u00a7c"')
+    assert java_color_errors(java, '"""\n&l\n"""')
+    assert java_color_errors(Path("other/LegacyText.java"), '"&c"')
+    assert check("gui.yml", "layout:\n  content:\n    - 1\n    - 2")
+    assert not check("gui.yml", "layout: {content: [1, 2]}")
+    assert check("gui.yml", "buttons: {}", "dont-edit-this: { version: 2 }\n")
+    assert check("bingo/lang/fr.yml", "message: text", "")
+    assert not check("gui.yml", 'title: "<primary>GUI"')
+    base = "catalog: {games: {Bingo: {}}}\ngames: {Bingo: {}, common: {}}\n"
+    assert not check("message.yml", base + 'track-1-spawn: "x, point-2: %arg1%"')
+    for key in (
+        "onCommand",
+        "GameManager",
+        "on-click",
+        "constructor-3",
+        "'audit-12'",
+        '"msg1"',
+        "step_2",
+        "group-1.child",
+    ):
+        assert check("message.yml", base + f"root: {{nested: [{{{key}: value}}]}}")
+    assert check("message.yml", base + 'label: "{0}"')
+
+    def sample(name, path, key):
+        body = "{" + key + ": {}}"
+        for segment in reversed(path.split(".")):
+            body = "{" + segment + ": " + body + "}"
+        return check(name, body[1:-1])
+
+    for name, sections in GAME_SECTIONS.items():
+        for path in sections:
+            assert any("canonical" in e for e in sample(name, path, "bingo"))
+            assert not any("canonical" in e for e in sample(name, path, "Bingo"))
+    assert not check("gui.yml", "map-editor: {games: {FourArena: {}}}")
+    assert check("gui.yml", "games: {FourArena: {}}")
+    for bad in (
+        "p: {pitch: 0, yaw: 0}",
+        "a: {yaw: 0}\nb: {pitch: 1}",
+        "p: 'w:-1.1:2:3:4:5e-2'",
+        "p: {'==': 'Vector'}",
+        "- ==: org.bukkit.util.Vector",
+        "p: {==: org.bukkit.Location}",
+        "world_key: old",
+        "p: {world: arena}",
+    ):
+        assert check("map.yml", bad)
+    assert not check("bingo/map.yml", "p: {world: a, x: 1, y: 2, z: 3, yaw: 0, pitch: 0}")
+    for retired in ("schedule-message.yml", "bingo/config.yml", "area.yml", "template.yml"):
+        assert check(retired, "")
 
 
 def java_files(module: Path):
@@ -263,6 +387,8 @@ def check(root: Path) -> tuple[int, list[str]]:
             ):
                 errors.append(f"{relative}: Folia teams belong in WorkerTeamProjection")
             if kind == "main":
+                for problem in java_color_errors(relative, text):
+                    errors.append(f"{relative}: {problem}")
                 if HAN.search(text):
                     errors.append(f"{relative}: production Java must not contain Han characters")
                 if SINGLETON.search(text) or re.search(
@@ -322,6 +448,7 @@ def check(root: Path) -> tuple[int, list[str]]:
             if owners - {module}:
                 errors.append(f"{namespace}: orphaned tests in {module}, owned by {sorted(owners)}")
     resources = root / "core/core-games/src/main/resources"
+    names = configuration_names(root)
     expected = bundled_maps(root)
     actual = {file.relative_to(resources) for file in resources.rglob("map.yml")}
     for missing in sorted(expected - actual):
@@ -329,34 +456,26 @@ def check(root: Path) -> tuple[int, list[str]]:
     for extra in sorted(actual - expected):
         errors.append(f"{extra}: unknown game directory, expected <game_slug>/map.yml")
     for file in sorted(
-        file for module in modules for file in module.glob("src/main/resources/**/*.yml")
+        file
+        for module in modules
+        for file in module.glob("src/main/resources/**/*")
+        if file.suffix in {".yml", ".yaml"}
     ):
         text = file.read_text(encoding="utf-8")
         for problem in resource_errors(
-            file.relative_to(root), text, file.is_relative_to(resources)
+            file.relative_to(root), text, file.is_relative_to(resources), names
         ):
             errors.append(f"{file.relative_to(root)}: {problem}")
-        if file.is_relative_to(resources):
-            for line in template_world_keys(file.relative_to(resources), text):
-                errors.append(
-                    f"{file.relative_to(root)}:{line}: template coordinates must omit world keys"
-                )
         if (
             file.is_relative_to(resources)
             and file.name == "map.yml"
             and re.search(r"""^['"]?rules['"]?\s*:""", text, re.MULTILINE)
         ):
             errors.append(f"{file.relative_to(root)}: game introductions belong in rules.yml")
-        if re.search(r"^\s*==:\s*['\"]?org\.bukkit\.Location", text, re.MULTILINE):
-            errors.append(f"{file.relative_to(root)}: Location must be a raw coordinate section")
-    for file in [root / "README.md", *(root / "docs").rglob("*.md")]:
-        if LEGACY_WORLD.search(file.read_text(encoding="utf-8")):
-            errors.append(f"{file.relative_to(root)}: use world and a Bukkit world name")
     return count, errors
 
 
 def main() -> int:
-    test_template_world_keys()
     test_resource_errors()
     count, errors = check(Path(__file__).resolve().parents[1])
     for error in errors:

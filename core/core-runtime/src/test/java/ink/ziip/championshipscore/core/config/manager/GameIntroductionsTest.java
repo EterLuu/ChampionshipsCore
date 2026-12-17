@@ -62,7 +62,7 @@ class GameIntroductionsTest {
                 assertTrue(page.getFirst().endsWith((n + 1) + "/4"));
                 String expectedPrefix =
                         ink.ziip.championshipscore.platform.bukkit.text.LegacyText
-                                .translateColorCodes("&#ff6b26• &#ededed");
+                                .translateColorCodes("<accent>• <primary>");
                 assertTrue(
                         page.stream()
                                 .skip(1)
@@ -109,13 +109,15 @@ class GameIntroductionsTest {
                     List.of(
                             List.of(),
                             List.of(42),
-                            List.of("&#ff6b26━"),
-                            List.of("&#ff6b26" + "宽".repeat(30)),
-                            List.of("&#ff6b26a\nb"))) {
+                            List.of("<accent>━"),
+                            List.of("<accent>" + "宽".repeat(30)),
+                            List.of("<accent>a\nb"))) {
                 doc.set(key, bad);
                 assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
             }
             if (key.startsWith("games.")) {
+                doc.set(key, List.of("&#ff6b26literal"));
+                assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
                 doc.set(key, List.of("no highlight"));
                 assertThrows(IllegalArgumentException.class, () -> GameIntroductions.parse(doc));
             }

@@ -48,7 +48,7 @@
 - 左键记录当前位置与朝向、读取 WorldEdit 选区或打开对应列表。右键已记录的点位可传送检查，右键区域可恢复 WorldEdit 选区。没有 WorldEdit 接口时，区域检查会尝试传送至中心并用粒子勾边。
 - 在点位列表中右键某一项可传送到该点。介绍参观点用 Shift + 右键清空，留空时回退到观战出生点。先确认列表顺序，再同步副本。
 - 硫方足球的左右队换色方块列表可留空。采点时站在要换色的方块上，工作室记录脚下方块的整数坐标。
-- 在本地模板中只记录局部坐标。单点用 `{x, y, z, yaw, pitch}`，列表项示例为 `{x: 10.5, y: 80, z: -20.5, yaw: 90, pitch: 0}`。位置的三个轴最多保留四位小数，朝向最多两位。方块和选区端点只用 `{x, y, z}`。禁止添加 `world-name`、`world`、`world_key`、世界名前缀或网格偏移。比赛挂载时才按实际场地平移。匹配赛建材料清单也省略世界名。
+- 在本地模板中只记录局部坐标。单点用 `{x, y, z, yaw, pitch}`，列表项示例为 `{x: 10.5, y: 80, z: -20.5, yaw: 90, pitch: 0}`。位置的三个轴最多保留四位小数，朝向最多两位。方块和选区端点只用 `{x, y, z}`。禁止添加世界字段、世界名前缀或网格偏移。比赛挂载时才按实际场地平移。匹配赛建材料清单也省略世界名。
 
 ### 副本与场地拓扑
 
@@ -91,7 +91,7 @@
 
 在 `REMOTE` 与 `LOCAL` 模式下都可从 Core 大厅用 `/cc map edit bingo <地图>` 直接打开检查器，或用 `/cc map create bingo <地图>` 登记新图。无需进入 Bingo 维度，不创建编辑世界、不替换建造背包。可调整时限、分散半径、抖动和最大尝试次数，按需记录观战点。三维度由实际执行端管理。
 
-Bingo 每图只有 `games/bingo/areas/<地图>.yml` 一份登记配置。**保存会写回这份配置并标记待发布**，编辑中或待发布时不能开赛。发布通过校验后更新登记版本，`--stay` 仍保留编辑锁。退出会保存待发布修改。放弃仅丢弃工作区中未保存的修改，无法撤销已写回的内容。Bingo 没有本地模板历史、导入、克隆、回滚或沙盒粒子预览。只有大厅位置和 Bingo 区域配置允许显式世界字段。
+Bingo 每图只有 `games/bingo/areas/<地图>.yml` 一份登记配置。**保存会写回这份配置并标记待发布**，编辑中或待发布时不能开赛。发布通过校验后更新登记版本，`--stay` 仍保留编辑锁。退出会保存待发布修改。放弃仅丢弃工作区中未保存的修改，无法撤销已写回的内容。Bingo 没有本地模板历史、导入、克隆、回滚或沙盒粒子预览。只有大厅位置和 Bingo 区域配置按 `{world, x, y, z, yaw, pitch}` 保存位置，首项使用 Bukkit 世界名。
 
 ## 导入、回滚和改名
 
@@ -170,9 +170,13 @@ Riptide 的关卡配置和试玩见 [关卡指南](06-riptide-stage-mechanics.md
 
 离线审查使用 `scripts/buildmart_blueprint_audit.py`，结合材料、结构和 BlockData 复杂度生成难度与材料覆盖报告。运行方式见 [维护脚本](../../scripts/README.md#buildmart-审查)，材料、支撑、完成判定和遮挡的验收方法见 [蓝图验证指南](../05-validation/04-buildmart-blueprint-validation.md)。
 
-升级 Paper 时先用 `/cc map upgrade-world --all --dry-run` 审查世界格式。处理完草稿并退出编辑后，按[部署指南](../03-operations/01-deployment-and-migration.md#升级-paper-世界)升级已发布的世界。旧版会保留为回滚目标。
+## 世界兼容性与升级
+
+工作室显示的是内容修订。`dont-edit-this.version: 2` 约束 YAML 结构，`current-revision` 选择 `rev_<N>`，`world` 记录布局、区块 DataVersion 范围和 Paper 版本。升级 Paper 后先运行 `/cc map upgrade-world --all --dry-run`。落后的世界自动改用独立复制。处理草稿并释放挂载后，按[部署指南](../03-operations/01-deployment-and-migration.md#升级-paper-世界)执行 `/cc map upgrade-world <游戏> <地图>`。复检新版本，必要时执行 `/cc map rollback <游戏> <地图>`。
 
 ## 资源目录
+
+工作室入口读取 `config/message.yml` 的 `catalog.games.<PascalCase>`，采点与校验提示归 `studio`。`config/gui.yml` 的 `map-editor.menus` 管理布局，按钮通过 `use:` 继承 `buttons.*`。修改这些展示资源无需重发地图。
 
 以下路径相对于 Core 的插件数据目录 `plugins/ChampionshipsCore/`。
 

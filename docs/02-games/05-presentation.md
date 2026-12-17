@@ -12,9 +12,15 @@
 
 旁观身份、实体可见性与 Tab 列表遵守 [旁观契约](../04-development/03-spectator-visibility-contract.md)。下面的展示配置不改变玩家的真实角色或游戏资格。
 
+## 主题与游戏标签
+
+`config/message.yml` v2 用 `ThemePalette` 管理 MiniMessage 颜色、`<brand>` 和 `<prefix:cc>` 等前缀。`catalog.games.<PascalCase>` 向大厅、投票、战绩、观战和工作室提供名称、图标和颜色。修改共享外观请编辑 `config/gui.yml` 的 `buttons.*`。局部按钮以 `use:` 引用模板。消息和菜单中的 `%...%` 只替换一次，外部玩家文本保持原样。
+
+远程 Bingo 从 Core 的 `PresentationBundle` 取得 `presentation.theme.*`、玩家样式、任务、控件和玩家列表模板。重载后新局采用新主题，已开场的比赛继续使用原快照。侧栏原生 `{...}` 字段与下方第三方扩展各自独立。
+
 ## 聊天与跨服展示
 
-Core 与 Worker 的比赛聊天使用 `玩家名 <队名> » 消息` 格式，日常聊天保留 `[标签] 玩家名 » 消息` 格式；加入/退出消息和 TAB 使用 `[标签] 玩家名` 格式。队伍颜色、活动选手状态和聊天模式由共享的 `PlayerPresentation` 提供，跨服聊天也保留发送方的模式。拥有 `cc.admin` 或 `cc.refuge` 的玩家可在公共聊天中使用 `&c` 颜色、`&l` 加粗、`&n` 下划线等格式代码，也支持十六进制颜色，跨服转发会保留这些格式。Worker 按本局名单向每个客户端发送队伍颜色。观众也能看到队色，重连时会收到完整的队伍信息。选手使用 `/teammsg` 或 `/tm` 发送的队聊只投递给本局同队选手。
+Core 与 Worker 的比赛聊天使用 `玩家名 <队名> » 消息` 格式，日常聊天保留 `[标签] 玩家名 » 消息` 格式；加入/退出消息和 TAB 使用 `[标签] 玩家名` 格式。队伍颜色、活动选手状态和聊天模式由共享的 `PlayerPresentation` 提供，跨服聊天也保留发送方的模式。拥有 `cc.admin` 或 `cc.refuge` 的玩家可在公共聊天中使用 颜色、加粗和下划线，也支持十六进制颜色，跨服转发会保留这些格式。Worker 按本局名单向每个客户端发送队伍颜色。观众也能看到队色，重连时会收到完整的队伍信息。选手使用 `/teammsg` 或 `/tm` 发送的队聊只投递给本局同队选手。
 
 启用 Redis 后，Core 和 Bingo Worker 的普通聊天会写入同一命名空间的聊天流，再由每个实例各自的 consumer group 投递给本服玩家和控制台。聊天依赖稳定且唯一的 Core `redis.instance-id` 与 Worker `worker-id`；重复 ID 会共享消费进度并造成实例漏收。Redis 不可用时，本服聊天由 Paper/Folia 正常显示，跨服转发暂停。`/teammsg` 始终只面向当前比赛队伍。
 

@@ -39,8 +39,8 @@ jobs:
         cache: npm
         cache-dependency-path: harness/protocol-client/package-lock.json
 
-    - name: Install Python formatter
-      run: python3 -m pip install ruff==0.11.13
+    - name: Install Python checks
+      run: python3 -m pip install ruff==0.11.13 PyYAML==6.0.2
 
     - name: Check formatting, source ownership and documentation
       run: |
@@ -56,6 +56,7 @@ jobs:
       run: |
         npm ci --ignore-scripts --no-audit --no-fund
         npm test
+        npm run test:scenarios
 
     - name: Build with Maven
       run: mvn -B -Dtest.redis.uri=redis://127.0.0.1:6379 clean package --file pom.xml
