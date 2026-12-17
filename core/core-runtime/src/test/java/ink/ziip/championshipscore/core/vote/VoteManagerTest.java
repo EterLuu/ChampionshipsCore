@@ -4,21 +4,113 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.manager.GameIntroductions.VotingSettings;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.rank.RankManager;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
+import org.bukkit.Bukkit;
+import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
 import java.util.List;
 
+@org.junit.jupiter.api.extension.ExtendWith(
+        ink.ziip.championshipscore.core.config.ConfigurationStateExtension.class)
 class VoteManagerTest {
+    @Test
+    void blindMaskIsInclusiveAndCanBeDisabled() throws Exception {
+        var manager = new Fixture().vote;
+        set(manager, "vote", true);
+        set(manager, "settings", new VotingSettings(90, 15));
+        set(manager, "timer", 16);
+        assertFalse(manager.isBlindPhase());
+        assertEquals("7", manager.displayedVotes(7));
+        set(manager, "timer", 15);
+        assertTrue(manager.isBlindPhase());
+        assertEquals("?", LegacyText.plainText(manager.displayedVotes(7)));
+        set(manager, "settings", new VotingSettings(90, 0));
+        set(manager, "timer", 1);
+        assertFalse(manager.isBlindPhase());
+        assertEquals("7", manager.displayedVotes(7));
+    }
+
+    @Test
+    void lockAtFiftyTicksAndRejectCancelledCallbacks() throws Exception {
+        ink.ziip.championshipscore.support.MessageConfigurations.defaults();
+        try (var bukkit = mockStatic(Bukkit.class);
+                var messages = mockStatic(CoreMessages.class)) {
+            var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+            when(plugin.getConfigurationManager().introductions().voting())
+                    .thenReturn(new VotingSettings(5, 0));
+            var scheduler = plugin.getServer().getScheduler();
+            var callbacks = new java.util.ArrayDeque<Runnable>();
+            var delays = new java.util.ArrayList<Long>();
+            var handles = new java.util.ArrayList<BukkitTask>();
+            when(scheduler.runTaskLater(eq(plugin), any(Runnable.class), anyLong()))
+                    .thenAnswer(
+                            call -> {
+                                callbacks.add(call.getArgument(1));
+                                delays.add(call.getArgument(2));
+                                var task = mock(BukkitTask.class);
+                                handles.add(task);
+                                return task;
+                            });
+            var ranks = mock(RankManager.class);
+            var game = GameTypeEnum.AceRace;
+            when(ranks.getGameOrder(game)).thenReturn(-1);
+            var player = mock(org.bukkit.entity.Player.class);
+            when(player.getUniqueId()).thenReturn(java.util.UUID.randomUUID());
+            when(plugin.getGameManager().isGameEnabled(game)).thenReturn(true);
+            when(plugin.getGameManager().getAreaManager(game).getAreaNameList())
+                    .thenReturn(List.of("test"));
+            when(plugin.getPrepareSessionManager().canStart(game, "test")).thenReturn(true);
+            var manager = new VoteManager(plugin, ranks);
+            manager.startVote();
+            assertTrue(manager.vote(player, game));
+            assertEquals(1, manager.getTotalVoteCount());
+            manager.endVote();
+            assertFalse(manager.isVoting());
+            assertTrue(manager.isRevealing());
+            assertTrue(manager.hideCounts());
+            assertEquals(game, manager.getPlayerVote(player));
+            for (int i = 0; i < 7; i++) callbacks.remove().run();
+            assertTrue(manager.isRevealing());
+            assertEquals(List.of(4L, 4L, 5L, 6L, 7L, 9L, 11L, 4L), delays);
+            callbacks.remove().run();
+            assertFalse(manager.isVotingOrRevealing());
+            assertEquals(0, manager.getTotalVoteCount());
+            messages.verify(
+                    () -> CoreMessages.sendTitleToAllPlayers(anyString(), anyString(), eq(60)));
+            callbacks.remove().run();
+            for (int i = 0; i < 3; i++) {
+                manager.startVote();
+                assertTrue(manager.vote(player, game));
+                manager.endVote();
+                assertTrue(manager.isRevealing());
+                if (i == 0) manager.endVote();
+                if (i == 1) manager.startVote();
+                if (i == 2) manager.unload();
+                verify(handles.getLast()).cancel();
+                callbacks.remove().run();
+                assertTrue(callbacks.isEmpty());
+                assertEquals(i == 1, manager.isVoting());
+                assertFalse(manager.isRevealing());
+                manager.cancelVote();
+            }
+        }
+    }
+
     @Test
     void allEnabledScoringGamesRemainVisibleWithoutPublishedMaps() throws Exception {
         var fixture = new Fixture();

@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoAdvancementBaselines;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventObjectiveRule;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoMilestones;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveMatcher;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveMatcher.*;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveProgressTracker;
@@ -25,10 +26,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
 /** Manifest task compiler and Folia-safe per-player objective observer. */
 final class WorkerObjectives {
+    private final BingoMilestones milestones = new BingoMilestones();
     private final List<Event> signals;
     private final List<Event> pollingEvents;
     private final List<Advancement> advancementTargets;
@@ -116,18 +119,36 @@ final class WorkerObjectives {
     }
 
     List<Integer> matching(Player player, IntPredicate eligibleCell) {
+        return matching(player, eligibleCell, ignored -> {});
+    }
+
+    List<Integer> matching(
+            Player player, IntPredicate eligibleCell, Consumer<BingoMilestones.Step> send) {
         captureBaselines(player);
-        return matching(player, eligibleCell, pollingObjectives);
+        return matching(player, eligibleCell, pollingObjectives, send);
     }
 
     List<Integer> matchingEvents(Player player, IntPredicate eligibleCell) {
-        return matching(player, eligibleCell, pollingEvents);
+        return matchingEvents(player, eligibleCell, ignored -> {});
+    }
+
+    List<Integer> matchingEvents(
+            Player player, IntPredicate eligibleCell, Consumer<BingoMilestones.Step> send) {
+        return matching(player, eligibleCell, pollingEvents, send);
     }
 
     private List<Integer> matching(
-            Player player, IntPredicate eligibleCell, List<? extends Cell> candidates) {
+            Player player,
+            IntPredicate eligibleCell,
+            List<? extends Cell> candidates,
+            Consumer<BingoMilestones.Step> send) {
         return BingoObjectiveMatcher.matching(
-                player, eligibleCell, candidates, statistics, eventProgress);
+                player,
+                eligibleCell,
+                candidates,
+                statistics,
+                eventProgress,
+                milestones.observe(player.getUniqueId(), send));
     }
 
     List<Integer> matchingAdvancement(Advancement advancement) {

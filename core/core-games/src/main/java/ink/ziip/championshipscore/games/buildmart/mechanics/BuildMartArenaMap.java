@@ -1,7 +1,9 @@
 package ink.ziip.championshipscore.games.buildmart.mechanics;
 
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
 import ink.ziip.championshipscore.platform.bukkit.map.*;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
@@ -85,6 +87,24 @@ public final class BuildMartArenaMap implements AutoCloseable {
             x0 += width;
         }
         return pixels;
+    }
+
+    public void equipSpectator(Player viewer) {
+        var item = new ItemStack(Material.FILLED_MAP);
+        VirtualMaps.bindMapId(item, channel.mapId());
+        item.editMeta(
+                meta ->
+                        meta.displayName(
+                                LegacyText.component(
+                                        MessageConfig.codeText("spectator.map-build"))));
+        viewer.getInventory().setItem(4, item);
+        push(viewer);
+    }
+
+    public void clearSpectator(Player viewer) {
+        forget(viewer.getUniqueId());
+        if (VirtualMaps.boundTo(viewer.getInventory().getItem(4), channel.mapId()))
+            viewer.getInventory().setItem(4, null);
     }
 
     public void equip(Player viewer) {

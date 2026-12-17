@@ -9,6 +9,33 @@ import org.junit.jupiter.api.Test;
 import java.util.*;
 
 class ParkourTagEliminationTest {
+
+    @Test
+    void onlyFirstWipeFindsLiveRunnersAcrossTheMirrorCourt() {
+        UUID a = UUID.randomUUID(),
+                b = UUID.randomUUID(),
+                c = UUID.randomUUID(),
+                d = UUID.randomUUID(),
+                e = UUID.randomUUID();
+        var right = new ChampionshipTeam(1, "r", "r", "", Set.of(a, b, c), null) {};
+        var left = new ChampionshipTeam(2, "l", "l", "", Set.of(d, e), null) {};
+        var match = new ParkourTagMatch(0, right, left, null, new ParkourTagRotation(4));
+        match.setRightAreaChaser(a);
+        match.setLeftAreaChaser(d);
+        match.recordElimination(c, 3);
+        assertTrue(match.updateTeamSurviveTimes(3).isEmpty());
+        match.recordElimination(e, 10);
+        assertEquals(
+                List.of(b),
+                match.updateTeamSurviveTimes(10).stream()
+                        .flatMap(t -> match.mirrorSurvivors(t).stream())
+                        .toList());
+        assertTrue(match.updateTeamSurviveTimes(11).isEmpty());
+        match.recordElimination(b, 12);
+        assertEquals(List.of(right), match.updateTeamSurviveTimes(12));
+        assertTrue(match.mirrorSurvivors(right).isEmpty());
+    }
+
     @Test
     void quittingOrTaggingTwiceCannotOverwriteFirstSurvivalTimeOrAwardAnotherCatch() {
         UUID runner = UUID.randomUUID(), hunter = UUID.randomUUID();

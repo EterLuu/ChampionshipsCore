@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
@@ -12,10 +13,8 @@ import ink.ziip.championshipscore.games.iamnotarobot.model.SliderAssignment;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.title.Title;
 
 import org.bukkit.*;
-import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
@@ -142,29 +141,7 @@ final class RobotSampling {
             area.slot()
                     .audience()
                     .message(RobotSession.text("finish", lane.team().getColoredName(), elapsed));
-            for (Player player : presentMembers(lane)) {
-                player.playSound(
-                        player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.1F);
-                Location loc = player.getLocation();
-                if (loc.getWorld() != null) {
-                    loc.getWorld()
-                            .spawnParticle(
-                                    Particle.FIREWORK,
-                                    loc.clone().add(0, 1, 0),
-                                    28,
-                                    0.5,
-                                    0.6,
-                                    0.5,
-                                    0.12);
-                }
-                player.showTitle(
-                        Title.title(
-                                LegacyText.component(
-                                        MessageConfig.codeText("games.IAmNotARobot.finish-title")),
-                                LegacyText.component(
-                                        MessageConfig.codeText(
-                                                "games.IAmNotARobot.finish-sub", elapsed))));
-            }
+            area.roomCleared(lane, Room.SPRINT);
         }
     }
 
@@ -205,7 +182,7 @@ final class RobotSampling {
                             missing.contains(p)
                                     ? RobotSession.text("approach-" + RobotSession.key(room))
                                     : RobotSession.text("wait-members", names);
-                    p.sendActionBar(LegacyText.component(message));
+                    CoreMessages.sendActionBar(p, LegacyText.component(message));
                 }
             }
             return;
@@ -256,7 +233,7 @@ final class RobotSampling {
                         : slot == 3
                                 ? "games.IAmNotARobot.warehouse-count"
                                 : "games.IAmNotARobot.warehouse-miner";
-        p.sendActionBar(LegacyText.component(MessageConfig.codeText(key)));
+        CoreMessages.sendActionBar(p, LegacyText.component(MessageConfig.codeText(key)));
     }
 
     void sendUnoccupiedConsoleClues(RobotSession.Lane lane, Collection<Player> recipients) {
@@ -297,16 +274,13 @@ final class RobotSampling {
             if (area.announcedRooms.put(p.getUniqueId(), Room.SLIDER) == Room.SLIDER) continue;
             var hall = lane.assignment().track(p.getUniqueId());
             var station = lane.sliders().get(hall.ordinal());
-            p.showTitle(
-                    Title.title(
-                            LegacyText.component(RobotSession.text("slider")),
-                            LegacyText.component(
-                                    RobotSession.text(
-                                            "slider-assigned",
-                                            station.color(),
-                                            hall.name(),
-                                            RobotSession.text(
-                                                    "slider-place-" + RobotSession.key(hall))))));
+            CoreMessages.sendActionBar(
+                    p,
+                    RobotSession.text(
+                            "slider-assigned",
+                            station.color(),
+                            hall.name(),
+                            RobotSession.text("slider-place-" + RobotSession.key(hall))));
             var partner = SliderAssignment.partner(hall);
             String name = lane.sliders().get(partner.ordinal()).ownerName();
             if (name == null)
@@ -324,7 +298,8 @@ final class RobotSampling {
         int x = position.getBlockX(), y = position.getBlockY(), z = position.getBlockZ();
         boolean done = lane.run().sliderDone(id);
         if (!done && tick % 20 < 2 && assigned.holdingColumn(x, y, z) < 0)
-            p.sendActionBar(
+            CoreMessages.sendActionBar(
+                    p,
                     LegacyText.component(
                             RobotSession.text(
                                     "slider-guide",
@@ -361,12 +336,9 @@ final class RobotSampling {
                     RobotSession.tell(player, "checkpoint");
                 }
                 if (track.atFinish(x, y, z) && lane.run().arrive(slot, tick)) {
-                    player.playSound(
-                            player.getLocation(),
-                            Sound.ENTITY_PLAYER_LEVELUP,
-                            SoundCategory.PLAYERS,
-                            0.6f,
-                            1.25f);
+                    if (lane.run().room() != Room.WAREHOUSE)
+                        player.playSound(
+                                player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .2f, 1.25f);
                     area.teamMessage(
                             lane,
                             RobotSession.text(

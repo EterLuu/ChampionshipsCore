@@ -5,6 +5,10 @@ titles:
   play: 玩法
   score: 计分
   tips: 提示
+voting:
+  duration-seconds: 90
+  blind-final-seconds: 15
+
 schedule:
   opening-countdown-seconds: 10
   inter-round-countdown-seconds: 5

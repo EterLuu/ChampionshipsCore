@@ -12,7 +12,10 @@ import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
+import ink.ziip.championshipscore.core.game.spectate.SpectatorFocus;
 import ink.ziip.championshipscore.core.logging.LogText;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.vote.VoteManager;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.SharedSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -41,10 +44,14 @@ import org.jetbrains.annotations.NotNull;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.logging.Level;
@@ -56,8 +63,13 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     private SharedSidebar sidebar;
     private BukkitTask refreshTask;
     private BukkitTask invalidationTask;
+    private boolean fullInvalidation;
+    private final Set<UUID> dirtyPlayers = new HashSet<>();
     private Map<String, List<MapDescriptor>> batchWorldIndex;
     private boolean refreshingBatch;
+    private final Map<String, Component> batchTemplates = new HashMap<>();
+    private final Map<String, Component> batchValues = new HashMap<>();
+    private final Map<ArenaSlot<?>, Map<UUID, Double>> batchScores = new IdentityHashMap<>();
 
     public CoreSidebarManager(RuntimePlugin plugin) {
         super(plugin);
@@ -162,34 +174,58 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
 
     /** Explicit invalidation hook used by game and prepare lifecycle transitions. */
     public void invalidate(@NotNull Player player) {
+        dirtyPlayers.remove(player.getUniqueId());
         rendered.remove(player.getUniqueId());
         if (player.isOnline()) refresh(player);
     }
 
+    /** Score changes share the next server tick with any pending full invalidation. */
+    public void invalidateScore(@NotNull UUID playerId) {
+        if (fullInvalidation || !scheduleInvalidation()) return;
+        dirtyPlayers.add(playerId);
+    }
+
     public void invalidateAll() {
-        if (invalidationTask != null
-                || sidebar == null
-                || !plugin.isEnabled()
-                || plugin.getServer() == null) return;
+        if (scheduleInvalidation()) fullInvalidation = true;
+    }
+
+    private boolean scheduleInvalidation() {
+        if (invalidationTask != null) return true;
+        if (sidebar == null || !plugin.isEnabled() || plugin.getServer() == null) return false;
         SharedSidebar owner = sidebar;
         invalidationTask =
-                plugin.getServer()
-                        .getScheduler()
-                        .runTask(
-                                plugin,
-                                () -> {
-                                    if (sidebar != owner) return;
-                                    invalidationTask = null;
-                                    if (plugin.isEnabled()) {
-                                        rendered.clear();
-                                        refreshAll();
-                                    }
-                                });
+                plugin.getServer().getScheduler().runTask(plugin, () -> flushInvalidation(owner));
+        return true;
+    }
+
+    private void flushInvalidation(SharedSidebar owner) {
+        if (sidebar != owner || invalidationTask == null) return;
+        invalidationTask = null;
+        if (!plugin.isEnabled()) {
+            cancelInvalidation();
+            return;
+        }
+        if (fullInvalidation) {
+            refreshAll();
+            return;
+        }
+        // Detach this batch before rendering so new awards can queue the following tick.
+        var players = List.copyOf(dirtyPlayers);
+        dirtyPlayers.clear();
+        refreshBatch(
+                () -> {
+                    for (UUID id : players) {
+                        Player player = plugin.getServer().getPlayer(id);
+                        if (player != null && player.isOnline()) refresh(player);
+                    }
+                });
     }
 
     private void cancelInvalidation() {
         if (invalidationTask != null) invalidationTask.cancel();
         invalidationTask = null;
+        fullInvalidation = false;
+        dirtyPlayers.clear();
     }
 
     private void scheduleRefresh() {
@@ -203,16 +239,21 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
 
     private void refreshAll() {
         // A periodic refresh can satisfy an invalidation queued for the same tick.
-        if (invalidationTask != null) {
-            cancelInvalidation();
-            rendered.clear();
-        }
+        if (fullInvalidation) rendered.clear();
+        cancelInvalidation();
+        refreshBatch(() -> plugin.getServer().getOnlinePlayers().forEach(this::refresh));
+    }
+
+    private void refreshBatch(Runnable render) {
         refreshingBatch = true;
         batchWorldIndex = null;
         try {
-            plugin.getServer().getOnlinePlayers().forEach(this::refresh);
+            render.run();
         } finally {
             refreshingBatch = false;
+            batchScores.clear();
+            batchTemplates.clear();
+            batchValues.clear();
             batchWorldIndex = null;
         }
     }
@@ -247,11 +288,19 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 actor.spectating());
     }
 
-    private RenderedSidebar render(Player player, SidebarConfiguration config) {
+    RenderedSidebar render(Player player, SidebarConfiguration config) {
         var actor = plugin.getGameManager().presence().presenceOf(player.getUniqueId());
         var view = gameView(actor);
         if (view.instance() != null)
-            return renderGame(player, view.instance(), view.spectator(), config);
+            return renderGame(
+                    player,
+                    view.spectator()
+                            ? plugin.getGameManager()
+                                    .getSpectatorManager()
+                                    .focusArea(player, view.instance())
+                            : view.instance(),
+                    view.spectator(),
+                    config);
 
         EditorSession<SetupTarget> session = actor.editor();
         if (session != null) return renderEdit(player, session, config);
@@ -278,11 +327,64 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             return renderTemplate(player, config.dailyLobby(), values);
         }
 
+        var vote = plugin.getVoteManager();
+        if (vote != null && vote.isVotingOrRevealing()) return renderVoting(player, config, vote);
+
         List<MapDescriptor> maps = mapsIn(player.getWorld());
         if (player.hasPermission(ChampionshipPermissions.ADMIN) && !maps.isEmpty()) {
             return renderMapStatus(player, maps, config);
         }
         return renderTemplate(player, config.lobby(), lobbyValues(player.getUniqueId()));
+    }
+
+    private RenderedSidebar renderVoting(
+            Player player, SidebarConfiguration config, VoteManager vote) {
+        var ranks = plugin.getRankManager();
+        int round = ranks.getRound() + 1;
+        var values = new LinkedHashMap<String, String>();
+        values.put("vote.round", Integer.toString(round));
+        values.put("vote.round-max", Integer.toString(ranks.getTotalEventRounds()));
+        values.put("vote.weight", Double.toString(ranks.getPointMultiple(round)));
+        values.put(
+                "vote.time",
+                vote.isRevealing()
+                        ? MessageConfig.legacyText("event.vote.rolling")
+                        : CoreMessages.bossBarTime(vote.getRemainingSeconds())
+                                + (vote.isBlindPhase()
+                                        ? MessageConfig.legacyText("event.vote.blind")
+                                        : ""));
+        values.put("vote.turnout", vote.getTotalVoteCount() + "/" + vote.getEligibleVoterCount());
+        var choice = vote.getPlayerVote(player);
+        boolean preview =
+                player.hasPermission(ChampionshipPermissions.ADMIN)
+                        || plugin.getTeamManager().getTeamByPlayer(player) == null;
+        values.put(
+                "vote.my-choice",
+                preview
+                        ? MessageConfig.legacyText("event.vote.preview")
+                        : choice == null
+                                ? MessageConfig.legacyText("event.vote.prompt")
+                                : choice.toString());
+
+        var template = config.voting();
+        var lines = new ArrayList<String>();
+        for (String line : template.lines()) {
+            if (!line.equals("{vote.top-entries}")) {
+                lines.add(line);
+                continue;
+            }
+            var candidates = vote.topCandidates();
+            if (candidates.isEmpty()) lines.add(MessageConfig.codeText("event.vote.empty"));
+            int rank = 0;
+            for (var candidate : candidates) {
+                String prefix = "vote.entry-" + (++rank) + ".";
+                values.put(prefix + "rank", Integer.toString(rank));
+                values.put(prefix + "game", candidate.game().toString());
+                values.put(prefix + "count", vote.displayedVotes(candidate.votes()));
+                lines.add(config.votingEntry().replace("{vote.", "{" + prefix));
+            }
+        }
+        return renderRaw(player, template.title(), lines, values, config.papiFallback());
     }
 
     Map<String, String> lobbyValues(UUID id) {
@@ -302,8 +404,19 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         return rank <= 0 || rank == Integer.MAX_VALUE ? "-" : Integer.toString(rank);
     }
 
-    private RenderedSidebar renderGame(
+    private static Map<UUID, Double> displayScores(ArenaSlot<?> instance) {
+        var session = instance.activeSession();
+        return session == null
+                ? instance.getPlayerPointsSnapshot()
+                : session.provisionalScores().orElseGet(instance::getPlayerPointsSnapshot);
+    }
+
+    RenderedSidebar renderGame(
             Player player, ArenaSlot<?> instance, boolean spectator, SidebarConfiguration config) {
+        // A held spectator can still reference the previous slot between formal rounds.
+        // Only a live session can supply the game-specific sidebar values.
+        if (instance.activeSession() == null)
+            return renderTemplate(player, config.lobby(), lobbyValues(player.getUniqueId()));
         SidebarConfiguration.GameTemplate game = config.game(instance.getGameTypeEnum());
         SidebarConfiguration.Template template =
                 game.templateFor(instance.getGameConfig().getConfigName());
@@ -329,10 +442,50 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         values.put("game.run-mode", instance.getRunMode().name());
         values.put("game.instance", Integer.toString(instance.getCopyIndex() + 1));
         values.put("viewer.role", viewerRole);
-        // A spectator may still have a persistent team assignment from the lobby or a previous
-        // round.  Treat the view as neutral so the sidebar does not highlight that stale team.
+        SpectatorFocus focus = SpectatorFocus.OVERVIEW;
+        if (spectator) {
+            var manager = plugin.getGameManager().getSpectatorManager();
+            focus = manager.focus(player, instance);
+            manager.showFocus(player, focus);
+        }
         ChampionshipTeam viewerTeam =
-                spectator ? null : plugin.getTeamManager().getTeamByPlayer(player);
+                spectator ? focus.team() : plugin.getTeamManager().getTeamByPlayer(player);
+        var scores =
+                refreshingBatch
+                        ? batchScores.computeIfAbsent(instance, CoreSidebarManager::displayScores)
+                        : displayScores(instance);
+        var subject = focus.player() == null ? player.getUniqueId() : focus.player();
+        values.put("score.personal", LegacyText.formatPoints(scores.getOrDefault(subject, 0d)));
+        java.util.function.ToDoubleFunction<ChampionshipTeam> total =
+                team ->
+                        team.getMembers().stream()
+                                .mapToDouble(id -> scores.getOrDefault(id, 0d))
+                                .sum();
+        values.put(
+                "score.team",
+                LegacyText.formatPoints(viewerTeam == null ? 0 : total.applyAsDouble(viewerTeam)));
+        String scoreLine = config.rawValue("game.score-line", "{score.personal} • {score.team}");
+        if (spectator) {
+            values.put(
+                    "spectator.focus",
+                    focus.player() == null ? "" : plugin.getPlayerManager().getPlayerName(subject));
+            values.put(
+                    "spectator.area",
+                    focus.arena() < 0
+                            ? ""
+                            : MessageConfig.codeText("spectator.focus-area")
+                                            .replace("%area%", String.valueOf(focus.arena() + 1))
+                                    + " · ");
+            scoreLine =
+                    viewerTeam == null
+                            ? config.rawValue("game.overview", "")
+                            : config.rawValue("game.focus-line", "{viewer.team} {score.team}");
+            if (focus.player() != null)
+                scoreLine =
+                        config.rawValue(
+                                "game.follow-line", "{spectator.focus} {viewer.team} {score.team}");
+        }
+        var board = template.lines(spectator);
         values.put(
                 "viewer.team",
                 viewerTeam == null
@@ -342,10 +495,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                         : viewerTeam.getColoredName());
         boolean blankRoundLine = values.getOrDefault("game.round-line", "").isBlank();
         int effectiveTemplateLines =
-                template.lines().size()
-                        - (blankRoundLine && template.lines().contains("{game.round-line}")
-                                ? 1
-                                : 0);
+                board.size() - (blankRoundLine && board.contains("{game.round-line}") ? 1 : 0);
         var contribution =
                 new SidebarContribution(
                         config,
@@ -354,13 +504,23 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                         player,
                         viewerTeam,
                         spectator,
-                        template.lines(),
+                        board,
                         effectiveTemplateLines);
+        contribution.focus(focus);
+        if (contribution.hasSlot("{spectator.leaders}")) {
+            var ranked =
+                    instance.getGameTeams().stream()
+                            .sorted(Comparator.comparingDouble(total).reversed())
+                            .toList();
+            contribution.leaders(
+                    ranked, team -> LegacyText.formatPoints(total.applyAsDouble(team)));
+        }
         instance.contributeSidebar(contribution);
         List<String> lines = new ArrayList<>();
-        for (String raw : template.lines()) {
+        for (String raw : board) {
             if ("{game.round-line}".equals(raw) && blankRoundLine) continue;
-            lines.addAll(contribution.expand(raw));
+            for (var line : contribution.expand(raw))
+                lines.add(line.replace("{game.score-line}", scoreLine));
         }
         return renderRaw(player, template.title(), lines, values, config.papiFallback());
     }
@@ -606,8 +766,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             Map<String, String> values,
             boolean papi) {
         var args = sidebarArguments(withViewerValues(player, values));
-        var renderedTitle = ComponentTemplates.render(title, args);
-        var lines = rawLines.stream().map(line -> ComponentTemplates.render(line, args)).toList();
+        var renderedTitle = renderLine(title, args);
+        var lines = rawLines.stream().map(line -> renderLine(line, args)).toList();
         if (!papi
                 || (title.indexOf('%') < 0
                         && rawLines.stream().noneMatch(line -> line.indexOf('%') >= 0))) {
@@ -624,10 +784,22 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 java.util.Arrays.stream(parts).skip(1).map(LegacyText::legacyComponent).toList());
     }
 
-    private static Map<String, Component> sidebarArguments(Map<String, String> values) {
+    private Component renderLine(String raw, Map<String, Component> args) {
+        if (!refreshingBatch) return ComponentTemplates.render(raw, args);
+        return ComponentTemplates.render(
+                batchTemplates.computeIfAbsent(raw, LegacyText::component), args);
+    }
+
+    private Map<String, Component> sidebarArguments(Map<String, String> values) {
         var result = new LinkedHashMap<String, Component>();
         values.forEach(
-                (key, value) -> result.put("{" + key + "}", LegacyText.legacyComponent(value)));
+                (key, value) ->
+                        result.put(
+                                "{" + key + "}",
+                                refreshingBatch
+                                        ? batchValues.computeIfAbsent(
+                                                value, LegacyText::legacyComponent)
+                                        : LegacyText.legacyComponent(value)));
         return result;
     }
 
@@ -659,6 +831,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     }
 
     private void hide(Player player) {
+        dirtyPlayers.remove(player.getUniqueId());
         rendered.remove(player.getUniqueId());
         if (sidebar != null) sidebar.hide(player);
     }
@@ -718,7 +891,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         invalidate(event.getPlayer());
     }
 
-    private record RenderedSidebar(Component title, List<Component> lines) {}
+    record RenderedSidebar(Component title, List<Component> lines) {}
 
     private record MapDescriptor(
             GameTypeEnum game, String mapName, BaseGameConfig config, ArenaSlot<?> instance) {}

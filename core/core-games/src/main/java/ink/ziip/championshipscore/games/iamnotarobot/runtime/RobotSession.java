@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.venue.TeamLaneVenue;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
@@ -23,9 +24,6 @@ import ink.ziip.championshipscore.games.iamnotarobot.model.WarehouseCode;
 import ink.ziip.championshipscore.games.iamnotarobot.presentation.RobotSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.title.Title;
 
 import org.bukkit.*;
 import org.bukkit.Location;
@@ -45,6 +43,7 @@ import org.bukkit.util.Vector;
 import java.util.*;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
@@ -107,7 +106,19 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
 
     @Override
     public Location spectatorSpawn() {
-        return config.getSpectatorSpawnPoint();
+        Location configured = config.getSpectatorSpawnPoint();
+        if (configured != null && configured.isWorldLoaded()) return configured;
+        World world = Bukkit.getWorld(slot.getWorldName());
+        if (world == null) return null;
+        return laneView(
+                world,
+                lanes.isEmpty() ? VerificationCourse.GRID.origin(0) : lanes.getFirst().origin);
+    }
+
+    private static Location laneView(World world, Vector origin) {
+        return origin.clone()
+                .add(new Vector(9.5, VerificationCourse.HEIGHT, 5.5))
+                .toLocation(world);
     }
 
     @Override
@@ -122,13 +133,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         Map<Integer, Location> result = new java.util.LinkedHashMap<>();
 
         for (int i = 0; i < lanes.size(); i++) {
-            result.put(
-                    assignedLanes.get(i),
-                    lanes.get(i)
-                            .origin
-                            .clone()
-                            .add(new Vector(9.5, VerificationCourse.HEIGHT, 5.5))
-                            .toLocation(world));
+            result.put(assignedLanes.get(i), laneView(world, lanes.get(i).origin));
         }
         return result;
     }
@@ -294,7 +299,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                         for (UUID id : lane.members) {
                             Player p = Bukkit.getPlayer(id);
                             if (p != null && jointPlayer(lane, p))
-                                p.sendActionBar(LegacyText.component(message));
+                                CoreMessages.sendActionBar(p, LegacyText.component(message));
                         }
                     },
                     pass -> jointPassed(lane, pass),
@@ -596,7 +601,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                 box.getMaxY() - o.getY(),
                 box.getMaxZ() - o.getZ())) {
             teleportRelative(p, o, JointPlaza.ejectTarget(p.getX() - o.getX()));
-            p.sendActionBar(LegacyText.component(text("joint-eject")));
+            CoreMessages.sendActionBar(p, LegacyText.component(text("joint-eject")));
         }
     }
 
@@ -659,21 +664,44 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
             for (var station : lane.sliders)
                 station.prebuild(() -> liveLane(lane) && lane.run.room() == Room.SLIDER);
         }
-        for (UUID id : lane.members) {
-            Player player = Bukkit.getPlayer(id);
-            if (player != null && admitted(player) && inWorld(player)) {
-                player.playSound(player.getLocation(), Sound.BLOCK_IRON_DOOR_OPEN, 0.9F, 1.1F);
-                player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7F, 1.25F);
-                announceRoom(player, lane.run.room());
-            }
-        }
+        roomCleared(lane, cleared);
+    }
+
+    void roomCleared(Lane lane, Room cleared) {
+        long order = lanes.stream().filter(other -> other.run.time(cleared) != null).count();
+        var pill =
+                CoreMessages.pill(
+                        "games.IAmNotARobot.room-cleared",
+                        Map.of("room", cleared.ordinal() + 1, "order", order));
+        forTeam(
+                lane.team,
+                player -> {
+                    CoreMessages.pushToast(player, "room", pill);
+                    player.playSound(
+                            player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .26f, 1.12f);
+                    UUID id = player.getUniqueId();
+                    roundTasks()
+                            .later(
+                                    GameStageEnum.PROGRESS,
+                                    3,
+                                    () -> {
+                                        if (Bukkit.getPlayer(id) == player
+                                                && (isGameplayParticipant(id)
+                                                        || slot.isManagedSpectator(player)))
+                                            player.playSound(
+                                                    player.getLocation(),
+                                                    Sound.BLOCK_NOTE_BLOCK_CHIME,
+                                                    .26f,
+                                                    1.3f);
+                                    });
+                });
     }
 
     private void announceRoom(Player player, Room room) {
         if (room != Room.ENTRY
                 && room != Room.SLIDER
                 && announcedRooms.put(player.getUniqueId(), room) != room)
-            player.showTitle(Title.title(LegacyText.component(text(key(room))), Component.empty()));
+            CoreMessages.sendActionBar(player, text(key(room)));
     }
 
     static String seconds(int ticks) {
@@ -736,6 +764,10 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         World world = Bukkit.getWorld(slot.getWorldName());
         if (world == null) return;
         VerificationCourse.setGate(world, lane.origin, room, open);
+    }
+
+    public boolean hasLane(UUID id) {
+        return lane(id) != null;
     }
 
     public String roomName(UUID id) {
@@ -868,6 +900,27 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
     }
 
     @Override
+    public Optional<Map<UUID, Double>> provisionalScores() {
+        if (stage() != GameStageEnum.PROGRESS) return Optional.empty();
+        Map<UUID, Double> scores = new HashMap<>();
+        distributeScores(scores::put, (lane, points) -> {});
+        return Optional.of(scores);
+    }
+
+    private void distributeScores(
+            java.util.function.BiConsumer<UUID, Double> credit,
+            java.util.function.BiConsumer<Lane, Integer> totals) {
+        var field = lanes.stream().map(Lane::run).toList();
+        for (var lane : lanes) {
+            int points = lane.run.points(field);
+            if (points > 0)
+                for (var id : lane.members)
+                    credit.accept(id, (double) points / lane.members.size());
+            totals.accept(lane, points);
+        }
+    }
+
+    @Override
     protected void beforeSettlement() {
         digs.clear();
 
@@ -875,14 +928,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         editionWorld = null;
         edition = null;
 
-        var field = lanes.stream().map(Lane::run).toList();
-        for (var lane : lanes) {
-            int points = lane.run.points(field);
-            if (points > 0)
-                for (var id : lane.members)
-                    addPlayerPoints(id, (double) points / lane.members.size());
-            settledScores.put(lane, points);
-        }
+        distributeScores(this::addPlayerPoints, settledScores::put);
     }
 
     @Override

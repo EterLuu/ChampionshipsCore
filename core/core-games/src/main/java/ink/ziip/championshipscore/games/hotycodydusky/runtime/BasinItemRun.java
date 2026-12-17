@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.game.arena.GamePickup;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
 import ink.ziip.championshipscore.games.hotycodydusky.mechanics.BasinLoot;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.*;
@@ -139,7 +140,7 @@ final class BasinItemRun {
                                 p.loot().title(),
                                 p.loot().description())),
                 tick);
-        player.playSound(player, Sound.ENTITY_ITEM_PICKUP, 0.8f, 1.3f);
+        SoundCueProfile.step().play(player);
         return true;
     }
 

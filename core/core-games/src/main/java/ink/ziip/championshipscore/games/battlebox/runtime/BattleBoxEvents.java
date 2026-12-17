@@ -25,6 +25,8 @@ import org.bukkit.event.entity.*;
 import org.bukkit.event.player.*;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
+
 record BattleBoxEvents(BattleBoxSession session) {
     void open(EventScope events) {
         events.on(FoodLevelChangeEvent.class, EventPriority.LOWEST, false, this::onFoodLevelChange);
@@ -77,6 +79,14 @@ record BattleBoxEvents(BattleBoxSession session) {
                 });
 
         events.on(BlockPlaceEvent.class, EventPriority.LOWEST, false, this::onPlayerPlaceBlock);
+        events.on(
+                BlockPlaceEvent.class,
+                EventPriority.MONITOR,
+                true,
+                event -> {
+                    if (event.canBuild())
+                        session.woolPlaced(event.getPlayer(), event.getBlockPlaced());
+                });
         events.on(BlockBreakEvent.class, EventPriority.LOWEST, false, this::onPlayerBreakBlock);
     }
 
@@ -110,15 +120,19 @@ record BattleBoxEvents(BattleBoxSession session) {
         var type = getBbWeaponKitEnum(kit);
         if (type == null) return;
         if (!session.setPlayerWeaponKit(player, type)) {
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.55F, 0.75F);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, .18f, 1.05f);
             player.sendMessage(
                     BattleBoxMessages.BATTLE_BOX_KIT_ALREADY_CHOOSE.replace(
                             "%kit%", type.toString()));
             return;
         }
-        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7F, 1.3F);
-        player.sendMessage(
-                BattleBoxMessages.BATTLE_BOX_KIT_CHOOSE.replace("%kit%", type.toString()));
+        CoreMessages.pushToast(
+                player,
+                "kit",
+                CoreMessages.pill(
+                        "games.BattleBox.kit-confirmed",
+                        Map.of("kit", LegacyText.component(type.toString()))));
+        player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_LEATHER, .24f, 1.15f);
         var plugin = session.slot().plugin();
         var team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null) return;
@@ -205,7 +219,6 @@ record BattleBoxEvents(BattleBoxSession session) {
             return;
         }
 
-        player.playSound(event.getBlock().getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.6F, 1.35F);
         event.getItemInHand().setAmount(64);
     }
 

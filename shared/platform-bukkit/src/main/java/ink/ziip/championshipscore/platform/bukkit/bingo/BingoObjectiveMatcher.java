@@ -21,10 +21,21 @@ public final class BingoObjectiveMatcher {
             materials = Set.copyOf(materials);
         }
 
-        private boolean matches(BingoItemCounts items) {
-            if (potionEffect != null)
-                return items.hasPotion(materials.iterator().next(), potionEffect, count);
-            return all ? items.hasAll(materials, count) : items.hasAny(materials, count);
+        private boolean matches(BingoItemCounts items, BingoMilestones.Observer observer) {
+            int distinct = 0, best = 0;
+            for (var material : materials) {
+                int amount = items.amount(material, potionEffect);
+                if (amount >= (all ? count : 1)) distinct++;
+                best = Math.max(best, amount);
+            }
+            if (all && materials.size() > 1)
+                return observer.measure(cellIndex, distinct, materials.size(), true);
+            // An item_set still completes with any one stack. Never sum alternatives.
+            if (!all && materials.size() > 1 && best < count && count < 8) {
+                observer.measure(cellIndex, distinct, materials.size(), true);
+                return false;
+            }
+            return !materials.isEmpty() && observer.measure(cellIndex, best, count, false);
         }
     }
 
@@ -55,7 +66,8 @@ public final class BingoObjectiveMatcher {
             IntPredicate eligible,
             List<? extends Cell> cells,
             BingoStatistics stats,
-            BingoObjectiveProgressTracker progress) {
+            BingoObjectiveProgressTracker progress,
+            BingoMilestones.Observer observer) {
         if (cells.isEmpty()) return List.of();
         var matches = new ArrayList<Integer>();
         BingoItemCounts items = null;
@@ -66,12 +78,21 @@ public final class BingoObjectiveMatcher {
                         case AdvancementCell advancement -> false;
                         case Item item -> {
                             if (items == null) items = new BingoItemCounts(player);
-                            yield item.matches(items);
+                            yield item.matches(items, observer);
                         }
-                        case Counter counter -> stats.matches(player, counter.target());
+                        case Counter counter ->
+                                observer.measure(
+                                        counter.cellIndex(),
+                                        stats.progress(player, counter.target()),
+                                        counter.target().amount(),
+                                        false);
                         case Event event ->
                                 BingoEventObjectiveEvaluator.matches(
-                                        player, event.rule(), progress);
+                                        player,
+                                        event.rule(),
+                                        progress,
+                                        observer,
+                                        event.cellIndex());
                     };
             if (match) matches.add(cell.cellIndex());
         }

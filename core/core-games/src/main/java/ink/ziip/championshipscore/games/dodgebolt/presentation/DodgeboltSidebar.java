@@ -11,6 +11,8 @@ public final class DodgeboltSidebar {
     public static void contribute(DodgeboltSession session, SidebarContribution sidebar) {
         var right = session.rightTeam();
         var left = session.leftTeam();
+        if (sidebar.spectator() && (right == null || left == null))
+            sidebar.omit("dodgebolt.right-team", "dodgebolt.left-team");
         sidebar.put(
                 "dodgebolt.right-team",
                 right == null ? ScoreMessages.PLACEHOLDER_NONE : right.getColoredName());

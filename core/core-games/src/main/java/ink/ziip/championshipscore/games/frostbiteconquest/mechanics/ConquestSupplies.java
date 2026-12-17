@@ -3,7 +3,9 @@ package ink.ziip.championshipscore.games.frostbiteconquest.mechanics;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestSupply;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.format.TextDecoration;
@@ -94,7 +96,8 @@ public final class ConquestSupplies {
                 if (distance > 1.25 * 1.25) continue;
                 if (p.getInventory().getItem(0) != null) {
                     if (tick % 40 == 0)
-                        p.sendActionBar(
+                        CoreMessages.sendActionBar(
+                                p,
                                 LegacyText.component(
                                         MessageConfig.codeText(
                                                 "games.FrostbiteConquest.supply-full")));
@@ -127,15 +130,16 @@ public final class ConquestSupplies {
                             new ItemStack(
                                     Material.ARROW,
                                     kind == ConquestSupply.ICE_BOW ? ICE_ARROWS : 1));
-        player.sendMessage(
+        CoreMessages.pushToast(
+                player,
+                "pickup",
                 LegacyText.component(
                         MessageConfig.codeText(
                                 "games.FrostbiteConquest.supply-picked",
                                 kind.title(),
                                 kind.hint())));
         if (player.getLocation() != null) {
-            player.playSound(
-                    player.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7f, 1.35f);
+            SoundCueProfile.step().play(player);
         }
     }
 

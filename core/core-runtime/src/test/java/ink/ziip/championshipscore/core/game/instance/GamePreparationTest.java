@@ -656,7 +656,7 @@ class GamePreparationTest {
                         }
 
                         @Override
-                        void countdownNote(Note note) {
+                        void countdownNote(int seconds) {
                             area.notes++;
                         }
 
@@ -671,7 +671,12 @@ class GamePreparationTest {
                     "timerBar",
                     new GameTimerBar(area) {
                         @Override
-                        public void show(String title, int remaining, int duration) {
+                        public void show(
+                                String title,
+                                int remaining,
+                                int duration,
+                                org.bukkit.boss.BarColor color) {
+                            assertEquals(org.bukkit.boss.BarColor.BLUE, color);
                             area.bars.add(remaining + "/" + duration);
                         }
 

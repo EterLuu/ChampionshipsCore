@@ -45,9 +45,6 @@ public final class BattleBoxMessages {
     @ConfigOption(path = "games.BattleBox.player-leave")
     public static String BATTLE_BOX_PLAYER_LEAVE;
 
-    @ConfigOption(path = "games.BattleBox.kit-choose")
-    public static String BATTLE_BOX_KIT_CHOOSE;
-
     @ConfigOption(path = "games.BattleBox.kit-already-choose")
     public static String BATTLE_BOX_KIT_ALREADY_CHOOSE;
 

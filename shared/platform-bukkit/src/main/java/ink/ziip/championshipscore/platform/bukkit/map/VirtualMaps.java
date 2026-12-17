@@ -13,4 +13,12 @@ public final class VirtualMaps {
                 || !item.editMeta(MapMeta.class, meta -> meta.setMapId(virtualMapId)))
             throw new IllegalArgumentException("Invalid virtual map binding: " + virtualMapId);
     }
+
+    @SuppressWarnings("deprecation")
+    public static boolean boundTo(ItemStack item, int id) {
+        return item != null
+                && item.getItemMeta() instanceof MapMeta map
+                && map.hasMapId()
+                && map.getMapId() == id;
+    }
 }

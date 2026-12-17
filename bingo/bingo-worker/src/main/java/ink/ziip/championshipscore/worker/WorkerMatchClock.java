@@ -112,7 +112,8 @@ final class WorkerMatchClock implements AutoCloseable {
         pvpEnabled = true;
         session.forEachOnlineParticipant(
                 (player, role) -> {
-                    if (running()) player.sendActionBar(session.message("bingo.pvp-started"));
+                    if (running())
+                        session.progressStatus(player, session.message("bingo.pvp-started"));
                 });
     }
 
@@ -166,7 +167,7 @@ final class WorkerMatchClock implements AutoCloseable {
                             "bingo.pvp-countdown", "%time%", Integer.toString(graceRemaining));
             session.forEachOnlineParticipant(
                     (player, role) -> {
-                        if (running() && !pvpEnabled) player.sendActionBar(warning);
+                        if (running() && !pvpEnabled) session.progressStatus(player, warning);
                     });
         }
     }

@@ -165,6 +165,7 @@ final class WorkerSpectators {
                 cards.open(player, snapshot, cards.selectedTeam(snapshot.uuid()), session.board());
             else {
                 cards.cycle(snapshot.uuid());
+                session.requestSidebarUpdate();
                 var item = cards.spectatorCardItem(player);
                 if (item != null) player.getInventory().setItem(input.slot(), item);
             }

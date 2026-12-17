@@ -137,7 +137,10 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
 
     @Override
     protected void clearSpectatorGameMode(Player player) {
-        if (activeSession != null) activeSession.clearSpectatorOverlay(player);
+        if (activeSession != null) {
+            activeSession.focus().forget(player.getUniqueId());
+            activeSession.clearSpectatorOverlay(player);
+        }
     }
 
     public final RuntimePlugin plugin() {

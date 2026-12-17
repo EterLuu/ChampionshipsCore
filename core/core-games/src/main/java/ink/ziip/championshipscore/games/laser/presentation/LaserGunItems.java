@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.laser.presentation;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.laser.mechanics.LaserGunMechanics;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -154,7 +155,7 @@ public final class LaserGunItems {
             text +=
                     MessageConfig.codeText(
                             "games.common.laser-combat.protection", formatSeconds(protectionTicks));
-        player.sendActionBar(LegacyText.component(text));
+        CoreMessages.sendActionBar(player, LegacyText.component(text));
     }
 
     public static void syncAmmo(Player player, NamespacedKey itemKey, int slot, int ammo) {

@@ -6,9 +6,12 @@ import ink.ziip.championshipscore.games.battlebox.config.BattleBoxConfig;
 import ink.ziip.championshipscore.games.battlebox.geometry.BattleBoxGeometry;
 import ink.ziip.championshipscore.games.battlebox.geometry.BattleBoxLayout;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import lombok.Getter;
 import lombok.Setter;
+
+import net.kyori.adventure.text.Component;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -120,6 +123,14 @@ public class BattleBoxMatch {
     }
 
     public record WoolCount(int right, int left) {
+        Component bar(String rightColor, String leftColor) {
+            int r = Math.clamp(right, 0, 9), l = Math.clamp(left, 0, 9 - r);
+            return Component.empty()
+                    .append(Component.text("■".repeat(r), TeamColors.parse(rightColor)))
+                    .append(LegacyText.component("<subtle>" + "□".repeat(9 - r - l)))
+                    .append(Component.text("■".repeat(l), TeamColors.parse(leftColor)));
+        }
+
         public boolean complete() {
             return right == 9 || left == 9;
         }

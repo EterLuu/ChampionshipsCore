@@ -7,13 +7,11 @@ public final class LaserBoxSidebar {
     private LaserBoxSidebar() {}
 
     public static void contribute(LaserBoxSession session, SidebarContribution sidebar) {
-        var viewer = sidebar.viewer();
-        boolean spectator = sidebar.spectator();
+        var viewer = sidebar.subject();
+        if (sidebar.overview()) sidebar.omit("laserbox.kills");
         sidebar.matchup(session.rightTeam(), session.leftTeam());
         sidebar.put("laserbox.right-progress", Integer.toString(session.getRightProgress()));
         sidebar.put("laserbox.left-progress", Integer.toString(session.getLeftProgress()));
-        sidebar.put(
-                "laserbox.kills",
-                spectator ? "-" : Integer.toString(session.getPlayerKills(viewer)));
+        sidebar.put("laserbox.kills", Integer.toString(session.getPlayerKills(viewer)));
     }
 }

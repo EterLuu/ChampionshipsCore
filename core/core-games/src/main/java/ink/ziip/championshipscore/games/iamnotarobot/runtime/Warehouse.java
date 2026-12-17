@@ -2,8 +2,10 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
 import ink.ziip.championshipscore.games.iamnotarobot.model.WarehouseCode;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import io.papermc.paper.block.BlockPredicate;
@@ -226,10 +228,11 @@ final class Warehouse {
         ItemStack harvested = new ItemStack(material);
         tag(harvested, stockId);
         if (!p.getInventory().addItem(harvested).isEmpty()) {
-            p.sendActionBar(LegacyText.component(RobotSession.text("inventory-full")));
+            CoreMessages.sendActionBar(
+                    p, LegacyText.component(RobotSession.text("inventory-full")));
             return;
         }
-        p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.45f, 1.25f);
+        SoundCueProfile.step().play(p);
     }
 
     void inventoryChanged() {

@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.core.game.start.RoundMap;
 import ink.ziip.championshipscore.core.game.start.StartTargets;
 import ink.ziip.championshipscore.core.game.start.SubArenaSupport;
 import ink.ziip.championshipscore.core.game.start.TeamLimits;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -381,6 +382,7 @@ public class GameAdmission {
         for (UUID id : roster) games.removeSpectator(id);
         var admission = games.participants.claim(instance, teams, roster, introduction);
         try {
+            roster.forEach(CoreMessages::clearFeedback);
             if (context.test()) games.core().getTestSessionManager().track(instance, teams);
 
             for (UUID id : roster) {
@@ -407,6 +409,7 @@ public class GameAdmission {
 
     private void rollbackClaim(ArenaSlot<?> area, ParticipantRegistry.Admission admission) {
         for (UUID id : games.participants.release(admission, ParticipantRegistry.Exit.ROLLBACK)) {
+            CoreMessages.clearFeedback(id);
             var previous = admission.previous(id);
             if (previous != null)
                 games.getSpectatorManager().transferParticipant(id, area, previous);

@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spatial.LobbyReturnLocations;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.logging.LogText;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 
 import org.bukkit.GameMode;
@@ -215,6 +216,7 @@ public class GameManagerHandler extends BaseListener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerQuit(PlayerQuitEvent event) {
+        CoreMessages.clearFeedback(event.getPlayer().getUniqueId());
         Player player = event.getPlayer();
         // A proxy transfer has no world teleport event on Core. Capture before spectator cleanup
         // can move the departing player, and let the server persist the record with player data.

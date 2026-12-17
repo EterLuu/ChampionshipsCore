@@ -11,13 +11,13 @@
 | `MessageConfig` | `config/message.yml` 中的主题、目录、领域模板与展示样式 | `@ConfigSections` 声明消息组，`ConfigurationFields` 检查重复路径、类型和可赋值字段，分组不单独读盘 |
 | `GuiConfig` | `config/gui.yml` 中的布局、按钮、状态和热栏 | 在内置默认上合并覆盖，按渲染时相同的继承顺序验证引用、槽位、材质与完整说明 |
 | `SidebarConfiguration` | `config/scoreboards.yml` 中的模板、刷新和原生值 | 核验板面、行数、字段与地图展示，按当前查看者和会话取值 |
-| `GameIntroductions` | `config/rules.yml` 中的介绍与赛程公告 | 主题可用后检查四节纯文本、公告高亮、单行宽度与倒计时 |
+| `GameIntroductions` | `config/rules.yml` 中的介绍与赛程公告 | 主题可用后检查四节纯文本、公告高亮、单行宽度、倒计时与投票设置 |
 
 先构造候选，再发布验证过的快照。主配置以 `CoreConfigSnapshot` 交付。加载失败保留有效状态，避免半套字段生效。区分缺键、类型错误及显式空值。缺键可继承，允许清空的说明列表用 `[]` 表示，错误类型必须报告路径。重载后新窗口读取当前快照，旧窗口点击仍须通过原所有者和上下文检查。
 
 ## 主题与参数安全
 
-1. `ThemePalette` 为 `<primary>`、`<muted>`、`<subtle>`、`<highlight>`、`<accent>`、`<success>`、`<info>`、`<danger>`、`<special>` 提供缺省值。覆盖颜色写成带引号的六位 RGB。确实表示固定物理颜色时才用 `<#6090ff>` 一类标签。
+1. `ThemePalette` 为 `<primary>`、`<muted>`、`<subtle>`、`<highlight>`、`<accent>`、`<success>`、`<info>`、`<danger>`、`<special>` 提供缺省值。内置色板、品牌渐变、游戏目录颜色与世界文字背景显式定义颜色，菜单、规则和消息模板引用语义色。
 2. `ThemeRenderer` 先登记标准标签和语义色，再解析 `<brand>`，最后解析前缀。因此前缀可包含品牌与样式。`<prefix:cc>`、`<prefix:admin>`、`<prefix:daily>`、`<prefix:team>`、`<prefix:spectator>`、`<prefix:event>`、`<prefix:studio>` 各自包含所需间距。使用 `<bold>` 时在强调段结束处关闭，避免后文继承。
 3. `RichMessageFormat` 解析受信任模板。向 Adventure API 传组件，只有字符串接口、存量资料和协议适配才通过 `LegacyText` 转换。生产 Java 和 YAML 禁止写传统颜色字面量。日志、姓名、聊天和铁砧输入均不得作为模板解析。
 4. `ComponentTemplates` 在模板节点上做一次替换。外部文本用 `Component.text`，已有组件直接传入，保留翻译参数、点击、悬停和显式样式。`MessageTemplate` 用于字符串参数。禁止在替换完成后再次解析整段文本。
@@ -45,7 +45,7 @@ var line = ComponentTemplates.render(
 | 工作室与比赛 | `studio`、`games` | 采点提示归 `studio.games.<PascalCase>`，局内文案归 `games.<PascalCase>`，共用文案归 `games.common` |
 | 运维 | `logs` | 服务诊断和 `logs.games.<PascalCase>`，共享日志归 `logs.games.common` |
 
-`catalog.games.<PascalCase>` 的键精确匹配 `GameTypeEnum.configurationName()`。目录验证 `name`、`english-name` 非空，`material` 是有效物品，`color` 为 `#RRGGBB`，`category`、`summary` 是文本。缺少单个覆盖字段时回读内置值。`MessageConfig.gameCatalog()` 发布整份目录，`MessageConfig.gameDisplay(game)` 供枚举、菜单和展示适配器读取。注册名、命令别名与模板目录名各有自己的解析入口。
+`catalog.games.<PascalCase>` 的键精确匹配 `GameTypeEnum.configurationName()`。目录验证 `name`、`english-name` 非空，`material` 是有效物品，`color` 引用语义色，兼容旧的 `#RRGGBB` 覆盖，`category`、`summary` 是文本。缺少单个覆盖字段时回读内置值。`MessageConfig.gameCatalog()` 发布整份目录，`MessageConfig.gameDisplay(game)` 供枚举、菜单和展示适配器读取。注册名、命令别名与模板目录名各有自己的解析入口。
 
 ### 消息键命名与迁移
 
@@ -96,6 +96,14 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 `AnvilInputMenu` 管理铁砧背包、占位物和回调。`AnvilInputGui` 承担地图领域校验。输入格 0 和结果格 2 由容器协议固定，输入物品名称保留真实预填值。`buttons.editor-input` 提供提示与完整说明。验证前后和关闭后复查连接、权限与原目标。Esc 返回延迟到下一实体 tick，期间出现新窗口则取消。重连、调度拒绝、领域释放和卸载都应清理原占位物并使回调失效。
 
 ## 文本与侧栏
+
+每个本地会话拥有一个 `SpectatorFocusResolver`。优先沿用本轮有效选择，出局选手默认看本队，外部观众按所在分区、工位或 12 格内的选手自动聚焦。侧栏读取展示对象，游戏资格仍由查看者自己的 UUID 决定。观战提示让位于正在显示的玩法状态。队伍得分和至少 15 分的个人得分才触发关注提示。
+
+`spectator.hotbar` 中索引 2 供外部观众切换分区或供出局选手跟随队友。FrostbiteConquest与BuildMart在索引 4 复用本局虚拟地图通道与像素，只按查看者更新标记。切换FrostbiteConquest地图依次查看各队和总览，BuildMart左键切换基地及资源中心，右键打开地点列表。退出时清除投影和通道发送记录。Bingo 两端都按当前查看的队卡高亮排名和任务数。
+
+持续状态用 `CoreMessages.sendActionBar` 或 `ChampionshipPlayer.sendActionBar`，短提示用 `CoreMessages.pushToast`。合成器在最近 1.5 秒内有状态时并排显示，提示保留 2.2 秒。同类积分在相邻 1 秒内累加，正式赛显示加权值与原始分。离线或切换场地时清理 UUID 对应状态。场地公共音效走 `GameAudience.arenaSound`，旁观音量为参赛者的 55%。
+
+正式投票的菜单、侧栏与票数占位符共用 `VoteManager` 的计票与封盘状态。封盘期间隐藏候选票数、比例、进度条和菜单领先标记。揭晓只读截止时的结果，取消或重新投票会使旧回调失效。
 
 `presentation.player` 统一 `prefix`、`game-label`、`inactive-name-color`、`identity`、`chat` 和 `daily-chat`。`%player%` 带参赛身份对应的颜色，`%player_name%` 是普通姓名。中性通知走 `server.player-identity`。样式不会改变资格、显隐和 Tab 名单。`DurationText` 统一计时，超过 60 秒才转为分秒显示。
 

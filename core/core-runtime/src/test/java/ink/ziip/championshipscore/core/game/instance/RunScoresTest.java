@@ -8,6 +8,20 @@ import java.util.*;
 
 class RunScoresTest {
     @Test
+    void weightedDisplayKeepsRawAmountsAndLiteralReason() {
+        assertEquals("+15 积分", plain(SlotLifecycle.scorePill(15, 1, false, null)));
+        assertEquals(
+                "+18 团队积分 (12×1.5x) · <danger>%reason%",
+                plain(SlotLifecycle.scorePill(12, 1.5, true, "<danger>%reason%")));
+        assertEquals("-4 积分", plain(SlotLifecycle.scorePill(-4, 1, false, " ")));
+    }
+
+    private static String plain(net.kyori.adventure.text.Component line) {
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(line);
+    }
+
+    @Test
     void formalRecipientsIncludeStartersAndLateArrivalsButNotAbsentOrUnregisteredPlayers() {
         var scores = new RunScores();
         UUID early = UUID.randomUUID(),

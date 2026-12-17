@@ -1671,7 +1671,7 @@ spectator:
         border: { use: border-dark }
         summary: { slot: 4, title: "<bold>%game%</bold> <subtle>• <primary>%venue%", lore: ["<muted>观战位置：<primary>%count% 个"] }
         resource-hub: { material: CHEST, title: "<accent><bold>资源大厅</bold>", lore: ["<muted>公共材料区"] }
-        team-base: { title: "%team_color%<bold>%team%</bold><primary>的基地", lore: ["<muted>队伍建筑区"] }
+        team-base: { title: "%team_color%<bold>%team%</bold><primary>的基地", lore: ["<muted>完成建筑 <primary>%completed% <subtle>· <muted>星数 <highlight>%stars%"] }
         back: { use: back, slot: 45, title: "<primary>返回场地列表" }
         previous: { use: previous, slot: 48 }
         refresh: { use: refresh, slot: 49 }
@@ -1690,6 +1690,8 @@ spectator:
         page: { use: page, slot: 49 }
         next: { use: next, slot: 53 }
   hotbar:
+    focus-cycler: { slot: 2, material: ENDER_EYE, title: "<info>切换观战区域", lore: ["<muted>左键前往下一区域", "<muted>右键选择区域"] }
+    teammate-follow: { slot: 2, material: ENDER_PEARL, title: "<info>观战队友", lore: ["<muted>点击前往下一名队友"] }
     participant-controls:
       slot: 8
       material: COMPASS
@@ -2458,6 +2460,7 @@ voting:
           title: "<accent><bold>下一场，由你决定</bold>"
           lore: ["<primary>%candidates%个候选游戏 <subtle>• %votes%张有效选票"]
           states:
+            blind: { lore: ["<special>封盘 <subtle>· <muted>票数 %votes%", "<muted>仍可投票或改票"] }
             empty: { lore: ["<primary>%candidates%个候选游戏 <subtle>• %votes%张有效选票", "<subtle>等待第一张选票"] }
             leading: { lore: ["<primary>%candidates%个候选游戏 <subtle>• %votes%张有效选票", "<highlight>当前领先：<success>%leader%"] }
             tied: { lore: ["<primary>%candidates%个候选游戏 <subtle>• %votes%张有效选票", "<accent>%count%个游戏并列领先"] }

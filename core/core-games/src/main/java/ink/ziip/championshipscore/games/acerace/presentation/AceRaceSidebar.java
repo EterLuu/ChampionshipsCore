@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.acerace.presentation;
 
-import ink.ziip.championshipscore.core.config.message.ScoreMessages;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.games.acerace.runtime.AceRaceSession;
 
@@ -8,11 +7,11 @@ public final class AceRaceSidebar {
     private AceRaceSidebar() {}
 
     public static void contribute(AceRaceSession session, SidebarContribution sidebar) {
-        var id = sidebar.viewer();
+        var id = sidebar.subject();
         sidebar.put("acerace.finished", Integer.toString(session.getFinishedPlayers().size()));
-        if (!session.contains(id)) {
-            for (var key : java.util.List.of("position", "lap", "checkpoint", "lap-times"))
-                sidebar.put("acerace." + key, ScoreMessages.PLACEHOLDER_NONE);
+        if (sidebar.overview() || !session.contains(id)) {
+            sidebar.omit(
+                    "acerace.position", "acerace.lap", "acerace.checkpoint", "acerace.lap-times");
             return;
         }
         sidebar.put("acerace.position", position(session, id));

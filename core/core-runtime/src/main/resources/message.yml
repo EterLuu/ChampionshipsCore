@@ -633,13 +633,23 @@ event:
     vote-failed-unpublished: "<prefix:cc><primary>投票失败，该游戏尚无可用的已发布地图。"
     no-valid-votes: "<primary>本轮没有有效投票"
     tied-winner: "<primary>  最高票并列，随机选中<highlight> %game%"
-    start-vote: "<muted>━━━━━━ <special><bold>游戏投票 </bold><muted>━━━━━━\n<prefix:event><primary>打开菜单：<highlight>/cc vote <muted>•<primary> 或直接输入：<highlight>/cc vote <游戏>\n<primary>限时<accent>90秒<primary>。"
+    start-vote: "<muted>━━━━━━ <special><bold>游戏投票 </bold><muted>━━━━━━\n<prefix:event><primary>打开菜单：<highlight>/cc vote <muted>•<primary> 或直接输入：<highlight>/cc vote <游戏>\n<primary>限时<accent>%seconds%秒<primary>。"
     start-vote-title: "<special><bold>游戏投票</bold>"
     start-vote-subtitle: "<primary>打开<highlight> /cc vote"
     end-vote: "<muted>━━━━━━ <highlight><bold>投票结果 </bold><muted>━━━━━━"
     end-vote-title: "<highlight><bold>投票结束</bold>"
-    end-vote-subtitle: "<primary>最高票：<special>%game% <muted>•<accent> %votes%票"
-    player-vote: "<prefix:cc><primary>你投票了游戏：<highlight>%game%<primary>。"
+    end-vote-subtitle: "<primary>%votes% 票"
+    tied-subtitle: "<muted>平票抽选 <subtle>· <primary>%votes% 票"
+    rolling: "<muted>正在揭晓本轮游戏"
+    candidate: "<primary>%arg1%"
+    winner: "<highlight>%arg1%"
+    lead: "<muted>投票动态 <subtle>· <highlight>%game% <primary>暂时领先"
+    mask: "<special>?"
+    blind: "<special> (封盘)"
+    preview: "<muted>观战预览"
+    prompt: "<highlight>未投票 <muted>(/cc vote)"
+    empty: "<muted>暂无选票"
+    player-vote: "<prefix:cc><muted>已选择 <highlight>%game%"
     vote-failed-not-time: "<prefix:cc><primary>投票失败，当前非投票时间段。"
     vote-failed-not-game: "<prefix:cc><primary>投票失败，游戏名称错误。"
     vote-failed-already-played: "<prefix:cc><primary>投票失败，不能投票已经玩过的游戏。"
@@ -868,6 +878,12 @@ team:
     names-separator: "<muted>, <primary>"
 
 daily:
+  departure: "<info>队列已就绪 <subtle>· <primary>将在 <accent>%sec%秒 <primary>后出发"
+  bingo-summary:
+    title: "<highlight>本局规则已确认"
+    subtitle: "<primary>%mode% <muted>• <accent>%difficulty% <muted>• <info>%lines%"
+    full-card: "完成全卡"
+    points: "积分制"
   team-names:
     - "红"
     - "绿"
@@ -1005,7 +1021,15 @@ spectator:
     usage: "/cc spectate [leave | <游戏> <场地> [实例]]"
   list-empty: "<muted>当前暂无可传送的参赛玩家"
   target-gone: "<accent>目标玩家已离场或不可传送"
-  onboard-participant: "<info>已进入观战 <muted>• <primary>点击指南针传送至选手视角"
+  onboard-participant: "<primary>本局已获 <highlight>%points% <muted>积分 <subtle>· <muted>已切入观战"
+  focus-status: "<muted>观战视角 <subtle>· <primary>%focus%"
+  focus-teammate: "<muted>正在观战队友 <subtle>· <primary>%player%"
+  focus-score: "<muted>观战 <subtle>· %team% <highlight>+%points% <muted>积分"
+  focus-overview: "全场总览"
+  focus-area: "分区 %area%"
+  focus-hub: "资源中心"
+  map-conquest: "<info>战术地图 <subtle>· <muted>点击切换队伍"
+  map-build: "<info>建筑地图 <subtle>· <muted>左键切换区域，右键选择"
   onboard-external: "<info>观战模式 <muted>• <primary>指南针传人 / 羽毛调速 / 望远镜切场"
   status-tag: "<muted>• <info>%arg1%"
   teammate-badge: "<success>[队友] "
@@ -1604,6 +1628,7 @@ games:
       replaced: "该实例已被替换，请重新使用命令补全选择：%instance%<primary>。"
       failed: "实例未能安全结束，请查看服务端日志：%instance%<primary>。"
     sky-island:
+      border-near: "<highlight>靠近边界 <subtle>· <primary>请留意安全范围"
       start-preparation: "<muted>[<highlight>%game%<muted>]<primary> 出生岛就位"
       game-start-soon-title: "<highlight><bold>%game%</bold>"
       game-start-title: "<accent><bold>游戏开始</bold>"
@@ -1645,7 +1670,10 @@ games:
     laser-combat:
       protection: " <muted>• <success>重生保护 %arg1% 秒"
     initializing: "初始化"
-    points-actionbar: "<highlight>[+] %arg1%"
+    points-actionbar: "<highlight>%arg1% <muted>积分"
+    team-points-actionbar: "<highlight>%arg1% <muted>团队积分"
+    points-weight: " <subtle>(%arg1%×%arg2%x)"
+    points-reason: " <subtle>· <primary>%reason%"
     start:
       arena-selection:
         instance-busy: "比赛实例正在使用，不能修改子场地选择"
@@ -1719,7 +1747,6 @@ games:
       out-title: "<danger><bold>已出局</bold>"
       out-sub: "<primary>已进入旁观视角"
       void-title: "<danger><bold>坠落出局</bold>"
-      caught-title: "<danger><bold>已被抓捕</bold>"
       caught-sub: "<primary>被 %arg1% 抓获"
       hit-title: "<danger><bold>已被淘汰</bold>"
       hit-arrow-sub: "<primary>被箭矢命中"
@@ -1739,6 +1766,8 @@ games:
     round-prep-total: "<highlight>%arg1% <muted>• <primary>第 %arg2%/%arg3% 轮进入场地 <accent>%arg4%"
 
   AceRace:
+    checkpoint-progress: "<muted>检查点 <primary>%cp%/%total%"
+    lap-time: "<muted>第 <accent>%lap% <muted>圈 <subtle>· <highlight>%time%"
     start-preparation: "<muted>[<highlight>王牌竞速<muted>]<primary> 起跑线就位"
     game-start-title: "<accent><bold>游戏开始</bold>"
     game-start-subtitle: "<muted>Game Start"
@@ -1760,12 +1789,11 @@ games:
       trident: "三叉戟"
       dolphins-grace: "海豚的恩惠"
     racer-name: "<primary>%player%"
-    checkpoint: "<success>检查点已更新"
     red-boost: "<accent>极速通道！"
-    lap-split: "<highlight>第 %arg1%/%arg2% 圈 <muted>• <primary>上圈 %arg3%"
-    final-lap: "<accent><bold>最后一圈！</bold>"
 
   BattleBox:
+    kit-confirmed: "<muted>已选择 <subtle>· <primary>%kit%"
+    wool-progress: "<muted>中心羊毛 <subtle>· %bar%"
     start-preparation: "<muted>[<highlight>斗战方框<muted>]<primary> 选择装备，准备占领中央方框"
     start-preparation-title: "<highlight><bold>斗战方框</bold>"
     start-preparation-subtitle: "<primary>选择装备 <muted>•<accent> 开赛前完成"
@@ -1779,7 +1807,6 @@ games:
     draw: "<muted>[<highlight>斗战方框<muted>]<primary> 本场平局"
     kill-player: "<muted>[<highlight>斗战方框<muted>] %killer%<accent> →<primary> %player%"
     player-leave: "<muted>[<highlight>斗战方框<muted>]<primary> %player%<subtle>离场"
-    kit-choose: "<muted>[<highlight>斗战方框<muted>]<primary> 装备 <muted>•<highlight> %kit%"
     kit-already-choose: "<muted>[<accent>斗战方框<muted>]<highlight> %kit%<primary>已被队友选择"
     action-bar-count-down: "<highlight>斗战方框 <muted>•<primary> 剩余<accent>%time%"
     show-points: "<muted>[<highlight>斗战方框<muted>] %team%<accent> %team_points% <muted>• %rival%<accent> %rival_points%"
@@ -1796,6 +1823,7 @@ games:
     kit-auto-assigned: "<highlight>已自动为你分配职业：<info>%arg1%"
 
   Bingo:
+    task-progress: "<special>%task% <subtle>· <accent>进度 %done%/%total%"
     start-preparation: "<muted>[<highlight>宾果飞速<muted>]<primary> 准备探索"
     start-preparation-title: "<highlight><bold>宾果飞速</bold>"
     start-preparation-subtitle: "<primary>确认分工 <muted>•<accent> 准备探索"
@@ -1833,6 +1861,10 @@ games:
     line-complete: "<muted>[<highlight>宾果飞速<muted>] %arg1% <success>完成一条 Bingo 连线！<highlight>+%arg2% 分"
 
   BuildMart:
+    rocket-added: "<info>飞行补给 <subtle>· <primary>烟花火箭 ×1"
+    rocket-dropped: "<highlight>背包已满 <subtle>· <primary>补给火箭已落在脚下"
+    submission-closing: "<muted>提交通道将在 <accent>%sec%秒 <muted>后关闭"
+    submission-closed: "<muted>提交通道已关闭"
     bossbar:
       title: "<highlight>匹配赛建 <muted>•<primary> 剩余 <accent>%timer% <muted>•<primary> %golden%"
       golden-none: "<subtle>黄金：<primary>无"
@@ -1886,6 +1918,8 @@ games:
     mismatch-hint: "<accent>已用红光标出最多 3 处错位方块位置"
 
   CraftingFeast:
+    order-done: "<success>订单完成 <subtle>· <highlight>+%pts% <muted>订单分"
+    order-streak: " <subtle>· <accent>连单 ×%streak%"
     start-preparation: "<muted>[<highlight>合成盛宴<muted>]<primary> 各队已进入餐厅，准备开始营业！"
     supply-label: "<primary>%arg1%"
     full: "<muted>[<highlight>合成盛宴<muted>] <danger>背包已满，请先腾出空间。"
@@ -1913,7 +1947,6 @@ games:
     delivery-slot-empty: "<muted>这个外卖格暂无订单"
     delivery-new: "<muted>[<highlight>合成盛宴<muted>] <info>外卖 W%arg1% <primary>%arg2%<muted>×%arg3% <muted>· 骑手 %arg4%s 后到达"
     delivery-arrived: "<muted>[<highlight>合成盛宴<muted>] <info>外卖骑手已到达 <primary>%arg1% 单 <muted>· 最多等待 %arg2%s"
-    delivery-picked: "<muted>[<highlight>合成盛宴<muted>] <success>✔ 外卖 %arg1% 单全部送出 <highlight>+%arg2%"
     delivery-expired: "<muted>[<highlight>合成盛宴<muted>] <danger>✘ 外卖骑手已离开 <muted>· %arg1% 单全部作废"
     rider-coming: "<info>外卖骑手 <muted>%arg1%秒"
     rider-waiting: "<info>外卖骑手 <danger>等待 %arg1%秒"
@@ -1928,7 +1961,6 @@ games:
     name-leaving: "<muted>离店"
     order-taken: "<muted>[<highlight>合成盛宴<muted>] <success>已接单 <primary>#%arg1% %arg2%"
     wrong-dish: "<muted>[<highlight>合成盛宴<muted>] <highlight>#%arg1% 要 %arg2%"
-    served: "<muted>[<highlight>合成盛宴<muted>] <success>✔ #%arg1% %arg2% <highlight>+%arg3% <muted>连单%arg4%"
     lost: "<muted>[<highlight>合成盛宴<muted>] <danger>✘ #%arg1% <muted>顾客流失 · 口碑下降"
     impatient: "<muted>[<highlight>合成盛宴<muted>] <danger>⚠ #%arg1% <muted>快等不及了"
     rush-title: "<danger><bold>晚高峰</bold>"
@@ -1987,6 +2019,7 @@ games:
     guest-moving: "<muted>顾客正在前往柜台或座位，请稍候"
 
   DragonEggCarnival:
+    egg-holder: "<muted>龙蛋持有 <subtle>· %team% <primary>%player%"
     start-preparation: "<muted>[<highlight>龙蛋狂欢<muted>]<primary> 双方就位 <muted>•<accent> 率先完成2项目标"
     game-start-soon-title: "<highlight><bold>龙蛋狂欢</bold>"
     game-start-title: "<accent><bold>游戏开始</bold>"
@@ -2020,6 +2053,7 @@ games:
     concrete-lore: "<muted>放置后自动补充"
 
   Dodgebolt:
+    arrow-taken: "<muted>箭矢拾取 <subtle>· <primary>%player%"
     start-preparation: "<muted>[<highlight>躲避箭<muted>]<primary> 决赛队伍就位 <muted>•<accent> 五局三胜"
     game-start-soon-title: "<highlight><bold>躲避箭</bold>"
     game-start-title: "<accent><bold>游戏开始</bold>"
@@ -2059,11 +2093,13 @@ games:
     cant-shoot-no-arrow: "<accent>当前没有可用箭矢，请先拾取"
 
   FrostbiteConquest:
+    capture-notice: "<primary>占领据点 <subtle>· <highlight>%site%"
+    score-milestone: "<muted>团队积分达标 <subtle>· <highlight>%score%"
     floor-plan: "<info>赛场平面图"
     team-count: "霜冻纷争需要 2–16 支队伍"
     team-size: "霜冻纷争每队最多 4 人：%arg1%"
     supply-full: "<muted>第一格已有道具"
-    supply-picked: "<muted>[<highlight>霜冻纷争<muted>]<primary> 获得 %arg1% <muted>•<primary> %arg2%"
+    supply-picked: "<muted>获得 <highlight>%arg1% <subtle>· <primary>%arg2%"
     hot-rod-hint: "右键保温 3.5 秒，可普攻和救人，保温期间不计入据点人数。"
     hot-shot: "<accent>热弹弩"
     hot-shot-hint: "按住右键装填，松开后再次右键发射。落点五格内的失温队友解冻。"
@@ -2123,7 +2159,6 @@ games:
     ember-hint: "受到冻结时自动消耗并解冻，获得 1 秒保温。"
     ember-used: "<accent>凤凰余烬触发 <muted>• <success>自动解冻并保温 1 秒"
     freeze-hit: "<info>已冻结 <primary>%arg1%"
-    site-captured: "<muted>[<highlight>霜冻纷争<muted>]<success> 本队已占领 <highlight>%arg1% <muted>(%arg2%)"
     site-lost: "<muted>[<highlight>霜冻纷争<muted>]<danger> %arg1% <primary>已被 %arg2% <primary>夺走！"
     site-contested-lost: "<muted>[<highlight>霜冻纷争<muted>]<accent> %arg1% <primary>陷入争夺，已停止计分！"
     site-contesting-action: "<accent>争夺中 <muted>• <primary>%arg1%（人数持平）"
@@ -2294,7 +2329,7 @@ games:
       pickup: "%arg1% <subtle>· %arg2%"
       inventory-full: "<accent>两格道具都装满啦！先用掉一件。"
       more-holders: "<muted>  还有 %arg1% 人"
-      holders-none: "  <muted>暂无"
+      holders-none: "  <muted>待分配"
       boundary-safe: "<success>回到安全区啦！"
       infection-boundary: "<accent>快回安全区！再过 %arg1% 秒，鳕鱼就会标记你！"
       frozen: "<info>谁按停了鳕鱼的表？倒数暂停 5 秒，照样能传鱼！"
@@ -2376,6 +2411,7 @@ games:
     prison-jailed: "<accent>已被禁锢 2.5 秒 <muted>• <primary>位移道具暂时锁定"
 
   IAmNotARobot:
+    room-cleared: "<primary>通过第 <accent>%room% <primary>关 <subtle>· <muted>第 <highlight>%order% <muted>队抵达"
     name: "<highlight><bold>%arg1%</bold>"
     settings: "赛道数量须为 1–16，时限须为 1–900 秒。"
     start-preparation: "<muted>[<highlight>人机验证<muted>]<primary> 各队已进入起点，准备开始验证！"
@@ -2467,8 +2503,6 @@ games:
     end: "<highlight><bold>游戏结束</bold>"
     end-hint: "<muted>Game Over"
     joint-reset: "<muted>[<highlight>人机验证<muted>]<highlight> 活塞已复位，请重新验证。"
-    finish-title: "<success><bold>验证完成</bold>"
-    finish-sub: "<highlight>用时 %arg1% 秒"
     warehouse-material: "<highlight>读材质员 <muted>• <primary>查看材料箱并告知队友目标方块"
     warehouse-count: "<highlight>读数量员 <muted>• <primary>查看数量箱并告知队友目标数量"
     warehouse-miner: "<success>采集提交员 <muted>• <primary>采集对应方块并放入提交桶"
@@ -2538,6 +2572,7 @@ games:
     player-leave: "<muted>[<highlight>激光乱斗<muted>]<primary> %player%<subtle>离场"
 
   ParkourTag:
+    mirror-clear: "<success>我方追击已清场 <subtle>· <primary>坚持剩余时间即可获胜"
     start-preparation: "<muted>[<highlight>跑酷追击<muted>]<primary> 请按按钮选择追击者"
     start-preparation-title: "<highlight><bold>跑酷追击</bold>"
     start-preparation-subtitle: "<primary>按按钮选择追击者"
@@ -2570,6 +2605,7 @@ games:
     ender-eye-cd: "<accent>末影之眼冷却中（剩余 %arg1% 秒）"
 
   ParkourWarrior:
+    stage-cleared: "<success>通过 <primary>%stage% <subtle>· <accent>第 %part% 段"
     start-preparation: "<muted>[<highlight>跑路战士<muted>]<primary> 起点就位，确认路线"
     game-start-soon-title: "<highlight><bold>跑路战士</bold>"
     action-bar-count-down: "<highlight>跑路战士 <muted>•<primary> 剩余<accent>%time%"
@@ -2771,6 +2807,7 @@ games:
     player-create-portal: "<muted>[<highlight>%game%<muted>]<primary> %player%<subtle>无法创建传送门"
 
   SulfurSoccer:
+    pearl-used: "<info>瞬移珍珠 <subtle>· <primary>已投出"
     opening-title: "<accent><bold>游戏开始</bold>"
     restart-title: "<accent><bold>重新开球</bold>"
     warmup-start: "<muted>[<highlight>硫方足球<muted>]<primary> 开始 3 分钟试踢热身，不计分；结束后进入正式比赛。"
@@ -2882,6 +2919,7 @@ games:
     mode-none: "<primary>冲向终点并击打小鸡"
 
   TNTRun:
+    rain-soon: "<muted>上方落雨将在 <accent>3秒 <muted>后开始"
     start-preparation: "<muted>[<highlight>TNT飞跃<muted>]<primary> 准备开始"
     start-preparation-title: "<highlight><bold>TNT飞跃</bold>"
     game-start-title: "<accent><bold>游戏开始</bold>"
@@ -2890,7 +2928,6 @@ games:
     game-end-subtitle: "<muted>Game Over"
     fall-into-void: "<muted>[<highlight>TNT飞跃<muted>]<primary> %player%<accent>出局"
     tnt-rain: "<highlight>TNT飞跃 <muted>•<accent> TNT雨来袭"
-    tnt-rain-count-down: "<highlight>TNT飞跃 <muted>•<primary> TNT雨将在<accent>%time%秒<primary>后来袭"
     elytra-removal-warning: "<muted>[<highlight>TNT飞跃<muted>]<primary> 所有玩家的鞘翅将在 <accent>%time%秒 <primary>后收回，请准备降落"
     elytra-removal-count-down: "<highlight>TNT飞跃 <muted>•<primary> 鞘翅收回倒计时 <accent>%time%秒"
     elytra-removed: "<muted>[<highlight>TNT飞跃<muted>]<accent> 所有玩家的鞘翅已收回"

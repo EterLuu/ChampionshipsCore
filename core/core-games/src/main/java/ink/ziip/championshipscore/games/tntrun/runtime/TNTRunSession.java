@@ -213,19 +213,16 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
 
                             int tntRainWarning = tntRainWarningSeconds();
                             String tntBar = null;
-                            if (tntRainWarning > 0) {
-                                tntBar =
-                                        TNTRunMessages.TNT_RUN_TNT_RAIN_COUNT_DOWN.replace(
-                                                "%time%", String.valueOf(tntRainWarning));
-                                if (tntRainWarning <= 3) {
-                                    playCue(() -> Sound.BLOCK_NOTE_BLOCK_HAT, 0.45F, 1.2F);
-                                }
+                            if (tntRainWarning == 3) {
+                                audience.toast(
+                                        "rain",
+                                        LegacyText.component(
+                                                MessageConfig.codeText("games.TNTRun.rain-soon")));
+                                playCue(() -> Sound.BLOCK_NOTE_BLOCK_BELL, .22f, 1.16f, true);
                             }
 
                             if (isTntRainStart(seconds)) {
                                 tntBar = TNTRunMessages.TNT_RUN_TNT_RAIN;
-                                playCue(() -> Sound.ENTITY_TNT_PRIMED, 0.9F, 1.0F);
-
                                 startTntRain();
                             }
 
@@ -311,9 +308,19 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
 
     private void playCue(
             java.util.function.Supplier<Sound> soundSupplier, float volume, float pitch) {
+        playCue(soundSupplier, volume, pitch, false);
+    }
+
+    private void playCue(
+            java.util.function.Supplier<Sound> soundSupplier,
+            float volume,
+            float pitch,
+            boolean arena) {
         try {
             Sound sound = soundSupplier.get();
-            if (sound != null) audience.participantSound(sound, volume, pitch);
+            if (sound == null) return;
+            if (arena) audience.arenaSound(sound, volume, pitch, .16f);
+            else audience.participantSound(sound, volume, pitch);
         } catch (LinkageError | RuntimeException ignored) {
             // Headless unit test harnesses without Bukkit's sound registry skip audio cues.
         }

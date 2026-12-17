@@ -36,14 +36,11 @@ public final class BingoObjectiveProgressTracker {
         return distinct.getOrDefault(bucket, Map.of()).getOrDefault(playerId, Set.of()).size();
     }
 
-    boolean ateAtLeast(UUID playerId, Set<Material> members, int threshold) {
+    int eaten(UUID playerId, Set<Material> members) {
         var eaten = distinct.getOrDefault("eat_unique", Map.of()).getOrDefault(playerId, Set.of());
-        if (eaten.size() < threshold) return false;
         int count = 0;
-        for (var member : members) {
-            if (eaten.contains(member.name()) && ++count >= threshold) return true;
-        }
-        return false;
+        for (var member : members) if (eaten.contains(member.name())) count++;
+        return count;
     }
 
     /** Recipe unlocks and repeat awards of the same key are not additional advancements. */

@@ -12,6 +12,8 @@ import ink.ziip.championshipscore.core.util.Enchants;
 import ink.ziip.championshipscore.games.decarnival.config.DragonEggCarnivalConfig;
 import ink.ziip.championshipscore.games.decarnival.presentation.DragonEggCarnivalSidebar;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;
@@ -24,6 +26,7 @@ import org.bukkit.GameRules;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.advancement.Advancement;
@@ -134,6 +137,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         deliveredCrystalRewards.clear();
         teamEnchantments.clear();
         teamAdvancements.clear();
+        eggClaims.clear();
         teamDragonDamage.clear();
         playerDragonDamage.clear();
 
@@ -349,6 +353,29 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         }
     }
 
+    private final Map<UUID, Integer> eggClaims = new HashMap<>();
+
+    void eggClaimed(Player player) {
+        if (stage() != GameStageEnum.PROGRESS || !isGameplayParticipant(player)) return;
+        var team = teamOf(player);
+        if (team == null) return;
+        // Pickup and its advancement are observed in the same server tick.
+        int tick = Bukkit.getCurrentTick();
+        if (java.util.Objects.equals(eggClaims.put(player.getUniqueId(), tick), tick)) return;
+        audience.toast(
+                "egg",
+                CoreMessages.pill(
+                        "games.DragonEggCarnival.egg-holder",
+                        Map.of(
+                                "team",
+                                LegacyText.legacyComponent(team.getColoredName()),
+                                "player",
+                                player.getName())));
+        audience.arenaSound(Sound.BLOCK_NOTE_BLOCK_CHIME, .26f, 1.24f, .16f);
+        new NearbyParticles(player.getLocation())
+                .emit(Particle.HAPPY_VILLAGER, 1, 8, .3, .35, .3, .02);
+    }
+
     public void recordAdvancement(@NotNull Player player, @NotNull String advancementKey) {
         if (stage() != GameStageEnum.PROGRESS
                 || !isGameplayParticipant(player)
@@ -372,7 +399,8 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         }
 
         updateTeamProgress(team, completed.size());
-        audience.participantSound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.05F);
+        if ("end/dragon_egg".equals(advancementKey)) eggClaimed(player);
+        else audience.participantSound(Sound.BLOCK_NOTE_BLOCK_CHIME, .24f, 1.2f);
         audience.message(
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_ADVANCEMENT
                         .replace("%team%", team.getColoredName())
@@ -1009,5 +1037,12 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     @Override
     protected void onClose() {
         clearFinalTags();
+    }
+
+    public String eggOwners() {
+        return teamAdvancements.entrySet().stream()
+                .filter(entry -> entry.getValue().contains("end/dragon_egg"))
+                .map(entry -> entry.getKey().getColoredName())
+                .collect(java.util.stream.Collectors.joining(" · "));
     }
 }

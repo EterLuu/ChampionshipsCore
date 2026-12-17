@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.frostbiteconquest.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.State;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan.SiteOverlay;
@@ -148,7 +149,7 @@ final class ConquestObjectives {
                         : phase;
         if (!capture.isEmpty())
             status = status.isEmpty() ? capture : status + " <muted>• " + capture;
-        player.sendActionBar(LegacyText.component(status));
+        CoreMessages.sendActionBar(player, LegacyText.component(status));
     }
 
     String siteName(int site) {
@@ -220,26 +221,24 @@ final class ConquestObjectives {
             // Ownership transition feedback (capture / flip / lost)
             if (ownerTeam != prevOwner) {
                 if (ownerTeam >= 0) {
-                    teamSound(ownerTeam, Sound.BLOCK_BEACON_POWER_SELECT, 0.8f, 1.25f);
-                    teamSound(ownerTeam, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.7f, 1.5f);
-                    teamMessage(
+                    area.milestone(
                             ownerTeam,
-                            MessageConfig.codeText(
-                                    "games.FrostbiteConquest.site-captured", name, rateUnit));
+                            "games.FrostbiteConquest.capture-notice",
+                            Map.of("site", name));
                     Color dustColor = teamParticleColor(owner);
                     particles.emit(
                             Particle.DUST,
                             1.5,
-                            35,
+                            8,
                             1.2,
                             1.0,
                             1.2,
                             0,
                             new Particle.DustOptions(dustColor, 1.4f));
-                    particles.emit(Particle.FIREWORK, 2.0, 18, .6, .6, .6, .08);
+                    particles.emit(Particle.FIREWORK, 2.0, 4, .6, .6, .6, .08);
                 }
                 if (prevOwner >= 0) {
-                    teamSound(prevOwner, Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.75f);
+                    teamSound(prevOwner, Sound.BLOCK_NOTE_BLOCK_HAT, .18f, 1.05f);
                     String lostMsg =
                             owner != null
                                     ? MessageConfig.codeText(
@@ -303,6 +302,14 @@ final class ConquestObjectives {
         area.floorPlan.update(sites);
         area.playerSiteActions = personalActions;
         Map<Integer, String> actions = new HashMap<>();
+        for (int t = 0; t < area.teams.size(); t++) {
+            int band = area.round.score(t) / 100;
+            if (band > area.scoreBands[t]) {
+                area.scoreBands[t] = band;
+                area.milestone(
+                        t, "games.FrostbiteConquest.score-milestone", Map.of("score", band * 100));
+            }
+        }
         captured.forEach(
                 (team, names) ->
                         actions.put(

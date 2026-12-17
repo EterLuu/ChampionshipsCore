@@ -301,7 +301,8 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                 if (frozen != null) {
                     plugin.getMovementAuthority().setVelocity(p, new Vector(), 5);
                     p.setFreezeTicks(130);
-                    p.sendActionBar(
+                    CoreMessages.sendActionBar(
+                            p,
                             LegacyText.component(
                                     FrostbiteMessages.FROSTBITE_FROZEN_ACTIONBAR
                                             .replace(
@@ -319,7 +320,8 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                 } else {
                     abilities().collect(p);
                     if (!supplyHints.refresh(p, tick))
-                        p.sendActionBar(
+                        CoreMessages.sendActionBar(
+                                p,
                                 LegacyText.component(
                                         FrostbiteMessages.FROSTBITE_STATUS_ACTIONBAR
                                                 .replace(
@@ -849,5 +851,15 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
     public FrostbiteSession(SessionContext<FrostbiteConfig> request) {
         super(request);
         itemKey = new NamespacedKey(plugin, "frostbite_item");
+    }
+
+    @Override
+    public int focusArena(UUID id) {
+        return round != null && round.seats().containsKey(id) ? arena(id) : -1;
+    }
+
+    @Override
+    public boolean focusContains(int index, Location at) {
+        return config.contains(at, index);
     }
 }

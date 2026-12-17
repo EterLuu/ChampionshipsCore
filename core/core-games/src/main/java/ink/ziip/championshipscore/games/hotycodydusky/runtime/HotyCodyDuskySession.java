@@ -705,7 +705,20 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         return participants().size() - deathPlayer.size();
     }
 
+    public int survivors(int arena) {
+        return arena < 0
+                ? getSurvivedPlayerNums()
+                : (int)
+                        participants().stream()
+                                .filter(id -> arenaOf(id) == arena && !deathPlayer.contains(id))
+                                .count();
+    }
+
     public int getSurvivedTeamNums() {
+        return survivingTeams(-1);
+    }
+
+    public int survivingTeams(int arena) {
         return (int)
                 teams().stream()
                         .filter(
@@ -714,6 +727,9 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                                                 .anyMatch(
                                                         id ->
                                                                 contains(id)
+                                                                        && (arena < 0
+                                                                                || arenaOf(id)
+                                                                                        == arena)
                                                                         && !deathPlayer.contains(
                                                                                 id)))
                         .count();
@@ -973,5 +989,26 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                         request.activeSubArenas().stream().filter(seats::containsValue).toList(),
                         request.introductionEnabled()));
         playerArenas.putAll(seats);
+    }
+
+    @Override
+    public int focusArena(UUID id) {
+        return arenaOf(id);
+    }
+
+    @Override
+    public boolean focusContains(int index, Location at) {
+        return withinArena(index, at);
+    }
+
+    @Override
+    public Map<Integer, Location> focusLocations() {
+        var locations = spectatorArenaLocations();
+        if (!playerArenas.isEmpty()) locations.keySet().retainAll(playerArenas.values());
+        return locations;
+    }
+
+    public List<UUID> holdersIn(int arena) {
+        return wave.holders().stream().filter(id -> arenaOf(id) == arena).toList();
     }
 }

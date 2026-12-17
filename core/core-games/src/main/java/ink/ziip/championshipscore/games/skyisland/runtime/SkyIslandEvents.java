@@ -295,6 +295,8 @@ public class SkyIslandEvents {
             return;
         }
 
+        if (!event.isCancelled() && event.hasChangedPosition())
+            session.warnNearBorder(player, event.getTo());
         Location location = player.getLocation();
         if (session.slot().notInArea(location)) {
             if (session.stage() == GameStageEnum.PREPARATION) {

@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoBlockActions;
+import ink.ziip.championshipscore.platform.bukkit.bingo.BingoMilestones;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
@@ -78,8 +79,11 @@ final class WorkerProgress {
         BingoPermanentEffectService.ensure(check.player(), effects);
         int team = check.member().teamId();
         for (int cell :
-                check.objectives().matching(check.player(), index -> board.canAttempt(team, index)))
-            acceptCompletion(check, cell);
+                check.objectives()
+                        .matching(
+                                check.player(),
+                                index -> board.canAttempt(team, index),
+                                step -> milestone(check, step))) acceptCompletion(check, cell);
     }
 
     void advancement(Player player, org.bukkit.advancement.Advancement advancement) {
@@ -143,8 +147,21 @@ final class WorkerProgress {
         int team = check.member().teamId();
         for (int cell :
                 check.objectives()
-                        .matchingEvents(check.player(), index -> board.canAttempt(team, index)))
-            acceptCompletion(check, cell);
+                        .matchingEvents(
+                                check.player(),
+                                index -> board.canAttempt(team, index),
+                                step -> milestone(check, step))) acceptCompletion(check, cell);
+    }
+
+    private void milestone(Check check, BingoMilestones.Step step) {
+        // Still on the observing entity thread. Serialize with teammate completion and remix.
+        synchronized (session) {
+            if (!current(check)
+                    || !board.canAttempt(check.member().teamId(), step.cell())
+                    || board.hidden(step.cell())) return;
+            session.milestone(
+                    check.player(), step, board.taskName(check.objectives(), step.cell()));
+        }
     }
 
     void acceptCompletion(Check check, int cellIndex) {

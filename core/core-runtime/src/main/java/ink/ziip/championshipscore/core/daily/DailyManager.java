@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -298,6 +299,7 @@ public final class DailyManager extends BaseManager {
         if (removed.isEmpty()) removed = Set.of(player);
         for (UUID uuid : removed) {
             presence().leaveQueue(uuid, game);
+            CoreMessages.clearFeedback(uuid);
             if (notify) {
                 Player online = Bukkit.getPlayer(uuid);
                 if (online != null) message(online, DailyMessages.DAILY_QUEUE_LEFT);
@@ -658,6 +660,7 @@ public final class DailyManager extends BaseManager {
         }
         if (queue.countdown() < 0) {
             queue.countdown(rules.countdownSeconds());
+            departure(queue);
             broadcast(
                     queue.players(),
                     replace(
@@ -680,34 +683,22 @@ public final class DailyManager extends BaseManager {
                             queue.game().toString(),
                             "%time%",
                             Integer.toString(next)));
-        else if (next >= 1 && next <= 5) {
-            String bar =
-                    replace(
-                            DailyMessages.DAILY_QUEUE_COUNTDOWN,
-                            "%game%",
-                            queue.game().toString(),
-                            "%time%",
-                            Integer.toString(next));
-            for (UUID viewer : queue.players()) {
-                Player online = Bukkit.getPlayer(viewer);
-                if (online != null) {
-                    CoreMessages.sendActionBar(online, bar);
-                    if (next <= 3) {
-                        try {
-                            online.playSound(
-                                    online.getLocation(),
-                                    org.bukkit.Sound.BLOCK_NOTE_BLOCK_HAT,
-                                    0.45F,
-                                    1.2F);
-                        } catch (LinkageError | RuntimeException ignored) {
-                            // Headless unit test harnesses without Bukkit's sound registry.
-                        }
-                    }
-                }
-            }
-        }
+        else if (next >= 1 && next <= 3) departure(queue);
         display.refreshWaitingBar(queue, rules);
         if (next <= 0) starts.start(queue, rules, adapters.get(queue.game()));
+    }
+
+    private void departure(DailyQueue queue) {
+        var pill =
+                LegacyText.component(
+                        MessageConfig.codeText("daily.departure")
+                                .replace("%sec%", Integer.toString(queue.countdown())));
+        for (UUID id : queue.players()) {
+            Player online = Bukkit.getPlayer(id);
+            if (online == null) continue;
+            CoreMessages.pushToast(online, "departure", pill);
+            SoundCueProfile.step().play(online);
+        }
     }
 
     void onMain(Runnable action) {

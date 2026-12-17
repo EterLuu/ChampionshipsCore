@@ -2,8 +2,10 @@ package ink.ziip.championshipscore.games.frostbite.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.frostbite.model.FrostbiteItem;
 import ink.ziip.championshipscore.games.frostbite.presentation.FrostbiteItemPresentation;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -69,7 +71,7 @@ final class FrostbiteAbilities {
             p.getInventory().setItem(8, new ItemStack(Material.ARROW, 3));
         area.supplyHints.announce(
                 p, LegacyText.component(FrostbiteItemPresentation.pickupHint(type)), area.tick);
-        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .5F, 1.5F);
+        SoundCueProfile.step().play(p);
     }
 
     void use(Player p) {
@@ -78,7 +80,8 @@ final class FrostbiteAbilities {
         FrostbiteItem type = area.item(p.getInventory().getItemInMainHand());
         if (type == null) return;
         if (type == FrostbiteItem.PHOENIX) {
-            p.sendActionBar(
+            CoreMessages.sendActionBar(
+                    p,
                     LegacyText.component(
                             MessageConfig.codeText("games.FrostbiteConquest.passive-item")));
             return;
@@ -89,7 +92,8 @@ final class FrostbiteAbilities {
                         || type == FrostbiteItem.BEACON
                         || type == FrostbiteItem.FROST_TRAP)
                 && !p.isOnGround()) {
-            p.sendActionBar(
+            CoreMessages.sendActionBar(
+                    p,
                     LegacyText.component(
                             MessageConfig.codeText("games.FrostbiteFrenzy.ground-only")));
             return;

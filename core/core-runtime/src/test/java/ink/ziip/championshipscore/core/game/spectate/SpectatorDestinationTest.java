@@ -14,6 +14,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Server;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
@@ -80,6 +81,10 @@ class SpectatorDestinationTest {
                 manager.routes().assign(spectator.getUniqueId(), area);
                 modes.put(live.getUniqueId(), GameMode.ADVENTURE);
                 modes.put(eliminated.getUniqueId(), GameMode.SPECTATOR);
+                area.world = "arena";
+                assertEquals(
+                        area.getSpectatorSpawnLocation(), manager.defaultDestination(viewer, area));
+                area.world = "lobby";
                 assertEquals(live.getLocation(), manager.defaultDestination(viewer, area));
                 registry.spectating(eliminated.getUniqueId(), area, true);
                 assertEquals(live.getLocation(), manager.defaultDestination(eliminated, area));
@@ -98,6 +103,12 @@ class SpectatorDestinationTest {
 
     private static final class TestArea extends TestArena {
         Set<UUID> roster;
+        String world;
+
+        @Override
+        public String getWorldName() {
+            return world;
+        }
 
         private TestArea() {
             super(null, null);
@@ -117,6 +128,8 @@ class SpectatorDestinationTest {
     private static Player player(String name, int x, Map<UUID, GameMode> modes) {
         UUID id = UUID.randomUUID();
         modes.put(id, GameMode.ADVENTURE);
+        World world = org.mockito.Mockito.mock(World.class);
+        org.mockito.Mockito.when(world.getName()).thenReturn("lobby");
         return (Player)
                 Proxy.newProxyInstance(
                         Player.class.getClassLoader(),
@@ -125,7 +138,8 @@ class SpectatorDestinationTest {
                                 switch (method.getName()) {
                                     case "getUniqueId" -> id;
                                     case "getName" -> name;
-                                    case "getLocation" -> new Location(null, x, 0, 0);
+                                    case "getWorld" -> world;
+                                    case "getLocation" -> new Location(world, x, 0, 0);
                                     case "getGameMode" -> modes.get(id);
                                     case "isDead" -> false;
                                     default -> null;

@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.vote;
 import ink.ziip.championshipscore.core.config.message.ConfiguredGui;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.gui.MenuId;
 import ink.ziip.championshipscore.core.gui.MenuInventory;
 import ink.ziip.championshipscore.core.gui.MenuLayout;
@@ -95,9 +96,9 @@ final class VoteMenu implements Listener {
         if (player.getOpenInventory().getTopInventory().getHolder() == holder) {
             refresh(holder);
             if (accepted) {
-                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 1.15F);
+                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.26F, 1.15F);
             } else {
-                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.45F, 0.75F);
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.24F, 1.1F);
             }
         }
     }
@@ -209,8 +210,9 @@ final class VoteMenu implements Listener {
                     Material.GRAY_DYE);
         int votes = manager.getVoteNums(gameType);
         int percentage = totalVotes == 0 ? 0 : (int) Math.round(votes * 100D / totalVotes);
-        boolean leading = highestVotes > 0 && votes == highestVotes;
+        boolean leading = !manager.hideCounts() && highestVotes > 0 && votes == highestVotes;
         String state = selected ? "selected" : leading ? "leading" : "available";
+        Component hidden = manager.hideCounts() ? mask() : null;
         return ConfiguredGui.item(
                 GuiConfig.gameCard(
                         MenuId.VOTING_BALLOT,
@@ -218,15 +220,36 @@ final class VoteMenu implements Listener {
                         state,
                         Map.of(
                                 "votes",
-                                votes,
+                                hidden != null ? hidden : votes,
                                 "percentage",
-                                percentage,
+                                hidden != null ? hidden : percentage,
                                 "bar",
-                                LegacyText.component(bar.render(votes, Math.max(1, totalVotes))))));
+                                hidden != null
+                                        ? hidden
+                                        : LegacyText.component(
+                                                bar.render(votes, Math.max(1, totalVotes))))));
+    }
+
+    private Component mask() {
+        return LegacyText.component(MessageConfig.codeText("event.vote.mask"));
     }
 
     private ItemStack overviewItem(
             List<GameTypeEnum> candidates, int totalVotes, int highestVotes) {
+        if (manager.hideCounts())
+            return configured(
+                    "overview",
+                    "blind",
+                    Map.of(
+                            "candidates",
+                            candidates.size(),
+                            "votes",
+                            mask(),
+                            "leader",
+                            mask(),
+                            "count",
+                            mask()),
+                    Material.NETHER_STAR);
         List<GameTypeEnum> leaders =
                 highestVotes == 0
                         ? List.of()

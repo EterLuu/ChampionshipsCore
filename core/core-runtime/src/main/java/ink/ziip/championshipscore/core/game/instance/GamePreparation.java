@@ -9,7 +9,6 @@ import ink.ziip.championshipscore.shared.presentation.RuleIntroductionTimeline;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.Location;
-import org.bukkit.Note;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -19,8 +18,6 @@ import java.util.logging.Level;
 
 /** Owns introduction/countdown requests; a retired tick can only cancel its own task. */
 final class GamePreparation {
-    private static final Note LOW_NOTE = Note.natural(0, Note.Tone.C);
-    private static final Note HIGH_NOTE = Note.natural(1, Note.Tone.C);
     private final SlotLifecycle<?> instance;
     private boolean introductionEnabled;
     private boolean completedIntroduction;
@@ -263,7 +260,7 @@ final class GamePreparation {
                                 null,
                                 start == null
                                         ? null
-                                        : () -> instance.audience().countdownNote(LOW_NOTE),
+                                        : () -> instance.audience().countdownNote(run.remaining),
                                 () -> currentCountdown(run));
                 if (!currentCountdown(run)) return;
                 run.remaining--;
@@ -279,7 +276,7 @@ final class GamePreparation {
                     && belongsToCurrentRun(run)
                     && instance.getGameStageEnum() == GameStageEnum.PROGRESS) {
                 instance.announceGameStart(start.title(), start.subtitle());
-                if (belongsToCurrentRun(run)) instance.audience().countdownNote(HIGH_NOTE);
+                if (belongsToCurrentRun(run)) instance.audience().countdownNote(0);
             }
         } catch (Throwable error) {
             fail(run, error);

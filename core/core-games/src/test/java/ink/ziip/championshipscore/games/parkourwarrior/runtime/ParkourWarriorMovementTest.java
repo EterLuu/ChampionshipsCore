@@ -46,6 +46,24 @@ import java.util.Map;
 import java.util.logging.Level;
 
 class ParkourWarriorMovementTest {
+
+    @Test
+    void previewIsReadOnlyAndDailyTimeoutStillHalvesTheFinalSnapshot() throws Exception {
+        try (var f = new Fixture(directory)) {
+            gameMode(f.slot, GameRunMode.DAILY);
+            f.move(0);
+            f.move(2);
+            f.move(10);
+            f.move(11);
+            assertEquals(Map.of(f.runner.id, 40d), f.area.provisionalScores().orElseThrow());
+            assertTrue(f.slot.getPlayerPointsSnapshot().isEmpty());
+            set(f.area, "timedOut", true);
+            assertEquals(Map.of(f.runner.id, 20d), f.area.provisionalScores().orElseThrow());
+            f.area.calculatePoints();
+            assertEquals(Map.of(f.runner.id, 20d), f.slot.getPlayerPointsSnapshot());
+        }
+    }
+
     @TempDir Path directory;
 
     @Test
@@ -262,6 +280,8 @@ class ParkourWarriorMovementTest {
             f.area.backToMainSpawnPoint(f.runner.player);
             assertEquals(messages, f.runner.messages.size());
             f.teams.team = originalTeam;
+            assertEquals(Map.of(f.runner.id, 30d), f.area.provisionalScores().orElseThrow());
+            assertTrue(f.slot.getPlayerPointsSnapshot().isEmpty());
             f.area.calculatePoints();
             assertEquals(30D, f.slot.getPlayerPointsSnapshot().get(f.runner.id));
         }

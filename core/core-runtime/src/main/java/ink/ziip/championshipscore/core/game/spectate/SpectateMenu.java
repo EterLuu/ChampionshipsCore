@@ -116,7 +116,7 @@ public final class SpectateMenu {
         if (slot == holder.layout.control("status")
                 && manager.getSpectatorManager().areaOf(holder.viewer) != null) {
             manager.openSpectatorControls(player);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1.2F);
             return;
         }
         if (slot == holder.layout.control("close")) {
@@ -125,19 +125,19 @@ public final class SpectateMenu {
         }
         if (slot == holder.layout.control("refresh")) {
             refresh(holder);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 1.1F);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1.1F);
             return;
         }
         if (slot == holder.layout.control("previous") && holder.page > 0) {
             holder.page--;
             refresh(holder);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 1F);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1F);
             return;
         }
         if (slot == holder.layout.control("next") && holder.page + 1 < holder.pageCount) {
             holder.page++;
             refresh(holder);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 1F);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1F);
             return;
         }
         if (slot == holder.layout.control("leave")) {
@@ -159,13 +159,13 @@ public final class SpectateMenu {
         if (!manager.canManuallySpectate(player)) return;
         if (target.hasTeamBaseMenu()) {
             openBuildMart(player, target);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1.2F);
             return;
         }
         List<SubArenaDestination> subArenas = subArenaDestinations(target);
         if (subArenas.size() > 1) {
             openSubArenas(player, target);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1.2F);
             return;
         }
         if (!manager.getSpectatorManager().routes().select(player, target, null)) {
@@ -182,8 +182,25 @@ public final class SpectateMenu {
                                 target.getGameTypeEnum().toString(),
                                 "%area%",
                                 manager.getSpectatorDisplayName(target))));
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1.2F);
         holder.close(player);
+    }
+
+    public void openLocations(Player player, ArenaSlot<?> area) {
+        if (area.hasTeamBaseMenu()) openBuildMart(player, area);
+        else openSubArenas(player, area);
+    }
+
+    private boolean visitCurrent(Player player, ArenaSlot<?> area, Location target) {
+        var match = area.activeSession();
+        if (match == null || !area.isManagedSpectator(player)) return false;
+        for (var destination : match.focus().destinations())
+            if (target.equals(destination.location())) {
+                player.closeInventory();
+                manager.getSpectatorManager().visit(player, area, destination);
+                return true;
+            }
+        return false;
     }
 
     private void openSubArenas(@NotNull Player player, @NotNull ArenaSlot<?> area) {
@@ -208,7 +225,7 @@ public final class SpectateMenu {
         }
         if (slot == holder.layout.control("refresh")) {
             refreshSubArenas(holder);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 1.1F);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1.1F);
             return;
         }
         if (slot == holder.layout.control("previous") && holder.page > 0) {
@@ -223,11 +240,18 @@ public final class SpectateMenu {
         }
 
         SubArenaDestination destination = holder.destinationsBySlot.get(slot);
-        if (destination == null || !manager.canManuallySpectate(player)) return;
-        if (!subArenaDestinations(holder.area).contains(destination)) {
+        if (destination == null) return;
+        if (!choices(holder).contains(destination)) {
             refreshSubArenas(holder);
             return;
         }
+        if (destination.court() != null) {
+            holder.close(player);
+            manager.getSpectatorManager().visitCourt(player, destination.court());
+            return;
+        }
+        if (visitCurrent(player, holder.area, destination.location())) return;
+        if (!manager.canManuallySpectate(player)) return;
         if (!manager.getSpectatorManager()
                 .routes()
                 .select(player, holder.area, destination.location())) {
@@ -246,7 +270,7 @@ public final class SpectateMenu {
                                         GuiConfig.text("spectator.presentation.separator"),
                                         manager.getSpectatorDisplayName(holder.area),
                                         destination.label()))));
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1.2F);
         holder.close(player);
     }
 
@@ -254,7 +278,7 @@ public final class SpectateMenu {
         Inventory inventory = holder.inventory;
         holder.destinationsBySlot.clear();
 
-        List<SubArenaDestination> destinations = subArenaDestinations(holder.area);
+        List<SubArenaDestination> destinations = choices(holder);
         int pageSize = holder.layout.content().size();
         beginPage(holder, destinations.size());
         var style = GuiConfig.spectatorStyle(holder.area.getGameTypeEnum());
@@ -288,6 +312,25 @@ public final class SpectateMenu {
         renderFooter(holder, destinations.size());
     }
 
+    private List<SubArenaDestination> choices(SubArenaHolder holder) {
+        var area = holder.area;
+        if (!area.getGameTypeEnum().pairedCopies() || !area.isManagedSpectator(holder.connection))
+            return subArenaDestinations(area);
+        var result = new ArrayList<SubArenaDestination>();
+        for (var court : manager.getSpectatorManager().courts(holder.connection, area)) {
+            var label = manager.getSpectatorDisplayName(court.area());
+            if (court.area().activeSession().focus().destinations().size() > 1)
+                label += " · " + (court.destination().arena() + 1);
+            result.add(
+                    new SubArenaDestination(
+                            label,
+                            GuiConfig.spectatorStyle(area.getGameTypeEnum()).material(),
+                            court.destination().location(),
+                            court));
+        }
+        return result;
+    }
+
     private static @NotNull List<SubArenaDestination> subArenaDestinations(
             @NotNull ArenaSlot<?> instance) {
         List<SubArenaDestination> destinations = new ArrayList<>();
@@ -300,7 +343,12 @@ public final class SpectateMenu {
                                                 GuiConfig.spectatorStyle(instance.getGameTypeEnum())
                                                         .material(),
                                                 location)));
-        var assigned = instance.spectatorArenaLocations();
+        var assigned =
+                instance.activeSession() != null
+                                && instance.activeSession().focus().multi()
+                                && instance.namedSpectatorLocations().isEmpty()
+                        ? instance.activeSession().focusLocations()
+                        : instance.spectatorArenaLocations();
         assigned.forEach(
                 (index, location) ->
                         destinations.add(
@@ -336,7 +384,7 @@ public final class SpectateMenu {
         }
         if (slot == holder.layout.control("refresh")) {
             refreshBuildMart(holder);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7F, 1.1F);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1.1F);
             return;
         }
         if (slot == holder.layout.control("previous") && holder.page > 0) {
@@ -351,11 +399,17 @@ public final class SpectateMenu {
         }
 
         BuildMartDestination destination = holder.destinationsBySlot.get(slot);
-        if (destination == null || !manager.canManuallySpectate(player)) return;
-        if (!buildMartDestinations(holder.area).contains(destination)) {
+        if (destination == null) return;
+        if (buildMartDestinations(holder.area).stream()
+                .noneMatch(
+                        current ->
+                                current.location().equals(destination.location())
+                                        && current.label().equals(destination.label()))) {
             refreshBuildMart(holder);
             return;
         }
+        if (visitCurrent(player, holder.area, destination.location())) return;
+        if (!manager.canManuallySpectate(player)) return;
         if (!manager.getSpectatorManager()
                 .routes()
                 .select(player, holder.area, destination.location())) {
@@ -374,7 +428,7 @@ public final class SpectateMenu {
                                         GuiConfig.text("spectator.presentation.separator"),
                                         manager.getSpectatorDisplayName(holder.area),
                                         destination.label()))));
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8F, 1.2F);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.24F, 1.2F);
         holder.close(player);
     }
 
@@ -425,14 +479,19 @@ public final class SpectateMenu {
                                 resource.title(),
                                 resource.lore(),
                                 resource.glint()),
-                        area.getSpectatorSpawnLocation()));
+                        area.activeSession() == null
+                                ? area.getSpectatorSpawnLocation()
+                                : area.activeSession().spectatorHub()));
 
         for (var entry : area.spectatorTeamBases().entrySet()) {
             var team = entry.getKey();
             Material material =
                     Material.getMaterial(team.getColorName().toUpperCase(Locale.ROOT) + "_WOOL");
             if (material == null) material = Material.WHITE_WOOL;
-            Map<String, Object> values = Map.of("team", teamName(team), "team_color", "");
+            Map<String, Object> values =
+                    new java.util.HashMap<>(Map.of("team", teamName(team), "team_color", ""));
+            if (area.activeSession() != null)
+                values.putAll(area.activeSession().spectatorBaseMetrics(team));
             GuiConfig.ItemSpec configured =
                     GuiConfig.item(
                             MenuId.SPECTATOR_BUILD_MART_SELECTOR.item("team-base"),
@@ -784,7 +843,12 @@ public final class SpectateMenu {
         }
     }
 
-    private record SubArenaDestination(String label, Material material, Location location) {}
+    private record SubArenaDestination(
+            String label, Material material, Location location, SpectatorManager.Court court) {
+        SubArenaDestination(String label, Material material, Location location) {
+            this(label, material, location, null);
+        }
+    }
 
     private final class SubArenaHolder extends SelectorHolder {
         final ArenaSlot<?> area;

@@ -22,7 +22,7 @@ docs/
 | 1.3 | [认证部署](01-getting-started/01-auth-deployment.md) | 可选 AuthBridge 与 AuthProxy 安装 |
 | 1.4 | [跨服架构](01-getting-started/02-bingo-remote-architecture.md) | 权威边界、manifest、状态机、重放与故障恢复 |
 | 1.5 | [CC 2.0 部署、世界升级与回滚](03-operations/01-deployment-and-migration.md) | 三维版本模型、硬链接回退、[Paper 世界升级](03-operations/01-deployment-and-migration.md#升级-paper-世界)、三服滚动升级与冷启动验收 |
-| 1.6 | [配置参考](03-operations/01-configuration-reference.md) | 三服 v2 文件表、[语义色与游戏目录](03-operations/01-configuration-reference.md#消息色板与游戏目录)、赛程时长、介绍公告、原生侧栏、结构化坐标与配套插件版本门槛 |
+| 1.6 | [配置参考](03-operations/01-configuration-reference.md) | 三服 v2 文件表、[语义色与游戏目录](03-operations/01-configuration-reference.md#消息色板与游戏目录)、赛程时长、投票封盘与揭晓、介绍公告、原生侧栏、结构化坐标与配套插件版本门槛 |
 
 ## 2. 游戏与地图（02-games）
 
@@ -58,7 +58,7 @@ docs/
 | 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | [21 项架构矩阵](04-development/06-game-integration.md#二十一项游戏场地与会话架构矩阵)、[配置验收](04-development/06-game-integration.md#新游戏的配置与展示验收)、[接入骨架](04-development/06-game-integration.md#新游戏接入骨架)与[动态分区](04-development/06-game-integration.md#地图副本与动态分区缩放) |
 | 4.7 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | [场地阶段](04-development/07-match-lifecycle.md#场地阶段)、事件作用域、游戏时钟、结算与跨轮交接 |
 | 4.8 | [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库迁移、积分重放、赛事同步与发布 |
-| 4.9 | [CC 2.0 展示资源与渲染契约](04-development/09-presentation-resources.md) | 配置版本、游戏展示目录、[消息键命名与迁移](04-development/09-presentation-resources.md#消息键命名与迁移)、MiniMessage 参数安全、共享按钮、世界文字、原生侧栏与[跨服展示快照](04-development/09-presentation-resources.md#跨服任务与卡片资源) |
+| 4.9 | [CC 2.0 展示资源与渲染契约](04-development/09-presentation-resources.md) | 配置版本、游戏展示目录、[消息键命名与迁移](04-development/09-presentation-resources.md#消息键命名与迁移)、MiniMessage 参数安全、共享按钮、世界文字、观战焦点、虚拟地图、双模式侧栏与[跨服展示快照](04-development/09-presentation-resources.md#跨服任务与卡片资源) |
 | 4.10 | [Bingo 共享引擎与 Folia Worker 开发准则](04-development/10-bingo-development.md) | 本地会话与远端场次、题库、判题、赛果、重放与世界交还 |
 
 ## 5. 检查与验证（05-validation）

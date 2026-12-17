@@ -657,6 +657,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
                     player, this);
         else {
             cardViews.cycle(player.getUniqueId());
+            if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidate(player);
             ensureCardsForSpectator(player);
         }
         return true;
@@ -913,5 +914,10 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     @Override
     public void contributeSidebar(SidebarContribution sidebar) {
         BingoSidebar.contribute(this, sidebar);
+    }
+
+    @Override
+    public ChampionshipTeam inspectedTeam(UUID viewer) {
+        return spectatorCardTeam(viewer);
     }
 }

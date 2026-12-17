@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.core.game.arena;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 
 import net.kyori.adventure.text.Component;
@@ -129,7 +130,7 @@ public final class GamePickup {
         public boolean refresh(Player player, int tick) {
             Component message = current(player.getUniqueId(), tick);
             if (message == null) return false;
-            player.sendActionBar(message);
+            CoreMessages.sendActionBar(player, message);
             return true;
         }
 

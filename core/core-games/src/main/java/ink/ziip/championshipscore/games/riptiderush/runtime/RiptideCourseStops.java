@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.riptiderush.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCoursePlan;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideDifficulty;
@@ -268,7 +269,8 @@ final class RiptideCourseStops implements AutoCloseable {
         Component base =
                 LegacyText.component(RiptidePresentation.dodgeActionbar(dodgeRun.remainingTicks()));
         for (Player player : area.coursePlayers()) {
-            player.sendActionBar(
+            CoreMessages.sendActionBar(
+                    player,
                     RiptidePresentation.floorActionbar(
                             base,
                             notices.teamShieldNotice(),
@@ -276,7 +278,7 @@ final class RiptideCourseStops implements AutoCloseable {
         }
         for (var spectator : area.slot().getOnlineCCSpectators()) {
             Player player = spectator.getPlayer();
-            if (player != null) player.sendActionBar(base);
+            if (player != null) CoreMessages.sendActionBar(player, base);
         }
     }
 
@@ -293,7 +295,8 @@ final class RiptideCourseStops implements AutoCloseable {
         for (Player player : area.coursePlayers()) {
             UUID uuid = player.getUniqueId();
             player.showTitle(display);
-            player.sendActionBar(
+            CoreMessages.sendActionBar(
+                    player,
                     RiptidePresentation.floorActionbar(
                             actionbar,
                             notices.teamShieldNotice(),
@@ -303,7 +306,7 @@ final class RiptideCourseStops implements AutoCloseable {
             Player player = spectator.getPlayer();
             if (player != null) {
                 player.showTitle(display);
-                player.sendActionBar(actionbar);
+                CoreMessages.sendActionBar(player, actionbar);
             }
         }
     }
@@ -314,7 +317,7 @@ final class RiptideCourseStops implements AutoCloseable {
             player.closeInventory();
             saved.restore(player.getInventory());
             player.resetTitle();
-            player.sendActionBar(Component.empty());
+            CoreMessages.sendActionBar(player, Component.empty());
         }
     }
 
@@ -336,7 +339,7 @@ final class RiptideCourseStops implements AutoCloseable {
                 Player player = spectator.getPlayer();
                 if (player != null) {
                     player.resetTitle();
-                    player.sendActionBar(Component.empty());
+                    CoreMessages.sendActionBar(player, Component.empty());
                 }
             }
     }

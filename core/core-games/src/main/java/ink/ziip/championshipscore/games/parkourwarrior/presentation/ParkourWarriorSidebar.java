@@ -7,7 +7,12 @@ public final class ParkourWarriorSidebar {
     private ParkourWarriorSidebar() {}
 
     public static void contribute(ParkourWarriorSession session, SidebarContribution sidebar) {
-        var tally = session.getPlayerProgress(sidebar.viewer());
+        if (sidebar.overview()) {
+            sidebar.omit(
+                    "parkourwarrior.main-total", "parkourwarrior.star2", "parkourwarrior.sub1");
+            return;
+        }
+        var tally = session.getPlayerProgress(sidebar.subject());
         sidebar.put("parkourwarrior.star2", Integer.toString(tally.mainSections()));
         sidebar.put("parkourwarrior.main-total", Integer.toString(tally.completedMain()));
         sidebar.put("parkourwarrior.star3", Integer.toString(tally.threeStar()));

@@ -7,9 +7,10 @@ public final class RobotSidebar {
     private RobotSidebar() {}
 
     public static void contribute(RobotSession session, SidebarContribution sidebar) {
-        var viewer = sidebar.viewer();
-        boolean spectator = sidebar.spectator();
-        sidebar.put("robot.room", spectator ? "—" : session.roomName(viewer));
+        var viewer = sidebar.subject();
+        boolean spectator = sidebar.overview();
+        if (spectator || !session.hasLane(viewer)) sidebar.omit("robot.room", "viewer.team");
+        else sidebar.put("robot.room", session.roomName(viewer));
         sidebar.put("robot.timer", Integer.toString(session.remainingSeconds()));
     }
 }

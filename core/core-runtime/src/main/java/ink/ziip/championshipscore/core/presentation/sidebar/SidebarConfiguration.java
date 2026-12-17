@@ -23,6 +23,8 @@ public final class SidebarConfiguration {
     private final boolean papiFallback;
     private final long updateIntervalTicks;
     private final Template lobby;
+    private final Template voting;
+    private final String votingEntry;
     private final Template dailyLobby;
     private final Template mapStatus;
     private final Template mapEdit;
@@ -35,6 +37,8 @@ public final class SidebarConfiguration {
             boolean papiFallback,
             long updateIntervalTicks,
             Template lobby,
+            Template voting,
+            String votingEntry,
             Template dailyLobby,
             Template mapStatus,
             Template mapEdit,
@@ -45,6 +49,8 @@ public final class SidebarConfiguration {
         this.papiFallback = papiFallback;
         this.updateIntervalTicks = updateIntervalTicks;
         this.lobby = lobby;
+        this.voting = voting;
+        this.votingEntry = votingEntry;
         this.dailyLobby = dailyLobby;
         this.mapStatus = mapStatus;
         this.mapEdit = mapEdit;
@@ -84,17 +90,21 @@ public final class SidebarConfiguration {
         }
 
         Template lobby = template(yaml, "boards.lobby", styles, true);
-        if (yaml.isSet("boards.daily-lobby") && !yaml.isConfigurationSection("boards.daily-lobby"))
-            throw new IllegalArgumentException("boards.daily-lobby must be a section");
-        Template dailyLobby = template(yaml, "boards.daily-lobby", styles, false);
-        if (dailyLobby == null) {
-            var dailyStyles = new LinkedHashMap<String, String>();
-            var defaultStyles = requiredSection(defaults, "style");
-            for (String key : defaultStyles.getKeys(false))
-                dailyStyles.put(key.toLowerCase(Locale.ROOT), defaultStyles.getString(key, ""));
-            dailyStyles.putAll(styles);
-            dailyLobby = template(defaults, "boards.daily-lobby", dailyStyles, true);
-        }
+        var fallbackStyles = new LinkedHashMap<String, String>();
+        var defaultStyles = requiredSection(defaults, "style");
+        for (String key : defaultStyles.getKeys(false))
+            fallbackStyles.put(key.toLowerCase(Locale.ROOT), defaultStyles.getString(key, ""));
+        fallbackStyles.putAll(styles);
+        Template dailyLobby = optionalBoard(yaml, defaults, "boards.daily-lobby", fallbackStyles);
+        Template voting = optionalBoard(yaml, defaults, "boards.voting", fallbackStyles);
+        var entries = voting.lines().stream().filter("{vote.top-entries}"::equals).count();
+        if (voting.lines().size() + entries * 3 > MAX_LINES)
+            throw new IllegalArgumentException("too many expanded sidebar lines at boards.voting");
+        String votingEntry =
+                style(
+                        yaml.getString(
+                                "boards.voting.entry", defaults.getString("boards.voting.entry")),
+                        fallbackStyles);
         Template mapStatus = template(yaml, "boards.map-status", styles, true);
         Template mapEdit = template(yaml, "boards.map-edit", styles, true);
 
@@ -131,7 +141,17 @@ public final class SidebarConfiguration {
                                             .toList()
                                     : base.lines();
                     validateLines("boards.games." + gameType.name() + ".maps." + mapName, lines);
-                    mapOverrides.put(mapName.toLowerCase(Locale.ROOT), new Template(title, lines));
+                    mapOverrides.put(
+                            mapName.toLowerCase(Locale.ROOT),
+                            new Template(
+                                    title,
+                                    lines,
+                                    spectatorLines(
+                                            override,
+                                            styles,
+                                            override.contains("lines")
+                                                    ? lines
+                                                    : base.spectatorLines())));
                 }
             }
             games.put(
@@ -146,12 +166,30 @@ public final class SidebarConfiguration {
                 yaml.getBoolean("settings.papi-fallback", true),
                 interval,
                 lobby,
+                voting,
+                votingEntry,
                 dailyLobby,
                 mapStatus,
                 mapEdit,
                 games,
                 values,
                 mapPresentation);
+    }
+
+    private static Template optionalBoard(
+            YamlConfiguration yaml,
+            YamlConfiguration defaults,
+            String path,
+            Map<String, String> styles) {
+        return template(yaml.isSet(path) ? yaml : defaults, path, styles, true);
+    }
+
+    public Template voting() {
+        return voting;
+    }
+
+    public String votingEntry() {
+        return votingEntry;
     }
 
     private static YamlConfiguration bundledDefaults() {
@@ -191,7 +229,18 @@ public final class SidebarConfiguration {
             throw new IllegalArgumentException(
                     "sidebar title must not be blank at " + section.getCurrentPath());
         validateLines(section.getCurrentPath(), lines);
-        return new Template(title, lines);
+        return new Template(title, lines, spectatorLines(section, styles, lines));
+    }
+
+    private static List<String> spectatorLines(
+            ConfigurationSection section, Map<String, String> styles, List<String> fallback) {
+        if (!section.contains("spectator-lines")) return fallback;
+        var lines =
+                section.getStringList("spectator-lines").stream()
+                        .map(line -> style(line, styles))
+                        .toList();
+        validateLines(section.getCurrentPath() + ".spectator-lines", lines);
+        return lines;
     }
 
     private static void validateLines(String path, List<String> lines) {
@@ -254,6 +303,10 @@ public final class SidebarConfiguration {
         return games.get(gameType);
     }
 
+    public String rawValue(String key, String fallback) {
+        return values.getOrDefault(key, fallback);
+    }
+
     public String value(String key, String fallback) {
         String text = values.getOrDefault(key, fallback);
         return RichMessageFormat.rich(text) ? LegacyText.translateColorCodes(text) : text;
@@ -268,7 +321,7 @@ public final class SidebarConfiguration {
         result.put("sidebar.own-ranking-line", bingo.ownRankingLine());
         result.put(
                 "sidebar.ranking-none",
-                value(
+                rawValue(
                         "ranking.none",
                         ink.ziip.championshipscore.core.config.message.MessageConfig.codeText(
                                 "presentation.sidebar.ranking-empty")));
@@ -289,13 +342,28 @@ public final class SidebarConfiguration {
         for (int index = 0; index < bingo.base().lines().size(); index++) {
             result.put("sidebar.line." + index, bingo.base().lines().get(index));
         }
+        var spectator = bingo.base().spectatorLines();
+        for (int i = 0; i < spectator.size(); i++)
+            result.put("sidebar.spectator-line." + i, spectator.get(i));
+        result.put("sidebar.spectator-line-count", Integer.toString(spectator.size()));
+        for (String key : List.of("score-line", "focus-line", "overview"))
+            result.put("sidebar." + key, rawValue("game." + key, ""));
         result.put("sidebar.line-count", Integer.toString(bingo.base().lines().size()));
         return Map.copyOf(result);
     }
 
-    public record Template(String title, List<String> lines) {
+    public record Template(String title, List<String> lines, List<String> spectatorLines) {
+        public Template(String title, List<String> lines) {
+            this(title, lines, lines);
+        }
+
+        public List<String> lines(boolean spectator) {
+            return spectator ? spectatorLines : lines;
+        }
+
         public Template {
             lines = List.copyOf(lines);
+            spectatorLines = List.copyOf(spectatorLines);
         }
     }
 

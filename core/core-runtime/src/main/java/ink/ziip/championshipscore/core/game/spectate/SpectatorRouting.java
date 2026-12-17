@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -72,6 +73,7 @@ public final class SpectatorRouting {
                                     || seat.held()
                                     || seat.mode() != GameRunMode.EVENT) return;
                             if (!games.presence().holdViewer(id, seat)) return;
+                            CoreMessages.clearFeedback(id);
                             spectators.beginRoundHold(id);
                         });
     }
@@ -89,7 +91,10 @@ public final class SpectatorRouting {
 
     boolean unassign(UUID id, ArenaSlot<?> expected) {
         var seat = admission(id);
-        return seat != null && seat.area() == expected && games.presence().leaveViewer(id, seat);
+        if (seat == null || seat.area() != expected || !games.presence().leaveViewer(id, seat))
+            return false;
+        CoreMessages.clearFeedback(id);
+        return true;
     }
 
     public void clear(UUID id, ArenaSlot<?> expected) {
@@ -178,6 +183,7 @@ public final class SpectatorRouting {
     void assign(UUID id, ArenaSlot<?> area) {
         if (!games.presence().watch(id, area))
             throw new IllegalStateException("Viewer already occupied: " + id);
+        CoreMessages.clearFeedback(id);
     }
 
     public boolean select(Player player, ArenaSlot<?> target, Location destination) {

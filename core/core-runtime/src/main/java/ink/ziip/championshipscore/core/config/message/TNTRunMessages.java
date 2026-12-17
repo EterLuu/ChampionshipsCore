@@ -36,9 +36,6 @@ public final class TNTRunMessages {
     @ConfigOption(path = "games.TNTRun.tnt-rain")
     public static String TNT_RUN_TNT_RAIN;
 
-    @ConfigOption(path = "games.TNTRun.tnt-rain-count-down")
-    public static String TNT_RUN_TNT_RAIN_COUNT_DOWN;
-
     @ConfigOption(path = "games.TNTRun.elytra-removal-warning")
     public static String TNT_RUN_ELYTRA_REMOVAL_WARNING;
 

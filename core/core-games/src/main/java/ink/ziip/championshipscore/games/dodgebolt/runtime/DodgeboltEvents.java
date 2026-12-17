@@ -109,8 +109,10 @@ public final class DodgeboltEvents {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPickupComplete(EntityPickupItemEvent event) {
-        if (!event.isCancelled() && event.getRemaining() == 0)
-            session.tokenPickedUp(event.getItem());
+        if (!event.isCancelled()
+                && event.getRemaining() == 0
+                && event.getEntity() instanceof Player player)
+            session.tokenPickedUp(player, event.getItem());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)

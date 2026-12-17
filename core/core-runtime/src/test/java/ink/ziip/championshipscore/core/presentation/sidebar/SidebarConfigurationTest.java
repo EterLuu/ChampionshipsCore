@@ -15,6 +15,24 @@ import java.util.List;
 
 class SidebarConfigurationTest {
     @Test
+    void votingTemplateReservesFourRowsAndFallsBackForExistingFiles() throws Exception {
+        var yaml =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                        new File(requireResource().toURI()));
+        var config = SidebarConfiguration.parse(yaml);
+        var lines = config.voting().lines();
+        assertTrue(lines.contains("{vote.top-entries}"));
+        assertTrue(lines.size() + 3 <= 15);
+        assertEquals(config.lobby().lines().getLast(), lines.getLast());
+        assertTrue(config.votingEntry().contains("{vote.count}"));
+        yaml.set("boards.voting.lines", java.util.Collections.nCopies(4, "{vote.top-entries}"));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> SidebarConfiguration.parse(yaml));
+        yaml.set("boards.voting", null);
+        assertEquals(config.voting(), SidebarConfiguration.parse(yaml).voting());
+    }
+
+    @Test
     void requiresV2ButAllowsExternalFallbackInCustomBoards() throws Exception {
         var yaml =
                 org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(

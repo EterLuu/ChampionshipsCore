@@ -8,7 +8,10 @@ public final class TNTRunSidebar {
 
     public static void contribute(TNTRunSession session, SidebarContribution sidebar) {
         sidebar.put("tntrun.alive", Integer.toString(session.getSurvivedPlayerNums()));
-        sidebar.put("tntrun.rain-countdown", Integer.toString(rainCountdown(session)));
+        if (session.remainingSeconds() < 20
+                || session.stage() != ink.ziip.championshipscore.spi.game.GameStageEnum.PROGRESS)
+            sidebar.omit("tntrun.rain-countdown");
+        else sidebar.put("tntrun.rain-countdown", Integer.toString(rainCountdown(session)));
     }
 
     static int rainCountdown(TNTRunSession session) {

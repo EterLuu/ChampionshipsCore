@@ -23,6 +23,7 @@ import ink.ziip.championshipscore.games.skyisland.geometry.SkyIslandMapGeometry;
 import ink.ziip.championshipscore.games.skyisland.mechanics.SkyIslandBoundaryRules;
 import ink.ziip.championshipscore.games.skyisland.model.SkyIslandSettings;
 import ink.ziip.championshipscore.games.skyisland.presentation.SkyIslandSidebar;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -37,6 +38,8 @@ import org.bukkit.inventory.PlayerInventory;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.logging.Level;
 
 public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
@@ -66,6 +69,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         mounts.clear();
 
         border = null;
+        borderWarnings.clear();
         lastTeamEndCheckScheduled = false;
 
         if (slot.usesConsumableWorld()) {
@@ -277,6 +281,36 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         if (seconds <= 0 || seconds > 10) return false;
         audience.actionBar(message(template).replace("%time%", String.valueOf(seconds)));
         return true;
+    }
+
+    private final Map<UUID, Long> borderWarnings = new HashMap<>();
+
+    void warnNearBorder(Player player, Location location) {
+        if (stage() != GameStageEnum.PROGRESS
+                || border == null
+                || location == null
+                || (border.remaining() <= 0 && (border.untilNext() <= 0 || border.untilNext() > 10))
+                || !isGameplayParticipant(player)) return;
+        UUID id = player.getUniqueId();
+        long now = System.nanoTime() / 1_000_000L;
+        if (now < borderWarnings.getOrDefault(id, Long.MIN_VALUE)) return;
+        var bounds = border.bounds();
+        var center = mapGeometry().getBoundaryCenter();
+        double distance =
+                Math.hypot(center.getX() - location.getX(), center.getZ() - location.getZ());
+        if (Math.min(
+                        Math.abs(bounds.radius() - distance),
+                        Math.min(
+                                Math.abs(bounds.top() - location.getY()),
+                                Math.abs(location.getY() - bounds.bottom())))
+                > 5) return;
+        borderWarnings.put(id, now + 4000);
+        CoreMessages.pushToast(
+                player,
+                "border",
+                LegacyText.component(
+                        MessageConfig.codeText("games.common.sky-island.border-near")));
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, .18f, 1.16f);
     }
 
     private void updateBorder() {

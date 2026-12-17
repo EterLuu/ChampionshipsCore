@@ -71,6 +71,36 @@ class WorkerSidebarTest {
     }
 
     @Test
+    void inspectedCardControlsTasksScoreAndHighlight() {
+        var fields = new HashMap<String, String>();
+        fields.put("sidebar.line-count", "1");
+        fields.put("sidebar.line.0", "{game.score-line}");
+        fields.put("sidebar.score-line", "{score.personal} • {score.team}");
+        fields.put("sidebar.spectator-line-count", "3");
+        fields.put("sidebar.spectator-line.0", "{game.score-line}");
+        fields.put("sidebar.spectator-line.1", "Tasks {viewer.tasks}");
+        fields.put("sidebar.spectator-line.2", "{ranking}");
+        fields.put("sidebar.focus-line", "{viewer.team} {score.team}");
+        fields.put("sidebar.overview", "Overview");
+        fields.put("sidebar.ranking-line", "{rank.team}");
+        fields.put("sidebar.own-ranking-line", "▶ {rank.team}");
+        var m = WorkerPresentationFixture.manifest(3, BingoRemix.NONE, fields);
+        var player = m.participants().get(1);
+        var spectator = m.participants().get(2);
+        var board = sidebar(m);
+        var points = Map.of(player.uuid(), 10);
+        assertEquals(
+                List.of("10 • 10"),
+                lines(board.frame(player, RESULT, MatchState.RUNNING, 1, points)));
+        assertEquals(
+                List.of("Team2 10", "Tasks 1", "Team1", "▶ Team2"),
+                lines(board.frame(spectator, RESULT, MatchState.RUNNING, 2, points)));
+        assertEquals(
+                List.of("Overview", "Team1", "Team2"),
+                lines(board.frame(spectator, RESULT, MatchState.RUNNING, -1, points)));
+    }
+
+    @Test
     void emptyRankingWithoutManifestLabelUsesTheLegacyResource() {
         var manifest =
                 WorkerPresentationFixture.manifest(

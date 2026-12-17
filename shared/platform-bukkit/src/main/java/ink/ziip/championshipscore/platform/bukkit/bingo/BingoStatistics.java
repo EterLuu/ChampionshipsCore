@@ -77,7 +77,7 @@ public final class BingoStatistics {
         return progress(player, target) >= target.amount();
     }
 
-    private int progress(Player player, Target target) {
+    int progress(Player player, Target target) {
         var baseline = baselines.get(player.getUniqueId());
         if (baseline == null) return 0;
         long delta = target.read(player) - baseline.get(target.cell());
