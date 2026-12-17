@@ -226,7 +226,9 @@ final class BasinTools {
         victim.getWorld()
                 .spawnParticle(
                         Particle.DUST,
-                        victim.getLocation().add(0, 1, 0),
+                        victim.getX(),
+                        victim.getY() + 1,
+                        victim.getZ(),
                         24,
                         0.4,
                         0.8,

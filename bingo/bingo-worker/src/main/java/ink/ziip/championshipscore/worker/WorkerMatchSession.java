@@ -26,7 +26,6 @@ import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 
-import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Instrument;
 import org.bukkit.Location;
@@ -141,7 +140,8 @@ final class WorkerMatchSession {
                         new NamespacedKey(plugin, "bingo_card"),
                         manifest,
                         (team, player) -> new WorkerCardMapRenderer(manifest, team, player, board),
-                        Bukkit::createMap);
+                        ink.ziip.championshipscore.platform.bukkit.map.PacketMapSender
+                                .PACKET_EVENTS);
         this.scatter = new WorkerTeamScatterService(plugin);
         arrivals =
                 new WorkerArrivals(
@@ -519,7 +519,7 @@ final class WorkerMatchSession {
         }
         var world = worlds.prepare(manifest);
         if (world == null) return failPreparation("required-world-not-loaded");
-        cards.createViews(world);
+        cards.createViews();
         var retained = arrivals.retainOnlinePlayers();
         CompletionStage<MatchEvent> published;
         synchronized (this) {
@@ -668,6 +668,7 @@ final class WorkerMatchSession {
             published = events.emit(MatchEventType.FINISHED, outcome.attributes());
         }
         try {
+            forEachOnlineParticipant(cards::push);
             WorkerResultDisplay.show(this, outcome);
             if (!coreSettlement) scheduler.runGlobalLater(departure::release, 200L);
         } catch (RuntimeException failure) {
@@ -713,6 +714,8 @@ final class WorkerMatchSession {
         teamProjection.disconnected(player);
         Player online = onlinePlayer(playerId);
         if (online != null && online != player) return;
+        cards.resetSelection(playerId);
+        cards.forget(playerId);
         progress.playerLeft(playerId);
         if (!owns(playerId)) return;
         travel.forget(playerId);
@@ -877,6 +880,8 @@ final class WorkerMatchSession {
 
     private void retirePlayer(PlayerSnapshot role) {
         UUID id = role.uuid();
+        cards.resetSelection(id);
+        cards.forget(id);
         teamProjection.remove(id);
         progress.playerLeft(id);
         arrivals.forget(id);
@@ -931,8 +936,10 @@ final class WorkerMatchSession {
         var result = board.result();
         forEachOnlineParticipant(
                 (player, snapshot) -> {
-                    if (state() == currentState)
+                    if (state() == currentState) {
+                        cards.push(player, snapshot);
                         sidebar.render(player, snapshot, result, currentState);
+                    }
                 });
     }
 

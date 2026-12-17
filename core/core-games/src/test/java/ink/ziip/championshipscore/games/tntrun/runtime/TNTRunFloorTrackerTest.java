@@ -357,7 +357,10 @@ class TNTRunFloorTrackerTest {
                                                                             : null);
                                     case "getLocation" -> {
                                         locationReads++;
-                                        yield new Location(world, person.x, person.y, person.z);
+                                        var scratch = (Location) a[0];
+                                        scratch.setWorld(world);
+                                        scratch.set(person.x, person.y, person.z);
+                                        yield scratch;
                                     }
                                     default -> throw new AssertionError(m.getName());
                                 };
@@ -382,7 +385,7 @@ class TNTRunFloorTrackerTest {
                                                     ? Material.SANDSTONE
                                                     : cell.y == 68 ? Material.TNT : Material.AIR);
                             case "setType" -> {
-                                assertEquals(1, a.length, "Keep normal physics updates");
+                                assertArrayEquals(new Object[] {Material.AIR, false}, a);
                                 blocks.put(cell, (Material) a[0]);
                                 changes.add(cell);
                                 removalTicks.put(cell, tick);

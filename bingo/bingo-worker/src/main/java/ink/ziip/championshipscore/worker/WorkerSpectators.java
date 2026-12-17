@@ -72,7 +72,7 @@ final class WorkerSpectators {
         if (state == null) return;
         applySpectatorControls(state);
         if (session.roundPrepared()) {
-            var card = session.cards().spectatorCardItem();
+            var card = session.cards().spectatorCardItem(player);
             if (card != null)
                 state.hotbar()
                         .put(
@@ -157,12 +157,17 @@ final class WorkerSpectators {
         ItemStack control = player.getInventory().getItem(input.slot());
         if (control == null || !owned(control)) return;
         if (input.slot() == controls.cardSlot()) {
-            if ((input.rightClick() || input.inventoryClick())
-                    && session.roundPrepared()
-                    && Integer.valueOf(WorkerCards.SPECTATOR_CARD_TEAM)
-                            .equals(session.cards().boundCardTeam(control)))
-                session.cards()
-                        .open(player, snapshot, WorkerCards.SPECTATOR_CARD_TEAM, session.board());
+            var cards = session.cards();
+            if (!session.roundPrepared()
+                    || !Integer.valueOf(WorkerCards.SPECTATOR_CARD_TEAM)
+                            .equals(cards.boundCardTeam(control))) return;
+            if (input.rightClick() || input.inventoryClick())
+                cards.open(player, snapshot, cards.selectedTeam(snapshot.uuid()), session.board());
+            else {
+                cards.cycle(snapshot.uuid());
+                var item = cards.spectatorCardItem(player);
+                if (item != null) player.getInventory().setItem(input.slot(), item);
+            }
             return;
         }
         ItemMeta meta = control.getItemMeta();

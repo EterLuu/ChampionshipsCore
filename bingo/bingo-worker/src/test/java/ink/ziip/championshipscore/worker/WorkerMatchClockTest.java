@@ -303,7 +303,10 @@ class WorkerMatchClockTest {
                         directory)) {
             outbox.initialize();
             set(session, "events", new WorkerEvents(manifest, outbox));
+            var cards = org.mockito.Mockito.mock(WorkerCards.class);
+            set(session, "cards", cards);
             session.playerLeft(player);
+            org.mockito.Mockito.verify(cards).forget(id);
             outbox.closeGracefully(Duration.ofSeconds(3));
         }
         nanos.addAndGet(Duration.ofSeconds(60).toNanos());

@@ -25,6 +25,7 @@ class BingoFaultRecoveryTest {
     final RuntimePlugin plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
 
     BingoFaultRecoveryTest() throws Exception {
+        set(session, "cardViews", mock(BingoCardViews.class));
         set(session, "slot", slot);
         set(session, "plugin", plugin);
         when(player.getUniqueId()).thenReturn(id);
@@ -42,6 +43,7 @@ class BingoFaultRecoveryTest {
         when(recovery.death(eq(player), eq(session), any(), any(), any()))
                 .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(true));
         session.recoverRespawn(player, true);
+        verify(session.cardViews).forget(id);
         var condition = ArgumentCaptor.forClass(java.util.function.BooleanSupplier.class);
         verify(recovery).death(eq(player), eq(session), condition.capture(), any(), any());
         assertTrue(condition.getValue().getAsBoolean());

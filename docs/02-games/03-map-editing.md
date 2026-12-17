@@ -186,7 +186,7 @@ config/                         # games.yml、gui.yml、message.yml、rules.yml�
 games/
   bingo/                        # areas/、cards/、lang/、tags/、tierlists/
   buildmart/blueprints/         # 跨地图共享的 YAML 蓝图
-  iamnotarobot/                 # slider-maps.yml、structures/verification*.nbt
+  iamnotarobot/                 # structures/verification*.nbt
   riptiderush/introduction.yml  # 教学场地参数
 templates/<游戏目录名>/<地图>/
   manifest.yml                  # 当前版、上一版、环境、消耗模式和区域基准

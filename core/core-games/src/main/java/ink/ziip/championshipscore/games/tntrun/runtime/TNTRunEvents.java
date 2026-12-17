@@ -14,6 +14,8 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.player.*;
 
+import java.util.List;
+
 public class TNTRunEvents {
     private final TNTRunSession session;
 
@@ -81,29 +83,31 @@ public class TNTRunEvents {
     }
 
     public void onEntityExplode(EntityExplodeEvent event) {
-        if (!session.inside(event.getLocation())) return;
-
-        for (Block block : event.blockList()) {
-            if (block.getType() != Material.AIR
-                    && session.getBlockUnderLocation(block.getLocation().add(0, -1, 0), 0.3)
-                            != null) {
-                event.setCancelled(true);
-            }
-        }
+        if (event.isCancelled() || !session.inside(event.getLocation())) return;
         event.setYield(0);
+        if (!clearExplosion(event.blockList())) event.setCancelled(true);
     }
 
     public void onBlockExplode(BlockExplodeEvent event) {
-        if (!session.inside(event.getBlock().getLocation())) return;
-
-        for (Block block : event.blockList()) {
-            if (block.getType() != Material.AIR
-                    && session.getBlockUnderLocation(block.getLocation().add(0, -1, 0), 0.3)
-                            != null) {
-                event.setCancelled(true);
-            }
-        }
+        if (event.isCancelled() || !session.inside(event.getBlock().getLocation())) return;
         event.setYield(0);
+        if (!clearExplosion(event.blockList())) event.setCancelled(true);
+    }
+
+    private boolean clearExplosion(List<Block> blocks) {
+        // Check the entire footprint before changing terrain. Keep both layers and all corners.
+        if (blocks.isEmpty()) return true;
+        Location probe = new Location(blocks.getFirst().getWorld(), 0, 0, 0);
+        for (Block block : blocks) {
+            if (block.getType() == Material.AIR) continue;
+            probe.set(block.getX(), block.getY() - 1, block.getZ());
+            if (session.getBlockUnderLocation(probe, 0.3) != null) return false;
+        }
+        for (Block block : blocks) {
+            if (block.getType() != Material.AIR) block.setType(Material.AIR, false);
+        }
+        blocks.clear();
+        return true;
     }
 
     public void onFoodLevelChange(FoodLevelChangeEvent event) {
@@ -145,8 +149,8 @@ public class TNTRunEvents {
 
     void open(EventScope events) {
         events.on(EntityDamageEvent.class, EventPriority.LOWEST, false, this::onPlayerDamaged);
-        events.on(EntityExplodeEvent.class, EventPriority.LOWEST, false, this::onEntityExplode);
-        events.on(BlockExplodeEvent.class, EventPriority.LOWEST, false, this::onBlockExplode);
+        events.on(EntityExplodeEvent.class, EventPriority.HIGHEST, true, this::onEntityExplode);
+        events.on(BlockExplodeEvent.class, EventPriority.HIGHEST, true, this::onBlockExplode);
         events.on(FoodLevelChangeEvent.class, EventPriority.LOWEST, false, this::onFoodLevelChange);
         events.on(
                 PlayerDropItemEvent.class,

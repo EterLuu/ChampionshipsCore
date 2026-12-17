@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.State;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestSupply;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
 
 import org.bukkit.*;
 import org.bukkit.entity.AbstractArrow;
@@ -141,10 +142,10 @@ final class ConquestPowerUps {
                 for (Player other : area.onlineParticipants())
                     if (area.team(other) == area.team(p)
                             && other.getLocation().distanceSquared(end) <= 25) area.thaw(other);
-                end.getWorld().spawnParticle(Particle.FIREWORK, end, 55, .7, .6, .7, .1);
+                new NearbyParticles(end).emit(Particle.FIREWORK, 0, 55, .7, .6, .7, .1);
             } else if (projectile instanceof org.bukkit.entity.Snowball) {
                 var end = projectile.getLocation();
-                end.getWorld().spawnParticle(Particle.SNOWFLAKE, end, 100, 2.5, .5, 2.5, .05);
+                new NearbyParticles(end).emit(Particle.SNOWFLAKE, 0, 100, 2.5, .5, 2.5, .05);
                 for (var other : area.onlineParticipants())
                     if (area.team(other) != area.team(p)
                             && other.getLocation().distanceSquared(end) <= 25) area.hit(p, other);
@@ -171,8 +172,9 @@ final class ConquestPowerUps {
         Location loc = p.getLocation();
         World world = loc.getWorld();
         p.playHurtAnimation(0F);
-        world.spawnParticle(Particle.FLAME, loc.clone().add(0, 1, 0), 24, 0.8, 0.6, 0.8, 0.05);
-        world.spawnParticle(Particle.SMOKE, loc.clone().add(0, 1, 0), 10, 0.4, 0.5, 0.4, 0.02);
+        var particles = new NearbyParticles(loc);
+        particles.emit(Particle.FLAME, 1, 24, 0.8, 0.6, 0.8, 0.05);
+        particles.emit(Particle.SMOKE, 1, 10, 0.4, 0.5, 0.4, 0.02);
         world.playSound(loc, Sound.ENTITY_BLAZE_DEATH, 0.7f, 1.0f);
         area.supplies.consume(p);
         area.round.lose(p.getUniqueId(), area.tick);

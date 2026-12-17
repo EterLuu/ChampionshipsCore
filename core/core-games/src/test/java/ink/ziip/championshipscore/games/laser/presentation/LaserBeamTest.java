@@ -36,7 +36,9 @@ class LaserBeamTest {
                         (p, m, a) ->
                                 switch (m.getName()) {
                                     case "getWorld" -> at.getWorld();
-                                    case "getLocation" -> at.clone();
+                                    case "getX" -> at.getX();
+                                    case "getY" -> at.getY();
+                                    case "getZ" -> at.getZ();
                                     default -> throw new AssertionError(m.getName());
                                 });
     }
@@ -67,14 +69,14 @@ class LaserBeamTest {
         World w = world(points);
         Location eye = new Location(w, 0, 64, 0);
         LaserBeam.draw(w, eye, new Vector(0, 0, 1), 80, List.of(viewer(eye)));
-        assertEquals(53, points.size());
+        assertEquals(46, points.size());
         assertEquals(80D, points.getLast());
-        assertEquals(23D, points.get(23));
-        assertEquals(24D, points.get(24));
-        assertEquals(26D, points.get(25));
+        assertEquals(23.75D, points.get(19));
+        assertEquals(25D, points.get(20));
+        assertEquals(27.25D, points.get(21));
         points.clear();
         LaserBeam.draw(w, eye, new Vector(0, 0, 1), 2.5, List.of(viewer(eye)));
-        assertEquals(List.of(0D, 1D, 2D), points);
+        assertEquals(List.of(0D, 1.25D, 2.5D), points);
     }
 
     @Test

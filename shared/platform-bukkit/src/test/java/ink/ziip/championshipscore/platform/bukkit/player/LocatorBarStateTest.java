@@ -116,7 +116,7 @@ class LocatorBarStateTest {
     }
 
     @Test
-    void foliaFramesRemoveMissingTargetsAndDoNotResendStationaryMarkers() {
+    void scopedFramesRemoveMissingTargetsAndDoNotResendStationaryMarkers() {
         List<LocatorBarState.Change> sent = new ArrayList<>();
         var frame = java.util.Map.of(target, packet(Operation.TRACK, 4).waypoint());
         state.replace(frame, sent::add);
@@ -132,7 +132,25 @@ class LocatorBarStateTest {
     }
 
     @Test
-    void foliaPositionPrecisionOrTeamColorChangeRecreatesTheMarker() {
+    void scopedFramesReplaceFilteredNativeStateAndClearOnceOnRelease() {
+        List<LocatorBarState.Change> sent = new ArrayList<>();
+        assertNull(accept(state, packet(Operation.TRACK, 1), Set.of()));
+        var frame = java.util.Map.of(target, packet(Operation.TRACK, 2).waypoint());
+        state.replace(frame, sent::add);
+        state.replace(frame, sent::add);
+        state.clear(sent::add);
+        state.replace(java.util.Map.of(), sent::add);
+        state.replace(frame, sent::add);
+        assertEquals(
+                List.of(Operation.TRACK, Operation.UNTRACK, Operation.TRACK),
+                sent.stream().map(LocatorBarState.Change::operation).toList());
+        assertEquals(
+                new Vector3i(2, 64, 0),
+                ((Vec3iWaypointInfo) sent.getFirst().waypoint().getInfo()).getPosition());
+    }
+
+    @Test
+    void scopedPositionPrecisionOrTeamColorChangeRecreatesTheMarker() {
         List<LocatorBarState.Change> sent = new ArrayList<>();
         state.replace(java.util.Map.of(target, packet(Operation.TRACK, 4).waypoint()), sent::add);
         var chunk =

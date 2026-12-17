@@ -55,6 +55,13 @@ public class BingoEvents implements BingoObjectiveListener {
         this.plugin = session.slot().plugin();
     }
 
+    @EventHandler
+    public void onWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        var p = event.getPlayer();
+        session.cardViews.forget(p.getUniqueId());
+        session.pushCard(p);
+    }
+
     private boolean running() {
         return session.stage() == GameStageEnum.PROGRESS && session.getRound() != null;
     }

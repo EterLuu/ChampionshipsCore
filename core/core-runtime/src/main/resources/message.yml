@@ -2957,11 +2957,6 @@ logs:
         tag: "预置地图"
         unavailable: "预置地图不可用"
         published: "已发布 | 地图=%arg1% 赛道=%arg2%"
-      slider:
-        tag: "滑块地图"
-        interval-check-failed: "无法核实刷新间隔，建议设为 0 | %arg1%"
-        polling-enabled: "刷新间隔=%arg1% ticks，建议设为 0 以关闭展示框轮询 | %arg2%"
-        polling-disabled: "刷新间隔=%arg1% ticks，展示框轮询已关闭 | %arg2%"
     Bingo:
       remote-content:
         tag: "远程题库"

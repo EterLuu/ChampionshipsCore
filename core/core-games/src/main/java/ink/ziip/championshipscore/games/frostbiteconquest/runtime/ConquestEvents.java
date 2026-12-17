@@ -15,6 +15,15 @@ public final class ConquestEvents {
         this.session = session;
     }
 
+    @EventHandler
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        var p = event.getPlayer();
+        if (session.contains(p.getUniqueId()) || session.slot().isManagedSpectator(p)) {
+            session.floorPlan.forget(p.getUniqueId());
+            session.floorPlan.push(p);
+        }
+    }
+
     public void handleRoutedPlayerMoveLow(PlayerMoveEvent e) {
         if (e.getTo() != null && session.blockedMove(e.getPlayer(), e.getFrom(), e.getTo()))
             e.setCancelled(true);

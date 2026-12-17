@@ -38,10 +38,15 @@ class TNTRunRainLifecycleTest {
             f.start();
             f.async();
             f.commits.getFirst().run();
-            assertEquals(12, f.spawned);
+            assertEquals(0, f.spawned);
+            for (int i = 1; i <= 3; i++) {
+                f.trackers.getFirst().run();
+                assertEquals(i * 4, f.spawned);
+            }
             assertEquals(1, f.trackers.size());
             f.async();
             f.commits.getLast().run();
+            for (int i = 0; i < 3; i++) f.trackers.getFirst().run();
             assertEquals(24, f.spawned);
             assertEquals(1, f.trackers.size());
             f.trackers.getFirst().run();
@@ -63,7 +68,8 @@ class TNTRunRainLifecycleTest {
             old.run();
             assertEquals(0, f.spawned);
             f.commits.getLast().run();
-            assertEquals(12, f.spawned);
+            f.trackers.getFirst().run();
+            assertEquals(4, f.spawned);
         }
     }
 
@@ -73,25 +79,49 @@ class TNTRunRainLifecycleTest {
             f.start();
             f.async();
             f.commits.getFirst().run();
+            f.trackers.getFirst().run();
             f.start();
-            assertEquals(12, f.removed);
+            assertEquals(4, f.removed);
             f.async();
             f.commits.getLast().run();
             f.trackers.getFirst().run();
-            assertEquals(12, f.removed);
+            assertEquals(4, f.removed);
+            assertEquals(4, f.spawned);
+            f.trackers.getLast().run();
             f.stop();
-            assertEquals(24, f.removed);
+            assertEquals(8, f.removed);
+        }
+    }
+
+    @Test
+    void simultaneousLandingsDrainThreeAtATimeEvenAfterFloorDisappears() throws Exception {
+        try (var f = new Fixture()) {
+            f.start();
+            f.async();
+            f.commits.getFirst().run();
+            var tick = f.trackers.getFirst();
+            for (int i = 0; i < 3; i++) tick.run();
+            assertEquals(12, f.spawned);
+            f.area.floor = proxy(Block.class, (p, m, a) -> null);
+            for (int i = 1; i <= 4; i++) {
+                tick.run();
+                assertEquals(i * 3, f.detonated);
+                f.area.floor = null;
+            }
+            assertEquals(1, f.locations.size());
         }
     }
 
     private static final class Area extends TNTRunSession {
+        Block floor;
+
         Area() {
             super(null);
         }
 
         @Override
         public Block getBlockUnderLocation(Location location, double bias) {
-            return null;
+            return floor;
         }
 
         @Override
@@ -106,7 +136,8 @@ class TNTRunRainLifecycleTest {
         final List<Runnable> commits = new ArrayList<>(), trackers = new ArrayList<>();
         Runnable generator;
         boolean asynchronous;
-        int spawned, removed;
+        int spawned, removed, detonated;
+        final Set<Location> locations = Collections.newSetFromMap(new IdentityHashMap<>());
 
         Fixture() throws Exception {
             World world =
@@ -118,6 +149,7 @@ class TNTRunRainLifecycleTest {
                                     case "getName" -> "fixture";
                                     case "spawnEntity" -> {
                                         spawned++;
+                                        int[] fuse = {0};
                                         Location location = ((Location) a[0]).clone();
                                         yield proxy(
                                                 TNTPrimed.class,
@@ -130,10 +162,24 @@ class TNTRunRainLifecycleTest {
                                                         case "hashCode" ->
                                                                 System.identityHashCode(e);
                                                         case "equals" -> e == args[0];
-                                                        case "setFuseTicks" -> null;
+                                                        case "setFuseTicks" -> {
+                                                            fuse[0] = (int) args[0];
+                                                            if (fuse[0] == 0) detonated++;
+                                                            else assertTrue(fuse[0] > 1);
+                                                            yield null;
+                                                        }
                                                         case "isValid" -> true;
-                                                        case "getFuseTicks" -> 200;
-                                                        case "getLocation" -> location;
+                                                        case "getFuseTicks" -> fuse[0];
+                                                        case "getLocation" -> {
+                                                            var scratch = (Location) args[0];
+                                                            locations.add(scratch);
+                                                            scratch.setWorld(location.getWorld());
+                                                            scratch.set(
+                                                                    location.getX(),
+                                                                    location.getY(),
+                                                                    location.getZ());
+                                                            yield scratch;
+                                                        }
                                                         case "remove" -> {
                                                             removed++;
                                                             yield null;

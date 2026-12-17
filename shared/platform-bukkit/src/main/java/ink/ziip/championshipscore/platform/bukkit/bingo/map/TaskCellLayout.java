@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.platform.bukkit.bingo.map;
 
-import org.bukkit.map.MapCanvas;
 import org.bukkit.map.MinecraftFont;
 import org.jetbrains.annotations.Nullable;
 
@@ -51,25 +50,24 @@ public final class TaskCellLayout {
         return tile;
     }
 
-    // MapCanvas uses a decimal map-palette index terminated by ';', independent of chat styles.
-    private static String mapInk(int index) {
-        return "\u00a7" + index + ";";
+    public static void drawAmount(
+            byte[] frame, int gridX, int gridY, int amount, boolean shiftUpLeft) {
+        String text = Integer.toString(amount);
+        int delta = shiftUpLeft ? -1 : 0;
+        int x = gridX * 24 + 16 + (text.length() == 1 ? 6 : 0) + delta;
+        int y = gridY * 24 + 20 + delta;
+        digits(frame, text, x + 1, y + 1, (byte) 47);
+        digits(frame, text, x, y, (byte) 58);
     }
 
-    public static void drawAmount(
-            MapCanvas canvas, int gridX, int gridY, int amount, boolean shiftUpLeft) {
-        String text = Integer.toString(amount);
-        int xStart = text.length() == 1 ? 6 : 0;
-        int delta = shiftUpLeft ? -1 : 0;
-        canvas.drawText(
-                gridX * 24 + 17 + xStart + delta,
-                gridY * 24 + 21 + delta,
-                MinecraftFont.Font,
-                mapInk(47) + amount);
-        canvas.drawText(
-                gridX * 24 + 16 + xStart + delta,
-                gridY * 24 + 20 + delta,
-                MinecraftFont.Font,
-                mapInk(58) + amount);
+    private static void digits(byte[] frame, String text, int x, int y, byte ink) {
+        for (int i = 0; i < text.length(); i++) {
+            var sprite = MinecraftFont.Font.getChar(text.charAt(i));
+            for (int row = 0; row < sprite.getHeight() && y + row < 128; row++)
+                for (int col = 0; col < sprite.getWidth() && x + col < 128; col++)
+                    if (x + col >= 0 && y + row >= 0 && sprite.get(row, col))
+                        frame[(y + row) * 128 + x + col] = ink;
+            x += sprite.getWidth() + 1;
+        }
     }
 }

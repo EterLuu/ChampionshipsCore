@@ -7,38 +7,20 @@ import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
 
 class SliderMapIdsTest {
     @Test
     void allTilesRetainTheirIdsOnReuseAndRestart() {
-        var next = new AtomicInteger(17);
-        var first = SliderMapIds.resolve(List.of(), id -> false, next::getAndIncrement);
-        assertEquals(1024, new HashSet<>(first).size());
-        var loaded =
-                SliderMapIds.resolve(first, first::contains, () -> fail("allocated on restart"));
+        var ids = new HashSet<Integer>();
         for (var hall : SliderHall.values())
             for (int round = 1; round <= 2; round++)
                 for (int i = 0; i < 128; i++) {
                     int slot = SliderMapIds.index(hall, round, i);
-                    assertEquals(17 + slot, loaded.get(slot));
+                    assertTrue(ids.add(SliderMapIds.id(slot)));
                 }
-    }
-
-    @Test
-    void repairsOnlyMissingInvalidOrDuplicateSlots() {
-        var next = new AtomicInteger();
-        List<Object> stored =
-                new ArrayList<>(SliderMapIds.resolve(List.of(), n -> false, next::getAndIncrement));
-        stored.set(11, stored.get(9));
-        stored.set(20, "bad");
-        stored.set(21, null);
-        stored.removeLast();
-        var fixed = SliderMapIds.resolve(stored, id -> id != 77, next::getAndIncrement);
-        assertEquals(1024, new HashSet<>(fixed).size());
-        assertEquals(1029, next.get());
-        for (int i = 0; i < 1024; i++)
-            assertEquals(Set.of(11, 20, 21, 77, 1023).contains(i), fixed.get(i) >= 1024);
+        assertEquals(1024, ids.size());
+        assertTrue(ids.contains(1_100_000));
+        assertTrue(ids.contains(1_101_023));
     }
 
     @Test

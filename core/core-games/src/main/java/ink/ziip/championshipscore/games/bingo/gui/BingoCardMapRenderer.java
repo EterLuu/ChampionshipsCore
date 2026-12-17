@@ -16,23 +16,19 @@ import ink.ziip.championshipscore.games.bingo.util.BingoTeamAdapter;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.BingoCardPainter;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.BingoCardPainter.Badge;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.TaskImageAtlas;
+import ink.ziip.championshipscore.platform.bukkit.map.VirtualMapChannel;
 import ink.ziip.championshipscore.shared.presentation.BingoTaskPresentation;
 
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.format.TextColor;
 
-import org.bukkit.entity.Player;
-import org.bukkit.map.MapCanvas;
-import org.bukkit.map.MapRenderer;
-import org.bukkit.map.MapView;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Renders a team's live bingo card onto a 128x128 filled-map using the real item textures from
  * {@link TaskImageAtlas}. Only redraws when the card state changes.
  */
-public final class BingoCardMapRenderer extends MapRenderer {
+public final class BingoCardMapRenderer {
     private static final Key OMINOUS_BANNER_ICON_KEY = Key.key("minecraft", "ominous_banner");
     private static final Key HEALING_POTION_ICON_KEY = Key.key("minecraft", "healing_potion");
     private final BingoCard card;
@@ -45,7 +41,23 @@ public final class BingoCardMapRenderer extends MapRenderer {
     private final @Nullable BingoRound round;
 
     private final @Nullable ChampionshipTeam viewerTeam;
-    private long renderedRevision = -1;
+    private final BingoCardPainter painter;
+    private final Object[] objectives;
+    private final int[] states;
+
+    private boolean unchanged() {
+        for (int i = 0; i < states.length; i++) {
+            var task = card.getTasks().get(i);
+            if (objectives[i] != task.data || states[i] != state(task)) return false;
+        }
+        return true;
+    }
+
+    private static int state(GameTask task) {
+        return task.completionCount() * 4 + (task.isHidden() ? 2 : 0) + (task.isLocked() ? 1 : 0);
+    }
+
+    private long renderedRevision = Long.MIN_VALUE;
     private final BingoTaskPresentation taskTheme;
 
     public BingoCardMapRenderer(BingoCard card, String teamId, TextColor teamColor) {
@@ -73,8 +85,11 @@ public final class BingoCardMapRenderer extends MapRenderer {
             int tierSegments,
             @Nullable BingoRound round,
             @Nullable ChampionshipTeam viewerTeam) {
-        super(false);
+
         this.card = card;
+        painter = new BingoCardPainter(card.size.size);
+        states = new int[round == null ? card.getTasks().size() : 0];
+        objectives = new Object[states.length];
         this.taskTheme = BingoCardMenuConfig.taskSnapshot();
         this.teamId = teamId;
         this.teamColor = teamColor;
@@ -83,12 +98,10 @@ public final class BingoCardMapRenderer extends MapRenderer {
         this.viewerTeam = viewerTeam;
     }
 
-    @Override
-    public void render(@NotNull MapView view, @NotNull MapCanvas canvas, @NotNull Player player) {
-
+    public void render(VirtualMapChannel channel) {
         long revision = round == null ? -1 : round.displayRevision();
-        if (round != null && renderedRevision == revision) return;
-        var painter = new BingoCardPainter(canvas, card.size.size);
+        if (renderedRevision != Long.MIN_VALUE
+                && (round == null ? unchanged() : renderedRevision == revision)) return;
         painter.background();
         int[] order =
                 round == null || viewerTeam == null ? null : round.parallaxDisplayOrder(viewerTeam);
@@ -117,6 +130,12 @@ public final class BingoCardMapRenderer extends MapRenderer {
             }
         } else if (teamId != null && teamColor != null) {
             painter.lines(teamColor, i -> completed(i, teamId));
+        }
+        painter.flush(channel);
+        for (int i = 0; i < states.length; i++) {
+            var task = card.getTasks().get(i);
+            objectives[i] = task.data;
+            states[i] = state(task);
         }
         renderedRevision = revision;
     }

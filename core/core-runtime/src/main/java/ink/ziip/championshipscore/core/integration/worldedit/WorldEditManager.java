@@ -19,6 +19,8 @@ import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.regions.RegionSelector;
 import com.sk89q.worldedit.session.ClipboardHolder;
+import com.sk89q.worldedit.util.SideEffect;
+import com.sk89q.worldedit.util.SideEffectSet;
 import com.sk89q.worldedit.world.block.BlockState;
 import com.sk89q.worldedit.world.block.BlockTypes;
 
@@ -42,13 +44,24 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.UnaryOperator;
 
 public class WorldEditManager extends BaseManager {
     // One cache per plugin class loader so the public static rewrite API invalidates it too.
-    private static final int MAX_SCHEMATICS = 8;
+    private static final int MAX_SCHEMATICS = 48;
+    private static final SideEffectSet FAST_EFFECTS =
+            SideEffectSet.api()
+                    .without(SideEffect.NEIGHBORS)
+                    .without(SideEffect.UPDATE)
+                    .without(SideEffect.VALIDATION)
+                    .without(SideEffect.ENTITY_AI)
+                    .without(SideEffect.EVENTS)
+                    .without(SideEffect.POI_UPDATE)
+                    .with(SideEffect.NETWORK)
+                    .with(SideEffect.LIGHTING);
     private static final LinkedHashMap<Path, CachedSchematic> SCHEMATICS =
             new LinkedHashMap<>(MAX_SCHEMATICS, 0.75f, true);
 
@@ -325,27 +338,48 @@ public class WorldEditManager extends BaseManager {
      */
     public void pasteSchematic(@NotNull World world, @NotNull File file, int x, int y, int z)
             throws IOException {
+        pasteSchematicCopies(world, file, List.of(BlockVector3.at(x, y, z)));
+    }
+
+    public void pasteSchematicCopies(World world, File file, List<BlockVector3> targets)
+            throws IOException {
+        if (targets.isEmpty()) return;
         synchronized (SCHEMATICS) {
-            pasteClipboard(world, cachedClipboard(file), x, y, z);
+            Clipboard clipboard = cachedClipboard(file);
+            BlockVector3 offset =
+                    clipboard.getOrigin().subtract(clipboard.getRegion().getMinimumPoint());
+            try (EditSession session = newFastEditSession(world)) {
+                configureFastEditSession(session);
+                for (BlockVector3 target : targets)
+                    pasteClipboard(session, clipboard, target.add(offset));
+            }
         }
     }
 
-    void pasteClipboard(World world, Clipboard clipboard, int x, int y, int z) {
+    EditSession newFastEditSession(World world) {
+        // FAWE 2.16 installs queue processors at build time. Its session setter alone is a no-op.
+        return worldEdit
+                .newEditSessionBuilder()
+                .world(BukkitAdapter.adapt(world))
+                .fastMode(true)
+                .setSideEffectSet(FAST_EFFECTS)
+                .build();
+    }
+
+    private static void configureFastEditSession(EditSession session) {
+        session.setFastMode(true);
+        session.setSideEffectApplier(FAST_EFFECTS);
+    }
+
+    void pasteClipboard(EditSession session, Clipboard clipboard, BlockVector3 to) {
         // A holder owns its transform. Closing it would also close the shared clipboard.
-        BlockVector3 min = clipboard.getRegion().getMinimumPoint();
-        BlockVector3 origin = clipboard.getOrigin();
-        // Paste places the clipboard origin at to; offset so the minimum corner ends up at
-        // (x,y,z).
-        BlockVector3 to = BlockVector3.at(x, y, z).subtract(min).add(origin);
-        try (EditSession editSession = worldEdit.newEditSession(BukkitAdapter.adapt(world))) {
-            Operation operation =
-                    new ClipboardHolder(clipboard)
-                            .createPaste(editSession)
-                            .to(to)
-                            .ignoreAirBlocks(false)
-                            .build();
-            Operations.complete(operation);
-        }
+        Operation operation =
+                new ClipboardHolder(clipboard)
+                        .createPaste(session)
+                        .to(to)
+                        .ignoreAirBlocks(false)
+                        .build();
+        Operations.complete(operation);
     }
 
     /**
@@ -385,16 +419,29 @@ public class WorldEditManager extends BaseManager {
     public void clearCuboid(
             @NotNull World world, @NotNull Vector origin, @NotNull Vector dimensions)
             throws Exception {
+        clearCuboids(world, List.of(cuboid(origin, dimensions)));
+    }
+
+    public static CuboidRegion cuboid(Vector origin, Vector dimensions) {
         BlockVector3 min =
                 BlockVector3.at(origin.getBlockX(), origin.getBlockY(), origin.getBlockZ());
-        BlockVector3 max =
+        return new CuboidRegion(
+                min,
                 min.add(
                         dimensions.getBlockX() - 1,
                         dimensions.getBlockY() - 1,
-                        dimensions.getBlockZ() - 1);
-        try (EditSession editSession = worldEdit.newEditSession(BukkitAdapter.adapt(world))) {
-            editSession.setBlocks(
-                    (Region) new CuboidRegion(min, max), BlockTypes.AIR.getDefaultState());
+                        dimensions.getBlockZ() - 1));
+    }
+
+    public void clearCuboids(World world, List<CuboidRegion> regions) throws Exception {
+        if (regions.isEmpty()) return;
+        try (EditSession session = newFastEditSession(world)) {
+            configureFastEditSession(session);
+            for (var region : regions) clearRegion(session, region);
         }
+    }
+
+    void clearRegion(EditSession session, Region region) throws Exception {
+        session.setBlocks(region, BlockTypes.AIR.getDefaultState());
     }
 }

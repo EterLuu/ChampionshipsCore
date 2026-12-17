@@ -43,23 +43,12 @@ final class SkyIslandBorder {
         if (world != null) {
             double alpha = Math.atan2(z1 - z, x1 - x);
 
-            for (double h = y - 3; h < y + 5; h++) {
-                double beta, endBeta, increment;
-                if (byAngle) {
-                    beta = alpha - 0.0872;
-                    endBeta = alpha + 0.0872;
-                    increment = 0.01;
-                } else {
-                    beta = 0;
-                    endBeta = 20;
-                    increment = 1;
-                }
-                for (; beta <= endBeta; beta += increment) {
-                    double x2 = center.getX() + radiusSnapshot * Math.cos(beta);
-                    double z2 = center.getZ() + radiusSnapshot * Math.sin(beta);
-                    Location particleLoc = new Location(center.getWorld(), x2, h, z2);
-                    player.spawnParticle(Particle.DUST, particleLoc, 1, DUST);
-                }
+            double start = byAngle ? alpha - 0.0872 : 0, end = byAngle ? alpha + 0.0872 : 20;
+            for (double beta = start; beta <= end; beta += byAngle ? 0.01 : 1) {
+                double x2 = x + radiusSnapshot * Math.cos(beta),
+                        z2 = z + radiusSnapshot * Math.sin(beta);
+                for (double h = y - 3; h < y + 5; h++)
+                    player.spawnParticle(Particle.DUST, x2, h, z2, 1, DUST);
             }
         }
     }
@@ -72,8 +61,7 @@ final class SkyIslandBorder {
                 for (double beta = 0; beta <= 20; beta += 1) {
                     double x2 = location.getX() + radius * Math.cos(beta);
                     double z2 = location.getZ() + radius * Math.sin(beta);
-                    Location particleLoc = new Location(location.getWorld(), x2, y, z2);
-                    player.spawnParticle(Particle.DUST, particleLoc, 1, DUST);
+                    player.spawnParticle(Particle.DUST, x2, y, z2, 1, DUST);
                 }
             }
         }

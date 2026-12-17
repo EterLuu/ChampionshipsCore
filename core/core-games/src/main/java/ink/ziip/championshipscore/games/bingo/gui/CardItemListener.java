@@ -126,17 +126,17 @@ public final class CardItemListener extends BaseListener {
         var round = area.getRound();
         if (round == null || !area.slot().isManagedSpectator(player) || round.teams().isEmpty())
             return;
-        round.cardFor(round.teams().getFirst())
-                .ifPresent(
-                        card ->
-                                CardView.open(
-                                        player,
-                                        card,
-                                        round,
-                                        MessageService.global()
-                                                .component("card.spectator_map_name"),
-                                        null,
-                                        null));
+        var team = area.spectatorCardTeam(player.getUniqueId());
+        var msg = MessageService.global();
+        CardView.open(
+                player,
+                team == null ? round.card() : round.cardFor(team).orElseThrow(),
+                round,
+                team == null
+                        ? msg.component("card.spectator_map_name")
+                        : msg.component("card.map_name", team.getName()),
+                team == null ? null : BingoTeamAdapter.id(team),
+                team == null ? null : round.parallaxDisplayOrder(team));
     }
 
     private static boolean isOffhandWeapon(Material m) {

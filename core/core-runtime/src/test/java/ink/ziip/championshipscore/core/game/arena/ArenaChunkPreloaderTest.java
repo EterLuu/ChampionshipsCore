@@ -101,6 +101,66 @@ class ArenaChunkPreloaderTest {
                 });
     }
 
+    @Test
+    void residentRadiusSkipsAsyncLoadsAndScheduler() throws Exception {
+        withFixture(
+                f -> {
+                    f.resident.set(true);
+                    var tickets = new HashSet<ArenaChunkPreloader.ChunkTicket>();
+                    var ready =
+                            ArenaChunkPreloader.preload(
+                                    f.plugin, List.of(new Location(f.world, 1, 2, 1)), 1, tickets);
+                    assertTrue(ready.isDone());
+                    ready.join();
+                    assertEquals(9, f.adds[0]);
+                    assertTrue(f.loads.isEmpty());
+                    assertTrue(f.queued.isEmpty());
+                    ArenaChunkPreloader.release(f.plugin, tickets);
+                    assertEquals(9, f.removes[0]);
+                });
+    }
+
+    @Test
+    void outOfOrderLoadsScheduleOneCommitAfterLastCompletion() throws Exception {
+        withFixture(
+                f -> {
+                    f.defer.set(true);
+                    var tickets = new HashSet<ArenaChunkPreloader.ChunkTicket>();
+                    var ready =
+                            ArenaChunkPreloader.preload(
+                                    f.plugin, List.of(new Location(f.world, 1, 2, 1)), 1, tickets);
+                    assertEquals(9, f.loads.size());
+                    for (int i = 8; i > 0; i--) f.loads.get(i).complete(f.chunk);
+                    assertTrue(f.queued.isEmpty());
+                    CompletableFuture.runAsync(() -> f.loads.getFirst().complete(f.chunk)).join();
+                    assertEquals(1, f.queued.size());
+                    assertFalse(ready.isDone());
+                    assertTrue(tickets.isEmpty());
+                    f.queued.getFirst().run();
+                    ready.join();
+                    assertEquals(9, tickets.size());
+                    assertEquals(9, f.adds[0]);
+                    ArenaChunkPreloader.release(f.plugin, tickets);
+                });
+    }
+
+    @Test
+    void failedLoadRejectsImmediatelyWithoutLateCommit() throws Exception {
+        withFixture(
+                f -> {
+                    f.defer.set(true);
+                    var tickets = new HashSet<ArenaChunkPreloader.ChunkTicket>();
+                    var ready =
+                            ArenaChunkPreloader.preload(
+                                    f.plugin, List.of(new Location(f.world, 1, 2, 1)), 1, tickets);
+                    f.loads.getFirst().completeExceptionally(new IllegalStateException());
+                    assertTrue(ready.isCompletedExceptionally());
+                    f.loads.forEach(load -> load.complete(f.chunk));
+                    assertTrue(f.queued.isEmpty());
+                    assertTrue(tickets.isEmpty());
+                });
+    }
+
     private record Fixture(
             TestPlugin plugin,
             World world,
@@ -108,7 +168,11 @@ class ArenaChunkPreloaderTest {
             int[] adds,
             int[] removes,
             AtomicBoolean ticketAlreadyPresent,
-            AtomicBoolean replaced) {}
+            AtomicBoolean replaced,
+            AtomicBoolean resident,
+            AtomicBoolean defer,
+            List<CompletableFuture<Chunk>> loads,
+            Chunk chunk) {}
 
     private interface Action {
         void run(Fixture fixture) throws Exception;
@@ -128,6 +192,9 @@ class ArenaChunkPreloaderTest {
             int[] adds = {0}, removes = {0};
             var present = new AtomicBoolean(false);
             var replaced = new AtomicBoolean();
+            var resident = new AtomicBoolean();
+            var defer = new AtomicBoolean();
+            var loads = new ArrayList<CompletableFuture<Chunk>>();
             Chunk chunk =
                     proxy(
                             Chunk.class,
@@ -144,8 +211,14 @@ class ArenaChunkPreloaderTest {
                             (p, m, a) ->
                                     switch (m.getName()) {
                                         case "getName" -> "preload-test";
-                                        case "getChunkAtAsync" ->
-                                                CompletableFuture.completedFuture(chunk);
+                                        case "isChunkLoaded" -> resident.get();
+                                        case "getChunkAt" -> chunk;
+                                        case "getChunkAtAsync" -> {
+                                            var load = new CompletableFuture<Chunk>();
+                                            loads.add(load);
+                                            if (!defer.get()) load.complete(chunk);
+                                            yield load;
+                                        }
                                         case "removePluginChunkTicket" -> {
                                             removes[0]++;
                                             yield true;
@@ -168,6 +241,7 @@ class ArenaChunkPreloaderTest {
                             Server.class,
                             (p, m, a) ->
                                     switch (m.getName()) {
+                                        case "isPrimaryThread" -> true;
                                         case "getWorld" -> replaced.get() ? null : world;
                                         case "getScheduler" -> scheduler;
                                         default -> throw new AssertionError(m.getName());
@@ -176,7 +250,10 @@ class ArenaChunkPreloaderTest {
             pluginServer.setAccessible(true);
             pluginServer.set(plugin, server);
             serverField.set(null, server);
-            action.run(new Fixture(plugin, world, queued, adds, removes, present, replaced));
+            action.run(
+                    new Fixture(
+                            plugin, world, queued, adds, removes, present, replaced, resident,
+                            defer, loads, chunk));
         } finally {
             serverField.set(null, previous);
         }

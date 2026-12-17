@@ -8,7 +8,6 @@ import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Random;
 
 /**
@@ -112,11 +111,10 @@ public final class SliderArt {
                 imageSeed);
     }
 
-    /** Row-major, full screen. Cache distinct opaque drawing colours for this image's lifetime. */
+    /** Row-major, full screen. Reuse the shared primitive palette cache. */
     public static byte[] mapPixels(BufferedImage image) {
         int w = image.getWidth(), h = image.getHeight();
         byte[] indices = new byte[w * h];
-        var colors = new HashMap<Integer, Byte>();
         int[] row = new int[w];
         int previous = 0xffffffff;
         byte index = MapColorMatcher.matchColor(255, 255, 255);
@@ -128,11 +126,8 @@ public final class SliderArt {
                     if ((rgb >>> 24) != 255)
                         throw new IllegalArgumentException("Postcard pixels must be opaque");
                     index =
-                            colors.computeIfAbsent(
-                                    rgb,
-                                    c ->
-                                            MapColorMatcher.matchColor(
-                                                    (c >> 16) & 255, (c >> 8) & 255, c & 255));
+                            MapColorMatcher.matchColor(
+                                    (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
                     previous = rgb;
                 }
                 indices[y * w + x] = index;

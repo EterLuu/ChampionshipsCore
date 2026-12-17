@@ -69,6 +69,11 @@ public final class GameTask {
         return true;
     }
 
+    /** Claims are append-only, including on shared differential cards. */
+    public int completionCount() {
+        return completions.size();
+    }
+
     public boolean isHidden() {
         return hidden;
     }

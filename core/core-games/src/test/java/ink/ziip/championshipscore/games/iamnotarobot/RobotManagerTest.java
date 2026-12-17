@@ -17,9 +17,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.logging.Handler;
-import java.util.logging.Level;
-import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 class RobotManagerTest {
@@ -76,37 +73,6 @@ class RobotManagerTest {
             assertFalse(manager.loadAreaAfterRename("verification", "robot_verification"));
             assertFalse(manager.addArea("verification", "robot_verification"));
             assertEquals(original, Files.readString(file));
-        }
-    }
-
-    @Test
-    void reportsTheEffectiveWorldSettingOnceIncludingPositiveLegacyIntervals() {
-        String setting =
-                "maps.item-frame-cursor-update-interval in"
-                        + " world/dimensions/minecraft/robot_verification/paper-world.yml";
-        var records = new ArrayList<LogRecord>();
-        var logger = Logger.getAnonymousLogger();
-        logger.setUseParentHandlers(false);
-        logger.addHandler(
-                new Handler() {
-                    public void publish(LogRecord record) {
-                        records.add(record);
-                    }
-
-                    public void flush() {}
-
-                    public void close() {}
-                });
-        for (int interval : new int[] {-1, 0, 1, 10, 1200}) {
-            records.clear();
-            RobotManager.logMapInterval(logger, setting, interval);
-            assertEquals(1, records.size());
-            var record = records.getFirst();
-            assertEquals(interval > 0 ? Level.WARNING : Level.INFO, record.getLevel());
-            assertTrue(record.getMessage().startsWith("[Robot] "));
-            assertTrue(record.getMessage().contains(setting));
-            assertTrue(record.getMessage().contains(interval + " ticks"));
-            assertTrue(record.getMessage().contains(interval > 0 ? "建议设为 0" : "轮询已关闭"));
         }
     }
 }

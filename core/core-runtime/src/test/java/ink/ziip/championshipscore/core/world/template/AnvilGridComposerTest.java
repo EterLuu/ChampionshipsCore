@@ -149,17 +149,21 @@ class AnvilGridComposerTest {
     }
 
     Compound read(String kind, String region, int scheme) throws IOException {
+        return read(kind, region, scheme, false);
+    }
+
+    Compound read(String kind, String region, int scheme, boolean copied) throws IOException {
         try (var file =
                 new RandomAccessFile(
                         target.resolve(kind + "/r." + region + ".mca").toFile(), "r")) {
             file.seek(65 * 4);
             int entry = file.readInt();
-            assertEquals(2, entry >>> 8);
+            assertEquals(copied ? 4 : 2, entry >>> 8);
             file.seek(4096 + 65 * 4);
             assertEquals(12345, file.readInt());
-            file.seek(8192);
+            file.seek((long) (entry >>> 8) * 4096);
             int length = file.readInt();
-            assertEquals((length + 4 + 4095) / 4096, entry & 255);
+            assertEquals(copied ? 2 : (length + 4 + 4095) / 4096, entry & 255);
             assertEquals(scheme, file.readUnsignedByte());
             byte[] raw = new byte[length - 1];
             file.readFully(raw);
@@ -213,7 +217,7 @@ class AnvilGridComposerTest {
         var entities = read("entities", "8.-2", scheme);
         assertArrayEquals(new int[] {257, -62}, (int[]) entities.get("Position"));
         var parent = first(entities, "Entities");
-        var original = first(read("entities", "0.0", scheme), "Entities");
+        var original = first(read("entities", "0.0", scheme, true), "Entities");
         assertArrayEquals(new int[] {1, 2, 3, 4}, (int[]) original.get("UUID"));
         for (var e : List.of(parent, first(parent, "Passengers"))) {
             for (String key : List.of("Pos", "Paper.Origin"))
@@ -236,6 +240,33 @@ class AnvilGridComposerTest {
         assertArrayEquals(
                 new int[] {4097, 65, -1021},
                 (int[]) first((Compound) poi.get("-1"), "Records").get("pos"));
+    }
+
+    @Test
+    void sixCellGridPreservesSourceAndMatchesIndependentRelocations() throws Exception {
+        fixtures(2);
+        List<CellSpec> cells = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            var dest = gridCellOrigin(i);
+            cells.add(new CellSpec(i, source, 0, 0, dest.x(), dest.z()));
+        }
+        compose(cells, target, false);
+        for (var cell : cells) {
+            Path reference = source;
+            if (cell.cellIndex() != 0) {
+                reference = root.resolve("reference" + cell.cellIndex());
+                compose(List.of(cell), reference, false);
+            }
+            for (String kind : List.of("region", "entities", "poi")) {
+                String file =
+                        kind + "/r." + cell.targetRegionX() + "." + cell.targetRegionZ() + ".mca";
+                assertEquals(-1L, Files.mismatch(reference.resolve(file), target.resolve(file)));
+                assertFalse(Files.isSameFile(reference.resolve(file), target.resolve(file)));
+            }
+        }
+        var structures = (Compound) read("region", "0.0", 2, true).get("structures");
+        assertEquals(tags("a", 1), structures.get("starts"));
+        assertEquals(tags("b", 2), structures.get("References"));
     }
 
     @Test

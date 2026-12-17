@@ -31,7 +31,6 @@ class PluginPathsTest {
         assertEquals(root.resolve("games/bingo/areas"), p.bingoAreasDir());
         assertEquals(root.resolve("games/buildmart/blueprints"), p.buildMartBlueprintsDir());
         assertEquals(root.resolve("games/iamnotarobot/structures"), p.robotStructuresDir());
-        assertEquals(root.resolve("games/iamnotarobot/slider-maps.yml"), p.robotSliderMapsFile());
         assertEquals(
                 root.resolve("games/riptiderush/introduction.yml"), p.riptideIntroductionFile());
         assertEquals(root.resolve("templates"), p.templatesDir());

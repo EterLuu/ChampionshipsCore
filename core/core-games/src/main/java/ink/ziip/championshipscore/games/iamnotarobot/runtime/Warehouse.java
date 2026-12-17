@@ -100,7 +100,7 @@ final class Warehouse {
         chest.customName(
                 LegacyText.component(
                         RobotSession.text(materials ? "material-console" : "count-console")));
-        chest.update();
+        chest.update(false, false);
         Inventory inventory = chest.getBlockInventory();
         inventory.clear();
         for (int i = 0; i < 4; i++) {
@@ -118,7 +118,7 @@ final class Warehouse {
         var barrel = (Barrel) block(bx, 1, 12).getState();
         int number = i + 1;
         barrel.customName(LegacyText.component(RobotSession.text("barrel", number)));
-        barrel.update();
+        barrel.update(false, false);
         Inventory inventory = barrel.getInventory();
         inventory.clear();
         barrels.add(inventory);

@@ -1,22 +1,28 @@
 package ink.ziip.championshipscore.platform.bukkit.scoreboard;
 
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+
+import net.kyori.adventure.text.format.TextColor;
+
 import org.bukkit.Color;
+import org.jetbrains.annotations.Nullable;
 
 /** Minecraft team palette and explicit RGB values used by equipment and displays. */
 public final class TeamColors {
     private TeamColors() {}
 
+    /** Team imports store either RGB or a standalone formatting prefix. */
+    public static @Nullable TextColor parse(@Nullable String code) {
+        if (code == null || code.isBlank()) return null;
+        String value = code.length() == 6 ? "#" + code : code;
+        if (value.startsWith("#") && value.length() == 7) return TextColor.fromHexString(value);
+        // Give a standalone style a glyph so Adventure retains its colour.
+        return LegacyText.legacyComponent(code + " ").color();
+    }
+
     public static Color fromHex(String hexColor) {
-        try {
-            String value = hexColor.startsWith("#") ? hexColor.substring(1) : hexColor;
-            if (value.length() != 6) return Color.BLACK;
-            return Color.fromRGB(
-                    Integer.parseInt(value.substring(0, 2), 16),
-                    Integer.parseInt(value.substring(2, 4), 16),
-                    Integer.parseInt(value.substring(4, 6), 16));
-        } catch (Exception ignored) {
-            return Color.BLACK;
-        }
+        TextColor color = parse(hexColor);
+        return color == null ? Color.BLACK : Color.fromRGB(color.value());
     }
 
     public static String[] names() {

@@ -1,6 +1,9 @@
 package ink.ziip.championshipscore.worker;
 
+import ink.ziip.championshipscore.platform.bukkit.bingo.map.BingoCardSelection;
+import ink.ziip.championshipscore.platform.bukkit.bingo.map.BingoMapCard;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.TaskImageAtlas;
+import ink.ziip.championshipscore.platform.bukkit.map.*;
 import ink.ziip.championshipscore.protocol.*;
 
 import net.kyori.adventure.text.Component;
@@ -9,38 +12,39 @@ import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.MapMeta;
-import org.bukkit.map.*;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.*;
 import java.util.function.*;
 
 /**
- * Owns the map views and bound card items of one match; role/score decisions stay in the session.
+ * Owns the virtual channels and bound card items of one match; role/score decisions stay in the
+ * session.
  */
 final class WorkerCards {
     static final int SPECTATOR_CARD_TEAM = Integer.MIN_VALUE;
     private final NamespacedKey cardKey;
     private final MatchManifest manifest;
     private final Map<Integer, TeamSnapshot> teams;
-    private final BiFunction<Integer, UUID, MapRenderer> renderers;
-    private final Function<World, MapView> maps;
-    private final Map<Integer, MapView> cardViews = new HashMap<>();
-    private final Map<UUID, MapView> playerCardViews = new HashMap<>();
-    private volatile MapView spectatorCardView;
+    private final BiFunction<Integer, UUID, WorkerCardMapRenderer> renderers;
+    private final PacketMapSender sender;
+    private final Map<Integer, BingoMapCard> cardViews = new HashMap<>();
+    private final Map<UUID, BingoMapCard> playerCardViews = new HashMap<>();
+    private final BingoCardSelection<Integer> selections;
     private boolean closed;
-    private final Map<MapView, MapRenderer> attached = new LinkedHashMap<>();
 
     WorkerCards(
             NamespacedKey cardKey,
             MatchManifest manifest,
-            BiFunction<Integer, UUID, MapRenderer> renderers,
-            Function<World, MapView> maps) {
+            BiFunction<Integer, UUID, WorkerCardMapRenderer> renderers,
+            PacketMapSender sender) {
         this.cardKey = cardKey;
         this.manifest = manifest;
         this.teams = manifest.teamsById();
         this.renderers = renderers;
-        this.maps = maps;
+        this.sender = sender;
+        selections =
+                new BingoCardSelection<>(manifest.teams().stream().map(TeamSnapshot::id).toList());
     }
 
     void open(Player player, PlayerSnapshot snapshot, int selectedTeamId, WorkerBoard board) {
@@ -86,85 +90,71 @@ final class WorkerCards {
         }
     }
 
-    synchronized void createViews(World world) {
-        if (closed || spectatorCardView != null) return;
+    synchronized void createViews() {
+        if (closed || !cardViews.isEmpty()) return;
         TaskImageAtlas.ensureLoaded();
-        var stagedTeams = new HashMap<Integer, MapView>();
-        var stagedPlayers = new HashMap<UUID, MapView>();
-        var stagedRenderers = new LinkedHashMap<MapView, MapRenderer>();
         try {
-            for (TeamSnapshot team : manifest.teams())
-                stagedTeams.put(team.id(), createView(world, team.id(), null, stagedRenderers));
-            MapView spectator = createView(world, null, null, stagedRenderers);
+            for (var team : manifest.teams()) cardViews.put(team.id(), create(team.id(), null));
+            cardViews.put(SPECTATOR_CARD_TEAM, create(null, null));
             if (manifest.scoring().variant().remix() == BingoRemix.DIFFERENTIAL) {
-                for (PlayerSnapshot participant : manifest.participants()) {
-                    if (participant.role() == ParticipantRole.PLAYER)
-                        stagedPlayers.put(
-                                participant.uuid(),
-                                createView(
-                                        world,
-                                        participant.teamId(),
-                                        participant.uuid(),
-                                        stagedRenderers));
-                }
+                for (var member : manifest.participants())
+                    if (member.role() == ParticipantRole.PLAYER)
+                        playerCardViews.put(member.uuid(), create(member.teamId(), member.uuid()));
             }
-            attached.putAll(stagedRenderers);
-            cardViews.putAll(stagedTeams);
-            playerCardViews.putAll(stagedPlayers);
-            spectatorCardView = spectator;
         } catch (RuntimeException | Error failure) {
-            stagedRenderers.forEach(
-                    (view, renderer) -> {
-                        try {
-                            view.removeRenderer(renderer);
-                        } catch (RuntimeException | Error cleanup) {
-                            failure.addSuppressed(cleanup);
-                        }
-                    });
+            release();
             throw failure;
         }
     }
 
-    private MapView createView(
-            World world, Integer team, UUID player, Map<MapView, MapRenderer> staged) {
-        MapView view = maps.apply(world);
-        view.setScale(MapView.Scale.NORMAL);
-        view.setTrackingPosition(false);
-        view.setUnlimitedTracking(false);
-        for (MapRenderer renderer : new ArrayList<>(view.getRenderers()))
-            view.removeRenderer(renderer);
-        MapRenderer renderer = renderers.apply(team, player);
-        staged.put(view, renderer);
-        view.addRenderer(renderer);
-        return view;
+    private BingoMapCard create(Integer team, UUID viewer) {
+        return new BingoMapCard(renderers.apply(team, viewer)::render, sender);
+    }
+
+    private void release() {
+        cardViews.values().forEach(BingoMapCard::close);
+        playerCardViews.values().forEach(BingoMapCard::close);
+        cardViews.clear();
+        playerCardViews.clear();
     }
 
     synchronized void closeViews() {
         closed = true;
-        spectatorCardView = null;
-        cardViews.clear();
-        playerCardViews.clear();
-        RuntimeException failure = null;
-        var it = attached.entrySet().iterator();
-        while (it.hasNext()) {
-            var binding = it.next();
-            try {
-                binding.getKey().removeRenderer(binding.getValue());
-                it.remove();
-            } catch (RuntimeException error) {
-                if (failure == null) failure = error;
-                else failure.addSuppressed(error);
-            }
+        release();
+    }
+
+    synchronized void forget(UUID id) {
+        cardViews.values().forEach(c -> c.forget(id));
+        var personal = playerCardViews.get(id);
+        if (personal != null) personal.forget(id);
+    }
+
+    private synchronized BingoMapCard card(int team, UUID id) {
+        return playerCardViews.getOrDefault(id, cardViews.get(team));
+    }
+
+    void push(Player viewer, PlayerSnapshot role) {
+        BingoMapCard view;
+        synchronized (this) {
+            view =
+                    role.role() == ParticipantRole.SPECTATOR
+                            ? cardViews.get(selectedTeam(role.uuid()))
+                            : card(role.teamId(), role.uuid());
         }
-        if (failure != null) throw failure;
+        if (view != null) view.push(viewer);
     }
 
     void ensureCard(Player player, int teamId) {
+        var view = card(teamId, player.getUniqueId());
+        if (view == null) return;
+        view.push(player);
         for (ItemStack item : player.getInventory().getContents()) {
-            if (Integer.valueOf(teamId).equals(boundCardTeam(item))) return;
+            if (Integer.valueOf(teamId).equals(boundCardTeam(item))
+                    && item.getItemMeta() instanceof MapMeta meta
+                    && meta.hasMapId()
+                    && meta.getMapId() == view.id()) return;
         }
-        ItemStack card = cardItem(teamId, player.getUniqueId());
-        if (card == null) return;
+        ItemStack card = item(view, cardTitle(teamId), manifest.matchId() + ":" + teamId);
         ItemStack offhand = player.getInventory().getItemInOffHand();
         if (offhand == null || offhand.getType().isAir())
             player.getInventory().setItemInOffHand(card);
@@ -177,26 +167,38 @@ final class WorkerCards {
         return message("card.map_name", "{0}", team == null ? "" : team.name());
     }
 
-    private synchronized ItemStack cardItem(int teamId, UUID playerId) {
-        MapView view = playerCardViews.getOrDefault(playerId, cardViews.get(teamId));
-        if (view == null) return null;
-        return item(view, cardTitle(teamId), manifest.matchId() + ":" + teamId);
+    int selectedTeam(UUID id) {
+        return Objects.requireNonNullElse(selections.team(id), SPECTATOR_CARD_TEAM);
     }
 
-    synchronized ItemStack spectatorCardItem() {
-        if (spectatorCardView == null) return null;
+    void cycle(UUID id) {
+        selections.next(id);
+    }
+
+    void resetSelection(UUID id) {
+        selections.reset(id);
+    }
+
+    ItemStack spectatorCardItem(Player viewer) {
+        int team = selectedTeam(viewer.getUniqueId());
+        BingoMapCard view;
+        synchronized (this) {
+            view = cardViews.get(team);
+        }
+        if (view == null) return null;
+        view.push(viewer);
         return item(
-                spectatorCardView,
-                message("card.spectator_map_name"),
+                view,
+                team == SPECTATOR_CARD_TEAM ? message("card.spectator_map_name") : cardTitle(team),
                 manifest.matchId() + ":spectator");
     }
 
-    private ItemStack item(MapView view, Component title, String binding) {
+    private ItemStack item(BingoMapCard view, Component title, String binding) {
         ItemStack card = new ItemStack(Material.FILLED_MAP);
+        VirtualMaps.bindMapId(card, view.id());
         card.editMeta(
                 MapMeta.class,
                 meta -> {
-                    meta.setMapView(view);
                     meta.displayName(
                             title.decoration(
                                     net.kyori.adventure.text.format.TextDecoration.ITALIC, false));

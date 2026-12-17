@@ -2,17 +2,13 @@ package ink.ziip.championshipscore.games.bingo.gui;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.presentation.bingo.MessageService;
-import ink.ziip.championshipscore.games.bingo.card.BingoCard;
-import ink.ziip.championshipscore.games.bingo.game.BingoRound;
 import ink.ziip.championshipscore.games.bingo.util.BingoTeamAdapter;
+import ink.ziip.championshipscore.platform.bukkit.map.VirtualMaps;
 
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.World;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.MapMeta;
-import org.bukkit.map.MapRenderer;
-import org.bukkit.map.MapView;
 import org.bukkit.persistence.PersistentDataType;
 
 /**
@@ -25,7 +21,7 @@ public final class CardMapItem {
     public static final NamespacedKey CARD_KEY =
             NamespacedKey.fromString("championshipscore:bingo_card");
 
-    /** Marker stored in the one aggregate card held by spectators. */
+    /** Marker stored in the card held by spectators. */
     public static final String SPECTATOR_CARD_ID = "__spectator__";
 
     private CardMapItem() {}
@@ -41,38 +37,20 @@ public final class CardMapItem {
                 && meta.getPersistentDataContainer().has(CARD_KEY, PersistentDataType.STRING);
     }
 
-    /**
-     * Builds the card map onto a (possibly reused) {@link MapView}. Reusing the same view across
-     * rounds keeps the server's map-id counter from climbing without bound; the view's renderer is
-     * replaced each call to point at the new card.
-     */
-    public static ItemStack create(
-            MapView view, World world, BingoCard card, ChampionshipTeam team, BingoRound round) {
-        view.setWorld(world);
-        view.setScale(MapView.Scale.NORMAL);
-        view.setTrackingPosition(false);
-        view.setUnlimitedTracking(false);
-        for (MapRenderer existing : java.util.List.copyOf(view.getRenderers()))
-            view.removeRenderer(existing);
-        boolean spectator = team == null;
-        String teamId = spectator ? SPECTATOR_CARD_ID : BingoTeamAdapter.id(team);
-        view.addRenderer(
-                new BingoCardMapRenderer(
-                        card,
-                        spectator ? null : teamId,
-                        spectator ? null : BingoTeamAdapter.color(team),
-                        0,
-                        round,
-                        team));
+    public static ItemStack create(int mapId, ChampionshipTeam team) {
+        return create(mapId, team, team == null);
+    }
 
+    public static ItemStack create(int mapId, ChampionshipTeam team, boolean spectator) {
+        String teamId = spectator ? SPECTATOR_CARD_ID : BingoTeamAdapter.id(team);
         var msg = MessageService.global();
         ItemStack item = new ItemStack(Material.FILLED_MAP);
+        VirtualMaps.bindMapId(item, mapId);
         item.editMeta(
                 MapMeta.class,
                 meta -> {
-                    meta.setMapView(view);
                     meta.displayName(
-                            spectator
+                            team == null
                                     ? msg.component("card.spectator_map_name")
                                     : msg.component("card.map_name", team.getName()));
                     meta.lore(java.util.List.of(msg.component("card.map_hint")));

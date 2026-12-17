@@ -611,10 +611,15 @@ class WorkerMatchSessionTest {
             DurableEventOutbox events,
             Runnable reset)
             throws Exception {
-        var cards = allocate(WorkerCards.class);
-        set(cards, "cardViews", new HashMap<>());
-        set(cards, "attached", new HashMap<>());
-        set(cards, "playerCardViews", new HashMap<>());
+        var cards =
+                new WorkerCards(
+                        new org.bukkit.NamespacedKey("test", "card"),
+                        session.manifest(),
+                        (team, player) ->
+                                new WorkerCardMapRenderer(
+                                        session.manifest(), team, player, session.board()),
+                        ink.ziip.championshipscore.platform.bukkit.map.PacketMapSender
+                                .PACKET_EVENTS);
         set(session, "cards", cards);
         set(session, "travel", new WorkerTravel(session, plugin, new PlatformScheduler(plugin)));
         WorkerConfig config =

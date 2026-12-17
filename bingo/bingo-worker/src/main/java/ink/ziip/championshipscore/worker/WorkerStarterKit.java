@@ -2,12 +2,12 @@ package ink.ziip.championshipscore.worker;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
+import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.protocol.BingoPresentation;
 import ink.ziip.championshipscore.protocol.TeamSnapshot;
 
 import net.kyori.adventure.text.format.TextDecoration;
 
-import org.bukkit.Color;
 import org.bukkit.entity.Player;
 
 /** Worker adapter that supplies the frozen team's colour to the shared starter-kit service. */
@@ -33,7 +33,7 @@ final class WorkerStarterKit {
         BingoStarterKitService.give(
                 movement,
                 player,
-                color(team.colorCode()),
+                TeamColors.fromHex(team.colorCode()),
                 WorkerPresentationService.message(
                                 presentation, "compass.item_name", "{0}", team.name())
                         .decoration(TextDecoration.ITALIC, false),
@@ -42,14 +42,5 @@ final class WorkerStarterKit {
                                 .decoration(TextDecoration.ITALIC, false)),
                 remix,
                 daily);
-    }
-
-    private static Color color(String hex) {
-        try {
-            String value = hex.startsWith("#") ? hex.substring(1) : hex;
-            return Color.fromRGB(Integer.parseInt(value, 16));
-        } catch (RuntimeException ignored) {
-            return Color.WHITE;
-        }
     }
 }

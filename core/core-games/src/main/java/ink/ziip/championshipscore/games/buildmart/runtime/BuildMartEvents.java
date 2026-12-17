@@ -589,6 +589,11 @@ public class BuildMartEvents {
     }
 
     void open(EventScope events) {
+        events.on(
+                org.bukkit.event.player.PlayerChangedWorldEvent.class,
+                EventPriority.MONITOR,
+                false,
+                e -> session.refreshMap(e.getPlayer()));
         events.on(BlockFormEvent.class, EventPriority.LOWEST, true, this::onCopperOxidation);
         events.on(FoodLevelChangeEvent.class, EventPriority.LOWEST, true, this::onFoodLevelChange);
         events.on(EntityDamageEvent.class, EventPriority.LOWEST, false, this::onMovementDamage);

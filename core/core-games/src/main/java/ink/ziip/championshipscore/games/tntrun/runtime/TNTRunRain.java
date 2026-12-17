@@ -25,7 +25,13 @@ final class TNTRunRain implements AutoCloseable {
     private final RoundTasks tasks;
     private final BooleanSupplier current;
     private final Predicate<Location> landed;
-    private final Set<TNTPrimed> rainTnt = new HashSet<>();
+    private static final int SPAWNS_PER_TICK = 4;
+    private static final int DETONATIONS_PER_TICK = 3;
+    private final Deque<TNTRunRainPattern.Point> pending = new ArrayDeque<>();
+    // Keep the landing decision even if another explosion removes the floor before the next tick.
+    private final Map<TNTPrimed, Boolean> rainTnt = new LinkedHashMap<>();
+    private final Location scratch = new Location(null, 0, 0, 0);
+    private World world;
     private BukkitTask generator;
     private RoundTasks.Handle tracker;
     private volatile boolean closed;
@@ -72,9 +78,20 @@ final class TNTRunRain implements AutoCloseable {
 
     private void commit(String worldName, List<TNTRunRainPattern.Point> points) {
         if (closed || !current.getAsBoolean()) return;
-        World world = Bukkit.getWorld(worldName);
+        if (points.isEmpty()) return;
+        if (world == null) world = Bukkit.getWorld(worldName);
         if (world == null) return;
-        for (var point : points) {
+        pending.addAll(points);
+        if (tracker == null) tracker = tasks.repeat(GameStageEnum.PROGRESS, 0L, 1L, this::tick);
+    }
+
+    private void tick() {
+        if (closed || !current.getAsBoolean() || Bukkit.getWorld(world.getName()) != world) {
+            close();
+            return;
+        }
+        for (int i = 0; i < SPAWNS_PER_TICK && !pending.isEmpty(); i++) {
+            var point = pending.removeFirst();
             var at = new Location(world, point.x(), point.y(), point.z());
             var tnt = (TNTPrimed) world.spawnEntity(at, EntityType.TNT);
             if (closed || !current.getAsBoolean()) {
@@ -82,27 +99,32 @@ final class TNTRunRain implements AutoCloseable {
                 return;
             }
             tnt.setFuseTicks(200);
-            rainTnt.add(tnt);
+            rainTnt.put(tnt, false);
         }
-        if (tracker == null && !rainTnt.isEmpty())
-            tracker = tasks.repeat(GameStageEnum.PROGRESS, 0L, 1L, this::tick);
-    }
 
-    private void tick() {
-        Iterator<TNTPrimed> iterator = rainTnt.iterator();
+        int budget = DETONATIONS_PER_TICK;
+        var iterator = rainTnt.entrySet().iterator();
         while (iterator.hasNext()) {
-            TNTPrimed currentTnt = iterator.next();
-            if (!currentTnt.isValid()) {
+            var entry = iterator.next();
+            TNTPrimed tnt = entry.getKey();
+            if (!tnt.isValid()) {
                 iterator.remove();
                 continue;
             }
-            Location current = currentTnt.getLocation();
-            if (currentTnt.getFuseTicks() > 0 && landed.test(current)) {
-                currentTnt.setFuseTicks(0);
+            int fuse = tnt.getFuseTicks();
+            if (fuse <= 0 || (!entry.getValue() && !landed.test(tnt.getLocation(scratch))))
+                continue;
+            if (budget > 0) {
+                tnt.setFuseTicks(0);
+                budget--;
+            } else {
+                entry.setValue(true);
+                // Vanilla decrements the fuse after the scheduler. One tick would explode now.
+                tnt.setFuseTicks(2);
             }
         }
 
-        if (rainTnt.isEmpty()) {
+        if (rainTnt.isEmpty() && pending.isEmpty()) {
             tracker.cancel();
             tracker = null;
         }
@@ -113,7 +135,8 @@ final class TNTRunRain implements AutoCloseable {
         closed = true;
         if (generator != null) generator.cancel();
         if (tracker != null) tracker.cancel();
-        rainTnt.forEach(TNTPrimed::remove);
+        pending.clear();
+        rainTnt.keySet().forEach(TNTPrimed::remove);
         rainTnt.clear();
     }
 }

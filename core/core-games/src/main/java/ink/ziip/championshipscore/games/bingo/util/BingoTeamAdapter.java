@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.bingo.util;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -39,7 +40,7 @@ public final class BingoTeamAdapter {
     /** Free-form RGB colour for the team's card-map fills and chat names, defaulting to white. */
     public static TextColor color(@Nullable ChampionshipTeam team) {
         if (team == null) return NamedTextColor.WHITE;
-        TextColor color = TextColor.fromHexString(team.getColorCode());
+        TextColor color = TeamColors.parse(team.getColorCode());
         return color != null ? color : NamedTextColor.WHITE;
     }
 }
