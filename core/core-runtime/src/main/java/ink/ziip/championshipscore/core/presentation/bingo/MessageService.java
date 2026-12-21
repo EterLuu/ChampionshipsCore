@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.core.presentation.bingo;
 
-import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
-import ink.ziip.championshipscore.core.config.PluginPaths;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
@@ -9,79 +8,38 @@ import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 
-import org.bukkit.Bukkit;
-import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.plugin.Plugin;
-
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.logging.Logger;
 
-/**
- * Localised text for the bingo subsystem. Exposes the {@code global()} / {@code tr()} / {@code
- * component()} surface the task and GUI code calls, backed by Bukkit {@link YamlConfiguration}
- * (whose dot-path lookups already resolve nested keys like {@code task.collect}). Lang files live
- * at {@code <dataFolder>/games/bingo/lang/<locale>.yml}, seeded from the bundled jar resources on
- * first run.
- */
+/** Maps stable task IDs and transport keys to the active, immutable Core message catalog. */
 public final class MessageService {
-    /** The live instance, exposed so deeply-nested render code can localize text statically. */
-    private static volatile MessageService instance;
+    private static final MessageService INSTANCE = new MessageService();
 
-    private final Plugin plugin;
-    private final Logger log;
-    private volatile String prefix = "";
-    private volatile String locale = "zh_CN";
-    private volatile YamlConfiguration current = new YamlConfiguration();
-    private volatile YamlConfiguration fallback = new YamlConfiguration();
+    private MessageService() {}
 
-    public MessageService(Plugin plugin, String prefix, String locale) {
-        this.plugin = plugin;
-        this.log = plugin.getLogger();
-        ensureBundledLangFiles();
-        reload(prefix, locale);
-        instance = this;
-    }
-
-    /**
-     * The live message service, for static render code that has no service reference of its own.
-     */
     public static MessageService global() {
-        return instance;
+        return INSTANCE;
     }
 
-    public void reload(String newPrefix, String newLocale) {
-        String loadedPrefix = color(newPrefix == null ? "" : newPrefix);
-        String loadedLocale = (newLocale == null || newLocale.isBlank()) ? "zh_CN" : newLocale;
-        YamlConfiguration loadedCurrent = load(loadedLocale);
-        YamlConfiguration loadedFallback =
-                load(loadedLocale.equalsIgnoreCase("zh_CN") ? "en_US" : "zh_CN");
-        this.prefix = loadedPrefix;
-        this.locale = loadedLocale;
-        this.current = loadedCurrent;
-        this.fallback = loadedFallback;
+    public static String messagePath(String key) {
+        String canonical = key.replace("stack_of_64", "full-stack").replace('_', '-');
+        if (canonical.startsWith("worker.")) return "server." + canonical;
+        if (canonical.equals("spectator.speed.name")
+                || canonical.equals("spectator.speed.feedback")) return "spectator.flight-speed";
+        if (canonical.startsWith("spectator.")) return canonical;
+        return "games.Bingo."
+                + switch (canonical) {
+                    case "compass.no-teammates" -> "teleport.no-teammates";
+                    case "remix.blind-revealed" -> "remix-blind";
+                    case "remix.finale-locked" -> "remix-finale";
+                    case "remix.variation-refreshed" -> "remix-variation";
+                    default -> canonical;
+                };
     }
 
-    /**
-     * Releases the static rendering bridge only when it still points at this manager-owned
-     * instance.
-     */
-    public void close() {
-        if (instance == this) instance = null;
-    }
-
-    /**
-     * Whether a lang key resolves (current locale or fallback), without logging a miss like {@link
-     * #tr}.
-     */
     public boolean has(String key) {
-        return getRaw(key) != null;
+        return MessageConfig.messageLines(messagePath(key)) != null;
     }
 
     // Protocol 12 and the shared card renderer use zero-based brace tokens.
@@ -96,10 +54,7 @@ public final class MessageService {
 
     public String tr(String key, Object... args) {
         String raw = getRaw(key);
-        if (raw == null) {
-            log.warning("[BingoLang] Missing key: " + key + " in " + locale);
-            return key;
-        }
+        if (raw == null) return key;
         return format(raw, args);
     }
 
@@ -130,25 +85,10 @@ public final class MessageService {
         return ComponentTemplates.render(raw == null ? key : raw, arguments);
     }
 
-    public void broadcast(String key, Object... args) {
-        Component text = component(key, args);
-        if (!text.equals(Component.empty()))
-            Bukkit.broadcast(LegacyText.legacyComponent(prefix).append(text));
-    }
-
-    /**
-     * Returns a config list as colored lines, or the single value as a one-element list. Never
-     * null.
-     */
     public List<String> lines(String key, Object... args) {
-        if (current.isList(key) || fallback.isList(key)) {
-            List<String> raw =
-                    current.isList(key) ? current.getStringList(key) : fallback.getStringList(key);
-            List<String> out = new ArrayList<>(raw.size());
-            for (String s : raw) out.add(format(s, args));
-            return out;
-        }
-        return List.of(tr(key, args));
+        var raw = MessageConfig.messageLines(messagePath(key));
+        if (raw == null) return List.of(key);
+        return raw.stream().map(line -> format(line, args)).toList();
     }
 
     public static String color(String value) {
@@ -165,68 +105,12 @@ public final class MessageService {
 
     private static <T> void putArgument(Map<String, T> arguments, int index, T value) {
         arguments.put("%arg" + (index + 1) + "%", value);
-        // Runtime locale overrides may still use the original syntax.
+        // The shared protocol still accepts brace tokens in frozen templates.
         arguments.put("{" + index + "}", value);
     }
 
     private String getRaw(String key) {
-        Object value = current.get(key);
-        if (value == null) value = fallback.get(key);
-        return value == null ? null : String.valueOf(value);
-    }
-
-    private YamlConfiguration load(String locale) {
-        YamlConfiguration base = loadResource("bingo/lang/" + locale + ".yml");
-        BaseConfigurationFile.validateVersion(base.getInt("dont-edit-this.version", -1), 2, locale);
-        File file =
-                new File(
-                        PluginPaths.of(plugin.getDataFolder().toPath()).bingoDir().toFile(),
-                        "lang/" + locale + ".yml");
-        if (file.exists()) {
-            YamlConfiguration disk = YamlConfiguration.loadConfiguration(file);
-            BaseConfigurationFile.validateVersion(
-                    disk.getInt("dont-edit-this.version", -1),
-                    base.getInt("dont-edit-this.version", -1),
-                    file.getName());
-            disk.setDefaults(base);
-            return disk;
-        }
-        return base;
-    }
-
-    private void ensureBundledLangFiles() {
-        File dir =
-                new File(
-                        PluginPaths.of(plugin.getDataFolder().toPath()).bingoDir().toFile(),
-                        "lang");
-        if (!dir.exists()) dir.mkdirs();
-        ensureBundled("bingo/lang/zh_CN.yml", new File(dir, "zh_CN.yml"));
-        ensureBundled("bingo/lang/en_US.yml", new File(dir, "en_US.yml"));
-    }
-
-    private void ensureBundled(String resourcePath, File dest) {
-        if (dest.exists()) return;
-        try {
-            dest.getParentFile().mkdirs();
-            loadResource(resourcePath).save(dest);
-        } catch (IOException e) {
-            log.warning("[BingoLang] Failed to write " + dest.getName() + ": " + e.getMessage());
-        }
-    }
-
-    /**
-     * Loads a bundled jar resource as a {@link YamlConfiguration}; empty (with a warning) on
-     * failure.
-     */
-    private YamlConfiguration loadResource(String resourcePath) {
-        YamlConfiguration yaml = new YamlConfiguration();
-        try (InputStream in = plugin.getResource(resourcePath)) {
-            if (in == null) return yaml;
-            yaml.loadFromString(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-        } catch (Exception e) {
-            log.warning(
-                    "[BingoLang] Failed to load bundled " + resourcePath + ": " + e.getMessage());
-        }
-        return yaml;
+        var values = MessageConfig.messageLines(messagePath(key));
+        return values == null || values.isEmpty() ? null : values.getFirst();
     }
 }

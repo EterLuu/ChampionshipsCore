@@ -16,13 +16,23 @@ import java.util.Map;
 class BingoConfigTest {
     @Test
     void bothExecutorsFreezeTheSameStartSettingsForEachMode() throws Exception {
-        var config = allocate(BingoConfig.class);
+        var config =
+                new BingoConfig(
+                        allocate(ink.ziip.championshipscore.support.TestPlugin.class), "bingo");
         var effects = new ArrayList<>(List.of("night_vision:1"));
-        BundledYaml.settings(config, Map.of("Bingo.rules.prepare-time", 12));
-        config.setScatterRadius(97);
-        config.setScatterJitter(15);
-        config.setScatterMaxTries(18);
-        config.setPermanentEffects(effects);
+        BundledYaml.settings(
+                config,
+                Map.of(
+                        "Bingo.rules.prepare-time",
+                        12,
+                        "Bingo.presets.bingo.scatter-radius",
+                        97,
+                        "Bingo.presets.bingo.scatter-jitter",
+                        15,
+                        "Bingo.presets.bingo.scatter-max-tries",
+                        18,
+                        "Bingo.presets.bingo.permanent-effects",
+                        effects));
         for (var mode : GameRunMode.values()) {
             var rules = config.startRules(mode);
             boolean daily = mode == GameRunMode.DAILY;
@@ -43,18 +53,18 @@ class BingoConfigTest {
 
     @Test
     void invalidPreparationAndSearchBoundsFailBeforePlacement() throws Exception {
-        var config = allocate(BingoConfig.class);
-        config.setPermanentEffects(List.of());
-        config.setScatterMaxTries(16);
-        config.setScatterRadius(128);
-        assertEquals(10, config.startRules(GameRunMode.DAILY).preparationSeconds());
-        BundledYaml.settings(config, Map.of("Bingo.rules.prepare-time", 7));
-        config.setScatterJitter(-1);
-        assertThrows(IllegalArgumentException.class, () -> config.startRules(GameRunMode.GAME));
-        config.setScatterJitter(0);
-        assertEquals(0, config.startRules(GameRunMode.GAME).scatterJitter());
-        config.setScatterMaxTries(0);
-        assertThrows(IllegalArgumentException.class, () -> config.startRules(GameRunMode.GAME));
+        var config =
+                new BingoConfig(
+                        allocate(ink.ziip.championshipscore.support.TestPlugin.class), "bingo");
+        assertEquals(900, config.getTimer());
+        for (var key : List.of("timer", "scatter-jitter", "scatter-radius", "scatter-max-tries")) {
+            var yaml = BundledYaml.load("games.yml");
+            yaml.set("games.Bingo.presets.bingo." + key, -1);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> ink.ziip.championshipscore.core.config.GamesConfig.parse(yaml),
+                    key);
+        }
         assertEquals(40, config.startRules(GameRunMode.DAILY).scatterMaxTries());
     }
 }

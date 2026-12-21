@@ -16,7 +16,6 @@ import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
 import org.bukkit.GameRules;
 import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
@@ -156,7 +155,7 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
                 transmit == null ? 0 : transmit.getValue(),
                 receive == null ? 0 : receive.getValue(),
                 player.isInvisible() || player.isSneaking(),
-                player.getGameMode() == GameMode.SPECTATOR,
+                SpectatorStateService.isSpectatorMode(player.getGameMode()),
                 player.getScoreboardEntryName());
     }
 

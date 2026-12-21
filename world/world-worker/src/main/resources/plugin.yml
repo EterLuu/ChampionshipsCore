@@ -1,0 +1,21 @@
+name: ChampionshipsWorldWorker
+version: '${project.version}'
+main: ink.ziip.championshipscore.worker.WorldWorkerPlugin
+api-version: '26.3'
+folia-supported: true
+authors: [ Eter Lu, LettuceIce ]
+description: Folia execution worker for Bingo and MineHunt.
+depend:
+  - packetevents
+softdepend:
+  - Chunky
+  - Vulcan
+  - PlaceholderAPI
+commands:
+  cc:
+    description: World match controls (spectator leave, free-play leave, admin stop).
+    usage: /cc play leave | /cc spectate leave | /cc game stop [bingo or minehunt] --confirm | /cc world reload
+permissions:
+  cc.admin:
+    description: World worker administration (stop the live match).
+    default: op

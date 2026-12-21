@@ -17,7 +17,7 @@ public record CoreConfigSnapshot(
         WorldVirtualizationConfig worldVirtualization,
         IdentityConfig identity,
         TestConfig test,
-        BingoConfig bingo,
+        WorldGamesConfig worldGames,
         GameplayConfig gameplay,
         GamesConfigSnapshot games) {
     public record DatabaseConfig(
@@ -111,14 +111,28 @@ public record CoreConfigSnapshot(
         }
     }
 
-    public record BingoConfig(
-            String executionMode,
+    public record WorldGamesConfig(
+            String bingoExecutionMode,
+            String mineHuntExecutionMode,
             String workerId,
             String workerServer,
             String proxyChannel,
             int readyTimeoutSeconds,
             int arrivalTimeoutSeconds,
-            int heartbeatTimeoutSeconds) {}
+            int heartbeatTimeoutSeconds) {
+        public WorldGamesConfig {
+            for (var mode : List.of(bingoExecutionMode, mineHuntExecutionMode))
+                if (!mode.equalsIgnoreCase("LOCAL") && !mode.equalsIgnoreCase("REMOTE"))
+                    throw new IllegalArgumentException("Invalid world-games execution mode");
+            if (workerId.isBlank()
+                    || workerServer.isBlank()
+                    || proxyChannel.isBlank()
+                    || readyTimeoutSeconds < 1
+                    || arrivalTimeoutSeconds < 1
+                    || heartbeatTimeoutSeconds < 1)
+                throw new IllegalArgumentException("Invalid world-games worker configuration");
+        }
+    }
 
     public record GameplayConfig(
             List<String> enabledGames,
@@ -218,14 +232,15 @@ public record CoreConfigSnapshot(
                         (Boolean) values.get("test.identity.allow-insecure-private-http"),
                         (int) values.get("test.identity.connect-timeout-seconds"),
                         (int) values.get("test.identity.request-timeout-seconds")),
-                new BingoConfig(
-                        (String) values.get("bingo.execution-mode"),
-                        (String) values.get("bingo.worker-id"),
-                        (String) values.get("bingo.worker-server"),
-                        (String) values.get("bingo.proxy-channel"),
-                        (int) values.get("bingo.ready-timeout-seconds"),
-                        (int) values.get("bingo.arrival-timeout-seconds"),
-                        (int) values.get("bingo.heartbeat-timeout-seconds")),
+                new WorldGamesConfig(
+                        (String) values.get("world-games.bingo.execution-mode"),
+                        (String) values.get("world-games.minehunt.execution-mode"),
+                        (String) values.get("world-games.worker-id"),
+                        (String) values.get("world-games.worker-server"),
+                        (String) values.get("world-games.proxy-channel"),
+                        (int) values.get("world-games.ready-timeout-seconds"),
+                        (int) values.get("world-games.arrival-timeout-seconds"),
+                        (int) values.get("world-games.heartbeat-timeout-seconds")),
                 new GameplayConfig(
                         games.names(GamesConfigSnapshot.GameEntry::enabled),
                         (String) values.get("mode"),

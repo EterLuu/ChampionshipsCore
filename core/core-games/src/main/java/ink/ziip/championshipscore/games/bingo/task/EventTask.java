@@ -5,7 +5,7 @@ import ink.ziip.championshipscore.games.bingo.task.pool.Dimension;
 import ink.ziip.championshipscore.games.bingo.util.BingoComponents;
 import ink.ziip.championshipscore.games.bingo.util.Materials;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.protocol.BingoEventTrigger;
+import ink.ziip.championshipscore.protocol.bingo.BingoEventTrigger;
 
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;

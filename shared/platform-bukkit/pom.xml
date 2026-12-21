@@ -13,6 +13,10 @@
     <name>Championships Paper and Folia Platform</name>
     <dependencies>
         <dependency>
+            <groupId>ink.ziip</groupId>
+            <artifactId>championships-minehunt-rules</artifactId>
+        </dependency>
+        <dependency>
             <groupId>net.kyori</groupId>
             <artifactId>adventure-text-minimessage</artifactId>
             <scope>provided</scope>

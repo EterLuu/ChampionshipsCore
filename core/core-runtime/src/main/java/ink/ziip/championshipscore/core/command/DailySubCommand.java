@@ -4,7 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.daily.DailyStatSnapshot;
+import ink.ziip.championshipscore.core.daily.stats.DailyStatSnapshot;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;

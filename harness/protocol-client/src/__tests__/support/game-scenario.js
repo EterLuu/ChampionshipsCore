@@ -100,15 +100,17 @@ function runGameScenario(game) {
   client.emit('set_slot', { windowId: 0, slot: 36, stateId: 5, item: { itemCount: 1, itemId: data.itemsByName.diamond_sword.id } });
   const stack = name => ({ itemCount: 1, itemId: data.itemsByName[name].id });
   if (game === 'frostbite-conquest') {
-    client.emit('set_player_inventory', { slotId: 0, contents: {itemCount:0} });
-    client.emit('set_player_inventory', { slotId: 1, contents: { itemCount: 0 } });
+    client.emit('set_player_inventory', { slotId: 0, contents: stack('snowball') });
+    client.emit('set_player_inventory', { slotId: 1, contents: stack('feather') });
     const pants = rgb => ({ ...stack('leather_leggings'), components: [{ type: 'dyed_color', data: rgb }] });
     client.emit('set_player_inventory', { slotId: 37, contents: pants(1) });
     client.emit('entity_equipment', { entityId: 99, equipments: [
       { slot: 3, item: pants(2) }, { slot: 5, item: stack('leather_helmet') }] });
-    client.emit('spawn_entity', { entityId: 101, type: data.entitiesByName.text_display.id, x: 6, y: 67.8, z: 0 });
-    client.emit('entity_metadata', { entityId: 101, metadata: [{ type: 'component', value: { text: '最外圈 1 空闲' } }] });
-    timers.tick(8);
+    client.emit('spawn_entity', { entityId: 101, type: data.entitiesByName.text_display.id, x: 6, y: 67.6, z: 0 });
+    client.emit('entity_metadata', { entityId: 101, metadata: [{ type: 'component', value: { text: '北岸油井 C 空闲' } }] });
+    timers.tick(4);
+    client.emit('set_player_inventory', { slotId: 0, contents: { itemCount: 0 } });
+    timers.tick(6);
     client.emit('entity_destroy', { entityIds: [99] });
     timers.tick(12);
     client.emit('entity_destroy', { entityIds: [101] });
@@ -136,6 +138,7 @@ function runGameScenario(game) {
     timers.tick(6);
     client.emit('entity_teleport', { entityId: 99, x: 1, y: 64, z: 1 });
   }
+  if (game === 'minehunt') client.emit('set_slot', { windowId: 0, slot: 40, stateId: 6, item: stack('compass') });
   if (game === 'iamnotarobot') {
     // Use a translated lane with its gray face and ready board near this fixture's spawn.
     const pick = stack('iron_pickaxe');

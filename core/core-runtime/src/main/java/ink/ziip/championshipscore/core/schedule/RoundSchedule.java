@@ -107,6 +107,8 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
     }
 
     protected CompletionStage<Boolean> prepareNextRound() {
+        if (gameTypeEnum == GameTypeEnum.Bingo)
+            return plugin.getGameManager().bingo().prepareNextRound();
         return CompletableFuture.completedFuture(true);
     }
 

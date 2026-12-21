@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.lasershowdown.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
-import ink.ziip.championshipscore.core.daily.LaserShowdownStats;
+import ink.ziip.championshipscore.core.daily.stats.LaserShowdownStats;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 
 import java.util.*;

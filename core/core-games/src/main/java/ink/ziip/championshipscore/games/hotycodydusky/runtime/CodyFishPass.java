@@ -23,16 +23,23 @@ final class CodyFishPass {
     }
 
     boolean breakVest(Player player) {
-        boolean broken = area.appearance != null && area.appearance.hotbar.breakVest(player);
+        boolean broken =
+                area.appearance != null
+                        && area.appearance.hotbar.breakVest(
+                                player, area.isStealthed(player.getUniqueId()));
         if (broken) area.invalidatePlayerSidebar(player);
         return broken;
     }
 
     void passFish(Player from, Player to) {
-        passFish(from, to, from.getLocation());
+        passFish(from, to, from.getLocation(), true);
     }
 
     void passFish(Player from, Player to, Location impactOrigin) {
+        passFish(from, to, impactOrigin, true);
+    }
+
+    void passFish(Player from, Player to, Location impactOrigin, boolean directManualPass) {
         UUID source = from.getUniqueId(), target = to.getUniqueId();
         if (area.stage() != GameStageEnum.PROGRESS
                 || !area.isGameplayParticipant(from)
@@ -91,7 +98,10 @@ final class CodyFishPass {
                     to, MessageConfig.codeText("games.HotyCodyDusky.vest-broken-defender"));
             return;
         }
-        if (!area.wave.pass(source, target, duel)) return;
+        var fromTeam = plugin.getTeamManager().getTeamByPlayer(source);
+        var toTeam = plugin.getTeamManager().getTeamByPlayer(target);
+        boolean opposingTeam = fromTeam == null || !fromTeam.equals(toTeam);
+        if (!area.wave.pass(source, target, duel, directManualPass && opposingTeam)) return;
         if (area.terrain != null) area.terrain.dismount(target);
         if (to.isInsideVehicle()) to.leaveVehicle();
         boolean melee = from.getLocation().distanceSquared(origin) < 0.01;

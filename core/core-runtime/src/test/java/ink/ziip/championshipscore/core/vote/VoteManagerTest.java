@@ -117,6 +117,7 @@ class VoteManagerTest {
         var games =
                 List.of(GameTypeEnum.values()).stream().filter(fixture.vote::isBallotGame).toList();
         assertEquals(18, games.size());
+        assertFalse(games.contains(GameTypeEnum.MineHunt));
         assertTrue(games.containsAll(List.of(GameTypeEnum.SkyWars, GameTypeEnum.SkyBlockle)));
         assertTrue(games.contains(GameTypeEnum.FrostbiteConquest));
         assertTrue(games.contains(GameTypeEnum.IAmNotARobot));

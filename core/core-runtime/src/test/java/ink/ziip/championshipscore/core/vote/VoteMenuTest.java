@@ -38,7 +38,10 @@ class VoteMenuTest {
         activate(config);
         var games =
                 List.of(GameTypeEnum.values()).stream()
-                        .filter(game -> !FinaleGameRegistry.isRegistered(game))
+                        .filter(
+                                game ->
+                                        game != GameTypeEnum.MineHunt
+                                                && !FinaleGameRegistry.isRegistered(game))
                         .toList();
         var layout = VoteMenu.layout(54);
         assertEquals(18, games.size());

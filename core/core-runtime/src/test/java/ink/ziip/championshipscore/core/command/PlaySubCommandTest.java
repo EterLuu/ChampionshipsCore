@@ -67,6 +67,15 @@ class PlaySubCommandTest {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"bingo", "minehunt"})
+    void joinUsesDailyAdmission(String game) throws Exception {
+        set(daily, "serverMode", ServerMode.CHAMPIONSHIP);
+        DailyMessages.DAILY_UNAVAILABLE = "daily unavailable";
+        assertTrue(command.onCommand(player, null, "cc", new String[] {"join", game}));
+        assertEquals(List.of("daily unavailable"), messages);
+    }
+
+    @ParameterizedTest
     @EnumSource(GameRunMode.class)
     void viewerCanUsePlayLeaveOnlyForADailyMatch(GameRunMode mode) throws Exception {
         boolean dailyMatch = mode == GameRunMode.DAILY;

@@ -50,7 +50,7 @@ var line = ComponentTemplates.render(
 ### 消息键命名与迁移
 
 - 使用领域、场景和结果描述用途。例如 `studio.session.start-failure.unpublished` 与 `games.common.start-validation.team-busy`。除规范游戏名外使用小写连字符，任何路径段都禁止数字结尾、流水号、类名或方法名转储。不同业务含义即使文字相同也可独立定制。
-- `description` 写功能，`usage` 写完整命令语法。消息和双语文本使用 `%...%`，如 `%player%` 和从 1 起的 `%arg1%`。禁止 MessageFormat 位置参数。`MessageConfig.codeText` 取完整路径，`logText` 只接受 `logs.*`。玩家提示不能直接泄露异常、凭据或内部路径。
+- `description` 写功能，`usage` 写完整命令语法。消息和文案文本使用 `%...%`，如 `%player%` 和从 1 起的 `%arg1%`。禁止 MessageFormat 位置参数。`MessageConfig.codeText` 取完整路径，`logText` 只接受 `logs.*`。玩家提示不能直接泄露异常、凭据或内部路径。
 - 改名须同时更新声明、动态路径、资源与测试，并在版本步骤中明确旧值去向。`LanguageResourcesTest` 检查叶键与 Java 引用，动态键需枚举取值空间。`PresentationUnificationGuardTest` 检查目录、版本头、语义键、主题与模板契约。
 
 ## 声明式菜单
@@ -125,17 +125,19 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 
 ## 跨服任务与卡片资源
 
-`BingoManifestFactory` 在 Core 创建本场数据。`PresentationBundle` 对按键排序、带长度的 UTF-8 数据计算 SHA-256，接收时验证摘要。`PREPARE` 校验有效模板、版本和本机材质，运行期间禁止重读 Core 可变文件。
+`MineHuntManifestFactory` 冻结速通猎人的侧栏、阵营、猎人等待、追踪提示和要塞广播文案。`DailyMineHuntMenu` 在 Core 上显示 `games.MineHunt.factions` 阵营菜单，按玩家、连接与本次偏好窗口处理点击。比赛开始后，Worker 只消费冻结名册和展示文本。
+
+Core 通过 `BingoManifestFactory` 和 `MineHuntManifestFactory` 冻结本局文案与侧栏。通用展示模型 `WorldMatchPresentation` 位于 `protocol.model`。`PresentationBundle` 对按键排序、带长度的 UTF-8 数据计算 SHA-256，Worker 接收时验证摘要。运行期间不重读 Core 文件。
 
 | 冻结内容 | Worker 使用方式 |
 | --- | --- |
 | `presentation.theme.*`、`presentation.player.*` | 用 `ThemePalette.from` 恢复色板、品牌和前缀，按会话渲染身份、聊天和计时。跨服整行 `renderedJson` 保留发送端组件 |
-| 任务名称、说明、胜利条件 | `BingoRuleText` 根据规则生成提示。协议 12 任务携带 `display.text-version=1`、名称、行数及各行。`WorkerTaskDisplay` 解析一次供地图、菜单和完成消息复用 |
+| 任务名称、说明、胜利条件 | `BingoRuleText` 根据规则生成提示。协议 13 的 Bingo 任务携带 `display.text-version=1`、名称、行数及各行。`WorkerTaskDisplay` 解析一次供地图、菜单和完成消息复用 |
 | `gui.card.*`、`gui.card-task.*` | `BingoCardMenuConfig` 冻结有效布局与任务状态。`BingoCardMenu` 按 `CardSize` 选择 3、4、5 阶布局，隐藏和锁定状态不得泄露题面 |
 | `gui.spectator-controls.*` | `SpectatorControlsPresentation` 冻结卡片、传送和速度控件，0 至 8 槽位互异。保留运行时速度参数 |
 | 队友与观战玩家列表 | 冻结标题、布局、按钮与完整说明。名单与资格由本局 registry 实时提供，实际操作在对应实体线程复核 |
 
-区分协议兼容与配置升级。仅当协议明确支持、整组字段缺失时才采用只读兼容资源。任务必填字段缺失、版本未知或要求完整的字段组残缺应拒绝，禁止补写持久化清单或改动摘要。双语和任务回归见[Bingo 开发准则](10-bingo-development.md#语言与配置迁移)。
+`MessageService` 从 Core 的 `MessageConfig` 获取字符串和说明列表。Worker 使用清单中的模板，缺少必填字段或模板无效时拒绝准备。回归用例见[Bingo 开发准则](10-bingo-development.md#语言与配置迁移)。
 
 ## 认证消息与验证
 

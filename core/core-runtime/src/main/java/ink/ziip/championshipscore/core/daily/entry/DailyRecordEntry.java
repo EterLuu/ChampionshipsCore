@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.core.daily.entry;
 
-import ink.ziip.championshipscore.core.daily.DailyRecordType;
+import ink.ziip.championshipscore.core.daily.stats.DailyRecordType;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;

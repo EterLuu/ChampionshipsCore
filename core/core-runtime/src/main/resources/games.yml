@@ -2,6 +2,36 @@ dont-edit-this:
   version: 2
 # Empty formal-maps selects registered maps. Use /cc map rename to update registrations.
 games:
+  MineHunt:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: true
+    daily:
+      enabled: true
+      min-players: 2
+      max-players: 16
+      team-size: 16
+      teams: 2
+      countdown-seconds: 15
+      concurrent-instances: 1
+    rules:
+      preference-seconds: 15
+      hunters-per-runner: 3
+      hunter-freeze-seconds: 30
+      disconnect-grace-seconds: 60
+      bed-explosion-multiplier: 0.3
+      lava-damage-multiplier: 0.7
+      piglin-pearl-chance: 0.15
+      runner-ring-radius: 180
+      runner-ring-jitter: 24
+      hunter-center-scatter-radius: 8
+      compass-interval-ticks: 20
+      vertical-threshold: 12
+    world:
+      overworld: {border: 6000, pregen-radius: 384}
+      nether: {border: 2000, pregen-radius: 192}
+      end: {border: 4000, pregen-radius: 0}
+    scoring: {}
   Bingo:
     enabled: true
     formal-maps: []
@@ -14,12 +44,21 @@ games:
       teams: 4
       countdown-seconds: 60
       concurrent-instances: 1
+    world:
+      overworld: {border: 16000, pregen-radius: 384}
+      nether: {border: 16000, pregen-radius: 192}
+      end: {border: 16000, pregen-radius: 0}
+    presets:
+      bingo:
+        timer: 900
+        scatter-radius: 6
+        scatter-jitter: 0
+        scatter-max-tries: 32
+        permanent-effects: ["night_vision:1"]
     rules:
       default-timer: 900
       card-width: 5
       prepare-time: 10
-      locale: zh_CN
-      prefix: ""
       cards:
         tierlist: default
         selected: default
@@ -104,7 +143,7 @@ games:
   LaserShowdown:
     enabled: true
     formal-maps: []
-    leaderboard-sync: false
+    leaderboard-sync: true
     daily:
       enabled: true
       min-players: 2
@@ -222,9 +261,11 @@ games:
     rules:
       default-timer: 240
     scoring:
-      round-survive: 10
-      wave-survive: 15
-      ranking-bonuses: [25, 20, 15]
+      round-survive: 12
+      wave-survive: 12
+      team-wipe: 15
+      frenzy-escape: 8
+      ranking-bonuses: [40, 30, 22, 15, 10]
   BuildMart:
     enabled: true
     formal-maps: []
@@ -322,12 +363,14 @@ games:
       concurrent-instances: 1
     rules:
       round-limit-seconds: 300
-      overtime-seconds: 30
-      seal-seconds: 120
-      core-seconds: 180
-      fast-seconds: 210
+      overtime-seconds: 0
+      seal-seconds: 100
+      core-seconds: 200
+      fast-seconds: 200
+      rollout-seconds: 10
     scoring:
       capture-point-multiplier: 1.0
+      round-budget-points: 4800
   LaserBox:
     enabled: true
     formal-maps: []

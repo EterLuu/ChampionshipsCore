@@ -13,7 +13,10 @@ import ink.ziip.championshipscore.games.bingo.task.pool.Difficulty;
 import ink.ziip.championshipscore.games.bingo.task.pool.Dimension;
 import ink.ziip.championshipscore.games.bingo.task.pool.TagFilters;
 import ink.ziip.championshipscore.games.bingo.task.pool.TaskPool;
-import ink.ziip.championshipscore.protocol.*;
+import ink.ziip.championshipscore.protocol.bingo.BingoDifficulty;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoMode;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.support.BundledYaml;
 
@@ -45,9 +48,12 @@ class BingoRoundPlanTest {
                         new int[] {0, 0, 0, 0, 1},
                         Set.of(),
                         ignored -> false);
-        var config = allocate(BingoConfig.class);
-        BundledYaml.settings(config, Map.of("Bingo.rules.card-width", 3));
-        config.setTimer(720);
+        var config =
+                new BingoConfig(
+                        allocate(ink.ziip.championshipscore.support.TestPlugin.class), "bingo");
+        BundledYaml.settings(
+                config, Map.of("Bingo.rules.card-width", 3, "Bingo.presets.bingo.timer", 720));
+
         var vote =
                 new BingoVariantRules(BingoMode.POINTS, BingoDifficulty.EASY, 1, BingoRemix.NONE);
         ChampionshipTeam team =

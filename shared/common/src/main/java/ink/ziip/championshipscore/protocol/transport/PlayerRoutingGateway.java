@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.protocol.transport;
 
-import ink.ziip.championshipscore.protocol.PlayerRoute;
+import ink.ziip.championshipscore.protocol.model.PlayerRoute;
 
 import java.util.concurrent.CompletionStage;
 

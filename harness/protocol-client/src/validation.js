@@ -194,8 +194,7 @@ function recoveryErrors(f) {
   const errors = [];
   const arena = (p, round, role) => {
     if (!p || p.stage !== 'PROGRESS' || p.round !== round || p.roleAfter !== role || p.dead !== false
-        || !p.world || (/^(?:minecraft:)?(?:world|overworld)$/.test(p.world)
-          && !(f.game === 'bingo' && p.server === 'bingo' && p.world === 'minecraft:overworld'))
+        || !p.world || /^(?:minecraft:)?(?:world|overworld)$/.test(p.world)
         || (p.expectedWorld && p.world !== p.expectedWorld)
         || !Number.isFinite(p.minHeight) || ![p.position?.x, p.position?.y, p.position?.z].every(Number.isFinite)
         || p.position.y < p.minHeight) {
@@ -204,6 +203,8 @@ function recoveryErrors(f) {
     }
     const slug = ({ riptide: 'riptiderush', dragoneggcarnival: 'decarnival' })[f.game] || f.game;
     const instance = p.world.replace(/^minecraft:/, '');
+    if (['minehunt', 'bingo'].includes(slug) && !new RegExp('^' + slug + '_g[0-9]+(?:_nether|_the_end)?$').test(instance))
+      errors.push('wrong world game generation');
     if (/^(run|inst)_/.test(instance) && !instance.startsWith('run_' + slug + '_')
         && !instance.startsWith('inst_' + slug + '_')) errors.push('wrong arena world');
     return true;
@@ -276,7 +277,11 @@ function chaosErrors(players = [], events = [], settings = {}) {
     if (!p) continue;
     if (event.game && !p.faultRecoveries?.some(f => f.action === event.action && f.game === event.game
       && f.phase === event.phase && f.round === event.round)) errors.push(`${name}: missing fault probe in ${event.phase}`);
-    if (event.role && !['SPECTATOR', 'PLAYER'].includes(p.role))
+    // A completed Worker transfer clears the live role in the Core lobby. Use only
+    // verified play from this fault as evidence of the role before that handoff.
+    const recovered = p.faultRecoveries?.find(f => f.action === event.action && f.game === event.game
+      && f.phase === event.phase && f.round === event.round && f.play?.verified);
+    if (event.role && !['SPECTATOR', 'PLAYER'].includes(p.role ?? recovered?.play.roleAfter))
       errors.push(`${name}: missing role after ${event.action}`);
     if (event.action === 'disconnect' && !p.reconnectHistory?.some(r =>
       r.phase === event.phase && r.identityPreserved && r.worldReadyAfter))

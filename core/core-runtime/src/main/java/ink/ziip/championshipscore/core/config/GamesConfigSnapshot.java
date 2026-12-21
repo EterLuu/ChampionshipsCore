@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.core.config;
 
+import ink.ziip.championshipscore.protocol.model.WorldBorderSpec;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import java.util.*;
@@ -8,6 +9,7 @@ import java.util.function.Predicate;
 /** A validated game catalog, independent of mutable Bukkit sections. */
 public record GamesConfigSnapshot(
         Map<GameTypeEnum, GameEntry> entries,
+        MineHunt mineHunt,
         Bingo bingo,
         ParkourTag parkourTag,
         BattleBox battleBox,
@@ -29,12 +31,16 @@ public record GamesConfigSnapshot(
         Dodgebolt dodgebolt,
         DragonEggCarnival dragonEggCarnival,
         SulfurSoccer sulfurSoccer) {
+    public record MineHunt(
+            int preferenceSeconds,
+            int huntersPerRunner,
+            ink.ziip.championshipscore.protocol.minehunt.MineHuntSettings settings,
+            ink.ziip.championshipscore.protocol.model.WorldBorderSpec borders) {}
+
     public record BingoRules(
             int defaultTimer,
             int cardWidth,
             int prepareTime,
-            String locale,
-            String prefix,
             Cards cards,
             Filters filters,
             DailyVote dailyVote,
@@ -50,7 +56,26 @@ public record GamesConfigSnapshot(
         }
     }
 
-    public record Bingo(BingoRules rules, BingoScoring scoring) {}
+    public record BingoPreset(
+            int timer,
+            int scatterRadius,
+            int scatterJitter,
+            int scatterMaxTries,
+            List<String> permanentEffects) {
+        public BingoPreset {
+            permanentEffects = List.copyOf(permanentEffects);
+        }
+    }
+
+    public record Bingo(
+            BingoRules rules,
+            BingoScoring scoring,
+            WorldBorderSpec borders,
+            Map<String, BingoPreset> presets) {
+        public Bingo {
+            presets = Collections.unmodifiableMap(new LinkedHashMap<>(presets));
+        }
+    }
 
     public record ParkourTagRules(int defaultTimer, int maxChaserTimes) {}
 
@@ -129,9 +154,18 @@ public record GamesConfigSnapshot(
     public record HotyCodyDuskyRules(int defaultTimer) {}
 
     public record HotyCodyDuskyScoring(
-            int roundSurvive, int waveSurvive, List<Integer> rankingBonuses) {
+            int roundSurvive,
+            int waveSurvive,
+            int teamWipe,
+            int frenzyEscape,
+            List<Integer> rankingBonuses) {
         public HotyCodyDuskyScoring {
             rankingBonuses = List.copyOf(rankingBonuses);
+        }
+
+        public HotyCodyDuskyScoring(
+                int roundSurvive, int waveSurvive, List<Integer> rankingBonuses) {
+            this(roundSurvive, waveSurvive, waveSurvive, 0, rankingBonuses);
         }
     }
 
@@ -194,9 +228,23 @@ public record GamesConfigSnapshot(
             int overtimeSeconds,
             int sealSeconds,
             int coreSeconds,
-            int fastSeconds) {}
+            int fastSeconds,
+            int rolloutSeconds) {
+        public FrostbiteConquestRules(
+                int roundLimitSeconds,
+                int overtimeSeconds,
+                int sealSeconds,
+                int coreSeconds,
+                int fastSeconds) {
+            this(roundLimitSeconds, overtimeSeconds, sealSeconds, coreSeconds, fastSeconds, 10);
+        }
+    }
 
-    public record FrostbiteConquestScoring(double capturePointMultiplier) {}
+    public record FrostbiteConquestScoring(double capturePointMultiplier, int roundBudgetPoints) {
+        public FrostbiteConquestScoring(double capturePointMultiplier) {
+            this(capturePointMultiplier, 4800);
+        }
+    }
 
     public record FrostbiteConquest(
             FrostbiteConquestRules rules, FrostbiteConquestScoring scoring) {}

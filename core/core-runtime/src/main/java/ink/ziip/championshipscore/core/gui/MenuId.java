@@ -22,6 +22,7 @@ public enum MenuId {
 
     // Free-play lobby
     DAILY_LOBBY("daily.menus.lobby-screen"),
+    DAILY_MINEHUNT_FACTIONS("games.MineHunt.factions"),
     DAILY_BINGO_VOTE("daily.menus.bingo-vote"),
     DAILY_BINGO_VOTE_MODE("daily.menus.bingo-vote.screens.mode", true, "daily.menus.bingo-vote"),
     DAILY_BINGO_VOTE_DIFFICULTY(

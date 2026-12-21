@@ -1,11 +1,11 @@
 const packets = require('../packets');
 
 // These are the visible item materials, including the horn's custom item model.
-// Paper sends a paper token in the original slot while a vest is being worn.
+// Passive items (vest and totem) stay in the two tool slots and take effect automatically.
 const SKILLS = ['sugar', 'phantom_membrane', 'ink_sac', 'blue_dye', 'blaze_rod', 'rabbit_hide'];
 const TOOLS = new Set(['red_mushroom', 'chorus_fruit', 'ender_pearl', 'music_disc_cat', 'trident',
   'leather_chestplate', 'trial_key', 'compass', 'lingering_potion', 'honey_bottle', 'wind_charge',
-  'armor_stand', 'clock', 'totem_of_undying']);
+  'armor_stand', 'slime_ball', 'cobweb', 'clock', 'totem_of_undying']);
 
 function targets(ctx, holder, hasSpace) {
   let opponent = null, pursued = null, pickup = null;
@@ -116,13 +116,13 @@ function use(ctx, slot, mechanism, cycle = false) {
 
 function canUseTool(name, holder, target, hotbar) {
   switch (name) {
-    case 'trial_key': return target?.e.type === 'player' && target.distance <= 3;
+    case 'trial_key': case 'slime_ball': return target?.e.type === 'player' && target.distance <= 3.5;
     case 'trident': return holder && target && target.distance < 24;
     case 'honey_bottle': case 'clock': return holder;
-    case 'armor_stand': case 'lingering_potion': case 'chorus_fruit':
+    case 'armor_stand': case 'lingering_potion': case 'chorus_fruit': case 'cobweb':
       return !holder && target?.distance < 14;
     case 'ender_pearl': case 'wind_charge': return target?.distance > 3;
-    case 'leather_chestplate': return !hotbar.slice(0, 2).some(stack => stack?.name === 'paper');
+    case 'leather_chestplate': case 'totem_of_undying': return false;
     default: return TOOLS.has(name);
   }
 }
@@ -133,8 +133,8 @@ function tryTool(ctx, holder, target) {
     const slot = ((memory.lastTool ?? 1) + 1 + offset) % 2;
     const name = hotbar[slot]?.name;
     if (tick < (memory.toolReady[name] ?? 0) || !canUseTool(name, holder, target, hotbar)) continue;
-    if (name === 'trial_key' || name === 'trident') aim(ctx, target.e, 1.2);
-    if (name === 'trial_key') {
+    if (name === 'trial_key' || name === 'slime_ball' || name === 'trident') aim(ctx, target.e, 1.2);
+    if (name === 'trial_key' || name === 'slime_ball') {
       if (ctx.heldSlot !== slot) ctx.selectHeldSlot(slot);
       click(ctx, target.e, false, 'fish-tool-' + name);
     } else {
@@ -143,7 +143,7 @@ function tryTool(ctx, holder, target) {
     const hold = name === 'trident' ? 14 : name === 'honey_bottle' ? 36 : name === 'red_mushroom' ? 14 : 4;
     memory.busyUntil = tick + hold;
     memory.charging = name === 'trident' ? slot : null;
-    memory.toolReady[name] = tick + (name === 'music_disc_cat' ? 240 : name === 'compass' ? 42 : Math.max(20, hold));
+    memory.toolReady[name] = tick + (name === 'music_disc_cat' ? 240 : name === 'compass' ? 42 : name === 'slime_ball' ? 30 : Math.max(20, hold));
     memory.lastTool = slot;
     return true;
   }
@@ -217,7 +217,7 @@ function playHotyCodyDusky(ctx) {
     const preferred = SKILLS[(ctx.index + (memory.casts || 0)) % SKILLS.length];
     const cycle = skill !== preferred && memory.skillChanges < SKILLS.length;
     use(ctx, 4, cycle ? 'fish-switch-skill' : 'fish-cast-' + skill, cycle);
-    memory.skillReady = tick + (cycle ? 5 : 400);
+    memory.skillReady = tick + (cycle ? 5 : 300);
     memory.skillChanges = cycle ? memory.skillChanges + 1 : 0;
     if (!cycle) memory.casts = (memory.casts || 0) + 1;
     return 1;

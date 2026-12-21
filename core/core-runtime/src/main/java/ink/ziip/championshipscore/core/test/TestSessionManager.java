@@ -523,6 +523,12 @@ public final class TestSessionManager extends BaseManager
                 && binding.expiresAt().isAfter(Instant.now());
     }
 
+    @Override
+    public synchronized long telemetryExpiryMillis(String username, UUID uuid) {
+        if (!hasTestLease(username) || !isAuthenticatedTestIdentity(username, uuid)) return 0;
+        return active.identities().snapshot(username).expiresAt().toEpochMilli();
+    }
+
     public synchronized boolean ownsLogin(
             TestIdentityRegistry.BindingSnapshot binding, Instant now) {
         return binding != null
@@ -1036,7 +1042,7 @@ public final class TestSessionManager extends BaseManager
                                                             Math.max(
                                                                     60,
                                                                     CCConfig
-                                                                            .BINGO_ARRIVAL_TIMEOUT_SECONDS))),
+                                                                            .WORLD_ARRIVAL_TIMEOUT_SECONDS))),
                             220L);
         } catch (RuntimeException schedulingFailure) {
             failSession(active);
@@ -1217,12 +1223,12 @@ public final class TestSessionManager extends BaseManager
             }
         }
         // Live session stops still await RELEASED. A disabled server cannot accept players
-        // back, so RemoteBingoManager.unload hands its claims to startup recovery.
+        // back, so RemoteWorldManager.unload hands its claims to startup recovery.
         if (cleanupOwner.mode() != TestSessionMode.OBSERVE
                 && plugin != null
                 && (!unloading || plugin.isEnabled())
-                && plugin.getRemoteBingoManager() != null)
-            restores.add(plugin.getRemoteBingoManager().stopTestMatches().toCompletableFuture());
+                && plugin.getRemoteWorldManager() != null)
+            restores.add(plugin.getRemoteWorldManager().stopTestMatches().toCompletableFuture());
         return CompletableFuture.allOf(restores.toArray(CompletableFuture[]::new))
                 .thenRun(
                         () -> {

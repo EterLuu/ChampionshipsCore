@@ -312,13 +312,13 @@ public final class SidebarConfiguration {
         return RichMessageFormat.rich(text) ? LegacyText.translateColorCodes(text) : text;
     }
 
-    /** Frozen worker-facing fields transported inside the existing Bingo presentation map. */
-    public Map<String, String> bingoWorkerFields() {
-        GameTemplate bingo = games.get(GameTypeEnum.Bingo);
+    /** Transport the selected game's rendered styles, viewer templates and phase text. */
+    public Map<String, String> worldWorkerFields(GameTypeEnum game) {
+        GameTemplate board = games.get(game);
         LinkedHashMap<String, String> result = new LinkedHashMap<>();
-        result.put("sidebar.title", bingo.base().title());
-        result.put("sidebar.ranking-line", bingo.rankingLine());
-        result.put("sidebar.own-ranking-line", bingo.ownRankingLine());
+        result.put("sidebar.title", board.base().title());
+        result.put("sidebar.ranking-line", board.rankingLine());
+        result.put("sidebar.own-ranking-line", board.ownRankingLine());
         result.put(
                 "sidebar.ranking-none",
                 rawValue(
@@ -339,16 +339,16 @@ public final class SidebarConfiguration {
                 result.put("sidebar.status." + stage, colored);
             }
         }
-        for (int index = 0; index < bingo.base().lines().size(); index++) {
-            result.put("sidebar.line." + index, bingo.base().lines().get(index));
+        for (int index = 0; index < board.base().lines().size(); index++) {
+            result.put("sidebar.line." + index, board.base().lines().get(index));
         }
-        var spectator = bingo.base().spectatorLines();
+        var spectator = board.base().spectatorLines();
         for (int i = 0; i < spectator.size(); i++)
             result.put("sidebar.spectator-line." + i, spectator.get(i));
         result.put("sidebar.spectator-line-count", Integer.toString(spectator.size()));
-        for (String key : List.of("score-line", "focus-line", "overview"))
+        for (String key : List.of("score-line", "focus-line", "follow-line", "overview"))
             result.put("sidebar." + key, rawValue("game." + key, ""));
-        result.put("sidebar.line-count", Integer.toString(bingo.base().lines().size()));
+        result.put("sidebar.line-count", Integer.toString(board.base().lines().size()));
         return Map.copyOf(result);
     }
 

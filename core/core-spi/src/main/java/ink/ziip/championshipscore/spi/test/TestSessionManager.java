@@ -6,5 +6,8 @@ import java.util.UUID;
 public interface TestSessionManager {
     boolean hasTestLease(String username);
 
+    /** Absolute deadline for an authenticated connection, or zero to deny telemetry. */
+    long telemetryExpiryMillis(String username, UUID uuid);
+
     boolean requiresTestDisconnect(String username, UUID uuid);
 }

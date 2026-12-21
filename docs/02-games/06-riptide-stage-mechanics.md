@@ -96,4 +96,4 @@
 
 躲避关逐项检查四种赛道方向、五档刷新参数、原生垂直碰撞盒、日间燃烧、满员跳过及死亡/出场/取消清理。离线算法或模拟不能代表玩家统计，也不覆盖网络延迟、移动惯性、跳跃、潜行与护盾状态，不能替代当前参数下的原生试玩。
 
-仅 Core 使用 Riptide，Bingo Worker 无此玩法。开发测试从仓库根目录执行 `mvn -B -ntp -pl core/core-plugin -am package`。
+仅 Core 使用 Riptide，World Worker 无此玩法。开发测试从仓库根目录执行 `mvn -B -ntp -pl core/core-plugin -am package`。

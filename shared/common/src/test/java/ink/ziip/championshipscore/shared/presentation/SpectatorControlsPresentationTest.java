@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.shared.presentation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.protocol.BingoPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +28,8 @@ class SpectatorControlsPresentationTest {
                                                 false)));
         var frozen = new SpectatorControlsPresentation(5, slots, items, "");
         var encoded = frozen.attributes();
-        assertEquals(frozen, SpectatorControlsPresentation.from(new BingoPresentation(encoded)));
+        assertEquals(
+                frozen, SpectatorControlsPresentation.from(new WorldMatchPresentation(encoded)));
         slots.clear();
         items.clear();
         assertEquals(8, frozen.slots().get("teleport"));
@@ -40,7 +41,8 @@ class SpectatorControlsPresentationTest {
     @Test
     void rejectsPartialSchemasBadSlotsAndIncompleteItemsWithoutLegacyFallback() {
         var valid =
-                SpectatorControlsPresentation.from(new BingoPresentation(legacy())).attributes();
+                SpectatorControlsPresentation.from(new WorldMatchPresentation(legacy()))
+                        .attributes();
         for (var change :
                 Map.of(
                                 "version",
@@ -60,7 +62,7 @@ class SpectatorControlsPresentationTest {
             values.put(SpectatorControlsPresentation.PREFIX + change.getKey(), change.getValue());
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> SpectatorControlsPresentation.from(new BingoPresentation(values)),
+                    () -> SpectatorControlsPresentation.from(new WorldMatchPresentation(values)),
                     change.getKey());
         }
         for (String key : valid.keySet()) {
@@ -68,19 +70,19 @@ class SpectatorControlsPresentationTest {
             values.remove(key);
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> SpectatorControlsPresentation.from(new BingoPresentation(values)),
+                    () -> SpectatorControlsPresentation.from(new WorldMatchPresentation(values)),
                     key);
         }
         var partial = new HashMap<>(legacy());
         partial.put(SpectatorControlsPresentation.PREFIX + "speed.title", "partial");
         assertThrows(
                 IllegalArgumentException.class,
-                () -> SpectatorControlsPresentation.from(new BingoPresentation(partial)));
+                () -> SpectatorControlsPresentation.from(new WorldMatchPresentation(partial)));
     }
 
     @Test
     void historicalLanguageIsReadOnlyAndParameterLikeTextIsNotRecursivelyExpanded() {
-        var presentation = new BingoPresentation(legacy());
+        var presentation = new WorldMatchPresentation(legacy());
         var original = new HashMap<>(presentation.messages());
         var controls = SpectatorControlsPresentation.from(presentation);
         assertEquals(1, controls.cardSlot());

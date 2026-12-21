@@ -110,7 +110,10 @@ public final class ActorPresenceRegistry {
                         null,
                         null,
                         true,
-                        true));
+                        true,
+                        expected.area().isRemoteExecution()
+                                ? expected.area().getExecutionContext().ownerSessionId()
+                                : null));
         return true;
     }
 

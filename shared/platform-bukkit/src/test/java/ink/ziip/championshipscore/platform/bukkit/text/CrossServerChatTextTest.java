@@ -4,7 +4,7 @@ import static ink.ziip.championshipscore.platform.bukkit.text.support.TextTestFi
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.protocol.CrossServerChatMessage;
+import ink.ziip.championshipscore.protocol.model.CrossServerChatMessage;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;

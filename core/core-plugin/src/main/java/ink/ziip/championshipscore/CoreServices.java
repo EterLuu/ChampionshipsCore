@@ -8,8 +8,8 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.DailyManager;
-import ink.ziip.championshipscore.core.daily.DailyStatsManager;
-import ink.ziip.championshipscore.core.daily.WebLeaderboardManager;
+import ink.ziip.championshipscore.core.daily.stats.DailyStatsManager;
+import ink.ziip.championshipscore.core.daily.web.WebLeaderboardManager;
 import ink.ziip.championshipscore.core.database.DatabaseManager;
 import ink.ziip.championshipscore.core.event.EventStateStore;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -29,11 +29,11 @@ import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.core.vote.VoteManager;
 import ink.ziip.championshipscore.core.world.WorldManager;
-import ink.ziip.championshipscore.games.bingo.execution.RemoteBingoManager;
 import ink.ziip.championshipscore.games.buildmart.command.BuildMartBlueprintMainCommand;
 import ink.ziip.championshipscore.games.placeholder.GamePlaceholders;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.registry.GameModule;
+import ink.ziip.championshipscore.games.world.execution.RemoteWorldManager;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
@@ -78,7 +78,7 @@ final class CoreServices implements AutoCloseable {
     private PlayerVisibilityManager visibilityManager;
     private ScopedLocatorBar locatorBar;
     private SpectatorProtocolGateway playerPackets;
-    private RemoteBingoManager remoteBingoManager;
+    private RemoteWorldManager remoteWorldManager;
     private RankManager rankManager;
     private WorldManager worldManager;
     private GlowingEntities glowingEntities;
@@ -142,7 +142,7 @@ final class CoreServices implements AutoCloseable {
         anvilInputMenu = new AnvilInputMenu(plugin);
         graph.beforeShutdown(
                 () -> {
-                    if (remoteBingoManager != null) remoteBingoManager.withdrawLobby();
+                    if (remoteWorldManager != null) remoteWorldManager.withdrawLobby();
                 });
         graph.beforeShutdown(anvilInputMenu::close);
         graph.register(
@@ -164,7 +164,7 @@ final class CoreServices implements AutoCloseable {
         worldEditManager = new WorldEditManager(plugin);
         gameManager = new GameManager(plugin, GameModule::createAll);
         visibilityManager = new PlayerVisibilityManager(plugin);
-        remoteBingoManager = new RemoteBingoManager(plugin);
+        remoteWorldManager = new RemoteWorldManager(plugin);
         prepareSessionManager = new PrepareSessionManager(plugin);
         var ranks = new RankManager(plugin);
         rankManager = ranks;
@@ -228,8 +228,8 @@ final class CoreServices implements AutoCloseable {
         // Bingo's execution mode is immutable from construction, independent of map loading.
         // Start transport first so arena disposal and test lease revocation precede its shutdown.
         // Activation runs on the global scheduler after this synchronous graph traversal.
-        manager(remoteBingoManager, RedisManager.class, PlayerVisibilityManager.class);
-        manager(testSessionManager, RemoteBingoManager.class);
+        manager(remoteWorldManager, RedisManager.class, PlayerVisibilityManager.class);
+        manager(testSessionManager, RemoteWorldManager.class);
         manager(
                 gameManager,
                 WorldEditManager.class,
@@ -273,7 +273,7 @@ final class CoreServices implements AutoCloseable {
         var transport =
                 CompletableFuture.allOf(
                                 redisManager.whenReady().toCompletableFuture(),
-                                remoteBingoManager
+                                remoteWorldManager
                                         .whenInitialActivationComplete()
                                         .toCompletableFuture())
                         .orTimeout(transportTimeout.toMillis(), TimeUnit.MILLISECONDS)

@@ -4,8 +4,8 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.message.LaserShowdownMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.daily.DailyCombatStats;
-import ink.ziip.championshipscore.core.daily.LaserShowdownStats;
+import ink.ziip.championshipscore.core.daily.stats.DailyCombatStats;
+import ink.ziip.championshipscore.core.daily.stats.LaserShowdownStats;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
@@ -26,6 +26,7 @@ import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponState;
 import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.games.lasershowdown.mechanics.LaserSpawnSelector;
 import ink.ziip.championshipscore.games.lasershowdown.presentation.LaserShowdownSidebar;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -434,7 +435,8 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
             return;
         }
         if (!state.alive()) return;
-        if (!isGameplayParticipant(player) || player.getGameMode() == GameMode.SPECTATOR) return;
+        if (!isGameplayParticipant(player)
+                || SpectatorStateService.isSpectatorMode(player.getGameMode())) return;
         player.setGameMode(GameMode.ADVENTURE);
         int ammo = weapons.ammo(id, choices.selected(id));
         givePlayerItem(player);

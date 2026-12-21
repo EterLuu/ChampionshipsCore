@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.shared.presentation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.protocol.BingoPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +12,7 @@ import java.util.Map;
 class PlayerTextFormatTest {
     @Test
     void absentFieldsUseLegacyResourcesWithoutMutatingOldManifest() {
-        var old = new BingoPresentation(Map.of("game.name", "Bingo"));
+        var old = new WorldMatchPresentation(Map.of("game.name", "Bingo"));
         assertEquals(PlayerTextFormat.legacy(), PlayerTextFormat.from(old.messages()));
         assertEquals(Map.of("game.name", "Bingo"), old.messages());
         assertEquals("&#bababa[%label%&#bababa]&r ", PlayerTextFormat.legacy().prefix());

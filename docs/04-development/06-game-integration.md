@@ -4,7 +4,7 @@
 
 ## 游戏接入表
 
-21 项游戏在 `config/games.yml` v2 和 `config/rules.yml` v2 的 `games` 下统一使用 `GameTypeEnum.configurationName()` 返回的 PascalCase 枚举名。`GamesConfig` 读取各项的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring`。例如跑酷追击次数上限从 `games.ParkourTag.rules.max-chaser-times` 读取。命令与补全用 `commandName()`，模板目录由 `MapTemplateId.gameDirectory` 决定。显示名称见[游戏指南](../02-games/01-games.md)。
+22 项游戏在 `config/games.yml` v2 和 `config/rules.yml` v2 的 `games` 下统一使用 `GameTypeEnum.configurationName()` 返回的 PascalCase 枚举名。`GamesConfig` 读取各项的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring`。例如跑酷追击次数上限从 `games.ParkourTag.rules.max-chaser-times` 读取。命令与补全用 `commandName()`，模板目录由 `MapTemplateId.gameDirectory` 决定。显示名称见[游戏指南](../02-games/01-games.md)。
 
 | 枚举 | 命令 | 启动类型 | 内部分区 | 正式轮次 | DAILY 适配器 | 主要入口与注意事项 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -29,18 +29,19 @@
 | `SulfurSoccer` | `sulfursoccer` | 决赛 | 否 | 决赛 | 无 | `SulfurSoccerManager`、`SulfurSoccerSession`。每队一至四人，按冠军判定推进 |
 | `CraftingFeast` | `craftingfeast` | 多队 | 是 | 按序 | 有 | `CraftingFeastManager`、`CraftingFeastSession`。每队一间餐厅，首轮可用 `FeastLesson` 教学 |
 | `IAmNotARobot` | `iamnotarobot` | 多队 | 是 | 按序 | 无 | `RobotManager`、`RobotSession`。每队四席，按队序独占赛道 |
+| `MineHunt` | `minehunt` | 多队 | 否 | 仅日常 | 有 | `MineHuntManager` 按阵营冻结名册和运行参数，两个阵营使用本场独立的三维度 |
 
 “按序”使用本次选中的完整地图序列，每张图开一轮。“首图三轮”只用第一张。“循环三轮”按顺序重复至三轮，超出的地图不参与本次赛程。指定单图会相应地重复该图。配对使用首图，轮数为 `min(9, 队数 - 1)`，前半段向上取整用预排轮转，随后按成绩与交手记录排对阵。决赛由 `FinaleStart` 单独启动，局内分局按对应玩法处理。
 
 表内的 DAILY 表示已有程序入口。实际开放还要满足游戏开关、`daily.enabled`、模式、排队条件和可用场地，见[自由游玩](../02-games/04-daily-mode.md)。`FormalEventMapResolverTest` 对照枚举、命令、启动类型、分区、两图轮换和日常适配器检查此表。
 
-## 二十一项游戏场地与会话架构矩阵
+## 二十二项游戏场地与会话架构矩阵
 
 按 `GameTypeEnum` 顺序列出本地装配。场地列写实际构造的类型，含匿名覆写。布局列写会话使用的几何与分区策略。`BoutFlow` 只管一次准入内的推进，和上表的正式轮次分别选取。
 
 | 游戏枚举 | Manager 与 Slot | VenueLayout 与 SubArenaPolicy | BoutFlow | Session 与 Events | Sidebar 与展示 |
 | --- | --- | --- | --- | --- | --- |
-| `Bingo` | `BingoManager`、`BingoSlot`。远端 `RemoteBingoManager`、`RemoteBingoSlot` | `BingoVenue` 或远端 `RemoteClusterVenue` / `NONE` | `SingleBoutFlow`（仅本地） | `BingoSession`、`BingoEvents`。远端 `WorkerMatchSession`、`WorkerListener` | `BingoSidebar`，查看者任务。远端 `WorkerSidebar` |
+| `Bingo` | `BingoManager`、`BingoSlot`。远端 `RemoteWorldManager`、`RemoteBingoSlot` | `BingoVenue` 或远端 `RemoteClusterVenue` / `NONE` | `SingleBoutFlow`（仅本地） | `BingoSession`、`BingoEvents`。远端 `WorkerMatchSession`、`WorkerListener` | `BingoSidebar`，查看者任务。远端 `WorkerSidebar` |
 | `ParkourTag` | `ParkourTagManager`、`ArenaSlot` | `DualTrackPairedVenue` / `NONE` | `PairedDuelBoutFlow` | `ParkourTagSession`、`ParkourTagEvents` | `ParkourTagSidebar`，双方对阵 |
 | `BattleBox` | `BattleBoxManager`、`ArenaSlot` | `PairedCopyVenue` / `NONE` | `PairedDuelBoutFlow` | `BattleBoxSession`、`BattleBoxEvents` | `BattleBoxSidebar`，双方对阵 |
 | `TNTRun` | `TNTRunManager`、`ArenaSlot` | `PartitionedGridVenue` / `PARTITIONED_GRID` | `SingleBoutFlow` | `TNTRunSession`、`TNTRunEvents` | `TNTRunSidebar`，存活人数、降雨倒计时 |
@@ -61,8 +62,11 @@
 | `SulfurSoccer` | `SulfurSoccerManager`、`SulfurSoccerSlot` | `SingleArenaVenue` / `NONE` | `MultiBoutMatchFlow` | `SulfurSoccerSession`、`SulfurSoccerEvents` | `SulfurSoccerSidebar`，进球数、目标和状态 |
 | `CraftingFeast` | `CraftingFeastManager`、`ArenaSlot` | `TeamLaneVenue` / `TEAM_LANE` | `SingleBoutFlow` | `CraftingFeastSession`、`CraftingFeastEvents`、`FeastLesson` | `CraftingFeastSidebar`，订单、评价、连击 |
 | `IAmNotARobot` | `RobotManager`、`ArenaSlot` | `TeamLaneVenue` / `TEAM_LANE` | `SingleBoutFlow` | `RobotSession`、`RobotEvents` | `RobotSidebar`，房间、剩余时间 |
+| `MineHunt` | `MineHuntManager`、`MineHuntSlot`，远端 `RemoteMineHuntSlot` | `SingleArenaVenue` / `NONE`，绑定本场三维度 | 单局正计时 | `MineHuntSession`、`MineHuntMatch`，远端 `MineHuntWorkerRuntime` | 存活人数、猎人等待和经过时间 |
 
-`BingoSlot` 在 LOCAL 模式运行 `BingoSession`。REMOTE 使用一次性的 `RemoteBingoSlot` 和 `MatchDriver.Remote`，Core 只跟踪名册、执行与结算，不创建本地会话、事件或赛制。远端由 `WorkerMatchSession` 管理玩法，`WorkerListener` 订阅事件，`WorkerEvents` 分配消息序号，`WorkerSidebar` 生成侧栏，见[资源交还](10-bingo-development.md#远端提交与资源交还)。两种空岛共用一套类，按枚举分别实例化。双队多分局仍保留 `PairedDuelBoutFlow` 的对手快照。
+速通猎人从 `DailyStarts` 进入阵营偏好阶段，`MineHuntFactionPlanner` 结合小队分配两支临时队伍，确定名册后才冻结开局清单。`MineHuntSession` 和 `RemoteMineHuntSlot` 共用 `MineHuntResult`，由 `DailyMatchProgress` 收集战绩。速通猎人使用 `ManagedWorldService` 维护同种子的主世界、下界和末地。仅在当前场次开放传送门。轮换时先创建并预热新代，整组切换后再等待旧代排空。计时从开赛起累计，胜负与个人击杀通过 `MineHuntReplayEngine` 统一计算。详见[速通猎人参数](../03-operations/01-configuration-reference.md#速通猎人参数)。
+
+`BingoSlot` 在 LOCAL 模式运行 `BingoSession`。REMOTE 使用一次性的 `RemoteBingoSlot` 和 `MatchDriver.Remote`，Core 只跟踪名册、执行与结算，不创建本地会话、事件或赛制。远端由 `WorkerMatchSession` 协调场次，`BingoWorkerRuntime` 执行玩法，`WorkerListener` 订阅事件，`WorkerEvents` 分配消息序号，`WorkerSidebar` 生成侧栏，见[资源交还](10-bingo-development.md#远端提交与资源交还)。两种空岛共用一套类，按枚举分别实例化。双队多分局仍保留 `PairedDuelBoutFlow` 的对手快照。
 
 ## 从注册到首局
 
@@ -79,16 +83,16 @@
 - [ ] 各受管文件从相同的 v2 块头开始。按 `GameTypeEnum.configurationName()` 在 `games.yml`、`rules.yml` 和 `scoreboards.yml` 注册。独立测试默认值、非法游戏名、缺失字段和原生侧栏，明确每个 `{...}` 值的会话来源。
 - [ ] `message.yml` 在 `catalog.games.<PascalCase>` 登记中英文名、物品、颜色、分类与简介。`GameDisplayCatalog` 提供卡片资料。分别补齐局内、编辑和日志文案，使用语义键和 `ThemePalette` 的 MiniMessage 标签，禁止数字尾缀及按 Java 方法命名。`%...%` 只展开一次。
 - [ ] `gui.yml` 的按钮以 `use:` 引用 `buttons.*`，按游戏覆写差异，槽位写作 `[0, 1, 2]`。检查日常、投票、战绩、观战和工作室对同一目录的读取，覆盖空列表与分页。
-- [ ] 本地点位按 `{x, y, z, yaw, pitch}`，向量按 `{x, y, z}`，位置和角度最多保留四位、两位小数。大厅与 Bingo 区域才在首位写 `world`。验证结构版本、`current-revision` 对应的 `rev_<N>` 和 `TemplateWorldFormat` 互相独立，世界落后时禁用硬链接并可在隔离副本升级。
+- [ ] 本地点位按 `{x, y, z, yaw, pitch}`，向量按 `{x, y, z}`，位置和角度最多保留四位、两位小数。仅大厅位置在首位写 `world`。验证结构版本、`current-revision` 对应的 `rev_<N>` 和 `TemplateWorldFormat` 互相独立，世界落后时禁用硬链接并可在隔离副本升级。
 - [ ] 同步更新枚举数量断言、默认资源、三列游戏指南、七列接入表与此页架构矩阵。执行[开发检查](../../scripts/README.md#开发检查)，含共享行为时验证 Core 与 Worker。
 
 ## 玩法能力接口
 
 公共入口通过 `spi/game/` 调用玩法能力。`scripts/check-source-layout.py` 检查公共代码对具体运行类的引用。新增玩法时按职责接入以下接口。
 
-- `MatchDriver` 提供执行方式和远端停止、释放等操作。远程 Bingo 使用无本地监听器的构造入口，Core 只保留本次名册、执行上下文和结算。区块预热、地图还原和倒计时方块由实际运行世界的一端管理。
+- `MatchDriver` 提供执行方式和远端停止、释放等操作。远程 Bingo 和速通猎人使用无本地监听器的构造入口，Core 只保留本次名册、执行上下文和结算。区块预热、地图还原和倒计时方块由实际运行世界的一端管理。
 - `GameTypeEnum` 记录副本与内部分区类型。`SubArenaCapable` 提供分区数量和校验，`CustomAdmissionRules` 补充开局检查和日常容量判断。决赛仍由 `FinaleGameRegistry` 认定，`FinaleGameAdapter` 处理公告、首轮种子、开局与管理操作。
-- `SidebarContributor` 为当前查看者填写模板值和多行内容。21 项本地玩法都委托专用侧栏贡献数据。游戏专用 PAPI 实现在各自的 `presentation/` 包中，原扩展类和标识保留。
+- `SidebarContributor` 为当前查看者填写模板值和多行内容。各项本地玩法都委托专用侧栏贡献数据。游戏专用 PAPI 实现在各自的 `presentation/` 包中，原扩展类和标识保留。
 - `SpectateMenuDescriptor` 提供场地显示名和目的地，`LocatorBarProvider` 提供定位栏范围，`InteractiveArenaListener` 声明玩法是否接管配方书。编辑器的操作拦截、退出和卸载由 `PrepareFlowDefinition` 分发。
 
 ## 四个组合维度
@@ -237,10 +241,10 @@ public final class ExampleSidebar {
 
 `ArenaSlotManager` 统一注册、查询、调整与释放副本。子类不得另建副本索引。模板模式、运行坐标、迁移与发布见[地图模板与世界虚拟化](05-world-templates-and-virtualization.md)。
 
-- 在管理器的 `load()` 中调用 `loadTemplateDefinitions` 发现并注册本地模板。只有 Bingo 使用 `loadMapDefinitions` 读取 `games/bingo/areas/` 的 YAML。初始世界恢复由 `GameMapLifecycle` 跟踪，启动流程通过 `GameManager.whenInitialMapsLoaded()` 异步等待。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
+- 在管理器的 `load()` 中调用 `loadTemplateDefinitions` 发现并注册本地模板。Bingo 和速通猎人使用目录配置与生成世界。初始世界恢复由 `GameMapLifecycle` 跟踪，启动流程通过 `GameManager.whenInitialMapsLoaded()` 异步等待。副本使用 `createMapInstances` 创建，已构造完整的一组实例用 `registerMapInstances` 发布。只有整组构造成功才注册。`getArea` 返回代表实例，`getMapInstances` 返回该图的副本，`getRuntimeInstances` 枚举所有常驻实例。
 - 调整数量沿用 `resizeMapInstances`。缩减时让活动副本完成自己的释放。删除、改名及卸载沿用基类的注销与 `onAreaDetached`，逐个释放所属副本及仍附着的会话。
 - `--arena` 输入从 1 起，`ArenaSelection` 内部从 0 起。`auto` 和 `all` 由启动类型解释。复制场地先按物理编号检查占用，自动分配取足够的空闲副本。内部分区在同一局内分配，各区共享计时、结果、旁观和清理。`SubArenaSupport` 委托场地校验实际数量与出生点，`StartAllocation` 提供公共分配算法。
-- 使用 `MapSetupTarget` 操作登记定义，编辑会话通过 `StudioTarget` 隔离工作副本。本地游戏使用 `TemplateEditorTarget`，Bingo 两种执行模式都用 `BingoEditorTarget` 在大厅改配置。配置对象或注册实例已替换时，旧的保存、编辑预览和重载回调都失效。同名重建也要做对象身份检查。`PrepareWrites` 跟踪未完成写入。比赛准入检查已发布的配置，沙盒中的未发布修改不影响现有发布版。
+- 使用 `MapSetupTarget` 操作登记定义，编辑会话通过 `StudioTarget` 隔离工作副本。模板游戏使用 `TemplateEditorTarget`。配置对象或注册实例已替换时，旧的保存、编辑预览和重载回调都失效。同名重建也要做对象身份检查。`PrepareWrites` 跟踪未完成写入。比赛准入检查已发布的配置，沙盒中的未发布修改不影响现有发布版。
 - 在 `StudioInspectorGui` 按空间、复制、参数和校验职责接入。点位和选区的读取复用 `StudioGeometry`，采点复用单槽画笔。复制玩法在 `StudioReplication` 覆盖源区、数量、旧范围清理和同步失败，参数在 `MapSettingsTab` 注册。测试继承与覆盖、保存留场、两种发布及放弃后的还原。
 - 编辑检查玩家归属和地图锁。删除与改名还需检查全部副本、正式赛程已经选中的地图和启动中的任务。改名另外要求该游戏没有正在运行的正式赛，详见[地图改名契约](05-world-templates-and-virtualization.md#地图重命名契约)。加载或保存失败保留诊断和可恢复的数据，不能用默认地图覆盖未知版本。
 

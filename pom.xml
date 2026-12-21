@@ -15,9 +15,10 @@
         <module>shared/common</module>
         <module>shared/redis</module>
         <module>shared/platform-bukkit</module>
-        <module>bingo/bingo-rules</module>
-        <module>bingo/bingo-worker</module>
-        <module>bingo/bingo-loadtest</module>
+        <module>world/bingo-rules</module>
+        <module>world/minehunt-rules</module>
+        <module>world/world-worker</module>
+        <module>world/world-loadtest</module>
         <module>core/core-spi</module>
         <module>core/core-runtime</module>
         <module>core/core-games</module>
@@ -146,7 +147,7 @@
             </dependency>
             <dependency>
                 <groupId>ink.ziip</groupId>
-                <artifactId>championships-bingo-loadtest</artifactId>
+                <artifactId>championships-world-loadtest</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -187,6 +188,11 @@
             </dependency>
             <dependency>
                 <groupId>ink.ziip</groupId>
+                <artifactId>championships-minehunt-rules</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ink.ziip</groupId>
                 <artifactId>championships-platform-bukkit</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -197,7 +203,7 @@
             </dependency>
             <dependency>
                 <groupId>ink.ziip</groupId>
-                <artifactId>championships-bingo-worker</artifactId>
+                <artifactId>championships-world-worker</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

@@ -99,7 +99,7 @@ Proxy 使用 `state.properties` 保存本地状态。更新插件时保留该文
 
 ## 代理转发凭据
 
-`ProxyForwardingTicket` 由 AuthProxy 签发，AuthBridge 和 Bingo Worker 验证。三个插件的 `forwarding-ticket.hmac-secret` 使用同一份独立随机密钥，至少 32 个 UTF-8 字节，勿复用身份平台的 API 密钥。默认后端模式为 `DISABLED`，代理密钥为空或 `change-me` 时不签发。无论是否签发，代理都会移除客户端传入的 `;cct=` 标记。
+`ProxyForwardingTicket` 由 AuthProxy 签发，AuthBridge 和 World Worker 验证。三个插件的 `forwarding-ticket.hmac-secret` 使用同一份独立随机密钥，至少 32 个 UTF-8 字节，勿复用身份平台的 API 密钥。默认后端模式为 `DISABLED`，代理密钥为空或 `change-me` 时不签发。无论是否签发，代理都会移除客户端传入的 `;cct=` 标记。
 
 滚动升级时先在 paper 的 AuthBridge 和 worker 的 Worker 上配置密钥，将 `forwarding-ticket.mode` 设为 `OPTIONAL`。此时无凭据仍可登录，携带凭据则必须通过校验。随后在 proxy 的 AuthProxy 上启用签发，验证首次进入、切换到 Bingo 和返回大厅，最后将两个后端改为 `REQUIRED`。保留后端网络访问限制。Worker 的凭据校验与比赛运行开关独立。
 

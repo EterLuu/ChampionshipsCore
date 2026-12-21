@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.daily.DailyManager;
-import ink.ziip.championshipscore.core.daily.DailyStatsManager;
+import ink.ziip.championshipscore.core.daily.stats.DailyStatsManager;
 import ink.ziip.championshipscore.core.game.instance.GameAudience;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;

@@ -6,7 +6,7 @@ import ink.ziip.championshipscore.core.ChampionshipPermissions;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.daily.DailyPlayerSnapshot;
+import ink.ziip.championshipscore.core.daily.lobby.DailyPlayerSnapshot;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
@@ -145,19 +145,14 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         }
     }
 
-    public Map<String, String> bingoWorkerPresentation() {
-        SidebarConfiguration config = configuration;
-        return config == null ? Map.of() : config.bingoWorkerFields();
-    }
-
-    public Map<String, String> bingoWorkerPresentation(
-            GameRunMode runMode, int currentRound, int totalRounds) {
+    public Map<String, String> worldWorkerPresentation(
+            GameTypeEnum game, GameRunMode runMode, int currentRound, int totalRounds) {
         SidebarConfiguration config = configuration;
         if (config == null) return Map.of();
-        LinkedHashMap<String, String> fields = new LinkedHashMap<>(config.bingoWorkerFields());
+        LinkedHashMap<String, String> fields = new LinkedHashMap<>(config.worldWorkerFields(game));
         fields.put(
                 "sidebar.round-line", formatRoundLine(config, runMode, currentRound, totalRounds));
-        if (runMode == GameRunMode.DAILY) {
+        if (game == GameTypeEnum.Bingo && runMode == GameRunMode.DAILY) {
             fields.put(
                     "sidebar.ranking-line",
                     config.value(
@@ -422,6 +417,10 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 game.templateFor(instance.getGameConfig().getConfigName());
         Map<String, String> values = new LinkedHashMap<>();
         values.put("game.name", instance.getGameTypeEnum().toString());
+        if (instance.getGameTypeEnum() == GameTypeEnum.MineHunt) {
+            for (String key : List.of("hunt.elapsed", "hunt.runners", "hunt.hunters", "hunt.phase"))
+                values.put(key, "-");
+        }
         values.put("game.map", Objects.toString(instance.getGameConfig().getConfigName(), "-"));
         values.put("game.world", Objects.toString(instance.getWorldName(), "-"));
         values.put("game.status", formatGameStatus(config, instance));

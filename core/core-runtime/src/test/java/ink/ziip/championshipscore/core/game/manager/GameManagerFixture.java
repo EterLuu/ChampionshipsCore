@@ -15,7 +15,7 @@ public final class GameManagerFixture {
                 "spectatorManager",
                 new ink.ziip.championshipscore.core.game.spectate.SpectatorManager(null, games));
         set(games, "admission", new GameAdmission(games));
-        set(games, "remoteBingo", new RemoteBingoSlots(null, games));
+        set(games, "remoteWorlds", new RemoteWorldSlots(null, games));
     }
 
     /** These test managers are allocated without a constructor and never install games. */

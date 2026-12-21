@@ -1,6 +1,6 @@
 # Bingo 共享引擎与 Folia Worker 开发准则
 
-读者包括维护玩法、编写题目、调整界面和处理跨服故障的开发者。运行配置以 Core 插件目录为基准。安装和发布看[跨服架构](../01-getting-started/02-bingo-remote-architecture.md)，验证步骤看[回归与排障](../05-validation/07-bingo-regression.md)，世界接管看[Worker 接入](../../bingo/bingo-worker/README.md#世界重置接入)。
+读者包括维护玩法、编写题目、调整界面和处理跨服故障的开发者。运行配置以 Core 插件目录为基准。安装和发布看[跨服架构](../01-getting-started/02-world-remote-architecture.md)，验证步骤看[回归与排障](../05-validation/07-bingo-regression.md)，世界接管看[Worker 接入](../../world/world-worker/README.md#世界重置接入)。
 
 ## 从变更找到入口
 
@@ -10,26 +10,26 @@
 | 模式或奇遇 | common 的 `BingoMode`、`BingoRemix`、`BingoVariantRules` 和引擎的 `BingoBoard` | 开局请求、两端执行、文案、判胜、重放、战绩 |
 | 新观察条件 | 平台模块的 `bingo` 包、Core 的 `BingoRound`、Worker 的 `WorkerObjectives` 和 `WorkerProgress` | 题目身份、资格、线程、基线、进度重置、热路径 |
 | 准备、散落、回场 | `BingoConfig.startRules`、`BingoSession`、`BingoArrivals`、`WorkerPreparation`、`WorkerArrivals` | `BingoStartRules`、重连、迟到回调、倒计时和超时 |
-| 地图、窗口、消息 | `BingoTaskSpecMapper`、`FrozenBingoTaskText`、`WorkerTaskDisplay`、`BingoCardPainter`、`BingoCardMenu` | 两种语言、三种尺寸、选手与观众、原生图标及数量 |
+| 地图、窗口、消息 | `BingoTaskSpecMapper`、`FrozenBingoTaskText`、`WorkerTaskDisplay`、`BingoCardPainter`、`BingoCardMenu` | 统一文案、三种尺寸、选手与观众、原生图标及数量 |
 | 完成、积分和排名 | 引擎的 `BingoScoringEngine` 与 `BingoResult` | `RemoteBingoScoring`、`DailyStatsManager`、正式积分日志和两端展示 |
-| 跨服命令与恢复 | Core 的 `games/bingo/execution`、Worker 的 `WorkerCommands` 和 `WorkerMatchRegistry` | common 协议、Redis、数据库、Worker 文件与进程重启 |
+| 跨服命令与恢复 | Core 的 `games/world/execution`、轮间交接与计分包 `games/world/bingo`、清单与场地包 `games/bingo/execution`、Worker 的 `WorkerCommands` 和 `WorkerMatchRegistry` | common 协议、Redis、数据库、Worker 文件与进程重启 |
 
-Core 的游戏根包只保留注册入口 `BingoManager`。数据库工作放在 Core 的 `database`，纯规则放在 `bingo/bingo-rules`，可共享的 Bukkit 行为放在 `shared/platform-bukkit`。Worker 不读 Core 的 SQL、卡池或现场语言文件。改动接口时一并改调用方、默认文件、实际配置、测试和文档。删除旧分支前检查当前部署文件和已持久化的消息身份。
+Core 的游戏根包只保留注册入口 `BingoManager`。数据库工作放在 Core 的 `database`，纯规则放在 `world/bingo-rules`，可共享的 Bukkit 行为放在 `shared/platform-bukkit`。Worker 不读 Core 的 SQL、卡池或现场消息文件。改动接口时一并改调用方、默认文件、实际配置、测试和文档。删除旧分支前检查当前部署文件和已持久化的消息身份。
 
 ## 开局和配置边界
 
-执行位置与下表的比赛模式分别选择。`config.yml` 的 `bingo.execution-mode` 按 `BingoExecutionMode` 配置。
+Bingo 与速通猎人各占 worker 一个独立槽，分别配置执行方式。新场次的边界和预生成半径可用[管理命令](../03-operations/01-configuration-reference.md#世界游戏执行与调参)调整。执行位置与下表的比赛模式分别选择。`config.yml` 的 `world-games.bingo.execution-mode` 按 `WorldExecutionMode` 配置。
 
 | 配置值 | Core 场地与执行 | 事件、展示与释放 |
 | --- | --- | --- |
 | `LOCAL` | `BingoManager` 注册 `BingoSlot`，用 `BingoVenue` 描述三个维度。每次准入新建 `BingoSession`，共用名册、时钟和计分 | `onOpen()` 通过 `EventScope` 注册 `BingoEvents`，`BingoSidebar` 读取本局任务。结束后关闭作用域并释放会话 |
-| `REMOTE` | `RemoteBingoManager` 创建一次性的 `RemoteBingoSlot`。`RemoteClusterVenue` 无本地几何或落点。Core 跟踪场次、代次、名册和结算，不创建本地 `BingoSession` | `WorkerMatchSession` 负责世界、恢复和判题，`WorkerListener` 接收玩法事件，`WorkerSidebar` 消费冻结模板。Core 等待本场 `RELEASED` |
+| `REMOTE` | `RemoteBingoAdmission` 创建一次性的 `RemoteBingoSlot`。`RemoteClusterVenue` 无本地几何或落点。Core 跟踪场次、代次、名册和结算，不创建本地 `BingoSession` | `WorkerMatchSession` 负责生命周期，`BingoWorkerRuntime` 负责 Bingo 行为和判题，`WorkerListener` 接收玩法事件，`WorkerSidebar` 消费冻结模板。Core 等待本场 `RELEASED` |
 
-配置值使用 `REMOTE`，不要写内部标识 `REMOTE_CLUSTER`。未识别的值回退到本地执行。
+执行模式只接受 `LOCAL` 和 `REMOTE`。
 
-LOCAL 的卡片菜单、卡片物品、指南针和传送门由 `BingoManager` 按服务生命周期统一装卸。每局的 `BingoEvents` 随会话关闭，不能为每个地图副本重复注册全局入口。
+LOCAL 卡片菜单、卡片物品和指南针由 `BingoManager` 按服务生命周期装卸。每局 `BingoSession` 持有当前 `WorldTriad`，按维度应用 `BingoWorldRules`。开赛后通过 `MultiWorldPortalRouter` 绑定同代传送，关闭时释放通道并创建下一代，三个维度完成预热后一起切换。
 
-`BingoStartRequest` 经 `BingoExecutionRouter` 选择本地或远端执行。`BingoManager` 异步读取内容，只允许当前加载代次和语言服务安装结果。主线程解析运行时注册项、生成配方索引并发布新题库。已经开局的种子、队伍、题面和参数保持不变。执行模式、目标 Worker 与代理路由通过重启切换。热重载禁用游戏时先撤销准入及当前比赛，回程、收件和遗留资源交还继续由 Core 进程管理。
+`BingoStartRequest` 实现 `WorldStartRequest`，经 `WorldExecutionRouter` 选择本地或远端执行。`BingoManager` 异步读取内容，只允许当前加载代次安装结果。主线程解析运行时注册项、生成配方索引并发布新题库。已经开局的种子、队伍、题面和参数保持不变。执行模式、目标 Worker 与代理路由通过重启切换。热重载禁用游戏时先撤销准入及当前比赛，回程、收件和遗留资源交还继续由 Core 进程管理。
 
 | 模式 | 开局条件与规则 | 时长、权重和积分 |
 | --- | --- | --- |
@@ -40,8 +40,8 @@ LOCAL 的卡片菜单、卡片物品、指南针和传送门由 `BingoManager` �
 
 游戏说明放在 `config/rules.yml` v2 的 `games.Bingo` 下，含目标、玩法、计分、提示与 `announcement` 公告。地图只配空间与参数。远端由 `BingoManifestFactory` 冻结清单。本地直接执行回合计划。需要介绍时预留 45 秒，缺少介绍点使用世界出生点。介绍与准备时钟内不能提前发可用题卡或装备。
 
-- [Map Studio](../02-games/03-map-editing.md#bingo-大厅配置) 在 `LOCAL` 与 `REMOTE` 均由 Core 的 `BingoEditorTarget` 在大厅隔离配置，保留注册对象身份。保存标记待发布，发布更新版本，放弃只撤销未写回的修改。无需加载三维度或创建模板。核对 `config/gui.yml` v2 和 `config/message.yml` v2 的编辑提示。
-- `games/bingo/areas/<地图>.yml` 的 `timer` 留空时取 `config/games.yml` 的 `games.Bingo.rules.default-timer`（默认 900 秒），同级 `prepare-time` 默认 10 秒。准备后执行安置，成功后开始 5 秒最终倒计时。进入比赛后有 180 秒 PvP 保护。准备阶段中止须撤销时钟、散落和迟到回调。
+- [Bingo 预设](../02-games/03-map-editing.md#bingo-预设) 在 `config/games.yml` 中维护。`BingoConfig` 与 `MineHuntConfig` 都是只读的目录视图。
+- 每个 `games.Bingo.presets` 条目提供 `timer`、散布参数和永久效果。旧区域未配置时限时，迁移使用 `games.Bingo.rules.default-timer`。准备默认 10 秒，安置成功后开始 5 秒最终倒计时，开局后有 180 秒 PvP 保护。
 - 本地普通局 `scatter-jitter` 为零时按圆盘采样，正值按环形采样，`scatter-radius` 以方块计。`scatter-max-tries` 在 LOCAL 限制每人候选次数，在 Worker 限制每队加载的候选区块数。所有搜索阶段共用额度。DAILY 固定半径 180、抖动 32、尝试 40 次、无常驻药水。普通地图效果使用 `permanent-effects`。
 - 本地散落等待上限 1200 tick。Worker 搜索队伍出生点和全队安置各有 1200 tick 无进展保护。测试连接的入场放置单独限制 10 秒。`WorkerPreparation` 搜索期间重连者先恢复等待状态，不能把整批地形搜索算进一次重连。所有队伍出生点就绪、全局线程受理结果后，重新读取本轮在线连接，再发放装备、执行安置和最终倒计时。
 - `WorkerScatterPlan` 在 16,000 格边长的世界内保留 3,000 格边缘，候选整块落在两轴的 [-5000, 4999]。单队从全区采样。多队先按方格间距分配区域，本区预算取总额度的一半向下取整，至少 1、至多 8。前半段优先首选区，后半段使用扩展区。余下次数优先到其他区域寻找，全程跳过已试区块。
@@ -54,7 +54,7 @@ LOCAL 的卡片菜单、卡片物品、指南针和传送门由 `BingoManager` �
 
 `BingoManager` 在配置生效时建立任务池。重载在后台读取 YAML，回主线程解析进度、实体、材料与配方。创世投票与题卡共用已解析任务，局内复用生成器和标签匹配结果，锁定与完成状态按卡隔离。服务器配方变化后重载内容并检查回调代次。
 
-`bingo/bingo-rules` 的 `BingoBoard` 统一题格变化和结束判定，视差排列、还原和变体时钟由共享引擎管理。平台负责调度与投影。最后一格锁定时立即判断结束。换题后旧观察不能提交到新布局，整局累计事件和完成序号保留。
+`world/bingo-rules` 的 `BingoBoard` 统一题格变化和结束判定，视差排列、还原和变体时钟由共享引擎管理。平台负责调度与投影。最后一格锁定时立即判断结束。换题后旧观察不能提交到新布局，整局累计事件和完成序号保留。
 
 ### 添加一项已有类型的题目
 
@@ -161,7 +161,7 @@ singletons:
 
 ## 会话与实体线程
 
-`bingo/bingo-worker` 用 `WorkerMatchSession` 协调本局，`WorkerRoster` 保存角色快照。`WorkerProgress` 在观察、成就、骑乘和延迟扫描时复核连接、资格、阶段与题面。`WorkerCards` 在查看、拾取和打开指南针前检查同一组条件。回收时只移除本场创建的地图渲染器。
+`world/world-worker` 用 `WorkerMatchSession` 协调本局，`WorkerRoster` 保存角色快照。`WorkerProgress` 在观察、成就、骑乘和延迟扫描时复核连接、资格、阶段与题面。`WorkerCards` 在查看、拾取和打开指南针前检查同一组条件。回收时只移除本场创建的地图渲染器。
 
 - `WorkerSpectators` 管观众状态和控件。`WorkerTravel` 选择目标，`WorkerSpectatorTeleports` 按观众保留最新请求。目标实体线程取位置，预热后复查连接、死亡和世界。观众实体线程在提交传送前复核双方名册对象、原连接、目标世界和请求。替换、退出、死亡、交接和结算切换均使旧请求失效，结果窗口允许重新选择。
 - `WorkerTeamProjection` 按连接投递队伍创建、成员变化与移除，队聊只发给当前队友。状态恢复、侧栏和标题在接收者实体线程执行。处理调度拒绝、retired 和关闭。结算期重连重新绑定侧栏，旧连接只能清理自己的对象。角色释放同步清除 `MovementAuthority` 的临时豁免与旁观状态。
@@ -169,23 +169,23 @@ singletons:
 
 ## 远端提交与资源交还
 
-Redis Streams 至少投递一次。处理成功后 `XACK`，失联的待确认消息由 `XAUTOCLAIM` 接管。异常载荷及超限重投进入死信流。Worker 重启先重放 outbox，再恢复占用，已交还的 `matches/settled/*.receipt` 阻止重复准备。`FINISHED` 或 `ABORTED` 只表示终态，资源以 `RELEASED` 对账。
+Redis Streams 至少投递一次。处理成功后 `XACK`，失联的待确认消息由 `XAUTOCLAIM` 接管。异常载荷及超限重投进入死信流。Worker 重启先重放 outbox，再恢复占用，已交还的 `slots/bingo/matches/settled/*.receipt` 阻止重复准备。`FINISHED` 或 `ABORTED` 只表示终态，资源以 `RELEASED` 对账。
 
-跨进程身份要分开处理。`matchId + epoch` 表示一场执行，`workerId` 与 `ownerInstance` 区分来源和所有者，`commandId` 标记命令，`eventSeq` 覆盖全部事件，`completionSeq` 只按接受的完成记录推进。轮次、计分登记、观众席位版本和玩家连接均有独立生命周期。
+跨进程身份要分开处理。`matchId + epoch` 表示一场执行，`workerId` 与 `slotId` 标识工作节点及游戏槽，`ownerInstance` 标识所属 Core，`commandId` 标记命令，`eventSeq` 覆盖全部事件，`completionSeq` 只按接受的完成记录推进。轮次、计分登记、观众席位版本和玩家连接均有独立生命周期。
 
 | 阶段 | 必须保持的事实 | 失败时如何处理 |
 | --- | --- | --- |
-| 登记 | `RemoteBingoManager` 先登记唯一运行对象，写库确认后发布 manifest，接着发 `PREPARE` | 首次异步写库完成前取消不能留下无主记录。确定未发准备时只回收本次预留，发出后追踪真实交还 |
-| 准入 | `WorkerCommands` 核对目标和重复命令，`WorkerMatchJournal` 在改动世界前落盘，`WorkerMatchRegistry` 持有唯一活动会话 | 重投加入原请求。准入拒绝也要记录原因、返回准备失败并完成未占用交还。等待外部操作不能阻塞后续中止 |
+| 登记 | `RemoteWorldManager` 先为本场登记运行对象，写库确认后发布 manifest，接着发 `PREPARE` | 首次异步写库完成前取消不能留下无主记录。确定未发准备时只回收本次预留，发出后追踪真实交还 |
+| 准入 | `WorkerCommands` 核对目标和重复命令，`WorkerMatchJournal` 在改动世界前落盘，`WorkerMatchRegistry` 持有本槽唯一活动会话 | 重投加入原请求。准入拒绝也要记录原因、返回准备失败并完成未占用交还。等待外部操作不能阻塞后续中止 |
 | 路由 | `READY` 进入 `ROUTING` 并启动到场时限。`MatchManifest.requiresArrival` 统一决定必到选手。实际到达由 `PLAYER_ARRIVED` 确认 | 必到者转服失败也会超时。晚到者和重连用原角色、题卡和位置。旧席位回执不能转走当前连接 |
-| 比赛 | `WorkerEvents` 串行分配事件序号。`DurableEventOutbox` 按序先落盘，再写检查点并投递。`RemoteBingoInbox` 只允许当前待确认事件推进 | 写盘重试沿用原 ID 和序号。SQL 暂时失败按 100 毫秒至 5 秒退避，保留已应用的动作。永久冲突隔离，不能跳过中间序号 |
+| 比赛 | `WorkerEvents` 串行分配事件序号。`DurableEventOutbox` 按序先落盘，再写检查点并投递。`RemoteWorldInbox` 只允许当前待确认事件推进 | 写盘重试沿用原 ID 和序号。SQL 暂时失败按 100 毫秒至 5 秒退避，保留已应用的动作。永久冲突隔离，不能跳过中间序号 |
 | 封存 | `RemoteBingoScoring.seal` 核对最后完成序号和摘要，冻结一次奖励。`SETTLING` 等同一批预写成功 | 首次 `stageAll` 未落盘且批次仍保留时，等待原批次真正写入。不能另起交易、提前报成功或让心跳超时覆盖封存结果 |
 | 轮间 | `RemoteBingoRounds` 核对同一赛程的相邻轮、前任场次和代次。`WorkerRoundHandoff` 交接仍在场的匹配成员，前任交还带后继身份 | 任一匹配中止可打断交接。旧清理不能影响后继。失败转入前任的完整退场，后继等待交接成功才能启动 |
-| 终局 | `WorkerDeparture` 执行清理，`WorkerRelease` 等待真实离服，封存最后事件，确认世界策略。`RemoteBingoStore` 单独记录 `workerReleased` | 清理失败安排重试，沿用释放事件。生产新进程验证三个新 UUID 后发布。即使已结束也不能直接删除未交还记录 |
+| 终局 | `WorkerDeparture` 执行清理，`WorkerRelease` 等待真实离服，封存最后事件，确认世界策略。`RemoteWorldStore` 单独记录 `workerReleased` | 清理失败安排重试，沿用释放事件。本槽换代并验证三个新 UUID 后发布。即使已结束也不能直接删除未交还记录 |
 
-`RemoteBingoRecovery` 按 Core 实例恢复未交还记录。已失去原运行对象的局不能从旧事件继续玩法，只对账有效交还。事件流按命名空间订阅一次，不能按多个历史 Worker 重复建消费者。`RemoteBingoLobby` 的就绪续期独立于玩法开关。`WorkerReturnRouter` 批量读就绪状态，发送时重新检查原连接和退场资格。详细键名、时限及运维判断见[跨服架构](../01-getting-started/02-bingo-remote-architecture.md#redis-与持久化)。
+`RemoteWorldRecovery` 按 Core 实例恢复未交还记录。已失去原运行对象的局不能从旧事件继续玩法，只对账有效交还。事件流按命名空间、Worker 与槽订阅，包含有遗留记录的路由。`RemoteWorldLobby` 的就绪续期独立于玩法开关。`WorkerReturnRouter` 批量读就绪状态，发送时重新检查原连接和退场资格。详细键名、时限及运维判断见[跨服架构](../01-getting-started/02-world-remote-architecture.md#redis-与持久化)。
 
-恢复以 `RemoteBingoReservation.Key(matchId, epoch)` 为单位。SQL 只解码本实例尚未交还的清单，核对场次、代次和 `workerId`。只有测试局允许带上冻结的参赛快照。旧版清单读不出或身份对不上时记录告警，仍按原行发送普通 `ABORT`，不能挪用其他行的名单。每次重试都用当前有效租约和持久预留重新计算 `disconnectPlayers`。
+恢复以 `RemoteWorldReservation.Key(matchId, epoch)` 为单位。SQL 只解码本实例尚未交还的清单，核对场次、代次、`workerId` 和 `slotId`。只有测试局允许带上冻结的参赛快照。旧版清单读不出或身份对不上时记录告警，仍按原行发送普通 `ABORT`，不能挪用其他行的名单。每次重试都用当前有效租约和持久预留重新计算 `disconnectPlayers`。
 
 ### 受管会话与正式轮次
 
@@ -193,7 +193,7 @@ Redis Streams 至少投递一次。处理成功后 `XACK`，失联的待确认�
 
 - `PendingLogins` 用 UUID 和连接地址关联预登录与加入。新连接即使沿用同一 UUID 也会获得新预登录记录。`TestIdentityRegistry` 按对象身份一次性消费它，重建字段相同的记录、过期的回调及前一连接的退出均不能影响新连接。续租保留正在等待的凭据。
 - AuthBridge 在 AuthMe 成功后交给 `ListenerManager.onTestLoginConfirmed`。下一 tick 重新核对监听器实例、当前 `Player`、会话代次和预登录记录。`PlayerListener` 为待确认连接保留一次 2400 tick 的超时任务，确认、退出和卸载时取消。身份缓存准备成功后才把席位置为已认证，接着用 `GameManager.initializeOnlinePlayer` 恢复比赛。修改这条回调链时需配套构建和部署 Core、AuthBridge。
-- 退出 Core 时清除本次认证。准备期间同时解绑席位并撤销就绪，开赛后保留冻结名册。首轮和续轮共用 `isRosterReadyForRound`。`RemoteBingoMatch` 分批首发、`RemoteBingoManager` 重连转服都在发送时核对 `canTransferParticipant`。测试 Bot 须重新认证，已占席的开发者沿用正式身份。外部旁观仍核对旁观准入。
+- 退出 Core 时清除本次认证。准备期间同时解绑席位并撤销就绪，开赛后保留冻结名册。首轮和续轮共用 `isRosterReadyForRound`。`RemoteWorldSeats` 分批首发时核对 `canTransferParticipant`。`WorldPlayerRoutes` 重连转服时检查当前场次和玩家身份。测试 Bot 须重新认证，已占席的开发者沿用正式身份。外部旁观仍核对旁观准入。
 - `TestSessionState.READY` 表示 64 个席位通过认证。临时队伍可能在后续 tick 才建好。它和单场比赛收件箱里的 `READY` 属于不同状态机。
 - 正常结束先等待游戏结果、恢复与 `awaitTestResources()`。会话可暂时仍是 `RUNNING`。新一轮须等同一会话的 64 席在线，Bot 租约仍有效且重新通过登录确认。最终 `COMPLETED` 允许读取测试成绩，管理端仍须显式关闭会话。
 - 认证走 `TestLeaseAdmission`，命令和 Web 共用签名、会话代次、过期时间和一次性 nonce 校验。Web 签发整批核实名册、签名内用户名、UUID 唯一性及正式身份冲突，持久化 nonce 和测试身份预留后再一次发布到内存。若预留写失败，已消费的 nonce 不可复用，重试要重新签发。续租保留同一身份的连接与认证状态。
@@ -202,34 +202,34 @@ Redis Streams 至少投递一次。处理成功后 `XACK`，失联的待确认�
 - `WorkerRoster.revoke` 只接受当前名册中的 UUID，已撤销集合单调增加。`WorkerReturnRouter` 在实体线程再次核对请求、连接、实体和撤销资格。被撤销者即使晚到，也要直接断开，无须等待大厅续期。发出断开或转服请求后，仍等实际离服和 `RELEASED`。失败时保留清理权，禁止新会话抢占。
 - 测试积分带 `testRun`。核对测试交易、正式积分和日常战绩各自的增量。重连认证、命令和通过条件见[受管测试会话](../05-validation/07-bingo-regression.md#受管测试会话)。
 
-### 备用世界与重置凭据
+### 世界换代与重置凭据
 
-备用池为各维度提供离线预热的 `<世界名>.standby`，不增加并发比赛席位。生产重置由 [监督脚本](../../scripts/bingo-reset-loop.sh) 在进程退出后执行。核对外部标记和世界内 `.championships-bingo-retired` 凭据，目标缺失时才接入通过校验的备用目录。拒绝符号链接、会话锁和带退役凭据的备用世界。没有备用目录时由 Folia 生成。新进程核对三个维度 UUID 全部更新后才交还，详见[世界重置接入](../../bingo/bingo-worker/README.md#世界重置接入)。
+空闲时每槽只保留一代世界。通过全局调度器发布完整三维度，按 UUID 绑定场次，旧代确认无人、无区块持有者、无活动区域后再关闭。首次安装和异常处理见[世界重置接入](../../world/world-worker/README.md#世界重置接入)。
 
 ### 持久化变更
 
 - 修改 `remote_bingo_matches` 或 `remote_bingo_inbox` 须同步更新 `schema.sql`、`schema-postgresql.sql`、`schema-sqlite.sql` 与 `DatabaseMigrationController`，覆盖空库、旧库、半完成迁移、重试和中断恢复。v17 迁移的终态回填只适用于升级前已排空的旧库。在线运行以新交还标记为准。
-- `RemoteBingoStore` 在事务里按所有者、场次与代次核对、锁定及推进记录。提交成功但丢失客户端响应时必须识别相同事件并完成剩余本地动作。跨代、同 ID 不同载荷等冲突不能算一次成功重放。
+- `RemoteWorldStore` 在事务里按所有者、场次与代次核对、锁定及推进记录。提交成功但丢失客户端响应时必须识别相同事件并完成剩余本地动作。跨代、同 ID 不同载荷等冲突不能算一次成功重放。
 - 正式交易由 `DeterministicIds.scoreTransaction` 绑定比赛、代次、完成序号、受奖玩家与奖励类型。不要用队伍当前成员、显示名、墙钟时间或 SQL 自增 ID 重新生成。预写、提交、撤销顺序按[数据一致性与交付](08-data-and-delivery.md#正式积分与撤销)。
-- 文件格式变更覆盖占用、已结凭据、outbox、[监督进程](../../scripts/bingo-reset-loop.sh)和运行盘。`WorkerWorldRetirement` 与监督脚本共享三行格式和硬链接身份，变更时在 Linux 运行 `WorkerWorldSupervisorTest`，再做[两局换图复核](../05-validation/07-bingo-regression.md#监督进程与真实换图)。禁止通过删除目录、伪造 `RELEASED` 或关闭校验来消除冲突。新流程必须给旧版本留出完成在途交还的发布窗口。
+- 文件格式变更覆盖占用、已结凭据、outbox、[监督进程](../../scripts/world-reset-loop.sh)和运行盘。旧版 `WorkerWorldRetirement` 与监督脚本共享三行格式和硬链接身份，变更时在 Linux 运行 `WorkerWorldSupervisorTest`，再做[两局换图复核](../05-validation/07-bingo-regression.md#监督进程与真实换图)。禁止通过删除目录、伪造 `RELEASED` 或关闭校验来消除冲突。新流程必须给旧版本留出完成在途交还的发布窗口。
 
 ## 语言与配置迁移
 
-Core 和 Worker 各自校验 `dont-edit-this.version: 2`。Core 经 `PluginLayoutMigrator` 和 `TemplateConfigNormalizer` 校验区域，Worker 在 `migrateIfNeeded` 中沿 `ConfigUpgrade` 的连续步骤升级本机配置。区域位置写作 `{world, x, y, z, yaw, pitch}`，位置最多四位小数，角度最多两位。向量仅写三轴。Bingo 维度由执行端重置，不采用本地模板的 `current-revision` 或 `TemplateWorldFormat`，也不参加 `/cc map upgrade-world`。
+Core 与 Worker 使用 `dont-edit-this.version: 2` 基线。Core 把旧区域迁为具名预设，并将 Bingo 文案合入 `config/message.yml`。Worker 启动时通过 `WorkerConfig.migrateIfNeeded` 更新槽配置。两款游戏按代生成世界，均不参加 `/cc map upgrade-world`。
 
 `GameDisplayCatalog` 从 `catalog.games.Bingo` 提供图标和名称。`games.Bingo` 与 `logs.games.Bingo` 分别记录玩家文案与日志，键名描述业务含义，禁止数字尾缀和方法名。`gui.yml` 通过 `use:` 复用 `buttons.*`。任务、卡片、观战控件、玩家列表和 `ThemePalette` 的 MiniMessage 标签经 `PresentationBundle` 冻结，包含 `presentation.theme.*`。消息参数 `%...%` 单次插入，侧栏使用原生 `{...}`。
 
 | 文件 | 维护方式 |
 | --- | --- |
-| `games/bingo/lang/zh_CN.yml` 和 `games/bingo/lang/en_US.yml` | v2 的 `card.win_hint` 使用 `points`、`domination`、`speedrun`、`quantity`、`coop` 五个子键。两种连线模式的 `%arg1%` 为所需线数。同步调整 `mode` 下的说明和所有难度模板，核对 `dont-edit-this.version` |
-| 同一语言文件中的 `card_difficulty.<档名>.lore` | `%arg1%` 至 `%arg5%` 依次显示题目五档权重，`%arg6%` 显示基础分钟。使用 `BingoRuleText.difficultyLore`，不要在语言里写死比例或时长 |
+| `config/message.yml` 的 `games.Bingo` | 卡片胜利提示按积分、支配、速通、数量与合作模式选择。保留命名参数和 MiniMessage 标签。 |
+| 同一配置内的难度说明列表 | 通过 `MessageService` 读取列表，按本轮实际难度权重和时长渲染。 |
 | `config/gui.yml` | v2 的 `games.Bingo.menus.card.items.info.lore` 使用 `%win-hint%`。保留现有标题、布局、继承和自定义颜色 |
 | `config/rules.yml` | v2 的 `games.Bingo.announcement.points` 描述单格名次和每位成员的连线奖励，全卡没有额外奖励 |
-| `config/games.yml`、地图与自定义卡池 | 核对运营规则与实际分值及局长。按键合并，保留已发布地图、坐标、权重和卡池选择 |
+| `config/games.yml` 与自定义卡池 | 按键合并，保留已有预设、权重、散布参数和卡池选择。 |
 
-`BingoRuleText.winHint` 在 Core 渲染本局提示，协议中的 `card.win_hint` 仍是一段已确定的字符串。协议 12 的任务必须带 `display.text-version=1`、名称、说明行数和各行内容。`WorkerTaskDisplay` 一次解析，地图、菜单和完成消息复用。不能按注册名猜标题或另存 Worker 翻译。任务文本的严格校验与其他独立展示模板的缺省规则分别维护，见[跨服任务与卡片资源](09-presentation-resources.md#跨服任务与卡片资源)。
+`BingoRuleText.winHint` 在 Core 渲染本局提示，协议中的 `card.win_hint` 仍是一段已确定的字符串。协议 13 的任务必须带 `display.text-version=1`、名称、说明行数和各行内容。`WorkerTaskDisplay` 一次解析，地图、菜单和完成消息复用。不能按注册名猜标题或另存 Worker 翻译。任务文本的严格校验与其他独立展示模板的缺省规则分别维护，见[跨服任务与卡片资源](09-presentation-resources.md#跨服任务与卡片资源)。
 
-配置测试逐键比对有效值与列表顺序，覆盖自定义语言、继承、空值与未识别参数。在隔离服对照本地与远端题面，验证重载只影响新局。按[滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级)配套交付。
+配置测试逐键比对有效值与列表顺序，覆盖自定义文案、继承、空值与未识别参数。在隔离服对照本地与远端题面，验证重载只影响新局。按[滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级)配套交付。
 
 ## 评审出口
 

@@ -70,9 +70,14 @@ public class HotyCodyDuskyEvents {
             event.setCancelled(true);
             return;
         }
-        if (!right) return;
-        if (session.isWornVest(event.getItem())) {
-            event.setCancelled(true);
+        if (!right) {
+            if (items != null
+                    && !session.holdsFish(player)
+                    && BasinHotbar.toolSlot(player.getInventory().getHeldItemSlot())
+                    && BasinLoot.of(event.getItem()) == BasinLoot.SLIME
+                    && items.tools.useSlime(player, null)) {
+                event.setCancelled(true);
+            }
             return;
         }
         int slot = player.getInventory().getHeldItemSlot();
@@ -84,7 +89,12 @@ public class HotyCodyDuskyEvents {
             }
             return;
         }
-        if ((items != null && items.tools.use(player, event.getItem()))
+        if ((items != null
+                        && items.tools.use(
+                                player,
+                                event.getItem(),
+                                event.getClickedBlock(),
+                                event.getBlockFace()))
                 || (player.getInventory().getItemInMainHand().getType().isAir()
                         && run.activate(player))) event.setCancelled(true);
     }
@@ -93,10 +103,14 @@ public class HotyCodyDuskyEvents {
         if (event.getHand() != EquipmentSlot.HAND) return;
         var items = session.basinItems();
         var run = session.terrain();
+        ItemStack held = event.getPlayer().getInventory().getItemInMainHand();
+        BasinLoot heldKind = BasinLoot.of(held);
         if ((items != null
                         && (items.claim(event.getPlayer(), event.getRightClicked())
                                 || items.tools.isDecoy(event.getRightClicked())
-                                || items.tools.useKey(event.getPlayer(), event.getRightClicked())))
+                                || items.tools.useKey(event.getPlayer(), event.getRightClicked())
+                                || items.tools.useSlime(
+                                        event.getPlayer(), event.getRightClicked())))
                 || (run != null
                         && (run.pressLift(event.getPlayer(), event.getRightClicked())
                                 || (event.getRightClicked()
@@ -104,8 +118,9 @@ public class HotyCodyDuskyEvents {
                                                 .contains("trap.quicksand.rope")
                                         && run.handleRope(
                                                 event.getPlayer(), event.getRightClicked(), true))))
-                || session.isWornVest(event.getPlayer().getInventory().getItemInMainHand()))
-            event.setCancelled(true);
+                || (items != null
+                        && (heldKind == BasinLoot.VEST || heldKind == BasinLoot.TOTEM)
+                        && items.tools.use(event.getPlayer(), held))) event.setCancelled(true);
     }
 
     public void onClickAt(PlayerInteractAtEntityEvent event) {
@@ -117,7 +132,12 @@ public class HotyCodyDuskyEvents {
         var run = session.terrain();
         if ((items != null
                         && (items.claim(event.getPlayer(), event.getAttacked())
-                                || items.tools.decoyHit(event.getPlayer(), event.getAttacked())))
+                                || items.tools.decoyHit(event.getPlayer(), event.getAttacked())
+                                || (!session.holdsFish(event.getPlayer())
+                                        && BasinHotbar.toolSlot(
+                                                event.getPlayer().getInventory().getHeldItemSlot())
+                                        && items.tools.useSlime(
+                                                event.getPlayer(), event.getAttacked()))))
                 || (run != null
                         && (run.pressLift(event.getPlayer(), event.getAttacked())
                                 || (event.getAttacked()
@@ -155,10 +175,14 @@ public class HotyCodyDuskyEvents {
         var items = session.basinItems();
         if (items == null
                 || !session.canUseBasinItem(p)
-                || items.tools.isJailed(p)
                 || event.getTo() == null
-                || !session.insideBasin(session.arenaOf(p.getUniqueId()), event.getTo()))
+                || !session.insideBasin(session.arenaOf(p.getUniqueId()), event.getTo())) {
             event.setCancelled(true);
+            return;
+        }
+        if (items.tools.isJailed(p)) {
+            items.tools.releasePrisonOnEscape(p, event.getTo());
+        }
     }
 
     public void onConsume(PlayerItemConsumeEvent event) {

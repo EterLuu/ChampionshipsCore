@@ -45,7 +45,7 @@ public class WorldRenameSubCommand extends BaseSubCommand {
         String newWorldName = args[1];
         WorldManager worldManager = plugin.getWorldManager();
         if (EphemeralWorldClone.reserved(oldWorldName)
-                || WorldManager.isBingoWorldName(newWorldName)
+                || WorldManager.isManagedWorldName(newWorldName)
                 || EphemeralWorldClone.reserved(newWorldName)
                 || !WorldManager.isValidWorldName(oldWorldName)
                 || !WorldManager.isValidWorldName(newWorldName)) {
@@ -79,8 +79,8 @@ public class WorldRenameSubCommand extends BaseSubCommand {
             CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_MAIN_PROTECTED_RENAME);
             return true;
         }
-        if (WorldManager.isBingoWorldName(oldWorldName)) {
-            CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_BINGO_PROTECTED_RENAME);
+        if (WorldManager.isManagedWorldName(oldWorldName)) {
+            CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_MANAGED_PROTECTED_RENAME);
             return true;
         }
         if (plugin.getPrepareSessionManager().hasActiveSessions()) {
@@ -182,7 +182,7 @@ public class WorldRenameSubCommand extends BaseSubCommand {
     private boolean isProtectedWorld(String name) {
         World main = plugin.getWorldManager().getMainWorld();
         return EphemeralWorldClone.reserved(name)
-                || WorldManager.isBingoWorldName(name)
+                || WorldManager.isManagedWorldName(name)
                 || (main != null && main.getName().equals(name));
     }
 }

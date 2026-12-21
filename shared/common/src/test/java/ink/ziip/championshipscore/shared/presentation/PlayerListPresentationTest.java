@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.shared.presentation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.protocol.BingoPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 
 import org.junit.jupiter.api.Test;
 
@@ -16,7 +16,7 @@ class PlayerListPresentationTest {
         var values = new HashMap<>(legacyMessages());
         values.put("compass.menu_title", "team window");
         values.put("compass.teammate_hint", "teammate hint");
-        var teammate = PlayerListPresentation.teammates(new BingoPresentation(values));
+        var teammate = PlayerListPresentation.teammates(new WorldMatchPresentation(values));
         assertEquals("team window", teammate.title());
         assertEquals(List.of("teammate hint"), teammate.items().get("player").lore());
         assertEquals("%formatted-player%", teammate.items().get("player").title());
@@ -24,12 +24,12 @@ class PlayerListPresentationTest {
         assertEquals(
                 teammate,
                 PlayerListPresentation.teammates(
-                        new BingoPresentation(
+                        new WorldMatchPresentation(
                                 teammate.attributes(PlayerListPresentation.TEAMMATE_PREFIX))));
         values.put(PlayerListPresentation.TEAMMATE_PREFIX + "version", "1");
         assertThrows(
                 IllegalArgumentException.class,
-                () -> PlayerListPresentation.teammates(new BingoPresentation(values)));
+                () -> PlayerListPresentation.teammates(new WorldMatchPresentation(values)));
     }
 
     @Test
@@ -50,7 +50,7 @@ class PlayerListPresentationTest {
                         "ENDER_PEARL", "%player%", List.of("line", "%literal%", "last"), true));
         var original = new PlayerListPresentation("window", layout, items);
         var encoded = original.attributes(PlayerListPresentation.SPECTATOR_PREFIX);
-        var copy = PlayerListPresentation.spectator(new BingoPresentation(encoded));
+        var copy = PlayerListPresentation.spectator(new WorldMatchPresentation(encoded));
         assertEquals(original, copy);
         assertEquals(List.of(17, 19), copy.layout().pageSlots(1, 5));
         assertEquals(4, copy.layout().index(1, 19, 5));
@@ -66,7 +66,7 @@ class PlayerListPresentationTest {
         var messages = new HashMap<>(legacyMessages());
         messages.put("spectator.teleport.menu_title", "original");
         messages.put("spectator.teleport.page", "%page%/%pages%");
-        var legacy = PlayerListPresentation.spectator(new BingoPresentation(messages));
+        var legacy = PlayerListPresentation.spectator(new WorldMatchPresentation(messages));
         assertEquals("original", legacy.title());
         assertEquals("%page%/%pages%", legacy.items().get("page").title());
         assertEquals("ENDER_PEARL", legacy.items().get("player").material());
@@ -75,16 +75,17 @@ class PlayerListPresentationTest {
         messages.put(PlayerListPresentation.SPECTATOR_PREFIX + "version", "1");
         assertThrows(
                 IllegalArgumentException.class,
-                () -> PlayerListPresentation.spectator(new BingoPresentation(messages)));
+                () -> PlayerListPresentation.spectator(new WorldMatchPresentation(messages)));
         messages.put(PlayerListPresentation.SPECTATOR_PREFIX + "version", "2");
         assertThrows(
                 IllegalArgumentException.class,
-                () -> PlayerListPresentation.spectator(new BingoPresentation(messages)));
+                () -> PlayerListPresentation.spectator(new WorldMatchPresentation(messages)));
     }
 
     @Test
     void invalidLayoutAndItemFieldsFailBeforeAWindowCanOpen() {
-        var original = PlayerListPresentation.spectator(new BingoPresentation(legacyMessages()));
+        var original =
+                PlayerListPresentation.spectator(new WorldMatchPresentation(legacyMessages()));
         for (var change :
                 Map.of(
                                 "item.player.glint",
@@ -110,7 +111,7 @@ class PlayerListPresentationTest {
                     change.getValue());
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> PlayerListPresentation.spectator(new BingoPresentation(values)),
+                    () -> PlayerListPresentation.spectator(new WorldMatchPresentation(values)),
                     change.getKey());
         }
     }

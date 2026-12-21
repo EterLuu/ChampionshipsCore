@@ -205,3 +205,27 @@ test('a new match on the same map cannot complete an old recovery', () => {
   assert.equal(fault.closed, true);
   assert.equal(fault.play, undefined);
 });
+
+test('world games must recover in their own generation, never in transit or the other slot', () => {
+  for (const game of ['bingo', 'minehunt']) {
+    const world = 'minecraft:' + game + '_g12';
+    const inventory = ['filled_map', 'compass', 'stone_pickaxe'];
+    const fault = { phase: 'PROGRESS', round: 1, game, play: { ...play, server: game, world, inventory } };
+    assert.deepEqual(recoveryErrors(fault), []);
+    for (const bad of ['minecraft:overworld', game === 'bingo' ? 'minehunt_g12' : 'bingo_g12'])
+      assert.ok(recoveryErrors({ ...fault, play: { ...fault.play, world: bad } }).length);
+  }
+});
+
+test('a completed proxy return may clear the current role after verified recovery', () => {
+  const { chaosErrors } = require('../src/validation');
+  const event = { name: 'bot', game: 'bingo', phase: 'PROGRESS', action: 'disconnect', round: 1, role: 'PLAYER' };
+  const bot = { name: 'bot', worldReady: true, activeAtFinish: true, role: null,
+    reconnectHistory: [{ phase: 'PROGRESS', identityPreserved: true, worldReadyAfter: true }],
+    faultRecoveries: [{ ...event, play }] };
+  assert.deepEqual(chaosErrors([bot], [event]), []);
+  for (const change of [{ play: { ...play, verified: false } }, { round: 2 }, { game: 'minehunt' }]) {
+    assert.ok(chaosErrors([{ ...bot, faultRecoveries: [{ ...event, play, ...change }] }], [event])
+      .some(error => error.includes('missing role')));
+  }
+});

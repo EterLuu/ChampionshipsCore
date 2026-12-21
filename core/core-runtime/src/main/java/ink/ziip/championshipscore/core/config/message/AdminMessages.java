@@ -207,11 +207,11 @@ public final class AdminMessages {
     @ConfigOption(path = "admin.world.main-protected-unload")
     public static String ADMIN_WORLD_MAIN_PROTECTED_UNLOAD;
 
-    @ConfigOption(path = "admin.world.bingo-protected-delete")
-    public static String ADMIN_WORLD_BINGO_PROTECTED_DELETE;
+    @ConfigOption(path = "admin.world.managed-protected-delete")
+    public static String ADMIN_WORLD_MANAGED_PROTECTED_DELETE;
 
-    @ConfigOption(path = "admin.world.bingo-protected-rename")
-    public static String ADMIN_WORLD_BINGO_PROTECTED_RENAME;
+    @ConfigOption(path = "admin.world.managed-protected-rename")
+    public static String ADMIN_WORLD_MANAGED_PROTECTED_RENAME;
 
     @ConfigOption(path = "admin.world.map-owner-protected")
     public static String ADMIN_WORLD_MAP_OWNER_PROTECTED;
@@ -233,9 +233,6 @@ public final class AdminMessages {
 
     @ConfigOption(path = "admin.world.already-loaded")
     public static String ADMIN_WORLD_ALREADY_LOADED;
-
-    @ConfigOption(path = "admin.world.bingo-environment-required")
-    public static String ADMIN_WORLD_BINGO_ENVIRONMENT_REQUIRED;
 
     @ConfigOption(path = "admin.world.load-failed")
     public static String ADMIN_WORLD_LOAD_FAILED;

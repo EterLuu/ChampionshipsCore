@@ -2322,6 +2322,15 @@ daily:
         metric:
           lore: ["<muted>%label% <subtle>• <primary>%value%"]
           states:
+            minehunt-wins: { title: "<muted>总胜场" }
+            minehunt-runner-wins: { title: "<muted>速通者胜场" }
+            minehunt-hunter-wins: { title: "<muted>猎人胜场" }
+            minehunt-hunter-eliminations: { title: "<muted>猎人淘汰速通者" }
+            minehunt-runner-kills: { title: "<muted>速通者击杀猎人" }
+            minehunt-fastest-dragon: { title: "<muted>最快屠龙用时" }
+            minehunt-fastest-dragon-best1: { title: "<muted>最快屠龙用时" }
+            minehunt-fastest-dragon-best2: { title: "<muted>第二快屠龙用时" }
+            minehunt-fastest-dragon-best3: { title: "<muted>第三快屠龙用时" }
             lasershowdown-wins: { title: "<muted>胜场" }
             lasershowdown-average-kills: { title: "<muted>场均击杀" }
             lasershowdown-headshot-rate: { title: "<muted>爆头率" }
@@ -2374,6 +2383,25 @@ daily:
     lobby: { material: COMPASS, title: "<info><bold>游戏大厅</bold>", lore: ["<muted>右键打开大厅菜单"] }
 
 games:
+  MineHunt:
+    factions:
+      title: "<highlight>速通猎人 · 选择阵营偏好"
+      size: 27
+      runner:
+        slot: 11
+        material: ENDER_EYE
+        title: "<success>速通者"
+        lore: ["<muted>抢先出发，击败末影龙。", "<muted>优先保留小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
+      random:
+        slot: 13
+        material: NETHER_STAR
+        title: "<primary>随机"
+        lore: ["<muted>接受任一阵营，未选择时默认随机。", "<muted>优先保留小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
+      hunter:
+        slot: 15
+        material: COMPASS
+        title: "<danger>猎人"
+        lore: ["<muted>用指南针追踪并淘汰速通者。", "<muted>优先保留小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
   Bingo:
     hotbar:
       spectator:

@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.protocol;
 
+import ink.ziip.championshipscore.protocol.codec.ProtocolSupport;
+
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;

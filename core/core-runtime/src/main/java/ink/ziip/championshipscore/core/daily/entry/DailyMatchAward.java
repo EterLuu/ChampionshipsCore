@@ -8,9 +8,26 @@ import java.util.List;
 public record DailyMatchAward(
         DailyMatchResultEntry result,
         DailyMapStatEntry mapStat,
-        List<DailyPkwRecordEntry> parkour) {
+        List<DailyPkwRecordEntry> parkour,
+        List<DailyRecordEntry> times) {
+    public DailyMatchAward(
+            DailyMatchResultEntry result,
+            DailyMapStatEntry mapStat,
+            List<DailyPkwRecordEntry> parkour) {
+        this(result, mapStat, parkour, List.of());
+    }
+
     public DailyMatchAward {
         parkour = List.copyOf(parkour);
+        times = List.copyOf(times);
+        for (var time : times) {
+            if (!result.uuid().equals(time.uuid())
+                    || !result.map().equals(time.map())
+                    || result.game() != time.game()
+                    || !result.matchId().equals(time.matchId())
+                    || time.durationMs() < 0)
+                throw new IllegalArgumentException("Invalid timed match record");
+        }
         if (!result.uuid().equals(mapStat.uuid())
                 || !result.map().equals(mapStat.map())
                 || result.game() != mapStat.game()

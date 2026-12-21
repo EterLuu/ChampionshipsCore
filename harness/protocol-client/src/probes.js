@@ -104,8 +104,8 @@ class Probes {
   recovery(tick, position, world, minHeight) {
     const s = this.state;
     if (!s.worldReady || s.dead || !world || !Number.isFinite(minHeight) || position.y < minHeight) return;
-    const worker = s.server === 'bingo' && s.game === 'bingo';
-    if (!worker && /^(?:minecraft:)?(?:world|overworld)$/.test(world)) return;
+    if (/^(?:minecraft:)?(?:world|overworld)$/.test(world)) return;
+    if (['minehunt', 'bingo'].includes(s.game) && !world.replace(/^minecraft:/, '').startsWith(s.game + '_g')) return;
     const handoff = this.handoff;
     if (handoff && handoff.game === s.game && !s.movementFrozen
         && ['END', 'HELD_INTERMISSION', 'SCHEDULE_COUNTDOWN'].includes(s.stage)) {
@@ -116,7 +116,7 @@ class Probes {
       else handoff[key] = Math.max(handoff[key], horizontal(position, anchor));
     }
     if (s.stage === 'COUNTDOWN') s.arena = { game: s.game, round: s.round, world };
-    const expectedWorld = !worker && s.arena?.game === s.game && s.arena?.round === s.round
+    const expectedWorld = s.arena?.game === s.game && s.arena?.round === s.round
       ? s.arena.world : undefined;
     const actions = s.playActions || 0;
     for (const f of s.faultRecoveries || []) {

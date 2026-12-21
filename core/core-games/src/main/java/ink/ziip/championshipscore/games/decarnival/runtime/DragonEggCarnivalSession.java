@@ -13,7 +13,7 @@ import ink.ziip.championshipscore.games.decarnival.config.DragonEggCarnivalConfi
 import ink.ziip.championshipscore.games.decarnival.presentation.DragonEggCarnivalSidebar;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
+import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import io.papermc.paper.registry.keys.EnchantmentKeys;

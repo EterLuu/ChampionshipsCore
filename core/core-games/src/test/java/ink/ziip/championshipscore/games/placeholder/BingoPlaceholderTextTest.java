@@ -8,9 +8,9 @@ import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
 import ink.ziip.championshipscore.games.bingo.game.BingoRound;
 import ink.ziip.championshipscore.games.bingo.runtime.BingoSession;
-import ink.ziip.championshipscore.protocol.BingoScoringRules;
-import ink.ziip.championshipscore.protocol.CompletionObservation;
-import ink.ziip.championshipscore.protocol.TeamSnapshot;
+import ink.ziip.championshipscore.protocol.bingo.CompletionObservation;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoScoringRules;
+import ink.ziip.championshipscore.protocol.model.TeamSnapshot;
 import ink.ziip.championshipscore.support.MessageConfigurations;
 import ink.ziip.championshipscore.support.TestObjects;
 

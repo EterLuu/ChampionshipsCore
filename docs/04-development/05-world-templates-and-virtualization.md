@@ -2,7 +2,7 @@
 
 ## 一张地图一个模板
 
-20 个非 Bingo 游戏遵循 `1 Map = 1 MapTemplate`。`MapTemplateId` 由游戏枚举和注册名组成。`gameDirectory()` 通常取枚举名小写，例外是 `decarnival`、`frostbite-conquest` 和 `frostbite-showdown`。命令 `riptide` 对应目录 `riptiderush`。注册名原样保留，生成世界名时才使用 `mapSlug()`。下划线开头的系统模板不列入普通地图池。Bingo 从 `games/bingo/areas/` 登记，维度归执行端管理。
+20 个模板游戏遵循 `1 Map = 1 MapTemplate`。`MapTemplateId` 由游戏枚举和注册名组成。`gameDirectory()` 通常取枚举名小写，例外是 `decarnival`、`frostbite-conquest` 和 `frostbite-showdown`。命令 `riptide` 对应目录 `riptiderush`。注册名原样保留，生成世界名时才使用 `mapSlug()`。下划线开头的系统模板不列入普通地图池。Bingo 从 `games.Bingo.presets` 登记预设。速通猎人由执行端按代创建三维度，参数随开局清单冻结。
 
 ```text
 templates/<game-slug>/<map>/
@@ -48,15 +48,15 @@ world:
 
 `/cc map upgrade-world <game> <map>|--all [--dry-run]` 使用已发布本地世界。`TemplateWorldUpgrade` 串行处理地图，在隔离副本每批最多加载四个过期区块。保存并卸载后，`retainOriginalSlots` 对照原地形、实体与兴趣点，拒绝丢槽并剔除额外槽位。发布前再次检查世界指纹、原清单、草稿和租约。禁止修改原版或用升级命令降级。回滚通过 `/cc map rollback <game> <map>` 切换清单。
 
-用 `CC_TEMPLATE_BASELINE_ROOT` 指向包含 `paper`、`worker` 和 `proxy` 三个子目录的受限只读副本，执行根目录 Maven 测试即可启用 `TemplateBaselineTest`。这项验收针对 26.3 首版快照，检查 13 份运行配置的叶键、34 份模板及全部 207,478 个地形区块。升级后续版本时，应重新核对基线样本。
+用 `CC_TEMPLATE_BASELINE_ROOT` 指向包含 `paper`、`worker` 和 `proxy` 三个子目录的受限只读副本，执行根目录 Maven 测试即可启用 `TemplateBaselineTest`。这项验收针对 26.3 首版快照，检查 各运行配置的叶键、34 份模板及全部 207,478 个地形区块。升级后续版本时，应重新核对基线样本。
 
 ## 地图配置结构
 
-21 项游戏统一提供 `<game_slug>/map.yml` v2。结构版本 `dont-edit-this.version` 与上文的发布序号独立。地图只记录适用的空间与机制参数。按需读取 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`，向量只含 `{x, y, z}`。只有 TGTTOS 保留 `countdown-block-disappearance`。游戏默认值、正式地图池与计分由 `config/games.yml` 提供。介绍与公告按游戏读 `config/rules.yml`。编辑页图标与名称来自 `GameDisplayCatalog`，工作室反馈使用 `studio.*` 语义键和 `ThemePalette`，按钮复用 `config/gui.yml` 的 `buttons.*`。展示资源不写进地图快照。
+20 项模板游戏提供 `<game_slug>/map.yml` v2。结构版本 `dont-edit-this.version` 与上文的发布序号独立。地图只记录适用的空间与机制参数。按需读取 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`，向量只含 `{x, y, z}`。只有 TGTTOS 保留 `countdown-block-disappearance`。游戏默认值、正式地图池与计分由 `config/games.yml` 提供。介绍与公告按游戏读 `config/rules.yml`。编辑页图标与名称来自 `GameDisplayCatalog`，工作室反馈使用 `studio.*` 语义键和 `ThemePalette`，按钮复用 `config/gui.yml` 的 `buttons.*`。展示资源不写进地图快照。
 
 ## 模板局部坐标
 
-`templates/` 内草稿与每版 `map.yml` 只保存 `{x, y, z, yaw, pitch}` 或向量 `{x, y, z}`。三轴和角度分别四舍五入到最多四位和两位小数。禁止把位置写成字符串、携带世界标识或预先加上网格偏移。BuildMart 的 `assets/material-manifest.yml` 保留地图名和材料统计，省略世界名。激流教学场地的出生点也使用局部坐标。配置中显式世界只用于 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml`。这两类位置按 `{world, x, y, z, yaw, pitch}` 排列。`LobbyReturnLocations` 为玩家 PDC 返回点另存完整世界标识。
+`templates/` 内草稿与每版 `map.yml` 只保存 `{x, y, z, yaw, pitch}` 或向量 `{x, y, z}`。三轴和角度分别四舍五入到最多四位和两位小数。禁止把位置写成字符串、携带世界标识或预先加上网格偏移。BuildMart 的 `assets/material-manifest.yml` 保留地图名和材料统计，省略世界名。激流教学场地的出生点也使用局部坐标。配置中显式世界只用于 `config.yml` 的 `lobby.location`。大厅位置按 `{world, x, y, z, yaw, pitch}` 排列。`LobbyReturnLocations` 为玩家 PDC 返回点另存完整世界标识。
 
 `BaseGameConfig.runtimeView(world, dx, dz)` 为每个副本或网格单元创建独立视图。仅在解析时把 `(x, y, z)` 转为 `(x + dx, y, z + dz)`，保留朝向。Map Studio 不提供世界选择或确认步骤。`TemplateEditorTarget` 通过 `bindActiveRuntimeWorld` 在内存中解析当前沙盒，偏移为零。编辑只修改工作副本。
 
@@ -83,6 +83,14 @@ world:
 
 `resetArena()` 负责现场还原，等待挂载期间中止则跳过现场清理。`releaseSession()` 解除会话与事件绑定。场地复用和跨轮推进要核对原 `GameRun.restoration()`，共享模板的物理卸载另受租约限制。详见[展示结束与会话释放](07-match-lifecycle.md#展示结束与会话释放)。
 
+## 生存世界与代次轮换
+
+`worker` 上的 Bingo 和速通猎人各使用一个 `ManagedWorldSlot`。Core 在 LOCAL 模式下运行两款游戏也使用 `ManagedWorldService`，每槽独立换代。等待用的主世界独立常驻。`WorldTriad` 按同一种子组成 `<base>_g<N>`、`<base>_g<N>_nether` 和 `<base>_g<N>_the_end`。不用模板修订号或场地名称判断生存世界归属。
+
+1. `PaperWorldLifecycleBackend` 负责本地挂载，`FoliaWorldLifecycleBridge` 在全局调度器中处理远端挂载。三维度分别设置边界和所有权标记。`ChunkyGenerationScheduler` 串行预热各维度，低 TPS 时推迟新任务。全部成功后才允许整组晋升。预热完成写入 `.cc_world_ready`。重启时仅复用最新的完整空闲代，按需扩大预热半径。比赛准备和玩家进入时立即撤销凭据。管理员可[修改后续参数](../03-operations/01-configuration-reference.md#世界游戏执行与调参)。
+2. `MultiWorldPortalRouter` 按来源世界 UUID 查找活动代。`PaperPortalBackend` 处理原版传送事件。Folia 26.3 的原生异步传送走独立路径，`FoliaPortalBackend` 从入口绑定本代目的地。下界往返按比例换算并限制在目标边界，末地入口在 X=100、Z=0 附近保护落地平台。末地返回与复活须复查目的地归属。等待区、预热中的新代和退役代不得开启比赛传送门。
+3. 关局后撤销本场门户、撤离玩家、释放票据，再构建并预热新代。空闲时每槽只保留一组三维度世界。新旧代 UUID 不得相交。Folia 旧代的三个世界都无玩家、无区块持有者、无活动区域时才在全局线程关闭。异步删除前逐个核对 `.cc_world_managed`。任何一维无法安全关闭都保留现场，监督重启还要等待两个槽空闲且全服无人。详见[重置接入](../../world/world-worker/README.md#世界重置接入)。
+
 ## 多轮空间网格
 
 多轮空间网格按赛程布置地图。局内 `PartitionedGridVenue` 在本轮地图内部按队数选区。前者改变运行坐标偏移，后者只影响活动落点、边界、机制与旁观目的地。`--arena 2,4` 不会选中赛程网格的第二、第四张地图。
@@ -95,10 +103,10 @@ world:
 
 ## 编辑沙盒与发布
 
-`/cc map` 由 `GameStudioHubGui` 展示 21 项游戏。`StudioMapCatalog` 提供只读统计与补全，未载入的游戏可从磁盘发现。`/cc map edit <游戏> [地图]` 打开登记列表或直接进入。`PrepareSessionManager` 检查玩家归属、赛程预留和连接，按游戏与忽略大小写的地图名加锁。`PrepareSession` 持有本次编辑状态，`StudioTarget` 决定保存边界。
+`/cc map` 由 `GameStudioHubGui` 展示 20 项可编辑游戏。`StudioMapCatalog` 提供只读统计与补全，未载入的游戏可从磁盘发现。`/cc map edit <游戏> [地图]` 打开登记列表或直接进入。`PrepareSessionManager` 检查玩家归属、赛程预留和连接，按游戏与忽略大小写的地图名加锁。`PrepareSession` 持有本次编辑状态，`StudioTarget` 决定保存边界。
 
 - **本地模板**由 `TemplateEditorTarget` 优先读取草稿，缺省使用当前版。在 `state/.edit-*` 隔离配置与资产，`edit_<游戏>_<地图>` 只装载本次世界副本。版本 0 且没有地形时创建 5×1×5 起始平台。克隆选取已保存内容并将目标基准重置为 0。导入只接受未加载且未占用的维度。
-- **Bingo** 两种模式均由 `BingoEditorTarget` 把登记配置复制到 `state/.edit-bingo-*`。管理员留在大厅。写回前复核原登记对象与编辑资格，重新解析工作副本，保留管理器持有的配置对象身份，失败时恢复旧状态。保存标记待发布，发布递增版本。这里没有本地模板历史。
+- **Bingo 与速通猎人** 仅使用目录配置和生成世界。两种执行模式都不创建编辑工作区。
 
 `StudioReplication` 区分手建的 `PREBUILT` 和按源区生成的 `GENERATED`。源区变化、源区内的放置或破坏和调整数量会使生成结果待同步。草稿中的 `prepare.replica-extent` 与 `prepare.replica-source` 保留旧物理范围和待应用的源区，避免多次调整或重新打开后漏清副本。手动同步与发布前自动同步共用 `syncReplicas`。仅对有源区且待同步的生成布局自动执行，失败时停止发布。同步后执行玩法校验。
 
@@ -124,7 +132,7 @@ world:
 
 1. 由该游戏的 `ArenaSlotManager` 同时保留原名和目标名，分离原运行实例，再等待 DAILY 与积分写入队列。两个名称按忽略大小写的规则锁定，期间无法新建、编辑、删除或开赛。其他地图仍可使用。
 2. `PendingPointTransactionStore.renameWithRollback` 记录本次迁移的事务 ID 与原始值，落盘改名帧。补偿时只替换仍待写的这些 ID 并压实日志，禁止按目标名反向全量改写，以免移动目标名已有的历史行。通过 `MapTemplateStore.renameTemplate(oldId, newId)` 将 `templates/<游戏>/<旧名>` 原子移动到 `templates/<游戏>/<新名>`，更新清单身份并立即登记逆操作。目标目录已存在时拒绝覆盖。草稿及所有历史版本随目录迁移，历史文件保持原样。载入旧快照时沿用当前登记名。Bingo 不使用本地模板。
-3. 本地地图的配置与资产随模板一起移动。草稿更新 `name` 并保留回滚所需的原始内容。发布版依据注册名和版本元数据恢复当前名称。Bingo 单独移动 `games/bingo/areas/<地图>.yml` 并更新 `name`。
+3. 本地地图的配置与资产随模板一起移动。草稿更新 `name` 并保留回滚所需的原始内容。发布版依据注册名和版本元数据恢复当前名称。Bingo 与速通猎人不参与模板改名。
 4. `FormalEventMapRename` 更新 `config/games.yml` 的 `games.<PascalCase>.formal-maps`，再由游戏管理器重建目标运行实例。以上步骤均记录逆操作，期间不占用数据库连接。
 5. 在后台开启 `MapRecordRenameTransaction`，迁移 `player_points.area`、`daily_match_results.map`、`daily_player_records.map`、`daily_map_player_stats.map` 以及跑路战士的 `daily_pkw_records.map`。同时更新 `cc_maps` 并立即提交，事务中不等待主线程。已有地图保留原 `mapId`，旧地图在首次登记、日常结算或改名时取得标识。提交后开放新注册并刷新记录、排行榜和菜单。
 

@@ -18,7 +18,7 @@ import ink.ziip.championshipscore.games.parkourtag.geometry.ParkourTagGeometry;
 import ink.ziip.championshipscore.games.parkourtag.presentation.ParkourTagSidebar;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
+import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import net.kyori.adventure.text.format.TextDecoration;

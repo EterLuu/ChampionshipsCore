@@ -131,7 +131,20 @@ final class BasinItemRun {
             return true;
         }
         pickups.remove(target.getUniqueId());
+        Location burstAt = target.getLocation().add(0, 0.55, 0);
         p.remove();
+        burstAt.getWorld().spawnParticle(Particle.BUBBLE_POP, burstAt, 8, 0.25, 0.2, 0.25, 0.02);
+        burstAt.getWorld()
+                .spawnParticle(
+                        Particle.DUST_COLOR_TRANSITION,
+                        burstAt,
+                        6,
+                        0.22,
+                        0.2,
+                        0.22,
+                        0,
+                        BasinParticles.SEA_FOAM);
+        player.playSound(burstAt, Sound.ENTITY_ITEM_PICKUP, 0.55f, 1.35f);
         hints.announce(
                 player,
                 LegacyText.component(

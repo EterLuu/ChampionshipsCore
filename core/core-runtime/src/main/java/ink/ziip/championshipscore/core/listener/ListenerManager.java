@@ -2,13 +2,14 @@ package ink.ziip.championshipscore.core.listener;
 
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.platform.bukkit.world.portal.MultiWorldPortalRouter;
 
 import org.bukkit.entity.Player;
 
 public class ListenerManager extends BaseManager {
     private PlayerListener playerListener;
     private ProtectionListener protectionListener;
-    private PortalGuardListener portalGuardListener;
+    private MultiWorldPortalRouter portals;
     private PublicChatMuteListener publicChatMuteListener;
 
     public ListenerManager(RuntimePlugin championshipsCore) {
@@ -19,10 +20,16 @@ public class ListenerManager extends BaseManager {
     public void load() {
         playerListener = new PlayerListener(plugin);
         protectionListener = new ProtectionListener(plugin);
-        portalGuardListener = new PortalGuardListener(plugin);
+        portals =
+                new MultiWorldPortalRouter(
+                        plugin,
+                        false,
+                        world -> plugin.getWorldManager().portalWorlds(world),
+                        (entity, from, to) ->
+                                plugin.getWorldManager().portalDeparture(entity, from, to));
         playerListener.register();
         protectionListener.register();
-        portalGuardListener.register();
+
         publicChatMuteListener = new PublicChatMuteListener(plugin);
         publicChatMuteListener.register();
     }
@@ -55,9 +62,9 @@ public class ListenerManager extends BaseManager {
             protectionListener.unRegister();
             protectionListener = null;
         }
-        if (portalGuardListener != null) {
-            portalGuardListener.unRegister();
-            portalGuardListener = null;
+        if (portals != null) {
+            portals.close();
+            portals = null;
         }
     }
 }

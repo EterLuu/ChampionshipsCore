@@ -1,9 +1,9 @@
 package ink.ziip.championshipscore.games.riptiderush.runtime;
 
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGenerator;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
-import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -99,6 +99,6 @@ public final class RiptideRushEvents {
     private boolean activeParticipant(Player player) {
         return !session.slot().notAreaPlayer(player)
                 && session.stage() != GameStageEnum.WAITING
-                && player.getGameMode() != GameMode.SPECTATOR;
+                && !SpectatorStateService.isSpectatorMode(player.getGameMode());
     }
 }

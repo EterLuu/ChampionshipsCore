@@ -54,6 +54,7 @@ public class MessageConfig extends BaseConfigurationFile {
 
     private record Presentation(
             java.util.Map<String, String> messages,
+            java.util.Map<String, java.util.List<String>> lore,
             GameDisplayCatalog catalog,
             PlayerTextFormat playerText,
             MaterialDisplayFormat materials,
@@ -62,6 +63,7 @@ public class MessageConfig extends BaseConfigurationFile {
     private static volatile Presentation presentation =
             new Presentation(
                     CODE_DEFAULTS,
+                    loadLore(DEFAULT_DOCUMENT),
                     GameDisplayCatalog.read(DEFAULT_DOCUMENT, DEFAULT_DOCUMENT),
                     PLAYER_TEXT_DEFAULTS,
                     MATERIAL_DISPLAY_DEFAULTS,
@@ -104,7 +106,35 @@ public class MessageConfig extends BaseConfigurationFile {
                         });
         for (var field : ConfigurationFields.of(MessageConfig.class))
             defaults.remove(field.getAnnotation(ConfigOption.class).path());
+        // These annotated messages also supply spectator and Worker templates before rendering.
+        for (var shared :
+                java.util.List.of("spectator.flight-speed", "games.Bingo.teleport.no-teammates"))
+            defaults.put(shared, DEFAULT_DOCUMENT.getString(shared));
         return java.util.Map.copyOf(defaults);
+    }
+
+    private static java.util.Map<String, java.util.List<String>> loadLore(
+            org.bukkit.configuration.file.YamlConfiguration document) {
+        var result = new java.util.LinkedHashMap<String, java.util.List<String>>();
+        for (String path : DEFAULT_DOCUMENT.getKeys(true)) {
+            if (!path.startsWith("games.Bingo.") || !DEFAULT_DOCUMENT.isList(path)) continue;
+            Object value = document.get(path, DEFAULT_DOCUMENT.getList(path));
+            if (value instanceof String single) result.put(path, java.util.List.of(single));
+            else if (value instanceof java.util.List<?> lines
+                    && lines.stream().allMatch(String.class::isInstance))
+                result.put(path, lines.stream().map(String.class::cast).toList());
+            else throw new IllegalArgumentException(path + " must be text or a list of text");
+        }
+        return java.util.Map.copyOf(result);
+    }
+
+    /** Raw scalar/list access for dynamically selected card, task and voting messages. */
+    public static java.util.List<String> messageLines(String path) {
+        var current = presentation;
+        var lines = current.lore().get(path);
+        if (lines != null) return lines;
+        String text = current.messages().get(path);
+        return text == null ? null : java.util.List.of(text);
     }
 
     private static PlayerTextFormat loadPlayerText(
@@ -186,6 +216,15 @@ public class MessageConfig extends BaseConfigurationFile {
                 throw new IllegalArgumentException(path + " must be text");
             messages.put(path, text);
         }
+        var taskKeys = document.getConfigurationSection("games.Bingo.task");
+        if (taskKeys != null)
+            taskKeys.getValues(true)
+                    .forEach(
+                            (key, value) -> {
+                                if (value instanceof String text)
+                                    messages.put("games.Bingo.task." + key, text);
+                            });
+        var lore = loadLore(document);
         var catalog = GameDisplayCatalog.read(document, DEFAULT_DOCUMENT);
         var playerText = loadPlayerText(document, PLAYER_TEXT_DEFAULTS);
         var materialDisplay = MaterialDisplayFormat.read(document, MATERIAL_DISPLAY_DEFAULTS);
@@ -201,6 +240,7 @@ public class MessageConfig extends BaseConfigurationFile {
         presentation =
                 new Presentation(
                         java.util.Map.copyOf(messages),
+                        lore,
                         catalog,
                         playerText,
                         materialDisplay,

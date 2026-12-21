@@ -6,14 +6,13 @@ import static org.mockito.Mockito.*;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.chat.PublicChatMute;
 import ink.ziip.championshipscore.core.config.CCConfig;
-import ink.ziip.championshipscore.core.daily.DailyRecordType;
-import ink.ziip.championshipscore.core.daily.LaserShowdownStats;
 import ink.ziip.championshipscore.core.daily.entry.*;
 import ink.ziip.championshipscore.core.daily.entry.DailyMapStatEntry;
 import ink.ziip.championshipscore.core.daily.entry.DailyMatchAward;
 import ink.ziip.championshipscore.core.daily.entry.DailyMatchResultEntry;
 import ink.ziip.championshipscore.core.daily.entry.DailyRecordEntry;
-import ink.ziip.championshipscore.core.database.bingo.RemoteBingoStore;
+import ink.ziip.championshipscore.core.daily.stats.DailyRecordType;
+import ink.ziip.championshipscore.core.daily.stats.LaserShowdownStats;
 import ink.ziip.championshipscore.core.database.chat.PublicChatMuteDaoImpl;
 import ink.ziip.championshipscore.core.database.daily.DailyStatsDaoImpl;
 import ink.ziip.championshipscore.core.database.event.ActiveEventDaoImpl;
@@ -22,11 +21,24 @@ import ink.ziip.championshipscore.core.database.map.MapRegistryDao;
 import ink.ziip.championshipscore.core.database.player.PlayerDaoImpl;
 import ink.ziip.championshipscore.core.database.rank.RankDaoImpl;
 import ink.ziip.championshipscore.core.database.team.TeamDaoImpl;
+import ink.ziip.championshipscore.core.database.world.RemoteWorldStore;
 import ink.ziip.championshipscore.core.event.EventStateStore.*;
 import ink.ziip.championshipscore.core.rank.entry.GameStatusEntry;
 import ink.ziip.championshipscore.core.rank.entry.PlayerPointEntry;
 import ink.ziip.championshipscore.core.team.entry.TeamImportEntry;
-import ink.ziip.championshipscore.protocol.*;
+import ink.ziip.championshipscore.protocol.MatchEventType;
+import ink.ziip.championshipscore.protocol.MatchManifest;
+import ink.ziip.championshipscore.protocol.MatchRunMode;
+import ink.ziip.championshipscore.protocol.MatchState;
+import ink.ziip.championshipscore.protocol.ProtocolVersion;
+import ink.ziip.championshipscore.protocol.bingo.BingoDeck;
+import ink.ziip.championshipscore.protocol.bingo.BingoTaskSpec;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoIntroductionMode;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRuntimeRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoScoringRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoStartRules;
+import ink.ziip.championshipscore.protocol.model.MatchMessages;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.junit.jupiter.api.*;
@@ -458,19 +470,19 @@ class DatabaseFoundationTest {
                                 BingoIntroductionMode.ADVENTURE,
                                 null,
                                 null,
-                                new BingoPresentation(Map.of())),
+                                new WorldMatchPresentation(Map.of())),
                         BingoDeck.shared(
                                 List.of(
                                         new BingoTaskSpec(
                                                 0, "stone", "item", Map.of("material", "STONE")))),
                         List.of(),
                         List.of());
-        var store = new RemoteBingoStore(database::getConnection, () -> "Core-A");
+        var store = new RemoteWorldStore(database::getConnection, () -> "Core-A");
         store.create(manifest);
         store.create(manifest);
         assertEquals(1, store.outstandingMatches().size());
         assertTrue(
-                new RemoteBingoStore(database::getConnection, () -> "core-a")
+                new RemoteWorldStore(database::getConnection, () -> "core-a")
                         .outstandingMatches()
                         .isEmpty());
         var event =

@@ -11,8 +11,8 @@ import ink.ziip.championshipscore.games.bingo.task.OneOfTask;
 import ink.ziip.championshipscore.games.bingo.task.PotionTask;
 import ink.ziip.championshipscore.games.bingo.task.StatisticHandle;
 import ink.ziip.championshipscore.games.bingo.task.StatisticTask;
-import ink.ziip.championshipscore.platform.bukkit.bingo.FrozenBingoTaskText;
-import ink.ziip.championshipscore.protocol.BingoTaskSpec;
+import ink.ziip.championshipscore.platform.bukkit.bingo.presentation.FrozenBingoTaskText;
+import ink.ziip.championshipscore.protocol.bingo.BingoTaskSpec;
 
 import java.util.LinkedHashMap;
 import java.util.List;

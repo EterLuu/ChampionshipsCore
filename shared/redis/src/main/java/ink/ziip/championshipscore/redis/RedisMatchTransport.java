@@ -1,12 +1,13 @@
 package ink.ziip.championshipscore.redis;
 
-import ink.ziip.championshipscore.protocol.BinaryProtocolCodec;
-import ink.ziip.championshipscore.protocol.DeterministicIds;
+import ink.ziip.championshipscore.protocol.GameType;
 import ink.ziip.championshipscore.protocol.MatchCommand;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchManifest;
-import ink.ziip.championshipscore.protocol.PresentationBundle;
 import ink.ziip.championshipscore.protocol.ProtocolVersion;
+import ink.ziip.championshipscore.protocol.codec.BinaryProtocolCodec;
+import ink.ziip.championshipscore.protocol.codec.DeterministicIds;
+import ink.ziip.championshipscore.protocol.model.PresentationBundle;
 import ink.ziip.championshipscore.protocol.transport.DeliveryReceipt;
 import ink.ziip.championshipscore.protocol.transport.MatchCommandPublisher;
 import ink.ziip.championshipscore.protocol.transport.MatchEventPublisher;
@@ -84,7 +85,7 @@ public final class RedisMatchTransport implements MatchCommandPublisher, MatchEv
                                     + " but transport targets "
                                     + config.workerId()));
         }
-        var messages = manifest.runtimeRules().presentation().messages();
+        var messages = manifest.payload().messages();
         if (manifest.protocolVersion() == ProtocolVersion.LEGACY || messages.isEmpty())
             return appendManifest(manifest);
         var bundle = PresentationBundle.of(messages);
@@ -111,7 +112,7 @@ public final class RedisMatchTransport implements MatchCommandPublisher, MatchEv
     }
 
     private String presentationKey(String id) {
-        return config.namespace() + ":bingo:presentation:" + id;
+        return config.namespace() + ":world:presentation:" + id;
     }
 
     public CompletionStage<PresentationBundle> fetchPresentation(String id) {
@@ -130,11 +131,16 @@ public final class RedisMatchTransport implements MatchCommandPublisher, MatchEv
                 DeterministicIds.uuidV5(manifest.matchId(), "manifest:" + manifest.epoch());
         String payload = Base64.getEncoder().encodeToString(codec.encodeManifest(manifest));
         Map<String, String> fields =
-                baseFields("manifest", messageId, manifest.matchId(), manifest.epoch());
+                baseFields(
+                        "manifest",
+                        manifest.gameType(),
+                        messageId,
+                        manifest.matchId(),
+                        manifest.epoch());
         fields.put("payload", payload);
 
         // The command carries its own payload. The Core reservation owns the durable copy.
-        return append(config.commandStream(), fields, messageId);
+        return append(config.withSlot(manifest.slotId()).commandStream(), fields, messageId);
     }
 
     @Override
@@ -142,10 +148,16 @@ public final class RedisMatchTransport implements MatchCommandPublisher, MatchEv
         requireOpen();
         Objects.requireNonNull(command, "command");
         Map<String, String> fields =
-                baseFields("command", command.messageId(), command.matchId(), command.epoch());
+                baseFields(
+                        "command",
+                        command.gameType(),
+                        command.messageId(),
+                        command.matchId(),
+                        command.epoch());
         fields.put("commandType", command.type().name());
         fields.put("payload", Base64.getEncoder().encodeToString(codec.encodeCommand(command)));
-        return append(config.commandStream(), fields, command.messageId());
+        return append(
+                config.withSlot(command.slotId()).commandStream(), fields, command.messageId());
     }
 
     @Override
@@ -153,12 +165,16 @@ public final class RedisMatchTransport implements MatchCommandPublisher, MatchEv
         requireOpen();
         Objects.requireNonNull(event, "event");
         Map<String, String> fields =
-                baseFields("event", event.messageId(), event.matchId(), event.epoch());
+                baseFields(
+                        "event",
+                        event.gameType(),
+                        event.messageId(),
+                        event.matchId(),
+                        event.epoch());
         fields.put("eventType", event.type().name());
         fields.put("seq", Long.toString(event.seq()));
-        fields.put("workerId", config.workerId());
         fields.put("payload", Base64.getEncoder().encodeToString(codec.encodeEvent(event)));
-        return append(config.eventStream(), fields, event.messageId());
+        return append(config.withSlot(event.slotId()).eventStream(), fields, event.messageId());
     }
 
     private CompletionStage<DeliveryReceipt> append(
@@ -172,10 +188,13 @@ public final class RedisMatchTransport implements MatchCommandPublisher, MatchEv
                                         messageId, stream, position, Instant.now().toEpochMilli()));
     }
 
-    private static Map<String, String> baseFields(
-            String kind, UUID messageId, UUID matchId, long epoch) {
+    private Map<String, String> baseFields(
+            String kind, GameType game, UUID messageId, UUID matchId, long epoch) {
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("kind", kind);
+        fields.put("workerId", config.workerId());
+        fields.put("slotId", game.slotId());
+        fields.put("gameType", game.name());
         fields.put("messageId", messageId.toString());
         fields.put("matchId", matchId.toString());
         fields.put("epoch", Long.toString(epoch));

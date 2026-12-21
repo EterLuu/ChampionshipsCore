@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.core.daily;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.daily.stats.DailyMatchProgress;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -27,11 +28,11 @@ public final class DailySession {
     private boolean settling;
     private final DailyMatchProgress progress = new DailyMatchProgress();
 
-    DailyMatchProgress progress() {
+    public DailyMatchProgress progress() {
         return progress;
     }
 
-    boolean playing(UUID id) {
+    public boolean playing(UUID id) {
         return !settling && players.contains(id);
     }
 
@@ -80,13 +81,13 @@ public final class DailySession {
         return startedAtMillis;
     }
 
-    boolean startSettlement() {
+    public boolean startSettlement() {
         if (settling) return false;
         settling = true;
         return true;
     }
 
-    boolean settling() {
+    public boolean settling() {
         return settling;
     }
 
@@ -117,7 +118,7 @@ public final class DailySession {
         return expired;
     }
 
-    void removePlayers(Set<UUID> removed) {
+    public void removePlayers(Set<UUID> removed) {
         players.removeAll(removed);
         progress.remove(removed);
         disconnected.keySet().removeAll(removed);

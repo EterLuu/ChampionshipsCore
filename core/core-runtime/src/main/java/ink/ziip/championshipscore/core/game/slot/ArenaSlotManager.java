@@ -2,13 +2,11 @@ package ink.ziip.championshipscore.core.game.slot;
 
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.core.game.setup.MapSetupTarget;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
-import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -22,10 +20,8 @@ import org.bukkit.World;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -34,7 +30,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.logging.Level;
@@ -44,8 +39,6 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
         extends BaseManager {
     protected final ConcurrentHashMap<String, T> areas = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, List<T>> instancesByMap = new ConcurrentHashMap<>();
-    private final Set<String> managedWorlds = new LinkedHashSet<>();
-    private long mapLoadGeneration;
     private Rename rename;
 
     public ArenaSlotManager(RuntimePlugin championshipsCore) {
@@ -89,41 +82,6 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
         } catch (IOException | IllegalArgumentException e) {
             invalidTemplate(name, e);
             return false;
-        }
-    }
-
-    /** Common map-file discovery; one invalid definition does not prevent loading other maps. */
-    protected final void loadMapDefinitions(File directory, BiConsumer<String, File> register) {
-        if (!Files.isDirectory(directory.toPath())) return;
-        List<File> files;
-        try (var entries = Files.list(directory.toPath())) {
-            files =
-                    entries.filter(Files::isRegularFile)
-                            .filter(path -> path.getFileName().toString().endsWith(".yml"))
-                            .sorted()
-                            .map(java.nio.file.Path::toFile)
-                            .toList();
-        } catch (IOException exception) {
-            throw new IllegalStateException("Cannot read map definitions: " + directory, exception);
-        }
-        for (File file : files) {
-            String filename = file.getName();
-            String name = filename.substring(0, filename.length() - 4);
-            try {
-                register.accept(name, file);
-            } catch (RuntimeException exception) {
-                plugin.getLogger()
-                        .log(
-                                Level.SEVERE,
-                                LogText.formatModuleLog(
-                                        "GameManager",
-                                        MessageConfig.logText(
-                                                "logs.games.common.registration.load-tag"),
-                                        MessageConfig.logText(
-                                                "logs.games.common.registration.invalid-definition",
-                                                file)),
-                                exception);
-            }
         }
     }
 
@@ -286,11 +244,7 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
         if (representative == null || !canEditMap(name)) return false;
         try {
             var game = representative.getGameTypeEnum();
-            if (!TemplateConsumptionMode.isTemplateManaged(game)) {
-                Files.deleteIfExists(representative.mapDefinition().configFile());
-                detachRegistration(name);
-                return true;
-            }
+            if (!TemplateConsumptionMode.isTemplateManaged(game)) return false;
             var id = new MapTemplateId(game, name);
             var worlds = plugin.getWorldManager();
             var store = worlds.templates();
@@ -446,38 +400,12 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
                                         && !copy.hasPendingPreparation());
     }
 
-    /** Loads and takes ownership of one vanilla-survival Bingo dimension. */
-    protected boolean loadBingoWorld(String worldName, World.Environment environment) {
-        if (CCConfig.lazyArenaLoading(plugin)) registerLazy(worldName, environment, true);
-        else if (!plugin.getWorldManager().loadBingoWorld(worldName, environment)) return false;
-        managedWorlds.add(worldName);
-        return true;
-    }
-
-    private void registerLazy(String worldName, World.Environment environment, boolean bingo) {
-        var worlds = plugin.getWorldManager();
-        long generation = mapLoadGeneration;
-        worlds.registerArena(
-                worldName,
-                environment,
-                bingo,
-                null,
-                () -> generation == mapLoadGeneration && managedWorlds.contains(worldName));
-    }
-
     public synchronized void clearAreas() {
-        mapLoadGeneration++;
         rename = null;
         getRuntimeInstances().forEach(ArenaSlot<?>::dispose);
         List.copyOf(areas.keySet()).forEach(this::onAreaDetached);
         instancesByMap.clear();
         areas.clear();
-        for (String worldName : managedWorlds) {
-            if (CCConfig.lazyArenaLoading(plugin))
-                plugin.getWorldManager().virtualization().forget(worldName);
-            plugin.getWorldManager().unloadWorld(worldName, true);
-        }
-        managedWorlds.clear();
     }
 
     public java.util.Map<String, BinaryBlueprintCodec.Blueprint> exportBlueprints() {

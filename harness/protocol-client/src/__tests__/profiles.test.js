@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { GAME_PROFILES, actionProfile, runProfileTick, supportedGameProfiles } = require('../profiles');
 
 test('every matrix game has a data driven profile and mechanism contract', () => {
-  assert.equal(supportedGameProfiles().length, 21);
+  assert.equal(supportedGameProfiles().length, 22);
   for (const profile of Object.values(GAME_PROFILES)) {
     assert.ok(profile.cadenceMs > 0);
     assert.ok(profile.mechanism);
@@ -121,6 +121,14 @@ function harness(game, options = {}) {
   };
 }
 
+test('minehunt only cycles an observed compass and selects its actual slot', () => {
+  const tracked = harness('minehunt', { hotbar: [null, null, { name: 'compass' }] });
+  assert.ok(tracked.names.includes('use_item'));
+  assert.equal(tracked.writes.find(write => write.name === 'held_item_slot').params.slotId, 2);
+  const missing = harness('minehunt', { hotbar: [{ name: 'stone' }] });
+  assert.equal(missing.names.includes('use_item'), false);
+});
+
 const WEAPON_HOTBAR = [
   { name: 'stone' }, { name: 'diamond_sword' }, null, null, null, null, null, null, null,
 ];
@@ -177,6 +185,69 @@ test('conquest draws an ice bow and separately fires a fully drawn rescue crossb
     assert.deepEqual(input(chargeTicks - 1), []);
     assert.deepEqual(input(chargeTicks), ally ? ['block_dig', 'use_item'] : ['block_dig']);
   }
+});
+
+test('conquest 2.0 handles sample Harbor markers, 2-slot kit, ice pick shatter and crawl warp', () => {
+  // 1. Prefers open sample Harbor hardpoint over ▶ preview marker.
+  const markers = new Map([
+    [10, { entityId: 10, type: 'text_display', text: '▶ 北岸油井 A', x: 4, y: 73.6, z: 0 }],
+    [11, { entityId: 11, type: 'text_display', text: '北岸油井 C 空闲', x: 0, y: 73.6, z: 12 }],
+  ]);
+  const moveRes = harness('frostbite-conquest', { entities: markers, hotbar: [null, null] });
+  const posLook = moveRes.writes.find(w => w.name === 'position_look');
+  assert.ok(posLook && posLook.params.z > 0.1, 'navigates toward open site instead of preview');
+  assert.ok(moveRes.mechanisms.includes('capture-point'));
+
+  // 2. Fires pre-charged Slot 1 HOT_SHOT crossbow immediately without a 30-tick draw.
+  const frozenAlly = { type: 'player', entityId: 5, x: 8, y: 64, z: 0, helmet: 'ice', legColor: 1 };
+  const chargedCrossbow = {
+    name: 'crossbow',
+    components: [{ type: 'charged_projectiles', data: [{ itemId: 1, itemCount: 1 }] }],
+  };
+  const hotShot = harness('frostbite-conquest', {
+    hotbar: [null, chargedCrossbow],
+    legColor: 1,
+    entities: new Map([[5, frozenAlly]]),
+  });
+  assert.equal(hotShot.writes.find(w => w.name === 'held_item_slot')?.params.slotId, 1);
+  assert.ok(hotShot.names.includes('use_item'));
+  assert.ok(hotShot.mechanisms.includes('team-item'));
+
+  // 3. Deploys SNOWMAN (Slot 0 snow_block) when standing inside an open hardpoint ring.
+  const insideSite = new Map([
+    [12, { entityId: 12, type: 'text_display', text: '破冰船左舷核心 空闲', x: 1, y: 67.6, z: 1 }],
+  ]);
+  const snowman = harness('frostbite-conquest', {
+    hotbar: [{ name: 'snow_block' }, null],
+    entities: insideSite,
+  });
+  assert.ok(snowman.names.includes('use_item'));
+  assert.ok(snowman.mechanisms.includes('team-item'));
+
+  // 4. Holds ICE_PICK (iron_axe) for 24 ticks to shatter a frozen enemy in melee reach.
+  const memory = {};
+  const downedEnemy = { type: 'player', entityId: 6, x: 2, y: 64, z: 0, helmet: 'ice', legColor: 2 };
+  const chargeStart = harness('frostbite-conquest', {
+    memory, tick: 0, heldSlot: 0, hotbar: [{ name: 'iron_axe' }, null],
+    legColor: 1, entities: new Map([[6, downedEnemy]]),
+  });
+  assert.ok(!chargeStart.names.includes('attack'), 'waits for 24-tick ice pick charge before shattering');
+  const shatter = harness('frostbite-conquest', {
+    memory, tick: 24, heldSlot: 0, hotbar: [{ name: 'iron_axe' }, null],
+    legColor: 1, entities: new Map([[6, downedEnemy]]),
+  });
+  assert.ok(shatter.names.includes('attack'), 'shatters frozen enemy once charged');
+  assert.ok(shatter.mechanisms.includes('freeze-cycle'));
+
+  // 5. Uses Slot 1 SPAWNFIRE_RETURN (magma_cream) to self-warp while wearing an ice helmet.
+  const selfWarp = harness('frostbite-conquest', {
+    inventory: { 5: { name: 'ice' } },
+    hotbar: [null, { name: 'magma_cream' }],
+    heldSlot: 0,
+  });
+  assert.equal(selfWarp.writes.find(w => w.name === 'held_item_slot')?.params.slotId, 1);
+  assert.ok(selfWarp.names.includes('use_item'));
+  assert.ok(selfWarp.mechanisms.includes('team-rescue'));
 });
 
 test('buildmart digs and places only with world mutation enabled', () => {

@@ -6,6 +6,17 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.daily.lobby.DailyListener;
+import ink.ziip.championshipscore.core.daily.lobby.DailyLobbyDisplay;
+import ink.ziip.championshipscore.core.daily.lobby.DailyLobbyItem;
+import ink.ziip.championshipscore.core.daily.lobby.PlayerIsolationService;
+import ink.ziip.championshipscore.core.daily.party.DailyParty;
+import ink.ziip.championshipscore.core.daily.party.DailyPartyManager;
+import ink.ziip.championshipscore.core.daily.queue.DailyBingoVoteController;
+import ink.ziip.championshipscore.core.daily.queue.DailyQueue;
+import ink.ziip.championshipscore.core.daily.queue.DailyStarts;
+import ink.ziip.championshipscore.core.daily.stats.DailyStatsManager;
+import ink.ziip.championshipscore.core.daily.stats.DailyStatsSnapshot;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
@@ -122,17 +133,29 @@ public final class DailyManager extends BaseManager {
         return isolationService;
     }
 
-    DailyBingoVoteController bingoVote() {
+    public DailyBingoVoteController bingoVote() {
         return bingoVote;
     }
 
     public @NotNull java.util.concurrent.CompletionStage<
-                    ink.ziip.championshipscore.protocol.BingoVariantRules>
+                    ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules>
             beginBingoVote(@NotNull List<ChampionshipTeam> teams) {
         return bingoVote.begin(teams);
     }
 
-    boolean reopenBingoVote(@NotNull Player player) {
+    public boolean reopenSelection(@NotNull Player player) {
+        return starts.reopenPreferences(player) || reopenBingoVote(player);
+    }
+
+    public int selectionSeconds(UUID player) {
+        return starts.selectionSeconds(player);
+    }
+
+    public boolean selectingFactions(GameTypeEnum game) {
+        return starts.selecting(game);
+    }
+
+    public boolean reopenBingoVote(@NotNull Player player) {
         return bingoVote.reopen(player);
     }
 
@@ -200,6 +223,7 @@ public final class DailyManager extends BaseManager {
             return false;
         }
         if (game == GameTypeEnum.Bingo && reopenBingoVote(requester)) return true;
+        if (game == GameTypeEnum.MineHunt && starts.reopenPreferences(requester)) return true;
         DailyRules targetRules = rules(game);
         DailyQueue target = queues.get(game);
         if (targetRules == null || target == null) {
@@ -211,7 +235,7 @@ public final class DailyManager extends BaseManager {
         Set<UUID> joining = party == null ? Set.of(requester.getUniqueId()) : party.members();
         UUID groupId = party == null ? requester.getUniqueId() : party.id();
         int partyLimit =
-                game == GameTypeEnum.LaserShowdown
+                game == GameTypeEnum.LaserShowdown || game == GameTypeEnum.MineHunt
                         ? targetRules.maxPlayers()
                         : targetRules.teamSize();
         if (joining.size() > partyLimit) {
@@ -321,7 +345,7 @@ public final class DailyManager extends BaseManager {
         return detachActivePlayers(session, leaving, true);
     }
 
-    /** Applies a leave request originating on the remote Bingo worker. */
+    /** Applies a leave request originating on the remote world worker. */
     public synchronized @NotNull Set<UUID> leaveActiveFromRemote(
             @NotNull ArenaSlot<?> instance, @NotNull UUID requester) {
         DailySession session = sessions.get(instance);
@@ -384,7 +408,7 @@ public final class DailyManager extends BaseManager {
         return true;
     }
 
-    synchronized void pauseParty(DailyParty party, String reason) {
+    public synchronized void pauseParty(DailyParty party, String reason) {
         UUID member = party.members().stream().findFirst().orElse(null);
         if (member == null || !leaveQueue(member, false)) return;
         broadcast(party.members(), reason);
@@ -516,7 +540,7 @@ public final class DailyManager extends BaseManager {
         isolationService.detach(player);
     }
 
-    Set<String> knownMaps(GameTypeEnum game, DailyStatsSnapshot snapshot) {
+    public Set<String> knownMaps(GameTypeEnum game, DailyStatsSnapshot snapshot) {
         Set<String> maps = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         var manager = plugin.getGameManager().getAreaManager(game);
         if (manager != null) maps.addAll(manager.getAreaNameList());
@@ -525,7 +549,7 @@ public final class DailyManager extends BaseManager {
     }
 
     /** Whether a player is currently eligible to receive the lobby entry item or join a party. */
-    boolean canJoinParty(@NotNull UUID player) {
+    public boolean canJoinParty(@NotNull UUID player) {
         return Bukkit.getPlayer(player) != null && !isQueued(player) && availableInLobby(player);
     }
 
@@ -537,8 +561,7 @@ public final class DailyManager extends BaseManager {
     }
 
     /** Stable Party-menu state; {@code null} means the player can currently be invited. */
-    @Nullable
-    PartyUnavailableReason partyUnavailableReason(@NotNull UUID player) {
+    public @Nullable PartyUnavailableReason partyUnavailableReason(@NotNull UUID player) {
         if (Bukkit.getPlayer(player) == null) return PartyUnavailableReason.OFFLINE;
         if (inEditorOrTest(player)) return PartyUnavailableReason.IN_GAME;
         if (partyManager.getParty(player) != null) return PartyUnavailableReason.IN_PARTY;
@@ -552,7 +575,7 @@ public final class DailyManager extends BaseManager {
     }
 
     /** Reasons are used directly as Party-menu item states; text remains in gui.yml. */
-    enum PartyUnavailableReason {
+    public enum PartyUnavailableReason {
         OFFLINE("offline"),
         IN_PARTY("in-party"),
         QUEUED("queued"),
@@ -567,8 +590,7 @@ public final class DailyManager extends BaseManager {
             this.state = state;
         }
 
-        @NotNull
-        String state() {
+        public @NotNull String state() {
             return state;
         }
     }
@@ -588,7 +610,7 @@ public final class DailyManager extends BaseManager {
         }
     }
 
-    boolean isPartyInSession(@NotNull DailyParty party) {
+    public boolean isPartyInSession(@NotNull DailyParty party) {
         return party.members().stream().anyMatch(id -> sessions.get(id) != null);
     }
 
@@ -605,6 +627,8 @@ public final class DailyManager extends BaseManager {
 
     /** Applies the 60-second reconnect grace period to active DAILY participants. */
     private void processDisconnectedPlayers(DailySession session) {
+        // MineHunt owns per-faction forfeits and keeps eliminated players on the spectator roster.
+        if (session.game() == GameTypeEnum.MineHunt) return;
         var instance = session.instance();
         if (session.isEmpty()
                 || session.settling()
@@ -630,7 +654,8 @@ public final class DailyManager extends BaseManager {
     }
 
     private void tick(DailyQueue queue) {
-        if (starts.pending(queue.game())) return;
+        boolean selecting = starts.selecting(queue.game());
+        if (starts.pending(queue.game()) && !selecting) return;
         for (UUID uuid : queue.players()) {
             if (Bukkit.getPlayer(uuid) == null
                     || inEditorOrTest(uuid)
@@ -639,6 +664,10 @@ public final class DailyManager extends BaseManager {
                 if (party != null) pauseParty(party, DailyMessages.DAILY_QUEUE_PAUSED_MEMBER);
                 else leaveQueue(uuid, false);
             }
+        }
+        if (selecting) {
+            starts.tickPreferences(queue, rules(queue.game()), adapters.get(queue.game()));
+            return;
         }
         if (!isDailyLobby()) {
             queue.countdown(-1);
@@ -701,16 +730,16 @@ public final class DailyManager extends BaseManager {
         }
     }
 
-    void onMain(Runnable action) {
+    public void onMain(Runnable action) {
         if (Bukkit.isPrimaryThread()) action.run();
         else if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, action);
     }
 
-    boolean currentQueue(DailyQueue queue) {
+    public boolean currentQueue(DailyQueue queue) {
         return isDailyLobby() && queues.get(queue.game()) == queue;
     }
 
-    void assigned(
+    public void assigned(
             DailySession session,
             DailyQueue queue,
             DailyRules rules,
@@ -827,7 +856,7 @@ public final class DailyManager extends BaseManager {
         display.refreshOpenMenus();
     }
 
-    void broadcastDaily(Set<UUID> players, String text) {
+    public void broadcastDaily(Set<UUID> players, String text) {
         broadcast(players, text);
     }
 
@@ -838,12 +867,12 @@ public final class DailyManager extends BaseManager {
         }
     }
 
-    void message(UUID player, String text) {
+    public void message(UUID player, String text) {
         Player online = Bukkit.getPlayer(player);
         if (online != null) message(online, text);
     }
 
-    void message(Player player, String text) {
+    public void message(Player player, String text) {
         player.sendMessage(LegacyText.translateColorCodes(CoreMessages.dailyMessage(text)));
     }
 
@@ -853,7 +882,7 @@ public final class DailyManager extends BaseManager {
                 : DailyMessages.DAILY_MODE_CHAMPIONSHIP;
     }
 
-    static String replace(String value, String... pairs) {
+    public static String replace(String value, String... pairs) {
         String result = value == null ? "" : value;
         for (int index = 0; index + 1 < pairs.length; index += 2)
             result = result.replace(pairs[index], pairs[index + 1]);

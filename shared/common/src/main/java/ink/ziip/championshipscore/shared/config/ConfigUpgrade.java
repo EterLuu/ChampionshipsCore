@@ -38,6 +38,23 @@ public final class ConfigUpgrade {
         return version < latest;
     }
 
+    /** Rename a tree within the v2 baseline. Explicit destination entries always take priority. */
+    public static boolean migrateWorldGames(
+            java.util.Map<String, Object> legacy,
+            java.util.function.Predicate<String> exists,
+            java.util.function.BiConsumer<String, Object> write) {
+        if (legacy.isEmpty()) return false;
+        legacy.forEach(
+                (key, value) -> {
+                    String destination =
+                            "world-games."
+                                    + (key.equals("execution-mode") ? "bingo.execution-mode" : key);
+                    if (!exists.test(destination)) write.accept(destination, value);
+                });
+        write.accept("bingo", null);
+        return true;
+    }
+
     public static void replace(Path file, String yaml) throws IOException {
         Path temp = Files.createTempFile(file.toAbsolutePath().getParent(), ".config-", ".tmp");
         try {

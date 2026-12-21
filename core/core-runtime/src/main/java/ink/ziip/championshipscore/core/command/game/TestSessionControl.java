@@ -9,10 +9,10 @@ import ink.ziip.championshipscore.core.test.TestSessionManager;
 import ink.ziip.championshipscore.core.test.TestSessionManager.Action;
 import ink.ziip.championshipscore.core.test.TestSessionMode;
 import ink.ziip.championshipscore.core.test.TestSessionPlan;
-import ink.ziip.championshipscore.protocol.BingoDifficulty;
-import ink.ziip.championshipscore.protocol.BingoMode;
-import ink.ziip.championshipscore.protocol.BingoRemix;
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.BingoDifficulty;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoMode;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 
 import java.util.Locale;
 import java.util.Map;

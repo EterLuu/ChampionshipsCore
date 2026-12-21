@@ -3,7 +3,7 @@ const games = {
   tntrun: ['trial'], tgttos: ['trial_1'], dodgebolt: ['dodgebolt', 2],
   'frostbite-showdown': ['sample_a', 8], laserbox: ['test_laser', 8], acerace: ['sample_cloud'],
   parkourwarrior: ['test_track'], parkourtag: ['sample_bay', 8], hotycodydusky: ['trial_zone'],
-  'frostbite-conquest': ['frost_junction'], skywars: ['test_first'], riptide: ['test_water'],
+  'frostbite-conquest': ['sample_port'], skywars: ['test_first'], riptide: ['test_water'],
   iamnotarobot: ['trial', 8], craftingfeast: ['test_kitchen', 8], bingo: ['bingo'],
   sulfursoccer: ['sulfursoccer', 2], dragoneggcarnival: ['test_first', 2],
 };

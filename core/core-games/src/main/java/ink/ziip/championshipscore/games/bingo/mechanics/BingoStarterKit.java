@@ -7,7 +7,7 @@ import ink.ziip.championshipscore.games.bingo.task.AllOfTask;
 import ink.ziip.championshipscore.games.bingo.task.ItemTask;
 import ink.ziip.championshipscore.games.bingo.task.OneOfTask;
 import ink.ziip.championshipscore.games.bingo.task.TaskData;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
+import ink.ziip.championshipscore.platform.bukkit.bingo.kit.BingoStarterKitService;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 
@@ -21,14 +21,18 @@ public final class BingoStarterKit {
     private BingoStarterKit() {}
 
     public static void give(MovementAuthority movement, Player player, ChampionshipTeam team) {
-        give(movement, player, team, ink.ziip.championshipscore.protocol.BingoRemix.NONE);
+        give(
+                movement,
+                player,
+                team,
+                ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix.NONE);
     }
 
     public static void give(
             MovementAuthority movement,
             Player player,
             ChampionshipTeam team,
-            ink.ziip.championshipscore.protocol.BingoRemix remix) {
+            ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix remix) {
         give(movement, player, team, remix, false);
     }
 
@@ -36,7 +40,7 @@ public final class BingoStarterKit {
             MovementAuthority movement,
             Player player,
             ChampionshipTeam team,
-            ink.ziip.championshipscore.protocol.BingoRemix remix,
+            ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix remix,
             boolean daily) {
         if (player != null && team != null) {
             MessageService messages = MessageService.global();

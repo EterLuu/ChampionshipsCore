@@ -8,6 +8,7 @@ import org.bukkit.*;
 import org.bukkit.attribute.*;
 import org.bukkit.entity.*;
 import org.bukkit.potion.*;
+import org.bukkit.util.Vector;
 
 import java.util.*;
 
@@ -37,6 +38,8 @@ final class PurpleArenaRun {
 
     private static final int SKILL_COOLDOWN_TICKS = 300;
     private static final NamespacedKey REACH = new NamespacedKey("championshipscore", "hoty_reach");
+    private static final NamespacedKey CLONE_STEP =
+            new NamespacedKey("championshipscore", "hoty_clone_step");
     private final HotyCodyDuskySession area;
     private final PurpleCorruption corruption;
     private final BasinFootprints tracks;
@@ -45,7 +48,9 @@ final class PurpleArenaRun {
     private final Map<UUID, Ability> selections = new HashMap<>();
     private final Map<UUID, Integer> cooldown = new HashMap<>(),
             reach = new HashMap<>(),
-            spread = new HashMap<>();
+            spread = new HashMap<>(),
+            inkBlinded = new HashMap<>(),
+            nextInkPulse = new HashMap<>();
     private final Set<UUID> invisible = new HashSet<>();
     private final Map<UUID, Clone> clones = new HashMap<>();
 
@@ -67,6 +72,10 @@ final class PurpleArenaRun {
 
     boolean isSkillReady(UUID id) {
         return cooldown.getOrDefault(id, 0) <= now;
+    }
+
+    boolean isStealthed(UUID id) {
+        return invisible.contains(id);
     }
 
     boolean cycle(Player p) {
@@ -103,15 +112,57 @@ final class PurpleArenaRun {
             case SPEED -> player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 3));
             case INVISIBLE -> {
                 invisible.add(id);
+                area.setHolderStealthArmor(player, true);
                 player.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 400, 0));
+                player.getWorld()
+                        .spawnParticle(
+                                Particle.DUST_COLOR_TRANSITION,
+                                player.getLocation().add(0, 1.0, 0),
+                                12,
+                                0.3,
+                                0.45,
+                                0.3,
+                                0,
+                                BasinParticles.SEA_FOAM);
             }
             case DARKNESS ->
                     nearbyRunners(player, 20, 5)
                             .forEach(
-                                    target ->
-                                            target.addPotionEffect(
-                                                    new PotionEffect(
-                                                            PotionEffectType.DARKNESS, 200, 0)));
+                                    target -> {
+                                        target.addPotionEffect(
+                                                new PotionEffect(
+                                                        PotionEffectType.DARKNESS, 200, 0));
+                                        UUID victimId = target.getUniqueId();
+                                        inkBlinded.put(victimId, now + 200);
+                                        nextInkPulse.put(victimId, now + 10);
+                                        Location head = target.getLocation().add(0, 1.35, 0);
+                                        target.getWorld()
+                                                .playSound(
+                                                        head,
+                                                        Sound.ENTITY_SQUID_SQUIRT,
+                                                        1.0f,
+                                                        0.95f);
+                                        target.getWorld()
+                                                .spawnParticle(
+                                                        Particle.SQUID_INK,
+                                                        head,
+                                                        16,
+                                                        0.3,
+                                                        0.35,
+                                                        0.3,
+                                                        0.04);
+                                        target.getWorld()
+                                                .spawnParticle(
+                                                        Particle.DUST_COLOR_TRANSITION,
+                                                        head,
+                                                        10,
+                                                        0.35,
+                                                        0.35,
+                                                        0.35,
+                                                        0,
+                                                        BasinParticles.ABYSS_INK);
+                                        hint(target, "games.HotyCodyDusky.items.darkness-hit");
+                                    });
             case CORRUPTION -> {
                 splashAhead(player);
                 spread.put(id, now + 100);
@@ -123,6 +174,19 @@ final class PurpleArenaRun {
                             new AttributeModifier(
                                     REACH, 3, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
                     reach.put(id, now + 200);
+                    Location loc = player.getLocation();
+                    loc.getWorld().playSound(loc, Sound.ENTITY_FISHING_BOBBER_THROW, 1.0f, 1.2f);
+                    loc.getWorld().playSound(loc, Sound.ITEM_TRIDENT_RIPTIDE_1, 0.55f, 1.55f);
+                    loc.getWorld()
+                            .spawnParticle(
+                                    Particle.DUST_COLOR_TRANSITION,
+                                    loc.clone().add(0, 1.1, 0),
+                                    12,
+                                    0.35,
+                                    0.3,
+                                    0.35,
+                                    0,
+                                    BasinParticles.SEA_FOAM);
                 }
             }
             case CLONE -> {
@@ -147,6 +211,17 @@ final class PurpleArenaRun {
                                                             false,
                                                             false));
                                             e.setCollidable(false);
+                                            AttributeInstance step =
+                                                    e.getAttribute(Attribute.STEP_HEIGHT);
+                                            if (step != null
+                                                    && step.getModifier(CLONE_STEP) == null) {
+                                                step.addTransientModifier(
+                                                        new AttributeModifier(
+                                                                CLONE_STEP,
+                                                                1.0,
+                                                                AttributeModifier.Operation
+                                                                        .ADD_NUMBER));
+                                            }
                                         });
                 try {
                     Mannequin model =
@@ -191,6 +266,14 @@ final class PurpleArenaRun {
     void splashOnCapture(Player player) {
         corruption.spread(
                 player.getLocation(), area.arenaOf(player.getUniqueId()), null, 3, 15, now);
+    }
+
+    void stampDecoyStep(Zombie body, Player owner, int tick) {
+        tracks.cloneStep(body, owner, tick);
+    }
+
+    void forgetDecoyStep(UUID bodyId) {
+        tracks.forget(bodyId);
     }
 
     private List<Player> nearbyRunners(Player source, double range, int limit) {
@@ -328,14 +411,16 @@ final class PurpleArenaRun {
             }
         }
         for (UUID id : List.copyOf(reach.keySet())) {
-            if (now >= reach.get(id)) removeReach(id);
+            if (now >= reach.get(id)) removeReach(id, true);
         }
         for (UUID id : List.copyOf(invisible)) {
             Player p = Bukkit.getPlayer(id);
             if (p != null && !p.hasPotionEffect(PotionEffectType.INVISIBILITY)) {
                 invisible.remove(id);
+                if (area.holdsFish(p)) area.setHolderStealthArmor(p, false);
             }
         }
+        tickInkProximityPulse(groups);
         if (now % 5 == 0) {
             for (UUID id : List.copyOf(spread.keySet())) {
                 Player p = Bukkit.getPlayer(id);
@@ -351,6 +436,49 @@ final class PurpleArenaRun {
             for (Clone clone : List.copyOf(clones.values())) tickClone(clone);
         }
         corruption.tick(now, groups);
+    }
+
+    private void tickInkProximityPulse(Map<Integer, List<Player>> groups) {
+        if (inkBlinded.isEmpty()) return;
+        for (UUID victimId : List.copyOf(inkBlinded.keySet())) {
+            Player victim = Bukkit.getPlayer(victimId);
+            if (victim == null
+                    || now >= inkBlinded.get(victimId)
+                    || !victim.hasPotionEffect(PotionEffectType.DARKNESS)
+                    || area.holdsFish(victim)
+                    || !area.canUseBasinItem(victim)) {
+                inkBlinded.remove(victimId);
+                nextInkPulse.remove(victimId);
+                continue;
+            }
+            if (now < nextInkPulse.getOrDefault(victimId, 0)) continue;
+            List<Player> arenaGroup = groups.get(area.arenaOf(victimId));
+            if (arenaGroup == null) continue;
+            Location at = victim.getLocation();
+            double closestSq = Double.MAX_VALUE;
+            for (Player other : arenaGroup) {
+                if (area.holdsFish(other) && other.getWorld() == at.getWorld()) {
+                    closestSq = Math.min(closestSq, other.getLocation().distanceSquared(at));
+                }
+            }
+            if (closestSq <= 64.0) {
+                victim.playSound(victim, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 0.95f, 0.75f);
+                victim.playSound(victim, Sound.BLOCK_CONDUIT_ATTACK_TARGET, 0.75f, 1.35f);
+                victim.playSound(victim, Sound.ENTITY_COD_FLOP, 0.8f, 1.2f);
+                nextInkPulse.put(victimId, now + 10);
+            } else if (closestSq <= 256.0) {
+                victim.playSound(victim, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 0.75f, 0.6f);
+                victim.playSound(victim, Sound.BLOCK_CONDUIT_AMBIENT_SHORT, 0.75f, 1.15f);
+                victim.playSound(victim, Sound.ENTITY_COD_FLOP, 0.45f, 0.95f);
+                nextInkPulse.put(victimId, now + 18);
+            } else if (closestSq <= 676.0) {
+                victim.playSound(victim, Sound.BLOCK_CONDUIT_AMBIENT_SHORT, 0.55f, 0.9f);
+                victim.playSound(victim, Sound.BLOCK_BUBBLE_COLUMN_WHIRLPOOL_AMBIENT, 0.5f, 0.85f);
+                nextInkPulse.put(victimId, now + 28);
+            } else {
+                nextInkPulse.put(victimId, now + 20);
+            }
+        }
     }
 
     private void tickClone(Clone clone) {
@@ -370,15 +498,21 @@ final class PurpleArenaRun {
             return;
         }
         Location at = zombie.getLocation();
+        Vector vel = zombie.getVelocity();
+        if (vel.getX() * vel.getX() + vel.getZ() * vel.getZ() > 0.002) {
+            at.setDirection(new Vector(vel.getX(), 0, vel.getZ()));
+        }
         model.teleport(at);
         Player target =
                 nearbyRunners(owner, 180, Integer.MAX_VALUE).stream()
                         .min(Comparator.comparingDouble(p -> p.getLocation().distanceSquared(at)))
                         .orElse(null);
         if (target == null) return;
-        zombie.getPathfinder().moveTo(target, 1.3);
+        double speed =
+                area.basinItems() != null && area.basinItems().tools.isInSnowSmoke(at) ? 0.72 : 1.3;
+        zombie.getPathfinder().moveTo(target, speed);
         if (target.getLocation().distanceSquared(at) <= 3 && zombie.hasLineOfSight(target)) {
-            area.passFish(owner, target, at);
+            area.passFishFromClone(owner, target, at);
         }
     }
 
@@ -398,16 +532,20 @@ final class PurpleArenaRun {
         }
     }
 
-    private void removeReach(UUID id) {
+    private void removeReach(UUID id, boolean naturalExpiry) {
         if (reach.remove(id) == null) return;
         Player p = Bukkit.getPlayer(id);
-        if (p != null && p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE) != null)
-            p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE).removeModifier(REACH);
+        if (p != null) {
+            if (p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE) != null)
+                p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE).removeModifier(REACH);
+            if (naturalExpiry && p.isOnline() && area.holdsFish(p))
+                p.playSound(p, Sound.ENTITY_FISHING_BOBBER_RETRIEVE, 0.85f, 1.0f);
+        }
     }
 
     void releaseSource(Player p) {
         UUID id = p.getUniqueId();
-        removeReach(id);
+        removeReach(id, false);
         spread.remove(id);
         if (invisible.remove(id)) p.removePotionEffect(PotionEffectType.INVISIBILITY);
         removeClone(id);
@@ -415,10 +553,14 @@ final class PurpleArenaRun {
 
     void clearExposure(UUID id) {
         corruption.forget(id);
+        inkBlinded.remove(id);
+        nextInkPulse.remove(id);
     }
 
     void startWave() {
         cooldown.clear();
+        inkBlinded.clear();
+        nextInkPulse.clear();
     }
 
     void forget(UUID id) {
@@ -426,12 +568,17 @@ final class PurpleArenaRun {
         ropes.values().forEach(rope -> rope.forget(id));
         tracks.forget(id);
         corruption.forget(id);
+        inkBlinded.remove(id);
+        nextInkPulse.remove(id);
         Player p = Bukkit.getPlayer(id);
         if (p != null) releaseSource(p);
     }
 
     void close() {
         for (UUID id : area.participants()) forget(id);
+        for (UUID ownerId : List.copyOf(clones.keySet())) removeClone(ownerId);
+        inkBlinded.clear();
+        nextInkPulse.clear();
         corruption.close();
         tracks.close();
         ropes.values().forEach(PurpleRope::close);

@@ -15,7 +15,7 @@ import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastSeating;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastTutorial;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
+import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;

@@ -4,19 +4,21 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.venue.BingoVenue;
 import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
-import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-/** Runs local Bingo in persistent dimensions. Placement must finish before the final countdown. */
+/**
+ * Runs one local preset in the managed dimensions. Placement must finish before the final
+ * countdown.
+ */
 public class BingoSlot extends ArenaSlot<BingoConfig> {
     public BingoSlot(RuntimePlugin plugin, BingoConfig config) {
         super(plugin, GameTypeEnum.Bingo, config, 0, BingoSlot::layout, BingoSession::new);
@@ -45,15 +47,14 @@ public class BingoSlot extends ArenaSlot<BingoConfig> {
 
     @Override
     public java.util.Set<String> eventWorlds() {
-        return java.util.Set.of(
-                getWorldName(),
-                ink.ziip.championshipscore.core.world.WorldManager.BINGO_NETHER,
-                ink.ziip.championshipscore.core.world.WorldManager.BINGO_END);
+        var worlds = getGameConfig().triad();
+        return worlds == null ? java.util.Set.of() : worlds.ids().keySet();
     }
 
     @Override
     public String getWorldName() {
-        return "bingo";
+        var worlds = getGameConfig().triad();
+        return worlds == null ? "" : worlds.overworld().getName();
     }
 
     /**
@@ -83,18 +84,17 @@ public class BingoSlot extends ArenaSlot<BingoConfig> {
                 && session.handleSpectatorTool(player, action);
     }
 
-    private static SingleArenaVenue dimension(String name) {
-        var world = Bukkit.getWorld(name);
+    private static SingleArenaVenue dimension(World world) {
         return new SingleArenaVenue(
-                java.util.List.of(),
-                world == null ? null : world.getSpawnLocation(),
-                at -> at.getWorld() != null && name.equals(at.getWorld().getName()));
+                java.util.List.of(), world.getSpawnLocation(), at -> at.getWorld() == world);
     }
 
     private static BingoVenue layout(BingoConfig config) {
+        var generation =
+                java.util.Objects.requireNonNull(config.triad(), "Bingo generation not ready");
         return new BingoVenue(
-                dimension(WorldManager.BINGO_OVERWORLD),
-                dimension(WorldManager.BINGO_NETHER),
-                dimension(WorldManager.BINGO_END));
+                dimension(generation.overworld()),
+                dimension(generation.nether()),
+                dimension(generation.end()));
     }
 }

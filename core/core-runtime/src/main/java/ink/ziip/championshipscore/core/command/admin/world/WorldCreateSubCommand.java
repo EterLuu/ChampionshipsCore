@@ -60,21 +60,8 @@ public class WorldCreateSubCommand extends BaseSubCommand {
         }
 
         WorldManager worldManager = plugin.getWorldManager();
-        World.Environment bingoEnvironment = WorldManager.getBingoEnvironment(worldName);
-        if (bingoEnvironment != null && args.length == 2 && environment != bingoEnvironment) {
-            CoreMessages.sendAdminError(
-                    sender,
-                    AdminMessages.ADMIN_WORLD_BINGO_ENVIRONMENT_REQUIRED
-                            .replace("%world%", worldName)
-                            .replace("%environment%", bingoEnvironment.name().toLowerCase()));
-            return true;
-        }
-
         boolean existed = worldManager.getWorldFolder(worldName).isDirectory();
-        boolean loaded =
-                bingoEnvironment == null
-                        ? worldManager.loadWorld(worldName, environment, false)
-                        : worldManager.loadBingoWorld(worldName, bingoEnvironment);
+        boolean loaded = worldManager.loadWorld(worldName, environment, false);
         if (!loaded) {
             CoreMessages.sendAdminError(
                     sender, AdminMessages.ADMIN_WORLD_LOAD_FAILED.replace("%world%", worldName));
@@ -90,11 +77,7 @@ public class WorldCreateSubCommand extends BaseSubCommand {
                                         ? AdminMessages.ADMIN_WORLD_ACTION_LOADED
                                         : AdminMessages.ADMIN_WORLD_ACTION_CREATED)
                         .replace("%world%", worldName)
-                        .replace(
-                                "%environment%",
-                                (bingoEnvironment == null ? environment : bingoEnvironment)
-                                        .name()
-                                        .toLowerCase()));
+                        .replace("%environment%", environment.name().toLowerCase()));
         return true;
     }
 

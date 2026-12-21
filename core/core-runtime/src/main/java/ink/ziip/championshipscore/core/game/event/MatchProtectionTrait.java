@@ -179,7 +179,7 @@ public final class MatchProtectionTrait implements Listener, MechanicTrait<GameS
         if (isCountdownMovementFrozen(player)
                 && baseArea.getGameTypeEnum()
                         == ink.ziip.championshipscore.spi.game.GameTypeEnum.Bingo) {
-            ink.ziip.championshipscore.platform.bukkit.bingo.BingoCountdownMovement.constrain(
+            ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoCountdownMovement.constrain(
                     event);
             return;
         }

@@ -13,7 +13,7 @@ import ink.ziip.championshipscore.core.listener.BootstrapAdmissionGate;
 import ink.ziip.championshipscore.core.listener.ListenerManager;
 import ink.ziip.championshipscore.core.redis.RedisManager;
 import ink.ziip.championshipscore.games.bingo.BingoManager;
-import ink.ziip.championshipscore.games.bingo.execution.RemoteBingoManager;
+import ink.ziip.championshipscore.games.world.execution.RemoteWorldManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Server;
@@ -88,9 +88,9 @@ class BootstrapReadinessTest {
         var connection = new RedisManager(plugin);
         set(connection, "readyFuture", redis);
         set(plugin, "redisManager", connection);
-        var remote = new RemoteBingoManager(plugin);
+        var remote = new RemoteWorldManager(plugin);
         set(remote, "initialActivation", activation);
-        set(plugin, "remoteBingoManager", remote);
+        set(plugin, "remoteWorldManager", remote);
 
         // Replace external services at the graph boundary, retaining production admission and
         // scheduling.
@@ -145,8 +145,8 @@ class BootstrapReadinessTest {
         assertDenied();
         assertTrue(main.isEmpty());
         assertEquals(
-                "Remote Bingo control plane ready; worker=bingo-1",
-                MessageConfig.logText("logs.transport.bingo.ready", "bingo-1"));
+                "Remote world control plane ready, worker=bingo-1",
+                MessageConfig.logText("logs.transport.world.ready", "bingo-1"));
         inputs.get(last).complete(null);
         finish();
         assertEquals(1, logs.size());

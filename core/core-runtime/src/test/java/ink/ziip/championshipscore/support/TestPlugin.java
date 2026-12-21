@@ -6,8 +6,8 @@ import ink.ziip.championshipscore.core.chat.PublicChatMuteManager;
 import ink.ziip.championshipscore.core.command.CommandManager;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.daily.DailyManager;
-import ink.ziip.championshipscore.core.daily.DailyStatsManager;
-import ink.ziip.championshipscore.core.daily.WebLeaderboardManager;
+import ink.ziip.championshipscore.core.daily.stats.DailyStatsManager;
+import ink.ziip.championshipscore.core.daily.web.WebLeaderboardManager;
 import ink.ziip.championshipscore.core.database.DatabaseManager;
 import ink.ziip.championshipscore.core.event.EventStateStore;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -30,7 +30,7 @@ import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.spi.game.MapPreparation;
-import ink.ziip.championshipscore.spi.game.bingo.RemoteBingoControl;
+import ink.ziip.championshipscore.spi.game.world.RemoteWorldControl;
 
 import java.nio.file.Path;
 
@@ -56,7 +56,7 @@ public final class TestPlugin extends RuntimePlugin {
     private PlayerVisibilityManager visibilityManager;
     private ScopedLocatorBar locatorBar;
     private SpectatorProtocolGateway playerPackets;
-    private RemoteBingoControl remoteBingoManager;
+    private RemoteWorldControl remoteWorldManager;
     private RankManager rankManager;
     private WorldManager worldManager;
     private GlowingEntities glowingEntities;

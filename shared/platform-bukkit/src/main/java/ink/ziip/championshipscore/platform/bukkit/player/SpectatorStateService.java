@@ -7,16 +7,41 @@ import org.bukkit.potion.PotionEffectType;
 
 /** Stateless common flags; each server's spectator manager owns identity and restoration. */
 public final class SpectatorStateService {
-    private static final PotionEffect NIGHT_VISION =
-            new PotionEffect(
-                    PotionEffectType.NIGHT_VISION,
-                    PotionEffect.INFINITE_DURATION,
-                    0,
-                    true,
-                    false,
-                    false);
+    // Mode inspection must also work during configuration loading before potion registries exist.
+    private static final class Effects {
+        private static final PotionEffect NIGHT_VISION =
+                new PotionEffect(
+                        PotionEffectType.NIGHT_VISION,
+                        PotionEffect.INFINITE_DURATION,
+                        0,
+                        true,
+                        false,
+                        false);
+    }
 
     private SpectatorStateService() {}
+
+    public static boolean isSpectatorMode(GameMode mode) {
+        return mode == GameMode.SPECTATOR;
+    }
+
+    public static boolean isSpectatorPacket(
+            com.github.retrooper.packetevents.protocol.player.GameMode mode) {
+        return mode == com.github.retrooper.packetevents.protocol.player.GameMode.SPECTATOR;
+    }
+
+    public static GameMode introductionMode(boolean spectator) {
+        return spectator ? GameMode.SPECTATOR : GameMode.ADVENTURE;
+    }
+
+    public static void setDisplayVisible(
+            org.bukkit.plugin.Plugin plugin,
+            Player viewer,
+            org.bukkit.entity.Display display,
+            boolean visible) {
+        if (visible) viewer.showEntity(plugin, display);
+        else viewer.hideEntity(plugin, display);
+    }
 
     public static void apply(Player player, boolean nightVision) {
         if (player.isInsideVehicle()) player.leaveVehicle();
@@ -36,7 +61,7 @@ public final class SpectatorStateService {
     }
 
     public static void setNightVision(Player player, boolean enabled) {
-        if (enabled) player.addPotionEffect(NIGHT_VISION);
+        if (enabled) player.addPotionEffect(Effects.NIGHT_VISION);
         else player.removePotionEffect(PotionEffectType.NIGHT_VISION);
     }
 

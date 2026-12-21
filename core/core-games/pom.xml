@@ -38,6 +38,10 @@
         </dependency>
         <dependency>
             <groupId>ink.ziip</groupId>
+            <artifactId>championships-minehunt-rules</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>ink.ziip</groupId>
             <artifactId>championships-platform-bukkit</artifactId>
         </dependency>
         <dependency>

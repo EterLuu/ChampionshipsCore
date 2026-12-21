@@ -17,7 +17,7 @@ import ink.ziip.championshipscore.platform.bukkit.text.CrossServerChatText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.platform.bukkit.text.TeamChatCommandParser;
-import ink.ziip.championshipscore.protocol.CrossServerChatMessage;
+import ink.ziip.championshipscore.protocol.model.CrossServerChatMessage;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
 

@@ -29,6 +29,7 @@ const SERVER_EVIDENCE_TYPES = deepFreeze([
 const SIGNATURE_ACTIONS = {
   iamnotarobot: ['block-dig'],
   craftingfeast: ['entity-interact'],
+  minehunt: ['move', 'use-item'],
   bingo: ['move-ground', 'use-item', 'entity-interact'],
   tntrun: ['move', 'sprint', 'jump', 'swing'],
   parkourtag: ['move', 'attack', 'use-item'],
@@ -53,6 +54,7 @@ const SIGNATURE_ACTIONS = {
 const SERVER_EVIDENCE = {
   iamnotarobot: ['item', 'block-change'],
   craftingfeast: ['entity-spawn', 'scoreboard'],
+  minehunt: ['item', 'scoreboard'],
   bingo: ['item', 'scoreboard'], tntrun: ['block-change', 'scoreboard'],
   parkourtag: ['entity-destroy', 'scoreboard'], battlebox: ['entity-destroy', 'scoreboard'],
   lasershowdown: ['entity-destroy', 'scoreboard'], skywars: ['item', 'entity-destroy', 'scoreboard'],
@@ -78,6 +80,11 @@ const MATRIX_DEFINITIONS = {
     actions: ['move', 'look', 'entity-interact'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'orders'],
     checks: ['order-taking', 'guest-state', 'round-state'],
+  },
+  minehunt: {
+    token: 'minehunt', topology: 'daily-only', mechanism: 'hunter-tracking',
+    actions: ['move', 'use-item'], disconnect: ['PROGRESS'], score: ['winningFaction', 'elapsedMillis'],
+    checks: ['hunter-freeze', 'compass-cycle', 'portal-memory', 'three-world-release'],
   },
   bingo: {
     token: 'bingo', topology: 'remote-worker', mechanism: 'task-progress',
@@ -171,7 +178,8 @@ const MATRIX_DEFINITIONS = {
   },
   'frostbite-conquest': {
     token: 'frostbite-conquest', topology: 'multi-team', mechanism: 'capture-point',
-    actions: ['move', 'look', 'attack'], disconnect: ['PREPARATION', 'PROGRESS', 'END'],
+    actions: ['move', 'sprint', 'jump', 'look', 'attack', 'use-item'],
+    disconnect: ['PREPARATION', 'PROGRESS', 'END'],
     score: ['points'], checks: ['capture-point', 'supply-run', 'team-rescue', 'elimination'],
   },
   'frostbite-showdown': {

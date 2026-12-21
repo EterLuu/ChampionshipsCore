@@ -46,7 +46,7 @@
 
 - 普通正式赛每次启动有新的 `ownerSessionId`。计分项目对应 `scoringRunId`，同一项目重开可以复用。相同计分 ID 不代表旧任务仍有效。
 - `ScheduleManager.Registration` 绑定这次启动与异步计分登记。`formalRound(game)` 只有在登记有效且轮号已确定时才返回上下文。跨轮记录经 `roundHistory` 按当前上下文和类型取得，退赛或新赛程后不能通过旧上下文取回。
-- 测试会话同时有会话 ID、代次和轮号。异步结果即使来自同一张地图，也必须核对这些身份。远端另有比赛 ID、epoch 和消息序号，遵守[跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
+- 测试会话同时有会话 ID、代次和轮号。异步结果即使来自同一张地图，也必须核对这些身份。远端另有比赛 ID、epoch 和消息序号，遵守[跨服架构](../01-getting-started/02-world-remote-architecture.md)。
 
 ## 普通正式赛的推进条件
 
@@ -236,13 +236,13 @@ flowchart TD
 
 ## 远程执行的附加条件
 
-以下约束适用于跨进程交接。消息格式与运维流程见[跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。更改共享行为时同时核对 Core、Worker、平台模块和两端默认资源。
+以下约束适用于跨进程交接。Bingo 和速通猎人共享 `RemoteWorldManager`，按 Worker 与游戏槽分别准入、跟踪和恢复。一场交还期间另一槽可继续游戏。消息格式与运维流程见[跨服架构](../01-getting-started/02-world-remote-architecture.md)。更改共享行为时同时核对 Core、Worker、平台模块和两端默认资源。
 
 ### 计分与有序消息
 
 远程 Bingo 在异步创建数据库记录前登记本场唯一运行对象。清单与 `PREPARE` 按序进入目标 Worker 命令流。只有确定尚未发出准备的预留可以直接取消。已发准备须等待对应场次交还。Core 按命名空间维护一份事件订阅，核对来源、所有者、场次、代次和序号。
 
-Worker 为同一场次和代次的事件按序写盘。临时写入失败保留原事件 ID 与序号，最多重试四次。持续失败时停止该场并记录失败序号，其他场次可继续。所有模式预留最后一条释放事件后停止接收新事件，等待此前事件落盘。`RemoteBingoInbox` 将已应用动作和 SQL 确认分开重试，不能为补一次确认重复执行玩法。
+Worker 为同一场次和代次的事件按序写盘。临时写入失败保留原事件 ID 与序号，最多重试四次。持续失败时停止该场并记录失败序号，其他场次可继续。所有模式预留最后一条释放事件后停止接收新事件，等待此前事件落盘。`RemoteWorldInbox` 将已应用动作和 SQL 确认分开重试，不能为补一次确认重复执行玩法。
 
 本地 `BingoRound`、Worker 与 Core 重放统一使用 `BingoScoringEngine`。本地直接使用回合计划。`BingoTeamAdapter` 将日常负编号映射成本局计分 ID。冻结名册、逻辑格和完成 tick 决定奖励，首支达成规则的队伍进入结果及摘要。没有显式胜者时保留原摘要格式。卡片、战绩和排名不得各自推选胜者。远端 `SETTLING` 核对摘要和最后完成序号，等待同一批预写确认，心跳监控只作用于倒计时和比赛中。详见[Bingo 计分与战绩](10-bingo-development.md#计分与战绩)。
 
@@ -266,8 +266,8 @@ Worker 卡片地图视图、物品绑定与发放由 `WorkerCards` 持有。创�
 
 ### 回服与释放
 
-`WorkerDeparture` 负责清理、回程和交接。`WorkerRelease` 统一管理所有模式的单次释放、失败重试和固定事件身份。先清理，再等待对应人员真正离开。`RemoteBingoLobby` 在 Core 登录入口就绪后续期。`WorkerReturnRouter` 批量核对短期就绪信号和当前连接，旧请求不能将新席位转走。
+`WorkerDeparture` 负责清理、回程和交接。`WorkerRelease` 统一管理所有模式的单次释放、失败重试和固定事件身份。先清理，再等待对应人员真正离开。`RemoteWorldLobby` 在 Core 登录入口就绪后续期。`WorkerReturnRouter` 批量核对短期就绪信号和当前连接，旧请求不能将新席位转走。
 
 `WorkerRoundHandoff` 只接续同一赛程的相邻轮。双方任一匹配的中止命令均可打断交接。前任交还凭据记录后继场次和代次。保留下一轮仍有资格的人，清理失败则走完整退场。轮间的独占不能被无关开局抢走。
 
-`WorkerMatchJournal` 在改动世界前保存占用。重启先重放待发事件，再处理遗留占用。普通重建由替换进程确认三个新维度与旧 UUID 集合无交集，开发复用必须前后配置均明确允许。正式运行、测试和中止均核对真实 `RELEASED`。`FINISHED` 或 `ABORTED` 只说明比赛终态。恢复与验收见[交还规则](10-bingo-development.md#远端提交与资源交还)和[故障矩阵](../05-validation/07-bingo-regression.md#故障矩阵)。
+`WorkerMatchJournal` 在改动世界前保存占用。重启先重放待发事件，再处理遗留占用。正常换代由同一进程确认该槽三个新维度与旧 UUID 集合无交集，开发复用必须前后配置均明确允许。正式运行、测试和中止均核对真实 `RELEASED`。`FINISHED` 或 `ABORTED` 只说明比赛终态。恢复与验收见[交还规则](10-bingo-development.md#远端提交与资源交还)和[故障矩阵](../05-validation/07-bingo-regression.md#故障矩阵)。

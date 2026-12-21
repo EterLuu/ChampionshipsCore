@@ -2,8 +2,8 @@ package ink.ziip.championshipscore.games.bingo.execution;
 
 import ink.ziip.championshipscore.games.bingo.task.pool.PoolEntrySpec;
 import ink.ziip.championshipscore.games.bingo.task.pool.TaskPoolSpec;
-import ink.ziip.championshipscore.protocol.BingoContentCatalog;
-import ink.ziip.championshipscore.protocol.BingoTaskSpec;
+import ink.ziip.championshipscore.protocol.bingo.BingoContentCatalog;
+import ink.ziip.championshipscore.protocol.bingo.BingoTaskSpec;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

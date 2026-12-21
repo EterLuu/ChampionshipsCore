@@ -11,45 +11,19 @@ import ink.ziip.championshipscore.games.bingo.task.PotionTask;
 import ink.ziip.championshipscore.games.bingo.task.StatisticHandle;
 import ink.ziip.championshipscore.games.bingo.task.StatisticTask;
 import ink.ziip.championshipscore.games.bingo.task.pool.Dimension;
-import ink.ziip.championshipscore.platform.bukkit.bingo.FrozenBingoTaskText;
-import ink.ziip.championshipscore.support.BingoMessages;
+import ink.ziip.championshipscore.platform.bukkit.bingo.presentation.FrozenBingoTaskText;
 
 import org.bukkit.Statistic;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Path;
 import java.util.List;
 
+@org.junit.jupiter.api.extension.ExtendWith(
+        ink.ziip.championshipscore.core.config.ConfigurationStateExtension.class)
 class BingoTaskSpecMapperTest {
-    @TempDir Path directory;
-    private MessageService messages;
-
-    @BeforeEach
-    void openMessages() {
-        messages = BingoMessages.open(directory, "en_US");
-    }
-
-    @AfterEach
-    void closeMessages() {
-        messages.close();
-    }
-
     @Test
-    void missingPresentationServiceFailsInsteadOfPublishingAnIncompleteSnapshot() {
-        messages.close();
-        assertThrows(
-                RuntimeException.class,
-                () ->
-                        BingoTaskSpecMapper.toSpecs(
-                                List.of(
-                                        new GameTask(
-                                                new PotionTask(
-                                                        PotionTask.Form.SPLASH,
-                                                        "strength",
-                                                        2,
-                                                        Dimension.NETHER)))));
+    void bundledPresentationIsAvailableBeforeAnyLocalBingoMatch() {
+        assertTrue(MessageService.global().has("task.collect_potion"));
     }
 
     @Test
@@ -95,18 +69,17 @@ class BingoTaskSpecMapperTest {
     }
 
     @Test
-    void localeReloadChangesNewNamesButNeverMutatesAnExistingSnapshot() throws Exception {
+    void messageReloadChangesNewNamesButNeverMutatesAnExistingSnapshot() throws Exception {
         var task =
                 new GameTask(
                         new PotionTask(PotionTask.Form.SPLASH, "strength", 2, Dimension.NETHER));
         var before = BingoTaskSpecMapper.toSpecs(List.of(task)).getFirst();
         var originalAttributes = java.util.Map.copyOf(before.attributes());
-        var file = directory.resolve("games/bingo/lang/en_US.yml").toFile();
-        var document = YamlConfiguration.loadConfiguration(file);
-        document.set("task.presentation.item-name", "&bChanged %name% / %literal%");
-        document.set("task.collect_potion", "changed lore");
-        document.save(file);
-        messages.reload("", "en_US");
+        var document = ink.ziip.championshipscore.support.BundledYaml.load("message.yml");
+        document.set("games.Bingo.task.presentation.item-name", "<info>Changed %name% / %literal%");
+        document.set("games.Bingo.task.collect-potion", "changed lore");
+        ink.ziip.championshipscore.support.MessageConfigurations.defaults()
+                .loadFromConfiguration(document);
         var after = BingoTaskSpecMapper.toSpecs(List.of(task)).getFirst();
         assertNotEquals(
                 before.attributes().get("display.name"), after.attributes().get("display.name"));

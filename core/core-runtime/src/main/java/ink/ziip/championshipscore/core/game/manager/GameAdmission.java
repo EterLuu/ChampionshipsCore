@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.core.game.start.RoundMap;
 import ink.ziip.championshipscore.core.game.start.StartTargets;
 import ink.ziip.championshipscore.core.game.start.SubArenaSupport;
 import ink.ziip.championshipscore.core.game.start.TeamLimits;
+import ink.ziip.championshipscore.core.game.world.LocalWorldGame;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
@@ -20,6 +21,7 @@ import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.game.bingo.BingoStartRequest;
+import ink.ziip.championshipscore.spi.game.world.WorldStartRequest;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -38,20 +40,25 @@ public class GameAdmission {
         this.games = games;
     }
 
-    synchronized boolean startLocalBingo(@NotNull BingoStartRequest<ChampionshipTeam> request) {
-        return games.bingo()
-                .startLocal(
-                        request,
-                        area ->
-                                startMulti(
-                                        GameTypeEnum.Bingo,
-                                        area,
-                                        request.showIntroduction(),
-                                        request.runMode(),
-                                        request.teams().isEmpty()
-                                                ? startTeams(GameTypeEnum.Bingo, request.runMode())
-                                                : request.teams(),
-                                        ArenaSelection.all()));
+    boolean localWorldReady(WorldStartRequest<ChampionshipTeam> request) {
+        return games.getAreaManager(request.game()) instanceof LocalWorldGame local
+                && local.localWorldReady();
+    }
+
+    synchronized boolean startLocalWorld(WorldStartRequest<ChampionshipTeam> request) {
+        if (!(games.getAreaManager(request.game()) instanceof LocalWorldGame local)) return false;
+        return local.startLocalWorld(
+                request,
+                area ->
+                        startMulti(
+                                request.game(),
+                                area,
+                                request.showIntroduction(),
+                                request.runMode(),
+                                request.teams().isEmpty()
+                                        ? startTeams(request.game(), request.runMode())
+                                        : request.teams(),
+                                ArenaSelection.all()));
     }
 
     public synchronized boolean startFinale(
@@ -156,7 +163,7 @@ public class GameAdmission {
             @NotNull GameRunMode runMode,
             @NotNull List<ChampionshipTeam> teams) {
         if (teams.isEmpty()) return CompletableFuture.completedFuture(false);
-        return games.getBingoExecutionRouter()
+        return games.getWorldExecutionRouter()
                 .start(new BingoStartRequest<>(area, showIntroduction, runMode, teams));
     }
 
@@ -165,9 +172,9 @@ public class GameAdmission {
             boolean showIntroduction,
             @NotNull GameRunMode runMode,
             @NotNull List<ChampionshipTeam> teams,
-            @NotNull ink.ziip.championshipscore.protocol.BingoVariantRules variant) {
+            @NotNull ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules variant) {
         if (teams.isEmpty()) return CompletableFuture.completedFuture(false);
-        return games.getBingoExecutionRouter()
+        return games.getWorldExecutionRouter()
                 .start(new BingoStartRequest<>(area, showIntroduction, runMode, teams, variant));
     }
 
@@ -175,7 +182,7 @@ public class GameAdmission {
             GameTypeEnum game, RoundMap target, boolean introduction) {
         var teams = startTeams(game, GameRunMode.EVENT);
         if (game == GameTypeEnum.Bingo)
-            return games.getBingoExecutionRouter()
+            return games.getWorldExecutionRouter()
                     .start(
                             new BingoStartRequest<>(
                                     target.name(), introduction, GameRunMode.EVENT, teams));
@@ -218,7 +225,7 @@ public class GameAdmission {
 
     public boolean canStartBingo(
             @NotNull String area, boolean showIntroduction, @NotNull GameRunMode runMode) {
-        return games.getBingoExecutionRouter()
+        return games.getWorldExecutionRouter()
                 .canStart(
                         new BingoStartRequest<>(
                                 area,
@@ -229,7 +236,7 @@ public class GameAdmission {
 
     public boolean canStartBingo(
             String map, boolean introduction, GameRunMode mode, List<ChampionshipTeam> teams) {
-        return games.getBingoExecutionRouter()
+        return games.getWorldExecutionRouter()
                 .canStart(new BingoStartRequest<>(map, introduction, mode, teams));
     }
 
@@ -452,6 +459,12 @@ public class GameAdmission {
         String failure =
                 validateRoster(game, teams, introduction, mode, ChampionshipTeam::getMembers);
         if (failure != null) return failure;
+        if (game == GameTypeEnum.MineHunt
+                && !GameStartRules.mineHuntRoster(
+                        mode,
+                        teams.size(),
+                        teams.stream().mapToLong(t -> t.getMembers().size()).sum()))
+            return MessageConfig.codeText("games.MineHunt.daily-only");
         if (mode != GameRunMode.DAILY && FinaleGameRegistry.isRegistered(game) && teams.size() == 2)
             return FinaleRoster.capture(game, teams.get(0), teams.get(1), false).failure();
         return null;

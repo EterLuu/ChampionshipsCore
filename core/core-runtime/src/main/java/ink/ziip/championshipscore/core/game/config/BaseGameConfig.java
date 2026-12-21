@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.world.template.TemplateConfigNormalizer;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
@@ -98,6 +99,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         if (timer != null) return timer;
         var games = games();
         return switch (gameType()) {
+            case MineHunt -> 0;
             case Bingo -> games.bingo().rules().defaultTimer();
             case ParkourTag -> games.parkourTag().rules().defaultTimer();
             case BattleBox -> games.battleBox().rules().defaultTimer();
@@ -376,13 +378,13 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     }
 
     public GameMode getIntroductionGameMode() {
-        return "SPECTATOR".equalsIgnoreCase(introductionGameModeName)
-                ? GameMode.SPECTATOR
-                : GameMode.ADVENTURE;
+        return SpectatorStateService.introductionMode(
+                "SPECTATOR".equalsIgnoreCase(introductionGameModeName));
     }
 
     public void setIntroductionGameMode(GameMode gameMode) {
-        introductionGameModeName = gameMode == GameMode.SPECTATOR ? "SPECTATOR" : "ADVENTURE";
+        introductionGameModeName =
+                SpectatorStateService.isSpectatorMode(gameMode) ? "SPECTATOR" : "ADVENTURE";
     }
 
     public void setCountdownBlockDisappearanceBounds(Vector pos1, Vector pos2) {
@@ -427,7 +429,9 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
 
     /** Create the complete draft once, before the manager registers any runtime instances. */
     public final boolean createDraft(Path pluginFolder, @Nullable String worldName) {
-        return initializeNewConfiguration(pluginFolder) && finishDraft();
+        return !(this instanceof WorldGameConfig)
+                && initializeNewConfiguration(pluginFolder)
+                && finishDraft();
     }
 
     private boolean finishDraft() {

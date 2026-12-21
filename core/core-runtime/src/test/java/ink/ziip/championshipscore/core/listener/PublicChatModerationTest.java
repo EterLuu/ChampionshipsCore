@@ -21,7 +21,7 @@ import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.core.player.identity.PlayerUuidLookupException;
-import ink.ziip.championshipscore.protocol.CrossServerChatMessage;
+import ink.ziip.championshipscore.protocol.model.CrossServerChatMessage;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import io.papermc.paper.chat.ChatRenderer;

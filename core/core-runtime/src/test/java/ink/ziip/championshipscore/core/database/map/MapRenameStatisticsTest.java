@@ -2,12 +2,12 @@ package ink.ziip.championshipscore.core.database.map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.daily.DailyPkwRecordType;
-import ink.ziip.championshipscore.core.daily.LaserShowdownStats;
 import ink.ziip.championshipscore.core.daily.entry.DailyMapStatEntry;
 import ink.ziip.championshipscore.core.daily.entry.DailyMatchAward;
 import ink.ziip.championshipscore.core.daily.entry.DailyMatchResultEntry;
 import ink.ziip.championshipscore.core.daily.entry.DailyPkwRecordEntry;
+import ink.ziip.championshipscore.core.daily.stats.DailyPkwRecordType;
+import ink.ziip.championshipscore.core.daily.stats.LaserShowdownStats;
 import ink.ziip.championshipscore.core.database.ConnectionSource;
 import ink.ziip.championshipscore.core.database.daily.DailyStatsDaoImpl;
 import ink.ziip.championshipscore.core.world.template.MapTemplateStore;

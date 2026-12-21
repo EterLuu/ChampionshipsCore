@@ -4,8 +4,8 @@ import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.core.game.instance.GameRun;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 
-import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.player.*;
@@ -206,7 +206,7 @@ public final class ScopedEventRouter implements Listener, AutoCloseable {
     private boolean excluded(Player player) {
         return player != null
                 && (actors.isExcludedFromGameplay(player.getUniqueId())
-                        || player.getGameMode() == GameMode.SPECTATOR);
+                        || SpectatorStateService.isSpectatorMode(player.getGameMode()));
     }
 
     private void dispatch(Route route, Event event) {

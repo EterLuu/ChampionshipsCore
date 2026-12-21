@@ -11,7 +11,7 @@ import ink.ziip.championshipscore.games.buildmart.reference.ReferenceBuilder;
 import ink.ziip.championshipscore.games.buildmart.state.BuildSlot;
 import ink.ziip.championshipscore.games.buildmart.state.TeamBuildState;
 import ink.ziip.championshipscore.games.registry.GameModule;
-import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
+import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.Color;

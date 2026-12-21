@@ -9,7 +9,7 @@ public enum TemplateConsumptionMode {
     CONSUMABLE;
 
     public static boolean isTemplateManaged(GameTypeEnum game) {
-        return game != null && game != GameTypeEnum.Bingo;
+        return game != null && game != GameTypeEnum.Bingo && game != GameTypeEnum.MineHunt;
     }
 
     public static TemplateConsumptionMode defaultFor(GameTypeEnum game) {
@@ -36,7 +36,8 @@ public enum TemplateConsumptionMode {
                     BuildMart,
                     TGTTOS ->
                     CONSUMABLE;
-            case Bingo -> throw new IllegalArgumentException("Bingo owns its dimensions");
+            case Bingo, MineHunt ->
+                    throw new IllegalArgumentException(game.name() + " owns its dimensions");
         };
     }
 }

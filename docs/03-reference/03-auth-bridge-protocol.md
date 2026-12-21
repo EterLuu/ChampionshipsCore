@@ -117,7 +117,7 @@ access:
 
 `ProxyForwardingTicket` 用于 BungeeCord 到 Paper 和 Folia 的后端握手。AuthProxy 清除传入的 `;cct=` 标记，每次连接按需重新签发。v1 头部包含版本、签发时间、12 字节随机数与 Bot 标志。HMAC-SHA256 覆盖头部、UUID、规范化用户名和客户端 IP。票据用无填充 Base64URL 编码。
 
-AuthBridge 和 Bingo Worker 分别验证时间、签名和随机数重放。`forwarding-ticket.hmac-secret` 独立于 API 密钥。`forwarding-ticket.mode` 默认 `DISABLED`，`OPTIONAL` 允许缺票但拒绝无效票，`REQUIRED` 必须持有效票。切换顺序见[代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)。票据不能替代游戏内 AuthMe 登录。
+AuthBridge 和 World Worker 分别验证时间、签名和随机数重放。`forwarding-ticket.hmac-secret` 独立于 API 密钥。`forwarding-ticket.mode` 默认 `DISABLED`，`OPTIONAL` 允许缺票但拒绝无效票，`REQUIRED` 必须持有效票。切换顺序见[代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)。票据不能替代游戏内 AuthMe 登录。
 
 ## 7. 测试和验收
 

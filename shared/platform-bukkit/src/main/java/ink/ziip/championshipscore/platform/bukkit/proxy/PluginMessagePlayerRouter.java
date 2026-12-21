@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.platform.bukkit.proxy;
 
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
-import ink.ziip.championshipscore.protocol.PlayerRoute;
+import ink.ziip.championshipscore.protocol.model.PlayerRoute;
 import ink.ziip.championshipscore.protocol.transport.PlayerRoutingGateway;
 import ink.ziip.championshipscore.protocol.transport.RouteReceipt;
 

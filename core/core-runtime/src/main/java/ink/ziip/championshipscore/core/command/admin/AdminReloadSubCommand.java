@@ -38,6 +38,33 @@ public class AdminReloadSubCommand extends BaseSubCommand {
             @NotNull Command command,
             @NotNull String label,
             @NotNull String[] args) {
+        if (args.length == 1 && args[0].equalsIgnoreCase("minehunt")) {
+            if (!RELOAD_IN_PROGRESS.compareAndSet(false, true)) {
+                CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_RELOAD_ALREADY_RUNNING);
+                return true;
+            }
+            try {
+                var games = plugin.getConfigurationManager().getGamesConfig();
+                games.reloadMineHuntWorlds();
+                var manager =
+                        plugin.getGameManager()
+                                .getAreaManager(
+                                        ink.ziip.championshipscore.spi.game.GameTypeEnum.MineHunt);
+                if (manager != null) manager.refreshMapInstances("minehunt");
+                CoreMessages.sendAdminSuccess(
+                        sender, MessageConfig.codeText("games.MineHunt.reloaded"));
+            } catch (Exception failure) {
+                plugin.getLogger()
+                        .log(
+                                java.util.logging.Level.WARNING,
+                                "Invalid MineHunt world settings",
+                                failure);
+                CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_RELOAD_CONFIG_FAILED);
+            } finally {
+                RELOAD_IN_PROGRESS.set(false);
+            }
+            return true;
+        }
         if (args.length != 1 || !args[0].equalsIgnoreCase("--confirm")) {
             sendUsage(sender);
             return true;
@@ -270,9 +297,10 @@ public class AdminReloadSubCommand extends BaseSubCommand {
             int redisMaxDeliveries,
             long redisReconciliationSeconds,
             String bingoExecutionMode,
-            String bingoWorkerId,
-            String bingoWorkerServer,
-            String bingoProxyChannel,
+            String mineHuntExecutionMode,
+            String worldWorkerId,
+            String worldWorkerServer,
+            String worldProxyChannel,
             int aceRaceCopies,
             int parkourWarriorCopies) {
 
@@ -290,9 +318,10 @@ public class AdminReloadSubCommand extends BaseSubCommand {
                     CCConfig.REDIS_MAX_DELIVERIES,
                     CCConfig.REDIS_RECONCILIATION_SECONDS,
                     CCConfig.BINGO_EXECUTION_MODE,
-                    CCConfig.BINGO_WORKER_ID,
-                    CCConfig.BINGO_WORKER_SERVER,
-                    CCConfig.BINGO_PROXY_CHANNEL,
+                    CCConfig.MINEHUNT_EXECUTION_MODE,
+                    CCConfig.WORLD_WORKER_ID,
+                    CCConfig.WORLD_WORKER_SERVER,
+                    CCConfig.WORLD_PROXY_CHANNEL,
                     plugin.getConfigurationManager()
                             .getCCConfig()
                             .dailyGame(ink.ziip.championshipscore.spi.game.GameTypeEnum.AceRace)
@@ -318,11 +347,12 @@ public class AdminReloadSubCommand extends BaseSubCommand {
                     || redisMaxDeliveries != CCConfig.REDIS_MAX_DELIVERIES
                     || redisReconciliationSeconds != CCConfig.REDIS_RECONCILIATION_SECONDS)
                 changed.add("redis.*");
-            if (!Objects.equals(bingoExecutionMode, CCConfig.BINGO_EXECUTION_MODE)
-                    || !Objects.equals(bingoWorkerId, CCConfig.BINGO_WORKER_ID)
-                    || !Objects.equals(bingoWorkerServer, CCConfig.BINGO_WORKER_SERVER)
-                    || !Objects.equals(bingoProxyChannel, CCConfig.BINGO_PROXY_CHANNEL))
-                changed.add("bingo.execution/worker/proxy");
+            if (!Objects.equals(mineHuntExecutionMode, CCConfig.MINEHUNT_EXECUTION_MODE)
+                    || !Objects.equals(bingoExecutionMode, CCConfig.BINGO_EXECUTION_MODE)
+                    || !Objects.equals(worldWorkerId, CCConfig.WORLD_WORKER_ID)
+                    || !Objects.equals(worldWorkerServer, CCConfig.WORLD_WORKER_SERVER)
+                    || !Objects.equals(worldProxyChannel, CCConfig.WORLD_PROXY_CHANNEL))
+                changed.add("world-games.execution/worker/proxy");
             if (aceRaceCopies
                     != plugin.getConfigurationManager()
                             .getCCConfig()
@@ -347,7 +377,7 @@ public class AdminReloadSubCommand extends BaseSubCommand {
             @NotNull Command command,
             @NotNull String label,
             @NotNull String[] args) {
-        if (args.length == 1) return complete(List.of("--confirm"), args[0]);
+        if (args.length == 1) return complete(List.of("--confirm", "minehunt"), args[0]);
         return Collections.emptyList();
     }
 }

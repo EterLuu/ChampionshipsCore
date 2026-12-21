@@ -26,7 +26,8 @@ public enum GameTypeEnum {
     LaserBox(Layout.PAIRED_COPIES),
     SulfurSoccer,
     CraftingFeast(Layout.SUB_ARENAS),
-    IAmNotARobot(Layout.SUB_ARENAS);
+    IAmNotARobot(Layout.SUB_ARENAS),
+    MineHunt;
 
     public static boolean coversChaserRounds(int members, int rounds, int limit) {
         return (long) members * limit >= rounds;

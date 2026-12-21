@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.core.presentation.display;
 
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
+
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -9,10 +11,10 @@ public final class DisplayAudience {
     private DisplayAudience() {}
 
     public static void show(Plugin plugin, Player viewer, Display display) {
-        viewer.showEntity(plugin, display);
+        SpectatorStateService.setDisplayVisible(plugin, viewer, display, true);
     }
 
     public static void hide(Plugin plugin, Player viewer, Display display) {
-        viewer.hideEntity(plugin, display);
+        SpectatorStateService.setDisplayVisible(plugin, viewer, display, false);
     }
 }

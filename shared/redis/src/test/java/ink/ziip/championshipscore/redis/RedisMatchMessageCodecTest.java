@@ -4,22 +4,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import ink.ziip.championshipscore.protocol.BinaryProtocolCodec;
-import ink.ziip.championshipscore.protocol.BingoDeck;
-import ink.ziip.championshipscore.protocol.BingoIntroductionMode;
-import ink.ziip.championshipscore.protocol.BingoPresentation;
-import ink.ziip.championshipscore.protocol.BingoRuntimeRules;
-import ink.ziip.championshipscore.protocol.BingoScoringRules;
-import ink.ziip.championshipscore.protocol.BingoStartRules;
-import ink.ziip.championshipscore.protocol.BingoTaskSpec;
-import ink.ziip.championshipscore.protocol.DeterministicIds;
 import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.MatchRunMode;
-import ink.ziip.championshipscore.protocol.ParticipantRole;
-import ink.ziip.championshipscore.protocol.PlayerSnapshot;
-import ink.ziip.championshipscore.protocol.PresentationBundle;
 import ink.ziip.championshipscore.protocol.ProtocolVersion;
-import ink.ziip.championshipscore.protocol.TeamSnapshot;
+import ink.ziip.championshipscore.protocol.bingo.BingoDeck;
+import ink.ziip.championshipscore.protocol.bingo.BingoTaskSpec;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoIntroductionMode;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRuntimeRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoScoringRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoStartRules;
+import ink.ziip.championshipscore.protocol.codec.BinaryProtocolCodec;
+import ink.ziip.championshipscore.protocol.codec.DeterministicIds;
+import ink.ziip.championshipscore.protocol.model.ParticipantRole;
+import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
+import ink.ziip.championshipscore.protocol.model.PresentationBundle;
+import ink.ziip.championshipscore.protocol.model.TeamSnapshot;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 import ink.ziip.championshipscore.protocol.transport.MatchInboundMessage;
 
 import io.lettuce.core.Range;
@@ -56,6 +56,7 @@ class RedisMatchMessageCodecTest {
                         messageId,
                         Base64.getEncoder().encodeToString(binary.encodeManifest(manifest)));
 
+        fields.put("workerId", manifest.workerId());
         MatchInboundMessage decoded = new RedisMatchMessageCodec().decode(fields);
         assertEquals(
                 manifest, assertInstanceOf(MatchInboundMessage.Manifest.class, decoded).manifest());
@@ -68,7 +69,7 @@ class RedisMatchMessageCodecTest {
     @Test
     void eventKeepsItsWorkerIdentityAndChecksTheSequenceAndKind() {
         var event =
-                ink.ziip.championshipscore.protocol.MatchMessages.event(
+                ink.ziip.championshipscore.protocol.model.MatchMessages.event(
                         MATCH,
                         1,
                         7,
@@ -104,6 +105,8 @@ class RedisMatchMessageCodecTest {
     private static Map<String, String> fields(String kind, UUID messageId, String payload) {
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("kind", kind);
+        fields.put("slotId", "bingo");
+        fields.put("gameType", "BINGO");
         fields.put("messageId", messageId.toString());
         fields.put("matchId", MATCH.toString());
         fields.put("epoch", "1");
@@ -156,7 +159,7 @@ class RedisMatchMessageCodecTest {
         var config =
                 new RedisTransportConfig(
                         uri, namespace, manifest.workerId(), 100, Duration.ofSeconds(5));
-        String key = namespace + ":bingo:presentation:" + bundle.bundleId();
+        String key = namespace + ":world:presentation:" + bundle.bundleId();
         var probe = RedisClient.create(uri);
         try (var redis = probe.connect();
                 var sender = new RedisMatchTransport(config)) {
@@ -214,7 +217,7 @@ class RedisMatchMessageCodecTest {
                         BingoIntroductionMode.ADVENTURE,
                         null,
                         null,
-                        new BingoPresentation(java.util.Map.of())),
+                        new WorldMatchPresentation(java.util.Map.of())),
                 BingoDeck.shared(
                         List.of(
                                 new BingoTaskSpec(

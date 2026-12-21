@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.redis;
 
+import ink.ziip.championshipscore.protocol.GameType;
+
 import java.time.Duration;
 import java.util.Objects;
 
@@ -8,8 +10,31 @@ public record RedisTransportConfig(
         String namespace,
         String workerId,
         long approximateMaxStreamLength,
-        Duration commandTimeout) {
+        Duration commandTimeout,
+        String slotId) {
+    public RedisTransportConfig(
+            String uri,
+            String namespace,
+            String workerId,
+            long approximateMaxStreamLength,
+            Duration commandTimeout) {
+        this(
+                uri,
+                namespace,
+                workerId,
+                approximateMaxStreamLength,
+                commandTimeout,
+                GameType.BINGO.slotId());
+    }
+
+    public RedisTransportConfig withSlot(String slot) {
+        if (slotId.equals(slot)) return this;
+        return new RedisTransportConfig(
+                uri, namespace, workerId, approximateMaxStreamLength, commandTimeout, slot);
+    }
+
     public RedisTransportConfig {
+        GameType.fromSlot(slotId);
         Objects.requireNonNull(uri, "uri");
         Objects.requireNonNull(namespace, "namespace");
         Objects.requireNonNull(workerId, "workerId");
@@ -26,14 +51,14 @@ public record RedisTransportConfig(
     }
 
     public String commandStream() {
-        return namespace + ":bingo:commands:" + workerId;
+        return namespace + ":world:commands:" + workerId + ":" + slotId;
     }
 
     public String lobbyKey() {
-        return namespace + ":bingo:lobby:" + workerId;
+        return namespace + ":world:lobby:" + workerId;
     }
 
     public String eventStream() {
-        return namespace + ":bingo:events";
+        return namespace + ":world:events:" + workerId + ":" + slotId;
     }
 }

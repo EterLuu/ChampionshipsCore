@@ -93,7 +93,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     }
 
     public static GameMode clientMode(GameMode mode, boolean scope) {
-        return scope && mode == GameMode.SPECTATOR ? GameMode.ADVENTURE : mode;
+        return scope && SpectatorStateService.isSpectatorPacket(mode) ? GameMode.ADVENTURE : mode;
     }
 
     static float clientMode(float value, boolean scope) {
@@ -332,7 +332,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         connection.mode =
                 new Mode(
                         gameSpectatorScope.test(connection.id),
-                        mode == org.bukkit.GameMode.SPECTATOR);
+                        SpectatorStateService.isSpectatorMode(mode));
         boolean projected = connection.mode.projected();
         if (!projected) connection.controls = null;
         if (previous == projected) return;
@@ -403,7 +403,9 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                         byte flags = NativeEntityPackets.sharedFlags(target.player);
                         int entityId = target.entityId;
                         var mode = GameMode.valueOf(target.player.getGameMode().name());
-                        if (cleanup && target.mode.projected() && mode == GameMode.SPECTATOR)
+                        if (cleanup
+                                && target.mode.projected()
+                                && SpectatorStateService.isSpectatorPacket(mode))
                             send(
                                     target.player,
                                     new WrapperPlayServerChangeGameState(

@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
+import ink.ziip.championshipscore.core.daily.party.DailyPartyManager;
+import ink.ziip.championshipscore.core.daily.queue.DailyQueue;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.core.test.*;

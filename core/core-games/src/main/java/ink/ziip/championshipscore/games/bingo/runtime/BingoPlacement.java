@@ -4,16 +4,15 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.bingo.game.BingoRoundPlan;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoPermanentEffects;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoStarterKit;
 import ink.ziip.championshipscore.games.registry.GameModule;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
+import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoWorldRules;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.platform.bukkit.world.SafeScatterService;
-import ink.ziip.championshipscore.protocol.BingoRemix;
+import ink.ziip.championshipscore.platform.bukkit.world.generation.SafeScatterService;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -46,14 +45,12 @@ final class BingoPlacement {
                         player ->
                                 area.slot().isCurrentParticipantConnection(generation, player)
                                         && area.isGameplayParticipant(player));
-        World world = Bukkit.getWorld(area.slot().getWorldName());
-        if (world == null) {
-            // The persistent bingo world should have been created at startup; without it we can't
-            // play.
+        var generationWorlds = area.generation();
+        if (generationWorlds != area.slot().getGameConfig().triad()) {
             area.missingWorld();
             return;
         }
-
+        World world = generationWorlds.overworld();
         var plan =
                 BingoRoundPlan.create(
                         plugin.getGameManager().manager(GameModule.BINGO).taskGenerator(),
@@ -154,9 +151,8 @@ final class BingoPlacement {
         long generation = area.slot().captureGameGeneration();
         World world =
                 area.activeVariant.remix() == BingoRemix.NETHER
-                        ? Bukkit.getWorld(WorldManager.BINGO_NETHER)
-                        : null;
-        if (world == null) world = Bukkit.getWorld(area.slot().getWorldName());
+                        ? area.generation().nether()
+                        : area.generation().overworld();
         area.scatterManager.scatterWithResult(
                 world,
                 players,
@@ -206,13 +202,9 @@ final class BingoPlacement {
     }
 
     private void applyVariantWorldRules() {
-        for (String name :
-                new String[] {
-                    WorldManager.BINGO_OVERWORLD, WorldManager.BINGO_NETHER, WorldManager.BINGO_END
-                }) {
-            World variantWorld = Bukkit.getWorld(name);
-            if (variantWorld != null)
-                BingoWorldRules.applyVariant(variantWorld, area.activeVariant);
+        for (World world : area.generation().worlds()) {
+            BingoWorldRules.applyPhase(world, BingoWorldRules.Phase.RUNNING, false);
+            BingoWorldRules.applyVariant(world, area.activeVariant);
         }
     }
 }

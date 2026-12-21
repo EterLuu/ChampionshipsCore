@@ -36,7 +36,7 @@ test('runner flees the cod head, and a holder can be fooled by a closer mannequi
   ctx.entities.delete(4);
   assert.equal(step(ctx, 10).find(p => p.name === 'attack').data.entityId, 3);
 });
-test('pickup clicks the paired loot hitbox with a relative hit point and respects a worn vest', () => {
+test('pickup clicks the paired loot hitbox with a relative hit point and keeps passive tools in slot', () => {
   const ctx = ctxFor();
   entity(ctx, 2, 'interaction', 4.1);
   entity(ctx, 3, 'interaction', 6, { y: 64.8 });
@@ -44,8 +44,8 @@ test('pickup clicks the paired loot hitbox with a relative hit point and respect
   const click = step(ctx).find(p => p.name === 'use_entity');
   assert.equal(click.data.target, 3);
   assert.deepEqual(click.data.location, { x: -0.5, y: 0.65, z: 0 });
-  ctx.hotbar[0] = { name: 'paper' };
-  ctx.hotbar[1] = { name: 'trident' };
+  ctx.hotbar[0] = { name: 'leather_chestplate' };
+  ctx.hotbar[1] = { name: 'totem_of_undying' };
   assert.ok(!step(ctx, 20).some(p => p.name === 'use_entity' || p.name === 'use_item'));
   ctx.hotbar[1] = null;
   assert.equal(step(ctx).find(p => p.name === 'use_entity').data.target, 3);

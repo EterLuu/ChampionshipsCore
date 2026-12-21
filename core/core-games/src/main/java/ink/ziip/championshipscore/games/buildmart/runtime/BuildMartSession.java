@@ -27,6 +27,7 @@ import ink.ziip.championshipscore.games.buildmart.reference.ReferenceBuilder;
 import ink.ziip.championshipscore.games.buildmart.state.BuildSlot;
 import ink.ziip.championshipscore.games.buildmart.state.TeamBuildState;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -423,7 +424,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
             if (player == null
                     || !player.isOnline()
                     || player.isDead()
-                    || player.getGameMode() == GameMode.SPECTATOR
+                    || SpectatorStateService.isSpectatorMode(player.getGameMode())
                     || !isGameplayParticipant(player)) continue;
             ItemStack rocket = new ItemStack(Material.FIREWORK_ROCKET, 1);
             FireworkMeta meta = (FireworkMeta) rocket.getItemMeta();

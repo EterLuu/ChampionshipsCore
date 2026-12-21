@@ -22,7 +22,7 @@
 
 Core 与 Worker 的比赛聊天使用 `玩家名 <队名> » 消息` 格式，日常聊天保留 `[标签] 玩家名 » 消息` 格式；加入/退出消息和 TAB 使用 `[标签] 玩家名` 格式。队伍颜色、活动选手状态和聊天模式由共享的 `PlayerPresentation` 提供，跨服聊天也保留发送方的模式。拥有 `cc.admin` 或 `cc.refuge` 的玩家可在公共聊天中使用 颜色、加粗和下划线，也支持十六进制颜色，跨服转发会保留这些格式。Worker 按本局名单向每个客户端发送队伍颜色。观众也能看到队色，重连时会收到完整的队伍信息。选手使用 `/teammsg` 或 `/tm` 发送的队聊只投递给本局同队选手。
 
-启用 Redis 后，Core 和 Bingo Worker 的普通聊天会写入同一命名空间的聊天流，再由每个实例各自的 consumer group 投递给本服玩家和控制台。聊天依赖稳定且唯一的 Core `redis.instance-id` 与 Worker `worker-id`；重复 ID 会共享消费进度并造成实例漏收。Redis 不可用时，本服聊天由 Paper/Folia 正常显示，跨服转发暂停。`/teammsg` 始终只面向当前比赛队伍。
+World Worker 只向同一场次的玩家发送普通聊天，等待区禁止发言。启用 Redis 后，Core 的普通聊天会写入同一命名空间的聊天流，再由各 Core 实例的 consumer group 投递给本服玩家和控制台。聊天依赖稳定且唯一的 Core `redis.instance-id`；重复 ID 会共享消费进度并造成实例漏收。Redis 不可用时，本服聊天由 Paper/Folia 正常显示，跨服转发暂停。`/teammsg` 始终只面向当前比赛队伍。
 
 ## PlaceholderAPI
 
@@ -91,7 +91,7 @@ Core 与 Worker 共用这些展示规则。DAILY 临时队伍与正式队伍数�
 
 ### Tab 玩家列表
 
-Core 和 Bingo Worker 上，每位玩家的 Tab 都保留当前服务器的所有在线玩家。跨世界、参赛队伍、旁观角色、隐身效果和游戏实体隐藏不改变名单；真实下线才移除，重连恢复头像、名称、延迟及正常排序。两服的 TAB 插件均关闭按世界过滤及固定槽位布局。实体显隐与名单更新分开处理，见 [旁观、实体显隐与 Tab 契约](../04-development/03-spectator-visibility-contract.md)。
+Core 和 World Worker 上，每位玩家的 Tab 都保留当前服务器的所有在线玩家。跨世界、参赛队伍、旁观角色、隐身效果和游戏实体隐藏不改变名单；真实下线才移除，重连恢复头像、名称、延迟及正常排序。两服的 TAB 插件均关闭按世界过滤及固定槽位布局。实体显隐与名单更新分开处理，见 [旁观、实体显隐与 Tab 契约](../04-development/03-spectator-visibility-contract.md)。
 
 原版 Java 客户端的 Tab 画面最多渲染 80 个条目，服务端仍发送完整名单。在线人数超过 80 时，可使用 `/minecraft:list` 查看当前服务器的完整名单。
 
@@ -100,7 +100,7 @@ Core 和 Bingo Worker 上，每位玩家的 Tab 都保留当前服务器的所�
 
 ChampionshipsCore 内置基于 FastBoard 的统一侧栏。按玩家上下文依次选择参赛/旁观游戏板、地图 prepare 编辑板、DAILY 大厅板、管理员地图状态板和赛事大厅板；管理员地图状态板在所在世界有地图定义时显示。远程 Bingo 的模板由 Core 随比赛 manifest 下发，Worker 复用同一份配置。
 
-`config/scoreboards.yml` v2 的默认模板只使用原生 `{...}`。21 个游戏的本地侧栏均由 `<Game>Sidebar` 按当前会话和查看者提供模板值，使用 `config/scoreboards.yml` 即可展示。既有 PAPI 扩展继续供外部插件调用，模板字段与 PAPI 变量分别维护。远程 Bingo 由 `WorkerSidebar` 在 Worker 生成对应内容。
+`config/scoreboards.yml` v2 的默认模板只使用原生 `{...}`。22 个游戏的本地侧栏均由 `<Game>Sidebar` 按当前会话和查看者提供模板值，使用 `config/scoreboards.yml` 即可展示。既有 PAPI 扩展继续供外部插件调用，模板字段与 PAPI 变量分别维护。远程 Bingo 由 `WorkerSidebar` 在 Worker 生成对应内容。
 
 赛事大厅的 `{lobby.round-total}`、`{lobby.round-max}`、`{lobby.round-weight}` 分别显示已赛轮数、总轮数和下轮倍率。`{lobby.player-points}`、`{lobby.player-rank}`、`{lobby.team-points}`、`{lobby.team-rank}` 按查看者计算，未上榜显示 `-`。
 

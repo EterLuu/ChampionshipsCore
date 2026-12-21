@@ -1,6 +1,6 @@
 # 旁观、实体显隐与 Tab 契约
 
-本契约适用于 ChampionshipsCore 全部游戏、正式赛与日常局、Core 本地 Bingo 和独立 Bingo Worker。新增游戏以及修改监听器、定时任务、GUI、管理命令、占位符、发包或生命周期时，都必须检查这些规则。逐游戏审查方法见 [显隐验证指南](../05-validation/02-spectator-visibility-validation.md)；本文件定义后续开发必须保持的行为。
+本契约适用于 ChampionshipsCore 全部游戏、正式赛与日常局、Core 本地世界游戏和独立 World Worker。新增游戏以及修改监听器、定时任务、GUI、管理命令、占位符、发包或生命周期时，都必须检查这些规则。逐游戏审查方法见 [显隐验证指南](../05-validation/02-spectator-visibility-validation.md)；本文件定义后续开发必须保持的行为。
 
 ## 观赛资格
 
@@ -25,7 +25,7 @@ Tab 必须对所有查看者保留全部在线玩家。禁止删除或取消列�
 
 ## 烫手鳕鱼与跑酷追击定位栏
 
-`ArenaSlot` 将 `LocatorBarProvider` 的 `providesLocatorBar()` 和 `locatorArenaOf(UUID)` 委托给活动会话。`GameManager.locatorWorlds()` 汇总当前提供定位栏的世界，`locatorProvider` 按玩家的活动归属查找场地。仅以下两项提供定位栏，大厅、其他游戏和 Bingo Worker 均关闭。
+`ArenaSlot` 将 `LocatorBarProvider` 的 `providesLocatorBar()` 和 `locatorArenaOf(UUID)` 委托给活动会话。`GameManager.locatorWorlds()` 汇总当前提供定位栏的世界，`locatorProvider` 按玩家的活动归属查找场地。仅以下两项提供定位栏，大厅、其他游戏和 World Worker 均关闭。
 
 | 会话 | 启用条件 | 定位分区 |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ Paper 与 Folia 均关闭世界原生定位栏计算，避免每次移动都遍�
 
 轮间保留期间，观众仍受旁观保护。查询当前可展示的场地用 `SpectatorManager.areaOf`，等待时返回空。记录保留身份及离场清理用 `GameManager.getPlayerSpectatorStatus`。复用场地不继承上一局的观众、侧栏或题卡，也不能释放原赛程的等待者。重新接续时即使场地对象不变，也要使旧菜单和传送请求失效。
 
-远端 Bingo 的动态旁观由 `RemoteBingoSpectators` 管理每位观众的请求版本。Worker 在 `WorkerRoster` 核对当前角色和版本。只有仍有效的加入回执能触发路由，旧移除或旧连接退场不能删除新席位。观赛指令的返回、实体清理与场次交还分别确认。回归覆盖交错增删、连接替换、轮间交接与旧消息，见[Bingo 回归](../05-validation/07-bingo-regression.md#业务回归矩阵)。
+远端 Bingo 和速通猎人的动态旁观由 `RemoteWorldSpectators` 管理每位观众的请求版本。Worker 在 `WorkerRoster` 核对当前角色和版本。只有仍有效的加入回执能触发路由，旧移除或旧连接退场不能删除新席位。`SpectatorRouting` 接管远端旁观时同时核对游戏与对应场次或赛程。速通者死亡转入本场旁观，不能作为猎人追踪目标，也不能从另一槽选取观赛目标。观赛指令的返回、实体清理与场次交还分别确认。回归覆盖交错增删、连接替换、轮间交接与旧消息，见[Bingo 回归](../05-validation/07-bingo-regression.md#业务回归矩阵)。
 
 Worker 只记录实际应用过旁观状态的连接。轮间交接成功时，只有同一连接和相同角色能把原始快照交给下一轮。断线时在该玩家的实体线程恢复，卸载时再次核对插件、会话、席位和连接。外部观众入场保留背包。控件和只读题卡占用的槽位已有物品时，先移到普通背包空位。没有空位就保留原物品，跳过对应控件。退出或换轮只移除比赛控件和本场的旁观题卡，仅在物品仍与移动时一致且原槽为空时将它移回。退出时按剩余时间恢复夜视。未受管的原版旁观者不参与清理。
 
@@ -106,7 +106,7 @@ Worker 只记录实际应用过旁观状态的连接。轮间交接成功时，�
 2. 共享变更同时检查 Core 与 Worker 的实现、默认资源、运行配置和测试。运行配置只做对应键的增量修改，保留颜色、占位符、坐标及其他自定义值；已兼容的另一侧必须说明依据。
 3. 测试至少覆盖旁观互见、旁观参赛者、队友/SELF/显式策略、跨会话、真实隐身、完整 Tab 与真实离线移除；覆盖自己与他人的模式包、进入/退出旁观后的元数据，以及上述生命周期和旧回调失效场景。
 4. 涉及发包、原生反射或 Folia 调度时，在受支持 Paper/Folia 版本上做相应原生验证；编译或纯策略测试不能单独证明实际网络呈现和线程正确性。保留四连接等验证场景的模式、Tab、实体标记、退出/重连和清理后证据，区分代码审查、隔离验证与生产验收。
-5. JUnit 和测试工具位于各 Maven 模块的 `src/test/java`，保持同包名；临时原生探针与构建日志放系统临时目录。从根仓库执行 `mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am package`，缓存完整时可使用 `-o`。
-6. 构建和测试通过后，按[插件升级](../../README.md#插件升级)将对应 JAR 放入各自的 `plugins/update/`，不创建 JAR 备份，不例行做额外归档完整性校验。双方代码发生变化时，Core 与 Bingo Worker 均须投放、重启并验收。仅修改文档不打包、部署或重启。
+5. JUnit 和测试工具位于各 Maven 模块的 `src/test/java`，保持同包名；临时原生探针与构建日志放系统临时目录。从根仓库执行 `mvn -B -ntp -pl core/core-plugin,world/world-worker -am package`，缓存完整时可使用 `-o`。
+6. 构建和测试通过后，按[插件升级](../../README.md#插件升级)将对应 JAR 放入各自的 `plugins/update/`，不创建 JAR 备份，不例行做额外归档完整性校验。双方代码发生变化时，Core 与 World Worker 均须投放、重启并验收。仅修改文档不打包、部署或重启。
 
 当前实现依赖已安装的 PacketEvents 2.14.0，并使用受支持的 Paper 26.3 / Folia 26.3 原生玩家信息包保留头像和签名会话。升级服务端、PacketEvents、玩家信息协议或原生字段/方法时，必须重新验证契约，不能用会破坏 Tab 或真实旁观语义的静默降级绕过失败。

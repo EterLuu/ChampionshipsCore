@@ -39,6 +39,7 @@ final class BasinFootprints {
     private final TrailBudget budget = new TrailBudget();
     private final RuntimePlugin plugin;
     private final Map<UUID, Integer> counters = new HashMap<>();
+    private final Map<UUID, Location> cloneLocations = new HashMap<>();
     private final Deque<Mark> marks = new ArrayDeque<>();
     private boolean left;
 
@@ -69,12 +70,18 @@ final class BasinFootprints {
     }
 
     void cloneStep(Zombie body, Player owner, int now) {
-        var v = body.getVelocity();
-        if (Math.floor(v.getX() * 10) == 0 || Math.floor(v.getZ() * 10) == 0) return;
-        if (counters.merge(body.getUniqueId(), 25, Integer::sum) >= 50) {
-            counters.remove(body.getUniqueId());
-            if (budget.admit(body.getUniqueId(), now, marks.size()))
-                stamp(body.getLocation(), owner, now);
+        UUID id = body.getUniqueId();
+        Location at = body.getLocation();
+        Location previous = cloneLocations.get(id);
+        if (previous == null || previous.getWorld() != at.getWorld()) {
+            cloneLocations.put(id, at.clone());
+            return;
+        }
+        double dx = at.getX() - previous.getX();
+        double dz = at.getZ() - previous.getZ();
+        if (dx * dx + dz * dz >= 0.25) {
+            cloneLocations.put(id, at.clone());
+            if (budget.admit(id, now, marks.size())) stamp(at.clone(), owner, now);
         }
     }
 
@@ -120,6 +127,7 @@ final class BasinFootprints {
 
     void forget(UUID id) {
         counters.remove(id);
+        cloneLocations.remove(id);
         budget.last.remove(id);
     }
 
@@ -129,6 +137,7 @@ final class BasinFootprints {
         idle.forEach(TextDisplay::remove);
         idle.clear();
         counters.clear();
+        cloneLocations.clear();
         budget.last.clear();
     }
 }

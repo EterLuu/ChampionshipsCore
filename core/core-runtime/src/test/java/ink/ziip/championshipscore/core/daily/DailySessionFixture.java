@@ -2,6 +2,8 @@ package ink.ziip.championshipscore.core.daily;
 
 import static ink.ziip.championshipscore.support.TestObjects.field;
 
+import ink.ziip.championshipscore.core.daily.stats.DailyStatsManager;
+
 public final class DailySessionFixture {
     private DailySessionFixture() {}
 

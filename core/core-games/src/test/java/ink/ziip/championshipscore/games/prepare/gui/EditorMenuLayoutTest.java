@@ -19,10 +19,11 @@ import java.util.function.IntFunction;
 @ExtendWith(ConfigurationStateExtension.class)
 class EditorMenuLayoutTest {
     @Test
-    void allGamesHaveDistinctHubSlotsAndIcons() throws Exception {
+    void allEditableGamesHaveDistinctHubSlotsAndIcons() throws Exception {
         var catalog = BundledYaml.load("message.yml");
         var occupied = new java.util.HashSet<Integer>();
         for (var game : ink.ziip.championshipscore.spi.game.GameTypeEnum.values()) {
+            if (game == ink.ziip.championshipscore.spi.game.GameTypeEnum.MineHunt) continue;
             int slot = GameStudioHubGui.slot(game);
             assertTrue(slot >= 0 && slot < 54 && occupied.add(slot));
             assertTrue(

@@ -4,7 +4,7 @@ import ink.ziip.championshipscore.core.config.message.AceRaceMessages;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
-import ink.ziip.championshipscore.core.daily.DailyRecordType;
+import ink.ziip.championshipscore.core.daily.stats.DailyRecordType;
 import ink.ziip.championshipscore.core.game.instance.multiteam.RaceCompletion;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;

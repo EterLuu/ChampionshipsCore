@@ -15,6 +15,10 @@
     <dependencies>
         <dependency>
             <groupId>ink.ziip</groupId>
+            <artifactId>championships-minehunt-rules</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>ink.ziip</groupId>
             <artifactId>championships-core-spi</artifactId>
         </dependency>
         <dependency>

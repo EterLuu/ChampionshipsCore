@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.GamesConfigSnapshot.*;
 import ink.ziip.championshipscore.core.daily.DailyGameRegistry;
 import ink.ziip.championshipscore.core.daily.DailyRules;
+import ink.ziip.championshipscore.platform.bukkit.world.generation.WorldBorderConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -74,11 +75,35 @@ public final class GamesConfig extends BaseConfigurationFile {
     public void replace(YamlConfiguration document) throws java.io.IOException {
         if (configurationPath == null)
             throw new java.io.IOException("Games configuration is not initialized");
-        var next = parse(document);
-        if (owner != null && owner.loaded()) owner.persistGames(document, next);
-        else saveAtomically(document, true);
-        configuration = document;
+        persist(document, document);
+    }
+
+    private void persist(YamlConfiguration live, YamlConfiguration disk)
+            throws java.io.IOException {
+        var next = parse(live);
+        if (disk != live) parse(disk);
+        if (owner != null && owner.loaded()) owner.persistGames(disk, next);
+        else saveAtomically(disk, true);
+        configuration = live;
         revision = next;
+    }
+
+    /** Apply only the six future-generation options, without resetting either active match. */
+    public void reloadMineHuntWorlds()
+            throws java.io.IOException, org.bukkit.configuration.InvalidConfigurationException {
+        if (configurationPath == null || configuration == null)
+            throw new java.io.IOException("Configuration unavailable");
+        var source = new YamlConfiguration();
+        source.load(configurationPath.toFile());
+        var next = new YamlConfiguration();
+        next.loadFromString(configuration.saveToString());
+        if (!Integer.valueOf(2).equals(source.get("dont-edit-this.version")))
+            throw new IllegalArgumentException("Expected games.yml v2");
+        for (String option : WorldBorderConfig.KEYS) {
+            String path = "games.MineHunt.world." + option;
+            next.set(path, source.get(path));
+        }
+        loadFromConfiguration(next);
     }
 
     void adopt(GamesConfig candidate) {
@@ -107,6 +132,7 @@ public final class GamesConfig extends BaseConfigurationFile {
         if (!unknown.isEmpty()) throw new IllegalArgumentException("Unknown games " + unknown);
         return new GamesConfigSnapshot(
                 entries,
+                readHunt(new Reader(yaml, GameTypeEnum.MineHunt)),
                 readBingo(new Reader(yaml, GameTypeEnum.Bingo)),
                 readParkourTag(new Reader(yaml, GameTypeEnum.ParkourTag)),
                 readBattleBox(new Reader(yaml, GameTypeEnum.BattleBox)),
@@ -130,14 +156,78 @@ public final class GamesConfig extends BaseConfigurationFile {
                 readSulfurSoccer(new Reader(yaml, GameTypeEnum.SulfurSoccer)));
     }
 
+    private static MineHunt readHunt(Reader r) {
+        var settings =
+                new ink.ziip.championshipscore.protocol.minehunt.MineHuntSettings(
+                        r.nonNegative("rules.hunter-freeze-seconds"),
+                                r.positive("rules.disconnect-grace-seconds"),
+                        r.decimal("rules.bed-explosion-multiplier"),
+                                r.decimal("rules.lava-damage-multiplier"),
+                        r.decimal("rules.piglin-pearl-chance"),
+                                r.positive("rules.runner-ring-radius"),
+                        r.nonNegative("rules.runner-ring-jitter"),
+                                r.nonNegative("rules.hunter-center-scatter-radius"),
+                        r.positive("rules.compass-interval-ticks"),
+                                r.nonNegative("rules.vertical-threshold"));
+        var border = WorldBorderConfig.read(r.yaml().getConfigurationSection(r.prefix() + "world"));
+        if (Math.max(
+                        settings.runnerRingRadius() + settings.runnerRingJitter(),
+                        settings.hunterCenterScatterRadius())
+                >= border.overworldDiameter() / 2) throw r.invalid("world.overworld.border");
+        return new MineHunt(
+                r.positive("rules.preference-seconds"),
+                r.positive("rules.hunters-per-runner"),
+                settings,
+                border);
+    }
+
+    /** Update the supplied dimensions while preserving omitted settings. */
+    public void updateWorldOptions(GameTypeEnum game, List<Integer> values)
+            throws java.io.IOException, org.bukkit.configuration.InvalidConfigurationException {
+        if ((game != GameTypeEnum.Bingo && game != GameTypeEnum.MineHunt)
+                || values.isEmpty()
+                || values.size() > WorldBorderConfig.KEYS.size())
+            throw new IllegalArgumentException("Invalid world options");
+        if (configurationPath == null || configuration == null)
+            throw new java.io.IOException("Configuration unavailable");
+        var next = new YamlConfiguration();
+        next.loadFromString(configuration.saveToString());
+        // Keep offline edits on disk, without silently activating unrelated settings.
+        var disk = next;
+        if (java.nio.file.Files.exists(configurationPath)) {
+            disk = new YamlConfiguration();
+            disk.load(configurationPath.toFile());
+        }
+        for (int i = 0; i < values.size(); i++) {
+            var key =
+                    "games." + game.configurationName() + ".world." + WorldBorderConfig.KEYS.get(i);
+            next.set(key, values.get(i));
+            disk.set(key, values.get(i));
+        }
+        persist(next, disk);
+    }
+
     private static Bingo readBingo(Reader r) {
+        var presets = new LinkedHashMap<String, BingoPreset>();
+        var section = r.yaml().getConfigurationSection(r.prefix() + "presets");
+        if (section == null || section.getKeys(false).isEmpty()) throw r.invalid("presets");
+        for (var name : section.getKeys(false)) {
+            if (name.isBlank() || !section.isConfigurationSection(name)) throw r.invalid("presets");
+            var preset = new Reader(r.yaml(), r.prefix() + "presets." + name + ".");
+            presets.put(
+                    name,
+                    new BingoPreset(
+                            preset.positive("timer"),
+                            preset.positive("scatter-radius"),
+                            preset.nonNegative("scatter-jitter"),
+                            preset.positive("scatter-max-tries"),
+                            preset.strings("permanent-effects")));
+        }
         return new Bingo(
                 new BingoRules(
                         r.positive("rules.default-timer"),
                         r.positive("rules.card-width"),
                         r.positive("rules.prepare-time"),
-                        r.text("rules.locale"),
-                        r.optionalText("rules.prefix", ""),
                         r.cards(),
                         r.filters(),
                         r.dailyVote(),
@@ -146,7 +236,9 @@ public final class GamesConfig extends BaseConfigurationFile {
                         r.points("scoring.points-per-rank"),
                         r.nonNegative("scoring.line-bonus"),
                         r.nonNegative("scoring.line-bonus-major-count"),
-                        r.nonNegative("scoring.line-bonus-minor")));
+                        r.nonNegative("scoring.line-bonus-minor")),
+                WorldBorderConfig.read(r.yaml().getConfigurationSection(r.prefix() + "world")),
+                presets);
     }
 
     private static ParkourTag readParkourTag(Reader r) {
@@ -248,6 +340,8 @@ public final class GamesConfig extends BaseConfigurationFile {
                 new HotyCodyDuskyScoring(
                         r.nonNegative("scoring.round-survive"),
                         r.nonNegative("scoring.wave-survive"),
+                        r.optionalNonNegative("scoring.team-wipe", 15),
+                        r.optionalNonNegative("scoring.frenzy-escape", 8),
                         r.points("scoring.ranking-bonuses")));
     }
 
@@ -302,11 +396,14 @@ public final class GamesConfig extends BaseConfigurationFile {
         return new FrostbiteConquest(
                 new FrostbiteConquestRules(
                         r.positive("rules.round-limit-seconds"),
-                        r.positive("rules.overtime-seconds"),
+                        r.nonNegative("rules.overtime-seconds"),
                         r.positive("rules.seal-seconds"),
                         r.positive("rules.core-seconds"),
-                        r.positive("rules.fast-seconds")),
-                new FrostbiteConquestScoring(r.decimal("scoring.capture-point-multiplier")));
+                        r.positive("rules.fast-seconds"),
+                        r.optionalNonNegative("rules.rollout-seconds", 10)),
+                new FrostbiteConquestScoring(
+                        r.decimal("scoring.capture-point-multiplier"),
+                        r.optionalPositive("scoring.round-budget-points", 4800)));
     }
 
     private static LaserBox readLaserBox(Reader r) {
@@ -406,6 +503,14 @@ public final class GamesConfig extends BaseConfigurationFile {
             return integer(key, 0);
         }
 
+        int optionalNonNegative(String key, int fallback) {
+            return raw(key) == null ? fallback : nonNegative(key);
+        }
+
+        int optionalPositive(String key, int fallback) {
+            return raw(key) == null ? fallback : positive(key);
+        }
+
         int integer(String key, int min) {
             if (raw(key) instanceof Integer i && i >= min) return i;
             throw invalid(key);
@@ -449,6 +554,12 @@ public final class GamesConfig extends BaseConfigurationFile {
                     size = positive("daily.team-size"),
                     teams = positive("daily.teams");
             if (min > max || max > (long) size * teams) throw invalid("daily.max-players");
+            if (game == GameTypeEnum.MineHunt
+                    && (min < 2
+                            || teams != 2
+                            || size < max - 1
+                            || positive("daily.concurrent-instances") != 1
+                            || !strings("formal-maps").isEmpty())) throw invalid("daily");
             if (game == GameTypeEnum.LaserShowdown
                     && (min < 2 || max > 16 || size != 1 || teams > 16)) throw invalid("daily");
             var rules =

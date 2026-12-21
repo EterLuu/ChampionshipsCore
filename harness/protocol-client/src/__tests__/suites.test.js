@@ -51,6 +51,7 @@ test('matrix covers all games at both rates and a complete tournament replay', (
   assert.equal(tournament.at(-1).game, 'dodgebolt');
   assert.throws(() => planSuite('championship','event-dodgebolt'));
   assert.equal(Object.keys(games).length, 21);
+  assert.equal(Object.hasOwn(games, 'minehunt'), false, 'MineHunt requires DAILY admission');
   assert.equal(startCommand(planSuite('spectator', 'event-battlebox')[0]), 'cc event start battlebox auto test01 test02 test03 test04');
 });
 

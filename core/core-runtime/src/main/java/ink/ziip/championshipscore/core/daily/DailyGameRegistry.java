@@ -18,17 +18,42 @@ public final class DailyGameRegistry {
 
     private static final Map<GameTypeEnum, Entry> GAMES =
             Map.of(
-                    GameTypeEnum.CraftingFeast, multiTeam(2),
+                    GameTypeEnum.CraftingFeast,
+                    multiTeam(2),
+                    GameTypeEnum.MineHunt,
+                    new Entry(
+                            1,
+                            (plugin, game) ->
+                                    new DailyGameAdapter() {
+                                        public GameTypeEnum game() {
+                                            return game;
+                                        }
+
+                                        private DailyGameAdapter target() {
+                                            return (DailyGameAdapter)
+                                                    plugin.getGameManager().getAreaManager(game);
+                                        }
+
+                                        public int availableSlots() {
+                                            var adapter = target();
+                                            return adapter == null ? 0 : adapter.availableSlots();
+                                        }
+
+                                        public java.util.concurrent.CompletionStage<StartResult>
+                                                start(Attempt request) {
+                                            return target().start(request);
+                                        }
+                                    }),
                     GameTypeEnum.Bingo,
-                            new Entry(2, (plugin, game) -> new BingoDailyGameAdapter(plugin)),
-                    GameTypeEnum.AceRace, multiTeam(1),
+                    new Entry(2, (plugin, game) -> new BingoDailyGameAdapter(plugin)),
+                    GameTypeEnum.AceRace,
+                    multiTeam(1),
                     GameTypeEnum.DragonEggCarnival,
-                            new Entry(
-                                    2,
-                                    (plugin, game) ->
-                                            new DragonEggCarnivalDailyGameAdapter(plugin)),
-                    GameTypeEnum.ParkourWarrior, multiTeam(1),
-                    GameTypeEnum.LaserShowdown, multiTeam(1));
+                    new Entry(2, (plugin, game) -> new DragonEggCarnivalDailyGameAdapter(plugin)),
+                    GameTypeEnum.ParkourWarrior,
+                    multiTeam(1),
+                    GameTypeEnum.LaserShowdown,
+                    multiTeam(1));
 
     private DailyGameRegistry() {}
 
@@ -40,7 +65,7 @@ public final class DailyGameRegistry {
         return GAMES.keySet();
     }
 
-    static boolean hasEnoughQueueGroups(GameTypeEnum game, int groups) {
+    public static boolean hasEnoughQueueGroups(GameTypeEnum game, int groups) {
         var entry = GAMES.get(game);
         return entry != null && groups >= entry.minimumGroups();
     }

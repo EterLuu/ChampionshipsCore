@@ -6,8 +6,8 @@ import ink.ziip.championshipscore.core.command.CommandManager;
 import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.daily.DailyManager;
-import ink.ziip.championshipscore.core.daily.DailyStatsManager;
-import ink.ziip.championshipscore.core.daily.WebLeaderboardManager;
+import ink.ziip.championshipscore.core.daily.stats.DailyStatsManager;
+import ink.ziip.championshipscore.core.daily.web.WebLeaderboardManager;
 import ink.ziip.championshipscore.core.database.DatabaseManager;
 import ink.ziip.championshipscore.core.event.EventStateStore;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -31,7 +31,7 @@ import ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.spi.CorePlugin;
 import ink.ziip.championshipscore.spi.game.MapPreparation;
-import ink.ziip.championshipscore.spi.game.bingo.RemoteBingoControl;
+import ink.ziip.championshipscore.spi.game.world.RemoteWorldControl;
 
 import org.bukkit.entity.Player;
 
@@ -79,7 +79,7 @@ public abstract class RuntimePlugin extends CorePlugin {
 
     public abstract SpectatorProtocolGateway getPlayerPackets();
 
-    public abstract RemoteBingoControl getRemoteBingoManager();
+    public abstract RemoteWorldControl getRemoteWorldManager();
 
     public abstract RankManager getRankManager();
 

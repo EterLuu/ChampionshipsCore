@@ -61,6 +61,13 @@ jobs:
     - name: Build with Maven
       run: mvn -B -Dtest.redis.uri=redis://127.0.0.1:6379 clean package --file pom.xml
 
+    - name: Verify packaged world game engines
+      run: |
+        for artifact in core/core-plugin/target/ChampionshipsCore-*.jar world/world-worker/target/championships-world-worker-*.jar; do
+          unzip -tqq "$artifact" ink/ziip/championshipscore/minehunt/rules/replay/MineHuntReplayEngine.class
+          unzip -tqq "$artifact" ink/ziip/championshipscore/platform/bukkit/minehunt/MineHuntMatch.class
+        done
+
     - name: Upload JAR artifact
       uses: actions/upload-artifact@v4
       with:
@@ -68,6 +75,6 @@ jobs:
         if-no-files-found: error
         path: |
           core/core-plugin/target/ChampionshipsCore-*.jar
-          bingo/bingo-worker/target/championships-bingo-worker-*.jar
+          world/world-worker/target/championships-world-worker-*.jar
           auth/auth-bridge/target/championships-auth-bridge-*.jar
           auth/auth-proxy/target/championships-auth-proxy-*.jar

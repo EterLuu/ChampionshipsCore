@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.spatial.LobbyReturnLocations;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -172,7 +173,7 @@ public class ParticipantRecovery {
                             .resumeParticipant(player, area.slot());
                     // A mode event is not guaranteed, and resumeParticipant only releases
                     // ownership.
-                    if (player.getGameMode() == GameMode.SPECTATOR)
+                    if (SpectatorStateService.isSpectatorMode(player.getGameMode()))
                         player.setGameMode(GameMode.ADVENTURE);
                     PlayerStateService.disableFlight(player);
                 });
@@ -209,7 +210,7 @@ public class ParticipantRecovery {
 
     private void applyMode(Player player) {
         GameMode mode = area.participantIntroductionMode();
-        if (mode == GameMode.SPECTATOR) {
+        if (SpectatorStateService.isSpectatorMode(mode)) {
             area.plugin
                     .getGameManager()
                     .getSpectatorManager()

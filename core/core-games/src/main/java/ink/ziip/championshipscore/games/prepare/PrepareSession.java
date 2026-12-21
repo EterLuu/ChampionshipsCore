@@ -9,11 +9,11 @@ import ink.ziip.championshipscore.games.prepare.buildmart.BuildMartBlueprintWork
 import ink.ziip.championshipscore.games.prepare.step.CountdownBlockDisappearanceStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.games.prepare.step.ToggleStep;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.EditorSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
-import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -148,8 +148,7 @@ public class PrepareSession implements EditorSession<SetupTarget> {
                                         0)),
                         Material.BOOK,
                         setup ->
-                                gameType == GameTypeEnum.Bingo
-                                        || setup.config().getIntroductionSpawnPoint() != null
+                                setup.config().getIntroductionSpawnPoint() != null
                                         || setup.config().getSpectatorSpawnPoint() != null,
                         (setup, location) -> setup.config().setIntroductionSpawnPoint(location),
                         CoreMessages.formatAdminSuccess(
@@ -174,7 +173,8 @@ public class PrepareSession implements EditorSession<SetupTarget> {
                                         0)),
                         Material.RECOVERY_COMPASS,
                         setup ->
-                                setup.config().getIntroductionGameMode() == GameMode.SPECTATOR
+                                SpectatorStateService.isSpectatorMode(
+                                                setup.config().getIntroductionGameMode())
                                         ? GuiConfig.text(
                                                 "map-editor.menus.step-list.items.introduction-mode.states.spectator.title")
                                         : GuiConfig.text(
@@ -182,10 +182,10 @@ public class PrepareSession implements EditorSession<SetupTarget> {
                         setup ->
                                 setup.config()
                                         .setIntroductionGameMode(
-                                                setup.config().getIntroductionGameMode()
-                                                                == GameMode.SPECTATOR
-                                                        ? GameMode.ADVENTURE
-                                                        : GameMode.SPECTATOR));
+                                                SpectatorStateService.introductionMode(
+                                                        !SpectatorStateService.isSpectatorMode(
+                                                                setup.config()
+                                                                        .getIntroductionGameMode()))));
         steps.add(Math.max(0, Math.min(insertionPoint + 1, steps.size())), introductionMode);
 
         // The opening countdown removal is a TGTTOS-specific mechanic. Keeping it out of the shared

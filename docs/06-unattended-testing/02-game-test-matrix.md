@@ -64,6 +64,7 @@ npm run connect
 
 | 游戏 | token / 拓扑 | resident profile 动作 | 阶段与机制验证 | 掉线/重连场景 | 积分与结束断言 | 当前证据 |
 | --- | --- | --- | --- | --- | --- | --- |
+| 速通猎人 | `minehunt` | 行走、使用服务端下发的指南针 | `hunter-tracking`，物品与计分板反馈 | PROGRESS 断线后复核相同阵营与世界 | 核对胜方、时间、战斗统计和三维度交还 | DAILY 单独验证，不通过正式赛程启动 |
 | Bingo | `bingo` / 远程 Worker，16×4 | 走动、使用物品、实体交互，按许可采集 | `task-progress`，物品与计分板反馈，任务去重、连线、死亡与重生 | PREPARATION、PROGRESS、END 分阶段注入，另测转服途中撤销 | 测试积分独立、逐人结算分数、三维度全换、`RELEASED`、`workerReleased` 和再次准入 | [单局、双轮及三阶段重连验收](03-game-test-progress.md#bingo-原生验收范围)。真实身份服务与生产容量另验 |
 | TNTRun | `tntrun` / 多队单实例 | 移动、sprint、周期跳跃、挥手 | 地板破坏、坠落淘汰、旁观 | COUNTDOWN、PROGRESS、END（淘汰/第二场前） | 淘汰顺序、队伍排名、结算只发生一次、第二场可启动 | 可执行 profile；原生行为待验收 |
 | ParkourTag | `parkourtag` / 双队副本 | 移动、sprint、跳跃、追击/视角、道具使用、右键追逐按钮 | 追逐者分配、触碰淘汰、轮间恢复 | PREPARATION（分配后）、PROGRESS（追逐中）、END | 生存时间、追逐者得分、轮间累计和队伍恢复 | 可执行 profile；原生行为待验收 |

@@ -5,12 +5,12 @@ import com.destroystokyo.paper.event.player.PlayerAdvancementCriterionGrantEvent
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoStarterKit;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoBlockActions;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoEventSignals;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoObjectiveListener;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
+import ink.ziip.championshipscore.platform.bukkit.bingo.objective.BingoEventSignals;
+import ink.ziip.championshipscore.platform.bukkit.bingo.objective.BingoObjectiveListener;
+import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoBlockActions;
+import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoRidingTravel;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
-import ink.ziip.championshipscore.protocol.BingoEventTrigger;
+import ink.ziip.championshipscore.protocol.bingo.BingoEventTrigger;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.Location;
@@ -211,11 +211,11 @@ public class BingoEvents implements BingoObjectiveListener {
         // Vanilla respawns a bedless player at the main-world spawn (the lobby); redirect into the
         // bingo world so a death mid-round doesn't drop the player out of the running game.
         Location respawn =
-                ink.ziip.championshipscore.platform.bukkit.bingo.BingoRespawnLocations
+                ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoRespawnLocations
                         .eventDestination(
                                 event,
                                 session.isGameplayParticipant(player),
-                                ink.ziip.championshipscore.core.world.WorldManager::isBingoWorld,
+                                session::containsWorld,
                                 session::getRespawnLocation);
         if (respawn != null && respawn.getWorld() != null) {
             event.setRespawnLocation(respawn);

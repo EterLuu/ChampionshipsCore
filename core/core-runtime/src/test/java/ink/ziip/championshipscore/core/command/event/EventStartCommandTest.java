@@ -146,9 +146,18 @@ class EventStartCommandTest {
 
     @ParameterizedTest(name = "[{index}] starts enabled game without importing an event")
     @EnumSource(GameTypeEnum.class)
-    void everyGameStartsExistingTeamsWithoutImportingAnEvent(GameTypeEnum game) throws Exception {
+    void onlyFormalGamesStartExistingTeamsWithoutImportingAnEvent(GameTypeEnum game)
+            throws Exception {
         set(plugin.getGameManager(), "enabledGames", EnumSet.allOf(GameTypeEnum.class));
         assertNull(new EventStateStore(plugin).load());
+        if (game == GameTypeEnum.MineHunt) {
+            assertFalse(schedule.supportsFormalEvent(game));
+            new EventMainCommand(plugin)
+                    .onCommand(sender, null, "cc", new String[] {"start", game.commandName()});
+            assertNull(schedule.started);
+            assertNull(schedule.finale);
+            return;
+        }
         assertTrue(schedule.supportsFormalEvent(game));
         new EventMainCommand(plugin)
                 .onCommand(sender, null, "cc", new String[] {"start", game.commandName()});

@@ -28,7 +28,6 @@ class PluginPathsTest {
         assertEquals(
                 Path.of("state/cache/buildmart-blueprints"),
                 PluginPaths.RELATIVE.buildMartBlueprintCacheDir());
-        assertEquals(root.resolve("games/bingo/areas"), p.bingoAreasDir());
         assertEquals(root.resolve("games/buildmart/blueprints"), p.buildMartBlueprintsDir());
         assertEquals(root.resolve("games/iamnotarobot/structures"), p.robotStructuresDir());
         assertEquals(

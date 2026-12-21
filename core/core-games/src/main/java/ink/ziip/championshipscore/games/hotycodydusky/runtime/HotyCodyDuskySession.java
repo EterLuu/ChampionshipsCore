@@ -22,7 +22,6 @@ import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.jetbrains.annotations.NotNull;
@@ -47,6 +46,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     @Getter final List<UUID> deathPlayer = new ArrayList<>();
     private final Map<UUID, Long> playerDeadTimes = new HashMap<>();
     private long eliminationBatch;
+    private int lastEliminationTick = -1;
     CodyWave wave = new CodyWave();
     BasinItemRun items;
     BasinAppearance appearance;
@@ -58,7 +58,9 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     final Map<UUID, Integer> pendingHolderSpeedTicks = new HashMap<>();
     private final Map<ChampionshipTeam, Integer> teamDeathPlayers = new ConcurrentHashMap<>();
     final Map<UUID, Integer> playerArenas = new HashMap<>();
+    private final Set<UUID> uncontestedHolders = new HashSet<>();
     private long holderGeneration;
+    private int lastSettledWave;
 
     private void stopWaveClock() {
         for (UUID id : wave.holders()) {
@@ -82,6 +84,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         outsideSamples.clear();
         shieldHintTicks.clear();
         pendingHolderSpeedTicks.clear();
+        uncontestedHolders.clear();
         holderGeneration++;
         wave = new CodyWave();
     }
@@ -210,7 +213,10 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     }
 
     private Location playerSpawn(UUID id) {
-        int arena = arenaOf(id);
+        return arenaSpawn(arenaOf(id));
+    }
+
+    Location arenaSpawn(int arena) {
         return config.spawn(arena < 0 ? activeSubArenas.getFirst() : arena);
     }
 
@@ -221,6 +227,9 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
 
     @Override
     protected void beforeSettlement() {
+        if (wave.active()) {
+            settleActiveWaveEscapes(wave.holders());
+        }
 
         stopWaveClock();
 
@@ -255,7 +264,10 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         playerArenas.clear();
         shieldHintTicks.clear();
         pendingHolderSpeedTicks.clear();
+        uncontestedHolders.clear();
         eliminationBatch = 0;
+        lastEliminationTick = -1;
+        lastSettledWave = 0;
     }
 
     @Override
@@ -326,6 +338,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                     if (items != null) items.tickEffects(runTicks);
                     terrain.tick(runTicks);
                     if (runTicks % 2 == 0) tickBoundaries();
+                    if (runTicks % 10 == 0) syncAllPassiveArmor();
                     if (generation == holderGeneration && runTicks % 20 == 0) tickWave();
                 });
     }
@@ -337,6 +350,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             return false;
         }
         wave.beginScatter();
+        refreshAllLocatorGates();
         for (var group : groups.values()) {
             for (UUID id : group) {
                 Player player = Bukkit.getPlayer(id);
@@ -388,6 +402,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             return false;
         }
         pendingHolderSpeedTicks.clear();
+        uncontestedHolders.clear();
         wave.start(groups.values());
         slot.publishTestState();
         if (terrain != null) terrain.startWave();
@@ -395,8 +410,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             Player player = Bukkit.getPlayer(id);
             if (player == null) continue;
             fishPass().equipFish(player, false);
-            addPlayerPoints(id, config.games().hotyCodyDusky().scoring().roundSurvive());
         }
+        refreshAllLocatorGates();
         waveDisplay.displayClock();
         invalidateSidebar();
         return true;
@@ -496,6 +511,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         for (UUID id : wave.holders()) {
             if (groups.getOrDefault(arenaOf(id), List.of()).size() <= 1
                     || !isGameplayParticipant(id)) {
+                uncontestedHolders.add(id);
                 wave.remove(id);
                 Player player = Bukkit.getPlayer(id);
                 if (player != null && isGameplayParticipant(player)) fishPass().removeFish(player);
@@ -518,12 +534,14 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             }
             var victims = wave.holders();
             capture(victims, false);
+            settleActiveWaveEscapes(victims);
             if (survivorsByArena().values().stream().noneMatch(group -> group.size() > 1)) {
                 finishBout();
                 return;
             }
             pendingHolderSpeedTicks.clear();
             wave.beginIntermission();
+            refreshAllLocatorGates();
             invalidateSidebar();
         } else {
             if (wasImmune && !wave.isImmune()) {
@@ -549,10 +567,93 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         if (wave.active() && !wave.isImmune()) {
             waveDisplay.tickHunterSense(groups);
         }
+        refreshAllLocatorGates();
         waveDisplay.displayClock();
     }
 
+    private void settleActiveWaveEscapes(Collection<UUID> caughtAtBuzzer) {
+        int currentWave = wave.number();
+        if (currentWave <= 0 || lastSettledWave == currentWave) return;
+        lastSettledWave = currentWave;
+        Set<UUID> excluded = new HashSet<>(caughtAtBuzzer);
+        excluded.addAll(uncontestedHolders);
+        Set<UUID> touched = wave.waveTouched();
+        Set<UUID> frenzyPassers = wave.frenzyPassers();
+        List<UUID> waveSurvivors =
+                participants().stream()
+                        .filter(id -> !deathPlayer.contains(id) && !excluded.contains(id))
+                        .toList();
+        var scoring = config.games().hotyCodyDusky().scoring();
+        HotyCodyDuskyScoring.waveEscapeBonuses(
+                        waveSurvivors,
+                        touched,
+                        frenzyPassers,
+                        scoring.roundSurvive(),
+                        scoring.frenzyEscape())
+                .forEach(
+                        (id, bonus) -> {
+                            addPlayerPoints(id, bonus);
+                            Player player = Bukkit.getPlayer(id);
+                            if (player != null && isGameplayParticipant(player)) {
+                                boolean escaped =
+                                        scoring.roundSurvive() > 0 && touched.contains(id);
+                                boolean clutch =
+                                        scoring.frenzyEscape() > 0 && frenzyPassers.contains(id);
+                                String key =
+                                        escaped && clutch
+                                                ? "games.HotyCodyDusky.items.frenzy-escape-combo"
+                                                : clutch
+                                                        ? "games.HotyCodyDusky.items.frenzy-escape-bonus"
+                                                        : "games.HotyCodyDusky.items.wave-escape-bonus";
+                                CoreMessages.sendActionBar(
+                                        player, MessageConfig.codeText(key, bonus));
+                            }
+                        });
+    }
+
+    void refreshLocatorForPlayer(Player player) {
+        if (player == null) return;
+        UUID id = player.getUniqueId();
+        if (stage() != GameStageEnum.PROGRESS
+                || deathPlayer.contains(id)
+                || !isGameplayParticipant(player)) {
+            BasinAppearance.setLocatorReceive(player, true);
+            return;
+        }
+        boolean allow =
+                wave.locatorActive()
+                        || (items != null && items.tools.hasTemporaryLocator(id, arenaOf(id)));
+        BasinAppearance.setLocatorReceive(player, allow);
+    }
+
+    private void refreshAllLocatorGates() {
+        for (UUID id : participants()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) refreshLocatorForPlayer(player);
+        }
+    }
+
+    void refreshArenaLocatorGates(int arena) {
+        for (UUID id : participants()) {
+            if (arenaOf(id) == arena) {
+                Player player = Bukkit.getPlayer(id);
+                if (player != null) refreshLocatorForPlayer(player);
+            }
+        }
+    }
+
+    void setHolderStealthArmor(Player player, boolean stealth) {
+        if (appearance == null || player == null) return;
+        if (stealth) {
+            appearance.hideHolderArmor(player);
+        } else if (holdsFish(player)) {
+            appearance.restoreHolderArmor(
+                    player, plugin.getTeamManager().getTeamByPlayer(player.getUniqueId()));
+        }
+    }
+
     private void onEnterFrenzy() {
+        refreshAllLocatorGates();
         audience.participantActionBar(
                 MessageConfig.codeText("games.HotyCodyDusky.items.frenzy-start"));
         for (UUID id : participants()) {
@@ -602,6 +703,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                 continue;
             if (items != null && items.tools.spendProtection(id)) {
                 player.playEffect(EntityEffect.TOTEM_RESURRECT);
+                CoreMessages.sendActionBar(
+                        player, MessageConfig.codeText("games.HotyCodyDusky.items.totem-saved"));
                 if (holdsFish(player)) {
                     wave.remove(id);
                     fishPass().removeFish(player);
@@ -645,14 +748,30 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         }
     }
 
-    boolean isWornVest(ItemStack item) {
-        return appearance != null && appearance.hotbar.isWornVest(item);
+    boolean isStealthed(UUID id) {
+        return terrain != null && terrain.isStealthed(id);
     }
 
-    void wearVest(Player player) {
-        if (appearance != null) {
-            appearance.hotbar.wearVest(player);
-            invalidatePlayerSidebar(player);
+    boolean spendTotem(UUID id) {
+        if (appearance == null) return false;
+        Player player = Bukkit.getPlayer(id);
+        return player != null && appearance.hotbar.spendTotem(player, isStealthed(id));
+    }
+
+    void syncPassiveArmor(Player player) {
+        if (appearance != null && player != null && isGameplayParticipant(player)) {
+            appearance.hotbar.syncPassiveArmor(player, isStealthed(player.getUniqueId()));
+        }
+    }
+
+    private void syncAllPassiveArmor() {
+        if (appearance == null) return;
+        for (UUID id : participants()) {
+            if (deathPlayer.contains(id)) continue;
+            Player player = Bukkit.getPlayer(id);
+            if (player != null && isGameplayParticipant(player)) {
+                appearance.hotbar.syncPassiveArmor(player, isStealthed(id));
+            }
         }
     }
 
@@ -671,10 +790,11 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     }
 
     public boolean hasActiveProtection(UUID id) {
-        if (items != null && items.tools.hasArmedTotem(id)) return true;
         if (appearance == null) return false;
         Player player = Bukkit.getPlayer(id);
-        return player != null && appearance.hotbar.hasWornVest(player);
+        return player != null
+                && (appearance.hotbar.hasCarried(player, BasinLoot.VEST)
+                        || appearance.hotbar.hasCarried(player, BasinLoot.TOTEM));
     }
 
     public String getSidebarPhaseKey() {
@@ -747,7 +867,11 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     }
 
     void passFish(Player from, Player to, Location impactOrigin) {
-        fishPass().passFish(from, to, impactOrigin);
+        fishPass().passFish(from, to, impactOrigin, true);
+    }
+
+    void passFishFromClone(Player from, Player to, Location impactOrigin) {
+        fishPass().passFish(from, to, impactOrigin, false);
     }
 
     MovementAuthority movement() {
@@ -769,7 +893,12 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     }
 
     boolean giveLoot(Player player, BasinLoot loot) {
-        return appearance != null && appearance.hotbar.give(player, loot);
+        if (appearance == null) return false;
+        boolean given = appearance.hotbar.give(player, loot, isStealthed(player.getUniqueId()));
+        if (given && (loot == BasinLoot.VEST || loot == BasinLoot.TOTEM)) {
+            invalidatePlayerSidebar(player);
+        }
+        return given;
     }
 
     void showSkill(Player player, PurpleArenaRun.Ability skill) {
@@ -795,8 +924,13 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     }
 
     private void eliminate(Collection<UUID> victims) {
-        long batch = ++eliminationBatch;
-        int awards = 0;
+        if (runTicks <= 0 || runTicks != lastEliminationTick) {
+            eliminationBatch++;
+            lastEliminationTick = runTicks;
+        }
+        long batch = eliminationBatch;
+        int eliminatedPlayers = 0;
+        int wipedTeams = 0;
         for (UUID id : victims) {
             if (deathPlayer.contains(id)) continue;
             Player previousHolder = Bukkit.getPlayer(id);
@@ -810,21 +944,27 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             deathPlayer.add(id);
             playerDeadTimes.put(id, batch);
             wave.remove(id);
-            awards++;
+            eliminatedPlayers++;
             ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(id);
-            if (team != null
-                    && teamDeathPlayers.merge(team, 1, Integer::sum)
-                            == team.getMembers().stream().filter(this::contains).count()) {
-                awards++;
-                audience.message(
-                        HotyCodyDuskyMessages.HOTY_CODY_DUSKY_WHOLE_TEAM_WAS_KILLED.replace(
-                                "%team%", team.getColoredName()));
+            if (team != null) {
+                long teamParticipants = team.getMembers().stream().filter(this::contains).count();
+                if (teamParticipants > 0
+                        && teamDeathPlayers.merge(team, 1, Integer::sum) == teamParticipants) {
+                    wipedTeams++;
+                    audience.message(
+                            HotyCodyDuskyMessages.HOTY_CODY_DUSKY_WHOLE_TEAM_WAS_KILLED.replace(
+                                    "%team%", team.getColoredName()));
+                }
             }
         }
-        for (UUID id : participants()) {
-            if (awards > 0 && !deathPlayer.contains(id))
-                addPlayerPoints(
-                        id, config.games().hotyCodyDusky().scoring().waveSurvive() * awards);
+        var scoring = config.games().hotyCodyDusky().scoring();
+        int award =
+                HotyCodyDuskyScoring.eliminationSurvivorAward(
+                        eliminatedPlayers, wipedTeams, scoring.waveSurvive(), scoring.teamWipe());
+        if (award > 0) {
+            for (UUID id : participants()) {
+                if (!deathPlayer.contains(id)) addPlayerPoints(id, award);
+            }
         }
         invalidateSidebar();
     }

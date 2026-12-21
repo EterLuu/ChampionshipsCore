@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.shared.presentation;
 
-import ink.ziip.championshipscore.protocol.BingoPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -54,16 +54,16 @@ public record PlayerListPresentation(
         return Map.copyOf(values);
     }
 
-    public static PlayerListPresentation spectator(BingoPresentation presentation) {
+    public static PlayerListPresentation spectator(WorldMatchPresentation presentation) {
         return from(presentation, SPECTATOR_PREFIX, Legacy.SPECTATOR);
     }
 
-    public static PlayerListPresentation teammates(BingoPresentation presentation) {
+    public static PlayerListPresentation teammates(WorldMatchPresentation presentation) {
         return from(presentation, TEAMMATE_PREFIX, Legacy.TEAMMATES);
     }
 
     private static PlayerListPresentation from(
-            BingoPresentation presentation, String prefix, Map<String, String> fallback) {
+            WorldMatchPresentation presentation, String prefix, Map<String, String> fallback) {
         var values = presentation.messages();
         if (values.keySet().stream().anyMatch(key -> key.startsWith(prefix)))
             return read(values, prefix);

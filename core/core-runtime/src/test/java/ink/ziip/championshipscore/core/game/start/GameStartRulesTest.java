@@ -10,6 +10,18 @@ import java.util.List;
 
 class GameStartRulesTest {
     @Test
+    void mineHuntRequiresTwoFactionsAndAtLeastTwoDailyPlayers() {
+        for (var mode : ink.ziip.championshipscore.spi.game.GameRunMode.values()) {
+            assertEquals(
+                    mode == ink.ziip.championshipscore.spi.game.GameRunMode.DAILY,
+                    GameStartRules.mineHuntRoster(mode, 2, 2));
+            assertFalse(GameStartRules.mineHuntRoster(mode, 1, 2));
+            assertFalse(GameStartRules.mineHuntRoster(mode, 3, 6));
+            assertFalse(GameStartRules.mineHuntRoster(mode, 2, 1));
+        }
+    }
+
+    @Test
     void everyGameHasAStartTopologyIncludingAllFinals() {
         for (GameTypeEnum game : GameTypeEnum.values())
             assertNotNull(GameStartRules.topology(game));

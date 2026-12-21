@@ -1,6 +1,6 @@
 dont-edit-this:
   version: 2
-# ChampionshipsCore owns every sidebar shown by the event server and remote Bingo worker.
+# ChampionshipsCore owns every sidebar shown by the event server and remote world worker.
 # MiniMessage templates. Max 15 rendered lines.
 
 settings:
@@ -449,6 +449,21 @@ boards:
         - ''
         - '{match.right} <accent>{decarnival.right-points} <subtle>· <accent>{decarnival.left-points} {match.left}'
         - '<muted>第 <primary>{decarnival.round} <muted>局 <subtle>· <muted>龙蛋 {decarnival.egg}'
+        - ''
+        - '{style.footer}'
+
+    MineHunt:
+      title: '{style.title}'
+      lines:
+        - '{style.separator}'
+        - '<highlight>{game.name}'
+        - '<muted>场地状态：{game.status}'
+        - '{game.score-line}'
+        - ''
+        - '<muted>用时 <highlight>{hunt.elapsed}'
+        - '<success>速通者 <primary>{hunt.runners}'
+        - '<danger>猎人 <primary>{hunt.hunters}'
+        - '<muted>{hunt.phase}'
         - ''
         - '{style.footer}'
 

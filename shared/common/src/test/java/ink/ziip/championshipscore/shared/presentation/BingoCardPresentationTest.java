@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.shared.presentation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.protocol.BingoPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +12,7 @@ class BingoCardPresentationTest {
     @Test
     void legacyManifestsKeepOriginalLayoutsAndHashInputsWithoutWritingDefaults() {
         var messages = new HashMap<>(Map.of("card.title", "Legacy", "card.win_hint", "Hint"));
-        var presentation = new BingoPresentation(messages);
+        var presentation = new WorldMatchPresentation(messages);
         var before = Map.copyOf(presentation.messages());
         var card = BingoCardPresentation.from(presentation);
         assertEquals("%title%", card.title());
@@ -24,7 +24,7 @@ class BingoCardPresentationTest {
 
     @Test
     void roundTripPreservesEveryFieldAndExplicitEmptyLore() {
-        var legacy = BingoCardPresentation.from(new BingoPresentation(Map.of()));
+        var legacy = BingoCardPresentation.from(new WorldMatchPresentation(Map.of()));
         var layouts = new HashMap<>(legacy.layouts());
         layouts.put(
                 3,
@@ -35,7 +35,7 @@ class BingoCardPresentationTest {
                         "%title% $\\",
                         layouts,
                         new InventoryItemTemplate("DIAMOND", "%card-title%", List.of(), true));
-        var frozen = new BingoPresentation(source.attributes());
+        var frozen = new WorldMatchPresentation(source.attributes());
         layouts.clear();
         assertEquals(source, BingoCardPresentation.from(frozen));
         assertTrue(BingoCardPresentation.from(frozen).info().lore().isEmpty());
@@ -48,19 +48,20 @@ class BingoCardPresentationTest {
                 IllegalArgumentException.class,
                 () ->
                         BingoCardPresentation.from(
-                                new BingoPresentation(Map.of("gui.card.title", "Partial"))));
+                                new WorldMatchPresentation(Map.of("gui.card.title", "Partial"))));
         var fields =
                 new HashMap<>(
-                        BingoCardPresentation.from(new BingoPresentation(Map.of())).attributes());
+                        BingoCardPresentation.from(new WorldMatchPresentation(Map.of()))
+                                .attributes());
         fields.put("gui.card.version", "99");
         assertThrows(
                 IllegalArgumentException.class,
-                () -> BingoCardPresentation.from(new BingoPresentation(fields)));
+                () -> BingoCardPresentation.from(new WorldMatchPresentation(fields)));
         fields.put("gui.card.version", "1");
         fields.remove("gui.card.x4.tasks");
         assertThrows(
                 IllegalArgumentException.class,
-                () -> BingoCardPresentation.from(new BingoPresentation(fields)));
+                () -> BingoCardPresentation.from(new WorldMatchPresentation(fields)));
     }
 
     @Test
@@ -74,7 +75,7 @@ class BingoCardPresentationTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new BingoCardPresentation.Layout(27, List.of(27), 0));
-        var old = BingoCardPresentation.from(new BingoPresentation(Map.of()));
+        var old = BingoCardPresentation.from(new WorldMatchPresentation(Map.of()));
         var layouts = new HashMap<>(old.layouts());
         layouts.put(3, new BingoCardPresentation.Layout(27, List.of(1, 2), 0));
         assertThrows(

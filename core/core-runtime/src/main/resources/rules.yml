@@ -18,6 +18,22 @@ schedule:
     - "<highlight><bold>下一轮准备 </bold><muted>•<primary> 即将进入场地"
 # 每节 1 至 4 行纯文本。announcement 使用 MiniMessage，边框由 schedule.border 统一添加。
 games:
+  MineHunt:
+    goal:
+      - 速通者争取击败末影龙，猎人负责阻止他们。
+    play:
+      - 速通者率先出发，猎人解冻后用指南针追踪目标。
+      - 猎人右键指南针切换追踪的速通者。
+    score:
+      - 末影龙死亡或猎人全员弃权时速通者获胜。
+      - 所有速通者出局时猎人获胜。
+    tips:
+      - 跨维度时指南针指向目标最后离开的传送门。
+    announcement:
+      introduction:
+        - "<highlight>速通猎人 <muted>• <accent>在三个维度中追逐对手"
+      points:
+        - "<primary>速通者击败末影龙，猎人淘汰全部速通者。<accent>对局不限时。"
   Bingo:
     goal:
       - 全队共用一张宾果卡，分头完成格子里的目标。
@@ -158,7 +174,7 @@ games:
         - "<primary>每完整淘汰一队每人得 <accent>4分<primary>，存活到底得 <accent>50分<primary>。"
   SkyBlockle:
     goal:
-      - 在十六分钟的空岛生存战中发育，守住最后空域。
+      - 在十六分钟的空岛纷争中发育，守住最后空域。
     play:
       - 开局 4 分钟后，出生岛刷新仅本队可骑的乐魂。
       - 无人骑乘时乐魂缓慢移动，全队出局后消失。
@@ -173,12 +189,12 @@ games:
       - 本局无法进入下界和末地，TNT 需手动点燃。
     announcement:
       introduction:
-        - "<highlight><bold>空岛生存战 </bold><muted>•<primary> 游戏介绍"
+        - "<highlight><bold>空岛纷争 </bold><muted>•<primary> 游戏介绍"
         - "<primary>搜集资源发育备战，善用本队专属乐魂掌控空域。"
         - "<primary>安全区分七段收缩，与队友配合生存到最后。"
         - "<muted>赛制 <accent>1轮 <muted>•<primary> 时长 <accent>16分钟"
       points:
-        - "<highlight><bold>空岛生存战 </bold><muted>•<primary> 积分规则"
+        - "<highlight><bold>空岛纷争 </bold><muted>•<primary> 积分规则"
         - "<primary>每有一人先于你出局得 <accent>8分<primary>，每次击杀得 <accent>40分<primary>。"
         - "<primary>每完整淘汰一队每人得 <accent>4分<primary>，存活到底得 <accent>50分<primary>。"
   TGTTOS:
@@ -232,22 +248,22 @@ games:
       - 开局先分散 15 秒，首趟 55 秒并逐趟缩短。
       - 留到本区最后一人即安全，等各区结束统一结算。
     score:
-      - 开局被点名得 10 分，每出局一人存活者得 15 分。
-      - 每淘汰一支队伍，存活者再各得 15 分。
-      - 存活前三档奖励 25、20、15 分，同时出局并列。
+      - 持鱼脱手存活得 12 分，冲刺期传出再得 8 分。
+      - 每淘汰一人存活得 12 分，全队出局另得 15 分。
+      - 存活前五档奖 40 至 10 分，同时出局并列。
     tips:
       - 留意倒计时和身后动静，别把自己逼进死角。
     announcement:
       introduction:
         - "<highlight><bold>烫手鳕鱼 </bold><muted>•<primary> 游戏介绍"
-        - "<primary>开局先分散 <accent>15秒<primary>，持鱼前 <accent>3秒<primary> 免疫后拍打传鱼。"
-        - "<primary>首趟 <accent>55秒<primary> 并逐趟缩短，末段冲刺且猎物周期显形。"
+        - "<primary>开局先分散 <accent>15秒<primary>，每趟前 <accent>3秒<primary> 免疫后拍打传鱼。"
+        - "<primary>首趟 <accent>55秒<primary> 并逐趟缩至 <accent>20秒<primary>，末段冲刺显形。"
         - "<muted>赛制 <accent>3轮 <muted>•<primary> 留到最后即安全"
       points:
         - "<highlight><bold>烫手鳕鱼 </bold><muted>•<primary> 积分规则"
-        - "<primary>开局被点名得 <accent>10分<primary>，每淘汰一人存活者得 <accent>15分<primary>。"
-        - "<primary>每有队伍全员出局，存活者再各得 <accent>15分<primary>。"
-        - "<primary>存活前三档另得 <accent>25/20/15分<primary>，同时出局并列。"
+        - "<primary>持鱼脱手存活得 <accent>12分<primary>，冲刺期传出再得 <accent>8分<primary>。"
+        - "<primary>每淘汰一人存活得 <accent>12分<primary>，灭队再得 <accent>15分<primary>。"
+        - "<primary>存活前五档另得 <accent>40/30/22/15/10分<primary>，同批并列。"
   BuildMart:
     goal:
       - 分工采集材料，在基地按蓝图还原建筑。
@@ -341,29 +357,29 @@ games:
         - "<primary>同击杀数并列同奖，三轮个人积分累计入队。"
   FrostbiteConquest:
     goal:
-      - 站进据点，保持本队在点内的人数领先。
+      - 争夺定时轮换的热点据点，保持点内唯一人数领先。
     play:
-      - 普攻冻结敌人或解冻队友，失温 5 秒后出局。
-      - 圈外失温仍可移动攻击，回圈即可解除失温。
-      - 两分钟开放内圈并缩圈，每人获一次重生机会。
-      - 三分钟升起中央据点，三分半后缩圈补给加速。
+      - 普攻冻结敌人或解冻队友，被冻后可缓步移向掩体。
+      - 未获救者按每 5 秒同步波次复活，全程不淘汰。
+      - 战区宽桥中段降下，末段开启破冰船双倍甲板核心。
+      - 快捷栏前两格分别装载进攻控场与机动支援道具。
     score:
-      - 点内人数领先持续得分，击杀和存活不计分。
-      - 三轮累计据点分，头名并列且在场时进入加时。
-      - 加时最多 30 秒，打破平局即结束，仍平则并列。
+      - 点内唯一人数领先满 3 秒夺权，随后持续产分。
+      - 热点附近冻结敌人、解冻队友与破障获个人加分。
+      - 每轮按目标控制与半区排名结算，三轮累计入榜。
     tips:
-      - 踩旋转金块领取道具，每人每次限带一件。
-      - 冰弓冻敌，热弹弩救队友，保温期无法占点。
+      - 按丢弃键或潜行踩补给点可随时销毁与替换道具。
+      - 善用预置重生篝火自救，用占点雪人补足点内人数。
     announcement:
       introduction:
         - "<highlight><bold>霜冻纷争 </bold><muted>•<primary> 游戏介绍"
-        - "<primary>争夺外圈、内圈与中央据点，保持点内人数领先。"
-        - "<primary>两分钟开放内圈并获一次重生，三分钟升起中央点。"
+        - "<primary>争夺轮换热点，点内唯一人数领先 <accent>3秒<primary> 夺权产分。"
+        - "<primary>中段宽桥打通半区，末段开启破冰船 <accent>双倍核心<primary>。"
         - "<muted>赛制 <accent>3轮 <muted>•<primary> 每轮 <accent>5分钟"
       points:
         - "<highlight><bold>霜冻纷争 </bold><muted>•<primary> 积分规则"
-        - "<primary>点内人数领先持续得分，击杀与存活本身不加分。"
-        - "<primary>三轮累计据点分，头名并列时最多加时 <accent>30秒<primary>。"
+        - "<primary>持续控制热点累积团队分，破冰船核心享 <accent>2倍<primary> 产能。"
+        - "<primary>热点旁冻结、救援与破障获 <accent>个人高光分<primary> 与排名奖。"
   LaserBox:
     goal:
       - 双方各有 50 点进度，清空对方或限时领先获胜。

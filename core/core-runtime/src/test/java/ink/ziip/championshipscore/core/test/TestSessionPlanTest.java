@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.core.test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 
 import org.junit.jupiter.api.Test;
 

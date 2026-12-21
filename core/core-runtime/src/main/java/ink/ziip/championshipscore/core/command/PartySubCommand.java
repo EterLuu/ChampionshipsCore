@@ -4,8 +4,8 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.daily.DailyParty;
-import ink.ziip.championshipscore.core.daily.DailyPartyManager;
+import ink.ziip.championshipscore.core.daily.party.DailyParty;
+import ink.ziip.championshipscore.core.daily.party.DailyPartyManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 

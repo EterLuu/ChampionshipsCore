@@ -2,8 +2,8 @@ package ink.ziip.championshipscore.shared.presentation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.protocol.BingoPresentation;
-import ink.ziip.championshipscore.protocol.PresentationBundle;
+import ink.ziip.championshipscore.protocol.model.PresentationBundle;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +18,7 @@ class ThemePaletteTest {
         assertEquals("#ededed", theme.palette().get("primary"));
         var bundle = PresentationBundle.of(theme.attributes());
         assertEquals(theme, bundle.theme());
-        assertEquals(theme, new BingoPresentation(bundle.messages()).theme());
+        assertEquals(theme, new WorldMatchPresentation(bundle.messages()).theme());
         assertNotEquals(
                 bundle.bundleId(),
                 PresentationBundle.of(ThemePalette.DEFAULT.attributes()).bundleId());
@@ -34,7 +34,7 @@ class ThemePaletteTest {
         var old = Map.of("timer", "&cTime");
         var bundle = PresentationBundle.of(old);
         assertSame(ThemePalette.DEFAULT, bundle.theme());
-        assertSame(ThemePalette.DEFAULT, new BingoPresentation(old).theme());
+        assertSame(ThemePalette.DEFAULT, new WorldMatchPresentation(old).theme());
         assertEquals(old, bundle.messages());
         assertEquals(bundle, new PresentationBundle(bundle.bundleId(), old));
     }

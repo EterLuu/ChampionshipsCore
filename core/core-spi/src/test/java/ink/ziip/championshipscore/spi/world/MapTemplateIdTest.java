@@ -5,8 +5,6 @@ import static ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
-
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
@@ -40,7 +38,11 @@ class MapTemplateIdTest {
                         TGTTOS);
         var games = new ArrayList<>(shared);
         games.addAll(fresh);
-        assertEquals(GameTypeEnum.values().length - 1, Set.copyOf(games).size());
+        assertEquals(EnumSet.complementOf(EnumSet.of(Bingo, MineHunt)), Set.copyOf(games));
+        assertEquals("minehunt", MapTemplateId.gameDirectory(MineHunt));
+        assertFalse(isTemplateManaged(MineHunt));
+        assertThrows(IllegalArgumentException.class, () -> defaultFor(MineHunt));
+        assertThrows(IllegalArgumentException.class, () -> new MapTemplateId(MineHunt, "arena"));
         assertEquals(
                 List.of(
                         "acerace",

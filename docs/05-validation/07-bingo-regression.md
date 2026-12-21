@@ -5,12 +5,12 @@
 ## 建立隔离环境
 
 1. 使用独立 Paper、Folia、代理、世界根目录、服务名和合成账号。绑定回环或封闭网络，独立 MariaDB 和 Redis。客户端实验与 Maven 集成测试也要分库、分命名空间。禁止在生产注入断电、断网、伪造消息、刷物品或主动试赛。
-2. 记录提交、JDK、服务端和发包库版本、地图、规则、世界复用开关及基线总数。两端从同一提交构建，使用生成的配置按需合并。按[Worker 世界重置接入](../../bingo/bingo-worker/README.md#世界重置接入)准备监督流程。确认退役目录都属于本次临时服。
+2. 记录提交、JDK、服务端和发包库版本、地图、规则、世界复用开关及基线总数。两端从同一提交构建，使用生成的配置按需合并。按[Worker 世界重置接入](../../world/world-worker/README.md#世界重置接入)准备监督流程。确认退役目录都属于本次临时服。
 3. 用[测试组织](../04-development/02-testing.md)所列的隔离数据库账号和地址。定向命令用于定位问题，交付前恢复全量检查。确认数据库和 Redis 集成用例实际执行，核对跳过原因。
 
 ```bash
-mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am test \
-  '-Dtest=Bingo*,DefaultBingo*,RemoteBingo*,TaskGenerator*,TaskPool*,Worker*,DurableEventOutboxTest,ScoreJournalTest,Daily*,Redis*,TestWebLeasesTest,TestSession*,TestIdentity*,TestAuth*,TestLease*,TestBot*' \
+mvn -B -ntp -pl core/core-plugin,world/world-worker -am test \
+  '-Dtest=Bingo*,DefaultBingo*,RemoteBingo*,RemoteWorld*,MineHunt*,TaskGenerator*,TaskPool*,Worker*,DurableEventOutboxTest,ScoreJournalTest,Daily*,Redis*,TestWebLeasesTest,TestSession*,TestIdentity*,TestAuth*,TestLease*,TestBot*' \
   -Dsurefire.failIfNoSpecifiedTests=false \
   -Dtest.mariadb.uri="$CC_IDENTITY_JDBC" \
   -Dtest.mariadb.scoring.uri="$CC_SCORING_JDBC" \
@@ -33,7 +33,7 @@ git diff --check
 
 ## 固定一张可核算的卡
 
-隔离服使用已发布的 `area`，先建两队三位参赛者，红队两位、蓝队一位。另用两位未参赛者动态观赛。在隔离的 `config/games.yml` 中设置 `games.Bingo.rules.card-width: 3`，保留 `games.Bingo.scoring` 默认单格和连线分。下列内容保存为临时卡池 `games/bingo/cards/check.yml`，`games.Bingo.rules.cards.selected` 填 `check`。清空该测试池的难度表选择并确认 `MEDIUM` 权重非零。核对日志确实载入九项。
+隔离服使用已配置的 `area` 预设，先建两队三位参赛者，红队两位、蓝队一位。另用两位未参赛者动态观赛。在隔离的 `config/games.yml` 中设置 `games.Bingo.rules.card-width: 3`，保留 `games.Bingo.scoring` 默认单格和连线分。下列内容保存为临时卡池 `games/bingo/cards/check.yml`，`games.Bingo.rules.cards.selected` 填 `check`。清空该测试池的难度表选择并确认 `MEDIUM` 权重非零。核对日志确实载入九项。
 
 ```yaml
 singletons:
@@ -106,7 +106,7 @@ singletons:
 
 1. 两端显式开启 `test.enabled`。给控制命令的发送者单独授予 `cc.test.automation`。该权限默认关闭，连控制台也要核对。确认代理与两端可容纳全部连接。租约寿命应覆盖排队、回程与下一轮登录。接入见[身份与 UUID](../06-unattended-testing/01-game-test-research.md#身份与-uuid)。
 2. 输入 `/cc game test single start bingo area default EASY NONE`。从当前会话获取租约，使用[常驻客户端](../../harness/protocol-client/README.md)先接入 1 个账号，再接完整名册。使用离线夹具也要让 AuthMe 与 AuthBridge 完成确认。不要在日志、命令示例或报告里保留签名值。
-3. `/cc game test status` 同时满足 `READY`、已绑定 64、`transient teams=16`，再执行 `/cc game test run`。只看到已绑定时检查每个 Bot 的准入与登录确认。会话 `RUNNING` 可以早于 Worker 收到清单。另查本场的 `READY`、64 个不同选手实际到场和 `STARTED`。超时需计入[路由间隔](../01-getting-started/02-bingo-remote-architecture.md#日常或测试局入场超时)。
+3. `/cc game test status` 同时满足 `READY`、已绑定 64、`transient teams=16`，再执行 `/cc game test run`。只看到已绑定时检查每个 Bot 的准入与登录确认。会话 `RUNNING` 可以早于 Worker 收到清单。另查本场的 `READY`、64 个不同选手实际到场和 `STARTED`。超时需计入[路由间隔](../01-getting-started/02-world-remote-architecture.md#日常或测试局入场超时)。
 4. 按本轮实际卡片完成几格，让同队第二人重复提交其中一格。对照 `TASK_COMPLETED`、`testRun=1` 的独立交易和测试排名。正式记录不应增加。检查 `FINISHED` 后的回程与重新登录、三个 UUID 全换新、`RELEASED` 和 `workerReleased=1`。自然结束时会话转 `COMPLETED`，仍能查到队伍与成绩。读取 Harness 报告后用 `/cc game test stop --confirm` 关闭会话。确认清理成功、当前无会话，原正式数据未变。
 5. 在隔离 Core 数据目录的 `config/test/events/bingo-return.yml` 写入下列两轮。输入 `/cc game test event start bingo-return`，用新租约重新接入并运行。前一会话仍在清理时，新会话应被拒绝。
 
@@ -170,22 +170,22 @@ export CC_TEST_RECONNECT_DELAY_MS=2400
 
 | 注入点 | 必须观察到 | 优先定位 |
 | --- | --- | --- |
-| 首次 INSERT 未返回时取消，或仅发布清单失败 | 原预留落入已取消且已释放，不等待不存在的准备回执 | `RemoteBingoReleaseTest` |
+| 首次 INSERT 未返回时取消，或仅发布清单失败 | 原预留落入已取消且已释放，不等待不存在的准备回执 | `RemoteWorldReleaseTest` |
 | 重发 PREPARE、投递迟到 ABORT、让准入构造抛错 | 同一场只取得一次世界。拒绝路径可终结。活动局不被错误场次清除 | `WorkerMatchRegistryTest`、`WorkerMatchJournalTest` |
-| 事件重复、同 ID 不同字段、错误 Worker、乱序 | 相同观察不重发奖励，合法事件按序落库，永久冲突被隔离 | `RemoteBingoInboxTest`、`RemoteBingoStoreTest` |
+| 事件重复、同 ID 不同字段、错误 Worker、乱序 | 相同观察不重发奖励，合法事件按序落库，永久冲突被隔离 | `RemoteWorldInboxTest`、`RemoteWorldStoreTest` |
 | Redis 暂时不可用、写 outbox 途中失败 | 存储先于发布，恢复沿用原序号。某场写入失败不能跳过缺口发送后续事件 | `DurableEventOutboxTest` |
-| SQL 事务响应丢失、首次预写失败 | 已提交事务重投能补齐本地确认，同一冻结批次实际落盘后才正常结束，无重复积分 | `RemoteBingoStoreTest`、`ScoreJournalTest` |
+| SQL 事务响应丢失、首次预写失败 | 已提交事务重投能补齐本地确认，同一冻结批次实际落盘后才正常结束，无重复积分 | `RemoteWorldStoreTest`、`ScoreJournalTest` |
 | 模拟一整块扩展区都不合格，另一区有安全地面 | 每队只用一份搜索额度。单次请求只检查同一区块，地形不合格才会排到队尾。16 队的安全区块应在两轴 [-5000, 4999] 内，互距至少 1,024 格且位于不同的 512 格分区 | `WorkerScatterPlanTest`、`WorkerTeamScatterServiceTest`、`SafeScatterServiceTest` |
 | 所有候选均无效、区块请求被拒、缓存命中后同步回调 | 不能借用公共出生点。地形耗尽与世界加载错误分开报错。不递归消耗栈，最多四个请求同时进行，旧结果不能重新开始比赛 | `WorkerTeamScatterServiceTest`、`SafeScatterServiceTest` |
 | 暂停散落或延迟传送至超时，随后放行 | 终局已唯一确定。旧请求不能更改新场位置、背包或时钟 | `BingoArrivalsTest`、`WorkerPreparationTest`、`WorkerArrivalsTest` |
 | 搜索出生点超过 10 秒，准备阶段全员断开并在搜索期间重连 | 重连者在等待区恢复。全部安全点就绪后以当前连接统一发放和传送。旧实体迟到不得中止比赛，现有连接真实失败仍会中止 | `WorkerPreparationTest`、`WorkerTeamScatterServiceTest` |
-| 清理失败一次、回程请求发出但玩家尚在 | 有重试，仍有选手时不得重置。等待中不得接受无关场次 | `WorkerReleaseTest` |
+| 清理失败一次、回程请求发出但玩家尚在 | 有重试，仍有选手时不得重置。等待中该槽不得接受无关场次，另一槽仍可独立准入 | `WorkerReleaseTest` |
 | Worker 比赛中异常退出 | 检查 outbox 重放、旧占用中止、重置监督流程、替换进程就绪，旧场无法复活 | `WorkerMatchJournalTest` |
-| Core 比赛中退出、启动登录延迟、热重载禁用 Bingo | 原场中止或恢复对账，登录就绪前不转回，恢复后实际回厅。切换 LOCAL 有遗留占用时保留 Redis 到交还结束 | `RemoteBingoReleaseTest`、`WorkerMatchRegistryTest` |
-| 交接中止、前后轮凭据错误、旧清理迟到 | 后继不能越权接管。前任完整释放或成功交接，两种结局只能有一个 | `WorkerMatchRegistryTest`、`RemoteBingoReleaseTest` |
+| Core 比赛中退出、启动登录延迟、热重载禁用 Bingo | 原场中止或恢复对账，登录就绪前不转回，恢复后实际回厅。切换 LOCAL 有遗留占用时保留 Redis 到交还结束 | `RemoteWorldReleaseTest`、`WorkerMatchRegistryTest` |
+| 交接中止、前后轮凭据错误、旧清理迟到 | 后继不能越权接管。前任完整释放或成功交接，两种结局只能有一个 | `WorkerMatchRegistryTest`、`RemoteWorldReleaseTest` |
 | 监督进程收到单独标记、同内容副本、符号链接、非规范后缀、截断或多余行，或两条目录同时存在 | 用临时目录执行仓库脚本，退出码 74，未拉起子进程，标记和原路径状态不变。真实 Worker 凭据应在正常改名及改名后中断恢复时各成功一次 | `WorkerWorldSupervisorTest` |
 | 三界只更换部分 UUID、改动复用开关、无凭据同名前缀目录 | 不确认旧世界已换新，不删除无归属目录。只有合法新三界或双方均允许的复用才交还 | `WorkerWorldRetirementTest`、`WorkerMatchJournalTest` |
-| 转服在途撤销、原 Core 丢失或历史清单损坏 | 迟到撤销身份实际离服，缺乏匹配凭据时仅普通中止，不伤及其它玩家 | `WorkerMatchSessionTest`、`RemoteBingoReleaseTest`、`RemoteBingoStoreTest` |
+| 转服在途撤销、原 Core 丢失或历史清单损坏 | 迟到撤销身份实际离服，缺乏匹配凭据时仅普通中止，不伤及其它玩家 | `WorkerMatchSessionTest`、`RemoteWorldReleaseTest`、`RemoteWorldStoreTest` |
 | 旧 ID 控制新会话、末份 lease 错配、开发者归还席位、异步签发失败 | 旧请求无副作用，失败批次无部分生效，当前会话可按缺席补签 | `TestSessionControlTest`、`TestWebLeasesTest` |
 | 延迟最后一格的实体消息 | 结算阶段保留已确认聊天，停止后不发送旧提示。中止、离服、换局回调失效 | `WorkerResultDisplayTest` |
 
@@ -219,16 +219,18 @@ FROM daily_match_results WHERE game = 'Bingo' GROUP BY matchId;
 ```
 
 - 正常新局从序号 1 连续到 `lastEventSeq`，终局交还后有一条 `RELEASED`。尚未发送 PREPARE 就取消的局允许零事件且已释放。历史 v17 回填没有补造事件。进程中断失去原运行对象时，恢复只用匹配的最终凭据跨过缺口对账，不能把恢复后的总行数套用在正常连续性校验上。
-- 用隔离 Redis 客户端对 `<namespace>:bingo:events` 和 `<namespace>:bingo:commands:<workerId>` 分别执行 `XINFO GROUPS`。有 pending 再用 `XPENDING` 核对最长空闲、投递次数和消费者。调查对应死信流。流长度包含历史，不要求为零。新局不应新增按场次永久保存的 manifest 键。
-- 对 `<namespace>:bingo:lobby:<workerId>` 多次执行 `PTTL`，跨越至少一个 4 秒租期。正常 REMOTE 空闲时应持续续期。缺失或永久键都不允许回程。十秒后仍等待时核对 `Bingo returns pending`、登录入口和代理目标，检查转服后原后端是否真正零人。
-- 检查 Core 待写事务列表、Worker 的 `outbox/` 和 `matches/*.claim`。`matches/settled/*.receipt` 随历史局保留。新进程就绪还要核对旧场次的实际释放和下一局准入。命令投递、进程存活、比赛结束或世界目录改名都无法单独证明这一步。
+- 用隔离 Redis 客户端对 `<namespace>:world:events:<workerId>:<slotId>` 和 `<namespace>:world:commands:<workerId>:<slotId>` 分别执行 `XINFO GROUPS`。有 pending 再用 `XPENDING` 核对最长空闲、投递次数和消费者。调查对应死信流。流长度包含历史，不要求为零。新局不应新增按场次永久保存的 manifest 键。
+- 对 `<namespace>:world:lobby:<workerId>` 多次执行 `PTTL`，跨越至少一个 4 秒租期。正常 REMOTE 空闲时应持续续期。缺失或永久键都不允许回程。十秒后仍等待时核对 `Bingo returns pending`、登录入口和代理目标，检查转服后原场次人员是否真正离开该后端。
+- 检查 Core 待写事务列表、Worker 的 `slots/bingo/outbox/` 和 `slots/<slotId>/matches/*.claim`。`slots/bingo/matches/settled/*.receipt` 随历史局保留。新进程就绪还要核对旧场次的实际释放和下一局准入。命令投递、进程存活、比赛结束或世界目录改名都无法单独证明这一步。
 
 ### 监督进程与真实换图
 
-Linux 环境执行 `WorkerWorldSupervisorTest`，用真实 `WorkerWorldRetirement.prepare()` 生成交接文件，临时子进程模拟最后一次落盘、退出与下一次启动。另核对 TERM 正常转发，子进程未退出前不能移动目录。带信号正常停服时不应自发重启。文件内容相等不足以判断同一文件，须同时验证路径类型与设备号、inode。
+旧版硬链接交接兼容性测试在 Linux 环境执行 `WorkerWorldSupervisorTest`，用真实 `WorkerWorldRetirement.prepare()` 生成交接文件，临时子进程模拟最后一次落盘、退出与下一次启动。另核对 TERM 正常转发，子进程未退出前不能移动目录。带信号正常停服时不应自发重启。文件内容相等不足以判断同一文件，须同时验证路径类型与设备号、inode。
 
-集成联调时用[同一份脚本](../../scripts/bingo-reset-loop.sh)包装隔离 Folia 的实际启动命令。对比普通停服前后的三个世界 UUID，确认没有请求时原世界保持不变。再让两局自然结束，每轮核对实际离服、外部标记、旧世界改名、下一进程就绪、异步清理、三维度 UUID 全部换新及原场次 `RELEASED`。交还由 Worker 的新进程确认，监督进程只负责目录交接。生产环境等自然比赛验证，不能向运行目录写入模拟标记。
+集成联调时用[同一份脚本](../../scripts/world-reset-loop.sh)包装隔离 Folia 的实际启动命令。让两局自然结束，每轮核对实际离服、三维度 UUID 全部换新、原场次 `RELEASED` 和退役代异步清理。正常换图无需退出 JVM。按[双槽轮换](06-lifecycle-regression.md#速通猎人与双槽轮换)复核另一场的会话连续性。
+
+在隔离夹具中模拟一维关闭失败，核对整代目录保留，另一槽仍在比赛或等待区仍有人时不得重启。两个槽空闲且全服无人后检查 `.cc-world-restart`、进程退出、脚本重新拉起、两槽就绪和遗留占用恢复。普通停服不能自发重启。禁止向生产目录写入模拟标记。
 
 ## 发布验收与留证
 
-确认三服无人、无比赛及在途交接后按[升级与回退](../01-getting-started/02-bingo-remote-architecture.md#升级与回退)执行。记录两端的启动计数、更新目录处理、当次启动日志、远端控制就绪、实际卡池保留和排除数量、数据库迁移、回程键、消费组、服务状态及延迟。遇到旧版遗留或新玩家进入，重新评估空闲窗口。线上验收限定启动、配置、队列与连通性，随后自然发生的比赛可按原场次再核对。不要把隔离试赛写成生产实战，也不要用少量客户端推算 64 人容量。压力测试单独按[容量验证](03-bingo-performance-validation.md)执行。
+确认三服无人、无比赛及在途交接后按[升级与回退](../01-getting-started/02-world-remote-architecture.md#升级与回退)执行。记录两端的启动计数、更新目录处理、当次启动日志、远端控制就绪、实际卡池保留和排除数量、数据库迁移、回程键、消费组、服务状态及延迟。遇到旧版遗留或新玩家进入，重新评估空闲窗口。线上验收限定启动、配置、队列与连通性，随后自然发生的比赛可按原场次再核对。不要把隔离试赛写成生产实战，也不要用少量客户端推算 64 人容量。压力测试单独按[容量验证](03-bingo-performance-validation.md)执行。

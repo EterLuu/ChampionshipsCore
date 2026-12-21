@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
-import ink.ziip.championshipscore.protocol.BingoPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 import ink.ziip.championshipscore.shared.presentation.BingoCardPresentation;
 import ink.ziip.championshipscore.shared.presentation.BingoTaskPresentation;
 import ink.ziip.championshipscore.support.BundledYaml;
@@ -31,7 +31,8 @@ class BingoCardMenuConfigTest {
                 "<subtle>?", original.states().get(BingoTaskPresentation.State.HIDDEN).title());
         assertEquals("secret", current.states().get(BingoTaskPresentation.State.HIDDEN).title());
         assertEquals(
-                current, BingoTaskPresentation.from(new BingoPresentation(current.attributes())));
+                current,
+                BingoTaskPresentation.from(new WorldMatchPresentation(current.attributes())));
         document.set(root + ".states.completed.lore", List.of());
         assertTrue(
                 BingoCardMenuConfig.taskSnapshot()
@@ -64,7 +65,8 @@ class BingoCardMenuConfigTest {
         assertEquals(53, current.layout(5).info());
         assertEquals(3, current.info().lore().size());
         assertEquals(
-                current, BingoCardPresentation.from(new BingoPresentation(current.attributes())));
+                current,
+                BingoCardPresentation.from(new WorldMatchPresentation(current.attributes())));
         document.set(root + ".items.info.lore", List.of());
         assertTrue(BingoCardMenuConfig.snapshot().info().lore().isEmpty());
         assertEquals(3, current.info().lore().size());

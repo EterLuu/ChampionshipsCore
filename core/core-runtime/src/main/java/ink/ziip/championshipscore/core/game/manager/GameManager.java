@@ -9,8 +9,6 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.game.bingo.BingoArenaProvider;
-import ink.ziip.championshipscore.core.game.bingo.BingoExecutionRouter;
-import ink.ziip.championshipscore.core.game.bingo.LocalBingoExecutionGateway;
 import ink.ziip.championshipscore.core.game.instance.GameRun;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
@@ -18,6 +16,8 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.game.spectate.SpectateMenu;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
+import ink.ziip.championshipscore.core.game.world.LocalWorldExecutionGateway;
+import ink.ziip.championshipscore.core.game.world.WorldExecutionRouter;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameRegistry;
@@ -69,10 +69,10 @@ public class GameManager extends BaseManager {
     }
 
     final ParticipantRegistry participants = new ParticipantRegistry();
-    private final RemoteBingoSlots remoteBingo = new RemoteBingoSlots(plugin, this);
+    private final RemoteWorldSlots remoteWorlds = new RemoteWorldSlots(plugin, this);
 
-    public RemoteBingoSlots remoteBingo() {
-        return remoteBingo;
+    public RemoteWorldSlots remoteWorlds() {
+        return remoteWorlds;
     }
 
     private final GameHotReload hotReload = new GameHotReload(new ReloadHost());
@@ -80,7 +80,7 @@ public class GameManager extends BaseManager {
     private final GameManagerHandler gameManagerHandler;
     private final SpectateMenu spectateMenu;
     @Getter private final SpectatorManager spectatorManager;
-    @Getter private final BingoExecutionRouter bingoExecutionRouter;
+    @Getter private final WorldExecutionRouter worldExecutionRouter;
     private final Map<GameTypeEnum, ArenaSlotManager<?, ?>> areaManagers;
 
     public BingoArenaProvider bingo() {
@@ -114,9 +114,10 @@ public class GameManager extends BaseManager {
         if (!(managers.get(GameTypeEnum.Bingo) instanceof BingoArenaProvider))
             throw new IllegalStateException("Bingo registration must provide BingoArenaProvider");
         areaManagers = Collections.unmodifiableMap(managers);
-        bingoExecutionRouter =
-                new BingoExecutionRouter(
-                        new LocalBingoExecutionGateway(admission::startLocalBingo));
+        worldExecutionRouter =
+                new WorldExecutionRouter(
+                        new LocalWorldExecutionGateway(
+                                admission::localWorldReady, admission::startLocalWorld));
     }
 
     @Nullable
@@ -257,7 +258,7 @@ public class GameManager extends BaseManager {
 
         public int activeRemoteMatches() {
             return (int)
-                    remoteBingo.snapshot().stream()
+                    remoteWorlds.snapshot().stream()
                             .filter(
                                     instance ->
                                             instance.getGameStageEnum() != GameStageEnum.WAITING)
@@ -265,7 +266,7 @@ public class GameManager extends BaseManager {
         }
 
         public CompletionStage<Void> stopRemoteMatches() {
-            return plugin.getRemoteBingoManager().abortForReload();
+            return plugin.getRemoteWorldManager().abortForReload();
         }
 
         public boolean disable(GameTypeEnum type) {
@@ -401,7 +402,7 @@ public class GameManager extends BaseManager {
         }
         loadedGameManagers.clear();
         enabledGames = null;
-        remoteBingo.close();
+        remoteWorlds.close();
         participants.clear();
 
         gameManagerHandler.unRegister();
@@ -414,8 +415,8 @@ public class GameManager extends BaseManager {
         var manager = areaManagers.get(game);
         if (manager != null)
             for (var area : manager.getRuntimeInstances()) runs.add(area.currentRun());
-        if (game == GameTypeEnum.Bingo)
-            for (var remote : remoteBingo.snapshot()) runs.add(remote.currentRun());
+        for (var remote : remoteWorlds.snapshot())
+            if (remote.getGameTypeEnum() == game) runs.add(remote.currentRun());
         return new FormalArenas(plugin, game, runs);
     }
 
@@ -434,14 +435,14 @@ public class GameManager extends BaseManager {
     public @NotNull List<ArenaSlot<?>> getStoppableInstances() {
         return GameInstanceCatalog.select(
                 areaManagers,
-                remoteBingo.snapshot(),
+                remoteWorlds.snapshot(),
                 loadedGameManagers::contains,
                 game -> true,
                 instance -> isStoppableStage(instance.getGameStageEnum()),
                 GameInstanceCatalog::canonicalMapName);
     }
 
-    /** Active copies matching one configured map, including one exact remote Bingo match. */
+    /** Active copies matching one configured map, including one exact remote world match. */
     public @NotNull List<ArenaSlot<?>> getStoppableMapInstances(
             @NotNull GameTypeEnum gameType, @NotNull String mapName) {
         return GameInstanceCatalog.forMap(getStoppableInstances(), gameType, mapName);
@@ -534,7 +535,7 @@ public class GameManager extends BaseManager {
     }
 
     boolean isRegisteredRuntimeInstance(@NotNull ArenaSlot<?> target) {
-        if (target.isRemoteExecution()) return remoteBingo.owns(target);
+        if (target.isRemoteExecution()) return remoteWorlds.owns(target);
         ArenaSlotManager<?, ?> manager = areaManagers.get(target.getGameTypeEnum());
         return manager != null
                 && manager.getRuntimeInstances().stream().anyMatch(instance -> instance == target);
@@ -592,7 +593,7 @@ public class GameManager extends BaseManager {
                             if (player != null) instance.recovery().returnToLobby(player);
                             else spectatorManager.onParticipantReleased(id, instance);
                         });
-        if (game == GameTypeEnum.Bingo) remoteBingo.retireWaiting();
+        remoteWorlds.retireWaiting(game);
     }
 
     public boolean restoreNextRoundHold(@NotNull Player player) {
@@ -720,7 +721,7 @@ public class GameManager extends BaseManager {
     public List<ArenaSlot<?>> getSpectatableInstances(@Nullable Player viewer) {
         return GameInstanceCatalog.select(
                 areaManagers,
-                remoteBingo.snapshot(),
+                remoteWorlds.snapshot(),
                 loadedGameManagers::contains,
                 this::isGameEnabled,
                 instance ->
@@ -742,7 +743,7 @@ public class GameManager extends BaseManager {
     }
 
     /**
-     * Active copies for one configured map, including Core-side handles for remote Bingo matches.
+     * Active copies for one configured map, including Core-side handles for remote world matches.
      */
     public @NotNull List<ArenaSlot<?>> getSpectatableMapInstances(
             @NotNull GameTypeEnum gameType, @NotNull String mapName) {

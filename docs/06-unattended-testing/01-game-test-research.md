@@ -8,7 +8,7 @@ Node 24 客户端位于 `harness/protocol-client`。客户端通过 `minecraft:r
 
 | 字段 | 约束 |
 | --- | --- |
-| `v`、`source` | 版本 1，来源为 `core` 或 `bingo` |
+| `v`、`source` | 版本 1，来源为 `core`、`world`、`minehunt` 或 `bingo` |
 | `game`、`map` | 非空游戏名和地图字符串 |
 | `phase` | `WAITING`、`VOTING`、`PREPARATION`、`COUNTDOWN`、`PROGRESS`、`END` |
 | `round`、`role`、`ts` | 从 1 开始的轮次，`PLAYER` 或 `SPECTATOR`，毫秒时间戳 |
@@ -16,7 +16,7 @@ Node 24 客户端位于 `harness/protocol-client`。客户端通过 `minecraft:r
 | 可选 `timerRemaining`、`serverTick` | 剩余秒数与服务端 tick。计时器每 20 tick 采样一次 |
 | 可选 `movementFrozen`、`ruleIntroduction` | 倒计时是否锁定移动，以及当前是否正在进行规则介绍 |
 
-Core 在开启测试时向持有效租约的本场玩家和旁观者发包，覆盖正式、手动、日常及测试比赛。赛程和决赛开场倒计时发给在线租约持有者。轮间留场沿用 `phase=WAITING`，开场倒计时沿用 `phase=PREPARATION`。旧版 Worker 帧可以省略所有可选字段。
+Core 在开启测试时向持有效租约的本场玩家和旁观者发包，覆盖正式、手动、日常及测试比赛。赛程和决赛开场倒计时发给在线租约持有者。轮间留场沿用 `phase=WAITING`，开场倒计时沿用 `phase=PREPARATION`。Worker 和 Core 均须开启测试。Core 在 PREPARE 中仅为已完成认证且租约有效的参赛 UUID 传递租约到期时间，包括 DAILY 的 OBSERVE 身份。Worker 逐次检查本场名单、当前连接与到期时间，续期需重新准入。旧版 Worker 帧可以省略所有可选字段。
 
 `src/packets.js` 拒绝超过 32,766 字节、非法 UTF-8 或字段不合规的帧。首个有效帧接管阶段判断，同阶段换轮或角色变化也要记录。标题、ActionBar 和系统消息仅用于未取得遥测时的推断。阶段证据不能代替服务端计分、实际转服和资源交还记录。
 
@@ -33,9 +33,9 @@ Harness 自动检查虚拟地图和侧栏协议包。用阶段和角色遥测区
 | Core `TestSessionManager` | 创建 16 队×4 名册、登记 lease、创建临时队伍、启动单局或 Test Event、推进轮次并清理会话 |
 | Bot Harness | 启动真实协议客户端，处理 AuthMe 对话、服务器传送、重生、keep-alive 和连接报告 |
 | AuthProxy / AuthBridge | 按身份服务的准入结果完成代理侧 UUID 注入、CIDR 检查、AuthMe 同步和登录确认 |
-| Bingo Worker | 仅在 `bingo.execution-mode: REMOTE` 时执行 Bingo；接收 Core 冻结的 manifest，并回传到达、结算和释放事件 |
+| World Worker | `world-games.bingo.execution-mode` 设为 `REMOTE` 时执行 Bingo。速通猎人另有一个 DAILY 槽；接收 Core 冻结的 manifest，并回传到达、结算和释放事件 |
 
-Harness 是 Core 全部游戏通用的客户端工具，Bingo 只是它需要远程 Worker 的一种比赛类型。BuildMart、Riptide、LaserBox 等游戏都由 Core 的正常实例和玩法处理。
+Harness 是通用客户端工具。Bingo 的正式赛与测试会话可使用远程 Worker，速通猎人的协议探针只用于日常局。BuildMart、Riptide、LaserBox 等游戏都由 Core 的正常实例和玩法处理。
 
 ## 会话生命周期
 
@@ -158,7 +158,7 @@ Core 和 Worker 的 `test.enabled` 默认关闭。显式开启仅允许测试准
 
 1. 为每个 Core 配置唯一的 `test.auth.server-id`。Core 的 `test.auth.hmac-secret` 与 Web 的 `TEST_LEASE_HMAC_SECRET` 专用于签发和验证租约。另配 `test.identity.*`，其中 `test.identity.hmac-secret` 和 Harness 的 Web 凭据使用受 `TEST_HARNESS` 角色限制的客户端。两种密钥相互独立，禁止写入仓库。
 2. Bot 经代理登录。手动常驻无需 RCON。先查 `status`，用一个 Bot 验证认证，再扩大至完整名册。正式赛期间不要抢占地图实例或 Worker。
-3. 远程 Bingo 使用内部协议 v12。认证桥和代理使用独立的身份协议。一场取得唯一一组三维度世界的占用，退场和交还见[世界重置接入](../../bingo/bingo-worker/README.md#世界重置接入)。
+3. 远程 Bingo 与速通猎人使用内部协议 v13。认证桥和代理使用独立的身份协议。一场取得唯一一组三维度世界的占用，退场和交还见[世界重置接入](../../world/world-worker/README.md#世界重置接入)。
 
 ## 与正式功能的边界
 
@@ -175,11 +175,11 @@ Core 和 Worker 的 `test.enabled` 默认关闭。显式开启仅允许测试准
 | 测试命令 | Core 的 `core/command/game/TestMainCommand` 与 `TestSessionControl`，Harness 的 `src/core-control.js` |
 | 测试 Event profile | `core/core-runtime/src/main/resources/test/events/` |
 | 测试身份与 lease | `shared/common/src/main/java/ink/ziip/championshipscore/auth/`、Core `core/test/TestLeaseAdmission` 与 `core/test/auth/` |
-| Remote Bingo admission/release | `core/core-games/src/main/java/ink/ziip/championshipscore/games/bingo/execution/`、`bingo/bingo-worker/src/main/java/ink/ziip/championshipscore/worker/` |
+| Remote world game admission/release | `core/core-games/src/main/java/ink/ziip/championshipscore/games/world/execution/`、`world/world-worker/src/main/java/ink/ziip/championshipscore/worker/` |
 | 协议客户端 | `harness/protocol-client/src/` |
 
 ## 扩展游戏测试
 
 首先用 `resident + idle` 验证登录、队伍、传送、旁观和自然生命周期，再用 `game + CC_TEST_GAME` 验证阶段动作、机制和重连。动作脚本只描述客户端操作，不复制游戏规则；游戏规则、胜负和结算仍由 Core 或 Worker 决定。每个游戏的拓扑、动作、掉线场景、积分断言和验证状态登记在 [无人测试游戏矩阵](02-game-test-matrix.md) 中。
 
-完整命令见 [命令参考](../03-reference/01-commands.md)，身份细节见 [UUID 契约](../04-development/04-player-uuid-contract.md)，远程世界释放见 [Bingo 跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
+完整命令见 [命令参考](../03-reference/01-commands.md)，身份细节见 [UUID 契约](../04-development/04-player-uuid-contract.md)，远程世界释放见 [worker 跨服架构](../01-getting-started/02-world-remote-architecture.md)。
