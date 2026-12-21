@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.world.*;
 import ink.ziip.championshipscore.core.world.template.*;
-import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.prepare.gui.AnvilInputGui;
 import ink.ziip.championshipscore.games.prepare.gui.AreaListGui;
 import ink.ziip.championshipscore.games.prepare.gui.GameStudioHubGui;
@@ -132,9 +131,6 @@ public class PrepareSessionManager extends BaseManager
 
     @Override
     public void load() {
-        flows.put(
-                GameTypeEnum.Bingo,
-                new ink.ziip.championshipscore.games.prepare.bingo.BingoPrepareFlow());
         flows.put(
                 GameTypeEnum.ParkourTag,
                 new ink.ziip.championshipscore.games.prepare.parkourtag.ParkourTagPrepareFlow());
@@ -299,18 +295,6 @@ public class PrepareSessionManager extends BaseManager
     @Override
     public void discardDraft(CommandSender sender, GameTypeEnum game, String map) {
         try {
-            if (game == GameTypeEnum.Bingo) {
-                if (!(sender instanceof Player player)
-                        || getSession(player) == null
-                        || !(getSession(player).getTarget() instanceof BingoEditorTarget)
-                        || !currentConnection(player, getSession(player))
-                        || !getSession(player).getAreaName().equals(map))
-                    throw new IOException("No such Bingo workspace");
-                finishSession(player, getSession(player), false, false);
-                CoreMessages.sendAdminSuccess(
-                        sender, MessageConfig.codeText("studio.template.discarded"));
-                return;
-            }
             var id = new MapTemplateId(game, map);
             UUID owner = mapLocks.get(lockKey(game, map));
             if (owner != null) {
@@ -403,7 +387,7 @@ public class PrepareSessionManager extends BaseManager
         var id = new MapTemplateId(game, map);
         var worlds = plugin.getWorldManager();
         if (!WorldManager.isValidWorldName(folder)
-                || WorldManager.isBingoWorldName(folder)
+                || WorldManager.isManagedWorldName(folder)
                 || EphemeralWorldClone.reserved(folder)
                 || java.util.Set.of("overworld", "the_nether", "the_end")
                         .contains(folder.toLowerCase(java.util.Locale.ROOT)))
@@ -570,12 +554,7 @@ public class PrepareSessionManager extends BaseManager
         }
         StudioTarget target = null;
         try {
-            if (gameType == GameTypeEnum.Bingo)
-                target = BingoEditorTarget.open(plugin, (BingoConfig) live);
-            else
-                target =
-                        TemplateEditorTarget.open(
-                                plugin, new MapTemplateId(gameType, areaName), live);
+            target = TemplateEditorTarget.open(plugin, new MapTemplateId(gameType, areaName), live);
             if (!player.isOnline()
                     || Bukkit.getPlayer(id) != player
                     || !player.hasPermission("cc.admin")

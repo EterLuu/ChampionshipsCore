@@ -14,8 +14,8 @@ const TEXT_PACKET_NAMES = new Set([
 ]);
 
 const DEFAULT_MARKERS = Object.freeze({
-  END: [/winner/i, /won the game/i, /finished/i, /complete/i, /results?/i, /结算/, /获胜/, /本场结束/, /比赛结束/, /游戏结束/, /已结束/],
-  PROGRESS: [/^go!?$/i, /playing/i, /in progress/i, /\bround\s+\d+\b/i, /回合\s*\d+/, /比赛开始/, /游戏开始/, /开始生存/, /开始建造/, /开始挑战/, /开始探索/, /卡片已发放/, /(?:^|[•\s])开赛$/, /追击开始/, /开球/],
+  END: [/winner/i, /won the game/i, /finished/i, /complete/i, /results?/i, /结算/, /(?<!即可)获胜/, /本场结束/, /比赛结束/, /游戏结束/, /已结束/],
+  PROGRESS: [/^go!?$/i, /playing/i, /in progress/i, /\bround\s+\d+\b/i, /回合\s*\d+/, /你是(?:速通者|猎人)[，,]/, /猎人已出发/, /比赛开始/, /游戏开始/, /开始生存/, /开始建造/, /开始挑战/, /开始探索/, /卡片已发放/, /(?:^|[•\s])开赛$/, /追击开始/, /开球/],
   COUNTDOWN: [/countdown/i, /starting in/i, /starts? in/i, /将在.{0,12}(秒|second)/i, /准备\s*[0-9]+(?:秒)?$/, /即将开始/, /倒计时/, /倒数/],
   PREPARATION: [/preparation/i, /prepare players/i, /准备阶段/, /(?:开始|进入)准备/, /准备(入场|开战|开始|探索|建造|出发|挑战|开工)/, /确认(路线|赛道|分工|场地)/, /选择装备/, /出生岛就位/],
   VOTING: [/vote/i, /voting/i, /map selection/i, /投票/, /地图选择/],
@@ -35,7 +35,8 @@ function textOf(value, output = []) {
   if (typeof value === 'object') {
     if (typeof value.type === 'string' && Object.hasOwn(value, 'value')) return textOf(value.value, output);
     // Style, hover/click actions and sender metadata are not visible lifecycle announcements.
-    for (const key of ['content', 'windowTitle', 'title', 'text', 'translate', 'with', 'extra'])
+    // Paper 26.3 heterogeneous NBT lists wrap plain StringTag spans in CompoundTag{ "": tag }.
+    for (const key of ['', 'content', 'windowTitle', 'title', 'text', 'translate', 'with', 'extra'])
       if (Object.hasOwn(value, key)) textOf(value[key], output);
   }
   return output;

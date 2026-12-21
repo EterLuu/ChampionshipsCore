@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.frostbiteconquest.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.game.arena.PlayerDecoy;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
@@ -14,36 +13,55 @@ import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
 import ink.ziip.championshipscore.games.frostbiteconquest.mechanics.ConquestSupplies;
 import ink.ziip.championshipscore.games.frostbiteconquest.mechanics.ConquestWorks;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound;
+import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.HighlightKind;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.State;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestSupply;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestSidebar;
+import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
+import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.*;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.*;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 import java.util.logging.Level;
+import java.util.stream.IntStream;
 
 public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig> {
+    private static final double HAZARD_WATER_Y = 65.4;
+    private static final double CRAWL_HORIZ_SPEED_CAP = 0.14;
+
+    private record StashedKit(ItemStack slot0, ItemStack slot1) {}
+
     private ConquestPowerUps powerUps;
 
-    private ConquestPowerUps powerUps() {
-        if (powerUps == null) powerUps = new ConquestPowerUps(this, plugin);
+    ConquestPowerUps powerUps() {
+        if (powerUps == null) powerUps = new ConquestPowerUps(this);
         return powerUps;
+    }
+
+    MovementAuthority movement() {
+        return plugin.getMovementAuthority();
+    }
+
+    boolean dualHarborLayout() {
+        return config.dualHarborLayout();
     }
 
     final ConquestObjectives objectivesFlow = new ConquestObjectives(this);
@@ -51,13 +69,14 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     ConquestWorks works;
     ConquestRound round;
     final ConquestFloorPlan floorPlan = new ConquestFloorPlan();
+    final ConquestFloorPlan[] halfPlans = {new ConquestFloorPlan(), new ConquestFloorPlan()};
+    boolean useHalfMaps;
+
     private List<Location> supplyPads = List.of();
+    private List<Location> tacticalPads = List.of();
     ConquestSupplies supplies;
 
-    record Decoy(Mannequin entity, UUID owner, int expires) {}
-
-    final Map<UUID, Decoy> decoys = new HashMap<>();
-    final Map<UUID, Integer> scoutUntil = new HashMap<>();
+    private final Map<UUID, StashedKit> frozenStash = new HashMap<>();
     private final Map<UUID, Integer> pendingRespawns = new HashMap<>();
 
     void milestone(int index, String key, Map<String, ?> args) {
@@ -66,22 +85,21 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 teams.get(index),
                 p -> {
                     CoreMessages.pushToast(p, "conquest", pill);
-                    p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .24f, 1.24f);
+                    p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.24f, 1.24f);
                 });
     }
 
     int[] scoreBands;
-    final int[] previousOwners = new int[13];
+    final int[] previousOwners = new int[ConquestRound.SITE_COUNT];
+    final boolean[] previousProducing = new boolean[ConquestRound.SITE_COUNT];
     Map<UUID, String> playerSiteActions = Map.of();
     List<Location> spawns = List.of(), objectives = List.of();
     List<ChampionshipTeam> teams = List.of();
     List<List<UUID>> members = List.of();
-    final String[] pointLabels = new String[13];
+    final String[] pointLabels = new String[ConquestRound.SITE_COUNT];
     Map<Integer, String> captureActions = Map.of();
     List<String> rankingRows = List.of();
     int tick;
-    private double openingRadius;
-    private static final int DEATH_RESPAWN_TICKS = 40;
 
     public int roundNumber() {
         return slot.isFormalEventRun()
@@ -90,7 +108,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 : 1;
     }
 
-    final Map<Integer, org.bukkit.entity.TextDisplay> markers = new HashMap<>();
+    final Map<Integer, TextDisplay> markers = new HashMap<>();
 
     public ConquestSession(SessionContext<ConquestConfig> request) {
         super(request);
@@ -106,18 +124,17 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     @Override
     public Collection<Location> preloadLocations() {
         var c = config;
-        spawns = new ArrayList<>(c.locations(c.getSpawnPoints(), 16));
-        objectives = c.locations(c.getObjectives(), 13);
-        var core = objectives.get(12);
+        spawns = new ArrayList<>(c.locations(c.getSpawnPoints(), ConquestConfig.SPAWN_COUNT));
+        objectives = c.objectiveLocations();
+        var ref = objectives.get(12);
         List<Location> all = new ArrayList<>(spawns);
-        var bounds = ConquestFloorPlan.Bounds.from(c, core);
-        openingRadius =
-                Math.max(bounds.maxX() - bounds.minX(), bounds.maxZ() - bounds.minZ()) / 2.0;
         supplyPads = c.supplyLocations();
+        tacticalPads = c.tacticalLocations();
         all.addAll(supplyPads);
+        all.addAll(tacticalPads);
         all.addAll(objectives);
         all.add(spectatorSpawn());
-        ConquestFloorPlan.Bounds.from(c, core).addPreloadLocations(core.getWorld(), all);
+        ConquestFloorPlan.Bounds.from(c, ref).addPreloadLocations(ref.getWorld(), all);
         return all;
     }
 
@@ -135,22 +152,38 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                         .toList();
         try {
             var teamIds = teams.stream().map(ChampionshipTeam::getId).toList();
+            int boutIdx = slot.isFormalEventRun() ? Math.max(0, roundNumber() - 1) : index;
             round =
                     new ConquestRound(
                             members,
                             teamIds,
                             new ConquestRound.Timing(
-                                    config.games().frostbiteConquest().rules(), config.getTimer()));
+                                    config.games().frostbiteConquest().rules(), config.getTimer()),
+                            boutIdx,
+                            config.dualHarborLayout());
+            objectivesFlow.resetDwell();
             objectivesFlow.updateRanking();
-            supplies = new ConquestSupplies(plugin, supplyPads, round.timing.fast());
-            var core = objectives.get(12);
-            works = new ConquestWorks(core);
-            works.closePit();
+            supplies = new ConquestSupplies(plugin, supplyPads, tacticalPads, round.timing.fast());
+            var ref = objectives.get(12);
+            works = new ConquestWorks(ref, config.dualHarborLayout());
+            works.syncHarborGates(round.bridgesOpen(0), round.gangwaysOpen(0), false);
             scoreBands = new int[teams.size()];
             Arrays.fill(previousOwners, -1);
+            Arrays.fill(previousProducing, false);
+            Arrays.fill(pointLabels, null);
+            frozenStash.clear();
             pendingRespawns.clear();
             playerSiteActions = Map.of();
-            floorPlan.prepare(core, ConquestFloorPlan.Bounds.from(config, core), this::mapAllies);
+            captureActions = Map.of();
+
+            var fullBounds = ConquestFloorPlan.Bounds.from(config, ref);
+            useHalfMaps = config.dualHarborLayout() && round.dualHalfActive();
+            floorPlan.prepare(ref, fullBounds, this::mapAllies, useHalfMaps);
+            if (useHalfMaps) {
+                halfPlans[0].prepare(ref, fullBounds.halfHarbor(0), this::mapAllies, false);
+                halfPlans[1].prepare(ref, fullBounds.halfHarbor(1), this::mapAllies, false);
+            }
+
             tick = 0;
             objectivesFlow.initializeMap();
             for (var spectator : slot.getOnlineSpectators()) showSpectatorOverlay(spectator);
@@ -170,7 +203,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                     MessageConfig.codeText("games.FrostbiteConquest.start-subtitle"),
                     () -> {
                         objectivesFlow.createMarkers();
-                        showBossBar(Phase.OUTER);
+                        showBossBar(Phase.ROLLOUT);
                         eachGameTick(1L, this::step);
                     });
         } catch (RuntimeException failure) {
@@ -187,15 +220,48 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                     false,
                     true);
 
-    private void equipment(Player p) {
-        var team = teams.get(round.seat(p.getUniqueId()).team);
+    private ConquestFloorPlan planForParticipant(int teamIndex) {
+        if (useHalfMaps && round != null) {
+            return halfPlans[round.halfOfTeam(teamIndex)];
+        }
+        return floorPlan;
+    }
+
+    boolean isQueuedCompetitor(UUID id) {
+        return round != null && round.seat(id) != null && round.seat(id).state() == State.QUEUED;
+    }
+
+    void forgetAndPushMap(Player p) {
+        UUID id = p.getUniqueId();
+        floorPlan.forget(id);
+        halfPlans[0].forget(id);
+        halfPlans[1].forget(id);
+        if (slot.isManagedSpectator(p) && !isQueuedCompetitor(id)) {
+            floorPlan.push(p);
+            return;
+        }
+        if (round != null && round.seat(id) != null) {
+            planForParticipant(round.seat(id).team).push(p);
+        }
+    }
+
+    private void equipment(Player p, StashedKit restored) {
+        int teamIdx = round.seat(p.getUniqueId()).team;
+        var team = teams.get(teamIdx);
         kits.equip(p, team, TEAM_KIT);
+        if (restored != null) {
+            if (restored.slot0() != null) p.getInventory().setItem(0, restored.slot0());
+            if (restored.slot1() != null) p.getInventory().setItem(1, restored.slot1());
+            if (supplies != null) supplies.syncAmmo(p);
+        }
         p.getInventory().setHeldItemSlot(0);
-        floorPlan.equip(p);
+        planForParticipant(teamIdx).equip(p);
     }
 
     private void spawn(Player p) {
         pendingRespawns.remove(p.getUniqueId());
+        frozenStash.remove(p.getUniqueId());
+        objectivesFlow.clearPlayerDwell(p.getUniqueId());
         plugin.getGameManager().getSpectatorManager().resumeParticipant(p, slot);
         p.setGameMode(GameMode.ADVENTURE);
         if (!isGameplayParticipant(p)) return;
@@ -205,15 +271,17 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         Location pad = dest.clone().add(member % 2, 0, member / 2);
         if (!pad.getBlock().isPassable()
                 || !pad.clone().add(0, 1, 0).getBlock().isPassable()
-                || !pad.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) pad = dest;
-        removeDecoys(d -> d.owner().equals(p.getUniqueId()));
+                || !pad.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) {
+            pad = dest;
+        }
         p.teleport(pad);
         p.setFallDistance(0);
         clearIce(p);
         clearSpeed(p);
-        equipment(p);
+        equipment(p, null);
         if (round.seat(p.getUniqueId()).returns() > 0) {
-            p.sendActionBar(
+            CoreMessages.sendActionBar(
+                    p,
                     LegacyText.component(
                             MessageConfig.codeText("games.FrostbiteConquest.respawned")));
             p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.55f, 1.35f);
@@ -223,23 +291,22 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     List<ConquestFloorPlan.AllyMarker> mapAllies(Player holder) {
         if (round == null || holder == null) return List.of();
         var id = holder.getUniqueId();
+        var seat = round.seat(id);
         var result = new ArrayList<ConquestFloorPlan.AllyMarker>();
-        if (slot.isManagedSpectator(holder)) {
+        if (slot.isManagedSpectator(holder) && (seat == null || seat.state() == State.OUT)) {
             var selected = focus().selected(id);
             var team = selected == null ? null : selected.team();
             if (selected != null && selected.player() != null) {
-                var seat = round.seat(selected.player());
-                if (seat != null && isGameplayParticipant(selected.player()))
-                    team = teams.get(seat.team);
+                var focusSeat = round.seat(selected.player());
+                if (focusSeat != null && isGameplayParticipant(selected.player()))
+                    team = teams.get(focusSeat.team);
             }
             for (int index = 0; index < members.size(); index++) {
                 if (team != null && !team.equals(teams.get(index))) continue;
                 appendMarkers(result, index, id, team == null);
             }
-        } else {
-            var seat = round.seat(id);
-            if (seat != null && seat.team >= 0 && seat.team < members.size())
-                appendMarkers(result, seat.team, id, false);
+        } else if (seat != null && seat.team >= 0 && seat.team < members.size()) {
+            appendMarkers(result, seat.team, id, false);
         }
         return result;
     }
@@ -252,11 +319,13 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         for (var id : members.get(index)) {
             if (id.equals(viewer) || pendingRespawns.containsKey(id)) continue;
             var seat = round.seat(id);
-            if (seat == null || (seat.state() != State.ACTIVE && seat.state() != State.FROZEN))
-                continue;
+            if (seat == null
+                    || (seat.state() != State.ACTIVE
+                            && seat.state() != State.FROZEN
+                            && seat.state() != State.CRAWLING)) continue;
             var player = Bukkit.getPlayer(id);
             if (player == null || !player.isOnline() || !isGameplayParticipant(player)) continue;
-            result.add(new ConquestFloorPlan.AllyMarker(player, seat.state() == State.FROZEN));
+            result.add(new ConquestFloorPlan.AllyMarker(player, seat.cooling()));
             if (representative) break;
         }
     }
@@ -265,10 +334,18 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         return round != null && stage() == GameStageEnum.PROGRESS;
     }
 
-    boolean dropLocked(Player p) {
-        return member(p)
-                && isGameplayParticipant(p)
-                && !TEAM_KIT.canDrop(p.getInventory().getHeldItemSlot());
+    boolean handleDrop(Player p, ItemStack dropped) {
+        if (!acting(p) || supplies == null) return false;
+        ConquestSupply kind = supplies.kind(dropped);
+        if (kind == null || !kind.collectible) return false;
+        supplies.syncAmmo(p);
+        CoreMessages.sendActionBar(
+                p,
+                LegacyText.component(
+                        MessageConfig.codeText(
+                                "games.FrostbiteConquest.supply-discarded", kind.title())));
+        p.playSound(p.getLocation(), Sound.ENTITY_ITEM_BREAK, 0.55f, 1.25f);
+        return true;
     }
 
     boolean inventoryLocked(Player p) {
@@ -290,55 +367,159 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         return eligible(p) && round.seat(p.getUniqueId()).canAct(tick);
     }
 
+    boolean samePlayableHalf(Location a, Location b) {
+        if (!config.dualHarborLayout() || round == null || !round.dualHalfActive()) return true;
+        return (a.getX() < 0) == (b.getX() < 0);
+    }
+
+    boolean hasActiveSpawnfire(UUID player) {
+        return powerUps != null && powerUps.hasActiveSpawnfire(player);
+    }
+
+    boolean tryCrawlInteract(Player p) {
+        return eligible(p) && powerUps().tryCrawlWarp(p);
+    }
+
+    private boolean nearOpenSiteInHalf(Location loc, int half, double maxRange) {
+        if (loc == null) return false;
+        double maxSq = maxRange * maxRange;
+        for (int site = 0; site < ConquestRound.SITE_COUNT; site++) {
+            if (!round.open(site, tick)) continue;
+            if (config.dualHarborLayout()
+                    && round.dualHalfActive()
+                    && ConquestRound.siteHalf(site) != half) continue;
+            if (horizontal(loc, objectives.get(site)) <= maxSq) return true;
+        }
+        return false;
+    }
+
+    void grantHighlight(Player actor, UUID target, Location eventLoc, HighlightKind kind) {
+        int half = round.halfOfTeam(team(actor));
+        double range =
+                kind == HighlightKind.SPAWNFIRE_BREAK
+                        ? ConquestRound.HIGHLIGHT_SABOTAGE_RANGE
+                        : ConquestRound.HIGHLIGHT_SITE_RANGE;
+        if (!nearOpenSiteInHalf(eventLoc, half, range)
+                && !nearOpenSiteInHalf(actor.getLocation(), half, range)) {
+            return;
+        }
+        int granted = round.recordHighlight(actor.getUniqueId(), target, kind, tick);
+        if (granted <= 0) return;
+        String key =
+                switch (kind) {
+                    case FREEZE -> "games.FrostbiteConquest.highlight-freeze";
+                    case RESCUE -> "games.FrostbiteConquest.highlight-rescue";
+                    case SPAWNFIRE_BREAK, SNOWMAN_BREAK ->
+                            "games.FrostbiteConquest.highlight-sabotage";
+                };
+        CoreMessages.sendActionBar(
+                actor, LegacyText.component(MessageConfig.codeText(key, granted)));
+        actor.playSound(actor.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.75f, 1.45f);
+    }
+
     void hit(Player from, Player to) {
         if (!acting(from) || !eligible(to) || from == to) return;
+        if (!samePlayableHalf(from.getLocation(), to.getLocation())) return;
         if (team(from) == team(to)) {
-            if (thaw(to)) {
-                from.playSound(from.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7F, 1.35F);
-                from.sendActionBar(
-                        LegacyText.component(
-                                MessageConfig.codeText(
-                                        "games.FrostbiteConquest.thawed-ally", to.getName())));
+            thawBy(from, to);
+            return;
+        }
+        if (!round.canMeleeEnemy(from.getUniqueId(), tick)) return;
+        if (supplies.held(from) == ConquestSupply.ICE_PICK && powerUps().isIcePickCharged(from)) {
+            var victimSeat = round.seat(to.getUniqueId());
+            round.recordEnemyAttack(from.getUniqueId(), tick);
+            powerUps().consumeIcePickCharge(from);
+            if (victimSeat.cooling()) {
+                shatterTarget(from, to);
+            } else if (acting(to)) {
+                freezeTarget(from, to);
             }
             return;
         }
         if (!acting(to)) return;
+        round.recordEnemyAttack(from.getUniqueId(), tick);
+        freezeTarget(from, to);
+    }
+
+    private void shatterTarget(Player attacker, Player victim) {
+        UUID victimId = victim.getUniqueId();
+        if (!round.queueWaveRespawn(victimId, tick)) return;
+        frozenStash.remove(victimId);
+        objectivesFlow.clearPlayerDwell(victimId);
+        Location loc = victim.getLocation();
+        grantHighlight(attacker, victimId, loc, HighlightKind.FREEZE);
+        var particles = new NearbyParticles(loc);
+        particles.emit(
+                Particle.BLOCK, 1.0, 32, 0.4, 0.65, 0.4, 0.08, Material.BLUE_ICE.createBlockData());
+        particles.emit(Particle.SNOWFLAKE, 1.2, 28, 0.5, 0.6, 0.5, 0.06);
+        loc.getWorld().playSound(loc, Sound.BLOCK_GLASS_BREAK, 1.1f, 0.7f);
+        loc.getWorld().playSound(loc, Sound.ENTITY_IRON_GOLEM_DAMAGE, 0.9f, 1.25f);
+        audience.message(
+                MessageConfig.codeText(
+                        "games.FrostbiteConquest.shattered-chat",
+                        CoreMessages.formatPlayerName(plugin, attacker),
+                        CoreMessages.formatPlayerName(plugin, victim)));
+        victim.sendTitle(
+                LegacyText.translateColorCodes(
+                        MessageConfig.codeText("games.FrostbiteConquest.shattered-title")),
+                LegacyText.translateColorCodes(
+                        MessageConfig.codeText("games.FrostbiteConquest.downed-sub")),
+                0,
+                35,
+                10);
+        enterWaveSpectator(victim, loc);
+    }
+
+    void freezeTarget(Player from, Player to) {
+        if (!acting(to)) return;
         if (round.seat(to.getUniqueId()).heated(tick)) {
             from.playSound(from.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.55F, 1.2F);
-            from.sendActionBar(
+            CoreMessages.sendActionBar(
+                    from,
                     LegacyText.component(
                             MessageConfig.codeText("games.FrostbiteConquest.heated-immune")));
             return;
         }
-        round.freeze(to.getUniqueId(), tick);
-        if (supplies.kind(to.getInventory().getItem(0)) == ConquestSupply.EMBER) {
-            round.rescue(to.getUniqueId(), tick);
-            clearIce(to);
-            equipment(to);
+        if (supplies.inSlot(to, ConquestSupply.EMBER.slot) == ConquestSupply.EMBER) {
+            supplies.consumeSlot(to, ConquestSupply.EMBER.slot);
+            round.warm(to.getUniqueId(), tick + ConquestRound.EMBER_HEAT_TICKS);
             to.playEffect(EntityEffect.TOTEM_RESURRECT);
             new NearbyParticles(to.getWorld(), to.getX(), to.getY(), to.getZ())
-                    .emit(Particle.TOTEM_OF_UNDYING, 1, 28, .5, .7, .5, .1);
+                    .emit(Particle.TOTEM_OF_UNDYING, 1, 28, 0.5, 0.7, 0.5, 0.1);
             to.getWorld().playSound(to.getLocation(), Sound.ITEM_TOTEM_USE, 0.65f, 1.1f);
-            to.sendActionBar(
+            CoreMessages.sendActionBar(
+                    to,
                     LegacyText.component(
                             MessageConfig.codeText("games.FrostbiteConquest.ember-used")));
             from.playSound(from.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.7f, 1.1f);
             return;
         }
+        if (!round.freeze(to.getUniqueId(), tick)) return;
+
+        objectivesFlow.clearPlayerDwell(to.getUniqueId());
+        ItemStack s0 = to.getInventory().getItem(0);
+        ItemStack s1 = to.getInventory().getItem(1);
+        frozenStash.put(
+                to.getUniqueId(),
+                new StashedKit(s0 == null ? null : s0.clone(), s1 == null ? null : s1.clone()));
+
         from.playSound(from.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.75f, 1.35f);
-        from.sendActionBar(
+        CoreMessages.sendActionBar(
+                from,
                 LegacyText.component(
                         MessageConfig.codeText(
                                 "games.FrostbiteConquest.freeze-hit", to.getName())));
-        removeDecoys(d -> d.owner().equals(to.getUniqueId()));
+
+        grantHighlight(from, to.getUniqueId(), to.getLocation(), HighlightKind.FREEZE);
+
         clearSpeed(to);
         FrostbiteFrozenEquipment.apply(to.getInventory());
-        plugin.getMovementAuthority().setVelocity(to, new org.bukkit.util.Vector(), 5);
+        movement().setVelocity(to, new Vector(), 5);
         updateColdVisual(to, round.seat(to.getUniqueId()));
         to.addPotionEffect(
                 new PotionEffect(
                         PotionEffectType.SLOWNESS,
-                        ConquestRound.HYPOTHERMIA_TICKS,
+                        ConquestRound.SOLID_FREEZE_TICKS + 4,
                         255,
                         false,
                         false));
@@ -350,7 +531,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                         false,
                         false));
         new NearbyParticles(to.getWorld(), to.getX(), to.getY(), to.getZ())
-                .emit(Particle.SNOWFLAKE, 1.5, 50, .25, .45, .25, .08);
+                .emit(Particle.SNOWFLAKE, 1.5, 50, 0.25, 0.45, 0.25, 0.08);
         iceEffect(to, Sound.BLOCK_AMETHYST_CLUSTER_BREAK);
         to.sendTitle(
                 LegacyText.translateColorCodes(
@@ -358,9 +539,27 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 LegacyText.translateColorCodes(
                         MessageConfig.codeText("games.FrostbiteConquest.rescue")),
                 0,
-                20,
+                22,
                 5);
         notifyTeamAllyFrozen(to);
+    }
+
+    private void onEnterCrawl(UUID id) {
+        Player p = Bukkit.getPlayer(id);
+        if (p == null || !eligible(p)) return;
+        p.removePotionEffect(PotionEffectType.SLOWNESS);
+        p.addPotionEffect(
+                new PotionEffect(
+                        PotionEffectType.SLOWNESS,
+                        ConquestRound.FROST_CRAWL_TICKS + 10,
+                        4,
+                        false,
+                        false));
+        if (hasActiveSpawnfire(id)) {
+            p.getInventory().setItem(1, supplies.item(ConquestSupply.SPAWNFIRE_RETURN));
+            p.getInventory().setHeldItemSlot(1);
+        }
+        p.playSound(p.getLocation(), Sound.BLOCK_GLASS_HIT, 0.8f, 1.25f);
     }
 
     private void notifyTeamAllyFrozen(Player victim) {
@@ -391,7 +590,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 nearest = i;
             }
         }
-        return nearest >= 0 && pointLabels[nearest] != null ? pointLabels[nearest] : "-";
+        return nearest >= 0 ? objectivesFlow.siteName(nearest) : "-";
     }
 
     int team(Player p) {
@@ -406,19 +605,32 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 .toList();
     }
 
+    boolean thawBy(Player rescuer, Player victim) {
+        if (!thaw(victim)) return false;
+        rescuer.playSound(rescuer.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7F, 1.35F);
+        CoreMessages.sendActionBar(
+                rescuer,
+                LegacyText.component(
+                        MessageConfig.codeText(
+                                "games.FrostbiteConquest.thawed-ally", victim.getName())));
+        grantHighlight(rescuer, victim.getUniqueId(), victim.getLocation(), HighlightKind.RESCUE);
+        return true;
+    }
+
     boolean thaw(Player p) {
         if (!eligible(p)) return false;
-        boolean frozen = round.seat(p.getUniqueId()).state() == State.FROZEN;
         if (!round.rescue(p.getUniqueId(), tick)) return false;
-        p.setFreezeTicks(0);
-        if (frozen) {
-            clearIce(p);
-            equipment(p);
-        }
-        iceEffect(p, Sound.BLOCK_AMETHYST_CLUSTER_PLACE);
-        p.sendActionBar(
-                LegacyText.component(MessageConfig.codeText("games.FrostbiteConquest.thawed")));
+        restoreAfterThaw(p);
+        CoreMessages.sendActionBar(
+                p, LegacyText.component(MessageConfig.codeText("games.FrostbiteConquest.thawed")));
         return true;
+    }
+
+    void restoreAfterThaw(Player p) {
+        clearIce(p);
+        StashedKit stashed = frozenStash.remove(p.getUniqueId());
+        equipment(p, stashed);
+        iceEffect(p, Sound.BLOCK_AMETHYST_CLUSTER_PLACE);
     }
 
     private void clearSpeed(Player p) {
@@ -436,15 +648,13 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     private void iceEffect(Player p, Sound sound) {
         Location location = p.getLocation().add(0, 1.3, 0);
         new NearbyParticles(location)
-                .emit(Particle.BLOCK, 0, 45, .45, .6, .45, .08, Material.ICE.createBlockData());
+                .emit(Particle.BLOCK, 0, 45, 0.45, 0.6, 0.45, 0.08, Material.ICE.createBlockData());
         p.getWorld().playSound(location, sound, 1, 1);
     }
 
     void use(Player p) {
         powerUps().use(p);
     }
-
-    final Map<UUID, UUID> shots = new HashMap<>();
 
     boolean useRangedSupply(Player p) {
         return powerUps().useRangedSupply(p);
@@ -462,34 +672,23 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         powerUps().impact(projectile, target);
     }
 
-    boolean decoy(Entity entity) {
-        return decoys.containsKey(entity.getUniqueId());
+    boolean tacticalEntity(Entity entity) {
+        return powerUps != null && powerUps.tacticalEntity(entity);
     }
 
-    void hitDecoy(Player p, Entity target) {
-        var decoy = decoys.get(target.getUniqueId());
-        if (decoy == null || !acting(p) || tick >= decoy.expires()) return;
-        var owner = Bukkit.getPlayer(decoy.owner());
-        if (owner == null || !acting(owner) || team(p) == team(owner)) return;
-        PlayerDecoy.mislead(p);
-        decoys.remove(target.getUniqueId());
-        target.remove();
+    void hitTacticalEntity(Player attacker, Entity target) {
+        powerUps().hitTacticalEntity(attacker, target);
     }
 
-    private void removeDecoys(java.util.function.Predicate<Decoy> expired) {
-        decoys.values()
-                .removeIf(
-                        d -> {
-                            if (!expired.test(d)) return false;
-                            d.entity().remove();
-                            return true;
-                        });
+    boolean tryHitSpawnfireBlock(Player attacker, Block block) {
+        return powerUps != null && powerUps.tryHitSpawnfireBlock(attacker, block);
     }
 
     boolean blockedMove(Player p, Location from, Location to) {
         if (!eligible(p)) return false;
-        if (round.seat(p.getUniqueId()).state() == State.FROZEN)
+        if (round.seat(p.getUniqueId()).state() == State.FROZEN) {
             return from.getWorld() != to.getWorld() || from.distanceSquared(to) > 0;
+        }
         return false;
     }
 
@@ -500,117 +699,143 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     private void step() {
         tick++;
-        removeDecoys(d -> tick >= d.expires() || !d.entity().isValid());
-        works.advance(tick - round.timing.core());
-        if (!pendingRespawns.isEmpty()) {
-            var it = pendingRespawns.entrySet().iterator();
-            while (it.hasNext()) {
-                var entry = it.next();
-                if (entry.getValue() > tick) continue;
-                it.remove();
-                Player p = Bukkit.getPlayer(entry.getKey());
-                if (p != null && round.seat(entry.getKey()).state() == State.ACTIVE) spawn(p);
-            }
-        }
-        double radius = round.timing.borderRadius(openingRadius, tick);
-        List<UUID> losses = new ArrayList<>();
+        works.syncHarborGates(round.bridgesOpen(tick), round.gangwaysOpen(tick), true);
+        powerUps().tick();
+
+        List<UUID> downedLosses = new ArrayList<>();
+        double hazardY =
+                config.dualHarborLayout() ? HAZARD_WATER_Y : objectives.get(12).getY() - 4.0;
+
         for (UUID id : participants()) {
-            if (pendingRespawns.containsKey(id)) continue;
-            State state = round.seat(id).state();
+            var seat = round.seat(id);
+            State state = seat.state();
             Player p = Bukkit.getPlayer(id);
             if (p == null) continue;
-            if ((state == State.ACTIVE || state == State.FROZEN) && !isGameplayParticipant(p)) {
+            if (state == State.QUEUED) {
+                if (tick % 20 == 0 && p.isOnline()) {
+                    int sec = Math.max(1, (seat.waveRemaining(tick) + 19) / 20);
+                    CoreMessages.sendActionBar(
+                            p,
+                            LegacyText.component(
+                                    MessageConfig.codeText(
+                                            "games.FrostbiteConquest.wave-countdown", sec)));
+                }
+                continue;
+            }
+            if ((state == State.ACTIVE || state == State.FROZEN || state == State.CRAWLING)
+                    && !isGameplayParticipant(p)) {
                 round.forfeit(id);
                 continue;
             }
             if (!eligible(p)) continue;
-            if (state == State.ACTIVE || state == State.FROZEN) {
-                Location loc = p.getLocation(), core = objectives.get(12);
-                boolean outside =
-                        tick >= round.timing.seal() && horizontal(loc, core) > radius * radius;
-                if (tick >= round.timing.seal() && tick % 10 == 0)
-                    showBoundary(p, core, radius, loc);
-                var seat = round.seat(id);
-                boolean cooling = seat.cooling();
-                round.updateExposure(id, outside, tick);
-                if (cooling && !seat.cooling()) p.setFreezeTicks(0);
-                if (triggers.below(loc, core.getY() - 4)) {
-                    round.lose(id, tick);
-                    losses.add(id);
-                } else if (seat.cooling()) {
-                    updateColdVisual(p, seat);
-                    if (tick % 4 == 0) {
-                        if (tick % 20 != 0)
-                            objectivesFlow.sendStatus(
-                                    p, seat, "", captureActions.getOrDefault(seat.team, ""));
-                        new NearbyParticles(loc).emit(Particle.SNOWFLAKE, 1.4, 2, .25, .2, .25, 0);
+
+            Location loc = p.getLocation();
+            if (triggers.below(loc, hazardY) || loc.getBlock().getType() == Material.WATER) {
+                if (round.queueWaveRespawn(id, tick)) {
+                    downedLosses.add(id);
+                }
+                continue;
+            }
+
+            if (seat.cooling()) {
+                updateColdVisual(p, seat);
+                if (tick % 4 == 0) {
+                    if (tick % 20 != 0) {
+                        objectivesFlow.sendStatus(
+                                p, seat, "", captureActions.getOrDefault(seat.team, ""));
                     }
-                    if (state == State.FROZEN)
-                        plugin.getMovementAuthority()
-                                .setVelocity(p, new org.bukkit.util.Vector(), 5);
-                } else if (round.seat(id).heated(tick) && tick % 2 == 0)
-                    new NearbyParticles(loc).emit(Particle.FLAME, 1, 1, .3, .5, .3, 0);
+                    new NearbyParticles(loc).emit(Particle.SNOWFLAKE, 1.3, 2, 0.25, 0.2, 0.25, 0);
+                }
+                if (state == State.FROZEN) {
+                    movement().setVelocity(p, new Vector(), 5);
+                } else if (state == State.CRAWLING) {
+                    Vector vel = p.getVelocity();
+                    double horiz = Math.hypot(vel.getX(), vel.getZ());
+                    if (horiz > CRAWL_HORIZ_SPEED_CAP || vel.getY() > 0.05) {
+                        double scale =
+                                horiz > CRAWL_HORIZ_SPEED_CAP ? CRAWL_HORIZ_SPEED_CAP / horiz : 1.0;
+                        movement()
+                                .setVelocity(
+                                        p,
+                                        new Vector(
+                                                vel.getX() * scale,
+                                                Math.min(0.0, vel.getY()),
+                                                vel.getZ() * scale),
+                                        1);
+                    }
+                }
+            } else if (seat.heated(tick) && tick % 3 == 0) {
+                new NearbyParticles(loc).emit(Particle.FLAME, 1.0, 1, 0.3, 0.5, 0.3, 0);
             }
         }
-        round.advance(tick, losses::add);
-        for (UUID id : losses) {
+
+        List<UUID> waveRespawns = new ArrayList<>();
+        round.advance(tick, this::onEnterCrawl, downedLosses::add, waveRespawns::add);
+
+        for (UUID id : downedLosses) {
             Player p = Bukkit.getPlayer(id);
-            if (p == null || p.isDead() || !eligible(p)) continue;
+            if (p == null || p.isDead() || !p.isOnline()) continue;
+            frozenStash.remove(id);
+            objectivesFlow.clearPlayerDwell(id);
             Location deathLoc = p.getLocation();
             p.playHurtAnimation(0F);
             World w = deathLoc.getWorld();
             var particles = new NearbyParticles(deathLoc);
             particles.emit(
-                    Particle.BLOCK, 1, 16, .35, .55, .35, 0, Material.PACKED_ICE.createBlockData());
-            particles.emit(Particle.SNOWFLAKE, 1, 18, .45, .6, .45, .04);
+                    Particle.BLOCK,
+                    1,
+                    16,
+                    0.35,
+                    0.55,
+                    0.35,
+                    0,
+                    Material.PACKED_ICE.createBlockData());
+            particles.emit(Particle.SNOWFLAKE, 1, 18, 0.45, 0.6, 0.45, 0.04);
             w.playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.65f, 0.95f);
             w.playSound(deathLoc, Sound.BLOCK_GLASS_BREAK, 0.55f, 0.75f);
-            boolean returning = round.seat(id).state() == State.ACTIVE;
             audience.message(
                     MessageConfig.codeText(
-                            returning
-                                    ? "games.FrostbiteConquest.downed-chat"
-                                    : "games.FrostbiteConquest.eliminated-chat",
+                            "games.FrostbiteConquest.downed-chat",
                             CoreMessages.formatPlayerName(plugin, p)));
             p.sendTitle(
                     LegacyText.translateColorCodes(
-                            MessageConfig.codeText(
-                                    returning
-                                            ? "games.FrostbiteConquest.downed-title"
-                                            : "games.FrostbiteConquest.hypothermia")),
+                            MessageConfig.codeText("games.FrostbiteConquest.downed-title")),
                     LegacyText.translateColorCodes(
-                            MessageConfig.codeText(
-                                    returning
-                                            ? "games.FrostbiteConquest.downed-sub"
-                                            : "games.FrostbiteConquest.hypothermia-out-sub")),
+                            MessageConfig.codeText("games.FrostbiteConquest.downed-sub")),
                     0,
                     35,
                     10);
-            Location core = objectives.get(12);
-            Location spectateAt =
-                    triggers.below(deathLoc, core.getY() - 4) ? spectatorSpawn() : deathLoc;
-            enterDeathBeatOrSpectate(p, spectateAt);
+            Location spectateAt = triggers.below(deathLoc, hazardY) ? spectatorSpawn() : deathLoc;
+            enterWaveSpectator(p, spectateAt);
         }
-        supplies.refresh(tick);
-        if (tick % 4 == 0)
-            supplies.collect(
-                    tick, onlineParticipants().stream().filter(this::acting).toList(), this::team);
+
+        for (UUID id : waveRespawns) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && p.isOnline() && round.seat(id).state() == State.ACTIVE) {
+                spawn(p);
+            }
+        }
+
+        List<Player> actingPlayers = onlineParticipants().stream().filter(this::acting).toList();
+        supplies.refresh(tick, actingPlayers);
+        if (tick % 4 == 0) {
+            supplies.collect(tick, actingPlayers, this::team);
+        }
+
+        var previousActions = captureActions;
+        objectivesFlow.tickObjectives();
+
         if (tick % 4 == 0 && tick % 20 != 0) pushMap();
         if (tick % 20 != 0) return;
-        var previousActions = captureActions;
-        objectivesFlow.scoreObjectives();
+
         pushMap();
         objectivesFlow.updateRanking();
-        boolean prior = round.overtime();
         if (round.finished(tick)) {
             settle();
             return;
         }
         Phase phase = objectivesFlow.phase();
-        objectivesFlow.updateActions(
-                phase,
-                tick == phase.startTick(round.timing) && (phase != Phase.OVERTIME || !prior),
-                previousActions);
+        objectivesFlow.updateActions(phase, previousActions);
         showBossBar(phase);
     }
 
@@ -621,64 +846,49 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                         MessageConfig.codeText(phase.boss),
                         CoreMessages.bossBarTime(remainingSeconds())),
                 remainingSeconds(),
-                (round.overtime() ? round.timing.overtime() : round.timing.limit()) / 20);
+                round.timing.limit() / 20);
     }
 
     private void updateColdVisual(Player p, ConquestRound.Seat seat) {
         int elapsed = ConquestRound.HYPOTHERMIA_TICKS - seat.coldRemaining(tick);
-        p.setFreezeTicks(p.getMaxFreezeTicks() * elapsed / ConquestRound.HYPOTHERMIA_TICKS);
+        p.setFreezeTicks(
+                Math.clamp(
+                        p.getMaxFreezeTicks() * elapsed / ConquestRound.HYPOTHERMIA_TICKS,
+                        0,
+                        p.getMaxFreezeTicks()));
     }
 
-    private static final Particle.DustOptions BOUNDARY_DUST =
-            new Particle.DustOptions(Color.RED, 1);
-
-    private void showBoundary(Player player, Location center, double radius, Location pos) {
-        if (Math.abs(Math.sqrt(horizontal(pos, center)) - radius) > 32) return;
-        double angle = Math.atan2(pos.getZ() - center.getZ(), pos.getX() - center.getX());
-        for (int i = -8; i <= 8; i++) {
-            double a = angle + i / radius;
-            double x = center.getX() + radius * Math.cos(a),
-                    z = center.getZ() + radius * Math.sin(a);
-            for (int h = -2; h <= 4; h += 2)
-                player.spawnParticle(
-                        Particle.DUST, x, pos.getY() + h, z, 1, 0, 0, 0, 0, BOUNDARY_DUST);
-        }
-    }
-
-    void enterDeathBeatOrSpectate(Player p, Location deathLoc) {
-        removeDecoys(d -> d.owner().equals(p.getUniqueId()));
-        clearScout(p.getUniqueId());
+    void enterWaveSpectator(Player p, Location deathLoc) {
+        frozenStash.remove(p.getUniqueId());
         clearSpeed(p);
         clearIce(p);
         kits.clear(p);
         Location target = deathLoc != null ? deathLoc : spectatorSpawn();
-        if (round.seat(p.getUniqueId()).state() == State.ACTIVE) {
-            slot.recoveryMechanic().eliminate(p, target);
-            pendingRespawns.putIfAbsent(p.getUniqueId(), tick + DEATH_RESPAWN_TICKS);
-        } else {
-            slot.recoveryMechanic().eliminate(p, target);
-        }
+        pendingRespawns.put(p.getUniqueId(), round.seat(p.getUniqueId()).waveRespawnAt());
+        slot.recoveryMechanic().eliminate(p, target);
     }
 
     private void spectate(Player p) {
-        enterDeathBeatOrSpectate(p, spectatorSpawn());
-    }
-
-    private void clearScout(UUID id) {
-        Integer until = scoutUntil.remove(id);
-        var p = Bukkit.getPlayer(id);
-        if (until == null || until <= tick || p == null) return;
-        var effect = p.getPotionEffect(PotionEffectType.GLOWING);
-        if (effect != null && effect.getAmplifier() == 0 && effect.getDuration() <= 200)
-            p.removePotionEffect(PotionEffectType.GLOWING);
+        enterWaveSpectator(p, spectatorSpawn());
     }
 
     private void pushMap() {
         for (var id : participants()) {
             var p = Bukkit.getPlayer(id);
-            if (p != null && (eligible(p) || slot.isManagedSpectator(p))) floorPlan.push(p);
+            if (p == null) continue;
+            if (slot.isManagedSpectator(p)) {
+                if (!isQueuedCompetitor(id)) {
+                    floorPlan.push(p);
+                }
+            } else if (eligible(p)) {
+                planForParticipant(round.seat(id).team).push(p);
+            }
         }
-        for (var p : slot.getOnlineSpectators()) floorPlan.push(p);
+        for (var p : slot.getOnlineSpectators()) {
+            if (!isQueuedCompetitor(p.getUniqueId())) {
+                floorPlan.push(p);
+            }
+        }
     }
 
     @Override
@@ -689,62 +899,23 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     public void showSpectatorOverlay(@NotNull Player player) {
-        if (stage() != GameStageEnum.END && slot.isManagedSpectator(player)) {
+        if (stage() != GameStageEnum.END
+                && slot.isManagedSpectator(player)
+                && !isQueuedCompetitor(player.getUniqueId())) {
             floorPlan.equipSpectator(player);
         }
     }
 
     enum Phase {
-        OUTER(
-                "games.FrostbiteConquest.boss-outer",
-                "games.FrostbiteConquest.next-seal",
-                null,
-                null),
-        INNER(
-                "games.FrostbiteConquest.boss-inner",
-                "games.FrostbiteConquest.next-core",
-                "games.FrostbiteConquest.seal",
-                "games.FrostbiteConquest.phase-seal"),
-        CENTRAL(
-                "games.FrostbiteConquest.boss-core",
-                "games.FrostbiteConquest.next-fast",
-                "games.FrostbiteConquest.core-open",
-                "games.FrostbiteConquest.phase-core"),
-        FAST(
-                "games.FrostbiteConquest.boss-fast",
-                "games.FrostbiteConquest.next-limit",
-                "games.FrostbiteConquest.fast",
-                "games.FrostbiteConquest.phase-fast"),
-        OVERTIME(
-                "games.FrostbiteConquest.boss-overtime",
-                "games.FrostbiteConquest.next-end",
-                "games.FrostbiteConquest.overtime",
-                "games.FrostbiteConquest.phase-overtime");
+        ROLLOUT("games.FrostbiteConquest.boss-rollout"),
+        SECTOR("games.FrostbiteConquest.boss-sector"),
+        HARBOR("games.FrostbiteConquest.boss-harbor"),
+        OVERDRIVE("games.FrostbiteConquest.boss-overdrive");
 
-        int startTick(ConquestRound.Timing timing) {
-            return switch (this) {
-                case OUTER -> 0;
-                case INNER -> timing.seal();
-                case CENTRAL -> timing.core();
-                case FAST -> timing.fast();
-                case OVERTIME -> timing.limit();
-            };
-        }
+        final String boss;
 
-        int endTick(ConquestRound.Timing timing) {
-            return this == OVERTIME
-                    ? timing.limit() + timing.overtime()
-                    : Math.min(timing.limit(), values()[ordinal() + 1].startTick(timing));
-        }
-
-        final String boss, next, chat, action;
-
-        Phase(String boss, String next, String chat, String action) {
-
+        Phase(String boss) {
             this.boss = boss;
-            this.next = next;
-            this.chat = chat;
-            this.action = action;
         }
     }
 
@@ -758,7 +929,29 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     public List<ChampionshipTeam> rankedTeams() {
         if (round == null || teams.isEmpty()) return List.of();
-        return java.util.stream.IntStream.range(0, teams.size())
+        return IntStream.range(0, teams.size())
+                .boxed()
+                .sorted(Comparator.comparingInt(round::score).reversed())
+                .map(teams::get)
+                .toList();
+    }
+
+    public List<ChampionshipTeam> rankedTeamsForViewer(
+            UUID viewer, boolean spectator, ChampionshipTeam viewerTeam) {
+        if (round == null || teams.isEmpty()) return List.of();
+        if (!round.dualHalfActive()) return rankedTeams();
+        int targetHalf = -1;
+        var seat = round.seat(viewer);
+        if (seat != null && seat.state() != State.OUT) {
+            targetHalf = round.halfOfTeam(seat.team);
+        } else if (spectator && viewerTeam != null) {
+            int idx = teams.indexOf(viewerTeam);
+            if (idx >= 0) targetHalf = round.halfOfTeam(idx);
+        }
+        if (targetHalf < 0) return rankedTeams();
+        int half = targetHalf;
+        return IntStream.range(0, teams.size())
+                .filter(t -> round.halfOfTeam(t) == half)
                 .boxed()
                 .sorted(Comparator.comparingInt(round::score).reversed())
                 .map(teams::get)
@@ -777,12 +970,11 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         String key =
                 switch (seat.state()) {
                     case FROZEN -> "games.FrostbiteConquest.state-frozen";
+                    case CRAWLING -> "games.FrostbiteConquest.state-crawl";
                     case ACTIVE ->
-                            seat.cooling()
-                                    ? "games.FrostbiteConquest.state-cold"
-                                    : seat.heated(tick)
-                                            ? "games.FrostbiteConquest.state-heated"
-                                            : "games.FrostbiteConquest.state-active";
+                            seat.heated(tick)
+                                    ? "games.FrostbiteConquest.state-heated"
+                                    : "games.FrostbiteConquest.state-active";
                     case QUEUED -> "games.FrostbiteConquest.state-queued";
                     case OUT -> "games.FrostbiteConquest.state-out";
                 };
@@ -795,7 +987,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     public String teamScore(UUID id) {
         return round == null || round.seat(id) == null
-                ? "–"
+                ? "-"
                 : String.valueOf(round.score(round.seat(id).team));
     }
 
@@ -808,20 +1000,16 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     @Override
     public void onSettlementStarted() {
         super.onSettlementStarted();
-        for (int t = 0; t < members.size(); t++) {
-            var ids = members.get(t);
-            int total = round.score(t);
-            for (UUID id : ids)
-                if (total > 0)
-                    addPlayerPoints(
-                            id,
-                            total
-                                    * config.games()
-                                            .frostbiteConquest()
-                                            .scoring()
-                                            .capturePointMultiplier()
-                                    / ids.size());
-        }
+        if (round == null) return;
+        var settlement = round.settleScores(config.games().frostbiteConquest().scoring());
+        settlement
+                .totalPlayerPoints()
+                .forEach(
+                        (id, points) -> {
+                            if (points > 0.0) {
+                                addPlayerPoints(id, points);
+                            }
+                        });
     }
 
     @Override
@@ -831,36 +1019,33 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     }
 
     private void clearArenaEffects() {
+        if (powerUps != null) powerUps.clear();
         if (works != null) works.restore();
         works = null;
         captureActions = Map.of();
         playerSiteActions = Map.of();
+        frozenStash.clear();
         pendingRespawns.clear();
+        objectivesFlow.resetDwell();
         Arrays.fill(previousOwners, -1);
+        Arrays.fill(previousProducing, false);
         for (var p : slot.getOnlineSpectators()) clearSpectatorOverlay(p);
         for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
                 if (slot.isManagedSpectator(player)) clearSpectatorOverlay(player);
                 floorPlan.remove(player);
+                halfPlans[0].remove(player);
+                halfPlans[1].remove(player);
                 clearSpeed(player);
-                if (round != null && round.seat(id).cooling()) player.setFreezeTicks(0);
-                if (round != null && round.seat(id).state() == State.FROZEN) {
-                    clearIce(player);
+                clearIce(player);
+                if (round != null && round.seat(id).cooling()) {
                     FrostbiteFrozenEquipment.clear(player.getInventory());
                 }
             }
         }
-        for (UUID id : shots.keySet()) {
-            var projectile = Bukkit.getEntity(id);
-            if (projectile != null) projectile.remove();
-        }
-        shots.clear();
         if (supplies != null) supplies.clear();
-        decoys.values().forEach(d -> d.entity.remove());
-        decoys.clear();
-        for (var id : List.copyOf(scoutUntil.keySet())) clearScout(id);
-        markers.values().forEach(org.bukkit.entity.Entity::remove);
+        markers.values().forEach(Entity::remove);
         markers.clear();
     }
 
@@ -868,6 +1053,9 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     public void resetArena() {
         clearArenaEffects();
         floorPlan.dispose();
+        halfPlans[0].dispose();
+        halfPlans[1].dispose();
+        useHalfMaps = false;
         round = null;
         tick = 0;
         rankingRows = List.of();
@@ -881,6 +1069,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         clearArenaEffects();
         round = null;
         floorPlan.dispose();
+        halfPlans[0].dispose();
+        halfPlans[1].dispose();
     }
 
     @Override
@@ -890,20 +1080,25 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         e.setKeepInventory(true);
         e.getDrops().clear();
         e.setDroppedExp(0);
+        ConquestRound capturedRound = round;
         boolean live = inProgress();
         if (live) {
             UUID id = p.getUniqueId();
-            round.lose(id, tick);
-            // A quit can be delivered before the next-tick respawn callback.
-            if (round.seat(id).state() == State.ACTIVE)
-                pendingRespawns.putIfAbsent(id, tick + DEATH_RESPAWN_TICKS);
+            capturedRound.queueWaveRespawn(id, tick);
+            pendingRespawns.put(id, capturedRound.seat(id).waveRespawnAt());
         }
         slot.scheduleParticipantRespawn(
                 p,
                 () -> {
-                    if (!member(p)) return;
-                    if (live) spectate(p);
-                    else spawn(p);
+                    if (!member(p) || round != capturedRound || stage() == GameStageEnum.END)
+                        return;
+                    var seat = round.seat(p.getUniqueId());
+                    if (seat == null) return;
+                    if (inProgress() && seat.state() == State.QUEUED) {
+                        spectate(p);
+                    } else if (seat.state() == State.ACTIVE) {
+                        spawn(p);
+                    }
                 });
     }
 
@@ -917,12 +1112,16 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     public void handlePlayerQuit(@NotNull PlayerQuitEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         floorPlan.forget(id);
+        halfPlans[0].forget(id);
+        halfPlans[1].forget(id);
         if (round != null && round.seat(id) != null) {
-            removeDecoys(d -> d.owner().equals(id));
+            frozenStash.remove(id);
+            objectivesFlow.clearPlayerDwell(id);
+            if (powerUps != null) powerUps.removeSpawnfire(id);
             floorPlan.remove(e.getPlayer());
-            clearScout(id);
-            if (pendingRespawns.containsKey(id)) round.connectDuringRespawn(id, false);
-            else round.connect(id, false, tick);
+            halfPlans[0].remove(e.getPlayer());
+            halfPlans[1].remove(e.getPlayer());
+            round.connect(id, false, tick);
             clearIce(e.getPlayer());
             clearSpeed(e.getPlayer());
         }
@@ -930,17 +1129,15 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     public void handlePlayerJoin(@NotNull Player p) {
-        floorPlan.forget(p.getUniqueId());
+        UUID id = p.getUniqueId();
+        floorPlan.forget(id);
+        halfPlans[0].forget(id);
+        halfPlans[1].forget(id);
         if (round == null
                 || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), p)
                 || stage() == GameStageEnum.END) return;
-        if (pendingRespawns.containsKey(p.getUniqueId())) {
-            round.connectDuringRespawn(p.getUniqueId(), true);
-            slot.recoveryMechanic().eliminate(p, spectatorSpawn());
-            return;
-        }
-        round.connect(p.getUniqueId(), true, tick);
-        if (round.seat(p.getUniqueId()).state() == State.ACTIVE) spawn(p);
+        round.connect(id, true, tick);
+        if (round.seat(id).state() == State.ACTIVE) spawn(p);
         else spectate(p);
     }
 
@@ -966,7 +1163,12 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     public boolean handleSpectatorTool(Player viewer, SpectatorControlAction action) {
-        if (action.slot() != 4 || round == null || !slot.isManagedSpectator(viewer)) return false;
+        if (action.slot() != 4
+                || round == null
+                || !slot.isManagedSpectator(viewer)
+                || isQueuedCompetitor(viewer.getUniqueId())) {
+            return false;
+        }
         var id = viewer.getUniqueId();
         var selected = focus().selected(id);
         int index =

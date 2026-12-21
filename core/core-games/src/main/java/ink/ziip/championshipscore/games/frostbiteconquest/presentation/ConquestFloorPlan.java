@@ -34,14 +34,17 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 
-/** North-up architectural cutaway, sampled before the match and shared by all its players. */
+/** North-up architectural tactical map, supporting both half-harbor and full-harbor views. */
 public final class ConquestFloorPlan {
     public record AllyMarker(Player player, boolean frozen) {}
 
     private static final int SIZE = 128;
     private static final Function<Player, List<AllyMarker>> NO_ALLIES = ignored -> List.of();
 
-    private static final int AMBER = 0xFFB830, ICE = 0x8CD4FF;
+    private static final int AMBER = 0xFFB830;
+    private static final int ICE = 0x8CD4FF;
+    private static final int PREVIEW_CYAN = 0x35F2FF;
+
     private VirtualMapChannel channel;
     private ItemStack item;
     private World world;
@@ -56,6 +59,7 @@ public final class ConquestFloorPlan {
 
     public record SiteOverlay(
             boolean open,
+            boolean preview,
             int pixelX,
             int pixelZ,
             int pixelRadius,
@@ -65,11 +69,48 @@ public final class ConquestFloorPlan {
             int teamRgb,
             boolean contested,
             String rateLabel) {
+        public SiteOverlay(
+                boolean open,
+                int pixelX,
+                int pixelZ,
+                int pixelRadius,
+                byte cursorX,
+                byte cursorZ,
+                @Nullable ChampionshipTeam owner,
+                int teamRgb,
+                boolean contested,
+                String rateLabel) {
+            this(
+                    open,
+                    false,
+                    pixelX,
+                    pixelZ,
+                    pixelRadius,
+                    cursorX,
+                    cursorZ,
+                    owner,
+                    teamRgb,
+                    contested,
+                    rateLabel);
+        }
+
         static SiteOverlay project(
                 Bounds bounds,
                 int site,
                 Location loc,
                 boolean open,
+                ChampionshipTeam owner,
+                boolean contested,
+                String rate) {
+            return project(bounds, site, loc, open, false, owner, contested, rate);
+        }
+
+        static SiteOverlay project(
+                Bounds bounds,
+                int site,
+                Location loc,
+                boolean open,
+                boolean preview,
                 ChampionshipTeam owner,
                 boolean contested,
                 String rate) {
@@ -79,10 +120,11 @@ public final class ConquestFloorPlan {
                                     (float) ConquestRound.radius(site)
                                             * (SIZE - 1)
                                             / (float) bounds.span()),
-                            site == 12 ? 6 : site >= 8 ? 5 : 4,
+                            site >= 12 ? 6 : site >= 8 ? 5 : 4,
                             14);
             return new SiteOverlay(
                     open,
+                    preview,
                     bounds.pixel(loc.getX(), bounds.minX, bounds.maxX),
                     bounds.pixel(loc.getZ(), bounds.minZ, bounds.maxZ),
                     radius,
@@ -123,12 +165,18 @@ public final class ConquestFloorPlan {
         }
 
         void paint(int[] base, byte[] output) {
-            if (!open) return;
+            if (!open && !preview) return;
             int r = pixelRadius;
             for (int z = Math.max(0, pixelZ - r); z <= Math.min(127, pixelZ + r); z++) {
                 for (int x = Math.max(0, pixelX - r); x <= Math.min(127, pixelX + r); x++) {
                     int dx = x - pixelX, dz = z - pixelZ, i = z * 128 + x;
                     double distance = Math.sqrt(dx * dx + dz * dz);
+                    if (preview && !open) {
+                        if (distance > r + .4 || distance < r - 1.2) continue;
+                        if (((x + z) & 1) != 0) continue;
+                        output[i] = palette(blend(base[i], PREVIEW_CYAN, 85));
+                        continue;
+                    }
                     int ink, opacity;
                     if (owner != null) {
                         if (distance > r + .45) continue;
@@ -173,6 +221,12 @@ public final class ConquestFloorPlan {
         return MapColorMatcher.matchColor(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255);
     }
 
+    public boolean insideBounds(Location loc) {
+        if (bounds == null || loc == null) return true;
+        int x = loc.getBlockX(), z = loc.getBlockZ();
+        return x >= bounds.minX && x <= bounds.maxX && z >= bounds.minZ && z <= bounds.maxZ;
+    }
+
     public SiteOverlay site(
             int site,
             Location loc,
@@ -180,7 +234,20 @@ public final class ConquestFloorPlan {
             ChampionshipTeam owner,
             boolean contested,
             String rate) {
-        return SiteOverlay.project(bounds, site, loc, open, owner, contested, rate);
+        return site(site, loc, open, false, owner, contested, rate);
+    }
+
+    public SiteOverlay site(
+            int site,
+            Location loc,
+            boolean open,
+            boolean preview,
+            ChampionshipTeam owner,
+            boolean contested,
+            String rate) {
+        boolean visible = insideBounds(loc);
+        return SiteOverlay.project(
+                bounds, site, loc, open && visible, preview && visible, owner, contested, rate);
     }
 
     public void update(SiteOverlay[] sites) {
@@ -201,8 +268,6 @@ public final class ConquestFloorPlan {
         public static Bounds from(ConquestConfig config, Location core) {
             Vector a = config.getAreaPos1(), b = config.getAreaPos2();
             if (a == null || b == null) {
-                // Older snapshot-only arenas have no selection. Conquest uses a 96-block
-                // half-field.
                 int x = core.getBlockX(), z = core.getBlockZ();
                 return new Bounds(x - 96, x + 96, z - 96, z + 96);
             }
@@ -211,6 +276,13 @@ public final class ConquestFloorPlan {
                     Math.max(a.getBlockX(), b.getBlockX()),
                     Math.min(a.getBlockZ(), b.getBlockZ()),
                     Math.max(a.getBlockZ(), b.getBlockZ()));
+        }
+
+        public Bounds halfHarbor(int half) {
+            int midX = (minX + maxX) / 2;
+            return half == 0
+                    ? new Bounds(minX, midX + 6, minZ, maxZ)
+                    : new Bounds(midX - 6, maxX, minZ, maxZ);
         }
 
         private double span() {
@@ -226,7 +298,6 @@ public final class ConquestFloorPlan {
         }
 
         byte cursorCoordinate(double position, int min, int max) {
-            // Pixel centres sample block centres. Map cursors use two units per pixel.
             double center = ((double) min + max + 1) / 2;
             if (span() == 0) return 0;
             return (byte)
@@ -263,6 +334,14 @@ public final class ConquestFloorPlan {
 
     public void prepare(
             Location core, Bounds bounds, Function<Player, List<AllyMarker>> alliesProvider) {
+        prepare(core, bounds, alliesProvider, false);
+    }
+
+    public void prepare(
+            Location core,
+            Bounds bounds,
+            Function<Player, List<AllyMarker>> alliesProvider,
+            boolean fullHarborOverview) {
         var world = core.getWorld();
         initialize(
                 world,
@@ -272,13 +351,13 @@ public final class ConquestFloorPlan {
                 PacketMapSender.PACKET_EVENTS);
         item = new ItemStack(Material.FILLED_MAP);
         VirtualMaps.bindMapId(item, channel.mapId());
+        String titleKey =
+                fullHarborOverview
+                        ? "games.FrostbiteConquest.floor-plan-full"
+                        : "games.FrostbiteConquest.floor-plan";
         item.editMeta(
                 MapMeta.class,
-                meta -> {
-                    meta.displayName(
-                            LegacyText.component(
-                                    MessageConfig.codeText("games.FrostbiteConquest.floor-plan")));
-                });
+                meta -> meta.displayName(LegacyText.component(MessageConfig.codeText(titleKey))));
     }
 
     void initialize(
@@ -304,8 +383,6 @@ public final class ConquestFloorPlan {
         return end;
     }
 
-    // Both sample axes are monotonic. Process one rectangle at a time to release snapshots
-    // promptly.
     static int[] raster(World world, Bounds bounds, int floor) {
         int[] xs = bounds.samples(bounds.minX, bounds.maxX),
                 zs = bounds.samples(bounds.minZ, bounds.maxZ);
@@ -375,8 +452,6 @@ public final class ConquestFloorPlan {
                         || blocked(chunk, scratch, x, floor + 2, z);
         int y = floor;
         if (blocked || air(chunk.getBlockType(lx, floor, lz))) {
-            // Paper snapshots report MOTION_BLOCKING. Include any non-air decorations above
-            // that lower bound to reproduce WORLD_SURFACE, even in otherwise empty columns.
             int lower = Math.max(min, chunk.getHighestBlockYAt(lx, lz));
             y = ceiling;
             while (y >= lower && air(chunk.getBlockType(lx, y, lz))) y--;
@@ -422,7 +497,8 @@ public final class ConquestFloorPlan {
 
     public void remove(Player player) {
         forget(player.getUniqueId());
-        if (item != null && item.isSimilar(player.getInventory().getItemInOffHand()))
+        if (channel != null
+                && VirtualMaps.boundTo(player.getInventory().getItemInOffHand(), channel.mapId()))
             player.getInventory().setItemInOffHand(null);
     }
 

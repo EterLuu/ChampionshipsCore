@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.core.world.blueprint;
 
-import ink.ziip.championshipscore.protocol.VarInts;
+import ink.ziip.championshipscore.protocol.codec.VarInts;
 
 import java.io.*;
 import java.nio.file.*;

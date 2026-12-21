@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.games.bingo.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.BingoMessages;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
@@ -9,7 +8,6 @@ import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.bingo.game.BingoRound;
 import ink.ziip.championshipscore.games.bingo.gui.CardMapItem;
@@ -17,10 +15,10 @@ import ink.ziip.championshipscore.games.bingo.mechanics.BingoPermanentEffects;
 import ink.ziip.championshipscore.games.bingo.mechanics.BingoStarterKit;
 import ink.ziip.championshipscore.games.bingo.presentation.BingoSidebar;
 import ink.ziip.championshipscore.games.bingo.task.GameTask;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoFireworkSupply;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoStarterKitService;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
+import ink.ziip.championshipscore.platform.bukkit.bingo.kit.BingoFireworkSupply;
+import ink.ziip.championshipscore.platform.bukkit.bingo.kit.BingoStarterKitService;
+import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoRidingTravel;
+import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoWorldRules;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerRespawnRecovery;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerTargetTeleports;
@@ -28,11 +26,11 @@ import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.platform.bukkit.world.SafeScatterService;
-import ink.ziip.championshipscore.protocol.BingoRemix;
-import ink.ziip.championshipscore.protocol.BingoStartRules;
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
-import ink.ziip.championshipscore.protocol.RemixSchedule;
+import ink.ziip.championshipscore.platform.bukkit.world.generation.SafeScatterService;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoStartRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.RemixSchedule;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -54,7 +52,6 @@ import org.bukkit.potion.PotionEffect;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -99,8 +96,17 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
 
     List<PotionEffect> permanentEffects = List.of();
 
+    private final ink.ziip.championshipscore.platform.bukkit.world.WorldTriad generation;
+    private Runnable closePassage = () -> {};
+
+    ink.ziip.championshipscore.platform.bukkit.world.WorldTriad generation() {
+        return generation;
+    }
+
     public BingoSession(SessionContext<BingoConfig> request) {
         super(request);
+        generation = java.util.Objects.requireNonNull(config.triad(), "Bingo generation not ready");
+        config.worlds().markUsed(generation);
         preparedVariant = ((BingoSlot) slot).takeVariant();
     }
 
@@ -113,12 +119,28 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
 
     @Override
     protected void onClose() {
-        restorePvP();
-        if (respawnRecovery != null) respawnRecovery.close();
-        if (progressChecks != null) progressChecks.close();
-        if (teammateTeleports != null) teammateTeleports.close();
-        cancelLocalTasks();
-        releaseCardViews();
+        closePassage.run();
+        try {
+            restorePvP();
+            if (respawnRecovery != null) respawnRecovery.close();
+            if (progressChecks != null) progressChecks.close();
+            if (teammateTeleports != null) teammateTeleports.close();
+            cancelLocalTasks();
+            releaseCardViews();
+        } finally {
+            if (plugin.isEnabled() && config.triad() == generation)
+                config.worlds()
+                        .promote()
+                        .whenComplete(
+                                (v, error) -> {
+                                    if (error != null)
+                                        plugin.getLogger()
+                                                .log(
+                                                        java.util.logging.Level.SEVERE,
+                                                        "Bingo generation failed",
+                                                        error);
+                                });
+        }
     }
 
     private void restorePvP() {
@@ -175,7 +197,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
                 && isGameplayParticipant(player)
                 && player.isOnline()
                 && !player.isDead()
-                && isBingoWorld(player.getWorld());
+                && containsWorld(player.getWorld());
     }
 
     public void cancelTeammateTeleports(UUID player) {
@@ -291,6 +313,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     }
 
     private void beginGameProgress() {
+        closePassage = config.worlds().openPortals(generation, (entity, from, to) -> {});
         roundStartTick = ServerTickClock.currentTick();
         fireworkSupply = new BingoFireworkSupply();
 
@@ -608,27 +631,14 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
      * toggle, so the grace needs no per-event cancellation.
      */
     private void setBingoPvP(boolean enabled) {
-        BingoWorldRules.setPvp(
-                Arrays.asList(
-                        Bukkit.getWorld(WorldManager.BINGO_OVERWORLD),
-                        Bukkit.getWorld(WorldManager.BINGO_NETHER),
-                        Bukkit.getWorld(WorldManager.BINGO_END)),
-                enabled);
+        BingoWorldRules.setPvp(generation.worlds(), enabled);
     }
 
     @Override
     public Location spectatorSpawn() {
-        Location set = config.getSpectatorSpawnPoint();
-        if (set != null && set.getWorld() != null) return set;
-        World world = Bukkit.getWorld(slot.getWorldName());
-        if (set != null && world != null) {
-            set.setWorld(world);
-            return set;
-        }
-        return world != null ? world.getSpawnLocation() : CCConfig.lobbyLocation();
+        return generation.overworld().getSpawnLocation();
     }
 
-    /** Bingo spectators use normal item rendering so they can inspect every live team card. */
     @Override
     public void showSpectatorOverlay(@NotNull Player player) {
         cardViews.forget(player.getUniqueId());
@@ -688,10 +698,9 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
      */
     public Location getRespawnLocation() {
         World world =
-                Bukkit.getWorld(
-                        activeVariant.remix() == BingoRemix.NETHER
-                                ? WorldManager.BINGO_NETHER
-                                : slot.getWorldName());
+                activeVariant.remix() == BingoRemix.NETHER
+                        ? generation.nether()
+                        : generation.overworld();
         return world != null ? world.getSpawnLocation() : null;
     }
 
@@ -719,9 +728,9 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
                 };
         java.util.function.Supplier<Location> destination =
                 () ->
-                        ink.ziip.championshipscore.platform.bukkit.bingo.BingoRespawnLocations
+                        ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoRespawnLocations
                                 .recoveryDestination(
-                                        player, this::isBingoWorld, this::getRespawnLocation);
+                                        player, this::containsWorld, this::getRespawnLocation);
         var recovery =
                 death
                         ? respawnRecovery.death(player, this, current, destination, restore)
@@ -734,8 +743,8 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
     }
 
     /** True for the bingo overworld and its nether/end dimensions. */
-    private boolean isBingoWorld(World world) {
-        return WorldManager.isBingoWorld(world);
+    boolean containsWorld(World world) {
+        return generation.contains(world);
     }
 
     @Override
@@ -806,7 +815,7 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
         retireParticipant(player.getUniqueId(), player);
         if (slot.notAreaPlayer(player)) return;
         // Before live play, a new connection joins the placement batch instead.
-        if (stage() == GameStageEnum.PROGRESS && isBingoWorld(player.getWorld())) {
+        if (stage() == GameStageEnum.PROGRESS && containsWorld(player.getWorld())) {
             lastQuitLocations.put(player.getUniqueId(), player.getLocation());
         }
     }

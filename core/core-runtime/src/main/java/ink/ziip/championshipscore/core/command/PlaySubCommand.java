@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -23,7 +24,7 @@ public final class PlaySubCommand extends BaseSubCommand {
                 plugin,
                 "play",
                 MessageConfig.codeText("daily.queue.command.description"),
-                "/cc play [leave|leaderboard]",
+                "/cc play [join <game>|leave|leaderboard]",
                 PLAYER_PERMISSION);
     }
 
@@ -39,6 +40,13 @@ public final class PlaySubCommand extends BaseSubCommand {
         }
         if (args.length == 0) {
             plugin.getDailyManager().display().openMenu(player);
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("join")) {
+            var game = GameTypeEnum.fromCommand(args[1]);
+            if (game == null)
+                CoreMessages.sendAdminError(sender, AdminMessages.COMMAND_UNKNOWN_GAME);
+            else plugin.getDailyManager().selectGame(player, game);
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("leave")) {
@@ -74,6 +82,14 @@ public final class PlaySubCommand extends BaseSubCommand {
             @NotNull Command command,
             @NotNull String label,
             @NotNull String[] args) {
-        return args.length == 1 ? complete(List.of("leave", "leaderboard"), args[0]) : List.of();
+        if (args.length == 2 && args[0].equalsIgnoreCase("join"))
+            return complete(
+                    plugin.getDailyManager().enabledGames().stream()
+                            .map(GameTypeEnum::commandName)
+                            .toList(),
+                    args[1]);
+        return args.length == 1
+                ? complete(List.of("join", "leave", "leaderboard"), args[0])
+                : List.of();
     }
 }

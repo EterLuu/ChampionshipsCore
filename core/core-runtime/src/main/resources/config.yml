@@ -69,7 +69,7 @@ database:
   name: "wcc"
   username: "root"
   password: "password"
-# Shared infrastructure for database-cache synchronization and REMOTE Bingo.
+# Shared infrastructure for database-cache synchronization and REMOTE world games.
 # Every Core data directory gets a persistent ID when instance-id is "auto". Set an explicit unique
 # value when instances share the same data directory or are cloned after first startup.
 redis:
@@ -96,11 +96,14 @@ lobby:
     z: 0
     yaw: 0
     pitch: 0
-bingo:
-  # LOCAL keeps the current in-process game. REMOTE enables the dedicated Folia worker control plane.
-  execution-mode: "LOCAL"
-  worker-id: "bingo-1"
-  worker-server: "bingo"
+world-games:
+  # Select each slot independently. Both REMOTE slots share one worker.
+  bingo:
+    execution-mode: "LOCAL"
+  minehunt:
+    execution-mode: "LOCAL"
+  worker-id: "world-1"
+  worker-server: "world"
   proxy-channel: "BungeeCord"
   ready-timeout-seconds: 30
   arrival-timeout-seconds: 45

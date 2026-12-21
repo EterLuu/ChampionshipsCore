@@ -9,8 +9,8 @@ import ink.ziip.championshipscore.core.config.PluginLayoutMigrator;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.DailyManager;
-import ink.ziip.championshipscore.core.daily.DailyStatsManager;
-import ink.ziip.championshipscore.core.daily.WebLeaderboardManager;
+import ink.ziip.championshipscore.core.daily.stats.DailyStatsManager;
+import ink.ziip.championshipscore.core.daily.web.WebLeaderboardManager;
 import ink.ziip.championshipscore.core.database.DatabaseManager;
 import ink.ziip.championshipscore.core.event.EventStateStore;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -31,8 +31,8 @@ import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.core.vote.VoteManager;
 import ink.ziip.championshipscore.core.world.WorldManager;
-import ink.ziip.championshipscore.games.bingo.execution.RemoteBingoManager;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
+import ink.ziip.championshipscore.games.world.execution.RemoteWorldManager;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
@@ -390,8 +390,8 @@ public final class ChampionshipsCore extends RuntimePlugin {
         return services == null ? null : services.getPlayerPackets();
     }
 
-    public RemoteBingoManager getRemoteBingoManager() {
-        return services == null ? null : services.getRemoteBingoManager();
+    public RemoteWorldManager getRemoteWorldManager() {
+        return services == null ? null : services.getRemoteWorldManager();
     }
 
     public RankManager getRankManager() {

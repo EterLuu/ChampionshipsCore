@@ -23,11 +23,13 @@ public class ProtectionListener extends BaseListener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onEntityChangeBlock(EntityChangeBlockEvent event) {
+        if (plugin.getWorldManager().managedSurvival(event.getBlock().getWorld())) return;
         if (event.getEntity() instanceof Enderman) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onEntityBreakFarmLand(EntityInteractEvent event) {
+        if (plugin.getWorldManager().managedSurvival(event.getBlock().getWorld())) return;
         if ((event.getEntity() instanceof Player)) return;
 
         Block block = event.getBlock();
@@ -38,6 +40,7 @@ public class ProtectionListener extends BaseListener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerInteractWithFarm(PlayerInteractEvent event) {
+        if (plugin.getWorldManager().managedSurvival(event.getPlayer().getWorld())) return;
         if (event.getAction() == Action.PHYSICAL) {
             Block block = event.getClickedBlock();
             if (block == null) return;
@@ -49,6 +52,7 @@ public class ProtectionListener extends BaseListener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onFireSpread(BlockSpreadEvent event) {
+        if (plugin.getWorldManager().managedSurvival(event.getBlock().getWorld())) return;
         if (event.getSource().getType() == Material.FIRE) {
             event.setCancelled(true);
         }

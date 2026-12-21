@@ -9,10 +9,10 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.test.TestEventPlan;
 import ink.ziip.championshipscore.core.test.TestSessionManager;
-import ink.ziip.championshipscore.protocol.BingoDifficulty;
-import ink.ziip.championshipscore.protocol.BingoMode;
-import ink.ziip.championshipscore.protocol.BingoRemix;
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.BingoDifficulty;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoMode;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -171,7 +171,10 @@ class TestSessionControlTest {
             assertFalse(manager.observePreLogin(name, UUID.randomUUID(), now).accepted());
             var login = manager.observePreLogin(name, uuid, now);
             assertTrue(login.accepted());
+            assertEquals(0, manager.telemetryExpiryMillis(name, uuid));
             manager.confirmAuthMeLogin(login.binding(), name, now);
+            assertTrue(manager.telemetryExpiryMillis(name, uuid) > now.toEpochMilli());
+            assertEquals(0, manager.telemetryExpiryMillis(name, UUID.randomUUID()));
             assertFalse(manager.ownsRosterMember(uuid));
             assertEquals(!name.equals("autobot27"), manager.isReady());
         }

@@ -11,7 +11,9 @@ import ink.ziip.championshipscore.core.world.template.RuntimeWorldProtectionList
 import ink.ziip.championshipscore.core.world.template.TemplateRuntimeService;
 import ink.ziip.championshipscore.core.world.template.TemplateWorldFormat;
 import ink.ziip.championshipscore.core.world.template.TemplateWorldInspector;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoWorldRules;
+import ink.ziip.championshipscore.platform.bukkit.world.ManagedWorldService;
+import ink.ziip.championshipscore.platform.bukkit.world.lifecycle.PaperWorldLifecycleBackend;
+import ink.ziip.championshipscore.platform.bukkit.world.portal.PortalWorldSet;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
 import org.bukkit.*;
@@ -64,11 +66,25 @@ public class WorldManager extends BaseManager {
                 .orElse(null);
     }
 
-    public static final String BINGO_OVERWORLD = "bingo";
-    public static final String BINGO_NETHER = "bingo_nether";
-    public static final String BINGO_END = "bingo_the_end";
-    private static final Set<String> BINGO_WORLD_NAMES =
-            Set.of(BINGO_OVERWORLD, BINGO_NETHER, BINGO_END);
+    private ManagedWorldService managed;
+
+    /** Lazy so a Core using only remote slots never mounts a secondary generation. */
+    public ManagedWorldService managedWorlds() {
+        if (!plugin.getServer().isPrimaryThread())
+            throw new IllegalStateException("Expected Paper main thread");
+        if (managed == null)
+            managed = new ManagedWorldService(plugin, new PaperWorldLifecycleBackend(plugin));
+        return managed;
+    }
+
+    public void portalDeparture(org.bukkit.entity.Entity entity, Location from, World to) {
+        if (managed != null) managed.departing(entity, from, to);
+    }
+
+    public PortalWorldSet portalWorlds(World source) {
+        return managed == null ? null : managed.portalWorlds(source);
+    }
+
     private static final int MAX_REPAIR_BACKUPS = 8;
     private static final Pattern REPAIR_BACKUP = Pattern.compile("paper-world-([0-9]{13})\\.yml");
 
@@ -91,13 +107,12 @@ public class WorldManager extends BaseManager {
     public void registerArena(
             String name,
             World.Environment environment,
-            boolean bingo,
             Path template,
             java.util.function.BooleanSupplier current) {
         virtualization.register(
                 name,
                 () -> staging(name, template),
-                () -> current.getAsBoolean() && mountArena(name, environment, bingo));
+                () -> current.getAsBoolean() && mountArena(name, environment));
     }
 
     /** Names of worlds loaded through {@link #loadWorld}; feeding {@link ArenaWorldListener}. */
@@ -151,9 +166,8 @@ public class WorldManager extends BaseManager {
                 || plugin.getPrepareSessionManager().usesWorld(name);
     }
 
-    public boolean mountArena(String name, World.Environment environment, boolean bingo) {
-        boolean ok =
-                bingo ? loadBingoWorld(name, environment) : loadWorld(name, environment, false);
+    public boolean mountArena(String name, World.Environment environment) {
+        boolean ok = loadWorld(name, environment, false);
         if (!ok) return false;
         boolean refreshed = false;
         try {
@@ -305,6 +319,10 @@ public class WorldManager extends BaseManager {
 
     @Override
     public void unload() {
+        if (managed != null) {
+            managed.close();
+            managed = null;
+        }
         if (idleTask != null) idleTask.cancel();
         runtimeListener.unRegister();
         if (templateRuntime != null) templateRuntime.drain();
@@ -313,6 +331,10 @@ public class WorldManager extends BaseManager {
         arenaListener.unRegister();
         arenaWorlds.clear();
         // The main lobby is server-owned and must stay loaded.
+    }
+
+    public boolean hasLoadedLobby() {
+        return mainFolder != null;
     }
 
     /**
@@ -412,54 +434,6 @@ public class WorldManager extends BaseManager {
     }
 
     /**
-     * Loads one Bingo dimension with vanilla terrain and survival spawning. Bingo cards explicitly
-     * include animal and hostile-mob objectives, so it intentionally does not use the arena
-     * profile.
-     */
-    public boolean loadBingoWorld(String worldName, World.Environment environment) {
-        if (!preparedWorlds.contains(worldName.toLowerCase(Locale.ENGLISH))
-                && !prepareWorldForFirstLoad(worldName)) return false;
-
-        World world = Bukkit.getWorld(worldName);
-        if (world == null) {
-            WorldCreator creator = new WorldCreator(worldName);
-            creator.environment(environment);
-            world = creator.createWorld();
-        }
-        if (world == null) {
-            plugin.getLogger()
-                    .log(
-                            Level.SEVERE,
-                            LogText.formatModuleLog(
-                                    "Bingo",
-                                    MessageConfig.logText("logs.server.world.bingo-load.tag"),
-                                    MessageConfig.logText(
-                                            "logs.server.world.bingo-load.failed", worldName)));
-            return false;
-        }
-
-        // BingoWorldRules owns Bingo's survival-specific gamerules, including its intentional
-        // immediate-respawn setting; do not override that policy with the ordinary arena default.
-        BingoWorldRules.configure(world);
-        BingoWorldRules.applyPhase(world, BingoWorldRules.Phase.RUNNING, false);
-        arenaWorlds.remove(world.getName());
-        plugin.getLogger()
-                .log(
-                        Level.INFO,
-                        LogText.formatModuleLog(
-                                "Bingo",
-                                MessageConfig.logText("logs.server.world.bingo-load.tag"),
-                                MessageConfig.logText(
-                                        "logs.server.world.bingo-load.summary",
-                                        worldName,
-                                        environment,
-                                        world.getAllowMonsters(),
-                                        world.getAllowAnimals(),
-                                        world.getGameRuleValue(GameRules.SPAWN_MOBS))));
-        return true;
-    }
-
-    /**
      * Wandering traders are not part of any lobby or minigame and can otherwise persist across
      * world reloads even after natural spawning is disabled. The gamerule blocks future spawns;
      * removing loaded traders also cleans up entities created before this policy was applied.
@@ -471,19 +445,9 @@ public class WorldManager extends BaseManager {
         }
     }
 
-    public static boolean isBingoWorldName(String name) {
-        return name != null && BINGO_WORLD_NAMES.contains(name);
-    }
-
-    public static boolean isBingoWorld(World world) {
-        return world != null && isBingoWorldName(world.getName());
-    }
-
-    public static World.Environment getBingoEnvironment(String worldName) {
-        if (BINGO_OVERWORLD.equals(worldName)) return World.Environment.NORMAL;
-        if (BINGO_NETHER.equals(worldName)) return World.Environment.NETHER;
-        if (BINGO_END.equals(worldName)) return World.Environment.THE_END;
-        return null;
+    /** Reserve all generations, including worlds warming up or awaiting natural retirement. */
+    public static boolean isManagedWorldName(String name) {
+        return name != null && name.matches("(?i)(?:bingo|minehunt)_g[0-9]+(?:_nether|_the_end)?");
     }
 
     /** Resolves the server-owned main world without relying on a hard-coded world name. */
@@ -524,7 +488,9 @@ public class WorldManager extends BaseManager {
     }
 
     public static boolean isValidWorldName(String worldName) {
-        return worldName != null && worldName.matches("[A-Za-z0-9_-]+");
+        return worldName != null
+                && !isManagedWorldName(worldName)
+                && worldName.matches("[A-Za-z0-9_-]+");
     }
 
     /**
@@ -872,6 +838,7 @@ public class WorldManager extends BaseManager {
     }
 
     private boolean unloadPhysicalWorld(String worldName, boolean save) {
+        if (isManagedWorldName(worldName)) return false;
         World world = plugin.getServer().getWorld(worldName);
 
         if (world == null || isMainWorld(world)) return false;
@@ -886,7 +853,9 @@ public class WorldManager extends BaseManager {
                                 save
                                         && (!EphemeralWorldClone.reserved(world.getName())
                                                 || world.getName().startsWith("draft_upgrade_")));
-        if (unloaded) arenaWorlds.remove(world.getName());
+        if (unloaded) {
+            arenaWorlds.remove(world.getName());
+        }
         return unloaded;
     }
 
@@ -894,8 +863,13 @@ public class WorldManager extends BaseManager {
      * True for worlds loaded through {@link #loadWorld} with the arena profile (void, no natural
      * spawns).
      */
+    public boolean managedSurvival(World world) {
+        return managed != null && managed.active(world) != null;
+    }
+
     public boolean isArenaWorld(World world) {
         return world != null
+                && !managedSurvival(world)
                 && !EphemeralWorldClone.edit(world.getName())
                 && (arenaWorlds.contains(world.getName())
                         || EphemeralWorldClone.runtime(world.getName()));

@@ -42,3 +42,20 @@ test('telemetry supersedes inference including same-stage round and role changes
   assert.equal(tracker.observe('system_chat', { text: 'Round 4' }).to, 'PROGRESS');
   assert.equal(tracker.round, 4);
 });
+
+test('worker frames take over after Core lobby telemetry', () => {
+  for (const source of ['bingo', 'world', 'minehunt']) {
+    const tracker = new PhaseTracker();
+    tracker.observe('custom_payload', packet({ phase: 'WAITING' }));
+    assert.equal(tracker.observe('custom_payload', packet({ source, game: 'minehunt' })).to, 'PROGRESS');
+  }
+  assert.equal(telemetryFrame(packet({ source: 'unknown' })), null);
+});
+
+test('MineHunt start messages describe the objective before announcing a win', () => {
+  for (const text of ['你是速通者，击败末影龙即可获胜！', '你是猎人，解冻后追踪并淘汰所有速通者！', '猎人已出发']) {
+    const tracker = new PhaseTracker();
+    assert.equal(tracker.observe('system_chat', { text }).to, 'PROGRESS');
+    assert.equal(tracker.observe('system_chat', { text: text.includes('你是速通者') ? '速通者获胜！' : '猎人获胜！' }).to, 'END');
+  }
+});

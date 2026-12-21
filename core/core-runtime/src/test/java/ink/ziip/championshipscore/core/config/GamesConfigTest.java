@@ -23,10 +23,16 @@ class GamesConfigTest {
     void typedDefaultsHaveNoMutableYamlReferences() {
         var doc = BundledYaml.load("games.yml");
         var snapshot = GamesConfig.parse(doc);
-        assertEquals(21, snapshot.entries().size());
+        assertEquals(22, snapshot.entries().size());
         assertEquals(600, snapshot.skyBlockle().rules().defaultTimer());
         assertEquals(240, snapshot.skyWars().rules().defaultTimer());
         assertEquals(0.35, snapshot.parkourWarrior().scoring().finalMultipliers().normal());
+        assertEquals(15, doc.get("games.HotyCodyDusky.scoring.team-wipe"));
+        assertEquals(8, doc.get("games.HotyCodyDusky.scoring.frenzy-escape"));
+        assertEquals(
+                new GamesConfigSnapshot.HotyCodyDuskyScoring(
+                        12, 12, 15, 8, List.of(40, 30, 22, 15, 10)),
+                snapshot.hotyCodyDusky().scoring());
         assertEquals(7, snapshot.buildMart().scoring().goldenScoreStars());
         assertEquals(4, snapshot.parkourTag().rules().maxChaserTimes());
         assertEquals(15, snapshot.bingo().rules().remix().chance());
@@ -39,6 +45,35 @@ class GamesConfigTest {
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> snapshot.tntRun().scoring().placementBonuses().clear());
+    }
+
+    @Test
+    void hotyCodyDuskyDefaultsOnlyMissingV2Scores() {
+        var doc = BundledYaml.load("games.yml");
+        String prefix = "games.HotyCodyDusky.scoring.";
+        var ranks = List.of(25, 20, 15);
+        doc.set(prefix + "round-survive", 10);
+        doc.set(prefix + "wave-survive", 7);
+        doc.set(prefix + "ranking-bonuses", ranks);
+        doc.set(prefix + "team-wipe", null);
+        doc.set(prefix + "frenzy-escape", null);
+        assertEquals(
+                new GamesConfigSnapshot.HotyCodyDuskyScoring(10, 7, 15, 8, ranks),
+                GamesConfig.parse(doc).hotyCodyDusky().scoring());
+
+        doc.set(prefix + "team-wipe", 0);
+        doc.set(prefix + "frenzy-escape", 3);
+        assertEquals(
+                new GamesConfigSnapshot.HotyCodyDuskyScoring(10, 7, 0, 3, ranks),
+                GamesConfig.parse(doc).hotyCodyDusky().scoring());
+    }
+
+    @Test
+    void legacyHotyCodyDuskyConstructorKeepsWaveRateForWipesAndNoFrenzyBonus() {
+        var ranks = List.of(25, 20, 15);
+        assertEquals(
+                new GamesConfigSnapshot.HotyCodyDuskyScoring(10, 7, 7, 0, ranks),
+                new GamesConfigSnapshot.HotyCodyDuskyScoring(10, 7, ranks));
     }
 
     @Test
@@ -61,6 +96,8 @@ class GamesConfigTest {
                         Map.entry("games.Bingo.rules.remix.chance", 101),
                         Map.entry("games.Bingo.rules.cards.difficulty-weights", List.of(1, 2, 3)),
                         Map.entry("games.Dodgebolt.scoring.champion-team-points", -1),
+                        Map.entry("games.HotyCodyDusky.scoring.team-wipe", -1),
+                        Map.entry("games.HotyCodyDusky.scoring.frenzy-escape", "bad"),
                         Map.entry("games.BuildMart.scoring.ranking-bonuses", List.of(1, -1)),
                         Map.entry("games.TNTRun.rules.default-timer", 1.5),
                         Map.entry(

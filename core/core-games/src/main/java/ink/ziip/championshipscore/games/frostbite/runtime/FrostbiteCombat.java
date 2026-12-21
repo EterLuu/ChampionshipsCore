@@ -7,7 +7,7 @@ import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.frostbite.mechanics.FrostbiteFrozenEquipment;
 import ink.ziip.championshipscore.games.frostbite.model.FrostbiteItem;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
+import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 
 import org.bukkit.*;
 import org.bukkit.entity.*;

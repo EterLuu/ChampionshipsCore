@@ -5,7 +5,6 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.command.BaseMainCommand;
-import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -13,7 +12,6 @@ import ink.ziip.championshipscore.spi.game.MapPreparation;
 
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.*;
 import java.util.List;
@@ -31,6 +29,8 @@ class MapCommandTest {
     void setup() {
         when(plugin.getPrepareSessionManager()).thenReturn(editor);
         when(editor.supports(any())).thenReturn(true);
+        when(editor.supports(GameTypeEnum.MineHunt)).thenReturn(false);
+        when(editor.supports(GameTypeEnum.Bingo)).thenReturn(false);
         when(player.hasPermission(BaseMainCommand.ADMIN_PERMISSION)).thenReturn(true);
         command = new MapMainCommand(plugin, new BaseMainCommand(plugin, "blueprint"));
     }
@@ -47,12 +47,14 @@ class MapCommandTest {
     void overviewAndDirectSelectionReachStudioIncludingDisabledGames() throws Exception {
         run();
         verify(editor).openStudio(player);
-        assertEquals(21, tab("edit", "").size());
-        assertEquals(21, tab("create", "").size());
-        run("edit", "bingo");
-        run("edit", "bingo", "demo");
-        verify(editor).openAreaListGui(player, GameTypeEnum.Bingo);
-        verify(editor).enterSession(player, GameTypeEnum.Bingo, "demo");
+        assertEquals(20, tab("edit", "").size());
+        assertFalse(tab("edit", "").contains(GameTypeEnum.MineHunt.commandName()));
+        assertFalse(tab("create", "").contains(GameTypeEnum.MineHunt.commandName()));
+        assertEquals(20, tab("create", "").size());
+        run("edit", "laserbox");
+        run("edit", "laserbox", "demo");
+        verify(editor).openAreaListGui(player, GameTypeEnum.LaserBox);
+        verify(editor).enterSession(player, GameTypeEnum.LaserBox, "demo");
         assertTrue(
                 tab("").containsAll(
                                 List.of(
@@ -110,15 +112,11 @@ class MapCommandTest {
     }
 
     @Test
-    void disabledBingoNamesComeFromAreaFilesWithoutLoadingTheManager(@TempDir Path root)
-            throws Exception {
+    void generatedGamesExposeNoStudioMaps() {
         var games = mock(GameManager.class);
         when(plugin.getGameManager()).thenReturn(games);
-        when(plugin.paths()).thenReturn(new PluginPaths(root));
-        Files.writeString(
-                Files.createDirectories(plugin.paths().bingoAreasDir()).resolve("sample.yml"),
-                "name: sample");
-        assertEquals(List.of("sample"), tab("edit", "bingo", "sam"));
+        assertTrue(tab("edit", "bingo", "").isEmpty());
+        assertTrue(tab("edit", "minehunt", "").isEmpty());
         verify(games, never()).loadGameForEditing(any());
     }
 }

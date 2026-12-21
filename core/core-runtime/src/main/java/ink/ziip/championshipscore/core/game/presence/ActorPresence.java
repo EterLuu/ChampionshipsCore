@@ -16,7 +16,19 @@ public record ActorPresence(
         GameTypeEnum queuedGame,
         EditorSession<SetupTarget> editor,
         boolean held,
-        boolean spectating) {
+        boolean spectating,
+        java.util.UUID heldSchedule) {
+    public ActorPresence(
+            Role role,
+            ArenaSlot<?> area,
+            GameRunMode mode,
+            GameTypeEnum queuedGame,
+            EditorSession<SetupTarget> editor,
+            boolean held,
+            boolean spectating) {
+        this(role, area, mode, queuedGame, editor, held, spectating, null);
+    }
+
     public enum Role {
         LOBBY_IDLE,
         DAILY_QUEUED,
@@ -43,6 +55,8 @@ public record ActorPresence(
                     case HELD_INTERMISSION -> area != null && held;
                     case EXTERNAL_SPECTATOR -> area != null && spectating;
                 };
+        if (heldSchedule != null && (!held || role != Role.EXTERNAL_SPECTATOR))
+            throw new IllegalArgumentException("Only a held viewer can own a schedule");
         if (!valid
                 || (role == Role.EDITOR) != (editor != null)
                 || (role == Role.DAILY_QUEUED) != (queuedGame != null))

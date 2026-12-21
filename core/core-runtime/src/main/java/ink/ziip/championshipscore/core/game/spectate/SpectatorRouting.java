@@ -118,8 +118,11 @@ public final class SpectatorRouting {
                         });
     }
 
-    public Set<UUID> adoptRemote(ArenaSlot<?> target) {
-        if (!target.isFormalEventRun()) return Set.of();
+    public Set<UUID> adoptRemote(ArenaSlot<?> target, UUID predecessor) {
+        if (!target.isRemoteExecution()
+                || !target.isFormalEventRun()
+                || predecessor == null
+                || target.getExecutionContext().ownerSessionId() == null) return Set.of();
         focus = target;
         var moved = new LinkedHashSet<UUID>();
         games.presence()
@@ -128,6 +131,11 @@ public final class SpectatorRouting {
                         (id, seat) -> {
                             if (seat.area().isRemoteExecution()
                                     && seat.area() != target
+                                    && seat.area().getGameTypeEnum() == target.getGameTypeEnum()
+                                    && predecessor.equals(seat.area().remoteDriver().matchId())
+                                    && target.getExecutionContext()
+                                            .ownerSessionId()
+                                            .equals(seat.heldSchedule())
                                     && seat.mode() == GameRunMode.EVENT
                                     && seat.held()) {
                                 assign(id, target);
@@ -151,10 +159,13 @@ public final class SpectatorRouting {
                         ? focus
                         : started;
         focus = target;
+        // Remote seats move only through the predecessor-checked manifest handoff.
+        if (target.isRemoteExecution()) return;
         for (var entry : games.presence().viewers().entrySet()) {
             UUID id = entry.getKey();
             var seat = entry.getValue();
             if (!seat.held()
+                    || seat.area().isRemoteExecution()
                     || seat.mode() != target.getRunMode()
                     || seat.area().getGameTypeEnum() != target.getGameTypeEnum()
                     || admission(id) != seat) continue;

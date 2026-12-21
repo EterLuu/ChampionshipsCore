@@ -72,15 +72,11 @@ class TemplateBaselineTest {
                                     ? core.resolve(file)
                                     : core.resolve("config").resolve(file)));
         }
-        for (String lang : List.of("zh_CN.yml", "en_US.yml")) {
-            assertEquals(
-                    keys(runtime.resolve("bingo/lang").resolve(lang)),
-                    keys(core.resolve("games/bingo/lang").resolve(lang)));
-        }
+        assertTrue(Files.notExists(core.resolve("games/bingo/lang")));
+        assertTrue(Files.notExists(core.resolve("games/bingo/areas")));
+        assertTrue(Files.notExists(servers.resolve("cc-world/plugins/ChampionshipsBingoWorker")));
+        assertTrue(Files.notExists(servers.resolve("cc-world/plugins/ChampionshipsBingoLoadTest")));
         Path games = Path.of("../core-games/src/main/resources");
-        assertEquals(
-                keys(games.resolve("bingo/map.yml")),
-                keys(core.resolve("games/bingo/areas/bingo.yml")));
         assertEquals(
                 keys(games.resolve("riptiderush/introduction.yml")),
                 keys(core.resolve("games/riptiderush/introduction.yml")));
@@ -90,8 +86,8 @@ class TemplateBaselineTest {
                                 "cc-core/plugins/ChampionshipsAuthBridge",
                                 "auth/auth-proxy",
                                 "cc-bungeecord/plugins/ChampionshipsAuthProxy",
-                                "bingo/bingo-worker",
-                                "cc-bingo/plugins/ChampionshipsBingoWorker")
+                                "world/world-worker",
+                                "cc-world/plugins/ChampionshipsWorldWorker")
                         .entrySet()) {
             assertEquals(
                     keys(Path.of("../..", pair.getKey(), "src/main/resources/config.yml")),

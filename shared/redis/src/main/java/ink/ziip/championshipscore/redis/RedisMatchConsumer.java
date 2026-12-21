@@ -17,10 +17,16 @@ public final class RedisMatchConsumer extends RedisConsumerLoop<MatchInboundMess
                 config.uri(),
                 config.approximateMaxStreamLength(),
                 "0-0",
-                new RedisMatchMessageCodec()::decode,
+                decoder(config),
                 consumerConfig,
                 stream,
                 handler,
                 errorHandler);
+    }
+
+    private static java.util.function.Function<java.util.Map<String, String>, MatchInboundMessage>
+            decoder(RedisTransportConfig config) {
+        var codec = new RedisMatchMessageCodec();
+        return fields -> codec.decode(fields, config);
     }
 }

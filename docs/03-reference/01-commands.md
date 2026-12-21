@@ -27,7 +27,7 @@
 
 建议使用权限插件分组：普通选手授予 `cc.player`，赛事管理员授予 `cc.admin`；裁判或替补按需增加 `cc.refuge`。
 
-无人测试默认关闭。需要时可在生产 Core/Worker 同时承载正常比赛和调试会话的部署中显式设置 `test.enabled: true`，Core 与远程 Bingo Worker 必须分别开启，缺省均为 false。`cc.test`、`cc.admin` 和 OP 均不能覆盖开关。测试会话中的写入是正常产物，会进入当前部署使用的数据库、Redis、世界、Rank 和事件日志；开关不会自动隔离资源或身份服务。没有活动测试会话时，开启开关也不改变现有正式入口。
+无人测试默认关闭。需要时可在生产 Core/Worker 同时承载正常比赛和调试会话的部署中显式设置 `test.enabled: true`，Core 与远程 World Worker 必须分别开启，缺省均为 false。`cc.test`、`cc.admin` 和 OP 均不能覆盖开关。测试会话中的写入是正常产物，会进入当前部署使用的数据库、Redis、世界、Rank 和事件日志；开关不会自动隔离资源或身份服务。没有活动测试会话时，开启开关也不改变现有正式入口。
 
 ## 命令约定
 
@@ -49,7 +49,7 @@
 | `/cc rank teamboard` | 查看队伍积分榜 |
 | `/cc rank info` | 查看各游戏的积分权重 |
 | `/cc rank recap` | 重看最近一次游戏结算和总榜 |
-| `/cc play [leave\|leaderboard]` | 打开自由游玩菜单；`leave` 退出自由游玩匹配、对局或其观战，`leaderboard` 打开排行榜 |
+| `/cc play [join <game>\|leave\|leaderboard]` | 打开自由游玩菜单；`join` 按游戏命令名匹配；`leave` 退出自由游玩匹配、对局或其观战，`leaderboard` 打开排行榜 |
 | `/cc party <invite\|accept\|leave\|disband\|info> [玩家]` | 管理自由游玩的临时同行小队 |
 | `/cc daily <leave\|stats> [游戏]` | 兼容入口：退出游玩或查看个人统计 |
 
@@ -131,7 +131,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 
 ### 比赛启动
 
-所有游戏使用统一格式：
+速通猎人仅支持[自由游玩](../02-games/04-daily-mode.md#速通猎人日常局)。其余 21 项游戏使用以下格式。
 
 ```text
 /cc game start <游戏> <地图|auto> [all|队伍...] [--arena auto|all|编号]
@@ -171,6 +171,8 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc game test spectate` | 运行中的测试游戏中，使用统一 `SpectatorManager` 进入旁观；不占用 64 个 roster 席位 |
 | `/cc game test spectate leave` | 通过统一旁观释放路径退出测试游戏旁观 |
 | `/cc game test stop --confirm` | 撤销租约，停止本会话持有的比赛，等场地恢复和远程交还后清理身份及临时队伍 |
+| `/cc admin world border <bingo\|minehunt> <主世界直径> [下界直径] [末地直径] [主世界预生成半径] [下界预生成半径] [末地预生成半径]` | 按格设置后续比赛的边界和预热范围，支持补全。参见[例子与校验](../03-operations/01-configuration-reference.md#世界游戏执行与调参) |
+| `/cc admin reload minehunt` | 只重载速通猎人三维度边界和预生成半径，对新比赛与新建世界生效，已开局的比赛继续运行 |
 | `/cc admin reload --confirm` | 在空闲时增量重载。活动赛程会停止，数据库、Redis、远程执行及部分并发副本数变化需重启，详见[热重载](../04-development/07-match-lifecycle.md#热重载与卸载) |
 | `/cc admin set-max-player <数量>` | 修改最大玩家数 |
 | `/cc admin mute <玩家> [原因...]` | 永久禁言玩家的公共聊天 |
@@ -199,9 +201,9 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 
 测试会话使用 transient 队伍和独立 ownership，但数据库、Redis namespace、世界、测试结果、Rank 和事件写入当前部署的数据域。测试积分按测试会话 UUID 单独标记，不参与正式排名、撤销与归档。生产调试开启时，管理员必须把测试 Bot、地图、调试时间窗和正式赛程资源冲突纳入排班；Core 会话结束仍由统一释放流程清理身份和临时队伍。远程 Bingo 的 `stop --confirm` 会等待 Worker `RELEASED`。清理失败时原会话保留所有权，排障后只对该会话重试。已被撤销且仍在转服途中的 Bot 到达后直接断开。Worker 同时只提供一组三维度世界，上一场未交还时无法复用。
 
-主大厅世界和 Bingo 三维度不能删除或重命名。删除必须显式附加 `confirm`，且不会破坏仍被 ChampionshipsCore 地图配置引用的世界。重命名未加载世界时需给出其原环境；世界名只允许字母、数字、下划线和连字符；`create` 默认使用 `normal` 环境。普通小游戏世界使用虚空生成器，Bingo 的 `bingo`、`bingo_nether` 和 `bingo_the_end` 三个世界则使用原版地形。
+主大厅和执行端管理的 Bingo、速通猎人世界受保护。删除必须显式附加 `confirm`，且不能删除地图引用的世界。重命名未加载世界时需给出原环境，世界名只允许字母、数字、下划线和连字符。`create` 默认使用 `normal` 环境。两款生存游戏由执行端自动创建原版地形。
 
-`world delete` 的世界名 Tab 补全会展示所有已加载或已存储世界，包含受保护世界；实际执行删除时仍会拒绝主大厅、Bingo 三维度以及被地图配置引用的世界。
+`world delete` 的世界名 Tab 补全会展示所有已加载或已存储世界，包含受保护世界；实际执行删除时仍会拒绝主大厅、托管世界以及被地图配置引用的世界。
 
 禁言命令需要 `cc.admin`，支持控制台和离线玩家。时长支持 `s/m/h/d/w` 及组合写法，到期自动恢复公共聊天；后一次禁言覆盖先前记录。记录按 UUID 保存在 Core 的 `cc_public_chat_mutes` 表，重启与配置重载后继续生效，离线期间仍计时。Core 会拦截本服公共聊天以及收到的该玩家跨服公共聊天；`/teammsg` 队伍聊天不受影响。
 
@@ -211,7 +213,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 
 | 命令 | 执行者 | 行为 |
 | --- | --- | --- |
-| `/cc map` | 玩家 | 显示 21 游戏 Studio Hub。正在编辑时重新打开当前检查器 |
+| `/cc map` | 玩家 | 显示 20 游戏 Studio Hub。正在编辑时重新打开当前检查器 |
 | `/cc map edit <游戏> [地图]` | 玩家 | 省略地图打开该游戏列表，指定地图直接进入，优先恢复草稿 |
 | `/cc map create <游戏> <地图> [--clone <源地图> \| --from-world <世界目录>]` | 均可 | 只接受新名称。玩家自动进入。空白本地图首次打开生成 5×1×5 平台。可选来源二选一，克隆同游戏已保存草稿或当前版，或从未加载的独立维度复制地形 |
 | `/cc map save` 或 `/cc map draft save` | 编辑者 | 保存当前草稿，继续编辑 |
@@ -228,11 +230,11 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 
 `/cc map save` 与 `/cc map publish` 都按[统一坐标格式](../03-operations/01-configuration-reference.md)写入单点和点位列表。
 
-Bingo 在 `REMOTE` 和 `LOCAL` 下都从大厅直接编辑。`create` 只用无来源参数的形式。`save` 写回区域配置并标记待发布，`publish --stay` 保留编辑锁，`discard` 只放弃本次未保存的改动。指定地图的草稿删除、回滚、导入仅适用于 20 个本地模板游戏。
+工作室命令适用于 20 个模板游戏。Bingo 和速通猎人在 `config/games.yml` 中配置，使用[世界管理命令](../03-operations/01-configuration-reference.md#世界游戏执行与调参)调整边界和预生成范围。
 
 ### 世界升级示例
 
-管理员可在游戏内或控制台执行。先运行 `/cc map upgrade-world --all --dry-run`，再对目标图执行 `/cc map upgrade-world <游戏> <地图> --dry-run`。`--dry-run` 只能放在末尾。确认需要升级且没有草稿、编辑和运行占用后，去掉该参数。`--all` 与单图参数互斥，Bingo 区域不参加。
+管理员可在游戏内或控制台执行。先运行 `/cc map upgrade-world --all --dry-run`，再对目标图执行 `/cc map upgrade-world <游戏> <地图> --dry-run`。`--dry-run` 只能放在末尾。确认需要升级且没有草稿、编辑和运行占用后，去掉该参数。`--all` 与单图参数互斥，Bingo 和速通猎人均不参加。
 
 升级按地图串行执行，完成后再次试运行并核对新修订。世界落后时运行副本自动禁用区域硬链接。需要恢复内容时使用 `/cc map rollback <游戏> <地图>`，详见[验收与回滚](../03-operations/01-deployment-and-migration.md#升级-paper-世界)。
 
@@ -262,7 +264,7 @@ Bingo 在 `REMOTE` 和 `LOCAL` 下都从大厅直接编辑。`create` 只用无�
 
 精确结束某局用 `/cc game stop <游戏> <场地> <实例> --confirm`，使用补全显示的实例标识。本地按从 1 开始的运行副本号，远程按比赛 UUID 前八个字符。同一实例内的分区共享结束流程，分区号不能用作独立的实例号。正式赛整体停赛另用 `/cc event stop <游戏>`。
 
-远程 Bingo 也可以在 Worker 执行 `/cc game stop --confirm`。运行中按当前进度结算，准备中取消。本命令只处理该 Worker 的当前场次。收到结束消息后还要等待清理和交还，连续正式轮次由 Core 接续。排查第二局无法进入的情况见[交还与回程](../01-getting-started/02-bingo-remote-architecture.md#交还与回程)。
+World Worker 管理员可执行 `/cc game stop bingo --confirm` 或 `/cc game stop minehunt --confirm` 指定槽。两场同时运行时，控制台或无场次归属的管理员必须指定槽。运行中的 Bingo 按当前进度结算，准备中取消。收到结束消息后还要等待清理和交还，连续正式轮次由 Core 接续。排查第二局无法进入的情况见[交还与回程](../01-getting-started/02-world-remote-architecture.md#交还与回程)。
 
 同一支队伍或玩家不能同时进入多个场地。如果开始命令没有生效，应优先检查场地状态、队伍名称、队伍是否已在其他游戏中，以及地图必需点位是否完整。
 

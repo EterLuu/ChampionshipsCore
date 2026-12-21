@@ -5,12 +5,36 @@ import ink.ziip.championshipscore.core.config.GamesConfig;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
-/** One whole-instance ranking, retaining Hoty Cody Dusky's existing dense tie ranks and awards. */
+/** Survivor awards and dense ranking across all arenas in the same match. */
 public final class HotyCodyDuskyScoring {
     private HotyCodyDuskyScoring() {}
+
+    public static int eliminationSurvivorAward(
+            int eliminatedPlayers, int wipedTeams, int waveSurvive, int teamWipe) {
+        return Math.max(0, eliminatedPlayers) * Math.max(0, waveSurvive)
+                + Math.max(0, wipedTeams) * Math.max(0, teamWipe);
+    }
+
+    public static Map<UUID, Integer> waveEscapeBonuses(
+            Collection<UUID> waveSurvivors,
+            Set<UUID> touchedFishThisWave,
+            Set<UUID> frenzyPassedThisWave,
+            int escapeBonus,
+            int frenzyBonus) {
+        Map<UUID, Integer> awards = new LinkedHashMap<>();
+        for (UUID id : new LinkedHashSet<>(waveSurvivors)) {
+            int total = 0;
+            if (escapeBonus > 0 && touchedFishThisWave.contains(id)) total += escapeBonus;
+            if (frenzyBonus > 0 && frenzyPassedThisWave.contains(id)) total += frenzyBonus;
+            if (total > 0) awards.put(id, total);
+        }
+        return Map.copyOf(awards);
+    }
 
     public static Map<UUID, Integer> rankingBonuses(
             Map<UUID, Long> deathTimes, Collection<UUID> survivors, long endTime) {

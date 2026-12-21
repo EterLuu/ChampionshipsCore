@@ -5,7 +5,7 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import java.util.*;
 
 /** Publishes both indexes together. An acquired session is also the token needed for cleanup. */
-final class DailySessionRegistry {
+public final class DailySessionRegistry {
     private final Map<ArenaSlot<?>, DailySession> byInstance = new IdentityHashMap<>();
     private final Map<UUID, DailySession> byPlayer = new HashMap<>();
 
@@ -25,7 +25,7 @@ final class DailySessionRegistry {
         return List.copyOf(byInstance.values());
     }
 
-    synchronized boolean register(DailySession session) {
+    public synchronized boolean register(DailySession session) {
         var players = session.players();
         if (byInstance.containsKey(session.instance())
                 || players.isEmpty()
@@ -45,7 +45,7 @@ final class DailySessionRegistry {
         return true;
     }
 
-    synchronized boolean release(DailySession session) {
+    public synchronized boolean release(DailySession session) {
         if (!byInstance.remove(session.instance(), session)) return false;
         for (UUID player : session.players()) byPlayer.remove(player, session);
         return true;

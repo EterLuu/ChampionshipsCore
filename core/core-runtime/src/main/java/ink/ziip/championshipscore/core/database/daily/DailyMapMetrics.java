@@ -4,7 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
 
-import ink.ziip.championshipscore.core.daily.DailyMapStat;
+import ink.ziip.championshipscore.core.daily.stats.DailyMapStat;
 import ink.ziip.championshipscore.core.database.SqlDialect;
 
 import java.sql.Connection;

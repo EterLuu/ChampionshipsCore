@@ -79,7 +79,7 @@ profile directory --(按名查询)--> AuthProxy / authlib-injector --(登录档�
 
 每个连接器运行一个 `AuthSyncLoop`。先读积压页，追平后长轮询，`api.long-poll-seconds` 默认 20、上限 25，设为 0 则按 `api.poll-seconds` 轮询。应用事件后原子保存游标检查点，Bridge 保留待确认位置，Proxy 同步准入快照与游标。`ProxyAccessState` 通过 volatile 状态提供无锁读取。登录查询更新单人档案不能推进增量游标。
 
-启用转发签名时，代理为每次后端连接签发 `ProxyForwardingTicket`。AuthBridge 和 `bingo/bingo-worker` 用共享 HMAC 密钥校验身份、时间和随机数，切服与回程均须新票据。部署次序见[代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)。
+启用转发签名时，代理为每次后端连接签发 `ProxyForwardingTicket`。AuthBridge 和 `world/world-worker` 用共享 HMAC 密钥校验身份、时间和随机数，切服与回程均须新票据。部署次序见[代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)。
 
 ### 3.1 ChampionshipsAuthProxy
 

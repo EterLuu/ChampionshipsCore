@@ -254,7 +254,6 @@ final class GameMapLifecycle {
             worlds.registerArena(
                     name,
                     environment,
-                    false,
                     published && !loaded ? template.toPath() : null,
                     () -> isAvailable() && name.equals(instance.getWorldName()));
             if (loaded) instance.onWorldMounted();

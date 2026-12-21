@@ -6,7 +6,7 @@
 
 | 范围 | 检查内容 |
 | --- | --- |
-| 全部 21 个注册游戏 | `GameStartArguments` 解析地图、队伍与 `--arena`，`GameStartRules` 校验类型与队数，`GameStartService` 解析名册并选择目标。逐项对照[接入表](../04-development/06-game-integration.md#游戏接入表) |
+| 21 个手动与正式赛项目 | `GameStartArguments` 解析地图、队伍与 `--arena`，`GameStartRules` 校验类型与队数，`GameStartService` 解析名册并选择目标。逐项对照[接入表](../04-development/06-game-integration.md#游戏接入表) |
 | 准入 | `GameAdmission` 复核注册、场地状态、准备任务、编辑和预留，实际准入后由 `ParticipantRegistry` 登记参赛者和轮间暂留 |
 | 编号与并发 | 未预留的同图副本可并发，已预留、正在使用与超出物理编号范围分别报错。自动选择不改变已受理计划 |
 | 决赛选队 | Dodgebolt、DragonEggCarnival、SulfurSoccer 恰好两队；正式决赛默认前二，手动指定保留 |
@@ -22,6 +22,7 @@
 | 烫手鳕鱼 | 各物理区独立持鱼/传鱼，全实例结算生存和团队奖励，保持并列规则 |
 | 区块票据 | 重叠副本引用计数，最后使用者释放，旧预热失效 |
 | 延迟回调 | reset/dispose 后旧恢复/持鱼/补给/重生不能进入新局 |
+| 速通猎人 | 第 22 项只接受 DAILY。验证手动、正式轮次及决赛不接纳该游戏，偏好倒计时、双执行模式和并发换代见[双槽回归](06-lifecycle-regression.md#速通猎人与双槽轮换) |
 | 远程 Bingo | 显式 roster 进入 manifest，两端协议和 ownership 保持一致 |
 
 ## 动态分区与分席
@@ -52,7 +53,7 @@
 ## 回归命令
 
 ```bash
-mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am clean package
+mvn -B -ntp -pl core/core-plugin,world/world-worker -am clean package
 scripts/format-java.sh --check
 python3 scripts/check-source-layout.py
 python3 scripts/check-docs.py

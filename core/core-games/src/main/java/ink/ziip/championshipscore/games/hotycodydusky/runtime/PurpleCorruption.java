@@ -80,7 +80,7 @@ final class PurpleCorruption {
 
     record Cell(int x, int y, int z) {}
 
-    record Patch(UUID source, int arena, int expires, Location particleLocation) {}
+    record Patch(UUID source, int wave, int arena, int expires, Location particleLocation) {}
 
     private static final class Carpets {
         private final LinkedHashMap<Cell, BlockDisplay> active = new LinkedHashMap<>();
@@ -191,7 +191,8 @@ final class PurpleCorruption {
         Patch previous = patches.remove(cell);
         if (previous != null && previous.arena != arena) carpets.get(previous.arena).retire(cell);
         var particle = new Location(top.getWorld(), top.getX(), top.getY() + 0.05, top.getZ());
-        patches.put(cell, new Patch(source, arena, now + PATCH_LIFETIME, particle));
+        int wave = area == null ? 0 : area.getWaveNumber();
+        patches.put(cell, new Patch(source, wave, arena, now + PATCH_LIFETIME, particle));
         carpets.computeIfAbsent(arena, k -> new Carpets())
                 .show(
                         cell,
@@ -369,16 +370,39 @@ final class PurpleCorruption {
                     continue;
                 }
                 if (level >= EXPOSURE_LIMIT && patch != null) {
+                    UUID patchOwner = patch.source();
+                    Player previous =
+                            patchOwner != null
+                                            && !patchOwner.equals(id)
+                                            && patch.wave() == area.getWaveNumber()
+                                    ? Bukkit.getPlayer(patchOwner)
+                                    : null;
+                    boolean sourceWasHolding =
+                            previous != null
+                                    && area.holdsFish(previous)
+                                    && area.arenaOf(previous.getUniqueId()) == area.arenaOf(id);
                     area.infect(p, false);
-                    if (area.holdsFish(p) && patch.source() != null) {
-                        Player previous = Bukkit.getPlayer(patch.source());
-                        if (previous != null
-                                && area.arenaOf(previous.getUniqueId()) == area.arenaOf(id))
-                            area.shedFish(previous);
+                    if (area.holdsFish(p) && sourceWasHolding) {
+                        area.shedFish(previous);
                     }
                     forget(id);
                 } else {
                     exposure.put(id, level);
+                    if (patch != null && level % 2 == 0) {
+                        float pitch = 0.65f + (1.35f * level / EXPOSURE_LIMIT);
+                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.55f, pitch);
+                    }
+                    if (patch != null && level % 4 == 0) {
+                        p.getWorld()
+                                .spawnParticle(
+                                        Particle.BUBBLE_POP,
+                                        p.getLocation().add(0, 0.15, 0),
+                                        3,
+                                        0.25,
+                                        0.08,
+                                        0.25,
+                                        0.02);
+                    }
                     if (now % 3 == 0 || level == 1 || level == EXPOSURE_LIMIT - 1)
                         showFrost(p, level);
                     if (now % 5 == 0)

@@ -79,7 +79,10 @@ public class WorldUnloadSubCommand extends BaseSubCommand {
             worlds.removeIf(
                     name -> {
                         World world = Bukkit.getWorld(name);
-                        return world == null || plugin.getWorldManager().isMainWorld(world);
+                        return world == null
+                                || plugin.getWorldManager().isMainWorld(world)
+                                || ink.ziip.championshipscore.core.world.WorldManager
+                                        .isManagedWorldName(name);
                     });
             return filterStartsWith(worlds, args[0]);
         }

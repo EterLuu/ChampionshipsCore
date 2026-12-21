@@ -77,6 +77,12 @@ class LanguageResourcesTest {
                     while (strings.find()) {
                         String key = strings.group(1);
                         referenced.add(key);
+                        if (file.toString().contains("/bingo/")
+                                || file.toString().contains("/daily/")
+                                || file.endsWith("WorldPresentationFactory.java"))
+                            referenced.add(
+                                    ink.ziip.championshipscore.core.presentation.bingo
+                                            .MessageService.messagePath(key));
                         // Domain helpers accept a local key, including keys passed through enums.
                         if (file.toString().contains("/craftingfeast/")) {
                             referenced.add("games.CraftingFeast." + key);
@@ -104,8 +110,18 @@ class LanguageResourcesTest {
         Set<String> keys = new HashSet<>();
         for (String task : List.of("serve", "cook", "failure", "delivery"))
             keys.add("games.CraftingFeast.tutorial.task." + task);
-        for (String supply : List.of("hot-shot", "scout", "phoenix", "decoy"))
-            keys.add("games.FrostbiteConquest." + supply + "-hint");
+        for (String supply :
+                List.of(
+                        "sniper",
+                        "whoaball-item",
+                        "avalanche-item",
+                        "ice-pick",
+                        "snowman",
+                        "ice-claw",
+                        "speed-item",
+                        "spawnfire",
+                        "spawnfire-return",
+                        "hot-shot")) keys.add("games.FrostbiteConquest." + supply + "-hint");
         for (String item :
                 List.of(
                         "mushroom",
@@ -120,6 +136,8 @@ class LanguageResourcesTest {
                         "bait",
                         "wind",
                         "decoy",
+                        "slime",
+                        "cobweb",
                         "clock",
                         "totem",
                         "skill-speed",
@@ -130,6 +148,62 @@ class LanguageResourcesTest {
                         "skill-clone")) {
             keys.add("games.HotyCodyDusky.items." + item);
             keys.add("games.HotyCodyDusky.items." + item + "-hint");
+        }
+        String bingo = "games.Bingo.";
+        for (var trigger : ink.ziip.championshipscore.protocol.bingo.BingoEventTrigger.values())
+            keys.add(
+                    ink.ziip.championshipscore.core.presentation.bingo.MessageService.messagePath(
+                            "task.event." + trigger.key()));
+        for (var remix : ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix.values()) {
+            if (remix == ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix.NONE) continue;
+            for (var field : List.of("name", "description"))
+                keys.add(
+                        bingo
+                                + "remix."
+                                + remix.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-')
+                                + "."
+                                + field);
+        }
+        for (var field : List.of("name", "lore")) {
+            for (var difficulty :
+                    ink.ziip.championshipscore.protocol.bingo.BingoDifficulty.values())
+                keys.add(
+                        bingo
+                                + "card-difficulty."
+                                + difficulty.name().toLowerCase(java.util.Locale.ROOT)
+                                + "."
+                                + field);
+            for (var mode : ink.ziip.championshipscore.protocol.bingo.rules.BingoMode.values())
+                keys.add(
+                        bingo
+                                + "mode."
+                                + mode.name().toLowerCase(java.util.Locale.ROOT)
+                                + "."
+                                + field);
+            keys.add(bingo + "mode.random." + field);
+        }
+        for (var prefix : List.of("vote", "difficulty-vote", "lines-vote")) {
+            for (var field : List.of("count", "hint", "picked"))
+                keys.add(bingo + prefix + ".menu-" + field);
+            if (!prefix.equals("lines-vote")) keys.add(bingo + prefix + ".menu-locked");
+        }
+        // These dictionaries are open-ended. Custom card packs supply their own family and event
+        // IDs.
+        var messages = resource("message.yml");
+        for (var group :
+                List.of(
+                        "family",
+                        "effect",
+                        "event.death",
+                        "event.label",
+                        "event.reach-place",
+                        "event.wear-family")) {
+            var section = messages.getConfigurationSection(bingo + "task." + group);
+            assertNotNull(section, group);
+            for (var id : section.getKeys(false)) {
+                assertTrue(section.isString(id), id);
+                keys.add(section.getCurrentPath() + "." + id);
+            }
         }
         String robot = "games.IAmNotARobot.";
         keys.add(robot + "entry");
@@ -164,19 +238,13 @@ class LanguageResourcesTest {
     }
 
     @Test
-    void bingoLocalesShareKeysAndContainVoteMenuTitles() {
-        var chinese = resource("bingo/lang/zh_CN.yml");
-        var english = resource("bingo/lang/en_US.yml");
-        assertEquals(leafKeys(chinese), leafKeys(english));
-        for (var language : List.of(chinese, english)) {
-            for (String key :
-                    List.of(
-                            "vote.menu_title",
-                            "difficulty_vote.menu_title",
-                            "lines_vote.menu_title",
-                            "genesis.menu_title"))
-                assertFalse(language.getString(key, "").isBlank(), key);
-        }
+    void bingoCatalogContainsAllVoteMenuTitlesAndLores() {
+        var catalog = resource("message.yml");
+        for (String menu : List.of("vote", "difficulty-vote", "lines-vote", "genesis"))
+            assertFalse(
+                    catalog.getString("games.Bingo." + menu + ".menu-title", "").isBlank(), menu);
+        for (String mode : List.of("points", "domination", "quantity", "speedrun", "random"))
+            assertFalse(catalog.getStringList("games.Bingo.mode." + mode + ".lore").isEmpty());
     }
 
     private static YamlConfiguration resource(String name) {

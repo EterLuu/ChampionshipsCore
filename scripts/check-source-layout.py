@@ -20,6 +20,52 @@ HAN = re.compile(
 SINGLETON = re.compile(r"\bChampionshipsCore\s*(?:\.\s*getInstance\s*\(|::\s*getInstance\b)")
 CORE_MODULES = {"core/core-spi", "core/core-runtime", "core/core-games", "core/core-plugin"}
 IGNORED = {"target", "node_modules"}
+
+# Keep entry points and contracts at the root. Implementations live in domain packages.
+DOMAIN_ROOTS = {
+    "worker": {"WorldWorkerPlugin"},
+    "worker.runtime": {"WorkerGameRuntime"},
+    "protocol": {
+        "ProtocolVersion",
+        "GameType",
+        "ClockPolicy",
+        "MatchRunMode",
+        "MatchState",
+        "MatchStateMachine",
+        "MatchManifest",
+        "ManifestPayload",
+        "MatchCommand",
+        "MatchCommandType",
+        "MatchEvent",
+        "MatchEventType",
+    },
+    "core.daily": {
+        "DailyManager",
+        "DailyGameAdapter",
+        "DailyGameRegistry",
+        "DailyRules",
+        "DailySession",
+        "DailySessionRegistry",
+    },
+    "platform.bukkit.bingo": set(),
+    "platform.bukkit.minehunt": {"MineHuntMatch", "MineHuntScatter"},
+    "platform.bukkit.world": {
+        "WorldTriad",
+        "ManagedWorldService",
+        "ManagedWorldSlot",
+        "ChunkyGenerationScheduler",
+    },
+    "minehunt.rules": {"MineHuntRole", "MineHuntPreference", "MineHuntWinReason", "MineHuntRules"},
+    "loadtest": {"WorldLoadTestPlugin", "StressSettings"},
+    "games.world": set(),
+    "games.world.execution": {
+        "RemoteWorldManager",
+        "RemoteWorldMatch",
+        "RemoteWorldSlot",
+        "RemoteWorldSeats",
+        "RemoteWorldSpectators",
+    },
+}
 RETIRED_GAME_TYPES = re.compile(
     r"\b(?:BaseGameInstance(?:Manager)?|BaseMultiTeamGameInstance|BasePairedGameInstance"
     r"|GameInstanceHandler|PrepareModeInventory|ConfirmWorldStep|RiptideIntroductionArenaStep)\b"
@@ -111,8 +157,12 @@ def java_color_errors(path: Path, text: str) -> list[str]:
 def resource_errors(relative: Path, text: str, game_resource: bool, games: set[str]) -> list[str]:
     name = relative.name
     errors = []
-    managed = name in MANAGED or relative.parts[-3:-1] == ("bingo", "lang")
-    if managed and "bingo-loadtest" not in relative.parts and not text.startswith(HEADER):
+    managed = name in MANAGED
+    if relative.parts[-2:] in {("bingo", "map.yml"), ("minehunt", "map.yml")} or relative.parts[
+        -3:-1
+    ] == ("bingo", "lang"):
+        errors.append("retired world-game resource, use games.yml and message.yml")
+    if managed and not text.startswith(HEADER):
         errors.append("expected exact v2 header at the top")
     if name == "schedule-message.yml" or relative.parts[-2:] == ("bingo", "config.yml"):
         errors.append("retired resource, use games.yml or rules.yml")
@@ -266,8 +316,15 @@ def test_resource_errors() -> None:
         "p: {world: arena}",
     ):
         assert check("map.yml", bad)
-    assert not check("bingo/map.yml", "p: {world: a, x: 1, y: 2, z: 3, yaw: 0, pitch: 0}")
-    for retired in ("schedule-message.yml", "bingo/config.yml", "area.yml", "template.yml"):
+    assert check("bingo/map.yml", "p: {world: a, x: 1, y: 2, z: 3, yaw: 0, pitch: 0}")
+    for retired in (
+        "minehunt/map.yml",
+        "bingo/lang/zh_CN.yml",
+        "schedule-message.yml",
+        "bingo/config.yml",
+        "area.yml",
+        "template.yml",
+    ):
         assert check(retired, "")
 
 
@@ -356,6 +413,15 @@ def check(root: Path) -> tuple[int, list[str]]:
             if match:
                 owners = main_packages if kind == "main" else test_packages
                 owners[match[1]].add(name)
+                domain = match[1].removeprefix("ink.ziip.championshipscore.")
+                if (
+                    kind == "main"
+                    and domain in DOMAIN_ROOTS
+                    and file.stem not in DOMAIN_ROOTS[domain]
+                ):
+                    errors.append(
+                        f"{relative}: move implementation to a domain subpackage of {domain}"
+                    )
                 if (
                     kind == "main"
                     and name == "core/core-games"
@@ -378,7 +444,7 @@ def check(root: Path) -> tuple[int, list[str]]:
                 errors.append(f"{relative}: test name must match Surefire discovery (*Test.java)")
             if (
                 kind == "main"
-                and name == "bingo/bingo-worker"
+                and name == "world/world-worker"
                 and re.search(
                     r"\bnew\s+NativeTeamService\s*\(|\bNativeTeamService\s*\.\s*mainScoreboard\b"
                     r"|\.\s*(?:registerNewTeam|getMainScoreboard)\s*\(",

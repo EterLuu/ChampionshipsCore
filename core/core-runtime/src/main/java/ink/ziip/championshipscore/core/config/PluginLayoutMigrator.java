@@ -27,17 +27,7 @@ public final class PluginLayoutMigrator {
         upgrade(paths.messageFile(), 2);
         upgrade(paths.rulesFile(), 2);
         upgrade(paths.scoreboardsFile(), 2);
-        Path languages = paths.bingoDir().resolve("lang");
-        if (Files.isDirectory(languages, NOFOLLOW_LINKS)) {
-            try (var entries = Files.newDirectoryStream(languages, "*.yml")) {
-                for (Path language : entries) upgrade(language, 2);
-            }
-        }
-        if (Files.isDirectory(paths.bingoAreasDir(), NOFOLLOW_LINKS)) {
-            try (var entries = Files.newDirectoryStream(paths.bingoAreasDir(), "*.yml")) {
-                for (Path area : entries) upgradeMap(area, GameTypeEnum.Bingo);
-            }
-        }
+        migrateWorldGames(paths);
         upgradeMap(paths.riptideIntroductionFile(), null);
         if (!Files.isDirectory(paths.templatesDir(), NOFOLLOW_LINKS)) return;
         var store = new MapTemplateStore(root);
@@ -46,6 +36,105 @@ public final class PluginLayoutMigrator {
             for (var name : store.listMaps(game))
                 upgradeMap(store.draftConfigFile(new MapTemplateId(game, name)), game);
         }
+    }
+
+    private static final String LEGACY_HUNT_MODE = "games.MineHunt.rules.execution-mode";
+
+    // The root must be durable before removing the former per-game mode. Retrying a partial
+    // migration preserves an explicit destination value, including operator overrides.
+    private static void migrateWorldGames(PluginPaths paths) throws IOException {
+        var catalog = new YamlConfiguration();
+        if (Files.exists(paths.gamesFile())) {
+            try {
+                catalog.load(paths.gamesFile().toFile());
+            } catch (InvalidConfigurationException e) {
+                throw new IOException("Invalid games.yml", e);
+            }
+        }
+        var mode = catalog.get(LEGACY_HUNT_MODE);
+        if (mode != null && Files.notExists(paths.configFile())) {
+            var root = bundled("config.yml");
+            root.set("world-games.minehunt.execution-mode", mode);
+            ConfigUpgrade.replace(paths.configFile(), root.saveToString());
+        }
+        apply(
+                paths.configFile(),
+                yaml -> {
+                    if (!yaml.contains("bingo") && !yaml.contains("world-games") && mode == null)
+                        return false;
+                    for (var path : java.util.List.of("bingo", "world-games"))
+                        if (yaml.contains(path) && !yaml.isConfigurationSection(path))
+                            throw new IllegalArgumentException("Expected section " + path);
+                    var values = new java.util.LinkedHashMap<String, Object>();
+                    var old = yaml.getConfigurationSection("bingo");
+                    if (old != null)
+                        old.getValues(true)
+                                .forEach(
+                                        (key, value) -> {
+                                            if (!(value
+                                                    instanceof
+                                                    org.bukkit.configuration.ConfigurationSection))
+                                                values.put(key, value);
+                                        });
+                    boolean changed =
+                            ConfigUpgrade.migrateWorldGames(values, yaml::contains, yaml::set);
+                    if (mode != null && !yaml.contains("world-games.minehunt.execution-mode")) {
+                        yaml.set("world-games.minehunt.execution-mode", mode);
+                        changed = true;
+                    }
+                    return merge(yaml, bundled("config.yml"), "world-games") || changed;
+                });
+        BingoMessageMigration.migrate(paths, catalog);
+        WorldGameMigration.migrate(paths, catalog);
+        addCatalogEntries(paths.guiFile(), "games.MineHunt");
+        apply(
+                paths.guiFile(),
+                yaml -> {
+                    String prefix = "daily.menus.statistics-screen.items.metric.states";
+                    if (!yaml.isConfigurationSection(prefix)) return false;
+                    var source = bundled("gui.yml");
+                    boolean changed = false;
+                    for (var key : source.getConfigurationSection(prefix).getKeys(false))
+                        if (key.startsWith("minehunt-"))
+                            changed |= merge(yaml, source, prefix + "." + key);
+                    return changed;
+                });
+        addCatalogEntries(
+                paths.messageFile(),
+                "catalog.games.MineHunt",
+                "games.MineHunt",
+                "admin.world.command.border",
+                "logs.transport.world");
+        addCatalogEntries(paths.rulesFile(), "games.MineHunt");
+        addCatalogEntries(paths.scoreboardsFile(), "boards.games.MineHunt");
+    }
+
+    private static void addCatalogEntries(Path file, String... sections) throws IOException {
+        apply(
+                file,
+                yaml -> {
+                    var defaults = bundled(file.getFileName().toString());
+                    boolean changed = false;
+                    for (var section : sections)
+                        if (yaml.isConfigurationSection(
+                                section.substring(0, section.lastIndexOf('.'))))
+                            changed |= merge(yaml, defaults, section);
+                    return changed;
+                });
+    }
+
+    static boolean merge(YamlConfiguration target, YamlConfiguration defaults, String path) {
+        boolean changed = false;
+        var section =
+                java.util.Objects.requireNonNull(defaults.getConfigurationSection(path), path);
+        for (var key : section.getKeys(true)) {
+            String full = path + "." + key;
+            if (target.contains(full)) continue;
+            if (section.isConfigurationSection(key)) target.createSection(full);
+            else target.set(full, section.get(key));
+            changed = true;
+        }
+        return changed;
     }
 
     /** Register future per-file v -> v+1 steps in order. The baseline remains fixed. */

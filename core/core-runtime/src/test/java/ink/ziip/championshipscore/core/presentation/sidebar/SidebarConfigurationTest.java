@@ -15,6 +15,29 @@ import java.util.List;
 
 class SidebarConfigurationTest {
     @Test
+    void workerFreezesMineHuntParticipantAndSpectatorTemplatesIndependently() throws Exception {
+        var yaml =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                        new File(requireResource().toURI()));
+        var base = "boards.games.MineHunt.";
+        yaml.set(base + "title", "Hunt");
+        yaml.set(
+                base + "lines",
+                List.of("{hunt.elapsed}", "{hunt.runners} / {hunt.hunters}", "{hunt.phase}"));
+        yaml.set(base + "spectator-lines", List.of("Spectators", "{hunt.phase}"));
+        var config = SidebarConfiguration.parse(yaml);
+        var snapshot = config.worldWorkerFields(GameTypeEnum.MineHunt);
+        assertEquals("Hunt", snapshot.get("sidebar.title"));
+        assertEquals("3", snapshot.get("sidebar.line-count"));
+        assertEquals("{hunt.elapsed}", snapshot.get("sidebar.line.0"));
+        assertEquals("{hunt.runners} / {hunt.hunters}", snapshot.get("sidebar.line.1"));
+        assertEquals("2", snapshot.get("sidebar.spectator-line-count"));
+        assertEquals("Spectators", snapshot.get("sidebar.spectator-line.0"));
+        assertFalse(
+                config.worldWorkerFields(GameTypeEnum.Bingo).get("sidebar.title").equals("Hunt"));
+    }
+
+    @Test
     void votingTemplateReservesFourRowsAndFallsBackForExistingFiles() throws Exception {
         var yaml =
                 org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
@@ -68,7 +91,9 @@ class SidebarConfigurationTest {
         assertEquals(
                 bundled.dailyLobby().lines().subList(0, bundled.dailyLobby().lines().size() - 1),
                 result.dailyLobby().lines().subList(0, result.dailyLobby().lines().size() - 1));
-        assertEquals(control.bingoWorkerFields(), result.bingoWorkerFields());
+        assertEquals(
+                control.worldWorkerFields(ink.ziip.championshipscore.spi.game.GameTypeEnum.Bingo),
+                result.worldWorkerFields(ink.ziip.championshipscore.spi.game.GameTypeEnum.Bingo));
         document.set("style", null);
         document.save(file);
         assertEquals(bundled.dailyLobby(), SidebarConfiguration.load(file).dailyLobby());
@@ -126,7 +151,9 @@ class SidebarConfigurationTest {
                     template.base().lines().size() <= SidebarConfiguration.MAX_LINES, game.name());
         }
 
-        var worker = configuration.bingoWorkerFields();
+        var worker =
+                configuration.worldWorkerFields(
+                        ink.ziip.championshipscore.spi.game.GameTypeEnum.Bingo);
         assertTrue(worker.containsKey("sidebar.title"));
         assertTrue(worker.containsKey("sidebar.ranking-line"));
         assertTrue(worker.values().stream().anyMatch("{ranking}"::equals));

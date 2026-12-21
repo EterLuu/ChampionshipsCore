@@ -13,8 +13,10 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.World;
 
-import java.util.*;
-import java.util.function.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
     public ConquestPrepareFlow() {
@@ -24,6 +26,12 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
     @Override
     public List<PrepareStep> buildSteps(SetupTarget target) {
         ConquestConfig map = (ConquestConfig) target.config();
+        int expectedSites =
+                map.getObjectives() != null
+                                && map.getObjectives().size()
+                                        == ConquestConfig.LEGACY_OBJECTIVE_COUNT
+                        ? ConquestConfig.LEGACY_OBJECTIVE_COUNT
+                        : ConquestConfig.OBJECTIVE_COUNT;
         return List.of(
                 new StandAndRunStep(
                         "spectator_spawn",
@@ -37,14 +45,14 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
                 points(
                         "spawn-points",
                         MessageConfig.codeText("studio.games.FrostbiteConquest.starts"),
-                        16,
+                        ConquestConfig.SPAWN_COUNT,
                         Material.BLUE_ICE,
                         map::getSpawnPoints,
                         map::setSpawnPoints),
                 points(
                         "objectives",
                         MessageConfig.codeText("studio.games.FrostbiteConquest.sites"),
-                        13,
+                        expectedSites,
                         Material.LODESTONE,
                         map::getObjectives,
                         map::setObjectives),
@@ -53,10 +61,23 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
                         MessageConfig.codeText("studio.games.FrostbiteConquest.supplies"),
                         map.getSupplyPoints() != null && !map.getSupplyPoints().isEmpty()
                                 ? map.getSupplyPoints().size()
-                                : 32,
+                                : 24,
                         Material.GOLD_BLOCK,
                         map::getSupplyPoints,
-                        map::setSupplyPoints));
+                        map::setSupplyPoints),
+                points(
+                        "item-points",
+                        MessageConfig.codeText("studio.games.FrostbiteConquest.tactical-supplies"),
+                        map.getTacticalSupplyPoints() != null
+                                        && !map.getTacticalSupplyPoints().isEmpty()
+                                ? map.getTacticalSupplyPoints().size()
+                                : 8,
+                        Material.BEACON,
+                        () ->
+                                map.getTacticalSupplyPoints() == null
+                                        ? List.of()
+                                        : map.getTacticalSupplyPoints(),
+                        map::setTacticalSupplyPoints));
     }
 
     private ListStep points(

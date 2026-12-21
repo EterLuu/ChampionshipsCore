@@ -156,4 +156,84 @@ class HotyCodyDuskyMechanicsTest {
         assertEquals(0.0, PurpleLift.nextHeight(1.0, -1), 1e-6);
         assertEquals(2, PurpleLift.STEP_CADENCE);
     }
+
+    @Test
+    void fishingNetsRejectSpawnZoneAndDissolveAfterSevenSeconds() {
+        var world = mock(World.class);
+        var spawnBlock = mock(org.bukkit.block.Block.class);
+        var netBlock = mock(org.bukkit.block.Block.class);
+        var originalAir = mock(org.bukkit.block.data.BlockData.class);
+        var caster = mock(org.bukkit.entity.Player.class);
+
+        when(spawnBlock.getType()).thenReturn(org.bukkit.Material.AIR);
+        when(spawnBlock.getLocation()).thenReturn(new Location(world, 0, 64, 0));
+
+        final org.bukkit.Material[] netType = {org.bukkit.Material.AIR};
+        when(netBlock.getType()).thenAnswer(c -> netType[0]);
+        when(netBlock.getBlockData()).thenReturn(originalAir);
+        when(netBlock.getLocation()).thenReturn(new Location(world, 10, 64, 10));
+        doAnswer(
+                        c -> {
+                            netType[0] = c.getArgument(0);
+                            return null;
+                        })
+                .when(netBlock)
+                .setType(any(org.bukkit.Material.class), eq(false));
+        doAnswer(
+                        c -> {
+                            netType[0] = org.bukkit.Material.AIR;
+                            return null;
+                        })
+                .when(netBlock)
+                .setBlockData(eq(originalAir), eq(false));
+
+        BasinNets nets = new BasinNets((loc, placed) -> {});
+        Location spawn = new Location(world, 0.5, 64, 0.5);
+
+        // Rejects placement right on top of arena spawn (distance <= 2.5m).
+        assertFalse(
+                nets.cast(
+                        caster, spawnBlock, org.bukkit.block.BlockFace.UP, 0, spawn, loc -> true));
+        assertEquals(0, nets.activeCount());
+
+        // Casts valid fishing net away from spawn and dissolves at tick 140.
+        assertTrue(
+                nets.cast(caster, netBlock, org.bukkit.block.BlockFace.UP, 10, spawn, loc -> true));
+        assertEquals(1, nets.activeCount());
+        assertEquals(org.bukkit.Material.COBWEB, netType[0]);
+
+        nets.tick(149);
+        assertEquals(1, nets.activeCount());
+        nets.tick(150);
+        assertEquals(0, nets.activeCount());
+        assertEquals(org.bukkit.Material.AIR, netType[0]);
+    }
+
+    @Test
+    void locatorGateTogglesWaypointReceiveModifierCleanly() {
+        var attr = mock(org.bukkit.attribute.AttributeInstance.class);
+        final org.bukkit.attribute.AttributeModifier[] stored = {null};
+        when(attr.getModifier(BasinAppearance.LOCATOR_GATE)).thenAnswer(c -> stored[0]);
+        doAnswer(
+                        c -> {
+                            stored[0] = c.getArgument(0);
+                            return null;
+                        })
+                .when(attr)
+                .addTransientModifier(any(org.bukkit.attribute.AttributeModifier.class));
+        doAnswer(
+                        c -> {
+                            stored[0] = null;
+                            return null;
+                        })
+                .when(attr)
+                .removeModifier(BasinAppearance.LOCATOR_GATE);
+
+        BasinAppearance.applyLocatorModifier(attr, false);
+        assertNotNull(stored[0]);
+        assertEquals(-1.0, stored[0].getAmount(), 1e-6);
+
+        BasinAppearance.applyLocatorModifier(attr, true);
+        assertNull(stored[0]);
+    }
 }

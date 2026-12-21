@@ -1,5 +1,8 @@
 package ink.ziip.championshipscore.games.hotycodydusky.runtime;
 
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -10,6 +13,7 @@ import org.bukkit.block.data.MultipleFacing;
 import org.bukkit.entity.Player;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 /** Places a temporary cage only in air or water. Overlapping cages release shared cells last. */
 final class BasinPrisons {
@@ -24,16 +28,19 @@ final class BasinPrisons {
         return cages.containsKey(p.getUniqueId());
     }
 
-    void place(Player p, int now) {
+    boolean place(Player p, int now, Predicate<Location> insideArena) {
         UUID id = p.getUniqueId();
-        release(id);
         Location at = p.getLocation();
         Block floor = at.getBlock();
         Location center = floor.getLocation().add(0.5, 1, 0.5);
         center.setDirection(at.getDirection());
-        if (!center.getBlock().isPassable()
-                || !center.clone().add(0, 1, 0).getBlock().isPassable()
-                || !p.teleport(center)) return;
+        if (!insideArena.test(center)
+                || !center.getBlock().isPassable()
+                || !center.clone().add(0, 1, 0).getBlock().isPassable()) {
+            return false;
+        }
+        release(id);
+        if (!p.teleport(center)) return false;
         List<Block> placed = new ArrayList<>();
         cages.put(id, new Cage(now + 50, placed));
         try {
@@ -42,6 +49,7 @@ final class BasinPrisons {
                     for (int z = -1; z <= 1; z++) {
                         if (y > 0 && y < 3 && x == 0 && z == 0) continue;
                         Block block = floor.getRelative(x, y, z);
+                        if (!insideArena.test(block.getLocation().add(0.5, 0.5, 0.5))) continue;
                         Cell prior = cells.get(block);
                         if (prior != null) {
                             prior.occupants().add(id);
@@ -62,10 +70,9 @@ final class BasinPrisons {
                         placed.add(block);
                     }
             p.getWorld().playSound(at, Sound.BLOCK_VAULT_CLOSE_SHUTTER, 1, 0.5f);
-            ink.ziip.championshipscore.core.presentation.text.CoreMessages.sendActionBar(
-                    p,
-                    ink.ziip.championshipscore.core.config.message.MessageConfig.codeText(
-                            "games.HotyCodyDusky.prison-jailed"));
+            CoreMessages.sendActionBar(
+                    p, MessageConfig.codeText("games.HotyCodyDusky.prison-jailed"));
+            return true;
         } catch (RuntimeException failure) {
             release(id);
             throw failure;
@@ -88,20 +95,31 @@ final class BasinPrisons {
 
     void tick(int now) {
         if (cages.isEmpty()) return;
-        for (UUID id : List.copyOf(cages.keySet())) if (now >= cages.get(id).expires()) release(id);
+        for (UUID id : List.copyOf(cages.keySet()))
+            if (now >= cages.get(id).expires()) release(id, true);
     }
 
     void release(UUID id) {
+        release(id, false);
+    }
+
+    void release(UUID id, boolean playOpenSound) {
         Cage cage = cages.remove(id);
         if (cage == null) return;
+        Location soundAt = null;
         for (Block block : cage.blocks()) {
+            if (soundAt == null) soundAt = block.getLocation().add(0.5, 0.5, 0.5);
             Cell cell = cells.get(block);
+            if (cell == null) continue;
             cell.occupants().remove(id);
             if (cell.occupants().isEmpty()) {
-                if (block.getBlockData().equals(cell.placed()))
+                if (block.getType() == cell.placed().getMaterial())
                     block.setBlockData(cell.original(), false);
                 cells.remove(block);
             }
+        }
+        if (playOpenSound && soundAt != null && soundAt.getWorld() != null) {
+            soundAt.getWorld().playSound(soundAt, Sound.BLOCK_VAULT_OPEN_SHUTTER, 0.85f, 1.1f);
         }
     }
 

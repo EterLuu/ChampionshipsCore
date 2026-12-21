@@ -20,13 +20,15 @@ import java.util.List;
 
 class FormalScheduleRegistryTest {
     @Test
-    void everyGameHasExactlyOneOrdinaryOrFinaleRegistration() {
+    void allExceptDailyOnlyMineHuntHaveExactlyOneOrdinaryOrFinaleRegistration() {
         var ordinary = FormalScheduleRegistry.supportedGames();
         var finale = FinaleGameRegistry.gameTypes();
         assertTrue(java.util.Collections.disjoint(ordinary, finale));
         var supported = EnumSet.copyOf(ordinary);
         supported.addAll(finale);
-        assertEquals(EnumSet.allOf(GameTypeEnum.class), supported);
+        assertFalse(ordinary.contains(GameTypeEnum.MineHunt));
+        assertFalse(finale.contains(GameTypeEnum.MineHunt));
+        assertEquals(EnumSet.complementOf(EnumSet.of(GameTypeEnum.MineHunt)), supported);
     }
 
     @Test

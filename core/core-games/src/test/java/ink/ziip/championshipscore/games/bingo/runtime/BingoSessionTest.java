@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.bingo.game.BingoRound;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
+import ink.ziip.championshipscore.platform.bukkit.world.WorldTriad;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.BundledYaml;
@@ -49,11 +50,10 @@ class BingoSessionTest {
     void preparationOwnsTheConfiguredWaitAndRetiredTicksCannotScatterTheNextRun() throws Exception {
         var slot = allocate(TeachingSlot.class);
         var area = InstanceFixture.isolated(Preparing.class, slot);
-        var config = allocate(BingoConfig.class);
-        config.setPermanentEffects(List.of());
+        var config = new BingoConfig(allocate(TestPlugin.class), "bingo");
+
         BundledYaml.settings(config, Map.of("Bingo.rules.prepare-time", 3));
-        config.setScatterRadius(6);
-        config.setScatterMaxTries(32);
+
         InstanceFixture.configure(area, config);
         InstanceFixture.plugin(area, allocate(TestPlugin.class));
         InstanceFixture.stage(area.slot(), GameStageEnum.PREPARATION);
@@ -230,6 +230,29 @@ class BingoSessionTest {
 
     @Nested
     class TeammateCompass {
+        private WorldTriad worlds(long generation) {
+            var names = WorldTriad.names("bingo", generation);
+            var dimensions = new World[3];
+            for (int i = 0; i < dimensions.length; i++) {
+                var name = names.get(i);
+                var environment = WorldTriad.ENVIRONMENTS.get(i);
+                var id = UUID.randomUUID();
+                dimensions[i] =
+                        proxy(
+                                World.class,
+                                (p, m, a) ->
+                                        switch (m.getName()) {
+                                            case "getName" -> name;
+                                            case "getEnvironment" -> environment;
+                                            case "getSeed" -> 42L;
+                                            case "getUID" -> id;
+                                            default -> throw new AssertionError(m.getName());
+                                        });
+            }
+            return new WorldTriad(
+                    "bingo", generation, 42L, dimensions[0], dimensions[1], dimensions[2]);
+        }
+
         @Test
         void compassRequiresOriginalRoundTeamConnectionAndUnifiedGameplayAdmission()
                 throws Exception {
@@ -242,15 +265,10 @@ class BingoSessionTest {
                 var members = new HashSet<>(Set.of(id));
                 TestObjects.set(team, "members", members);
                 var mode = new GameMode[] {GameMode.SURVIVAL};
-                var worldName = new String[] {"bingo"};
+                var triad = worlds(1);
+                TestObjects.set(area, "generation", triad);
+                World[] location = {triad.overworld()};
                 boolean[] alive = {true}, connected = {true};
-                World world =
-                        proxy(
-                                World.class,
-                                (p, m, a) -> {
-                                    assertEquals("getName", m.getName());
-                                    return worldName[0];
-                                });
                 Player player =
                         proxy(
                                 Player.class,
@@ -260,7 +278,7 @@ class BingoSessionTest {
                                             case "getGameMode" -> mode[0];
                                             case "isOnline" -> true;
                                             case "isDead" -> !alive[0];
-                                            case "getWorld" -> world;
+                                            case "getWorld" -> location[0];
                                             default -> throw new AssertionError(m.getName());
                                         });
                 Server server =
@@ -290,7 +308,10 @@ class BingoSessionTest {
                 InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
                 TestObjects.set(area, "round", round);
                 long generation = area.slot().captureGameGeneration();
-                assertTrue(area.canUseTeammateCompass(player, team, round, generation));
+                for (var world : triad.worlds()) {
+                    location[0] = world;
+                    assertTrue(area.canUseTeammateCompass(player, team, round, generation));
+                }
                 mode[0] = GameMode.SPECTATOR;
                 assertFalse(area.canUseTeammateCompass(player, team, round, generation));
                 mode[0] = GameMode.SURVIVAL;
@@ -318,7 +339,7 @@ class BingoSessionTest {
                         case "membership" -> members.remove(id);
                         case "dead" -> alive[0] = false;
                         case "reconnect" -> connected[0] = false;
-                        case "world" -> worldName[0] = "lobby";
+                        case "world" -> location[0] = worlds(2).overworld();
                         case "end" -> InstanceFixture.stage(area.slot(), GameStageEnum.END);
                         case "disposed" -> TestObjects.set(area.slot(), "disposed", true);
                     }
@@ -332,7 +353,7 @@ class BingoSessionTest {
                     members.add(id);
                     alive[0] = true;
                     connected[0] = true;
-                    worldName[0] = "bingo";
+                    location[0] = triad.overworld();
                 }
             } finally {
                 TestObjects.field(Bukkit.class, "server").set(null, previous);

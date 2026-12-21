@@ -11,8 +11,6 @@ import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.logging.LogText;
-import ink.ziip.championshipscore.core.presentation.bingo.MessageService;
-import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.bingo.config.DailyVoteSettings;
 import ink.ziip.championshipscore.games.bingo.execution.RemoteBingoContent;
@@ -28,12 +26,14 @@ import ink.ziip.championshipscore.games.bingo.task.pool.TaskPoolLoader;
 import ink.ziip.championshipscore.games.bingo.task.pool.TaskPoolSpec;
 import ink.ziip.championshipscore.games.bingo.task.pool.Tierlist;
 import ink.ziip.championshipscore.games.bingo.task.pool.TierlistLoader;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPortalRouter;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.TaskImageAtlas;
+import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoWorldRules;
+import ink.ziip.championshipscore.platform.bukkit.world.ManagedWorldService;
+import ink.ziip.championshipscore.platform.bukkit.world.ManagedWorldSlot;
+import ink.ziip.championshipscore.protocol.GameType;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
-import ink.ziip.championshipscore.spi.game.GameTypeEnum;
-import ink.ziip.championshipscore.spi.game.bingo.BingoExecutionMode;
 import ink.ziip.championshipscore.spi.game.bingo.BingoStartRequest;
+import ink.ziip.championshipscore.spi.game.world.WorldExecutionMode;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -49,15 +49,11 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 
-/**
- * Owns the bingo areas and the one-time bingo subsystem init: localisation, the card pool / tier
- * list / tag filters, the map-render image atlas, and the global GUI + portal listeners. Per-area
- * configs live in {@code games/bingo/areas/*.yml}; the rest of the bingo data (lang, cards, tags,
- * tierlists) lives directly under {@code games/bingo/}.
- */
+/** All catalog presets compete for the same managed Bingo world slot. */
 public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoConfig>>
         implements BingoArenaProvider {
     @Override
@@ -65,7 +61,9 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
         return taskGenerator().genesisItems();
     }
 
-    private MessageService messageService;
+    private ManagedWorldService owner;
+    private ManagedWorldSlot worlds;
+    private boolean loaded;
     private CardItemListener cardItemListener;
     private BingoCompassListener compassListener;
     private final List<Listener> globalListeners = new ArrayList<>();
@@ -80,7 +78,7 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
             int[] weights,
             DailyVoteSettings votes) {}
 
-    private final BingoExecutionMode configuredExecutionMode;
+    private final WorldExecutionMode configuredExecutionMode;
     private volatile DailyVoteSettings dailyVoteSettings;
 
     private BingoRules globalRules() {
@@ -102,38 +100,47 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
         var config = globalRules();
         dailyVoteSettings = DailyVoteSettings.from(config);
 
-        // Localisation must exist before any area renders task names.
-        messageService = new MessageService(plugin, config.prefix(), config.locale());
-
+        loaded = true;
         boolean remote = remoteExecutionConfigured();
         if (!remote) {
-            boolean worldsReady =
-                    loadBingoWorld(WorldManager.BINGO_OVERWORLD, World.Environment.NORMAL);
-            worldsReady &= loadBingoWorld(WorldManager.BINGO_NETHER, World.Environment.NETHER);
-            worldsReady &= loadBingoWorld(WorldManager.BINGO_END, World.Environment.THE_END);
-            if (!worldsReady) {
-                plugin.getLogger()
-                        .severe(
-                                LogText.formatModuleLog(
-                                        "Bingo",
-                                        MessageConfig.logText("logs.games.Bingo.world-load.tag"),
-                                        MessageConfig.logText(
-                                                "logs.games.Bingo.world-load.failed")));
-                return;
+            var service = plugin.getWorldManager().managedWorlds();
+            var spec = GamesConfig.settings(plugin).bingo().borders();
+            if (owner != service) {
+                worlds =
+                        service.register(
+                                GameType.BINGO,
+                                spec,
+                                () -> ThreadLocalRandom.current().nextLong(),
+                                world -> {
+                                    BingoWorldRules.configure(world);
+                                    BingoWorldRules.applyPhase(
+                                            world,
+                                            BingoWorldRules.Phase.WAITING,
+                                            world.getEnvironment() == World.Environment.NORMAL);
+                                });
+                owner = service;
             }
-        }
-        if (!remote) {
-            // Global GUI + portal listeners are execution-plane features and remain local-only.
+            worlds.configure(spec);
+            if (worlds.active() == null)
+                worlds.promote()
+                        .whenComplete(
+                                (v, error) -> {
+                                    if (error != null)
+                                        plugin.getLogger()
+                                                .log(
+                                                        Level.SEVERE,
+                                                        "Bingo generation failed",
+                                                        error);
+                                });
+            // Global GUI listeners are execution-plane features and remain local-only.
             registerGlobal(new CardMenuListener());
             cardItemListener = new CardItemListener(plugin);
             cardItemListener.register();
             compassListener = new BingoCompassListener(plugin);
             compassListener.register();
-            registerGlobal(new BingoPortalRouter("bingo"));
         }
 
-        if (remote) loadRemoteAreaConfigs(new File(bingoDir, "areas"));
-        else loadAreas(new File(bingoDir, "areas"));
+        registerPresets();
 
         installContent(readContent(config));
         if (!remote) TaskImageAtlas.ensureLoaded();
@@ -141,15 +148,19 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
 
     /** Reloads the Bingo language and objective sources after active matches have been reset. */
     public CompletionStage<Boolean> reloadContentConfiguration() {
-        if (messageService == null) return CompletableFuture.completedFuture(true);
+        if (!loaded) return CompletableFuture.completedFuture(true);
         contentGeneration++;
         taskGenerator = null;
         long generation = contentGeneration;
-        MessageService service = messageService;
+        clearAreas();
+        remoteAreaConfigs.clear();
+        registerPresets();
+        refreshMapInstances("bingo");
+
         return CompletableFuture.supplyAsync(
                         () -> {
                             var config = globalRules();
-                            service.reload(config.prefix(), config.locale());
+
                             return readContent(config);
                         },
                         command -> Bukkit.getScheduler().runTaskAsynchronously(plugin, command))
@@ -157,7 +168,7 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
                         content ->
                                 content != null
                                         && generation == contentGeneration
-                                        && messageService == service
+                                        && loaded
                                         && installContent(content),
                         command -> Bukkit.getScheduler().runTask(plugin, command))
                 .exceptionally(
@@ -218,26 +229,54 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
         return true;
     }
 
-    private void loadRemoteAreaConfigs(File areasFolder) {
-        loadMapDefinitions(
-                areasFolder,
-                (name, file) -> {
-                    BingoConfig config = new BingoConfig(plugin, name);
-                    config.initializeConfiguration(plugin.getFolder());
-                    remoteAreaConfigs.put(name, config);
-                });
+    private void registerPresets() {
+        for (var name : GamesConfig.settings(plugin).bingo().presets().keySet()) {
+            if (remoteExecutionConfigured())
+                remoteAreaConfigs.put(name, new BingoConfig(plugin, name));
+            else
+                registerMapInstances(
+                        name,
+                        List.of(new BingoSlot(plugin, new BingoConfig(plugin, name, worlds))));
+        }
+    }
+
+    @Override
+    public CompletionStage<Boolean> prepareNextRound() {
+        // REMOTE has its own handoff. LOCAL must finish promoting all three dimensions first.
+        return remoteExecutionConfigured()
+                ? CompletableFuture.completedFuture(true)
+                : worlds.awaitReady().thenApply(ready -> ready && localWorldReady());
+    }
+
+    @Override
+    public boolean localWorldReady() {
+        return worlds != null
+                && worlds.ready()
+                && getRuntimeInstances().stream()
+                        .allMatch(
+                                slot ->
+                                        slot.getGameStageEnum() == GameStageEnum.WAITING
+                                                && !slot.hasPendingPreparation());
+    }
+
+    @Override
+    public void refreshMapInstances(String name) {
+        if (worlds == null || remoteExecutionConfigured()) return;
+        var spec = GamesConfig.settings(plugin).bingo().borders();
+        worlds.configure(spec);
+        if (localWorldReady()) worlds.active().borders(spec);
     }
 
     @Override
     public boolean remoteExecutionConfigured() {
-        return configuredExecutionMode == BingoExecutionMode.REMOTE;
+        return configuredExecutionMode == WorldExecutionMode.REMOTE;
     }
 
-    private static BingoExecutionMode parseExecutionMode(String value) {
+    private static WorldExecutionMode parseExecutionMode(String value) {
         try {
-            return BingoExecutionMode.valueOf(value.trim().toUpperCase());
+            return WorldExecutionMode.valueOf(value.trim().toUpperCase());
         } catch (RuntimeException ignored) {
-            return BingoExecutionMode.LOCAL;
+            return WorldExecutionMode.LOCAL;
         }
     }
 
@@ -280,14 +319,6 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
         return remoteExecutionConfigured() ? remoteAreaConfigs.keySet() : super.registeredNames();
     }
 
-    private void loadAreas(File areasFolder) {
-        loadMapDefinitions(
-                areasFolder,
-                (name, file) -> {
-                    areas.put(name, createSlot(new BingoConfig(plugin, name)));
-                });
-    }
-
     private void registerGlobal(Listener listener) {
         Bukkit.getPluginManager().registerEvents(listener, plugin);
         globalListeners.add(listener);
@@ -310,26 +341,34 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
             compassListener.unRegister();
             compassListener = null;
         }
-        if (messageService != null) {
-            messageService.close();
-            messageService = null;
-        }
+        loaded = false;
         clearAreas();
         remoteAreaConfigs.clear();
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
-        if (areas.containsKey(name) || remoteAreaConfigs.containsKey(name)) return false;
+    protected boolean createAreaDraft(String name, String world) {
+        return false;
+    }
 
-        BingoConfig bingoConfig = new BingoConfig(plugin, name);
-        if (!bingoConfig.createDraft(plugin.getFolder(), null)) return false;
+    @Override
+    public boolean canEditMap(String name) {
+        return false;
+    }
 
-        if (remoteExecutionConfigured()) {
-            return remoteAreaConfigs.putIfAbsent(name, bingoConfig) == null;
-        }
-        var bingoArea = areas.putIfAbsent(name, createSlot(bingoConfig));
-        return bingoArea == null;
+    @Override
+    public boolean deleteArea(String name) {
+        return false;
+    }
+
+    @Override
+    public boolean canRenameArea(String name) {
+        return false;
+    }
+
+    @Override
+    protected boolean loadAreaAfterRename(String name, String world) {
+        return false;
     }
 
     @Override
@@ -339,56 +378,23 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
                 : super.registeredConfig(name);
     }
 
-    @Override
-    public synchronized boolean canEditMap(String name) {
-        if (!remoteExecutionConfigured()) return super.canEditMap(name);
-        var schedules = plugin.getScheduleManager();
-        return getRemoteConfig(name) != null
-                && (schedules == null || !schedules.usesMap(GameTypeEnum.Bingo, name))
-                && plugin.getGameManager()
-                        .getStoppableMapInstances(GameTypeEnum.Bingo, name)
-                        .isEmpty();
-    }
-
-    @Override
-    public synchronized boolean canRenameArea(@NotNull String name) {
-        return remoteExecutionConfigured()
-                ? !renaming(name) && remoteAreaConfigs.containsKey(name)
-                : super.canRenameArea(name);
-    }
-
-    @Override
-    protected void detachRegistration(@NotNull String name) {
-        if (remoteExecutionConfigured()) remoteAreaConfigs.remove(name);
-        else super.detachRegistration(name);
-    }
-
-    @Override
-    protected boolean loadAreaAfterRename(@NotNull String name, @NotNull String worldName) {
-        if (areas.containsKey(name) || remoteAreaConfigs.containsKey(name)) return false;
-        BingoConfig config = new BingoConfig(plugin, name);
-        if (!config.initializeConfigurationChecked(plugin.getFolder())) return false;
-        if (remoteExecutionConfigured()) return remoteAreaConfigs.putIfAbsent(name, config) == null;
-        return areas.putIfAbsent(name, createSlot(config)) == null;
-    }
-
-    public boolean startLocal(
-            BingoStartRequest<ChampionshipTeam> request, Predicate<ArenaSlot<?>> admit) {
+    public boolean startLocalWorld(
+            ink.ziip.championshipscore.spi.game.world.WorldStartRequest<ChampionshipTeam> start,
+            Predicate<ArenaSlot<?>> admit) {
+        if (!(start instanceof BingoStartRequest<ChampionshipTeam> request)) return false;
         var area = (BingoSlot) getArea(request.area());
-        if (area == null || area.isDisposed() || area.getGameStageEnum() != GameStageEnum.WAITING)
-            return false;
+        if (!localWorldReady()
+                || area == null
+                || area.isDisposed()
+                || area.getGameStageEnum() != GameStageEnum.WAITING) return false;
         boolean started = false;
         try {
+            worlds.active().borders(area.getGameConfig().worldBorder());
             area.prepareVariantForNextStart(request.variant());
             started = admit.test(area);
             return started;
         } finally {
             if (!started) area.clearPreparedVariant();
         }
-    }
-
-    private BingoSlot createSlot(BingoConfig config) {
-        if (!config.exists()) config.initializeConfiguration(plugin.getFolder());
-        return new BingoSlot(plugin, config);
     }
 }

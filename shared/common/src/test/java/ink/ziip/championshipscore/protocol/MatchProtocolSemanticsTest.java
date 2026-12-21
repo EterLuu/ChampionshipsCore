@@ -6,6 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.protocol.bingo.BingoDifficulty;
+import ink.ziip.championshipscore.protocol.bingo.CompletionObservation;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoMode;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.codec.BinaryProtocolCodec;
+import ink.ziip.championshipscore.protocol.codec.DeterministicIds;
+import ink.ziip.championshipscore.protocol.model.MatchMessages;
+
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;

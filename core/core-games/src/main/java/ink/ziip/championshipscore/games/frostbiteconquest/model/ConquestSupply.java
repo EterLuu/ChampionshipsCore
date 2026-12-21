@@ -1,50 +1,63 @@
 package ink.ziip.championshipscore.games.frostbiteconquest.model;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.games.frostbite.model.FrostbiteItem;
-import ink.ziip.championshipscore.games.frostbite.presentation.FrostbiteItemPresentation;
 
 import org.bukkit.Material;
 
 public enum ConquestSupply {
-    ICE_BOW(FrostbiteItem.BOW),
-    SPEED(FrostbiteItem.SPEED),
-    WHOABALL(FrostbiteItem.WHOABALL),
-    EMBER(FrostbiteItem.PHOENIX),
-    MYSTERY(FrostbiteItem.MYSTERY),
-    HOT_ROD(FrostbiteItem.HOT_ROD),
-    HOT_SHOT(Material.CROSSBOW, "games.FrostbiteConquest.hot-shot"),
-    PHOENIX(Material.ECHO_SHARD, "games.FrostbiteConquest.phoenix"),
-    SCOUT(Material.GLOW_INK_SAC, "games.FrostbiteConquest.scout"),
-    DECOY(Material.ARMOR_STAND, "games.FrostbiteConquest.decoy");
+    SNIPER(Material.BOW, 0, false, true, "games.FrostbiteConquest.sniper"),
+    WHOABALL(Material.SNOWBALL, 0, false, true, "games.FrostbiteConquest.whoaball-item"),
+    AVALANCHE(
+            Material.PRISMARINE_CRYSTALS, 0, false, true, "games.FrostbiteConquest.avalanche-item"),
+    ICE_PICK(Material.IRON_AXE, 0, true, true, "games.FrostbiteConquest.ice-pick"),
+    SNOWMAN(Material.SNOW_BLOCK, 0, false, true, "games.FrostbiteConquest.snowman"),
+
+    ICE_CLAW(Material.PRISMARINE_SHARD, 1, false, true, "games.FrostbiteConquest.ice-claw"),
+    SPEED(Material.FEATHER, 1, false, true, "games.FrostbiteConquest.speed-item"),
+    HOT_SHOT(Material.CROSSBOW, 1, false, true, "games.FrostbiteConquest.hot-shot"),
+    SPAWNFIRE(Material.CAMPFIRE, 1, true, true, "games.FrostbiteConquest.spawnfire"),
+    EMBER(
+            Material.BLAZE_POWDER,
+            1,
+            true,
+            true,
+            "games.FrostbiteConquest.ember-title",
+            "games.FrostbiteConquest.ember-hint"),
+    SPAWNFIRE_RETURN(
+            Material.MAGMA_CREAM, 1, false, false, "games.FrostbiteConquest.spawnfire-return");
 
     public final Material material;
-    private final String key;
-    private final FrostbiteItem shared;
+    public final int slot;
+    public final boolean tactical;
+    public final boolean collectible;
+    private final String titleKey;
+    private final String hintKey;
 
-    ConquestSupply(FrostbiteItem shared) {
-        this.shared = shared;
-        this.material = shared.material;
-        this.key = null;
+    ConquestSupply(
+            Material material, int slot, boolean tactical, boolean collectible, String baseKey) {
+        this(material, slot, tactical, collectible, baseKey, baseKey + "-hint");
+    }
+
+    ConquestSupply(
+            Material material,
+            int slot,
+            boolean tactical,
+            boolean collectible,
+            String titleKey,
+            String hintKey) {
+        this.material = material;
+        this.slot = slot;
+        this.tactical = tactical;
+        this.collectible = collectible;
+        this.titleKey = titleKey;
+        this.hintKey = hintKey;
     }
 
     public String title() {
-        return shared == null
-                ? MessageConfig.codeText(key)
-                : FrostbiteItemPresentation.itemTitle(shared);
+        return MessageConfig.codeText(titleKey);
     }
 
     public String hint() {
-        if (this == EMBER) return MessageConfig.codeText("games.FrostbiteConquest.ember-hint");
-        if (this == HOT_ROD) return MessageConfig.codeText("games.FrostbiteConquest.hot-rod-hint");
-        return shared == null
-                ? MessageConfig.codeText(key + "-hint")
-                : FrostbiteItemPresentation.itemDescription(shared);
-    }
-
-    ConquestSupply(Material material, String key) {
-        this.material = material;
-        this.key = key;
-        this.shared = null;
+        return MessageConfig.codeText(hintKey);
     }
 }

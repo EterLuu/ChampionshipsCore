@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.redis;
 
-import ink.ziip.championshipscore.protocol.CrossServerChatMessage;
+import ink.ziip.championshipscore.protocol.model.CrossServerChatMessage;
 import ink.ziip.championshipscore.protocol.transport.DeliveryDisposition;
 
 import java.time.Duration;

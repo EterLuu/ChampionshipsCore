@@ -101,10 +101,10 @@ class CodyWaveTest {
     }
 
     @Test
-    void waveDurationsStepSmoothlyFrom55To30SecondFloor() {
+    void waveDurationsStepSmoothlyFrom55To20SecondFloor() {
         var players = IntStream.range(0, 10).mapToObj(i -> UUID.randomUUID()).toList();
         var wave = new CodyWave();
-        for (int duration : new int[] {55, 50, 45, 40, 35, 30, 30, 30}) {
+        for (int duration : new int[] {55, 50, 45, 40, 35, 30, 25, 20, 20}) {
             wave.start(List.of(players));
             assertEquals(4, wave.holders().size());
             assertEquals(duration, wave.remaining());
@@ -114,6 +114,83 @@ class CodyWaveTest {
             assertTrue(wave.holders().isEmpty());
             for (int i = 1; i < 5; i++) assertFalse(wave.tick());
             assertTrue(wave.tick());
+        }
+    }
+
+    @Test
+    void locatorShowsOnlyDuringFrenzyUntilWaveFourAndNeverBetweenWaves() {
+        var wave = new CodyWave();
+        var players = List.of(UUID.randomUUID(), UUID.randomUUID());
+        wave.beginScatter();
+        assertFalse(wave.locatorActive());
+        for (int round = 1; round <= 5; round++) {
+            wave.start(List.of(players));
+            do {
+                assertEquals(round >= 4 || wave.remaining() <= 10, wave.locatorActive());
+            } while (!wave.tick());
+            wave.beginIntermission();
+            assertFalse(wave.locatorActive());
+        }
+        wave.beginScatter();
+        assertFalse(wave.locatorActive());
+    }
+
+    @Test
+    void waveHistoryTracksOnlySuccessfulActionsAndSurvivesSheddingFish() {
+        var wave = new CodyWave();
+        var players = IntStream.range(0, 4).mapToObj(i -> UUID.randomUUID()).toList();
+        wave.start(List.of(players));
+        var drawn = wave.holders().getFirst();
+        var others = players.stream().filter(id -> !wave.holds(id)).toList();
+        var infected = others.get(0);
+        var passer = others.get(1);
+        var target = others.get(2);
+        assertFalse(wave.pass(drawn, passer, false));
+        assertEquals(Set.of(drawn), wave.waveTouched());
+        assertTrue(wave.infect(infected));
+        assertEquals(Set.of(drawn, infected), wave.waveTouched());
+        for (int i = 0; i < CodyWave.IMMUNITY; i++) wave.tick();
+        assertTrue(wave.pass(drawn, passer, false));
+        assertEquals(Set.of(drawn, infected, passer), wave.waveTouched());
+        assertTrue(wave.frenzyPassers().isEmpty());
+
+        while (wave.remaining() > 10) wave.tick();
+        assertFalse(wave.pass(infected, passer, false));
+        assertTrue(wave.pass(passer, target, false));
+        assertTrue(wave.pass(target, drawn, false));
+        assertTrue(wave.pass(drawn, passer, false));
+        assertTrue(wave.pass(passer, target, false));
+        wave.remove(target);
+        wave.remove(passer);
+        var touched = wave.waveTouched();
+        var passers = wave.frenzyPassers();
+        assertEquals(Set.copyOf(players), touched);
+        assertEquals(Set.of(passer, target, drawn), passers);
+        assertThrows(UnsupportedOperationException.class, touched::clear);
+        assertThrows(UnsupportedOperationException.class, passers::clear);
+
+        wave.beginIntermission();
+        assertTrue(wave.waveTouched().isEmpty());
+        assertTrue(wave.frenzyPassers().isEmpty());
+        assertEquals(4, touched.size());
+        assertEquals(3, passers.size());
+    }
+
+    @Test
+    void scatterAndDirectRestartEachDiscardThePreviousWaveHistory() {
+        var wave = new CodyWave();
+        var players = List.of(UUID.randomUUID(), UUID.randomUUID());
+        for (boolean scatter : List.of(false, true)) {
+            wave.start(List.of(players));
+            var from = wave.holders().getFirst();
+            var to = players.stream().filter(id -> !wave.holds(id)).findFirst().orElseThrow();
+            while (wave.remaining() > 10) wave.tick();
+            assertTrue(wave.pass(from, to, true));
+            assertEquals(Set.of(from), wave.frenzyPassers());
+            if (scatter) wave.beginScatter();
+            else wave.start(List.of(players));
+            assertEquals(Set.copyOf(wave.holders()), wave.waveTouched());
+            assertTrue(wave.frenzyPassers().isEmpty());
         }
     }
 
@@ -225,5 +302,28 @@ class CodyWaveTest {
         }
         assertEquals(4, counts.size());
         counts.values().forEach(count -> assertEquals(1, count));
+    }
+
+    @Test
+    void nonEligiblePassesTransferFishWithoutCreditingFrenzyClutchBonus() {
+        var a = UUID.randomUUID();
+        var b = UUID.randomUUID();
+        var c = UUID.randomUUID();
+        var wave = new CodyWave();
+        wave.start(List.of(List.of(a, b, c)));
+        for (var id : wave.holders()) wave.remove(id);
+        wave.infect(a);
+        while (wave.remaining() > 10) wave.tick();
+        assertTrue(wave.isFrenzy());
+
+        // Clone or same-team pass (countFrenzyPass = false) transfers fish and records touch,
+        // but does NOT credit frenzyPassers.
+        assertTrue(wave.pass(a, b, false, false));
+        assertTrue(wave.waveTouched().containsAll(List.of(a, b)));
+        assertTrue(wave.frenzyPassers().isEmpty());
+
+        // Direct opponent manual pass (countFrenzyPass = true) credits frenzyPassers.
+        assertTrue(wave.pass(b, c, false, true));
+        assertEquals(Set.of(b), wave.frenzyPassers());
     }
 }

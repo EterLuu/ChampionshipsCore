@@ -13,7 +13,8 @@ import java.util.stream.Collectors;
 
 class BasinLootTest {
     @Test
-    void tournamentPoolUsesOnlyTheTwelveEnabledDrops() {
+    void tournamentPoolUsesFourteenDropsAndExtendedPoolAddsClockAndTotem() {
+        assertEquals(14, BasinLoot.pool(false).size());
         assertEquals(
                 Set.of(
                         "MUSHROOM",
@@ -27,9 +28,14 @@ class BasinLootTest {
                         "SMOKE",
                         "BAIT",
                         "WIND",
-                        "DECOY"),
+                        "DECOY",
+                        "SLIME",
+                        "COBWEB"),
                 BasinLoot.pool(false).stream().map(Enum::name).collect(Collectors.toSet()));
-        assertEquals(14, BasinLoot.pool(true).size());
+        assertEquals(30, BasinLoot.SLIME.cooldownTicks());
+        assertEquals(10, BasinLoot.COBWEB.cooldownTicks());
+        assertEquals(16, BasinLoot.pool(true).size());
+        assertTrue(BasinLoot.pool(true).containsAll(BasinLoot.pool(false)));
         assertTrue(BasinLoot.pool(true).containsAll(List.of(BasinLoot.CLOCK, BasinLoot.TOTEM)));
         assertEquals(5, BasinLoot.SPAWN_INTERVAL);
         assertEquals(75, BasinLoot.CHANCE_PERCENT);

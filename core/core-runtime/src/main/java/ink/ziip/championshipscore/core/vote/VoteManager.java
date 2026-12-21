@@ -472,6 +472,7 @@ public class VoteManager extends BaseManager {
     }
 
     boolean isBallotGame(GameTypeEnum gameType) {
+        if (gameType == GameTypeEnum.MineHunt) return false;
         return gameType != null
                 && !FinaleGameRegistry.isRegistered(gameType)
                 && plugin.getGameManager().isGameEnabled(gameType);

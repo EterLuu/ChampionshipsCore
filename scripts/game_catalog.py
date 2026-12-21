@@ -16,7 +16,8 @@ def configuration_names(root: Path) -> set[str]:
 def bundled_maps(root: Path) -> set[Path]:
     source = (root / SPI / "world/MapTemplateId.java").read_text(encoding="utf-8")
     overrides = dict(re.findall(r'case (\w+) -> "([a-z0-9-]+)"', source))
-    # Bingo also ships a map default, although it does not use local template revisions.
+    # Keep in sync with TemplateConsumptionMode.isTemplateManaged.
     return {
-        Path(overrides.get(game, game.lower()), "map.yml") for game in configuration_names(root)
+        Path(overrides.get(game, game.lower()), "map.yml")
+        for game in configuration_names(root) - {"Bingo", "MineHunt"}
     }

@@ -2,15 +2,15 @@ package ink.ziip.championshipscore.core.database.daily;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.daily.DailyPkwRecordType;
-import ink.ziip.championshipscore.core.daily.DailyRecordType;
-import ink.ziip.championshipscore.core.daily.LaserShowdownStats;
 import ink.ziip.championshipscore.core.daily.entry.DailyMapStatEntry;
 import ink.ziip.championshipscore.core.daily.entry.DailyMatchAggregateEntry;
 import ink.ziip.championshipscore.core.daily.entry.DailyMatchAward;
 import ink.ziip.championshipscore.core.daily.entry.DailyPkwRecordEntry;
 import ink.ziip.championshipscore.core.daily.entry.DailyRecordEntry;
 import ink.ziip.championshipscore.core.daily.entry.DailyStatEntry;
+import ink.ziip.championshipscore.core.daily.stats.DailyPkwRecordType;
+import ink.ziip.championshipscore.core.daily.stats.DailyRecordType;
+import ink.ziip.championshipscore.core.daily.stats.LaserShowdownStats;
 import ink.ziip.championshipscore.core.database.ConnectionSource;
 import ink.ziip.championshipscore.core.database.SqlDialect;
 import ink.ziip.championshipscore.core.logging.LogText;
@@ -256,7 +256,13 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
         if (awards.isEmpty()) return List.of();
         return write(
                 MessageConfig.logText("logs.database.daily-stats.match-save"),
-                connection -> DailyMatchWriter.write(connection, awards));
+                connection -> {
+                    var written = DailyMatchWriter.write(connection, awards);
+                    writeRecords(
+                            connection,
+                            written.stream().flatMap(award -> award.times().stream()).toList());
+                    return written;
+                });
     }
 
     @FunctionalInterface
@@ -310,49 +316,55 @@ public final class DailyStatsDaoImpl implements DailyStatsDao {
         write(
                 MessageConfig.logText("logs.database.daily-stats.records-save"),
                 connection -> {
-                    try (PreparedStatement select =
-                                    connection.prepareStatement(
-                                            """
-                                            SELECT uuid, username, game, map, mapRevision, rulesHash,
-                                                   recordType, durationMs, matchId, achievedBy, achievedAt, recordRank
-                                            FROM daily_player_records
-                                            WHERE uuid=? AND game=? AND map=? AND mapRevision=? AND rulesHash=?
-                                              AND recordType=?
-                                            """
-                                                    + SqlDialect.detect(connection).forUpdate());
-                            PreparedStatement delete =
-                                    connection.prepareStatement(
-                                            """
-                                            DELETE FROM daily_player_records
-                                            WHERE uuid=? AND game=? AND map=? AND mapRevision=? AND rulesHash=?
-                                              AND recordType=?
-                                            """);
-                            PreparedStatement insert =
-                                    connection.prepareStatement(
-                                            """
-                                            INSERT INTO daily_player_records
-                                            (uuid,username,game,map,mapRevision,rulesHash,recordType,durationMs,
-                                             matchId,achievedBy,achievedAt,recordRank)
-                                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-                                            """)) {
-                        for (DailyRecordEntry candidate : records) {
-                            List<DailyRecordEntry> attempts = new ArrayList<>();
-                            bindRecordIdentity(select, candidate);
-                            try (ResultSet result = select.executeQuery()) {
-                                while (result.next()) attempts.add(readRecord(result));
-                            }
-                            attempts.add(candidate);
-
-                            bindRecordIdentity(delete, candidate);
-                            delete.executeUpdate();
-                            for (DailyRecordEntry entry : DailyRecordEntry.podium(attempts)) {
-                                bindRecord(insert, entry);
-                                insert.executeUpdate();
-                            }
-                        }
-                        return null;
-                    }
+                    writeRecords(connection, records);
+                    return null;
                 });
+    }
+
+    private static void writeRecords(Connection connection, List<DailyRecordEntry> records)
+            throws SQLException {
+        if (records.isEmpty()) return;
+        try (PreparedStatement select =
+                        connection.prepareStatement(
+                                """
+                                SELECT uuid, username, game, map, mapRevision, rulesHash,
+                                       recordType, durationMs, matchId, achievedBy, achievedAt, recordRank
+                                FROM daily_player_records
+                                WHERE uuid=? AND game=? AND map=? AND mapRevision=? AND rulesHash=?
+                                  AND recordType=?
+                                """
+                                        + SqlDialect.detect(connection).forUpdate());
+                PreparedStatement delete =
+                        connection.prepareStatement(
+                                """
+                                DELETE FROM daily_player_records
+                                WHERE uuid=? AND game=? AND map=? AND mapRevision=? AND rulesHash=?
+                                  AND recordType=?
+                                """);
+                PreparedStatement insert =
+                        connection.prepareStatement(
+                                """
+                                INSERT INTO daily_player_records
+                                (uuid,username,game,map,mapRevision,rulesHash,recordType,durationMs,
+                                 matchId,achievedBy,achievedAt,recordRank)
+                                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                                """)) {
+            for (DailyRecordEntry candidate : records) {
+                List<DailyRecordEntry> attempts = new ArrayList<>();
+                bindRecordIdentity(select, candidate);
+                try (ResultSet result = select.executeQuery()) {
+                    while (result.next()) attempts.add(readRecord(result));
+                }
+                attempts.add(candidate);
+
+                bindRecordIdentity(delete, candidate);
+                delete.executeUpdate();
+                for (DailyRecordEntry entry : DailyRecordEntry.podium(attempts)) {
+                    bindRecord(insert, entry);
+                    insert.executeUpdate();
+                }
+            }
+        }
     }
 
     private static void bindRecordIdentity(PreparedStatement statement, DailyRecordEntry entry)

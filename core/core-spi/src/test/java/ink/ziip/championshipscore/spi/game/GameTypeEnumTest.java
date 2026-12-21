@@ -38,6 +38,8 @@ class GameTypeEnumTest {
     @CsvSource(
             nullValues = "null",
             value = {
+                "mine-hunt, MineHunt",
+                "minehunt, MineHunt",
                 "battle-box, BattleBox",
                 "FrostbiteShowdown, FrostbiteFrenzy",
                 "frostbite-showdown, FrostbiteFrenzy",
@@ -64,6 +66,7 @@ class GameTypeEnumTest {
 
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource({
+        "MineHunt, minehunt",
         "LaserShowdown, lasershowdown",
         "AceRace, acerace",
         "DragonEggCarnival, dragoneggcarnival",

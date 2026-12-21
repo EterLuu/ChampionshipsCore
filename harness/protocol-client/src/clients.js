@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const { monitorEventLoopDelay } = require('node:perf_hooks');
 const protocol = require('@wp2508/minecraft-protocol');
+const { customPackets } = require('./protocol-26-3');
 const { attachClient, successfulRun } = require('./client');
 const { gameContract } = require('./matrix');
 const { username } = require('./roster');
@@ -16,6 +17,7 @@ function connect(settings, index, result, state) {
     ? { ...settings, password: credential.password }
     : settings;
   const client = protocol.createClient({
+    customPackets,
     host: settings.host,
     port: settings.port,
     username: name,

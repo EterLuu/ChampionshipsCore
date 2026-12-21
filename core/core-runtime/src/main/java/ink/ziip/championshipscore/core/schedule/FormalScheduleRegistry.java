@@ -18,6 +18,7 @@ final class FormalScheduleRegistry {
 
     static {
         var ordinary = EnumSet.allOf(GameTypeEnum.class);
+        ordinary.remove(GameTypeEnum.MineHunt);
         ordinary.removeAll(FinaleGameRegistry.gameTypes());
         ORDINARY = Collections.unmodifiableSet(ordinary);
     }

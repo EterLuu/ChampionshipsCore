@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.protocol.transport;
 
+import ink.ziip.championshipscore.protocol.GameType;
 import ink.ziip.championshipscore.protocol.MatchCommand;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchManifest;
@@ -12,6 +13,18 @@ public sealed interface MatchInboundMessage
         permits MatchInboundMessage.Manifest,
                 MatchInboundMessage.Command,
                 MatchInboundMessage.Event {
+    default GameType gameType() {
+        return switch (this) {
+            case Manifest m -> m.manifest().gameType();
+            case Command c -> c.command().gameType();
+            case Event e -> e.event().gameType();
+        };
+    }
+
+    default String slotId() {
+        return gameType().slotId();
+    }
+
     UUID messageId();
 
     UUID matchId();
@@ -56,7 +69,7 @@ public sealed interface MatchInboundMessage
         }
     }
 
-    /** A namespace shares one event stream. The transport carries the producing Worker. */
+    /** The transport carries the producing Worker for route verification. */
     record Event(String workerId, MatchEvent event) implements MatchInboundMessage {
         public Event {
             if (workerId == null || workerId.isBlank())

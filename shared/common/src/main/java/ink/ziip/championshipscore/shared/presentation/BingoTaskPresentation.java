@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.shared.presentation;
 
-import ink.ziip.championshipscore.protocol.BingoPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -107,7 +107,7 @@ public record BingoTaskPresentation(
         return Map.copyOf(values);
     }
 
-    public static BingoTaskPresentation from(BingoPresentation presentation) {
+    public static BingoTaskPresentation from(WorldMatchPresentation presentation) {
         var values = presentation.messages();
         if (values.keySet().stream().noneMatch(key -> key.startsWith(PREFIX))) return Legacy.VALUE;
         if (!"1".equals(required(values, "version")))

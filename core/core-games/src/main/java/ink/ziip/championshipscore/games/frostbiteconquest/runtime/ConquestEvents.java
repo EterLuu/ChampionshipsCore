@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.frostbiteconquest.runtime;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -19,8 +20,7 @@ public final class ConquestEvents {
     public void onWorldChange(PlayerChangedWorldEvent event) {
         var p = event.getPlayer();
         if (session.contains(p.getUniqueId()) || session.slot().isManagedSpectator(p)) {
-            session.floorPlan.forget(p.getUniqueId());
-            session.floorPlan.push(p);
+            session.forgetAndPushMap(p);
         }
     }
 
@@ -31,7 +31,7 @@ public final class ConquestEvents {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void damage(EntityDamageEvent e) {
-        if (session.decoy(e.getEntity())) {
+        if (session.tacticalEntity(e.getEntity())) {
             e.setCancelled(true);
             return;
         }
@@ -39,13 +39,15 @@ public final class ConquestEvents {
             e.setCancelled(true);
         } else if (e instanceof EntityDamageByEntityEvent by
                 && by.getDamager() instanceof Player p
-                && session.inventoryLocked(p)) e.setCancelled(true);
+                && session.inventoryLocked(p)) {
+            e.setCancelled(true);
+        }
     }
 
     @EventHandler
     public void melee(io.papermc.paper.event.player.PrePlayerAttackEntityEvent e) {
-        if (session.decoy(e.getAttacked())) {
-            session.hitDecoy(e.getPlayer(), e.getAttacked());
+        if (session.tacticalEntity(e.getAttacked())) {
+            session.hitTacticalEntity(e.getPlayer(), e.getAttacked());
             e.setCancelled(true);
             return;
         }
@@ -61,7 +63,17 @@ public final class ConquestEvents {
     @EventHandler
     public void interact(PlayerInteractEvent e) {
         if (e.getHand() != EquipmentSlot.HAND || !session.inventoryLocked(e.getPlayer())) return;
+        if (e.getAction() == Action.LEFT_CLICK_BLOCK && e.getClickedBlock() != null) {
+            if (session.tryHitSpawnfireBlock(e.getPlayer(), e.getClickedBlock())) {
+                e.setCancelled(true);
+                return;
+            }
+        }
         if (e.getAction().isRightClick()) {
+            if (session.tryCrawlInteract(e.getPlayer())) {
+                e.setCancelled(true);
+                return;
+            }
             if (session.useRangedSupply(e.getPlayer())) {
                 e.setUseInteractedBlock(Event.Result.DENY);
                 return;
@@ -91,8 +103,8 @@ public final class ConquestEvents {
     }
 
     @EventHandler
-    public void mannequinInteract(PlayerInteractEntityEvent e) {
-        if (session.decoy(e.getRightClicked())) e.setCancelled(true);
+    public void entityInteract(PlayerInteractEntityEvent e) {
+        if (session.tacticalEntity(e.getRightClicked())) e.setCancelled(true);
     }
 
     @EventHandler
@@ -102,7 +114,13 @@ public final class ConquestEvents {
 
     @EventHandler
     public void drop(PlayerDropItemEvent e) {
-        if (session.dropLocked(e.getPlayer())) e.setCancelled(true);
+        Player p = e.getPlayer();
+        if (!session.inventoryLocked(p)) return;
+        if (session.handleDrop(p, e.getItemDrop().getItemStack())) {
+            e.getItemDrop().remove();
+            return;
+        }
+        e.setCancelled(true);
     }
 
     @EventHandler

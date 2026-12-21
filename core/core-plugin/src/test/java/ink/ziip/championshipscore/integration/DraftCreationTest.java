@@ -49,8 +49,23 @@ import java.util.logging.Logger;
 class DraftCreationTest {
     @TempDir Path folder;
 
+    @Test
+    void generatedWorldDefinitionsHaveNoStaticMapResource() throws Exception {
+        assertNull(getClass().getResource("/minehunt/map.yml"));
+        assertNull(getClass().getResource("/bingo/map.yml"));
+        var plugin = allocate(TestPlugin.class);
+        assertEquals(
+                0,
+                new ink.ziip.championshipscore.games.minehunt.config.MineHuntConfig(plugin, null)
+                        .getTimer());
+        assertEquals(900, new BingoConfig(plugin, "bingo").getTimer());
+    }
+
     @ParameterizedTest
-    @EnumSource(GameTypeEnum.class)
+    @EnumSource(
+            value = GameTypeEnum.class,
+            names = {"MineHunt", "Bingo"},
+            mode = EnumSource.Mode.EXCLUDE)
     void eachMapCreatesOneCompleteDraftAndRefusesToReplaceIt(GameTypeEnum game) throws Exception {
         var plugin = allocate(ChampionshipsCore.class);
         set(plugin, "dataFolder", folder.toFile());
@@ -65,13 +80,7 @@ class DraftCreationTest {
         set(plugin, "logger", logger);
         var draft = config(plugin, game);
         var loaded = config(plugin, game);
-        if (game == GameTypeEnum.Bingo) {
-            assertTrue(draft.createDraft(folder, null));
-            assertEquals(plugin.paths().bingoAreasDir().resolve("custom.yml"), draft.configFile());
-            assertFalse(config(plugin, game).createDraft(folder, null));
-            assertTrue(loaded.initializeConfigurationChecked(folder));
-            assertNull(loaded.getSpectatorSpawnPoint());
-        } else {
+        {
             var store = new MapTemplateStore(folder);
             var id = new MapTemplateId(game, "custom");
             var file = store.draftConfigFile(id);
@@ -101,6 +110,23 @@ class DraftCreationTest {
     }
 
     @Test
+    void worldGamesArePublishedWithoutDraftFiles() throws Exception {
+        var plugin = allocate(TestPlugin.class);
+        for (var config :
+                java.util.List.of(
+                        new BingoConfig(plugin, "bingo"),
+                        new ink.ziip.championshipscore.games.minehunt.config.MineHuntConfig(
+                                plugin, null))) {
+            assertTrue(config.isPrepareReady());
+            assertTrue(config.initializeConfigurationChecked(folder));
+            assertNull(config.configFile());
+            assertFalse(config.createDraft(folder, null));
+            assertFalse(config.saveOptions());
+        }
+        assertFalse(Files.exists(folder.resolve("games")));
+    }
+
+    @Test
     void publishedMapsStillReportMissingSetupFields() throws Exception {
         var plugin = allocate(ChampionshipsCore.class);
         var errors = new java.util.ArrayList<String>();
@@ -123,6 +149,8 @@ class DraftCreationTest {
         return switch (game) {
             case AceRace -> new AceRaceConfig(plugin, "custom");
             case BattleBox -> new BattleBoxConfig(plugin, "custom");
+            case MineHunt ->
+                    throw new IllegalArgumentException("No persistent MineHunt map drafts");
             case Bingo -> new BingoConfig(plugin, "custom");
             case BuildMart -> new BuildMartConfig(plugin, "custom");
             case CraftingFeast -> new CraftingFeastConfig(plugin, "custom");
@@ -145,7 +173,10 @@ class DraftCreationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(GameTypeEnum.class)
+    @EnumSource(
+            value = GameTypeEnum.class,
+            names = {"MineHunt", "Bingo"},
+            mode = EnumSource.Mode.EXCLUDE)
     void canonicalMapsLoadAndRoundTripWithoutRewritingTheirSource(GameTypeEnum game)
             throws Exception {
         var plugin = allocate(ChampionshipsCore.class);
@@ -153,11 +184,9 @@ class DraftCreationTest {
         set(plugin, "classLoader", getClass().getClassLoader());
         set(plugin, "logger", Logger.getAnonymousLogger());
         var map = config(plugin, game);
-        var slug = game == GameTypeEnum.Bingo ? "bingo" : MapTemplateId.gameDirectory(game);
+        var slug = MapTemplateId.gameDirectory(game);
         assertEquals(slug + "/map.yml", map.getResourceName());
-        assertEquals(
-                "games/" + slug + (game == GameTypeEnum.Bingo ? "/areas/" : "/"),
-                map.getFolderName());
+        assertEquals("games/" + slug + "/", map.getFolderName());
         assertEquals(2, map.getLatestVersion());
         var yaml = BundledYaml.load(map.getResourceName());
         yaml.set("timer", 985);
@@ -174,18 +203,12 @@ class DraftCreationTest {
                         java.util.List.of(
                                 java.util.Map.of("x", i, "y", 2, "z", 3, "yaw", 0, "pitch", 0)));
         if (game == GameTypeEnum.FrostbiteFrenzy) yaml.set("replication.spacing", 320);
-        Path file =
-                game == GameTypeEnum.Bingo
-                        ? folder.resolve(map.getFileName())
-                        : folder.resolve("map.yml");
+        Path file = folder.resolve("map.yml");
         Files.createDirectories(file.getParent());
         yaml.save(file.toFile());
         var original = Files.readString(file);
         var bounds = TemplateGeometry.bounds(game, yaml);
-        assertTrue(
-                game == GameTypeEnum.Bingo
-                        ? map.initializeConfigurationChecked(folder)
-                        : map.initializeTemplateConfiguration(file, folder.resolve("assets")));
+        assertTrue(map.initializeTemplateConfiguration(file, folder.resolve("assets")));
         assertEquals(original, Files.readString(file));
         assertEquals(985, map.getTimer());
         assertEquals(5, map.getSpectatorSpawnPoint().getBlockX());
@@ -241,6 +264,8 @@ class DraftCreationTest {
         set(plugin, "configurationManager", manager);
         var games = BundledYaml.load("games.yml");
         for (var game : GameTypeEnum.values()) {
+            if (!ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.isTemplateManaged(
+                    game)) continue;
             var key =
                     switch (game) {
                         case CraftingFeast -> "default-service-seconds";
@@ -256,6 +281,8 @@ class DraftCreationTest {
         games.set("games.CraftingFeast.scoring.default-vip-bonus-percent", 72);
         manager.getGamesConfig().loadFromConfiguration(games);
         for (var game : GameTypeEnum.values()) {
+            if (!ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.isTemplateManaged(
+                    game)) continue;
             var map = config(plugin, game);
             assertEquals(801 + game.ordinal(), map.getTimer(), game.name());
             map.setTimer(987);

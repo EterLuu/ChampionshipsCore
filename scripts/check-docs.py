@@ -133,7 +133,7 @@ EXTERNAL_IDENTIFIERS = {
     "AuthProxy",
     "ChampionshipsAuthBridge",
     "ChampionshipsAuthProxy",
-    "ChampionshipsBingoWorker",
+    "ChampionshipsWorldWorker",
     "FastBoard",
     "OfflinePlayer",
     "PhaseTracker",
@@ -250,9 +250,12 @@ def check_tables(documents):
 
 
 def heading_anchors(text):
-    """Generate slugs for the ATX headings used by the repository, including duplicates."""
+    """Collect explicit anchors and generate ATX heading slugs, including duplicates."""
     anchors = set()
     for _, line in prose_lines(text):
+        explicit = re.fullmatch(r'<a id="([^"<>\s]+)"></a>', line)
+        if explicit:
+            anchors.add(explicit[1])
         heading = re.match(r"^ {0,3}#{1,6}\s+(.+)$", line)
         if not heading:
             continue
@@ -494,8 +497,8 @@ def check_game_names():
         problems.append(
             f"message.yml: catalog.games differs from GameTypeEnum {sorted(difference)}"
         )
-    if len(games) != 21:
-        problems.append(f"GameTypeEnum: expected 21 games, found {len(games)}")
+    if len(games) != 22:
+        problems.append(f"GameTypeEnum: expected 22 games, found {len(games)}")
     game_resources = Path(ROOT, "core/core-games/src/main/resources")
     server_files = (
         "config.yml",
@@ -505,10 +508,9 @@ def check_game_names():
         "rules.yml",
         "scoreboards.yml",
     )
-    companions = ("auth/auth-bridge", "auth/auth-proxy", "bingo/bingo-worker")
+    companions = ("auth/auth-bridge", "auth/auth-proxy", "world/world-worker")
     schemas = [
         *(resources / name for name in server_files),
-        *resources.glob("bingo/lang/*.yml"),
         *game_resources.glob("*/map.yml"),
         game_resources / "riptiderush/introduction.yml",
         *(Path(ROOT, module, "src/main/resources/config.yml") for module in companions),

@@ -31,6 +31,12 @@ import java.util.function.Function;
 /** Typed lookup and construction use the same game definition and the same arena manager. */
 public final class GameModule<M extends ArenaSlotManager<?, ?>> implements GameRegistry.Key<M> {
     private static final Map<GameTypeEnum, GameModule<?>> ALL = new EnumMap<>(GameTypeEnum.class);
+    public static final GameModule<ink.ziip.championshipscore.games.minehunt.MineHuntManager>
+            MINEHUNT =
+                    new GameModule<>(
+                            GameTypeEnum.MineHunt,
+                            ink.ziip.championshipscore.games.minehunt.MineHuntManager.class,
+                            ink.ziip.championshipscore.games.minehunt.MineHuntManager::new);
     public static final GameModule<BingoManager> BINGO =
             new GameModule<>(GameTypeEnum.Bingo, BingoManager.class, BingoManager::new);
     public static final GameModule<CraftingFeastManager> CRAFTING_FEAST =

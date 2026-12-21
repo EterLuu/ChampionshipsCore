@@ -143,7 +143,7 @@ function telemetryFrame(packet) {
   try {
     const frame = JSON.parse(decoder.decode(packet.data));
     const { v, source, game, map, phase, round, role, ts } = frame;
-    if (v !== 1 || !['core', 'bingo'].includes(source)
+    if (v !== 1 || !['core', 'world', 'minehunt', 'bingo'].includes(source)
         || typeof game !== 'string' || !game.trim() || typeof map !== 'string'
         || !['WAITING', 'VOTING', 'PREPARATION', 'COUNTDOWN', 'PROGRESS', 'END'].includes(phase)
         || !['PLAYER', 'SPECTATOR'].includes(role) || !Number.isSafeInteger(round) || round < 1

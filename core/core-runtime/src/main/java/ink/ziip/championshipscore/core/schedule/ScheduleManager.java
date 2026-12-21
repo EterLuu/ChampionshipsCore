@@ -81,8 +81,8 @@ public class ScheduleManager extends BaseManager {
         try {
             cancelRoundSettlement(game);
             registrations.remove(game);
-            if (game == GameTypeEnum.Bingo && plugin.getRemoteBingoManager() != null)
-                plugin.getRemoteBingoManager().releaseFinishedEventMatches();
+            if (game == GameTypeEnum.Bingo && plugin.getRemoteWorldManager() != null)
+                plugin.getRemoteWorldManager().releaseFinishedEventMatches();
             presentation().clear(game);
             plugin.getGameManager().getSpectatorManager().routes().releaseEvent(game);
             plugin.getGameManager().releaseRoundTransitionHolds(game);

@@ -92,10 +92,6 @@ public record PluginPaths(Path root) {
         return gamesDir().resolve("riptiderush/introduction.yml");
     }
 
-    public Path bingoAreasDir() {
-        return bingoDir().resolve("areas");
-    }
-
     public Path robotStructuresDir() {
         return robotDir().resolve("structures");
     }

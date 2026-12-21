@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.shared.presentation;
 
-import ink.ziip.championshipscore.protocol.BingoPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -53,7 +53,7 @@ public record SpectatorControlsPresentation(
         return PresentationAttributes.required(Legacy.VALUES, "style." + key);
     }
 
-    public static SpectatorControlsPresentation from(BingoPresentation presentation) {
+    public static SpectatorControlsPresentation from(WorldMatchPresentation presentation) {
         Map<String, String> values = presentation.messages();
         if (values.keySet().stream().noneMatch(key -> key.startsWith(PREFIX))) {
             var tokens = new HashMap<String, String>();

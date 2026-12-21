@@ -19,11 +19,16 @@ import net.kyori.adventure.text.format.TextColor;
 
 import org.bukkit.Color;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scoreboard.Team;
 
 import java.util.*;
@@ -35,28 +40,17 @@ final class BasinAppearance implements AutoCloseable {
     private static final String SKIN =
             "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNGZlZWZmNGI3ZmNmY2U2OGIwZjc0ZGYwZGIwYWQwYzAxZjczMDFkMGM2ZDg5MzY5OWI0MDJiZDUwYmIzNzZiMCJ9fX0=";
     private static final Component FISH = Component.text("[🐟] ", NamedTextColor.YELLOW);
-    private static final org.bukkit.NamespacedKey KIT =
-            new org.bukkit.NamespacedKey("championshipscore", "hoty_uniform");
+    private static final NamespacedKey KIT = new NamespacedKey("championshipscore", "hoty_uniform");
+    static final NamespacedKey LOCATOR_GATE =
+            new NamespacedKey("championshipscore", "hoty_locator_gate");
     private final String uniformId = UUID.randomUUID().toString();
     private final NativeTeamService teams = NativeTeamService.mainScoreboard();
     private final NativeTeamOverlay overlay = teams.newOverlay();
     private final Map<Team, Team> badges = new HashMap<>();
 
     void mark(Player p, ChampionshipTeam team) {
-        ItemStack cap = new ItemStack(Material.PLAYER_HEAD);
-        // The costume must transmit a waypoint like The Purple's space helmet.
-        cap.unsetData(DataComponentTypes.ATTRIBUTE_MODIFIERS);
-        cap.setData(
-                DataComponentTypes.PROFILE,
-                ResolvableProfile.resolvableProfile()
-                        .addProperty(new ProfileProperty("textures", SKIN)));
-        cap.setData(
-                DataComponentTypes.EQUIPPABLE,
-                Equippable.equippable(EquipmentSlot.HEAD)
-                        .cameraOverlay(Key.key("minecraft:misc/powder_snow_outline"))
-                        .swappable(false));
-        label(cap);
-        p.getInventory().setHelmet(cap);
+        equipCodHead(p);
+        equipTeamBoots(p, team);
 
         Team original = teams.scoreboard().getEntryTeam(p.getName());
         Team badge =
@@ -85,6 +79,65 @@ final class BasinAppearance implements AutoCloseable {
         overlay.assign(p.getUniqueId(), p.getName(), badge);
     }
 
+    private void equipCodHead(Player p) {
+        ItemStack cap = new ItemStack(Material.PLAYER_HEAD);
+        // The costume must transmit a waypoint like The Purple's space helmet.
+        cap.unsetData(DataComponentTypes.ATTRIBUTE_MODIFIERS);
+        cap.setData(
+                DataComponentTypes.PROFILE,
+                ResolvableProfile.resolvableProfile()
+                        .addProperty(new ProfileProperty("textures", SKIN)));
+        cap.setData(
+                DataComponentTypes.EQUIPPABLE,
+                Equippable.equippable(EquipmentSlot.HEAD)
+                        .cameraOverlay(Key.key("minecraft:misc/powder_snow_outline"))
+                        .swappable(false));
+        label(cap);
+        p.getInventory().setHelmet(cap);
+    }
+
+    private void equipTeamBoots(Player player, ChampionshipTeam team) {
+        if (team == null) return;
+        Color dye = Color.fromRGB(teamColor(team).value());
+        var boots = team.getBoots();
+        boots.editMeta(LeatherArmorMeta.class, meta -> meta.setColor(dye));
+        label(boots);
+        player.getInventory().setBoots(boots);
+    }
+
+    /** Hides all visible uniform and passive armor pieces during active holder stealth. */
+    void hideHolderArmor(Player p) {
+        clearUniformPieces(p);
+        hotbar.syncPassiveArmor(p, true);
+    }
+
+    /** Restores the Cod head, team boots, and passive armor when holder stealth ends. */
+    void restoreHolderArmor(Player p, ChampionshipTeam team) {
+        equipCodHead(p);
+        equipTeamBoots(p, team);
+        hotbar.syncPassiveArmor(p, false);
+    }
+
+    /**
+     * Gates a gameplay participant's Locator Bar reception without altering spectators or
+     * session-level locator audience contracts.
+     */
+    static void setLocatorReceive(Player p, boolean enabled) {
+        if (p == null) return;
+        applyLocatorModifier(p.getAttribute(Attribute.WAYPOINT_RECEIVE_RANGE), enabled);
+    }
+
+    static void applyLocatorModifier(AttributeInstance receive, boolean enabled) {
+        if (receive == null) return;
+        if (enabled) {
+            receive.removeModifier(LOCATOR_GATE);
+        } else if (receive.getModifier(LOCATOR_GATE) == null) {
+            receive.addTransientModifier(
+                    new AttributeModifier(
+                            LOCATOR_GATE, -1.0, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+        }
+    }
+
     static TextColor teamColor(ChampionshipTeam team) {
         if (team == null) return NamedTextColor.WHITE;
         String code = team.getColorCode();
@@ -108,31 +161,35 @@ final class BasinAppearance implements AutoCloseable {
         if (team == null) return;
         Color dye = Color.fromRGB(teamColor(team).value());
         var helmet = team.getHelmet();
-        var boots = team.getBoots();
         helmet.editMeta(LeatherArmorMeta.class, meta -> meta.setColor(dye));
-        boots.editMeta(LeatherArmorMeta.class, meta -> meta.setColor(dye));
         label(helmet);
-        label(boots);
         player.getInventory().setHelmet(helmet);
-        player.getInventory().setBoots(boots);
+        equipTeamBoots(player, team);
+        hotbar.syncPassiveArmor(player, false);
     }
 
     private void label(ItemStack piece) {
         piece.editPersistentDataContainer(
-                data -> data.set(KIT, org.bukkit.persistence.PersistentDataType.STRING, uniformId));
+                data -> data.set(KIT, PersistentDataType.STRING, uniformId));
     }
 
-    void clearKit(Player p) {
-        hotbar.clear(p);
+    private void clearUniformPieces(Player p) {
         var inv = p.getInventory();
         for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.FEET)) {
             var item = inv.getItem(slot);
             if (item != null
                     && uniformId.equals(
                             item.getPersistentDataContainer()
-                                    .get(KIT, org.bukkit.persistence.PersistentDataType.STRING)))
+                                    .get(KIT, PersistentDataType.STRING))) {
                 inv.setItem(slot, null);
+            }
         }
+    }
+
+    void clearKit(Player p) {
+        hotbar.clear(p);
+        clearUniformPieces(p);
+        setLocatorReceive(p, true);
     }
 
     static void copy(Player source, Mannequin model, ChampionshipTeam team, boolean marked) {

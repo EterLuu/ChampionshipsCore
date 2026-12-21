@@ -86,10 +86,14 @@ final class BasinSnowSmoke {
         }
     }
 
+    boolean contains(org.bukkit.Location at) {
+        if (cells.isEmpty() || at == null) return false;
+        Block b = at.getBlock();
+        return cells.containsKey(b) && b.getType() == Material.POWDER_SNOW;
+    }
+
     void conceal(Player p) {
-        if (cells.isEmpty()) return;
-        Block b = p.getLocation().getBlock();
-        if (cells.containsKey(b) && b.getType() == Material.POWDER_SNOW)
+        if (contains(p.getLocation()))
             p.addPotionEffect(
                     new PotionEffect(PotionEffectType.INVISIBILITY, 10, 50, true, false, false));
     }

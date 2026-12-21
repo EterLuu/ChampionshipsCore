@@ -20,7 +20,7 @@ public final class CommandCatalog {
             List.of(
                     new Entry("/cc spawn", MessageConfig.codeText("server.command.help.spawn")),
                     new Entry(
-                            "/cc play [leave|leaderboard]",
+                            "/cc play [join <game>|leave|leaderboard]",
                             MessageConfig.codeText("server.command.help.play")),
                     new Entry(
                             "/cc party invite|accept|leave|disband|info",

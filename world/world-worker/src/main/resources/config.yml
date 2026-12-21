@@ -1,0 +1,46 @@
+dont-edit-this:
+  version: 2
+enabled: false
+# Explicit opt-in: a Worker may accept TEST/TEST_EVENT together with normal traffic, but it still
+# owns one independent slot for each game.
+# All run modes recover ownership from slots/<slot>/matches/ before admission, even with test.enabled=false.
+test:
+  enabled: false
+worker-id: "world-1"
+redis:
+  uri: "redis://127.0.0.1:6379/0"
+  namespace: "championships"
+  consumer-group: "world-workers"
+  stream-max-length: 100000
+  block-timeout-ms: 2000
+  reclaim-idle-ms: 15000
+  max-deliveries: 8
+proxy:
+  channel: "BungeeCord"
+  return-server: "cc"
+seed-filter:
+  # Samples the runtime Overworld climate without external commands or chunk loading.
+  enabled: true
+  required: false
+  seed-file: ".world-seed"
+  radius-blocks: 2000
+  candidates: 128
+  sample-step-blocks: 32
+  timeout-ms: 14000
+forwarding-ticket:
+  # DISABLED | OPTIONAL | REQUIRED
+  mode: DISABLED
+  hmac-secret: ""
+  ttl-seconds: 60
+  rejected-message: "Invalid or expired proxy forwarding ticket."
+slots:
+  bingo:
+    world:
+      overworld: {border: 16000, pregen-radius: 384}
+      nether: {border: 16000, pregen-radius: 192}
+      end: {border: 16000, pregen-radius: 0}
+  minehunt:
+    world:
+      overworld: {border: 6000, pregen-radius: 384}
+      nether: {border: 2000, pregen-radius: 192}
+      end: {border: 4000, pregen-radius: 0}

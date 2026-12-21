@@ -10,6 +10,10 @@ public final class RedisGroupNames {
         return group(prefix, "data", instanceId);
     }
 
+    public static String worldEvents(String prefix, String instanceId) {
+        return group(prefix, "world", instanceId);
+    }
+
     public static String bingoEvents(String prefix, String instanceId) {
         return group(prefix, "bingo", instanceId);
     }

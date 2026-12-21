@@ -6,15 +6,18 @@ import static ink.ziip.championshipscore.support.TestObjects.gameMode;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorFixture;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorRouting;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
+import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.game.MatchDriver;
 import ink.ziip.championshipscore.support.TestPairedArena;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -153,6 +156,48 @@ class GameManagerSpectatorFocusTest {
         var area = area(GameTypeEnum.CraftingFeast, GameStageEnum.PREPARATION, GameRunMode.EVENT);
         routes.focusOn(area);
         assertTrue(area.getSpectatorUniqueIds().isEmpty());
+    }
+
+    @Test
+    void remoteSeatSurvivesArenaResetAndRequiresExactGameScheduleAndPredecessor() {
+        var schedule = UUID.randomUUID();
+        var predecessor = UUID.randomUUID();
+        var previous = remote(GameTypeEnum.Bingo, schedule, predecessor);
+        var id = hold(previous);
+        when(previous.getExecutionContext())
+                .thenReturn(GameExecutionContext.forRunMode(GameRunMode.GAME));
+        var next = remote(GameTypeEnum.Bingo, schedule, UUID.randomUUID());
+        routes.focusOn(next);
+        assertTrue(routes.held(id, previous));
+        assertTrue(routes.adoptRemote(next, UUID.randomUUID()).isEmpty());
+        assertTrue(
+                routes.adoptRemote(
+                                remote(GameTypeEnum.Bingo, UUID.randomUUID(), UUID.randomUUID()),
+                                predecessor)
+                        .isEmpty());
+        assertTrue(
+                routes.adoptRemote(
+                                remote(GameTypeEnum.SkyWars, schedule, UUID.randomUUID()),
+                                predecessor)
+                        .isEmpty());
+        assertEquals(Set.of(id), routes.adoptRemote(next, predecessor));
+        assertSame(next, routes.area(id));
+        assertTrue(routes.adoptRemote(next, predecessor).isEmpty());
+    }
+
+    private ArenaSlot<?> remote(GameTypeEnum game, UUID schedule, UUID match) {
+        var area = mock(ArenaSlot.class);
+        var driver = mock(MatchDriver.Remote.class);
+        when(driver.matchId()).thenReturn(match);
+        when(area.remoteDriver()).thenReturn(driver);
+        when(area.isRemoteExecution()).thenReturn(true);
+        when(area.isFormalEventRun()).thenReturn(true);
+        when(area.getRunMode()).thenReturn(GameRunMode.EVENT);
+        when(area.getExecutionContext())
+                .thenReturn(GameExecutionContext.formalRun(schedule, UUID.randomUUID(), 1));
+        when(area.getGameStageEnum()).thenReturn(GameStageEnum.PREPARATION);
+        when(area.getGameTypeEnum()).thenReturn(game);
+        return area;
     }
 
     private UUID hold(ArenaSlot<?> area) {

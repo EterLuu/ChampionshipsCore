@@ -60,6 +60,11 @@ class FormalEventMapResolverTest {
                             cells[6].strip(),
                             game.name());
                     String rotation = cells[5].strip();
+                    if (game == GameTypeEnum.MineHunt) {
+                        assertEquals("仅日常", rotation);
+                        assertEquals("有", cells[6].strip());
+                        return;
+                    }
                     if (FinaleGameRegistry.isRegistered(game)) {
                         assertEquals("决赛", rotation, game.name());
                         return;

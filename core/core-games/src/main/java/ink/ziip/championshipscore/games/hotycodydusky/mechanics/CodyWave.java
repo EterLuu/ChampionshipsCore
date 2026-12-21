@@ -28,6 +28,8 @@ public final class CodyWave {
     public static final int SCATTER = 15;
     public static final int INTERMISSION = 5;
     public static final int IMMUNITY = 3;
+    public static final int MIN_DURATION = 20;
+    public static final int LOCATOR_WAVE_THRESHOLD = 4;
     public static final int FRENZY_THRESHOLD = 10;
     public static final int TAGBACK_TICKS = 60;
     public static final int DUEL_TAGBACK_TICKS = 30;
@@ -36,6 +38,8 @@ public final class CodyWave {
     private record TagBackLock(UUID previousHolder, int expiresTick) {}
 
     private final Set<UUID> holders = new LinkedHashSet<>();
+    private final Set<UUID> waveTouched = new LinkedHashSet<>();
+    private final Set<UUID> frenzyPassers = new LinkedHashSet<>();
     private final Map<UUID, TagBackLock> tagBackLocks = new HashMap<>();
     private final Map<UUID, Integer> drawCounts = new HashMap<>();
     private Set<UUID> lastDraw = Set.of();
@@ -60,10 +64,17 @@ public final class CodyWave {
         return StartAllocation.spread(roster, selected.subList(0, 1));
     }
 
-    /** Smoothly steps down from 55s to a 30s floor so late waves keep real chase counterplay. */
+    /** Waves start at 55 seconds and shorten by five seconds until the minimum duration. */
     public static int duration(int number) {
         int round = Math.max(1, number);
-        return Math.max(30, 60 - 5 * round);
+        return Math.max(MIN_DURATION, 60 - 5 * round);
+    }
+
+    private void clearWaveState() {
+        holders.clear();
+        waveTouched.clear();
+        frenzyPassers.clear();
+        tagBackLocks.clear();
     }
 
     public void beginScatter() {
@@ -71,8 +82,7 @@ public final class CodyWave {
         remaining = SCATTER;
         frozen = 0;
         elapsed = 0;
-        holders.clear();
-        tagBackLocks.clear();
+        clearWaveState();
     }
 
     public void start(Collection<? extends List<UUID>> arenas) {
@@ -81,8 +91,7 @@ public final class CodyWave {
         frozen = 0;
         elapsed = 0;
         remaining = duration(number);
-        tagBackLocks.clear();
-        holders.clear();
+        clearWaveState();
         for (var arena : arenas) {
             var candidates = new ArrayList<>(arena);
             Collections.shuffle(candidates);
@@ -96,14 +105,14 @@ public final class CodyWave {
             }
             List<UUID> picked = candidates.subList(0, count);
             holders.addAll(picked);
+            waveTouched.addAll(picked);
             for (UUID id : picked) drawCounts.merge(id, 1, Integer::sum);
         }
         lastDraw = Set.copyOf(holders);
     }
 
     public void beginIntermission() {
-        tagBackLocks.clear();
-        holders.clear();
+        clearWaveState();
         phase = Phase.INTERMISSION;
         frozen = 0;
         elapsed = 0;
@@ -127,7 +136,9 @@ public final class CodyWave {
     }
 
     public boolean infect(UUID target) {
-        return phase == Phase.ACTIVE && holders.add(target);
+        if (phase != Phase.ACTIVE || !holders.add(target)) return false;
+        waveTouched.add(target);
+        return true;
     }
 
     public boolean holds(UUID id) {
@@ -167,17 +178,28 @@ public final class CodyWave {
         return phase == Phase.ACTIVE && !isImmune() && remaining <= FRENZY_THRESHOLD;
     }
 
+    public boolean locatorActive() {
+        return phase == Phase.ACTIVE && (number >= LOCATOR_WAVE_THRESHOLD || isFrenzy());
+    }
+
     public int frozenRemaining() {
         return phase != Phase.ACTIVE ? 0 : frozen;
     }
 
     public boolean pass(UUID from, UUID to, boolean duel) {
+        return pass(from, to, duel, true);
+    }
+
+    public boolean pass(UUID from, UUID to, boolean duel, boolean countFrenzyPass) {
         if (!canPass(from, to, duel)) return false;
         int lockout = duel ? DUEL_TAGBACK_TICKS : TAGBACK_TICKS;
         tagBackLocks.remove(from);
         tagBackLocks.put(to, new TagBackLock(from, currentTick + lockout));
         holders.remove(from);
         holders.add(to);
+        waveTouched.add(from);
+        waveTouched.add(to);
+        if (countFrenzyPass && isFrenzy()) frenzyPassers.add(from);
         return true;
     }
 
@@ -188,6 +210,14 @@ public final class CodyWave {
 
     public List<UUID> holders() {
         return List.copyOf(holders);
+    }
+
+    public Set<UUID> waveTouched() {
+        return Set.copyOf(waveTouched);
+    }
+
+    public Set<UUID> frenzyPassers() {
+        return Set.copyOf(frenzyPassers);
     }
 
     public Phase phase() {

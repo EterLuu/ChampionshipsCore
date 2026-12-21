@@ -146,4 +146,4 @@
 
 [Wiki 文件页](https://zh.minecraft.wiki/w/File:BlockSprite_red-poplar-leaves.png)将此类游戏素材标注为 Mojang Studios 著作权内容；不将其作为 Wiki 文本的 CC 许可作品或本仓库的原创 MIT 素材重新授权。
 
-Core 与 Bingo Worker 打包共用此目录的图像；更换或新增第三方图像时，核对其许可并同步本来源记录。
+Core 与 World Worker 打包共用此目录的图像；更换或新增第三方图像时，核对其许可并同步本来源记录。

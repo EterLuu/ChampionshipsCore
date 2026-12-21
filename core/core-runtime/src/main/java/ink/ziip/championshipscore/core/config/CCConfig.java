@@ -241,13 +241,14 @@ public class CCConfig extends BaseConfigurationFile {
         TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP = next.test().identityAllowInsecurePrivateHttp();
         TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS = next.test().identityConnectTimeoutSeconds();
         TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS = next.test().identityRequestTimeoutSeconds();
-        BINGO_EXECUTION_MODE = next.bingo().executionMode();
-        BINGO_WORKER_ID = next.bingo().workerId();
-        BINGO_WORKER_SERVER = next.bingo().workerServer();
-        BINGO_PROXY_CHANNEL = next.bingo().proxyChannel();
-        BINGO_READY_TIMEOUT_SECONDS = next.bingo().readyTimeoutSeconds();
-        BINGO_ARRIVAL_TIMEOUT_SECONDS = next.bingo().arrivalTimeoutSeconds();
-        BINGO_HEARTBEAT_TIMEOUT_SECONDS = next.bingo().heartbeatTimeoutSeconds();
+        BINGO_EXECUTION_MODE = next.worldGames().bingoExecutionMode();
+        MINEHUNT_EXECUTION_MODE = next.worldGames().mineHuntExecutionMode();
+        WORLD_WORKER_ID = next.worldGames().workerId();
+        WORLD_WORKER_SERVER = next.worldGames().workerServer();
+        WORLD_PROXY_CHANNEL = next.worldGames().proxyChannel();
+        WORLD_READY_TIMEOUT_SECONDS = next.worldGames().readyTimeoutSeconds();
+        WORLD_ARRIVAL_TIMEOUT_SECONDS = next.worldGames().arrivalTimeoutSeconds();
+        WORLD_HEARTBEAT_TIMEOUT_SECONDS = next.worldGames().heartbeatTimeoutSeconds();
         ENABLED_GAMES = next.gameplay().enabledGames();
         MODE = next.gameplay().mode();
         DAILY_ENABLED_GAMES = next.gameplay().dailyEnabledGames();
@@ -372,7 +373,8 @@ public class CCConfig extends BaseConfigurationFile {
     @ConfigOption(path = "database.pool-size")
     public static volatile int DATABASE_POOL_SIZE = 12;
 
-    // Shared Redis infrastructure. Remote Bingo and cross-server database invalidation use one
+    // Shared Redis infrastructure. Remote world games and cross-server database invalidation use
+    // one
     // owner.
     @ConfigOption(path = "redis.enabled")
     public static volatile Boolean REDIS_ENABLED;
@@ -440,25 +442,28 @@ public class CCConfig extends BaseConfigurationFile {
     // ParkourTag
     public static volatile Integer PARKOUR_TAG_MAX_CHASER_TIMES;
 
-    // Remote Bingo execution
-    @ConfigOption(path = "bingo.execution-mode")
+    // Independent execution modes, shared worker transport
+    @ConfigOption(path = "world-games.minehunt.execution-mode")
+    public static volatile String MINEHUNT_EXECUTION_MODE;
+
+    @ConfigOption(path = "world-games.bingo.execution-mode")
     public static volatile String BINGO_EXECUTION_MODE;
 
-    @ConfigOption(path = "bingo.worker-id")
-    public static volatile String BINGO_WORKER_ID;
+    @ConfigOption(path = "world-games.worker-id")
+    public static volatile String WORLD_WORKER_ID;
 
-    @ConfigOption(path = "bingo.worker-server")
-    public static volatile String BINGO_WORKER_SERVER;
+    @ConfigOption(path = "world-games.worker-server")
+    public static volatile String WORLD_WORKER_SERVER;
 
-    @ConfigOption(path = "bingo.proxy-channel")
-    public static volatile String BINGO_PROXY_CHANNEL;
+    @ConfigOption(path = "world-games.proxy-channel")
+    public static volatile String WORLD_PROXY_CHANNEL;
 
-    @ConfigOption(path = "bingo.ready-timeout-seconds")
-    public static volatile int BINGO_READY_TIMEOUT_SECONDS;
+    @ConfigOption(path = "world-games.ready-timeout-seconds")
+    public static volatile int WORLD_READY_TIMEOUT_SECONDS;
 
-    @ConfigOption(path = "bingo.arrival-timeout-seconds")
-    public static volatile int BINGO_ARRIVAL_TIMEOUT_SECONDS;
+    @ConfigOption(path = "world-games.arrival-timeout-seconds")
+    public static volatile int WORLD_ARRIVAL_TIMEOUT_SECONDS;
 
-    @ConfigOption(path = "bingo.heartbeat-timeout-seconds")
-    public static volatile int BINGO_HEARTBEAT_TIMEOUT_SECONDS;
+    @ConfigOption(path = "world-games.heartbeat-timeout-seconds")
+    public static volatile int WORLD_HEARTBEAT_TIMEOUT_SECONDS;
 }

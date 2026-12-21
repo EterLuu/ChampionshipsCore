@@ -71,8 +71,8 @@ public class WorldDeleteSubCommand extends BaseSubCommand {
             CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_MAIN_PROTECTED_DELETE);
             return true;
         }
-        if (WorldManager.isBingoWorldName(worldName)) {
-            CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_BINGO_PROTECTED_DELETE);
+        if (WorldManager.isManagedWorldName(worldName)) {
+            CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_MANAGED_PROTECTED_DELETE);
             return true;
         }
 

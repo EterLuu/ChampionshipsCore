@@ -1,6 +1,6 @@
 # 测试体系与验证层次
 
-根聚合项目和 12 个子模块组成 13 项 Maven reactor。JUnit 按生产包归属，Node 24 客户端单独验证。源码布局与格式要求见 [开发指南](01-development.md)。
+根聚合项目和 13 个子模块组成 14 项 Maven reactor。JUnit 按生产包归属，Node 24 客户端单独验证。源码布局与格式要求见 [开发指南](01-development.md)。
 
 ## 验证层次
 
@@ -8,29 +8,30 @@
 | --- | --- | --- |
 | 静态检查 | `scripts/check-source-layout.py`、`scripts/check-docs.py`、`scripts/check-spectator-contract.py --strict` | 目录、引用和源码接入约束，不执行游戏 |
 | Java 回归 | 根目录 Maven `test` | 生产入口的算法、配置、接入和隔离生命周期；Bukkit 替身不等于原生服 |
-| Harness 回归 | `harness/protocol-client` 内 `npm test` | 客户端处理模拟输入、构造动作和判定报告；不连接 Minecraft 服 |
+| Harness 回归 | `harness/protocol-client` 内 `npm test` 与 `npm run test:scenarios` | 客户端处理模拟输入、构造动作和判定报告；不连接 Minecraft 服 |
 | 原生验收 | Harness 连接隔离测试服 | 真实协议、线程、地图机制、身份和跨服生命周期，按对应验证矩阵执行 |
 
-`bingo/bingo-loadtest` 是可运行的压测插件，Core 的测试会话 和 Worker 的跨模式资源交还也是运行功能。不能因为名称含 test 就把它们当作废弃 JUnit 工程删除。压测、协议客户端和单元测试各有职责，不相互代替。
+`world/world-loadtest` 是可运行的压测插件，Core 的测试会话和 Worker 的跨模式资源交还也是运行功能。不能因为名称含 test 就把它们当作废弃 JUnit 工程删除。压测、协议客户端和单元测试各有职责，不相互代替。
 
 ## 归属
 
 | 模块 | 重点 |
 | --- | --- |
 | shared/common | 协议编解码、不可变快照、状态机与确定性 ID |
-| bingo/bingo-rules | 计分、排名、重放和结果哈希 |
+| world/minehunt-rules | 阵营容量与小队、跨维度追踪、淘汰与结算摘要 |
+| world/bingo-rules | 计分、排名、重放和结果哈希 |
 | shared/platform-bukkit | 共享状态、文本、调度和任务机制 |
 | shared/redis | 消息编解码、消费组起点、重投次数和死信 |
 | Core 正式赛积分 | 迁移、历史与测试成绩隔离、重复投递、撤销后重放、跨届导入回滚和重开 |
 | Core 日常战绩 | 整批写入、部分重放、提交应答丢失、快照发布与排行榜 |
 | Core 身份并发 | 首次登录去重、同名冲突、原行改名、UUID 迁移和替补转队 |
-| bingo/bingo-worker | manifest 接入、观察、停止、outbox 和世界生命周期 |
+| world/world-worker | manifest 接入、观察、停止、outbox 和世界生命周期 |
 | core/core-spi | 运行模式、比赛类型和共享契约 |
 | core/core-runtime | DAILY、赛程、持久化与管理入口 |
 | core/core-games | 游戏、地图、编辑器与玩法占位符 |
 | core/core-plugin | 插件入口、生命周期与跨模块集成 |
 | auth/auth-bridge / auth/auth-proxy | 签名、账号事件、准入、身份解析、维护与故障回退 |
-| bingo/bingo-loadtest | 压力配置、逻辑加载者、指标与资源清理 |
+| world/world-loadtest | 压力配置、逻辑加载者、指标与资源清理 |
 
 JUnit 与夹具仅放各模块 `src/test/java`，与被测类同包。测试类使用 `*Test.java`，由父 POM 固定版本的 Surefire 发现；目录检查会拒绝无法被默认规则发现的测试文件。共享夹具使用测试 support 包。运行时与游戏模块在 test-compile 阶段生成夹具 JAR，下游仅通过 test 作用域引用。跨模块集成测试放在 `core/core-plugin` 的根包或 `integration` 包，夹具不进入生产 JAR。
 
@@ -77,7 +78,7 @@ JUnit 报告中的数量是执行次数，参数化方法按每种游戏或输�
 | `-Dtest.postgres.port` | 隔离的本机 PostgreSQL 18，当前系统用户名可通过回环连接到 `postgres` 并创建数据库 | `DatabaseFoundationTest` 分别验证 `public` 和 `cc_core_test` |
 | `-Dtest.mariadb.port`、`-Dtest.mysql.port` | 分别指向可建库和删库的本机隔离实例 | 同一套四方言测试，使用随机 `cc_` 临时库并在测试后删除 |
 | `-Dtest.mariadb.uri` | 已按 Core 当前 schema 初始化的隔离库，含身份唯一键 | `PlayerIdentityConcurrencyTest` 并发建档、同名冲突、替补与迁移 |
-| `-Dtest.mariadb.scoring.uri` | 测试账号可在独立实例创建和删除 `ccrun_` 前缀的临时数据库 | `ScoreRunIntegrationTest` 计分迁移及重放，`DailyMatchWriterTest` 多表原子性、回滚及重试，`RemoteBingoStoreTest` 的 v17 迁移、归属、顺序与释放 |
+| `-Dtest.mariadb.scoring.uri` | 测试账号可在独立实例创建和删除 `ccrun_` 前缀的临时数据库 | `ScoreRunIntegrationTest` 计分迁移及重放，`DailyMatchWriterTest` 多表原子性、回滚及重试，`RemoteWorldStoreTest` 的 v17 迁移、归属、顺序与释放 |
 | `-Dtest.redis.uri` | 独立 Redis 测试实例 | 消费组、重投、确认和死信 |
 
 `DatabaseFoundationTest` 默认执行 SQLite 文件库与 WAL 校验。`RedisStreamConsumerTest` 和 `RedisMatchTransportTest` 用真实 Redis Streams 验证消费、重投与传输。四方言用例覆盖空库、重复启动、v17 后的增量升级和业务读写。缺少对应端口时跳过该网络数据库的用例。
@@ -130,7 +131,7 @@ mvn -B -ntp test -pl core/core-spi,core/core-runtime -am \
 从仓库根目录执行模块及 reactor 依赖测试。
 
 ```bash
-mvn -B -ntp -pl core/core-plugin,bingo/bingo-worker -am test
+mvn -B -ntp -pl core/core-plugin,world/world-worker -am test
 ```
 
 单独运行运行时或游戏模块的测试时，先将上游依赖及测试夹具安装到 Maven 本地仓库。上游代码、资源或夹具变化后重新安装，或直接使用上面的 `-am` 命令。

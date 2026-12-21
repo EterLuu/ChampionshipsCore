@@ -95,6 +95,7 @@ public final class GameStartMainCommand extends BaseSubCommand {
         if (args.length == 1)
             return complete(
                     plugin.getGameManager().getEnabledGames().stream()
+                            .filter(g -> g != GameTypeEnum.MineHunt)
                             .map(GameTypeEnum::commandName)
                             .sorted()
                             .toList(),

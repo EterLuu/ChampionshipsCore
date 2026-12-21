@@ -1,6 +1,6 @@
 # CC 2.0 Map Studio 地图编辑与发布
 
-拥有 `cc.admin` 的玩家在大厅执行 `/cc map` 即可打开地图工作室。**Studio Hub** 按游戏列出全部 21 个项目，显示启用状态、可用地图数和草稿数。同一张图可以同时有可用发布版和新草稿。点击游戏进入地图列表，左键打开地图。浏览目录不会启用停用的游戏，进入编辑时按需加载管理器。
+拥有 `cc.admin` 的玩家在大厅执行 `/cc map` 即可打开地图工作室。**Studio Hub** 按游戏列出 20 个可编辑项目，显示启用状态、可用地图数和草稿数。同一张图可以同时有可用发布版和新草稿。点击游戏进入地图列表，左键打开地图。浏览目录不会启用停用的游戏，进入编辑时按需加载管理器。
 
 工作室的操作提示集中在 `config/message.yml` 的 `studio` 下。采点栏使用 `studio.template.brush` 和 `<prefix:studio>`。各游戏的专用提示按配置名放在 `studio.games.<PascalCase>`。入口图标和游戏名颜色来自 `catalog.games.<PascalCase>`。专用编辑界面与步骤分别使用 `config/gui.yml` 的 `map-editor.games.<PascalCase>` 和 `map-editor.menus.step-list.games.<PascalCase>`。
 
@@ -67,7 +67,7 @@
 
 `timer` 以秒为单位。未覆盖时继承 `config/games.yml` 对应游戏规则。左键增加、右键减少（时限每次 15 秒，最低 10 秒），Shift + 左键输入精确值，Shift + 右键清除时限覆盖，恢复继承。修改只针对当前地图。
 
-枚举用左右键切换。按游戏还可调王牌竞速圈数与坠落高度、TGTTOS 倒计时消块、空岛边界和收缩阶段、躲避箭缩圈、硫方足球目标进球数、匹配赛建传送门冷却、合成盛宴顾客参数、TNT飞跃淘汰高度、烫手鳕鱼道具及 Bingo 分散参数。收缩阶段的 Shift + 右键会删除该行。
+枚举用左右键切换。按游戏还可调王牌竞速圈数与坠落高度、TGTTOS 倒计时消块、空岛边界和收缩阶段、躲避箭缩圈、硫方足球目标进球数、匹配赛建传送门冷却、合成盛宴顾客参数、TNT飞跃淘汰高度、烫手鳕鱼道具。收缩阶段的 Shift + 右键会删除该行。
 
 ### 空间透视、校验与版本
 
@@ -87,15 +87,15 @@
 
 保存过程中又做了修改时，以完成提示为准，必要时再次保存。发布后空闲副本使用新版本，已有对局保留原租约直到释放。需要批量维护时参阅[命令参考](../03-reference/01-commands.md#map-studio)。
 
-## Bingo 大厅配置
+## Bingo 预设
 
-在 `REMOTE` 与 `LOCAL` 模式下都可从 Core 大厅用 `/cc map edit bingo <地图>` 直接打开检查器，或用 `/cc map create bingo <地图>` 登记新图。无需进入 Bingo 维度，不创建编辑世界、不替换建造背包。可调整时限、分散半径、抖动和最大尝试次数，按需记录观战点。三维度由实际执行端管理。
+Bingo 与速通猎人使用按代创建的三维度世界。两种执行模式均从 `config/games.yml` 读取参数，无需进入工作室创建、编辑或发布地图。
 
-Bingo 每图只有 `games/bingo/areas/<地图>.yml` 一份登记配置。**保存会写回这份配置并标记待发布**，编辑中或待发布时不能开赛。发布通过校验后更新登记版本，`--stay` 仍保留编辑锁。退出会保存待发布修改。放弃仅丢弃工作区中未保存的修改，无法撤销已写回的内容。Bingo 没有本地模板历史、导入、克隆、回滚或沙盒粒子预览。只有大厅位置和 Bingo 区域配置按 `{world, x, y, z, yaw, pitch}` 保存位置，首项使用 Bukkit 世界名。
+Bingo 在 `games.Bingo.presets` 下以预设名登记。正式赛将需要的预设名写入 `games.Bingo.formal-maps`，可按轮次选择不同预设。时限、分散和永久效果属于各预设，三个维度的边界和预热半径由所有预设共享。参见[世界游戏执行与调参](../03-operations/01-configuration-reference.md#世界游戏执行与调参)。
 
 ## 导入、回滚和改名
 
-- `/cc map import <游戏> <地图> <世界目录>` 要求目标地图无人编辑，可新建登记或**替换已有草稿地形**，沿用草稿或当前版配置与资产。也可在列表 Shift + 左键输入目录名。来源须是服务端维度目录内有地形区块、未加载、未挂载且未被占用的独立目录。内置维度、Bingo 及保留世界不可导入。导入后用 `edit` 复核再发布。
+- `/cc map import <游戏> <地图> <世界目录>` 要求目标地图无人编辑，可新建登记或**替换已有草稿地形**，沿用草稿或当前版配置与资产。也可在列表 Shift + 左键输入目录名。来源须是服务端维度目录内有地形区块、未加载、未挂载且未被占用的独立目录。内置维度、生成世界及保留世界不可导入。导入后用 `edit` 复核再发布。
 - `/cc map rollback <游戏> <地图>` 或列表 Shift + 右键要求该图无人编辑。交换当前版与上一版，恢复同版世界、配置和资产。独立草稿仍保留，再次编辑时注意区分草稿与已生效版本。
 - `/cc map rename <游戏> <旧名> <新名>` 迁移登记、模板、资产与历史记录。先退出编辑，确认副本空闲、无预留且该游戏没有进行中的正式赛。
 - 在地图列表 30 秒内对同一项普通右键两次将请求永久删除登记及对应模板版本和草稿。只想撤销修改时用 `discard`，不要删除地图。
@@ -184,7 +184,7 @@ Riptide 的关卡配置和试玩见 [关卡指南](06-riptide-stage-mechanics.md
 config.yml
 config/                         # games.yml、gui.yml、message.yml、rules.yml、scoreboards.yml
 games/
-  bingo/                        # areas/、cards/、lang/、tags/、tierlists/
+  bingo/                        # cards/、tags/、tierlists/
   buildmart/blueprints/         # 跨地图共享的 YAML 蓝图
   iamnotarobot/                 # structures/verification*.nbt
   riptiderush/introduction.yml  # 教学场地参数
@@ -197,9 +197,9 @@ state/                          # 积分 WAL、Redis 实例 ID、默认 SQLite �
 logs/                           # championshipscore.log 和 archive/
 ```
 
-21 个游戏的内置资源均为 `<game_slug>/map.yml` v2。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、介绍点与 `replication.*`。向量直接写成 `{x, y, z}`。仅 TGTTOS 配置 `countdown-block-disappearance`。Bingo 单独在 `games/bingo/areas/` 登记。
+20 个模板游戏的内置资源均为 `<game_slug>/map.yml` v2。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、介绍点与 `replication.*`。向量直接写成 `{x, y, z}`。仅 TGTTOS 配置 `countdown-block-disappearance`。
 
-其余 20 个游戏按模板目录名登记，跳过以下划线开头的系统模板。启动优先加载当前发布版的 `map.yml` 与同版 `assets/`，尚未发布时使用草稿。Map Studio 优先恢复草稿，在 `state/.edit-*` 编辑配置和资产。请通过工作室发布和回滚，勿直接编辑历史版本。未发布草稿不能开赛。
+速通猎人使用[动态三维度](../03-operations/01-configuration-reference.md#速通猎人参数)，不在工作室中编辑。其余 20 个游戏按模板目录名登记，跳过以下划线开头的系统模板。启动优先加载当前发布版的 `map.yml` 与同版 `assets/`，尚未发布时使用草稿。Map Studio 优先恢复草稿，在 `state/.edit-*` 编辑配置和资产。请通过工作室发布和回滚，勿直接编辑历史版本。未发布草稿不能开赛。
 
 首次发布前，`draft/map.yml` 的 `prepare.revision` 为 `0`。编辑 `rev_1` 并保存草稿时，该值与 `draft/draft-meta.yml` 的 `based-on-revision` 均为 `1`。发布为 `rev_2` 后，`revisions/rev_2/map.yml` 的 `prepare.revision` 和 `manifest.yml` 的 `current-revision` 均为 `2`。
 

@@ -10,8 +10,8 @@ import ink.ziip.championshipscore.core.listener.ListenerManager;
 import ink.ziip.championshipscore.core.redis.RedisManager;
 import ink.ziip.championshipscore.core.test.TestSessionManager;
 import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
-import ink.ziip.championshipscore.games.bingo.execution.RemoteBingoManager;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
+import ink.ziip.championshipscore.games.world.execution.RemoteWorldManager;
 import ink.ziip.championshipscore.support.TestObjects;
 
 import org.junit.jupiter.api.Test;
@@ -59,9 +59,9 @@ class LifecycleGraphTest {
         managers.removeAll(order);
         assertTrue(managers.isEmpty(), managers::toString);
         assertEquals(ListenerManager.class, order.getLast());
-        assertTrue(order.indexOf(RedisManager.class) < order.indexOf(RemoteBingoManager.class));
+        assertTrue(order.indexOf(RedisManager.class) < order.indexOf(RemoteWorldManager.class));
         assertTrue(
-                order.indexOf(RemoteBingoManager.class) < order.indexOf(TestSessionManager.class));
+                order.indexOf(RemoteWorldManager.class) < order.indexOf(TestSessionManager.class));
         assertTrue(order.indexOf(TestSessionManager.class) < order.indexOf(GameManager.class));
         assertTrue(order.indexOf(GameManager.class) < order.indexOf(PrepareSessionManager.class));
     }

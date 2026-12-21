@@ -45,7 +45,7 @@ public final class BingoDailyGameAdapter implements DailyGameAdapter {
 
     private @NotNull CompletionStage<StartResult> start(
             @NotNull Attempt request,
-            @NotNull ink.ziip.championshipscore.protocol.BingoVariantRules variant) {
+            @NotNull ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules variant) {
         var teams = request.teams();
         List<String> maps =
                 plugin

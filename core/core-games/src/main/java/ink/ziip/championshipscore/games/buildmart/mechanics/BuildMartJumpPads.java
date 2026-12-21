@@ -2,8 +2,8 @@ package ink.ziip.championshipscore.games.buildmart.mechanics;
 
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -41,7 +41,7 @@ public final class BuildMartJumpPads {
         UUID uuid = player.getUniqueId();
         if (!player.isOnline()
                 || player.isDead()
-                || player.getGameMode() == GameMode.SPECTATOR
+                || SpectatorStateService.isSpectatorMode(player.getGameMode())
                 || player.isGliding()
                 || player.isFlying()
                 || player.isInsideVehicle()

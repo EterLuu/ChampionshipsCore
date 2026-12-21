@@ -3,7 +3,7 @@ package ink.ziip.championshipscore.games.bingo.mechanics;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.bingo.runtime.BingoSession;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoPermanentEffectService;
+import ink.ziip.championshipscore.platform.bukkit.bingo.kit.BingoPermanentEffectService;
 
 import org.bukkit.Registry;
 import org.bukkit.entity.Player;

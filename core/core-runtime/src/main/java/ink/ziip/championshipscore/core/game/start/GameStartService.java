@@ -7,7 +7,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -93,6 +93,9 @@ public final class GameStartService {
                     && !Boolean.TRUE.equals(CCConfig.TEST_ENABLED))
                 throw new IllegalArgumentException("Game tests are disabled (test.enabled=false)");
             var game = arguments.game();
+            if (game == GameTypeEnum.MineHunt)
+                throw new IllegalArgumentException(
+                        MessageConfig.codeText("games.MineHunt.daily-only"));
             if (!plugin.getGameManager().isGameEnabled(game))
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
@@ -131,6 +134,8 @@ public final class GameStartService {
 
     private SelectedMap manualMap(GameStartArguments arguments, GameRunMode mode, int teamCount) {
         var game = arguments.game();
+        if (game == GameTypeEnum.MineHunt)
+            throw new IllegalArgumentException(MessageConfig.codeText("games.MineHunt.daily-only"));
         var manager = plugin.getGameManager().getAreaManager(game);
         if (manager == null)
             throw new IllegalArgumentException(

@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.core.test;
 
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import java.util.List;

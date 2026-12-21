@@ -43,11 +43,11 @@ SQL、连接、事务、schema 和 DAO 都放在 Core 的 `database/`。活动�
 
 排名在启动、积分提交、撤销、游戏顺序变化、名单导入和 Redis 通知后刷新。每 1200 tick 重试待写项，存在待写或脏数据、或距上次成功刷新已满一分钟时重读排行榜。活动赛事和公共聊天禁言分别存放于 `cc_active_event`、`cc_public_chat_mutes`，使用 `EVENT` 和 `CHAT_MUTE` 通知其他 Core 实例刷新缓存。数据库就绪后，空表可从 `state/active-event.yml`、`state/mutes.yml` 一次性导入，成功后原文件加 `.migrated` 后缀。已有数据库记录优先。
 
-`GAME` 的局内分数、DAILY 的独立记录以及三个决赛的裁判结果不走普通正式积分提交流程。远端结果须核对原场次、代次、顺序、名册及结果摘要，再按协议提交。详见[停赛与撤销](07-match-lifecycle.md#停赛与撤销)及[跨服架构](../01-getting-started/02-bingo-remote-architecture.md)。
+`GAME` 的局内分数、DAILY 的独立记录以及三个决赛的裁判结果不走普通正式积分提交流程。远端结果须核对原场次、代次、顺序、名册及结果摘要，再按协议提交。详见[停赛与撤销](07-match-lifecycle.md#停赛与撤销)及[跨服架构](../01-getting-started/02-world-remote-architecture.md)。
 
-### 远程 Bingo 交还
+### 远程世界游戏交还
 
-`remote_bingo_matches` 的 `state` 与 `workerReleased` 分别表示比赛状态和世界占用是否结束。v17 增加 `lastEventSeq` 和交还列。`RemoteBingoStore` 将活动局连续序号、inbox 和状态变更放进同一事务。丢失提交响应后通过已提交事件身份继续确认，不能重放奖励。孤局只允许有效的末次交还凭据跨序号缺口对账，不补旧游戏。升级先排空旧版本终局，详见[迁移和回退](../01-getting-started/02-bingo-remote-architecture.md#升级与回退)。
+Bingo 与速通猎人沿用既有表名，按 Worker、槽和场次恢复。`remote_bingo_matches` 的 `state` 与 `workerReleased` 分别表示比赛状态和世界占用是否结束。v17 增加 `lastEventSeq` 和交还列。`RemoteWorldStore` 将活动局连续序号、inbox 和状态变更放进同一事务。丢失提交响应后通过已提交事件身份继续确认，不能重放奖励。孤局只允许有效的末次交还凭据跨序号缺口对账，不补旧游戏。升级先排空旧版本终局，详见[迁移和回退](../01-getting-started/02-world-remote-architecture.md#升级与回退)。
 
 远端完成序号与事件序号各自连续。`RemoteBingoScoring` 使用冻结名册与原交易身份提交已封存的奖励，`SETTLING` 等待本次预写确认。生产验收同时核对未交还数、待写交易、消息积压和实际登录就绪。对账查询见[只读核查](../05-validation/07-bingo-regression.md#只读核查)。
 
@@ -61,9 +61,10 @@ SQL、连接、事务、schema 和 DAO 都放在 Core 的 `database/`。活动�
 
 ## 日常战绩
 
+- [速通猎人](../02-games/04-daily-mode.md#速通猎人日常局)从本地会话或远程场地读取相同的结算快照。总胜场和四项阵营统计累加，只有 `DRAGON_SLAIN` 写入速通者的计时纪录，榜单取最短时间。
 - Bingo 记录完成数、连线、首抢和明确的规则胜者。队友离开后仍更新留场成员。全零无胜者，不能从原始积分自行推选。
 - `DailyMatchProgress` 随 `DailySession` 持有进度、里程碑和去重信息。开局、退出、结束按实际场次归属判断。`startSettlement()` 只成功一次，冻结要提交的玩家、统计和纪录。结算后迟到的进度更新不再进入这场比赛。
-- `DailyStatsDaoImpl.saveMatch` 在一个数据库事务中写明细 `daily_match_results`、总榜 `daily_player_stats`、地图统计 `daily_map_player_stats` 和相应的跑路战士纪录 `daily_pkw_records`。只给本次新插入的明细加聚合值。某位玩家后续写入失败要回滚这一批的所有表。
+- `DailyStatsDaoImpl.saveMatch` 在一个数据库事务中写明细 `daily_match_results`、总榜 `daily_player_stats`、地图统计 `daily_map_player_stats`、跑路战士纪录 `daily_pkw_records` 和速通猎人屠龙纪录 `daily_player_records`。只给本次新插入的明细加聚合值。某位玩家后续写入失败要回滚这一批的所有表。
 - 明细唯一键为 `(matchId, uuid)`，相同明细重投不重复累计。部分重放只补新玩家。当前实现依赖该表唯一键的语义，新增唯一约束前要重新检查重复键的错误分流，不能吞掉长度、格式或其他约束错误。
 - 瞬态、可恢复或 SQLState 以 `08` 开头的连接错误，使用新连接重试一次。提交应答丢失后如果发现已经有行，则从已提交数据库重读。持续故障会记录错误，可能导致该场战绩未入库。**DAILY 没有与正式积分等价的持久预写日志。** 持续失败时核对场次、明细与聚合，不得把客户端已返回大厅视为战绩已写入。
 - `DailyStatsManager` 使用同一后台队列构建 `DailyStatsTables`、`DailyLeaderboards` 与只读 `DailyStatsSnapshot`。慢写期间继续提供上一份完整快照。更新失败会使下一次成功更新重新读取完整数据。主线程菜单与 PAPI 不回库查询。地图改名后读取事务实际合并的结果。

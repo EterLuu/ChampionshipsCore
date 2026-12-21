@@ -19,6 +19,13 @@ public final class GameStartRules {
         return game.pairedCopies() ? Topology.PAIRED_COPIES : Topology.MULTI_TEAM;
     }
 
+    public static boolean mineHuntRoster(
+            ink.ziip.championshipscore.spi.game.GameRunMode mode, int teams, long players) {
+        return mode == ink.ziip.championshipscore.spi.game.GameRunMode.DAILY
+                && teams == 2
+                && players >= 2;
+    }
+
     public static boolean internalArenas(GameTypeEnum game) {
         return game.internalArenas();
     }

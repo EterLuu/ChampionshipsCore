@@ -543,9 +543,6 @@ public final class MapEditorMessages {
     @ConfigOption(path = "studio.rename.area-running")
     public static String MAP_EDITOR_RENAME_AREA_RUNNING;
 
-    @ConfigOption(path = "studio.rename.target-config-exists")
-    public static String MAP_EDITOR_RENAME_TARGET_CONFIG_EXISTS;
-
     @ConfigOption(path = "studio.rename.detach-failed")
     public static String MAP_EDITOR_RENAME_DETACH_FAILED;
 

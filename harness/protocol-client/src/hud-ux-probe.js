@@ -13,6 +13,7 @@ function sidebarErrors(title, rows, { stage, role }) {
   if (rows.length > 15) errors.push(`sidebar has ${rows.length} lines`);
   for (const line of [title, ...rows]) {
     if (/\{[^{}]+\}/.test(line)) errors.push('raw placeholder: ' + line);
+    if (/<\/?(?:accent|highlight|muted|primary|success|danger)>/i.test(line)) errors.push("raw style: " + line);
     if (/§|&(?:[0-9a-fk-orx]|#[0-9a-f]{6})/i.test(line)) errors.push('legacy color: ' + line);
   }
   if (stage === 'PROGRESS' && role === 'SPECTATOR') {

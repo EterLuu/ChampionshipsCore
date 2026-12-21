@@ -39,7 +39,7 @@ public interface DailyGameAdapter {
             return active;
         }
 
-        void retire() {
+        public void retire() {
             active = false;
         }
     }

@@ -126,7 +126,8 @@ class GameStartServiceTest {
 
     @ParameterizedTest
     @EnumSource(GameTypeEnum.class)
-    void everyGameCarriesTheChosenMapAndOnlyTheExplicitTeams(GameTypeEnum game) throws Exception {
+    void manualGamesCarryTheChosenMapAndMineHuntRejectsManualLaunch(GameTypeEnum game)
+            throws Exception {
         withFixture(
                 game,
                 ink.ziip.championshipscore.core.finale.FinaleGameRegistry.isRegistered(game)
@@ -154,6 +155,10 @@ class GameStartServiceTest {
                                     .startManual(arguments)
                                     .toCompletableFuture()
                                     .join();
+                    if (game == GameTypeEnum.MineHunt) {
+                        assertFalse(result.started());
+                        return;
+                    }
                     assertTrue(result.started(), result.detail());
                     assertEquals("Chosen", f.manager.map);
                     assertEquals(List.of(f.teams.get(1), f.teams.get(0)), f.manager.requested);
@@ -256,6 +261,13 @@ class GameStartServiceTest {
                             GameStartArguments.parse(
                                     new String[] {game.commandName(), "Chosen", "#2", "team-1"},
                                     true);
+                    if (game == GameTypeEnum.MineHunt) {
+                        assertEquals(
+                                ScheduleManager.EventAction.UNSUPPORTED,
+                                schedule.startOrStopFormalEvent(arguments));
+                        assertFalse(schedule.supportsFormalEvent(game));
+                        return;
+                    }
                     assertEquals(
                             ScheduleManager.EventAction.STARTED,
                             schedule.startOrStopFormalEvent(arguments));

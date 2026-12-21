@@ -162,7 +162,6 @@ public final class AreaListGui {
             return;
         }
         if (event.isShiftClick()) {
-            if (holder.gameType == GameTypeEnum.Bingo) return;
             if (event.isLeftClick())
                 AnvilInputGui.openImport(
                         player, manager, holder.gameType, entry.name(), entry.config());

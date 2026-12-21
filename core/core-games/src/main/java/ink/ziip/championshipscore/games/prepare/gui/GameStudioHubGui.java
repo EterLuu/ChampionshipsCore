@@ -50,6 +50,8 @@ public final class GameStudioHubGui {
         var holder = new Holder(player);
         var plugin = manager.getPlugin();
         for (var game : GameTypeEnum.values()) {
+            if (!ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.isTemplateManaged(
+                    game)) continue;
             var counts = StudioMapCatalog.counts(plugin, game);
             var display = MessageConfig.gameDisplay(game);
             var name = Component.text(display.name(), TextColor.fromHexString(display.color()));
@@ -83,7 +85,8 @@ public final class GameStudioHubGui {
                 || !holder.owner.equals(player.getUniqueId())
                 || !player.hasPermission("cc.admin")) return;
         for (var game : GameTypeEnum.values())
-            if (slot(game) == event.getRawSlot()) {
+            if (ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.isTemplateManaged(game)
+                    && slot(game) == event.getRawSlot()) {
                 manager.openAreaListGui(player, game);
                 return;
             }

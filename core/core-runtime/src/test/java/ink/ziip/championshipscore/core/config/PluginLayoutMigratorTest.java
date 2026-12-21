@@ -18,11 +18,8 @@ class PluginLayoutMigratorTest {
         "config.yml,2",
         "config/games.yml,2",
         "config/gui.yml,2",
-        "config/message.yml,2",
         "config/rules.yml,2",
         "config/scoreboards.yml,2",
-        "games/bingo/lang/custom.yml,2",
-        "games/bingo/areas/sample.yml,2",
         "games/riptiderush/introduction.yml,2",
         "templates/acerace/test/draft/map.yml,2"
     })
@@ -54,5 +51,175 @@ class PluginLayoutMigratorTest {
         Files.writeString(file, "custom: 42");
         PluginLayoutMigrator.migrate(root);
         assertEquals("custom: 42", Files.readString(file));
+    }
+
+    @Test
+    void migratesV2RoutesModesAndCatalogOnceWithoutOverwritingOverrides() throws Exception {
+        var paths = PluginPaths.of(root);
+        Files.createDirectories(paths.configDir());
+        Files.writeString(
+                paths.configFile(),
+                """
+                dont-edit-this:
+                  version: 2
+                bingo:
+                  execution-mode: REMOTE
+                  worker-id: legacy-7
+                  worker-server: custom
+                  proxy-channel: custom:route
+                  arrival-timeout-seconds: 90
+                  extension:
+                    key: '001'
+                world-games:
+                  worker-id: explicit-8
+                redis:
+                  uri: example
+                """);
+        var games = PluginLayoutMigrator.bundled("games.yml");
+        games.set("games.MineHunt.rules.execution-mode", "REMOTE");
+        games.set("games.MineHunt.rules.preference-seconds", null);
+        games.set("games.MineHunt.rules.hunter-freeze-seconds", 41);
+        games.save(paths.gamesFile().toFile());
+        PluginLayoutMigrator.migrate(root);
+        var migrated =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                        paths.configFile().toFile());
+        assertFalse(migrated.contains("bingo"));
+        assertEquals("explicit-8", migrated.getString("world-games.worker-id"));
+        assertEquals("custom", migrated.getString("world-games.worker-server"));
+        assertEquals("REMOTE", migrated.getString("world-games.bingo.execution-mode"));
+        assertEquals("REMOTE", migrated.getString("world-games.minehunt.execution-mode"));
+        assertEquals("custom:route", migrated.getString("world-games.proxy-channel"));
+        assertEquals(90, migrated.getInt("world-games.arrival-timeout-seconds"));
+        assertEquals(30, migrated.getInt("world-games.ready-timeout-seconds"));
+        assertEquals("001", migrated.getString("world-games.extension.key"));
+        assertEquals("example", migrated.getString("redis.uri"));
+        games.load(paths.gamesFile().toFile());
+        assertFalse(games.contains("games.MineHunt.rules.execution-mode"));
+        assertEquals(15, GamesConfig.parse(games).mineHunt().preferenceSeconds());
+        assertEquals(41, games.getInt("games.MineHunt.rules.hunter-freeze-seconds"));
+        String before = Files.readString(paths.configFile());
+        String catalog = Files.readString(paths.gamesFile());
+        PluginLayoutMigrator.migrate(root);
+        assertEquals(before, Files.readString(paths.configFile()));
+        assertEquals(catalog, Files.readString(paths.gamesFile()));
+    }
+
+    @Test
+    void addsMineHuntToAnExistingBingoInstallation() throws Exception {
+        var paths = PluginPaths.of(root);
+        Files.createDirectories(paths.configDir());
+        Files.writeString(
+                paths.configFile(),
+                "dont-edit-this: {version: 2}\nbingo: {worker-id: old, execution-mode: REMOTE}\n");
+        var catalog = PluginLayoutMigrator.bundled("games.yml");
+        catalog.set("games.MineHunt", null);
+        catalog.save(paths.gamesFile().toFile());
+        var gui = PluginLayoutMigrator.bundled("gui.yml");
+        gui.set("games.MineHunt", null);
+        String time = "daily.menus.statistics-screen.items.metric.states.minehunt-fastest-dragon";
+        gui.set(time, null);
+        gui.save(paths.guiFile().toFile());
+        PluginLayoutMigrator.migrate(root);
+        catalog.load(paths.gamesFile().toFile());
+        assertEquals(GamesConfig.defaults(), GamesConfig.parse(catalog));
+        gui.load(paths.guiFile().toFile());
+        assertTrue(gui.contains("games.MineHunt.factions.runner"));
+        assertTrue(gui.contains(time));
+        var migrated =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                        paths.configFile().toFile());
+        assertEquals("LOCAL", migrated.getString("world-games.minehunt.execution-mode"));
+        assertEquals("world", migrated.getString("world-games.worker-server"));
+        assertEquals("old", migrated.getString("world-games.worker-id"));
+    }
+
+    @Test
+    void upgradesLegacyWorldSettingsAndRetiresOnlyPublishedAreas() throws Exception {
+        var paths = PluginPaths.of(root);
+        Files.createDirectories(paths.configDir());
+        var games = PluginLayoutMigrator.bundled("games.yml");
+        games.set("games.Bingo.presets", null);
+        games.set("games.Bingo.world", null);
+        games.set("games.MineHunt.world", null);
+        games.set("games.MineHunt.rules.border.nether", 2500);
+        games.set("games.MineHunt.rules.pregen.end", 123);
+        games.set("games.Bingo.rules.locale", "zh_CN");
+        games.set("games.Bingo.rules.prefix", "prefix");
+        games.set("games.Bingo.rules.default-timer", 1050);
+        games.save(paths.gamesFile().toFile());
+        var areas = Files.createDirectories(paths.bingoDir().resolve("areas"));
+        Files.writeString(
+                areas.resolve("custom.yml"),
+                """
+                dont-edit-this:
+                  version: 2
+                timer: null
+                scatter-radius: 17
+                permanent-effects: ["speed:2"]
+                worlds:
+                  nether: {diameter: 3400, pregen-radius: 180}
+                """);
+        PluginLayoutMigrator.migrate(root);
+        assertFalse(Files.exists(areas));
+        games.load(paths.gamesFile().toFile());
+        for (String path :
+                java.util.List.of(
+                        "games.Bingo.rules.locale",
+                        "games.Bingo.rules.prefix",
+                        "games.MineHunt.rules.border",
+                        "games.MineHunt.rules.pregen")) assertFalse(games.contains(path), path);
+        var snapshot = GamesConfig.parse(games);
+        assertEquals(1050, games.getInt("games.Bingo.presets.custom.timer"));
+        assertEquals(17, games.getInt("games.Bingo.presets.custom.scatter-radius"));
+        assertEquals(
+                java.util.List.of("speed:2"),
+                games.getStringList("games.Bingo.presets.custom.permanent-effects"));
+        assertEquals(3400, snapshot.bingo().borders().netherDiameter());
+        assertEquals(180, snapshot.bingo().borders().netherRadius());
+        assertEquals(2500, snapshot.mineHunt().borders().netherDiameter());
+        assertEquals(123, snapshot.mineHunt().borders().endRadius());
+        String once = Files.readString(paths.gamesFile());
+        PluginLayoutMigrator.migrate(root);
+        assertEquals(once, Files.readString(paths.gamesFile()));
+    }
+
+    @Test
+    void importsCustomAreasOverShippedDefaultsButKeepsExplicitWorldOverrides() throws Exception {
+        var paths = PluginPaths.of(root);
+        Files.createDirectories(paths.configDir());
+        var games = PluginLayoutMigrator.bundled("games.yml");
+        games.set("games.Bingo.world.end.border", 6400);
+        games.set("games.MineHunt.rules.border.overworld", 8000);
+        games.save(paths.gamesFile().toFile());
+        var areas = Files.createDirectories(paths.bingoDir().resolve("areas"));
+        Files.writeString(
+                areas.resolve("bingo.yml"),
+                """
+                timer: 1200
+                worlds:
+                  overworld: {diameter: 8000}
+                  end: {diameter: 4200}
+                """);
+        PluginLayoutMigrator.migrate(root);
+        games.load(paths.gamesFile().toFile());
+        assertEquals(1200, games.getInt("games.Bingo.presets.bingo.timer"));
+        assertEquals(8000, games.getInt("games.Bingo.world.overworld.border"));
+        assertEquals(6400, games.getInt("games.Bingo.world.end.border"));
+        assertEquals(8000, games.getInt("games.MineHunt.world.overworld.border"));
+        assertFalse(Files.exists(areas));
+    }
+
+    @Test
+    void conflictingLegacyWorldSizesRemainRecoverable() throws Exception {
+        var paths = PluginPaths.of(root);
+        var areas = Files.createDirectories(paths.bingoDir().resolve("areas"));
+        for (String size : java.util.List.of("7000", "9000"))
+            Files.writeString(
+                    areas.resolve(size + ".yml"), "worlds: {overworld: {diameter: " + size + "}}");
+        assertThrows(IOException.class, () -> PluginLayoutMigrator.migrate(root));
+        assertTrue(Files.exists(areas.resolve("7000.yml")));
+        assertTrue(Files.exists(areas.resolve("9000.yml")));
+        assertFalse(Files.exists(paths.gamesFile()));
     }
 }

@@ -31,6 +31,7 @@ class DailyGameRegistryTest {
     void groupsAndPlayerMinimumsAreSeparateConditions() {
         var singleGroup =
                 Set.of(
+                        GameTypeEnum.MineHunt,
                         GameTypeEnum.AceRace,
                         GameTypeEnum.ParkourWarrior,
                         GameTypeEnum.LaserShowdown);

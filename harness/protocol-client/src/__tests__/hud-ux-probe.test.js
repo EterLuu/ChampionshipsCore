@@ -70,6 +70,7 @@ test('both modes reject tokens and legacy codes, only active spectators reject e
   for (const role of ['PLAYER', 'SPECTATOR']) {
     const live = { stage: 'PROGRESS', role };
     assert.equal(sidebarErrors('{title}', ['{score}', '&a行', '§x', '&#123456'], live).length, 5);
+    assert.equal(sidebarErrors("", ["<accent>选择阵营偏好"], live).length, 1);
     assert.equal(sidebarErrors('', ['无', '击杀：—', '无敌'], live).length, role === 'PLAYER' ? 0 : 2);
     assert.deepEqual(sidebarErrors('', ['—'], { stage: 'END', role }), []);
     assert.equal(sidebarErrors('', Array(16).fill(''), live).length, 1);
@@ -170,4 +171,29 @@ test('remote overview before telemetry checks the display without granting a pla
   assert.match(state.hud.errors[0], /dead spectator/);
   assert.equal(state.role, undefined);
   assert.equal(state.stage, undefined);
+});
+
+test('Paper 26.3 heterogeneous NBT list empty-key string wrappers count toward active player sidebar', () => {
+  const { score, show, flush, hud } = fixture();
+  const wrappedGameRow = {
+    type: 'compound',
+    value: {
+      text: { type: 'string', value: '' },
+      extra: {
+        type: 'list',
+        value: {
+          type: 'compound',
+          value: [
+            { '': { type: 'string', value: '当前游戏：' } },
+            { color: { type: 'string', value: 'aqua' }, bold: { type: 'byte', value: 1 }, text: { type: 'string', value: '霜冻纷争' } },
+          ],
+        },
+      },
+    },
+  };
+  score('§0', wrappedGameRow);
+  show('side');
+  flush();
+  assert.equal(hud.player, 1);
+  assert.deepEqual(hud.errors, []);
 });

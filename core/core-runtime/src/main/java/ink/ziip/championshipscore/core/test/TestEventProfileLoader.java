@@ -1,10 +1,10 @@
 package ink.ziip.championshipscore.core.test;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.protocol.BingoDifficulty;
-import ink.ziip.championshipscore.protocol.BingoMode;
-import ink.ziip.championshipscore.protocol.BingoRemix;
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.BingoDifficulty;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoMode;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 

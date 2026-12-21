@@ -79,7 +79,9 @@ class MapSidebarPresentationTest {
         assertEquals(full.dailyLobby(), old.dailyLobby());
         assertEquals(full.mapEdit(), old.mapEdit());
         assertEquals(full.mapStatus(), old.mapStatus());
-        assertEquals(full.bingoWorkerFields(), old.bingoWorkerFields());
+        assertEquals(
+                full.worldWorkerFields(ink.ziip.championshipscore.spi.game.GameTypeEnum.Bingo),
+                old.worldWorkerFields(ink.ziip.championshipscore.spi.game.GameTypeEnum.Bingo));
         for (GameTypeEnum game : GameTypeEnum.values())
             assertEquals(full.game(game), old.game(game));
         assertEquals("Custom spectator", old.value("game.spectator", "fallback"));

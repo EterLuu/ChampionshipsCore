@@ -18,7 +18,7 @@ import ink.ziip.championshipscore.games.battlebox.geometry.BattleBoxGeometry;
 import ink.ziip.championshipscore.games.battlebox.model.BBWeaponKitEnum;
 import ink.ziip.championshipscore.games.battlebox.presentation.BattleBoxSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.platform.bukkit.world.NearbyParticles;
+import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import net.kyori.adventure.text.format.TextDecoration;

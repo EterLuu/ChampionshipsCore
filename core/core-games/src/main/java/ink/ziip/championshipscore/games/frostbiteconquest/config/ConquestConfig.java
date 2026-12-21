@@ -12,10 +12,16 @@ import lombok.Setter;
 import org.bukkit.Location;
 import org.bukkit.util.Vector;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 
 @Getter
 public final class ConquestConfig extends BaseGameConfig {
+    public static final int SPAWN_COUNT = 16;
+    public static final int OBJECTIVE_COUNT = 14;
+    public static final int LEGACY_OBJECTIVE_COUNT = 13;
+
     private final String resourceName = "frostbite-conquest/map.yml";
     private final String folderName = "games/frostbite-conquest/";
 
@@ -43,9 +49,15 @@ public final class ConquestConfig extends BaseGameConfig {
     @ConfigOption(path = "supply-points")
     private List<ConfiguredLocation> supplyPoints;
 
+    @Setter
+    @ConfigOption(path = "item-points", nullable = true)
+    private List<ConfiguredLocation> tacticalSupplyPoints;
+
+    @Setter
     @ConfigOption(path = "bounds.min", nullable = true)
     private Vector areaPos1;
 
+    @Setter
     @ConfigOption(path = "bounds.max", nullable = true)
     private Vector areaPos2;
 
@@ -57,20 +69,47 @@ public final class ConquestConfig extends BaseGameConfig {
     public boolean isPrepareReady() {
         if (!super.isPrepareReady() || spectatorSpawnPoint == null) return false;
         try {
-            points(spawnPoints, 16);
-            points(objectives, 13);
+            points(spawnPoints, SPAWN_COUNT);
+            int objCount = objectives == null ? 0 : objectives.size();
+            if (objCount != OBJECTIVE_COUNT && objCount != LEGACY_OBJECTIVE_COUNT) return false;
+            points(objectives, objCount);
             if (supplyPoints == null || supplyPoints.isEmpty()) return false;
             points(supplyPoints, supplyPoints.size());
+            if (tacticalSupplyPoints != null && !tacticalSupplyPoints.isEmpty())
+                points(tacticalSupplyPoints, tacticalSupplyPoints.size());
             return true;
         } catch (IllegalArgumentException e) {
             return false;
         }
     }
 
+    public List<Location> objectiveLocations() {
+        int objCount = objectives == null ? 0 : objectives.size();
+        if (objCount != OBJECTIVE_COUNT && objCount != LEGACY_OBJECTIVE_COUNT)
+            throw new IllegalArgumentException(
+                    "Expected 14 (or legacy 13) objectives in " + areaName);
+        List<Location> resolved = locations(objectives, objCount);
+        if (resolved.size() == LEGACY_OBJECTIVE_COUNT) {
+            var padded = new java.util.ArrayList<>(resolved);
+            padded.add(resolved.getLast().clone());
+            return List.copyOf(padded);
+        }
+        return resolved;
+    }
+
+    public boolean dualHarborLayout() {
+        return objectives != null && objectives.size() == OBJECTIVE_COUNT;
+    }
+
     public List<Location> supplyLocations() {
         if (supplyPoints == null || supplyPoints.isEmpty())
             throw new IllegalArgumentException("Missing supply points");
         return locations(supplyPoints, supplyPoints.size());
+    }
+
+    public List<Location> tacticalLocations() {
+        if (tacticalSupplyPoints == null || tacticalSupplyPoints.isEmpty()) return List.of();
+        return locations(tacticalSupplyPoints, tacticalSupplyPoints.size());
     }
 
     @Override
@@ -90,8 +129,8 @@ public final class ConquestConfig extends BaseGameConfig {
     private List<ConfiguredLocation> points(List<ConfiguredLocation> values, int expected) {
         if (values == null
                 || values.size() != expected
-                || values.stream().anyMatch(java.util.Objects::isNull)
-                || new java.util.HashSet<>(values).size() != expected)
+                || values.stream().anyMatch(Objects::isNull)
+                || new HashSet<>(values).size() != expected)
             throw new IllegalArgumentException(
                     "Expected " + expected + " map anchors in " + areaName);
         return values.stream().map(s -> s.acceptWorld(runtimeWorldName())).toList();

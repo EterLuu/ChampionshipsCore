@@ -9,43 +9,30 @@ import net.kyori.adventure.text.format.TextColor;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-
+@org.junit.jupiter.api.extension.ExtendWith(
+        ink.ziip.championshipscore.core.config.ConfigurationStateExtension.class)
 class MessageServiceTest {
-    @TempDir Path directory;
 
     @Test
-    void bothLocalesProvideAllFrozenTimedRemixAnnouncements() throws Exception {
-        for (String locale : java.util.List.of("zh_CN", "en_US")) {
-            var service = ink.ziip.championshipscore.support.BingoMessages.open(directory, locale);
-            try {
-                assertEquals(
-                        "%arg2% / ready",
-                        MessageService.format("%arg1% / %arg2%", "%arg2%", "ready"));
-                org.junit.jupiter.api.Assertions.assertTrue(
-                        service.frozenTemplate("board.team_score").contains("{4}"));
-                org.junit.jupiter.api.Assertions.assertTrue(
-                        service.frozenTemplate("card.completed_at").contains("{0}"));
-                org.junit.jupiter.api.Assertions.assertTrue(
-                        net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-                                .plainText()
-                                .serialize(service.component("card.completed_at", "12:34"))
-                                .contains("12:34"));
-                for (String key :
-                        java.util.List.of(
-                                "remix.blind-revealed",
-                                "remix.finale-locked",
-                                "remix.variation-refreshed")) {
-                    org.junit.jupiter.api.Assertions.assertTrue(
-                            service.has(key), locale + ":" + key);
-                    org.junit.jupiter.api.Assertions.assertNotEquals(key, service.tr(key));
-                }
-            } finally {
-                service.close();
-            }
+    void catalogProvidesAllFrozenTimedRemixAnnouncements() throws Exception {
+        var service = MessageService.global();
+        assertEquals("%arg2% / ready", MessageService.format("%arg1% / %arg2%", "%arg2%", "ready"));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                service.frozenTemplate("board.team_score").contains("{4}"));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                service.frozenTemplate("card.completed_at").contains("{0}"));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                        .serialize(service.component("card.completed_at", "12:34"))
+                        .contains("12:34"));
+        for (String key :
+                java.util.List.of(
+                        "remix.blind-revealed",
+                        "remix.finale-locked",
+                        "remix.variation-refreshed")) {
+            org.junit.jupiter.api.Assertions.assertTrue(service.has(key), key);
+            org.junit.jupiter.api.Assertions.assertNotEquals(key, service.tr(key));
         }
     }
 
@@ -72,27 +59,35 @@ class MessageServiceTest {
     }
 
     @Test
-    void partialLocaleKeepsSameLanguageDefaultsAndEmptyOverridesAcrossReloads() throws Exception {
-        Files.createDirectories(directory.resolve("games/bingo/lang"));
-        var bundled = BundledYaml.load("bingo/lang/en_US.yml");
+    void reloadReplacesOnlyConfiguredTextAndPreservesEmptyOverrides() throws Exception {
+        var service = MessageService.global();
+        var config = ink.ziip.championshipscore.support.MessageConfigurations.defaults();
+        var defaults = BundledYaml.load("message.yml");
         var partial = new YamlConfiguration();
-        partial.set("dont-edit-this.version", bundled.getInt("dont-edit-this.version"));
-        partial.set("card.title", "");
-        partial.save(directory.resolve("games/bingo/lang/en_US.yml").toFile());
-        var service = ink.ziip.championshipscore.support.BingoMessages.open(directory, "en_US");
-        try {
-            assertEquals("", service.tr("card.title"));
-            assertEquals(
-                    MessageService.color(bundled.getString("compass.menu_title")),
-                    service.tr("compass.menu_title"));
-            partial.set("card.title", null);
-            partial.save(directory.resolve("games/bingo/lang/en_US.yml").toFile());
-            service.reload("", "en_US");
-            assertEquals(
-                    MessageService.color(bundled.getString("card.title")),
-                    service.tr("card.title"));
-        } finally {
-            service.close();
-        }
+        partial.set("games.Bingo.card.title", "");
+        partial.set("games.Bingo.task.family.custom-dye", "Custom");
+        partial.set("games.Bingo.teleport.no-teammates", "Nobody");
+        partial.set("games.Bingo.mode.points.lore", java.util.List.of("First", "Second %arg1%"));
+        config.loadFromConfiguration(partial);
+        assertEquals("", service.tr("card.title"));
+        assertEquals("Custom", service.tr("task.family.custom_dye"));
+        assertEquals("Nobody", service.tr("compass.no_teammates"));
+        assertEquals(
+                java.util.List.of("First", "Second value"),
+                service.lines("mode.points.lore", "value"));
+        assertEquals(
+                MessageService.color(defaults.getString("games.Bingo.compass.menu-title")),
+                service.tr("compass.menu_title"));
+        partial.set("games.Bingo.mode.points.lore", "Single");
+        partial.set("games.Bingo.card.title", null);
+        config.loadFromConfiguration(partial);
+        assertEquals(java.util.List.of("Single"), service.lines("mode.points.lore"));
+        assertEquals(
+                MessageService.color(defaults.getString("games.Bingo.card.title")),
+                service.tr("card.title"));
+        partial.set("games.Bingo.mode.points.lore", java.util.List.of(7));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> config.loadFromConfiguration(partial));
+        assertEquals(java.util.List.of("Single"), service.lines("mode.points.lore"));
     }
 }

@@ -6,8 +6,8 @@ import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.bingo.task.ItemTask;
 import ink.ziip.championshipscore.games.bingo.task.TaskData;
 import ink.ziip.championshipscore.games.bingo.task.TaskGenerator;
-import ink.ziip.championshipscore.protocol.BingoRemix;
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 
 import org.bukkit.Material;

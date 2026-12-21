@@ -136,7 +136,8 @@ class MatchWorldTest extends TemplateWorldFixture {
     @Test
     void everyGameAdmitsAPublishedWorldAndUnbindsOnRelease() throws Exception {
         for (var game : GameTypeEnum.values()) {
-            if (game == GameTypeEnum.Bingo) continue;
+            if (!ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.isTemplateManaged(
+                    game)) continue;
             var id = new MapTemplateId(game, "sample");
             var area = new Slot(plugin, id);
             assertFalse(area.hasPublishedTemplate());

@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.spi.game.bingo;
 
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 
 import java.util.List;
@@ -12,7 +12,12 @@ public record BingoStartRequest<T>(
         boolean showIntroduction,
         GameRunMode runMode,
         List<T> teams,
-        BingoVariantRules variant) {
+        BingoVariantRules variant)
+        implements ink.ziip.championshipscore.spi.game.world.WorldStartRequest<T> {
+    public ink.ziip.championshipscore.spi.game.GameTypeEnum game() {
+        return ink.ziip.championshipscore.spi.game.GameTypeEnum.Bingo;
+    }
+
     public BingoStartRequest(String area, boolean showIntroduction, GameRunMode runMode) {
         this(area, showIntroduction, runMode, List.of(), BingoVariantRules.FIXED_POINTS);
     }

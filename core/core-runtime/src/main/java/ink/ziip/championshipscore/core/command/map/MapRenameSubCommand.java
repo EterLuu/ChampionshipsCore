@@ -40,7 +40,9 @@ public final class MapRenameSubCommand extends BaseSubCommand {
             return true;
         }
         GameTypeEnum game = parseGame(args[0]);
-        if (game == null) {
+        if (game == null
+                || !ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.isTemplateManaged(
+                        game)) {
             CoreMessages.sendAdminError(
                     sender,
                     MapEditorMessages.MAP_EDITOR_COMMAND_UNKNOWN_GAME.replace(
@@ -80,11 +82,19 @@ public final class MapRenameSubCommand extends BaseSubCommand {
     }
 
     private List<String> gameNames() {
-        return enabledGameNames();
+        return enabledGameNames().stream()
+                .filter(
+                        n ->
+                                ink.ziip.championshipscore.spi.world.TemplateConsumptionMode
+                                        .isTemplateManaged(parseGame(n)))
+                .toList();
     }
 
     private List<String> allGameNames() {
         return java.util.Arrays.stream(GameTypeEnum.values())
+                .filter(
+                        ink.ziip.championshipscore.spi.world.TemplateConsumptionMode
+                                ::isTemplateManaged)
                 .map(GameTypeEnum::commandName)
                 .toList();
     }

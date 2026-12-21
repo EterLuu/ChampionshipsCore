@@ -65,14 +65,6 @@ public final class MapRenameService {
         BaseGameConfig config = manager.getMapConfig(oldName);
         String oldDisplayName = config.getAreaName();
 
-        if (game == GameTypeEnum.Bingo
-                && Files.exists(plugin.paths().bingoAreasDir().resolve(newName + ".yml"))) {
-            CoreMessages.sendAdminError(
-                    sender,
-                    MapEditorMessages.MAP_EDITOR_RENAME_TARGET_CONFIG_EXISTS.replace(
-                            "%file%", newName + ".yml"));
-            return;
-        }
         if (TemplateConsumptionMode.isTemplateManaged(game)) {
             try {
                 if (newName.startsWith("_")) throw new IllegalArgumentException();
@@ -245,18 +237,7 @@ public final class MapRenameService {
                 new Rollback(
                         MessageConfig.logText("logs.studio.rename.points-restore-failed"),
                         restorePoints::run));
-        if (context.game() == GameTypeEnum.Bingo) {
-            Path dir = plugin.paths().bingoAreasDir();
-            var file =
-                    MapConfigFileRename.rename(
-                            dir.resolve(context.oldName() + ".yml"),
-                            dir.resolve(context.newName() + ".yml"),
-                            context.newName());
-            undo.push(
-                    new Rollback(
-                            MessageConfig.logText("logs.studio.rename.config-restore-failed"),
-                            () -> MapConfigFileRename.rollback(file)));
-        } else renameTemplate(context, undo);
+        renameTemplate(context, undo);
         runOnMain(() -> registerTarget(context, undo));
     }
 

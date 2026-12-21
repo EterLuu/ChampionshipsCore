@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
-import ink.ziip.championshipscore.protocol.BingoPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 import ink.ziip.championshipscore.shared.presentation.PlayerListPresentation;
 import ink.ziip.championshipscore.support.BundledYaml;
 import ink.ziip.championshipscore.support.TestObjects;
@@ -34,7 +34,7 @@ class PlayerListMenuConfigTest {
         assertEquals(
                 current,
                 PlayerListPresentation.teammates(
-                        new BingoPresentation(
+                        new WorldMatchPresentation(
                                 current.attributes(PlayerListPresentation.TEAMMATE_PREFIX))));
         assertEquals(34, current.layout().pageCount(101));
         assertEquals(3, current.items().get("player").lore().size());
@@ -69,7 +69,7 @@ class PlayerListMenuConfigTest {
         assertEquals(
                 current,
                 PlayerListPresentation.spectator(
-                        new BingoPresentation(
+                        new WorldMatchPresentation(
                                 current.attributes(PlayerListPresentation.SPECTATOR_PREFIX))));
         document.set(root + ".items.player.lore", List.of());
         assertTrue(PlayerListMenuConfig.spectatorPlayers().items().get("player").lore().isEmpty());

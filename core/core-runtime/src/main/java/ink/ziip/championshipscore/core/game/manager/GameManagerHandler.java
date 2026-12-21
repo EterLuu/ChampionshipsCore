@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 
 import org.bukkit.GameMode;
 import org.bukkit.World;
@@ -127,12 +128,12 @@ public class GameManagerHandler extends BaseListener {
             return;
         }
         // Native /gamemode spectator is not a match admission or a normal lobby return.
-        if (player.getGameMode() == GameMode.SPECTATOR) return;
+        if (SpectatorStateService.isSpectatorMode(player.getGameMode())) return;
 
         // No current match owns the player. Drop stale items and effects from a previous run.
         player.getInventory().clear();
         PlayerStateService.clearEffects(player);
-        // A Bingo worker may have routed the player before its entity-scheduled spectator cleanup
+        // A world worker may have routed the player before its entity-scheduled spectator cleanup
         // ran.  The lobby is the authoritative fallback, so never carry flight permission across
         // a server transfer even when the remote side lost that race.
         PlayerStateService.disableFlight(player);
@@ -181,7 +182,7 @@ public class GameManagerHandler extends BaseListener {
         }
         if (plugin.getGameManager().getEventRouter().activeArea(moving.getUniqueId()) != null)
             return;
-        if (moving.getGameMode() == GameMode.SPECTATOR
+        if (SpectatorStateService.isSpectatorMode(moving.getGameMode())
                 || event.getTo() == null
                 || event.getTo().getY() > 0D
                 || !lobbyAvailable()) return;

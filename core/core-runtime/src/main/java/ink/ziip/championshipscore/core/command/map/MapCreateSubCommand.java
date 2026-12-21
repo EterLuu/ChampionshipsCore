@@ -30,6 +30,8 @@ public final class MapCreateSubCommand extends BaseSubCommand {
         boolean clone = args.length == 4 && args[2].equalsIgnoreCase("--clone");
         boolean from = args.length == 4 && args[2].equalsIgnoreCase("--from-world");
         if (game == null
+                || !ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.isTemplateManaged(
+                        game)
                 || args.length != 2
                         && (!(clone || from) || !TemplateConsumptionMode.isTemplateManaged(game)))
             sendUsage(sender);
@@ -45,7 +47,12 @@ public final class MapCreateSubCommand extends BaseSubCommand {
             CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 1)
             return complete(
-                    Arrays.stream(GameTypeEnum.values()).map(GameTypeEnum::commandName).toList(),
+                    Arrays.stream(GameTypeEnum.values())
+                            .filter(
+                                    ink.ziip.championshipscore.spi.world.TemplateConsumptionMode
+                                            ::isTemplateManaged)
+                            .map(GameTypeEnum::commandName)
+                            .toList(),
                     args[0]);
         if (args.length < 3) return List.of();
         var game = GameTypeEnum.fromCommand(args[0]);
@@ -66,7 +73,7 @@ public final class MapCreateSubCommand extends BaseSubCommand {
                         name ->
                                 WorldManager.isValidWorldName(name)
                                         && !EphemeralWorldClone.reserved(name)
-                                        && !WorldManager.isBingoWorldName(name)
+                                        && !WorldManager.isManagedWorldName(name)
                                         && plugin.getServer().getWorld(name) == null
                                         && !worlds.virtualization().leased(name)
                                         && !worlds.virtualization().mounting(name)

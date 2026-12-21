@@ -27,8 +27,6 @@ class PresentationUnificationGuardTest {
                     "scoreboards.yml",
                     "rules.yml",
                     "config.yml",
-                    "bingo/lang/zh_CN.yml",
-                    "bingo/lang/en_US.yml",
                     "auth-bridge",
                     "auth-proxy");
     private static final Pattern BARE_HEX = Pattern.compile("(?i)#[0-9a-f]{6}");
@@ -178,7 +176,7 @@ class PresentationUnificationGuardTest {
                 java.util.Arrays.stream(GameTypeEnum.values())
                         .map(GameTypeEnum::configurationName)
                         .collect(java.util.stream.Collectors.toSet());
-        assertEquals(21, names.size());
+        assertEquals(22, names.size());
         assertEquals(names, messages.getConfigurationSection("catalog.games").getKeys(false));
         for (GameTypeEnum game : GameTypeEnum.values()) {
             String key = "catalog.games." + game.configurationName();

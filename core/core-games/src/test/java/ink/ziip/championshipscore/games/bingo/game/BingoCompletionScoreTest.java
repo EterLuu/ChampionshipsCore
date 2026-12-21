@@ -18,8 +18,25 @@ import ink.ziip.championshipscore.games.bingo.task.StatisticTask;
 import ink.ziip.championshipscore.games.bingo.task.TaskData;
 import ink.ziip.championshipscore.games.bingo.task.TaskGenerator;
 import ink.ziip.championshipscore.games.bingo.task.pool.Dimension;
-import ink.ziip.championshipscore.platform.bukkit.bingo.BingoRidingTravel;
-import ink.ziip.championshipscore.protocol.*;
+import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoRidingTravel;
+import ink.ziip.championshipscore.protocol.MatchManifest;
+import ink.ziip.championshipscore.protocol.MatchRunMode;
+import ink.ziip.championshipscore.protocol.ProtocolVersion;
+import ink.ziip.championshipscore.protocol.bingo.BingoDifficulty;
+import ink.ziip.championshipscore.protocol.bingo.BingoTaskSpec;
+import ink.ziip.championshipscore.protocol.bingo.CompletionObservation;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoIntroductionMode;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoMode;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRuntimeRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoScoringRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoStartRules;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.codec.BinaryProtocolCodec;
+import ink.ziip.championshipscore.protocol.model.ParticipantRole;
+import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
+import ink.ziip.championshipscore.protocol.model.TeamSnapshot;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 
 import org.bukkit.Material;
 import org.bukkit.Statistic;
@@ -597,7 +614,7 @@ class BingoCompletionScoreTest {
                                     BingoIntroductionMode.ADVENTURE,
                                     null,
                                     null,
-                                    new BingoPresentation(java.util.Map.of())),
+                                    new WorldMatchPresentation(java.util.Map.of())),
                             BingoManifestFactory.freezeDeck(
                                     round,
                                     List.of(red, blue),

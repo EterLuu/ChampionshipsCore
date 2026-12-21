@@ -1,8 +1,8 @@
 package ink.ziip.championshipscore.core.presentation.bingo;
 
-import ink.ziip.championshipscore.protocol.BingoDifficulty;
-import ink.ziip.championshipscore.protocol.BingoRemix;
-import ink.ziip.championshipscore.protocol.BingoVariantRules;
+import ink.ziip.championshipscore.protocol.bingo.BingoDifficulty;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 
 import java.util.List;
 import java.util.Locale;

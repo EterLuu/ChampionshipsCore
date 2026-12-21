@@ -188,6 +188,7 @@
                             <include>ink.ziip:championships-core-games</include>
                             <include>ink.ziip:championships-common</include>
                             <include>ink.ziip:championships-bingo-engine</include>
+                            <include>ink.ziip:championships-minehunt-rules</include>
                             <include>ink.ziip:championships-platform-bukkit</include>
                             <include>ink.ziip:championships-redis</include>
                             <include>io.lettuce:lettuce-core</include>

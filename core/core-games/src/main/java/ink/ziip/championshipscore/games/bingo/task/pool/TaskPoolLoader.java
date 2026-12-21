@@ -4,7 +4,7 @@ import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.bingo.task.PotionTask;
-import ink.ziip.championshipscore.protocol.BingoEventTrigger;
+import ink.ziip.championshipscore.protocol.bingo.BingoEventTrigger;
 
 import org.bukkit.Material;
 import org.bukkit.Statistic;

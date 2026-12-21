@@ -1,8 +1,9 @@
 package ink.ziip.championshipscore.redis;
 
-import ink.ziip.championshipscore.protocol.BinaryProtocolCodec;
-import ink.ziip.championshipscore.protocol.DeterministicIds;
 import ink.ziip.championshipscore.protocol.MatchManifest;
+import ink.ziip.championshipscore.protocol.ProtocolVersion;
+import ink.ziip.championshipscore.protocol.codec.BinaryProtocolCodec;
+import ink.ziip.championshipscore.protocol.codec.DeterministicIds;
 import ink.ziip.championshipscore.protocol.transport.MatchInboundMessage;
 
 import java.util.Base64;
@@ -20,6 +21,17 @@ public final class RedisMatchMessageCodec {
 
     RedisMatchMessageCodec(BinaryProtocolCodec codec) {
         this.codec = Objects.requireNonNull(codec, "codec");
+    }
+
+    MatchInboundMessage decode(Map<String, String> fields, RedisTransportConfig config) {
+        var decoded = decode(fields);
+        if (!config.slotId().equals(decoded.slotId())
+                || !config.workerId().equals(fields.getOrDefault("workerId", config.workerId())))
+            throw new IllegalArgumentException("Redis world message on wrong stream");
+        if (decoded instanceof MatchInboundMessage.Manifest m
+                && !m.manifest().workerId().equals(config.workerId()))
+            throw new IllegalArgumentException("Manifest belongs to a different worker");
+        return decoded;
     }
 
     public MatchInboundMessage decode(Map<String, String> fields) {
@@ -56,6 +68,26 @@ public final class RedisMatchMessageCodec {
                 || metadataEpoch != decoded.epoch()) {
             throw new IllegalArgumentException(
                     "Redis metadata does not match binary payload identity");
+        }
+        int version =
+                switch (decoded) {
+                    case MatchInboundMessage.Manifest m -> m.manifest().protocolVersion();
+                    case MatchInboundMessage.Event e -> e.event().protocolVersion();
+                    case MatchInboundMessage.Command c -> c.command().protocolVersion();
+                };
+        if (version >= ProtocolVersion.WORLD_GAMES
+                || fields.containsKey("slotId")
+                || fields.containsKey("gameType")) {
+            if (!decoded.slotId().equals(required(fields, "slotId"))
+                    || !decoded.gameType().name().equals(required(fields, "gameType")))
+                throw new IllegalArgumentException("Redis slot or game does not match payload");
+            String worker = required(fields, "workerId");
+            if (decoded instanceof MatchInboundMessage.Manifest m
+                    && !worker.equals(m.manifest().workerId()))
+                throw new IllegalArgumentException("Redis worker does not match manifest");
+            if (decoded instanceof MatchInboundMessage.Command c
+                    && !c.command().type().name().equals(required(fields, "commandType")))
+                throw new IllegalArgumentException("Redis command type does not match payload");
         }
         return decoded;
     }

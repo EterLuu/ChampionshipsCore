@@ -47,7 +47,11 @@ class TemplateModeWiringTest {
         assertThrows(IllegalArgumentException.class, () -> defaultFor(Bingo));
         var names = new HashSet<String>();
         for (var game : GameTypeEnum.values()) {
-            if (game == Bingo) continue;
+            if (game == Bingo || game == MineHunt) {
+                assertFalse(isTemplateManaged(game));
+                assertThrows(IllegalArgumentException.class, () -> defaultFor(game));
+                continue;
+            }
             assertTrue(isTemplateManaged(game));
             assertNotEquals(shared.contains(game), fresh.contains(game));
             assertSame(

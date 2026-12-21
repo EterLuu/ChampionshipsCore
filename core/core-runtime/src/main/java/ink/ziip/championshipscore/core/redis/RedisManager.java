@@ -7,7 +7,8 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.redis.sync.DatabaseSyncDomain;
 import ink.ziip.championshipscore.core.redis.sync.DatabaseSyncEvent;
-import ink.ziip.championshipscore.protocol.CrossServerChatMessage;
+import ink.ziip.championshipscore.protocol.GameType;
+import ink.ziip.championshipscore.protocol.model.CrossServerChatMessage;
 import ink.ziip.championshipscore.protocol.transport.DeliveryDisposition;
 import ink.ziip.championshipscore.protocol.transport.DeliveryHandler;
 import ink.ziip.championshipscore.protocol.transport.MatchInboundMessage;
@@ -359,11 +360,20 @@ public final class RedisManager extends BaseManager {
             @NotNull String workerId,
             @NotNull DeliveryHandler<MatchInboundMessage> handler,
             @NotNull java.util.function.Consumer<Throwable> errors) {
+        return createMatchEventConsumer(workerId, GameType.BINGO.slotId(), handler, errors);
+    }
+
+    /** Independent Redis read and reclaim loops keep a stalled slot from blocking its neighbour. */
+    public RedisMatchConsumer createMatchEventConsumer(
+            @NotNull String workerId,
+            @NotNull String slotId,
+            @NotNull DeliveryHandler<MatchInboundMessage> handler,
+            @NotNull java.util.function.Consumer<Throwable> errors) {
         requireReady();
-        RedisTransportConfig transportConfig = matchTransportConfig(workerId);
+        RedisTransportConfig transportConfig = matchTransportConfig(workerId).withSlot(slotId);
         RedisConsumerConfig consumerConfig =
                 new RedisConsumerConfig(
-                        RedisGroupNames.bingoEvents(configuredGroupPrefix, instanceId),
+                        RedisGroupNames.worldEvents(configuredGroupPrefix, instanceId),
                         instanceId,
                         64,
                         Duration.ofMillis(configuredBlockTimeoutMillis),

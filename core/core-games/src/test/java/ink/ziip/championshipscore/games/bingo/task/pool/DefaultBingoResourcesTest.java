@@ -10,7 +10,7 @@ import ink.ziip.championshipscore.games.bingo.task.CardDisplayInfo;
 import ink.ziip.championshipscore.games.bingo.task.EventSubject;
 import ink.ziip.championshipscore.games.bingo.task.EventTask;
 import ink.ziip.championshipscore.games.bingo.task.OneOfTask;
-import ink.ziip.championshipscore.protocol.BingoContentCatalog;
+import ink.ziip.championshipscore.protocol.bingo.BingoContentCatalog;
 
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -271,11 +271,11 @@ class DefaultBingoResourcesTest {
                         Material.valueOf(
                                 "WHITE_" + family.getValue().toUpperCase(java.util.Locale.ROOT)),
                         task.getDisplayMaterial(CardDisplayInfo.DEFAULT));
-                for (String locale : List.of("zh_CN", "en_US")) {
-                    assertNotNull(
-                            resourceYaml("/bingo/lang/" + locale + ".yml")
-                                    .getString("task.family." + family.getValue()));
-                }
+                assertNotNull(
+                        resourceYaml("/message.yml")
+                                .getString(
+                                        "games.Bingo.task.family."
+                                                + family.getValue().replace('_', '-')));
                 assertEquals(
                         entries, RemoteBingoContent.filter(new TaskPoolSpec(entries)).entries());
             }

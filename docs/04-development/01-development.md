@@ -1,35 +1,52 @@
 # 架构总览与开发指南
 
-CC 2.0 以 Java 25 构建。根 `pom.xml` 聚合 12 个子模块，连同根项目组成 13 个 Maven reactor 项目。模块路径按职责分两级。Node 24 客户端独立安装与测试。
+CC 2.0 以 Java 25 构建。根 `pom.xml` 聚合 13 个子模块，连同根项目组成 14 个 Maven reactor 项目。模块路径按职责分两级。Node 24 客户端独立安装与测试。
 
 ## 模块与依赖方向
 
 | 功能 | 所在位置 |
 | --- | --- |
 | 比赛协议、manifest、命令和事件 | `shared/common` |
-| 不依赖 Bukkit 的 Bingo 判题和计分 | `bingo/bingo-rules` |
+| 不依赖 Bukkit 的 Bingo 判题和计分 | `world/bingo-rules` |
 | Core/Worker 共用的 Bukkit 行为、玩家呈现和调度 | `shared/platform-bukkit` |
 | Redis 连接、发布与消费 | `shared/redis` |
-| 远程 Bingo 会话、世界和命令 | `bingo/bingo-worker` |
+| 速通猎人分队、方向量化和结算 | `world/minehunt-rules` |
+| 远程 Bingo 与速通猎人会话、世界和命令 | `world/world-worker` |
 | 宿主接口、游戏契约、身份事件与测试租约 | `core/core-spi` |
 | 地图接口、赛程、队伍、DAILY、通用命令和持久化 | `core/core-runtime` |
 | 具体游戏、地图编辑流程、蓝图命令和游戏占位符 | `core/core-games` |
 | Bukkit 入口、生命周期装配、插件描述和最终打包 | `core/core-plugin` |
 | 登录准入和 UUID 资料同步 | `auth/auth-proxy`、`auth/auth-bridge` |
-| 可丢弃环境的压力插件 | `bingo/bingo-loadtest` |
+| 可丢弃环境的压力插件 | `world/world-loadtest` |
 | 协议客户端、resident 和测试驱动 | `harness/protocol-client`，独立运行 Node 测试 |
 
 `core-games` 依赖 `core-runtime`，两者共用 `core-spi`。运行时只调用 SPI 和能力接口，禁止反向依赖 `core-games` 或用 `instanceof` 转为具体游戏。`core-plugin` 通过 `GameRegistry`、`CommandContributor` 和 `PlaceholderContributor` 组装实现。游戏内用 `manager(GameModule.ACE_RACE)` 查询已知类型，动态查询用 `getAreaManager(game)`。
 
-CC 2.0 将 21 个游戏的注册、运行和展示分开。按[场地与会话矩阵](06-game-integration.md#二十一项游戏场地与会话架构矩阵)定位具体实现。
+CC 2.0 将 22 个游戏的注册、运行和展示分开。按[场地与会话矩阵](06-game-integration.md#二十二项游戏场地与会话架构矩阵)定位具体实现。
 
 - `ArenaSlotManager<C, S>` 统一注册、查询和释放常驻 `ArenaSlot<C>`。场地持有副本身份，`VenueLayout` 描述空间，`SubArenaScalingPolicy` 按轮次解析选区。
-- 每次本地准入通过 `SessionFactory` 创建 `MatchSession<C>`。`<Game>Session` 保存玩法进度，`BoutFlow` 驱动局内分局。`RemoteBingoSlot` 只代表一次远端执行，实际会话归 Worker。
+- 每次本地准入通过 `SessionFactory` 创建 `MatchSession<C>`。`<Game>Session` 保存玩法进度，`BoutFlow` 驱动局内分局。`RemoteBingoSlot` 和 `RemoteMineHuntSlot` 都继承 `RemoteWorldSlot`，各自只代表一次远端执行，实际会话归 Worker。
 - 会话通过 `EventScope` 将 `<Game>Events` 注册到 `ScopedEventRouter`，`MatchProtectionTrait` 接入被动保护。`<Game>Sidebar` 按查看者读取会话。释放顺序见[比赛生命周期](07-match-lifecycle.md#展示结束与会话释放)。
 
 `scripts/check-source-layout.py` 检查生产 Java 汉字、模块反向依赖、退役基类与旧玩法文件名。游戏会话和场地不得直接调用 Bukkit 的 `runTask*`。局内任务交给 `PhaseGraph`、`RoundTasks`，场地与地图恢复归 `SlotLifecycle`、`GameMapLifecycle`。`scripts/check-docs.py` 核对索引、标题、路径、表格和配置，按源码检查行内类型（含 `*Slot`、`*Sidebar`、`*Scope`、`*Events`），无条件拒绝七个退役标识符。具体范围见[脚本检查](../../scripts/README.md#开发检查)。
 
 生产包只有一个所属模块，`api.team` 归 `core-runtime`。`games/<game>/` 根包保留注册 Manager，按需拆分配置、运行、模型、几何、机制和展示。JUnit 与夹具放所属模块的 `src/test/java`，测试跟随生产包，跨模块装配测试归 `core/core-plugin` 的根包或 `integration` 包。移动包同步调整导入、反射、资源、脚本和测试，执行干净构建，防止遗留 class 或漏跑用例。
+
+### 世界游戏包结构
+
+下表包名相对 `ink.ziip.championshipscore`。排查跨服问题时，先按场次和槽定位会话，再沿路由、传输和结算链路检查。测试与目标类放在同一模块的对应测试包。
+
+| 范围 | 源码入口与职责 |
+| --- | --- |
+| 协议 | `protocol` 保存信封与状态机。通用快照和边界在 `protocol.model`，序列化与确定性标识在 `protocol.codec`，消息传输在 `protocol.transport`。两种载荷分属 `protocol.bingo` 与 `protocol.minehunt`，Bingo 规则在 `protocol.bingo.rules`。 |
+| Core 跨服执行 | `games.world.execution` 管理匹配、席位与观众。Bingo 轮间交接与计分在 `games.world.bingo`。 |
+| 日常匹配 | `core.daily` 保留管理器、会话和准入契约。排队与分队在 `core.daily.queue`，小队在 `core.daily.party`，大厅和菜单分别在 `core.daily.lobby` 与 `core.daily.gui`。统计和网站同步分别归 `core.daily.stats` 与 `core.daily.web`。适配器与持久化条目沿用 `core.daily.adapter`、`core.daily.entry`。 |
+| 世界管理 | `platform.bukkit.world` 持有世界组、槽与预生成队列。挂载和退役、门户路由、结构盐与散布分别归 `lifecycle`、`portal`、`generation` 子包。 |
+| 速通猎人 | `minehunt.rules` 的 `faction`、`tracking`、`replay` 负责纯 Java 分队、方向量化与结算。Bukkit 的位置快照与指南针在 `platform.bukkit.minehunt.tracking`，事件和虚拟箱子在 `platform.bukkit.minehunt.mechanics`。 |
+| Bingo | `platform.bukkit.bingo` 下按 `objective`、`kit`、`world`、`presentation` 和 `map` 区分目标观察、物资、世界行为、展示和地图渲染。 |
+| 执行端 | 入口为 `WorldWorkerPlugin`，会话归 `worker.session`，两款游戏分别在 `worker.runtime.bingo` 和 `worker.runtime.minehunt`。详见 [Worker 指南](../../world/world-worker/README.md)。 |
+
+`scripts/check-source-layout.py` 用 `DOMAIN_ROOTS` 校验根包职责。扩展玩法时把实现放入对应领域子包，跨包调用只公开所需操作。
 
 ### 外部二进制契约
 
@@ -49,7 +66,7 @@ CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.cha
 
 1. 每次启用由 `ChampionshipsCore` 先执行 `PluginLayoutMigrator`，再创建 `CoreServices`。服务通过构造参数与 `RuntimePlugin` 取得依赖，内部禁止通过 `getInstance()` 查找插件。`LifecycleGraph` 按显式依赖构建有向无环图（DAG），检查缺失依赖与环，按依赖顺序启动、逆序回收，覆盖启动中途失败。
 2. 配置生效后构造管理器。`DatabaseManager.loadAsync()` 异步建池和迁移，成功后回主线程激活业务服务。`GameManager.load()` 注册地图定义、题库和蓝图。`isLoaded()` 仅表示装配进度，登录准入仍由 `BootstrapAdmissionGate` 控制。
-3. `CoreServices.awaitStartupReadiness()` 异步等待 `GameManager.whenInitialMapsLoaded()`。启用 Redis 时并行等待 Redis 就绪和 `RemoteBingoManager` 首次激活。只有传输分支受 10 秒上限约束，超时或失败记录降级并保留后台重试。初始地图仍须完成，禁止在主线程阻塞等待。
+3. `CoreServices.awaitStartupReadiness()` 异步等待 `GameManager.whenInitialMapsLoaded()`。启用 Redis 时并行等待 Redis 就绪和 `RemoteWorldManager` 首次激活。只有传输分支受 10 秒上限约束，超时或失败记录降级并保留后台重试。初始地图仍须完成，禁止在主线程阻塞等待。
 4. 返回主线程复核插件与启动代次，开放准入并记录 `[Bootstrap] 启动 | 加载完成`。过期回调不得开放新一代服务。远程开局另查 Worker 和控制面就绪。
 
 ## 数据目录
@@ -59,7 +76,7 @@ CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.cha
 | 入口 | 归属 |
 | --- | --- |
 | `config.yml` | v2 的启动参数、模式、数据库与跨服配置 |
-| `config/` | 21 项游戏配置、消息、GUI、赛程、侧栏和规则介绍 |
+| `config/` | 22 项游戏配置、消息、GUI、赛程、侧栏和规则介绍 |
 | `games/` | Bingo、共享蓝图、结构及教学参数 |
 | `templates/` | 本地地图的草稿与不可变发布版 |
 | `state/` | 默认 SQLite 库、积分日志、编辑工作区与导出 |
@@ -71,7 +88,7 @@ CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.cha
 
 [配置参考](../03-operations/01-configuration-reference.md)列出各文件的版本和升级入口。`config/games.yml` v2 由 `GamesConfig` 解析游戏开关、地图池、日常、榜单、规则和分值。`config/rules.yml` v2 统一介绍与公告，`config/scoreboards.yml` v2 统一大厅和游戏原生侧栏。
 
-版本化配置统一以 `dont-edit-this.version: 2` 为基线，含两种 Bingo 语言、配套插件、模板和材料清单。维护[模板版本与兼容性](05-world-templates-and-virtualization.md#模板版本与兼容性)时，分别测试内容修订和世界指纹，覆盖旧世界禁用硬链接、`/cc map upgrade-world` 试运行、独立副本发布和回滚。
+版本化配置统一以 `dont-edit-this.version: 2` 为基线，含统一消息、配套插件、模板和材料清单。维护[模板版本与兼容性](05-world-templates-and-virtualization.md#模板版本与兼容性)时，分别测试内容修订和世界指纹，覆盖旧世界禁用硬链接、`/cc map upgrade-world` 试运行、独立副本发布和回滚。
 
 `PluginLayoutMigrator.migrate` 在服务装配前核验可写文件。`BaseConfigurationFile` 在初始化和恢复时先调用 `beforeValidateVersion`，再核验当前版本。配套插件的 `migrateIfNeeded` 同样使用 `ConfigUpgrade.upgrade`。新增版本时固定原基线，按顺序追加 v → v+1 的内存操作并同步资源和加载器。每步只修改声明的键，显式删除退役项，保留自定义内容。全部成功后才原子替换。测试当前版本重复加载、跨步升级、失败保留原文和越界拒绝。
 
@@ -104,9 +121,9 @@ var view = config.runtimeView(mounted.getName(), dx, dz);
 var point = view.runtimePoint(raw);
 ```
 
-`runtimeView` 只在运行视图中绑定世界并平移 X/Z。[Map Studio](../02-games/03-map-editing.md) 不提供世界绑定步骤。模板目标通过 `bindActiveRuntimeWorld` 在内存中解析临时世界，偏移为零，世界标识不写入 YAML。Bingo 两种执行模式均留在大厅编辑。已投影的坐标列表不能再次应用偏移。详见[世界虚拟化契约](05-world-templates-and-virtualization.md#模板局部坐标)。
+`runtimeView` 只在运行视图中绑定世界并平移 X/Z。[Map Studio](../02-games/03-map-editing.md) 不提供世界绑定步骤。模板目标通过 `bindActiveRuntimeWorld` 在内存中解析临时世界，偏移为零，世界标识不写入 YAML。两款世界游戏不进入工作室。已投影的坐标列表不能再次应用偏移。详见[世界虚拟化契约](05-world-templates-and-virtualization.md#模板局部坐标)。
 
-只有 `config.yml` 的 `lobby.location` 和 `games/bingo/areas/<map>.yml` 的坐标使用 `{world, x, y, z, yaw, pitch}`。这些位置使用 `LocationConfig.write` 保留未加载的世界标识。`LobbyReturnLocations` 独立编解码玩家 PDC 返回点，保留完整世界前缀。
+只有 `config.yml` 的 `lobby.location` 的坐标使用 `{world, x, y, z, yaw, pitch}`。这些位置使用 `LocationConfig.write` 保留未加载的世界标识。`LobbyReturnLocations` 独立编解码玩家 PDC 返回点，保留完整世界前缀。
 
 新增配置字段通过 `ConfigOption` 和 `ConfigurationValueReader` 加载，不在每个游戏中复制字符串解析器。全局与地图配置使用同一字段加载器，完成整份文档的转换后再发布字段。缺少覆盖值时读取内置默认或字段初值，删除可选点不会继续保留旧传送目标。非法列表项、非有限数字、整数位置的小数和溢出必须报错，不悄悄过滤或截断。
 
@@ -114,7 +131,7 @@ var point = view.runtimePoint(raw);
 
 | 任务 | 先读 | 重点检查 |
 | --- | --- | --- |
-| 新游戏、地图、分区、规则介绍 | [游戏接入与地图开发](06-game-integration.md) | 21 个注册项、玩法类型、正式轮次、DAILY、编辑与发布 |
+| 新游戏、地图、分区、规则介绍 | [游戏接入与地图开发](06-game-integration.md) | 22 个注册项、玩法类型、正式轮次、DAILY、编辑与发布 |
 | 高频事件、后台计算、监听器、配置重载 | [移动与性能](07-match-lifecycle.md#移动路由与高频任务)、[热重载](07-match-lifecycle.md#热重载与卸载) | 线程、事件优先级、资源归属、增量加载与重启边界 |
 | 倒计时、比赛状态、停赛、重连 | [比赛生命周期](07-match-lifecycle.md) | 受理、准入、轮间交接、迟到回调、结果与恢复 |
 | 队伍、登录、离线建档、改名 | [玩家 UUID 契约](04-player-uuid-contract.md)与[队伍与身份](08-data-and-delivery.md#队伍与身份) | 当前连接、持久 UUID、替补、并发和冲突 |

@@ -5,7 +5,6 @@ import static ink.ziip.championshipscore.games.prepare.gui.StudioSetting.*;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.games.acerace.config.AceRaceConfig;
-import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.dodgebolt.config.DodgeboltConfig;
@@ -294,32 +293,6 @@ final class MapSettingsTab {
                                 2048,
                                 1,
                                 () -> c.setCeilingOffset(null)));
-            }
-            case BingoConfig c -> {
-                items.add(
-                        number(
-                                "scatter-radius",
-                                GuiConfig.text("map-editor.menus.step-list.labels.scatter-radius"),
-                                c::getScatterRadius,
-                                c::setScatterRadius,
-                                1,
-                                30000000));
-                items.add(
-                        number(
-                                "scatter-jitter",
-                                GuiConfig.text("map-editor.menus.step-list.labels.scatter-jitter"),
-                                c::getScatterJitter,
-                                c::setScatterJitter,
-                                0,
-                                30000000));
-                items.add(
-                        number(
-                                "scatter-max-tries",
-                                GuiConfig.text("map-editor.menus.step-list.labels.scatter-tries"),
-                                c::getScatterMaxTries,
-                                c::setScatterMaxTries,
-                                1,
-                                10000));
             }
             default -> {}
         }

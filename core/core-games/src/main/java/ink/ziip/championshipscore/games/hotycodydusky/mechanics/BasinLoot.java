@@ -38,11 +38,15 @@ public enum BasinLoot {
     BAIT(Material.HONEY_BOTTLE, 20),
     WIND(Material.WIND_CHARGE, 10),
     DECOY(Material.ARMOR_STAND, 10),
+    SLIME(Material.SLIME_BALL, 30),
+    COBWEB(Material.COBWEB, 10),
     CLOCK(Material.CLOCK, 20),
     TOTEM(Material.TOTEM_OF_UNDYING, 0);
 
     public static List<BasinLoot> pool(boolean extended) {
-        return extended ? List.of(values()) : List.copyOf(java.util.EnumSet.range(MUSHROOM, DECOY));
+        return extended
+                ? List.of(values())
+                : List.copyOf(java.util.EnumSet.range(MUSHROOM, COBWEB));
     }
 
     public static final int SPAWN_INTERVAL = 5;
@@ -87,7 +91,18 @@ public enum BasinLoot {
             stack.unsetData(DataComponentTypes.DAMAGE);
             stack.unsetData(DataComponentTypes.ATTRIBUTE_MODIFIERS);
         }
+        if (this == VEST) {
+            stack.unsetData(DataComponentTypes.EQUIPPABLE);
+            stack.unsetData(DataComponentTypes.ATTRIBUTE_MODIFIERS);
+            stack.editMeta(
+                    org.bukkit.inventory.meta.LeatherArmorMeta.class,
+                    meta -> meta.setColor(Color.fromRGB(0xF59E2D)));
+        }
+        if (this == TOTEM) {
+            stack.unsetData(DataComponentTypes.DEATH_PROTECTION);
+        }
         stack.setData(DataComponentTypes.MAX_STACK_SIZE, 1);
+        if (this == SLIME) stack.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
         if (cooldownTicks > 0)
             stack.setData(
                     DataComponentTypes.USE_COOLDOWN,

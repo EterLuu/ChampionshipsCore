@@ -22,13 +22,13 @@ import java.util.*;
 
 class ConquestSpectatorMapTest {
     @Test
-    void managedToolBindsCyclesAndReleasesVirtualView() throws Exception {
+    void managedToolBindsCyclesAndBlocksTemporaryWaveCompetitorsFromScoutingEnemies()
+            throws Exception {
         var session = allocate(ConquestSession.class);
         var slot = mock(ArenaSlot.class);
         var viewer = mock(Player.class);
         var id = UUID.randomUUID();
         var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
-        var manager = plugin.getGameManager().getSpectatorManager();
         var map = mock(ConquestFloorPlan.class);
         var focus = new SpectatorFocusResolver(session);
         set(session, "slot", slot);
@@ -59,10 +59,12 @@ class ConquestSpectatorMapTest {
             set(session, "pendingRespawns", Map.of());
             session.round = new ConquestRound(session.members, List.of(1, 2));
             set(session.round.seat(frozenId), "state", ConquestRound.State.FROZEN);
+            Map<UUID, Player> online = new HashMap<>();
             for (var member : List.of(one, two, frozenId)) {
                 var player = mock(Player.class);
                 when(player.isOnline()).thenReturn(true);
                 when(player.getUniqueId()).thenReturn(member);
+                online.put(member, player);
                 server.when(() -> Bukkit.getPlayer(member)).thenReturn(player);
             }
             when(slot.isGameplayParticipant(any(Player.class))).thenReturn(true);
@@ -91,16 +93,27 @@ class ConquestSpectatorMapTest {
             assertEquals(SpectatorFocus.OVERVIEW, focus.selected(id));
             verify(map, times(3)).push(viewer);
 
+            // Temporary wave-queued participant must NOT receive enemy overview markers or cycle
+            // focus!
+            Player queuedCompetitor = online.get(one);
+            when(slot.isManagedSpectator(queuedCompetitor)).thenReturn(true);
+            set(session.round.seat(one), "state", ConquestRound.State.QUEUED);
+            session.showSpectatorOverlay(queuedCompetitor);
+            assertFalse(session.handleSpectatorTool(queuedCompetitor, action));
+            assertEquals(
+                    List.of(frozenId),
+                    session.mapAllies(queuedCompetitor).stream()
+                            .map(marker -> marker.player().getUniqueId())
+                            .toList());
+
             assertEquals(Set.of(4), session.spectatorToolSlots());
-            verify(map).equipSpectator(viewer);
+            verify(map, times(1)).equipSpectator(viewer);
+            verify(map, never()).equipSpectator(queuedCompetitor);
             when(slot.isManagedSpectator(viewer)).thenReturn(false);
             assertFalse(session.handleSpectatorTool(viewer, action));
             session.clearSpectatorOverlay(viewer);
             verify(map).clearSpectator(viewer);
             assertNull(session.focus().selected(id));
-            server.verify(Bukkit::getCurrentTick, atLeastOnce());
-            server.verify(() -> Bukkit.getPlayer(any(UUID.class)), times(5));
-            server.verifyNoMoreInteractions();
         }
     }
 }

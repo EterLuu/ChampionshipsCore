@@ -413,7 +413,7 @@ final class TemplateEditorTarget implements StudioTarget {
             case SulfurSoccer -> new SulfurSoccerConfig(plugin, name);
             case TGTTOS -> new TGTTOSConfig(plugin, name);
             case TNTRun -> new TNTRunConfig(plugin, name);
-            case Bingo -> throw new IllegalArgumentException("Remote map");
+            case Bingo, MineHunt -> throw new IllegalArgumentException("Dynamic world map");
         };
     }
 }
