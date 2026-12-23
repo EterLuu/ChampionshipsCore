@@ -163,7 +163,7 @@ final class ShowdownCombat {
         area.spawnSelector.died(victimId, victim.getLocation());
         area.finishLife(victimId);
         area.clearLaserEffects(victim);
-        victimState.die(area.laserTick);
+        victimState.die(area.deathTick());
         victim.getInventory().clear();
         victim.setLevel(0);
         victim.setExp(0F);

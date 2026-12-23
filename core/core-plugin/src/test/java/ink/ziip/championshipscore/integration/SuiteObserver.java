@@ -4,6 +4,13 @@ import com.google.gson.Gson;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.*;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse.Room;
+import ink.ziip.championshipscore.games.iamnotarobot.model.*;
+import ink.ziip.championshipscore.games.iamnotarobot.runtime.RobotSession;
+import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagSession;
+import ink.ziip.championshipscore.games.tgttos.runtime.TGTTOSSession;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.*;
@@ -13,6 +20,7 @@ import org.bukkit.event.*;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.*;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
@@ -36,6 +44,18 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
     private int age;
     private Location shooterHome, victimHome;
     private Player pilot;
+    private Player dropping;
+
+    // A test drop must also reach games that reject ordinary outside teleports.
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void injectDrop(org.bukkit.event.player.PlayerTeleportEvent event) {
+        if (event.getPlayer() == dropping && event.getTo().getY() == -70) event.setCancelled(false);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void quietLeaseExit(org.bukkit.event.player.PlayerQuitEvent event) {
+        if (leased(event.getPlayer())) event.quitMessage(null);
+    }
 
     private boolean permanentlyInvulnerable(Player p) {
         try {
@@ -88,6 +108,11 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (!leased(p)) continue;
             var a = actor(p);
+            if (a.external()
+                    && a.area().getGameTypeEnum().pairedCopies()
+                    && !a.held()
+                    && a.area().getPlayerPointsSnapshot().getOrDefault(p.getUniqueId(), 0D) != 0D)
+                count("viewerPoints");
             if (a.spectating()) {
                 if (a.external() || a.competitor()) watched.add(p.getUniqueId());
                 count(
@@ -299,6 +324,207 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
         return data;
     }
 
+    private Object draw(GameTypeEnum game) {
+        var copies =
+                core.getGameManager().getAreaManager(game).getRuntimeInstances().stream()
+                        .filter(
+                                s ->
+                                        s.isFormalEventRun()
+                                                && s.activeSession() != null
+                                                && s.getExecutionContext().roundNumber()
+                                                        == core.getScheduleManager()
+                                                                .roundNumber(game))
+                        .toList();
+        var players = new TreeMap<String, Object>();
+        var clears = new ArrayList<String>();
+        for (var court : copies) {
+            if (court.activeSession() instanceof ParkourTagSession tag
+                    && tag.currentMatch() != null) {
+                var m = tag.currentMatch();
+                if (m.getLeftTeamSurviveTime() == 0
+                        && m.getLeftTeamEscapees().isEmpty()
+                        && m.getLeftAreaChaser() != null) clears.add(m.getLeft().getName());
+                if (m.getRightTeamSurviveTime() == 0
+                        && m.getRightTeamEscapees().isEmpty()
+                        && m.getRightAreaChaser() != null) clears.add(m.getRight().getName());
+            }
+        }
+        for (var team : core.getTeamManager().getTeamList())
+            for (var id : team.getMembers()) {
+                var p = Bukkit.getPlayer(id);
+                if (!leased(p)) continue;
+                var a = actor(p);
+                var court = a.area();
+                if (court == null || court.getGameTypeEnum() != game) continue;
+                players.put(
+                        p.getName(),
+                        !a.external()
+                                ? Map.of(
+                                        "copy",
+                                        court.getCopyIndex() + 1,
+                                        "bye",
+                                        false,
+                                        "competitor",
+                                        a.competitor(),
+                                        "held",
+                                        a.held())
+                                : Map.of(
+                                        "copy",
+                                        court.getCopyIndex() + 1,
+                                        "bye",
+                                        a.external(),
+                                        "held",
+                                        a.held(),
+                                        "competitor",
+                                        a.competitor(),
+                                        "mode",
+                                        p.getGameMode(),
+                                        "managed",
+                                        court.isManagedSpectator(p),
+                                        "points",
+                                        court.getPlayerPointsSnapshot().getOrDefault(id, 0D)));
+            }
+        return Map.of(
+                "round",
+                core.getScheduleManager().roundNumber(game),
+                "copies",
+                copies.stream().map(c -> c.getCopyIndex() + 1).toList(),
+                "players",
+                players,
+                "clears",
+                clears);
+    }
+
+    private Object arrival(Player player) {
+        var seat = actor(player);
+        if (!seat.competitor()
+                || seat.area().getGameStageEnum() != GameStageEnum.PROGRESS
+                || !(seat.area().activeSession() instanceof TGTTOSSession game))
+            throw new IllegalStateException("Not in TGTTOS");
+        var team = core.getTeamManager().getTeamByPlayer(player);
+        var before = seat.area().getTeamPoints(team);
+        game.playerArrivedAtEndPoint(player);
+        var after = seat.area().getTeamPoints(team);
+        game.playerArrivedAtEndPoint(player);
+        return Map.of(
+                "remaining",
+                game.getPlayerTeamNotArrived(player),
+                "delta",
+                after - before,
+                "stable",
+                after == seat.area().getTeamPoints(team));
+    }
+
+    // Isolated fixture: inject movements and puzzle inputs, leaving room transitions to the real
+    // sampler.
+    private static Object field(Object owner, String name) throws ReflectiveOperationException {
+        var field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(owner);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object robot(Player player) {
+        var seat = actor(player);
+        if (!seat.competitor()
+                || seat.area().getGameStageEnum() != GameStageEnum.PROGRESS
+                || !(seat.area().activeSession() instanceof RobotSession game))
+            throw new IllegalStateException("Not in verification");
+        try {
+            var result = new ArrayList<String>();
+            for (var lane : (List<?>) field(game, "lanes")) {
+                var run = (VerificationRun) field(lane, "run");
+                var ids = (List<UUID>) field(lane, "members");
+                int[] slots = (int[]) field(lane, "slots");
+                var room = run.room();
+                result.add(run.finished() ? "DONE" : room.name());
+                if (run.finished()) continue;
+                Player miner = null;
+                for (int i = 0; i < ids.size(); i++) {
+                    var member = Bukkit.getPlayer(ids.get(i));
+                    if (!leased(member) || !game.isGameplayParticipant(member))
+                        throw new IllegalStateException("Lost lane member");
+                    int slot = slots[i];
+                    if (WarehouseRoom.miner(slot)) miner = member;
+                    if (room == Room.ENTRY || !run.begun() || room == Room.SPRINT) {
+                        var origin =
+                                (Vector) field(lane, room == Room.ENTRY ? "entryOrigin" : "origin");
+                        var target =
+                                room == Room.ENTRY
+                                        ? EntryTrack.forSlot(slot).finishSpawn()
+                                        : room.restoreSpawn(slot);
+                        if (room == Room.SLIDER) target.setZ(SliderHall.MIN_Z + 2.5);
+                        if (room == Room.SPRINT) target.setZ(VerificationCourse.FINISH + .5);
+                        member.teleport(origin.clone().add(target).toLocation(member.getWorld()));
+                    }
+                }
+                if (miner == null) throw new IllegalStateException("No central miner");
+                if (!run.begun()) continue;
+                if (room == Room.WAREHOUSE) {
+                    if (!miner.getInventory().contains(Material.IRON_PICKAXE))
+                        throw new IllegalStateException("Miner missing pickaxe");
+                    var warehouse = field(lane, "warehouse");
+                    var code = (WarehouseCode) field(warehouse, "code");
+                    var barrels = (List<Inventory>) field(warehouse, "barrels");
+                    var mine =
+                            warehouse
+                                    .getClass()
+                                    .getDeclaredMethod("mine", Player.class, Material.class);
+                    mine.setAccessible(true);
+                    for (int i = 0; i < code.digits().size(); i++) {
+                        var digit = code.digits().get(i);
+                        for (int j = 0; j < digit.amount(); j++)
+                            mine.invoke(warehouse, miner, digit.material());
+                        int index = miner.getInventory().first(digit.material());
+                        var stack = miner.getInventory().getItem(index);
+                        barrels.get(i).setItem(0, stack);
+                        miner.getInventory().clear(index);
+                    }
+                    var changed = warehouse.getClass().getDeclaredMethod("inventoryChanged");
+                    changed.setAccessible(true);
+                    changed.invoke(warehouse);
+                } else if (room == Room.SLIDER) {
+                    var assignment = (SliderAssignment) field(lane, "assignment");
+                    var stations = (List<?>) field(lane, "sliders");
+                    var tracks = new EnumMap<SliderHall, SliderStationState>(SliderHall.class);
+                    for (var id : ids) {
+                        var hall = Objects.requireNonNull(assignment.track(id));
+                        tracks.put(
+                                hall,
+                                (SliderStationState) field(stations.get(hall.ordinal()), "state"));
+                    }
+                    for (int pass = 0; pass < SliderStationState.ROUNDS; pass++) {
+                        int tick = pass * 40;
+                        for (var entry : tracks.entrySet()) {
+                            var state = entry.getValue();
+                            var id = assignment.owner(entry.getKey());
+                            if (!state.grip(id, tick)
+                                    || state.submit(id, 10, 10, tick)
+                                            != SliderStationState.Result.ALIGNED)
+                                throw new IllegalStateException("Rail unavailable");
+                        }
+                        for (var entry : tracks.entrySet()) {
+                            if (!entry.getValue()
+                                    .confirm(
+                                            tracks.get(SliderAssignment.partner(entry.getKey())),
+                                            tick))
+                                throw new IllegalStateException("Rail waiting for absent partner");
+                            run.passSlider(assignment.owner(entry.getKey()));
+                        }
+                        for (var state : tracks.values()) state.advance(tick + 30, true);
+                    }
+                } else if (room == Room.JOINT) {
+                    // Simulate the rig's completion signal, after validating actual group entrance.
+                    var callback = field(field(lane, "joint"), "complete");
+                    ((Runnable) callback).run();
+                }
+            }
+            return result;
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
     private Object probe(String[] args) {
         switch (args[0]) {
             case "reset" -> {
@@ -321,6 +547,50 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
                         remaining,
                         "round",
                         core.getRankManager().getRound());
+            }
+            case "teams" -> {
+                var teams = new TreeMap<String, List<String>>();
+                for (var team : core.getTeamManager().getTeamList())
+                    teams.put(team.getName(), team.getTeamMemberNameList());
+                return teams;
+            }
+            case "qualification" -> {
+                return core.getRankManager().getTeamLeaderboard().stream()
+                        .map(e -> Map.of("team", e.getKey().getName(), "points", e.getValue()))
+                        .toList();
+            }
+            case "leaders" -> {
+                return core.getRankManager().getTeamLeaderboard().stream()
+                        .limit(2)
+                        .map(e -> e.getKey().getName())
+                        .toList();
+            }
+            case "mode" -> {
+                return core.getDailyManager().serverMode().name();
+            }
+            case "free" -> {
+                var game = GameTypeEnum.fromCommand(args[1]);
+                var slots = core.getGameManager().getAreaManager(game).getMapInstances(args[2]);
+                return !slots.isEmpty()
+                        && slots.stream()
+                                .allMatch(
+                                        s ->
+                                                ink.ziip.championshipscore.core.game.start
+                                                                .StartTargets.available(s)
+                                                        && !core.getScheduleManager()
+                                                                .reservesCopy(
+                                                                        game,
+                                                                        args[2],
+                                                                        s.getCopyIndex()));
+            }
+            case "draw" -> {
+                return draw(GameTypeEnum.fromCommand(args[1]));
+            }
+            case "arrival" -> {
+                return arrival(bot(args[1]));
+            }
+            case "robot" -> {
+                return robot(bot(args[1]));
             }
             case "strict" -> {
                 return core.getConfigurationManager()
@@ -434,13 +704,18 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
             }
             case "death" -> {
                 bot(args[1]).setHealth(0);
-                return true;
+                return Map.of("tick", Bukkit.getCurrentTick());
             }
             case "void" -> {
                 var p = bot(args[1]);
                 var l = p.getLocation();
                 l.setY(-70);
-                return p.teleport(l);
+                dropping = p;
+                try {
+                    return p.teleport(l);
+                } finally {
+                    dropping = null;
+                }
             }
         }
         if (args.length < 5) throw new IllegalArgumentException("Missing test seats");
@@ -469,7 +744,8 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
             case "platform" -> {
                 if (!a.area().usesConsumableWorld()
                         && (a.area().getGameTypeEnum() != GameTypeEnum.Bingo
-                                || !l.getWorld().getName().equals("bingo")))
+                                || a.area().isRemoteExecution()
+                                || !l.getWorld().getName().equals(a.area().getWorldName())))
                     throw new IllegalArgumentException("Consumable worlds only");
 
                 platformStart =

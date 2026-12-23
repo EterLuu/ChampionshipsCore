@@ -28,6 +28,13 @@ public final class StartAllocation {
         return List.copyOf(result);
     }
 
+    /** Each arena needs two seats and one opponent outside the largest team. */
+    public static int contestedArenas(List<List<UUID>> teams, int available) {
+        int total = teams.stream().mapToInt(List::size).sum();
+        int largest = teams.stream().mapToInt(List::size).max().orElse(0);
+        return Math.min(available, Math.min(total / 2, total - largest));
+    }
+
     /**
      * Team members rotate over the selected physical indices while preserving the complete roster.
      */
@@ -37,12 +44,10 @@ public final class StartAllocation {
                     MessageConfig.codeText("games.common.start.allocation.invalid-arenas"));
         }
         Map<UUID, Integer> result = new LinkedHashMap<>();
-        for (int team = 0; team < teams.size(); team++) {
-            List<UUID> members = teams.get(team);
-            for (int member = 0; member < members.size(); member++) {
-                UUID id = members.get(member);
-                if (id == null
-                        || result.put(id, arenas.get((team + member) % arenas.size())) != null) {
+        int next = 0;
+        for (var members : teams) {
+            for (UUID id : members) {
+                if (id == null || result.put(id, arenas.get(next++ % arenas.size())) != null) {
                     throw new IllegalArgumentException(
                             MessageConfig.codeText("games.common.start.allocation.invalid-roster"));
                 }

@@ -134,7 +134,14 @@ class Probes {
       }
       if (s.role !== 'PLAYER') continue;
       const key = s.round === f.round ? 'play' : 'nextRound';
-      if (f[key]?.verified) continue;
+      // Inventory synchronization may trail the first accepted walk, especially
+      // on reconnect. Keep sampling the same live seat for the full kit window.
+      if (f[key]?.verified) {
+        const run = f[key];
+        if (run.world === world && tick - run.tick <= 40)
+          run.inventory = [...new Set([...run.inventory, ...sample().inventory])];
+        continue;
+      }
       if (s.movementFrozen) continue;
       if (!f[key] || f[key].epoch !== s.teleportEpoch || f[key].world !== world) {
         f[key] = { ...sample(), epoch: s.teleportEpoch, startActions: actions };
@@ -164,7 +171,9 @@ class Probes {
     append(s.teleportHistory, event);
     s.teleportEpoch = (s.teleportEpoch || 0) + 1;
     // Match only the injected vertical drop and its first recovery. Keep unrelated macros.
-    const fault = s.faultRecoveries?.findLast(f => f.game === s.game && f.round === s.round
+    const fault = s.faultRecoveries?.findLast(f => !f.closed && f.game === s.game
+      && (f.round === s.round || (f.phase === 'HELD_INTERMISSION' && f.round + 1 === s.round &&
+        ['SCHEDULE_COUNTDOWN','HELD_INTERMISSION'].includes(s.stage)))
       && f.action === 'void' && !f.rescued && Date.now() - f.at < 5000);
     if (fault && fault.voidAt == null && to.y === -70) {
       fault.voidAt = tick;

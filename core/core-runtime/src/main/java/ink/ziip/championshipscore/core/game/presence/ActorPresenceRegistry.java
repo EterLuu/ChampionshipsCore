@@ -73,6 +73,28 @@ public final class ActorPresenceRegistry {
         return ids;
     }
 
+    public synchronized boolean watchBye(UUID id, ArenaSlot<?> target) {
+        var old = presenceOf(id);
+        if (!target.isEventRun()
+                || target.isDisposed()
+                || (old.role() != Role.LOBBY_IDLE
+                        && !(old.role() == Role.HELD_INTERMISSION
+                                && old.mode() == target.getRunMode()
+                                && old.area().getGameTypeEnum() == target.getGameTypeEnum())))
+            return false;
+        actors.put(
+                id,
+                new ActorPresence(
+                        Role.EXTERNAL_SPECTATOR,
+                        target,
+                        target.getRunMode(),
+                        null,
+                        null,
+                        true,
+                        true));
+        return true;
+    }
+
     public synchronized boolean watch(UUID id, ArenaSlot<?> target) {
         if (target.isDisposed()) return false;
         var current = presenceOf(id);

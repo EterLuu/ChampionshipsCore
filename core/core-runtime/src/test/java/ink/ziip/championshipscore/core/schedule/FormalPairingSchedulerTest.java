@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.junit.jupiter.api.Test;
 
@@ -82,6 +83,64 @@ class FormalPairingSchedulerTest {
     private static final class TestTeam extends ChampionshipTeam {
         TestTeam(int id) {
             super(id, "team-" + id, "red", "#FFFFFF", null);
+        }
+    }
+
+    @Test
+    void oddDrawsRespectByePriorityAndNeverStrandALaterRound() {
+        for (int n : List.of(3, 5, 7, 9, 11, 13, 15)) {
+            List<ChampionshipTeam> teams = new ArrayList<>();
+            for (int i = 0; i < n; i++) teams.add(new TestTeam(i));
+            int total = Math.min(n, 9);
+            assertEquals(total, FormalPairingScheduler.totalRounds(n));
+            assertEquals(
+                    total,
+                    FormalEventMapResolver.roundMaps(GameTypeEnum.BattleBox, List.of("map"), n)
+                            .size());
+            for (int seed = 0; seed < 12; seed++) {
+                var random = new Random(seed);
+                var scores = new HashMap<ChampionshipTeam, Double>();
+                var used = new HashSet<String>();
+                var byes = new HashSet<ChampionshipTeam>();
+                var seeded =
+                        FormalPairingScheduler.roundRobin(
+                                teams, seed == 0 ? total : FormalPairingScheduler.seededRounds(n));
+                for (int r = 0; r < total; r++) {
+                    boolean swiss = r >= seeded.size();
+                    var pairs =
+                            swiss
+                                    ? FormalPairingScheduler.standingsRound(teams, scores, used)
+                                    : seeded.get(r);
+                    assertEquals(n / 2, pairs.size());
+                    var idle = FormalPairingScheduler.bye(teams, pairs);
+                    if (swiss)
+                        assertEquals(
+                                teams.reversed().stream()
+                                        .filter(t -> !byes.contains(t))
+                                        .min(
+                                                Comparator.comparingDouble(
+                                                        t -> scores.getOrDefault(t, 0D)))
+                                        .orElseThrow(),
+                                idle);
+                    assertTrue(byes.add(idle));
+                    var playing = new HashSet<ChampionshipTeam>();
+                    for (var pair : pairs) {
+                        assertTrue(playing.add(pair.getTeamOne()));
+                        assertTrue(playing.add(pair.getTeamTwo()));
+                        assertTrue(
+                                used.add(
+                                        FormalPairingScheduler.opponentKey(
+                                                pair.getTeamOne(), pair.getTeamTwo())));
+                        scores.merge(
+                                random.nextBoolean() ? pair.getTeamOne() : pair.getTeamTwo(),
+                                1D,
+                                Double::sum);
+                    }
+                    assertFalse(playing.contains(idle));
+                }
+                assertEquals(total, byes.size());
+                if (n <= 9) assertEquals(n * (n - 1) / 2, used.size());
+            }
         }
     }
 }

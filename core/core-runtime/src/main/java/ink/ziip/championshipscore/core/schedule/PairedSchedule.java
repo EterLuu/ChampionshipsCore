@@ -2,8 +2,6 @@ package ink.ziip.championshipscore.core.schedule;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.CCConfig;
-import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
@@ -34,15 +32,6 @@ final class PairedSchedule extends RoundSchedule {
                 FormalPairingScheduler.roundRobin(
                         draw, FormalPairingScheduler.seededRounds(draw.size()));
         if (seeded.isEmpty()) return reject("Invalid paired roster: " + gameTypeEnum.name());
-        if (gameTypeEnum == GameTypeEnum.ParkourTag) {
-            for (var team : draw)
-                if (!GameTypeEnum.coversChaserRounds(
-                        team.getMembers().size(),
-                        plan.rounds().size(),
-                        CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES))
-                    return reject(
-                            MessageConfig.codeText("games.ParkourTag.no-chaser", team.getName()));
-        }
         teams = List.copyOf(draw);
         rounds.addAll(seeded);
         rounds.forEach(pairs -> FormalPairingScheduler.rememberOpponents(pairs, opponents));
@@ -62,7 +51,10 @@ final class PairedSchedule extends RoundSchedule {
 
     @Override
     protected void announceMatchups(int number) {
-        scheduleManager.presentation().announce(gameTypeEnum, number, rounds.get(number - 1));
+        var pairs = rounds.get(number - 1);
+        scheduleManager
+                .presentation()
+                .announce(gameTypeEnum, number, pairs, FormalPairingScheduler.bye(teams, pairs));
     }
 
     @Override
@@ -77,6 +69,12 @@ final class PairedSchedule extends RoundSchedule {
                                 roundMap().copies(),
                                 subRound == 1,
                                 GameRunMode.EVENT);
+        var bye = FormalPairingScheduler.bye(teams, rounds.get(subRound - 1));
+        if (started != null && bye != null)
+            plugin.getGameManager()
+                    .getSpectatorManager()
+                    .routes()
+                    .watchBye(started.getFirst(), bye.getMembers());
         return CompletableFuture.completedFuture(started != null);
     }
 

@@ -129,4 +129,22 @@ class SulfurSoccerShootoutTest {
         prepare(shootout);
         assertTrue(shootout.strike(shootout.shooter()));
     }
+
+    @Test
+    void shortRostersWrapBothRolesForFourAttemptsAndSuddenDeath() {
+        for (int size = 1; size <= 3; size++)
+            for (int rival = 1; rival <= 4; rival++) {
+                var a = java.util.stream.Stream.generate(UUID::randomUUID).limit(size).toList();
+                var b = java.util.stream.Stream.generate(UUID::randomUUID).limit(rival).toList();
+                var game = new SulfurSoccerShootout(a, b, 4);
+                for (int i = 0; i < 5; i++) {
+                    assertEquals(a.get(i % size), game.shooter());
+                    assertEquals(b.get(i % rival), game.keeper());
+                    game.finishAttempt(false);
+                    assertEquals(b.get(i % rival), game.shooter());
+                    assertEquals(a.get(i % size), game.keeper());
+                    game.finishAttempt(false);
+                }
+            }
+    }
 }

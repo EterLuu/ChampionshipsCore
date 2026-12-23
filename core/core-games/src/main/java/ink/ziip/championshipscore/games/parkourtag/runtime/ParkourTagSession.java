@@ -20,6 +20,7 @@ import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import net.kyori.adventure.text.format.TextDecoration;
 
@@ -42,6 +43,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
+import java.util.stream.Collectors;
 
 /**
  * One independently runnable Parkour Tag instance, permanently bound to one stamped map copy. The
@@ -104,6 +106,15 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                         () ->
                                 new ParkourTagRotation(
                                         config.games().parkourTag().rules().maxChaserTimes()));
+        if (slot.isFormalEventRun()) {
+            var plan = plugin.getScheduleManager().selection(GameTypeEnum.ParkourTag);
+            int count = plan.roster().teams().size();
+            int rounds = plan.rounds().size();
+            // When capped, a team may play all nine rounds.
+            int active = rounds - (count % 2 == 1 && count == rounds ? 1 : 0);
+            rotation.configure(rightTeam(), active);
+            rotation.configure(leftTeam(), active);
+        }
         match = new ParkourTagMatch(copyIndex, rightTeam(), leftTeam(), geometry, rotation);
         matchWinner = null;
     }
@@ -245,7 +256,23 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
 
     private void beginGameProgress() {
         bindings.progress(phaseEvents(GameStageEnum.PROGRESS));
-        if (match != null) updateAndAnnounce(match);
+        if (match != null) {
+            for (var caught : match.updateTeamSurviveTimes(0)) {
+                var chaser =
+                        caught.equals(match.getRight())
+                                ? match.getLeftAreaChaser()
+                                : match.getRightAreaChaser();
+                creditClear(match, chaser, 0);
+                var player = Bukkit.getPlayer(chaser);
+                if (player != null)
+                    CoreMessages.sendActionBar(
+                            player, MessageConfig.codeText("games.ParkourTag.empty-cage"));
+            }
+            if (match.cleared()) {
+                finishBout();
+                return;
+            }
+        }
         roundClock()
                 .start(
                         config.getTimer(),
@@ -280,11 +307,17 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
     }
 
     private void assignChasers(ParkourTagMatch match) {
-        boolean automaticRight = match.getRightAreaChaser() == null;
-        boolean automaticLeft = match.getLeftAreaChaser() == null;
-        match.assignChasers();
-        if (automaticRight) announceChaser(match.getRight(), match.getRightAreaChaser());
-        if (automaticLeft) announceChaser(match.getLeft(), match.getLeftAreaChaser());
+        UUID requestedRight = match.getRightAreaChaser();
+        UUID requestedLeft = match.getLeftAreaChaser();
+        match.assignChasers(
+                participants().stream()
+                        .filter(this::isGameplayParticipant)
+                        .filter(id -> Bukkit.getPlayer(id) != null)
+                        .collect(Collectors.toUnmodifiableSet()));
+        if (!match.getRightAreaChaser().equals(requestedRight))
+            announceChaser(match.getRight(), match.getRightAreaChaser());
+        if (!match.getLeftAreaChaser().equals(requestedLeft))
+            announceChaser(match.getLeft(), match.getLeftAreaChaser());
 
         setSurviveTimeToZero(match, match.getRight(), match.getRightAreaChaser());
         setSurviveTimeToZero(match, match.getLeft(), match.getLeftAreaChaser());
@@ -358,33 +391,20 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         ChampionshipTeam right = match.getRight();
         ChampionshipTeam left = match.getLeft();
 
-        int rightTeamSurvivor = right.getMembers().size() - 1;
-        int leftTeamSurvivor = left.getMembers().size() - 1;
-        for (UUID uuid : match.getPlayerSurviveTimes().keySet()) {
-            if (match.getRightTeamEscapees().contains(uuid)) rightTeamSurvivor -= 1;
-            if (match.getLeftTeamEscapees().contains(uuid)) leftTeamSurvivor -= 1;
-        }
-
+        int rightTeamSurvivor = match.survivors(match.getRightTeamEscapees());
+        int leftTeamSurvivor = match.survivors(match.getLeftTeamEscapees());
         if (match.getRightTeamSurviveTime() == -1) match.setRightTeamSurviveTime(config.getTimer());
         if (match.getLeftTeamSurviveTime() == -1) match.setLeftTeamSurviveTime(config.getTimer());
 
         if (rightTeamSurvivor > 0) {
             addPlayerPointsToTeamEscapees(match, right, scoring.surviveBonus());
         } else {
-            int points =
-                    scoring.catchBasePoints()
-                            * (config.getTimer() - match.getRightTeamSurviveTime())
-                            / config.getTimer();
-            addPlayerPoints(match.getLeftAreaChaser(), points);
+            creditClear(match, match.getLeftAreaChaser(), match.getRightTeamSurviveTime());
         }
         if (leftTeamSurvivor > 0) {
             addPlayerPointsToTeamEscapees(match, left, scoring.surviveBonus());
         } else {
-            int points =
-                    scoring.catchBasePoints()
-                            * (config.getTimer() - match.getLeftTeamSurviveTime())
-                            / config.getTimer();
-            addPlayerPoints(match.getRightAreaChaser(), points);
+            creditClear(match, match.getRightAreaChaser(), match.getLeftTeamSurviveTime());
         }
 
         for (UUID uuid : match.getRightTeamEscapees())
@@ -431,12 +451,22 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         return matchWinner;
     }
 
+    private void creditClear(ParkourTagMatch match, UUID chaser, int survival) {
+        int points =
+                match.clearPoints(
+                        chaser,
+                        survival,
+                        config.getTimer(),
+                        config.games().parkourTag().scoring().catchBasePoints());
+        if (points > 0) addPlayerPoints(chaser, points);
+    }
+
     private void addPlayerPointsToTeamEscapees(
             ParkourTagMatch match, ChampionshipTeam team, int points) {
-        for (UUID uuid : team.getMembers()) {
-            if (!uuid.equals(match.getRightAreaChaser()) && !uuid.equals(match.getLeftAreaChaser()))
-                addPlayerPoints(uuid, points);
-        }
+        for (UUID id :
+                team.equals(match.getRight())
+                        ? match.getRightTeamEscapees()
+                        : match.getLeftTeamEscapees()) addPlayerPoints(id, points);
     }
 
     void giveItemToPlayer(Player player) {

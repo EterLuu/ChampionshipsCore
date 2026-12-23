@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponSelection;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponState;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -21,7 +22,14 @@ final class LaserBoxRound {
         this(GamesConfig.defaults().laserBox().rules().initialSideScore());
     }
 
+    private final ServerTickClock respawnClock;
+
     LaserBoxRound(int initialScore) {
+        this(initialScore, null);
+    }
+
+    LaserBoxRound(int initialScore, ServerTickClock clock) {
+        respawnClock = clock == null ? new ServerTickClock(() -> tick) : clock;
         right = initialScore;
         totalScore = 2 * initialScore;
     }
@@ -31,7 +39,7 @@ final class LaserBoxRound {
     private final LaserWeaponState weapons = new LaserWeaponState();
     private final Map<UUID, LaserWeaponSelection> selections = new HashMap<>();
     private final Map<UUID, Double> health = new HashMap<>();
-    private final Map<UUID, Integer> respawns = new HashMap<>();
+    private final Map<UUID, Long> respawns = new HashMap<>();
     private final Map<UUID, Integer> shields = new HashMap<>();
     private final Map<UUID, Integer> protection = new HashMap<>();
     private final Map<UUID, Integer> kills = new HashMap<>();
@@ -177,7 +185,7 @@ final class LaserBoxRound {
         }
         health.remove(victim);
         shields.remove(victim);
-        respawns.put(victim, tick + RESPAWN_TICKS);
+        respawns.put(victim, respawnClock.tick() + RESPAWN_TICKS);
         if (transferScore)
             right = Math.clamp(right + (victimOnRight ? -transfer() : transfer()), 0, totalScore);
         if (attacker != null && !attacker.equals(victim)) kills.merge(attacker, 1, Integer::sum);
@@ -222,7 +230,8 @@ final class LaserBoxRound {
     }
 
     int respawnRemaining(UUID player) {
-        return Math.max(0, respawns.getOrDefault(player, tick) - tick);
+        Long deadline = respawns.get(player);
+        return deadline == null ? 0 : (int) Math.max(0L, deadline - respawnClock.tick());
     }
 
     boolean respawning(UUID player) {
@@ -245,7 +254,7 @@ final class LaserBoxRound {
         weapons.forget(player);
         health.remove(player);
         protection.remove(player);
-        respawns.putIfAbsent(player, tick + RESPAWN_TICKS);
+        respawns.putIfAbsent(player, respawnClock.tick() + RESPAWN_TICKS);
     }
 
     void forfeit(boolean rightLost) {

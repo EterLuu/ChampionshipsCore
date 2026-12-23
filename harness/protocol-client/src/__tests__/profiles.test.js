@@ -394,3 +394,11 @@ test('a penalty shooter does not follow the struck ball past the isolation line'
   const options = { hotbar: [], nearestEntity: () => 2, entityLocation: () => ({ x: 0, y: 64, z: 5 }) };
   assert.deepEqual(harness('sulfursoccer', options).names, []);
 });
+
+test('penalty shooters aim below eye height to lift the cube without crossing the line', () => {
+  const shot = harness('sulfursoccer', { hotbar:[], nearestEntity:()=>2, entityLocation:()=>({x:0,y:64,z:2}) });
+  const pitch = shot.writes.find(p => p.name === 'look').params.pitch;
+  assert.ok(pitch > 20 && pitch < 40);
+  assert.ok(shot.names.includes('attack'));
+  assert.ok(!shot.names.includes('position_look'));
+});

@@ -25,6 +25,7 @@ import ink.ziip.championshipscore.games.laserbox.geometry.LaserBoxGeometry;
 import ink.ziip.championshipscore.games.laserbox.presentation.LaserBoxSidebar;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -176,7 +177,10 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         LaserBoxIntroductionSession arena = lesson;
         introductionRun = arena == null ? null : arena.begin(this, bindings);
         if (introductionRun == null) return;
-        round = new LaserBoxRound(config.games().laserBox().rules().initialSideScore());
+        round =
+                new LaserBoxRound(
+                        config.games().laserBox().rules().initialSideScore(),
+                        ServerTickClock.SERVER);
         timer = slot.introductionSeconds();
         audience.title(
                 "<highlight><bold>" + slot.getGameTypeEnum().toString(),
@@ -338,7 +342,10 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     private void begin() {
         bindings.progress(phaseEvents(GameStageEnum.PROGRESS));
         firstRoundGunSelectionWindow = false;
-        round = new LaserBoxRound(config.games().laserBox().rules().initialSideScore());
+        round =
+                new LaserBoxRound(
+                        config.games().laserBox().rules().initialSideScore(),
+                        ServerTickClock.SERVER);
         matchWinner = null;
         hideNameTags();
         timer = config.getTimer();

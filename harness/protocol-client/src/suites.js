@@ -18,11 +18,39 @@ function planSuite(suite, only, maps = {}) {
   };
   const event = g => match(g, 'event');
   const all = Object.keys(games).map(g => match(g));
+  const paired = ['battlebox','parkourtag','laserbox'];
+  const finals = ['dodgebolt','sulfursoccer','dragoneggcarnival'];
+  const multi = Object.keys(games).filter(g => !paired.includes(g) && !finals.includes(g));
+  const daily = players => ({ kind:'daily', game:'minehunt', players, remote:true, native:false });
+  function matrix(sizes, short = false) {
+    const n = sizes.length;
+    const entry = (game,kind,extra) => ({ ...match(game,kind), sizes, teams:n, ...extra });
+    const schedule = (short ? ['parkourtag'] : paired).map(g =>
+      entry(g,'event',{ rounds:n%2 ? n : n-1, courts:Math.floor(n/2) }));
+    if (n === 8 && short) return schedule;
+    if (!short) schedule[0].vote = true;
+    if (n === 5 && !short) schedule.unshift(entry('battlebox','game',{ rejectOdd:true }));
+    const gamesToRun = short ? ['iamnotarobot','craftingfeast','hotycodydusky','tgttos','buildmart','bingo'] : multi;
+    for (const game of gamesToRun) {
+      // Six ranked results determine the top two. Additional games are standalone.
+      const ranked = !short && ['acerace','frostbite-conquest','tntrun'].includes(game);
+      schedule.push(entry(game, ranked ? 'event' : 'game', {
+        faults: !short && n === 8 && game === 'lasershowdown',
+        remote: game === 'bingo', short,
+      }));
+    }
+    for (const g of finals) schedule.push(entry(g,'event',{ finale:true, finalists:short ? ['test04','test02'] : undefined }));
+    return schedule;
+  }
   const plans = {
+    'four-teams': matrix(Array(4).fill(4)),
+    'eight-teams': matrix(Array(8).fill(4)),
+    'extreme-rosters': [...matrix(Array(5).fill(4)), ...matrix([4,3,2,1,4],true),
+      ...matrix([4,3,2,1,4,3,2,1],true), ...[2,3,5,7].map(daily)],
     spectator: [...['battlebox', 'lasershowdown', 'buildmart', 'skyblockle', 'laserbox','bingo'].map(g => match(g)),
       ...['tntrun', 'tgttos', 'battlebox'].map(event), match('dodgebolt')],
     ux: [event('tntrun'), event('tgttos')],
-    'all-games': [...all, match('lasershowdown', 'game', 12), ...['lasershowdown','battlebox'].map(game => ({ ...match(game, 'game', 10), uneven: true }))]
+    'all-games': [...all.map(m => m.game === 'bingo' ? { ...m, remote:true } : m), daily(5), match('lasershowdown', 'game', 12), ...['lasershowdown','battlebox'].map(game => ({ ...match(game, 'game', 10), uneven: true }))]
       .flatMap(m => [{ ...m, native: true }, m]),
     faults: [...all, event('tntrun'), event('tgttos')],
     championship: ['acerace', 'lasershowdown', 'frostbite-conquest', 'skywars', 'tntrun', 'tgttos', 'dodgebolt'].map(event),

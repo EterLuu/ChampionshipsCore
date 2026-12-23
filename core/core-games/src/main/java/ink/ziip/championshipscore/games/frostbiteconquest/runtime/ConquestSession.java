@@ -256,6 +256,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         }
         p.getInventory().setHeldItemSlot(0);
         planForParticipant(teamIdx).equip(p);
+        p.updateInventory();
     }
 
     private void spawn(Player p) {

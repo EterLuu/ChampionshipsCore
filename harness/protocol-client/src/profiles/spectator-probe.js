@@ -72,8 +72,9 @@ function driveViewer(state, action) {
     case 'fault':
       require('../chaos').beginFault(state, action.fault, action.transition);
       if (action.fault === 'disconnect') {
+        state.injectedDisconnects = (state.injectedDisconnects || 0) + 1;
         state.injectedPhase = require('../chaos').trigger(action.transition);
-        client.end('phase disconnect');
+        if (!action.serverDisconnect) client.end('phase disconnect');
       }
       break;
     case 'swing': packets.swing(client); break;
@@ -103,14 +104,17 @@ function driveViewer(state, action) {
 }
 
 function viewerSample(state) {
-  const { name, active, attempts, stage, game, map, round, role, serverTick, worldReady,
+  const { name, active, attempts, stage, game, map, round, role, server, frameTime, serverTick, worldReady,
     timerRemaining, ruleIntroduction, projectedMode, window, tab, hotbar, entities } = state;
-  return { name, active, attempts, stage, game, map, round, role, serverTick, worldReady,
+  return { name, active, attempts, stage, game, map, round, role, server, frameTime, serverTick, worldReady,
+    world:state.world, lobbyWorld:state.lobbyWorld,
     timerRemaining, ruleIntroduction, projectedMode, windowId: window?.windowId,
     hud: state.hud,
+    hunt: { moves: state.actionTypes?.move || 0, uses: state.actionTypes?.['use-item'] || 0,
+      tracking: state.mechanismPackets?.['hunter-tracking'] || 0, scores: state.scorePackets || 0 },
     maps: state.virtualMaps && { slider: state.virtualMaps.slider, leased: state.virtualMaps.leased,
       frames: state.virtualMaps.frames, errors: state.virtualMaps.errors },
-    faults: state.faultRecoveries, survivors: state.survivorTransitions,
+    faults: state.faultRecoveries?.filter(f=>f.game===game), survivors: state.survivorTransitions,
     alarms: ['doubleTeleportAnomalies','setbackStormAnomalies','movementLockAnomalies','timerAnomalies']
       .reduce((n,k) => n + (state[k]?.length || 0), 0),
     sidebarPackets: (state.scorePackets || 0) + (state.observations?.teamPackets || 0),

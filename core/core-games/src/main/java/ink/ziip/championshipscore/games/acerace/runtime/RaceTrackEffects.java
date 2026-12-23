@@ -356,6 +356,9 @@ final class RaceTrackEffects {
                 reached >= 0 && reached < area.course.progressPoints().size()
                         ? area.course.progressPoints().get(reached).equipment()
                         : AceRaceEquipment.NONE);
+        // A full respawn or reconnect can clear the client's armor slots even
+        // when the rebuilt items match the previous inventory exactly.
+        player.updateInventory();
     }
 
     void announceProgressPointEquipment(

@@ -122,9 +122,11 @@ public class GameManagerHandler extends BaseListener {
         ArenaSlot<?> baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
         if (baseArea != null) {
             plugin.getGameManager().getSpectatorManager().beforeParticipantJoin(player, baseArea);
-            baseArea.publishTestState(player);
-            if (baseArea.recovery().rejoin(player)) return;
-            baseArea.handlePlayerJoin(player);
+            if (!baseArea.recovery().rejoin(player)) baseArea.handlePlayerJoin(player);
+            // Rejoin may restore an elimination or an outstanding respawn cooldown.
+            if (plugin.getGameManager().getBasePlayerArea(uuid) == baseArea) {
+                baseArea.publishTestState(player);
+            }
             return;
         }
         // Native /gamemode spectator is not a match admission or a normal lobby return.
@@ -232,6 +234,14 @@ public class GameManagerHandler extends BaseListener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onLobbyDeparture(PlayerTeleportEvent event) {
+        if (event.getTo() != null
+                && event.getTo().getY() < event.getTo().getWorld().getMinHeight()) {
+            var player = event.getPlayer();
+            var games = plugin.getGameManager();
+            var held = games.getNextRoundHoldArea(player.getUniqueId());
+            var area = held != null ? held : games.getBasePlayerArea(player.getUniqueId());
+            if (area != null) area.recovery().checkVoidLanding(player, held != null);
+        }
         if (event.getTo() == null || event.getFrom().getWorld() == event.getTo().getWorld()) return;
         LobbyReturnLocations.remember(event.getPlayer(), event.getFrom(), CCConfig.lobbyLocation());
     }

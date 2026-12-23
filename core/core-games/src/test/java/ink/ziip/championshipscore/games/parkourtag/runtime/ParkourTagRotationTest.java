@@ -76,7 +76,7 @@ class ParkourTagRotationTest {
     @Test
     void missingChaserNeverConsumesOpponentsTurnOrCreatesAFakePlayer() {
         assertTrue(ParkourTagRotation.covers(blue, 8, 4));
-        assertFalse(ParkourTagRotation.covers(blue, 9, 4));
+        assertTrue(ParkourTagRotation.covers(blue, 9, 4));
         var rotation = new ParkourTagRotation(1);
         rotation.record(c);
         var match = new ParkourTagMatch(0, blue, red, null, rotation);
@@ -100,5 +100,43 @@ class ParkourTagRotationTest {
 
     private static ChampionshipTeam team(int id, UUID... players) {
         return new ChampionshipTeam(id, "t" + id, "RED", "#ff0000", Set.of(players), null) {};
+    }
+
+    @Test
+    void relaxedQuotaFollowsActiveMatchesAndRosterSize() {
+        for (int size = 1; size <= 4; size++) {
+            var team =
+                    team(
+                            1,
+                            java.util.stream.Stream.generate(UUID::randomUUID)
+                                    .limit(size)
+                                    .toArray(UUID[]::new));
+            for (int rounds : List.of(4, 7, 9)) {
+                var rotation = new ParkourTagRotation(4);
+                rotation.configure(team, rounds);
+                for (var id : team.getMembers())
+                    assertEquals(Math.max(4, Math.ceilDiv(rounds, size)), rotation.remaining(id));
+                for (int i = 0; i < rounds; i++) rotation.record(rotation.candidate(team, null));
+            }
+        }
+    }
+
+    @Test
+    void soloOrOnlyConnectedChaserClearsBothCagesAtZeroExactlyOnce() {
+        var match = new ParkourTagMatch(0, blue, red, null, new ParkourTagRotation(4));
+        match.setRightAreaChaser(b);
+        match.assignChasers(Set.of(a, c));
+        assertEquals(a, match.getRightAreaChaser());
+        assertTrue(match.getRightTeamEscapees().isEmpty());
+        assertTrue(match.getLeftTeamEscapees().isEmpty());
+        assertEquals(List.of(blue, red), match.updateTeamSurviveTimes(0));
+        assertTrue(match.cleared());
+        assertEquals(0, match.getRightTeamSurviveTime());
+        assertEquals(0, match.getLeftTeamSurviveTime());
+        assertTrue(match.updateTeamSurviveTimes(1).isEmpty());
+        for (var id : Set.of(a, c)) {
+            assertEquals(80, match.clearPoints(id, 0, 60, 80));
+            assertEquals(0, match.clearPoints(id, 0, 60, 80));
+        }
     }
 }

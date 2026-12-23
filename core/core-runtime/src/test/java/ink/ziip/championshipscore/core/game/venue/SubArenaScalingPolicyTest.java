@@ -73,4 +73,12 @@ class SubArenaScalingPolicyTest {
         assertEquals(103, hub.teamPlot(0).spectator().getBlockX());
         assertEquals(203, hub.teamPlot(1).spectator().getBlockX());
     }
+
+    @Test
+    void automaticLaneSelectionRejectsShortageBeforeAssignment() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> resolve(TEAM_LANE, ArenaSelection.auto(), 4, 5));
+        assertEquals(List.of(0, 1, 2, 3, 4), resolve(TEAM_LANE, ArenaSelection.auto(), 8, 5));
+    }
 }

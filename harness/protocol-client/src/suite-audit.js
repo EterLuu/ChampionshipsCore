@@ -1,3 +1,4 @@
+const { full, seats, viewers: externalSeats, bot, names } = require('./suite-roster');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const { expectedChannel } = require('./virtual-map-probe');
@@ -21,7 +22,7 @@ function scores(order, rows) {
   }
   return { order, weights, teams, players, valid: rows.length,
     digest: createHash('sha256').update(JSON.stringify(rows)).digest('hex'),
-    external: rows.filter(row => /^autobot6[4-7]$/.test(row.username)).length };
+    external: rows.filter(row => externalSeats.some(i => bot(i) === row.username)).length };
 }
 
 function audit(file) {
@@ -35,18 +36,20 @@ function audit(file) {
   } finally { db.close(); }
 }
 
-function reconcile(report, exported) {
+function reconcile(report, exported, sizes = full) {
   const errors = [];
-  for (const [category, size] of [['players',64],['teams',16]]) {
+  // ChampionshipArchiveBuilder rounds cells and totals independently, after summing.
+  const exportedScore = value => round((value || 0)*10000)/10000;
+  for (const [category, size] of [['players',seats(sizes).length],['teams',sizes.length]]) {
     const rows = exported[category] || [];
     if (new Set(rows.map(r => r.name)).size !== size) errors.push(category + ' count');
     for (const row of rows) {
       const expected = report[category][row.name];
-      if (Math.abs((expected?.total || 0) - row.totalScore) > 1e-5 || !Number.isFinite(row.totalScore)) errors.push(row.name);
+      if (exportedScore(expected?.total) !== row.totalScore || !Number.isFinite(row.totalScore)) errors.push(row.name);
       for (const [game, index] of Object.entries(report.order)) {
         if (!coefficients[index]) continue;
         const cell = row.gameScores.find(c => c.gameKey === game && c.sortOrder === index);
-        if (!Number.isFinite(cell?.score) || Math.abs((expected?.games[game] || 0) - cell.score) > 1e-5)
+        if (!Number.isFinite(cell?.score) || exportedScore(expected?.games[game]) !== cell.score)
           errors.push(row.name + '/' + game);
       }
     }
@@ -58,15 +61,15 @@ function board(text) {
   return Object.fromEntries([...text.matchAll(/#\s*\d+\s+(\w+).*?•\s*(-?\d+)分/g)].map(([,k,v]) => [k, Number(v)]));
 }
 
-async function checkpoint({ command, db, check, log }) {
+async function checkpoint({ command, db, check, log, m }) {
   const data = db && audit(db);
-  const live = {};
-  for (const [category, type, size] of [['teams','team',16],['players','player',10]]) {
+  const live = {}, sizes = m?.sizes ?? full;
+  for (const [category, type, size] of [['teams','team',sizes.length],['players','player',Math.min(10,seats(sizes).length)]]) {
     const values = live[category] = board(await command('cc rank ' + type + 'board'));
     const shown = Object.values(values);
     const display = score => round(round(score * 10000) / 10000);
     const ranking = data && Object.values(data[category]).map(row => display(row.total))
-      .concat(Array(Math.max(0, (category === 'teams' ? 16 : 64) - Object.keys(data[category]).length)).fill(0))
+      .concat(Array(Math.max(0, (category === 'teams' ? sizes.length : seats(sizes).length) - Object.keys(data[category]).length)).fill(0))
       .sort((a,b) => b-a);
     check(category + ' leaderboard', shown.length === size && shown.every((score,i) => i === 0 || shown[i-1] >= score)
       && (!data || Object.entries(values).every(([k,v],i) =>
@@ -82,7 +85,7 @@ async function verifyExport(ctx) {
   if (!ctx.exports) return;
   const file = await ctx.until(() => fs.readdirSync(ctx.exports).filter(f => f.endsWith('.json'))
     .map(f => path.join(ctx.exports, f)).find(f => fs.statSync(f).mtimeMs >= after), 'fresh export', 15000);
-  const errors = reconcile(audit(ctx.db), JSON.parse(fs.readFileSync(file)));
+  const errors = reconcile(audit(ctx.db), JSON.parse(fs.readFileSync(file)), ctx.m?.sizes);
   ctx.check('export cells and totals', !errors.length, errors);
 }
 
@@ -117,25 +120,73 @@ function decelerates(samples) {
 }
 
 // Run the ballot at native speed after reset while all four choices are eligible.
-async function formalVote({ clients, command, until, chat, check, wait }) {
+function ballotCounts(n) {
+  const other = [20,10,4].map(weight => Math.max(1,Math.round(weight*n/64)));
+  return [n-other.reduce((a,b)=>a+b,0), ...other];
+}
+
+async function formalVote({ clients, command, until, chat, check, wait, sizes = full }) {
+  const voters = seats(sizes), counts = ballotCounts(voters.length);
   const viewers = () => [...clients.values()];
   const before = protocolTotals(clients);
   await command('cc admin vote start');
   await until(() => viewers().every(p => p.hud?.vote), 'boards.voting', 10000);
   let seat = 0;
-  for (const [game, n] of [['tntrun', 30], ['battlebox', 20], ['buildmart', 10], ['parkourtag', 4]]) {
-    chat(Array.from({ length: n }, () => seat++), 'cc vote ' + game);
+  for (const [index,game] of ['tntrun','battlebox','buildmart','parkourtag'].entries()) {
+    chat(voters.slice(seat,seat+counts[index]), 'cc vote ' + game);
+    seat += counts[index];
     await wait(1000);
   }
   await until(() => viewers().every(p => p.hud.lastVote?.lobby), 'formal vote reveal', 120000);
   const failures = viewers().filter(({ hud }) => {
     const v = hud.lastVote;
-    return hud.errors.length || !v.blind || v.turnout !== '已投票 64/64'
-      || v.counts.join() !== '30,20,10,4' || v.winner !== 'TNT飞跃';
+    return hud.errors.length || !v.blind || v.turnout !== '已投票 ' + voters.length + '/' + voters.length
+      || v.counts.join() !== counts.join() || v.winner !== 'TNT飞跃';
   });
   check('formal vote turnout, blind counts and decelerating winner', !failures.length, failures.map(p => p.name));
   check('decelerating Title arrival times', decelerates(viewers().map(p => p.hud.lastVote.times)));
   check('dual-slot ActionBar toast', protocolTotals(clients).dual > before.dual);
 }
 
-module.exports = { decelerates, protocolTotals, checkProtocol, formalVote, audit, scores, board, reconcile, checkpoint, verifyExport };
+// Compact observer frames contain one entry per registered player. Derive the
+// actual draw from ownership, independently of the expected round-robin plan.
+function auditDraw(sizes, frames) {
+  const roster = names(sizes), n = sizes.length, total = n%2 ? n : n-1;
+  const met = new Set(), byes = new Set(), errors = [];
+  if (frames.length !== total) errors.push('round count');
+  for (const [i,{ round, players, copies }] of frames.entries()) {
+    const courts = new Map();
+    let idle = 0;
+    if (round !== i+1 || copies.length !== Math.floor(n/2) || new Set(copies).size !== copies.length)
+      errors.push('courts round ' + round);
+    for (const [team,members] of Object.entries(roster)) {
+      const rows = members.map(id => players[id]);
+      const first = rows[0];
+      if (!first || rows.some(x => !x || x.copy !== first.copy || x.bye !== first.bye || x.held)) {
+        errors.push('split or missing team ' + team);
+        continue;
+      }
+      if (first.bye) {
+        idle++;
+        if (byes.has(team) || rows.some(x => !x.managed || x.mode !== 'SPECTATOR' ||
+          x.points !== 0 || x.copy !== Math.min(...copies))) errors.push('invalid bye ' + team);
+        byes.add(team);
+      } else {
+        if (rows.some(x => !x.competitor) || !copies.includes(first.copy)) errors.push('admission ' + team);
+        const pair = courts.get(first.copy) || [];
+        pair.push(team);
+        courts.set(first.copy,pair);
+      }
+    }
+    if (idle !== n%2 || courts.size !== Math.floor(n/2)) errors.push('occupancy round ' + round);
+    for (const pair of courts.values()) {
+      const key = pair.sort().join('/');
+      if (pair.length !== 2 || met.has(key)) errors.push('pair ' + key);
+      met.add(key);
+    }
+  }
+  if (met.size !== n*(n-1)/2 || byes.size !== (n%2)*n) errors.push('incomplete draw');
+  return errors;
+}
+
+module.exports = { auditDraw, ballotCounts, decelerates, protocolTotals, checkProtocol, formalVote, audit, scores, board, reconcile, checkpoint, verifyExport };

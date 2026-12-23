@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponState;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,21 @@ import org.junit.jupiter.api.Test;
 import java.util.UUID;
 
 class LaserBoxRoundTest {
+    @Test
+    void aDeathBeforeTheCombatTaskStillRequiresEightyElapsedServerTicks() {
+        var time = new java.util.concurrent.atomic.AtomicLong(90);
+        var round = new LaserBoxRound(50, new ServerTickClock(time::get));
+        var id = UUID.randomUUID();
+        round.hit(id, false, false, null);
+        round.advance();
+        time.addAndGet(79);
+        round.disconnect(id);
+        assertEquals(1, round.respawnRemaining(id));
+        assertFalse(round.respawn(id));
+        time.incrementAndGet();
+        assertTrue(round.respawn(id));
+    }
+
     @Test
     void transfersChangeAtThirtyAndSixtySecondsAndConserveTotalScore() {
         LaserBoxRound round = new LaserBoxRound();

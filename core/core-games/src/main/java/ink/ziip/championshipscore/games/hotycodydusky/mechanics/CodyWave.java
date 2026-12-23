@@ -51,17 +51,9 @@ public final class CodyWave {
     private int currentTick;
 
     public static Map<UUID, Integer> allocate(List<List<UUID>> roster, List<Integer> selected) {
-        int players = roster.stream().mapToInt(List::size).sum();
-        int count = Math.min(selected.size(), Math.max(1, players / 2));
-        while (count > 1) {
-            var allocation = StartAllocation.spread(roster, selected.subList(0, count));
-            if (selected.subList(0, count).stream()
-                    .allMatch(arena -> Collections.frequency(allocation.values(), arena) >= 2)) {
-                return allocation;
-            }
-            count--;
-        }
-        return StartAllocation.spread(roster, selected.subList(0, 1));
+        if (selected.isEmpty()) throw new IllegalArgumentException("No basin selected");
+        int count = Math.max(1, StartAllocation.contestedArenas(roster, selected.size()));
+        return StartAllocation.spread(roster, selected.subList(0, count));
     }
 
     /** Waves start at 55 seconds and shorten by five seconds until the minimum duration. */

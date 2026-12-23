@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Bukkit;
@@ -145,16 +146,48 @@ public final class SpectatorRouting {
         return Set.copyOf(moved);
     }
 
+    /** Reserve even disconnected viewers. The first court moves them once its world is ready. */
+    public void watchBye(ArenaSlot<?> court, Collection<UUID> members) {
+        for (UUID id : members) {
+            var previous = games.getNextRoundHoldArea(id);
+            games.removeSpectator(id);
+            if (!games.presence().watchBye(id, court))
+                throw new IllegalStateException("Bye viewer already occupied");
+            if (previous != null) spectators.onParticipantReleased(id, previous);
+            var player = Bukkit.getPlayer(id);
+            if (player != null) spectators.prepareExternal(player);
+        }
+        focus = court;
+        focusOn(court);
+    }
+
+    public boolean isByeViewer(UUID id) {
+        var seat = admission(id);
+        if (seat == null || !seat.area().getGameTypeEnum().pairedCopies()) return false;
+        if (seat.mode() == GameRunMode.TEST_EVENT)
+            return plugin.getTeamManager()
+                    .isTransientTeam(plugin.getTeamManager().getTeamByPlayer(id));
+        if (seat.mode() != GameRunMode.EVENT) return false;
+        var plan = plugin.getScheduleManager().selection(seat.area().getGameTypeEnum());
+        return plan != null && plan.roster().includes(id);
+    }
+
     public void focusOn(ArenaSlot<?> started) {
-        if (!started.isFormalEventRun()) return;
+        if (!started.isFormalEventRun()
+                && !(started == focus && started.getRunMode() == GameRunMode.TEST_EVENT)) return;
         if (!live(started)) {
             focus = started;
             return;
         }
+        if (focus != null
+                && focus != started
+                && focus.getGameTypeEnum() == started.getGameTypeEnum()
+                && focus.getRunMode() == started.getRunMode()
+                && focus.getGameStageEnum() == GameStageEnum.LOADING) return;
         var target =
                 focus != null
                                 && focus.getGameTypeEnum() == started.getGameTypeEnum()
-                                && focus.isFormalEventRun()
+                                && focus.getRunMode() == started.getRunMode()
                                 && live(focus)
                         ? focus
                         : started;

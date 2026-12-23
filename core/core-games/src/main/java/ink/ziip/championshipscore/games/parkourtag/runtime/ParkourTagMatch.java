@@ -14,8 +14,10 @@ import org.bukkit.util.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -36,6 +38,22 @@ public class ParkourTagMatch {
     private final ParkourTagGeometry geometry;
     private final ParkourTagRotation rotation;
     private boolean assigned;
+    private Set<UUID> admitted;
+    private final Set<UUID> creditedClears = new HashSet<>();
+
+    int clearPoints(UUID chaser, int survival, int duration, int base) {
+        if (chaser == null || duration <= 0 || survival < 0 || !creditedClears.add(chaser))
+            return 0;
+        return base * Math.max(0, duration - survival) / duration;
+    }
+
+    boolean cleared() {
+        return rightTeamSurviveTime >= 0 && leftTeamSurviveTime >= 0;
+    }
+
+    int survivors(List<UUID> escapees) {
+        return (int) escapees.stream().filter(id -> !playerSurviveTimes.containsKey(id)).count();
+    }
 
     @Setter private UUID rightAreaChaser;
     @Setter private UUID leftAreaChaser;
@@ -58,14 +76,26 @@ public class ParkourTagMatch {
 
     /** Both roles must be possible before either player's quota is consumed. */
     void assignChasers() {
+        assignChasers(null);
+    }
+
+    void assignChasers(Set<UUID> present) {
         if (assigned) return;
-        UUID rightId = rotation.candidate(right, rightAreaChaser);
-        UUID leftId = rotation.candidate(left, leftAreaChaser);
+        admitted = present == null ? null : Set.copyOf(present);
+        UUID rightId = candidate(right, rightAreaChaser);
+        UUID leftId = candidate(left, leftAreaChaser);
         rotation.record(rightId);
         rotation.record(leftId);
         rightAreaChaser = rightId;
         leftAreaChaser = leftId;
         assigned = true;
+    }
+
+    private UUID candidate(ChampionshipTeam team, UUID requested) {
+        if (admitted == null) return rotation.candidate(team, requested);
+        var available = new HashSet<>(team.getMembers());
+        available.retainAll(admitted);
+        return rotation.candidate(team, requested, available, true);
     }
 
     public Location getRightPrepareSpot() {
@@ -133,7 +163,8 @@ public class ParkourTagMatch {
     public List<UUID> getRightTeamEscapees() {
         List<UUID> escapees = new ArrayList<>();
         for (UUID uuid : right.getMembers()) {
-            if (!uuid.equals(rightAreaChaser)) escapees.add(uuid);
+            if ((admitted == null || admitted.contains(uuid)) && !uuid.equals(rightAreaChaser))
+                escapees.add(uuid);
         }
         return escapees;
     }
@@ -142,7 +173,8 @@ public class ParkourTagMatch {
     public List<UUID> getLeftTeamEscapees() {
         List<UUID> escapees = new ArrayList<>();
         for (UUID uuid : left.getMembers()) {
-            if (!uuid.equals(leftAreaChaser)) escapees.add(uuid);
+            if ((admitted == null || admitted.contains(uuid)) && !uuid.equals(leftAreaChaser))
+                escapees.add(uuid);
         }
         return escapees;
     }
@@ -220,26 +252,16 @@ public class ParkourTagMatch {
 
     /** Total escapees in the cage that {@code location} is in (used by placeholders). */
     public int getAreaEscapeesNums(Location location) {
-        if (isInLeftArea(location)) return right.getMembers().size() - 1;
-        if (isInRightArea(location)) return left.getMembers().size() - 1;
+        if (isInLeftArea(location)) return Math.max(0, getRightTeamEscapees().size());
+        if (isInRightArea(location)) return Math.max(0, getLeftTeamEscapees().size());
         return 0;
     }
 
     /** Still-alive escapees in the cage that {@code location} is in (used by placeholders). */
     public int getAreaSurvivedEscapeesNums(Location location) {
-        int i = 0;
-        if (isInLeftArea(location)) {
-            i = right.getMembers().size() - 1;
-            for (UUID uuid : getRightTeamEscapees()) {
-                if (playerSurviveTimes.containsKey(uuid)) i--;
-            }
-        } else if (isInRightArea(location)) {
-            i = left.getMembers().size() - 1;
-            for (UUID uuid : getLeftTeamEscapees()) {
-                if (playerSurviveTimes.containsKey(uuid)) i--;
-            }
-        }
-        return i;
+        if (isInLeftArea(location)) return Math.max(0, survivors(getRightTeamEscapees()));
+        if (isInRightArea(location)) return Math.max(0, survivors(getLeftTeamEscapees()));
+        return 0;
     }
 
     /**
@@ -249,17 +271,13 @@ public class ParkourTagMatch {
      */
     public List<ChampionshipTeam> updateTeamSurviveTimes(int elapsed) {
         List<ChampionshipTeam> newlyCaught = new ArrayList<>();
-        int rightSurvivor = right.getMembers().size() - 1;
-        int leftSurvivor = left.getMembers().size() - 1;
-        for (UUID uuid : playerSurviveTimes.keySet()) {
-            if (getRightTeamEscapees().contains(uuid)) rightSurvivor--;
-            if (getLeftTeamEscapees().contains(uuid)) leftSurvivor--;
-        }
-        if (rightSurvivor == 0 && rightTeamSurviveTime == -1) {
+        int rightSurvivor = survivors(getRightTeamEscapees());
+        int leftSurvivor = survivors(getLeftTeamEscapees());
+        if (rightAreaChaser != null && rightSurvivor == 0 && rightTeamSurviveTime == -1) {
             rightTeamSurviveTime = elapsed;
             newlyCaught.add(right);
         }
-        if (leftSurvivor == 0 && leftTeamSurviveTime == -1) {
+        if (leftAreaChaser != null && leftSurvivor == 0 && leftTeamSurviveTime == -1) {
             leftTeamSurviveTime = elapsed;
             newlyCaught.add(left);
         }

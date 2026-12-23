@@ -247,7 +247,9 @@ public final class WorkerMatchRegistry {
                         journal,
                         this::activeSession);
         next.attachIndex(index, recipeKeys);
-        if (manifest.runMode().test() || next.dailyMode())
+        if (manifest.runMode().test()
+                || next.dailyMode()
+                || manifest.runMode() == ink.ziip.championshipscore.protocol.MatchRunMode.GAME)
             next.audience().configureTelemetry(command.attributes());
         next.awaitCoreSettlement("true".equals(command.attributes().get("coreSettlement")));
         return next;

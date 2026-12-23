@@ -115,4 +115,19 @@ class StartTargetsTest {
             return stage;
         }
     }
+
+    @Test
+    void formalFiveUseTwoCopiesWhileManualFailsBeforeReservation() throws Exception {
+        var pool = List.of(slot(0, GameStageEnum.WAITING), slot(1, GameStageEnum.WAITING));
+        for (var game :
+                List.of(GameTypeEnum.BattleBox, GameTypeEnum.ParkourTag, GameTypeEnum.LaserBox)) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> targets.forGame(game, pool, 5, ArenaSelection.auto()));
+            assertEquals(pool, targets.forEvent(game, pool, 5, ArenaSelection.auto()));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> targets.forEvent(game, pool, 7, ArenaSelection.auto()));
+        }
+    }
 }

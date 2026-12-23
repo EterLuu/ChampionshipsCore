@@ -442,4 +442,50 @@ class FrostbiteRoundTest {
             assertRewards(round.rankingRewards(List.of(12, 4)), teams, 12, 4, 0);
         }
     }
+
+    @Test
+    void smallAndAsymmetricTeamsHaveBalancedContestedBasins() {
+        for (var sizes :
+                List.of(
+                        List.of(4, 3, 2, 1),
+                        List.of(4, 4, 4, 4, 4),
+                        List.of(4, 3, 2, 1, 4),
+                        List.of(1, 1, 1, 1, 1),
+                        List.of(4, 4, 4, 4, 4, 4, 4, 4),
+                        List.of(4, 3, 2, 1, 4, 3, 2, 1))) {
+            var groups =
+                    sizes.stream()
+                            .map(
+                                    n ->
+                                            java.util.stream.Stream.generate(UUID::randomUUID)
+                                                    .limit(n)
+                                                    .toList())
+                            .toList();
+            var arenas = sizes.size() == 4 ? List.of(0) : List.of(0, 1);
+            for (int round = 0; round < 3; round++) {
+                var seats =
+                        new FrostbiteRound(groups, round, arenas)
+                                .seats().entrySet().stream()
+                                        .collect(
+                                                java.util.stream.Collectors.toMap(
+                                                        Map.Entry::getKey,
+                                                        e -> e.getValue().arena()));
+                assertEquals(sizes.stream().mapToInt(Integer::intValue).sum(), seats.size());
+                for (int arena : arenas) {
+                    assertTrue(Collections.frequency(seats.values(), arena) <= 16);
+                    assertTrue(
+                            groups.stream()
+                                            .filter(
+                                                    group ->
+                                                            group.stream()
+                                                                    .anyMatch(
+                                                                            id ->
+                                                                                    seats.get(id)
+                                                                                            == arena))
+                                            .count()
+                                    >= 2);
+                }
+            }
+        }
+    }
 }
