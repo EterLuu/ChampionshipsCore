@@ -75,6 +75,8 @@ public final class WorldPreparation {
                                             if (leases != null
                                                     && (manifest.runMode().test()
                                                             || manifest.runMode()
+                                                                    == MatchRunMode.GAME
+                                                            || manifest.runMode()
                                                                     == MatchRunMode.DAILY)) {
                                                 attributes = new HashMap<>(attributes);
                                                 for (var player : manifest.participants()) {

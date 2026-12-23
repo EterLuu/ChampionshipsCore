@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.frostbite.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.start.StartAllocation;
 
 import java.util.*;
 
@@ -18,7 +19,11 @@ public final class FrostbiteRound {
     private final Set<UUID> departed = new HashSet<>();
 
     public FrostbiteRound(List<List<UUID>> teams, int round) {
-        this(teams, round, List.of(0, 1, 2, 3));
+        this(
+                teams,
+                round,
+                List.of(0, 1, 2, 3)
+                        .subList(0, Math.max(1, StartAllocation.contestedArenas(teams, 4))));
     }
 
     public FrostbiteRound(List<List<UUID>> teams, int round, List<Integer> selectedArenas) {
@@ -51,6 +56,23 @@ public final class FrostbiteRound {
                             MessageConfig.logText(
                                     "logs.games.FrostbiteFrenzy.round.duplicate-player"));
             }
+        }
+        if (teams.stream().anyMatch(team -> team.size() != 4)) {
+            int count = StartAllocation.contestedArenas(teams, selectedArenas.size());
+            if (count < selectedArenas.size())
+                throw new IllegalArgumentException("Not enough opponents for selected arenas");
+            var ordered =
+                    teams.stream()
+                            .map(
+                                    team -> {
+                                        var members =
+                                                new ArrayList<>(team.stream().sorted().toList());
+                                        Collections.rotate(members, round);
+                                        return (List<UUID>) members;
+                                    })
+                            .toList();
+            var spread = StartAllocation.spread(ordered, selectedArenas);
+            result.replaceAll((id, seat) -> new Seat(seat.team(), spread.get(id)));
         }
         seats = Collections.unmodifiableMap(result);
     }

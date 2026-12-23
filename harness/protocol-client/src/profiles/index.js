@@ -157,9 +157,9 @@ function nearestObservedBlock(ctx, reach = 4.5) {
 
 const EYE_HEIGHT = 1.62;
 
-function aimAt(ctx, location) {
+function aimAt(ctx, location, height = EYE_HEIGHT) {
   const dx = location.x - ctx.position.x;
-  const dy = location.y + EYE_HEIGHT - (ctx.position.y + EYE_HEIGHT);
+  const dy = location.y + height - (ctx.position.y + EYE_HEIGHT);
   const dz = location.z - ctx.position.z;
   const yaw = Math.atan2(-dx, dz) * 180 / Math.PI;
   const pitch = Math.max(-90, Math.min(90, -Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI));
@@ -206,9 +206,9 @@ function doInteract(ctx, entityId, mechanism) {
   recordMechanism(ctx, mechanism);
 }
 
-function doAttack(ctx, entityId, mechanism) {
+function doAttack(ctx, entityId, mechanism, height) {
   const location = locationOf(ctx, entityId);
-  if (location) aimAt(ctx, location);
+  if (location) aimAt(ctx, location, height);
   packets.attack(ctx.client, entityId);
   ctx.record('actionTypes', 'attack');
   recordMechanism(ctx, mechanism);
@@ -552,7 +552,10 @@ const GAME_BEHAVIORS = {
     const target = ctx.nearestEntity(6, profile.targetEntityTypes);
     const location = locationOf(ctx, target);
     if (target != null && location && distanceTo(ctx, location) <= 4.5) {
-      doAttack(ctx, target, 'kick-pearl-score');
+      // A level, eye-height hit rolls to a stop short of the goal. Strike
+      // the lower face to lift the cube without stepping over the line.
+      const penalty = !ctx.hotbar?.some(item => item?.name === 'ender_pearl');
+      doAttack(ctx, target, 'kick-pearl-score', penalty ? 0.35 + 0.18 * (ctx.index % 4) : undefined);
       if ((ctx.step || 0) % 4 === 0) doUse(ctx, 'kick-pearl-score');
     } else if (location && ctx.hotbar?.some(item => item?.name === 'ender_pearl')) {
       stepToward(ctx, location, profile, 0.3);

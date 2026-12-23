@@ -156,6 +156,7 @@ async function runClients(settings, signal) {
     scores: state.scores || {},
     scoreHistory: state.scoreHistory || [],
   }));
+  result.injectedDisconnects = result.players.reduce((n,p) => n + p.injectedDisconnects, 0);
   Object.assign(result, collectEvidence(result.players));
   result.validation = validateReport(result, settings);
   if (!result.validation.passed) result.fatalErrors.push(...result.validation.errors.map(message => ({ message })));
@@ -168,6 +169,11 @@ async function runClients(settings, signal) {
     state.stopRequested = true;
     if (state.connectTimer != null) clearTimeout(state.connectTimer);
     state.cleanup?.();
+  }
+  // Give Paper time to process disconnects before broadcasting the next quit.
+  // Closing every socket in one tick can send quit messages to closed channels.
+  for (const state of states) {
+    if (settings.suite && state.active) await new Promise(resolve => setTimeout(resolve, 65));
     state.client?.end();
   }
   result.finishedAt = new Date().toISOString();
@@ -195,7 +201,10 @@ if (require.main === module) {
         const { driveViewer, viewerSample } = require('./profiles/spectator-probe');
         const drive = ({ indices, action }) => {
           states.forEach((state, i) => {
-            if (indices.includes(settings.startIndex + i)) driveViewer(state, action);
+            if (!indices.includes(settings.startIndex + i)) return;
+            const applied = driveViewer(state, action);
+            if (action.type === 'fault' && process.connected)
+              process.send({ armed: action.id, applied, viewers: [viewerSample(state)] });
           });
         };
         process.on('message', drive);

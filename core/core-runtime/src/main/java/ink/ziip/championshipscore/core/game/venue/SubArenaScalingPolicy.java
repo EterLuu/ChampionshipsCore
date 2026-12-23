@@ -31,8 +31,13 @@ public final class SubArenaScalingPolicy {
             int teams) {
         if (policy == SubArenaPolicy.NONE) return selection.resolve(1);
         if (!selection.isAuto() || totalCount < 1) return selection.resolve(totalCount);
-        if (policy == SubArenaPolicy.TEAM_LANE)
-            return IntStream.range(0, Math.clamp(teams, 1, totalCount)).boxed().toList();
+        if (policy == SubArenaPolicy.TEAM_LANE) {
+            if (teams > totalCount)
+                throw new IllegalArgumentException(
+                        MessageConfig.codeText(
+                                "games.common.start.copies.insufficient", teams, totalCount));
+            return IntStream.range(0, Math.max(teams, 1)).boxed().toList();
+        }
         int playable = playableIndices.size();
         if (playable == 0)
             throw new IllegalArgumentException(

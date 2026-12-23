@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.rank.RankManager;
+import ink.ziip.championshipscore.core.schedule.FormalEventMapResolver;
 import ink.ziip.championshipscore.core.test.TestTelemetryPublisher;
 import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -485,10 +486,10 @@ public class VoteManager extends BaseManager {
     }
 
     private boolean hasPublishedArea(GameTypeEnum gameTypeEnum) {
-        var manager = plugin.getGameManager().getAreaManager(gameTypeEnum);
-        if (manager == null) return false;
-        return manager.getAreaNameList().stream()
-                .anyMatch(area -> plugin.getPrepareSessionManager().canStart(gameTypeEnum, area));
+        if (plugin.getGameManager().getAreaManager(gameTypeEnum) == null) return false;
+        var teams = plugin.getTeamManager().getTeamList();
+        return teams.stream().noneMatch(team -> team.getMembers().isEmpty())
+                && FormalEventMapResolver.hasCapacity(plugin, gameTypeEnum, teams.size());
     }
 
     private boolean isValidVote(UUID uuid, GameTypeEnum gameTypeEnum) {

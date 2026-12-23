@@ -83,12 +83,13 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         }
     }
 
-    private static int[] assignedSlots(int memberCount) {
+    static int[] assignedSlots(int memberCount) {
         return switch (memberCount) {
             case 1 -> new int[] {1};
             case 2 -> new int[] {0, 1};
-            case 3 -> new int[] {0, 1, 3};
-            default -> new int[] {0, 1, 2, 3};
+            case 3 -> new int[] {0, 1, 2};
+            case 4 -> new int[] {0, 1, 2, 3};
+            default -> throw new IllegalArgumentException("Invalid lane size");
         };
     }
 
@@ -772,7 +773,9 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
 
     public String roomName(UUID id) {
         var lane = lane(id);
-        return lane == null ? "—" : text(lane.run.finished() ? "done" : key(lane.run.room()));
+        return lane == null
+                ? "—"
+                : LegacyText.plainText(text(lane.run.finished() ? "done" : key(lane.run.room())));
     }
 
     static String key(Enum<?> value) {

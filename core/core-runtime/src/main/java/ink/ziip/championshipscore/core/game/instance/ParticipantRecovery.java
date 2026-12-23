@@ -233,6 +233,23 @@ public class ParticipantRecovery {
         area.restoreArenaWaitingLocation(player);
     }
 
+    /** A stationary flying participant may never produce a move event after a void teleport. */
+    public void checkVoidLanding(Player player, boolean held) {
+        if (!held && !results()) return;
+        long generation = area.captureGameGeneration();
+        area.scheduler.runTask(
+                area.plugin,
+                () -> {
+                    if (!current(player, generation, held) || !held && !results()) return;
+                    if (player.getLocation().getY() < player.getWorld().getMinHeight())
+                        rescueFromVoid(player);
+                });
+    }
+
+    public void restoreSpectatorLanding(Player player) {
+        if (area.isManagedSpectator(player)) area.restoreArenaWaitingLocation(player);
+    }
+
     public void rescueFromVoid(Player player) {
         Location safe = area.roundWaitingSpawn();
         if (safe == null || safe.getWorld() == null || safe.getY() < safe.getWorld().getMinHeight())

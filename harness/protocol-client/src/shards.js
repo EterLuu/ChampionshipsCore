@@ -85,8 +85,11 @@ async function runShards(settings, signal) {
   let interrupted = signal?.aborted || false;
   const interrupt = () => { interrupted = true; stop('SIGTERM'); };
   signal?.addEventListener('abort', interrupt, { once: true });
-  process.once('SIGTERM', interrupt);
-  process.once('SIGINT', interrupt);
+  // Suite clients must remain online until the controller has restored the formal teams.
+  if (!settings.deferShutdown) {
+    process.once('SIGTERM', interrupt);
+    process.once('SIGINT', interrupt);
+  }
   try {
     const reports = await Promise.all(plans.map((plan, i) => new Promise(resolve => {
       setTimeout(() => {
@@ -106,8 +109,9 @@ async function runShards(settings, signal) {
         let stderr = '';
         child.stderr.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-8192); });
         child.once('error', error => { resolve({ workerError: error.message }); });
-        child.on('message', ({ event, sample, viewers }) => {
+        child.on('message', ({ event, sample, viewers, armed, applied }) => {
           if (viewers) settings.onViewers(viewers);
+          if (armed) settings.bus.emit(armed, applied);
           if (event) settings.onTransition?.(event);
           if (sample) settings.onSample?.(sample);
         });

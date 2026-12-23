@@ -61,7 +61,7 @@ function trackHud(client, state) {
     hud.maxLines = Math.max(hud.maxLines, rows.length);
     sidebarErrors(title, rows, { stage, role }).forEach(issue =>
       fail([state.game, stage, role, issue].filter(Boolean).join(' ')));
-    if (stage === 'PROGRESS' && rows.some(line => line.includes('当前游戏'))) {
+    if (stage === 'PROGRESS' && rows.some(line => line.includes('当前游戏') || line.includes('最终对决') || (state.game === 'minehunt' && line.includes('猎人')))) {
       if (role === 'PLAYER') hud.player++;
       if (role === 'SPECTATOR') hud.spectator++;
     }

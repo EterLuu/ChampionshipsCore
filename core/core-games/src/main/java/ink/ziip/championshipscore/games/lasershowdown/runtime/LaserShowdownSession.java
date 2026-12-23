@@ -27,6 +27,7 @@ import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig
 import ink.ziip.championshipscore.games.lasershowdown.mechanics.LaserSpawnSelector;
 import ink.ziip.championshipscore.games.lasershowdown.presentation.LaserShowdownSidebar;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
+import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -64,6 +65,14 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     LaserArenaAssignments assignments = new LaserArenaAssignments();
     LaserShowdownScores scores = new LaserShowdownScores();
     int laserTick;
+    private long lastCombatTick;
+
+    // A death can arrive before this server tick's combat callback. Count only
+    // complete ticks after the death, including when the player reconnects.
+    int deathTick() {
+        return laserTick + (lastCombatTick == ServerTickClock.currentTick() ? 0 : 1);
+    }
+
     private LaserZoom zoom;
     private LaserNameTags nameTags;
     private boolean firstRoundGunSelectionWindow;
@@ -168,7 +177,11 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     void assignSpawnLocations() {
         assignments =
                 LaserArenaAssignments.assign(
-                        areaLocations, activeSubArenas, teams(), participants());
+                        areaLocations,
+                        activeSubArenas,
+                        teams(),
+                        participants(),
+                        slot.getRunMode() == GameRunMode.DAILY);
     }
 
     public void startGameProgress() {
@@ -192,6 +205,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         firstRoundGunSelectionWindow = false;
         for (Player player : players()) player.closeInventory();
         laserTick = 0;
+        lastCombatTick = ServerTickClock.currentTick();
         spawnSelector.clear();
         hideNameTags();
         for (UUID uuid : participants()) {
@@ -291,7 +305,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
             clearLaserEffects(player);
             finishLife(id);
             spawnSelector.died(id, player.getLocation());
-            state.die(laserTick);
+            state.die(deathTick());
         }
         slot.scheduleParticipantRespawn(
                 player,
@@ -586,6 +600,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     private void tickLaserCombat() {
         if (stage() != GameStageEnum.PROGRESS) return;
         laserTick++;
+        lastCombatTick = ServerTickClock.currentTick();
         if (laserTick % 5 == 0 && nameTags != null) nameTags.refresh(participants());
         for (Player player : players()) {
             UUID id = player.getUniqueId();

@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.core.schedule;
 
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.manager.GameIntroductions;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
@@ -35,11 +36,16 @@ class RoundPresentation {
     private final Map<GameTypeEnum, BossBar> bars = new EnumMap<>(GameTypeEnum.class);
 
     /** Announces the actual pairings, including rounds generated from the latest standings. */
-    void announce(GameTypeEnum game, int round, List<TwoVTwoVector> pairs) {
-        CoreMessages.sendMessageToAllPlayers(roundMatchups(game, round, pairs));
+    void announce(GameTypeEnum game, int round, List<TwoVTwoVector> pairs, ChampionshipTeam bye) {
+        CoreMessages.sendMessageToAllPlayers(roundMatchups(game, round, pairs, bye));
     }
 
     static String roundMatchups(GameTypeEnum game, int round, List<TwoVTwoVector> pairs) {
+        return roundMatchups(game, round, pairs, null);
+    }
+
+    static String roundMatchups(
+            GameTypeEnum game, int round, List<TwoVTwoVector> pairs, ChampionshipTeam bye) {
         List<String> lines = new ArrayList<>();
         lines.add(MessageConfig.codeText("event.schedule.round-matchups-border"));
         lines.add(MessageConfig.codeText("event.schedule.round-matchups-header", game, round));
@@ -52,6 +58,10 @@ class RoundPresentation {
                             pair.getTeamOne().getColoredName(),
                             pair.getTeamTwo().getColoredName()));
         }
+        if (bye != null)
+            lines.add(
+                    MessageConfig.codeText(
+                            "event.schedule.round-matchups-bye", bye.getColoredName()));
         lines.add(MessageConfig.codeText("event.schedule.round-matchups-border"));
         return CoreMessages.getMessage(lines);
     }

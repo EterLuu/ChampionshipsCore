@@ -217,7 +217,7 @@ class LaserShowdownArenaSelectionTest {
     void everyInitialSpawnUsesTheSingleDailyArenaEvenWhenSpawnPointsAreReused() throws Exception {
         var area = InstanceFixture.isolated(LaserShowdownSession.class);
         InstanceFixture.stage(area.slot(), GameStageEnum.WAITING);
-        ink.ziip.championshipscore.support.TestObjects.gameMode(area.slot(), GameRunMode.GAME);
+        ink.ziip.championshipscore.support.TestObjects.gameMode(area.slot(), GameRunMode.DAILY);
         List<List<Location>> arenas = new ArrayList<>();
         for (int arena = 0; arena < 4; arena++)
             arenas.add(
@@ -294,5 +294,37 @@ class LaserShowdownArenaSelectionTest {
                                 return arenas;
                             }
                         });
+    }
+
+    @Test
+    void unevenRosterUsesDistinctSpawnsAndContestedArenas() {
+        List<ChampionshipTeam> teams = new ArrayList<>();
+        List<UUID> roster = new ArrayList<>();
+        for (int size : List.of(4, 3, 2, 1, 4)) {
+            var members = new HashSet<UUID>();
+            for (int i = 0; i < size; i++) members.add(UUID.randomUUID());
+            roster.addAll(members);
+            teams.add(new SpawnTeam(teams.size() + 1, members));
+        }
+        var points =
+                java.util.stream.IntStream.range(0, 7)
+                        .mapToObj(i -> new Location(null, i, 64, 0))
+                        .toList();
+        var result =
+                LaserArenaAssignments.assign(List.of(points, points), List.of(1, 0), teams, roster);
+        for (int arena : List.of(0, 1)) {
+            var players = roster.stream().filter(id -> result.seat(id).arena() == arena).toList();
+            assertEquals(7, players.size());
+            assertEquals(
+                    7, players.stream().map(id -> result.seat(id).initial()).distinct().count());
+            assertTrue(
+                    teams.stream()
+                                    .filter(t -> !Collections.disjoint(t.getMembers(), players))
+                                    .count()
+                            >= 2);
+        }
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> LaserArenaAssignments.assign(List.of(points), List.of(0), teams, roster));
     }
 }

@@ -570,6 +570,11 @@ public final class TestSessionManager extends BaseManager
         return List.copyOf(transientTeams);
     }
 
+    /** One-based launch number before the orchestrator records a successful start. */
+    public synchronized int pendingRoundNumber() {
+        return pendingStart == null ? 1 : pendingStart.roundNumber();
+    }
+
     public synchronized int eventRound() {
         return eventOrchestrator == null || active == null || active.mode() != TestSessionMode.EVENT
                 ? -1

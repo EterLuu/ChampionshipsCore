@@ -197,3 +197,17 @@ test('Paper 26.3 heterogeneous NBT list empty-key string wrappers count toward a
   assert.equal(hud.player, 1);
   assert.deepEqual(hud.errors, []);
 });
+
+test('finale and MineHunt sidebars identify players and spectators during live play',()=>{
+  for (const [game,heading] of [['dodgebolt','最终对决：躲避箭'],['minehunt','速通猎人']]) {
+    const {state,hud,board} = fixture();
+    state.game=game;
+    board('CC',[heading,'场地状态：进行中']);
+    state.role='SPECTATOR';
+    board('CC',[heading,'场地状态：进行中']);
+    assert.equal(hud.player,1);
+    assert.equal(hud.spectator,1);
+    board('CC',['赛程轮次']);
+    assert.equal(hud.spectator,1);
+  }
+});

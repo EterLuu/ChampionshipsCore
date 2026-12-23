@@ -216,4 +216,32 @@ class GameManagerSpectatorFocusTest {
         set(area, "plugin", plugin);
         return area;
     }
+
+    @Test
+    void byeWaitsForFirstCourtThenReturnsToRosterEvenWhenOffline() throws Exception {
+        var game = GameTypeEnum.BattleBox;
+        var previous = area(game, GameStageEnum.WAITING, GameRunMode.EVENT);
+        var first = area(game, GameStageEnum.LOADING, GameRunMode.EVENT);
+        var other = area(game, GameStageEnum.PREPARATION, GameRunMode.EVENT);
+        var id = UUID.randomUUID();
+        var ids = List.of(id);
+        var presence = manager.presence();
+        presence.claim(previous, ids, true);
+        presence.release(previous, ids, true, Map.of());
+        routes.watchBye(first, ids);
+        assertTrue(routes.held(id, first));
+        routes.focusOn(other);
+        assertTrue(routes.held(id, first));
+        set(first, "gameStageEnum", GameStageEnum.PREPARATION);
+        routes.focusOn(first);
+        assertEquals(Set.of(id), routes.viewers(first));
+        assertTrue(presence.isExcludedFromGameplay(id));
+        routes.hold(first);
+        manager.removeSpectator(id);
+        presence.claim(other, ids, false);
+        routes.releaseEvent(game);
+        assertTrue(presence.isAliveCompetitor(id));
+        assertFalse(presence.isSpectating(id));
+        assertNull(routes.area(id));
+    }
 }

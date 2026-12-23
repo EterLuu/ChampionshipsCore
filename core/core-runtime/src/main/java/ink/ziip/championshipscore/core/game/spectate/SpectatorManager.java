@@ -347,7 +347,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     public void beforeParticipantJoin(@NotNull Player player, @NotNull ArenaSlot<?> area) {
-        resumeParticipant(player, area);
+        resumeParticipant(player, area, false);
         // The game's reconnect path explicitly chooses a role and can re-enter even if the actual
         // mode never changes.
     }
@@ -409,7 +409,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
                             UUID uuid = player.getUniqueId();
                             if (player.isOnline()
                                     && Bukkit.getPlayer(uuid) == player
-                                    && currentSession(uuid, expected)) applyPresentation(player);
+                                    && currentSession(uuid, expected)) {
+                                applyPresentation(player);
+                                // Vanilla respawn can put an eliminated spectator in the lobby.
+                                // Reuse the guarded spectator route, including formal round holds.
+                                expected.area().recovery().restoreSpectatorLanding(player);
+                            }
                             plugin.getVisibilityManager().reconcilePlayer(uuid);
                         });
     }
@@ -637,12 +642,16 @@ public final class SpectatorManager extends BaseManager implements Listener {
      * their pre-spectate inventory snapshot is restored instead.
      */
     public void resumeParticipant(@NotNull Player player, @NotNull ArenaSlot<?> area) {
+        resumeParticipant(player, area, true);
+    }
+
+    private void resumeParticipant(Player player, ArenaSlot<?> area, boolean publish) {
         UUID uuid = player.getUniqueId();
         SpectatorSession session = sessions.get(uuid);
         if (session == null || session.external() || session.area() != area) return;
         if (!sessions.remove(uuid, session)) return;
         gameManager.presence().participantSpectating(uuid, area, false);
-        area.publishTestState(player);
+        if (publish) area.publishTestState(player);
         clearOverlay(player, session);
         inventoryRefresh.forget(uuid);
         teleportRequests.remove(uuid);

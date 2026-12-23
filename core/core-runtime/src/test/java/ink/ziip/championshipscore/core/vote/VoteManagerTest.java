@@ -6,16 +6,23 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.manager.GameIntroductions.VotingSettings;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.rank.RankManager;
+import ink.ziip.championshipscore.core.schedule.FormalEventMapResolver;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.game.SubArenaPolicy;
+import ink.ziip.championshipscore.support.MessageConfigurations;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.Bukkit;
@@ -25,8 +32,7 @@ import org.junit.jupiter.api.Test;
 import java.util.EnumSet;
 import java.util.List;
 
-@org.junit.jupiter.api.extension.ExtendWith(
-        ink.ziip.championshipscore.core.config.ConfigurationStateExtension.class)
+@org.junit.jupiter.api.extension.ExtendWith(ConfigurationStateExtension.class)
 class VoteManagerTest {
     @Test
     void blindMaskIsInclusiveAndCanBeDisabled() throws Exception {
@@ -47,7 +53,7 @@ class VoteManagerTest {
 
     @Test
     void lockAtFiftyTicksAndRejectCancelledCallbacks() throws Exception {
-        ink.ziip.championshipscore.support.MessageConfigurations.defaults();
+        MessageConfigurations.defaults();
         try (var bukkit = mockStatic(Bukkit.class);
                 var messages = mockStatic(CoreMessages.class)) {
             var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
@@ -75,6 +81,11 @@ class VoteManagerTest {
             when(plugin.getGameManager().getAreaManager(game).getAreaNameList())
                     .thenReturn(List.of("test"));
             when(plugin.getPrepareSessionManager().canStart(game, "test")).thenReturn(true);
+            var team = mock(ChampionshipTeam.class);
+            when(team.getMembers()).thenReturn(java.util.Set.of(java.util.UUID.randomUUID()));
+            when(plugin.getTeamManager().getTeamList()).thenReturn(List.of(team, team));
+            when(plugin.getConfigurationManager().getCCConfig().formalEventMaps(game))
+                    .thenReturn(List.of());
             var manager = new VoteManager(plugin, ranks);
             manager.startVote();
             assertTrue(manager.vote(player, game));
@@ -186,6 +197,47 @@ class VoteManagerTest {
         @Override
         public int getGameOrder(GameTypeEnum game) {
             return game == played ? 1 : -1;
+        }
+    }
+
+    @Test
+    void formalCapacityRequiresEnoughPairedCopiesOrPhysicalLanes() {
+        var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+        for (var game :
+                List.of(
+                        GameTypeEnum.BattleBox,
+                        GameTypeEnum.CraftingFeast,
+                        GameTypeEnum.IAmNotARobot)) {
+            var manager = plugin.getGameManager().getAreaManager(game);
+            when(plugin.getConfigurationManager().getCCConfig().formalEventMaps(game))
+                    .thenReturn(List.of());
+            when(manager.getAreaNameList()).thenReturn(List.of("small", "large"));
+            when(plugin.getPrepareSessionManager().canStart(game, "small")).thenReturn(true);
+            for (var map : List.of("small", "large")) {
+                int capacity = map.equals("small") ? 1 : 5;
+                var slot = mock(ArenaSlot.class);
+                when(slot.getGameStageEnum()).thenReturn(GameStageEnum.WAITING);
+                when(slot.subArenaPolicy()).thenReturn(SubArenaPolicy.TEAM_LANE);
+                when(slot.subArenaCount()).thenReturn(capacity);
+                doAnswer(
+                                call -> {
+                                    if (((List<?>) call.getArgument(0)).size() < 5)
+                                        throw new IllegalArgumentException();
+                                    return null;
+                                })
+                        .when(slot)
+                        .validateSubArenas(anyList(), eq(5));
+                var other = mock(ArenaSlot.class);
+                when(other.getGameStageEnum()).thenReturn(GameStageEnum.WAITING);
+                when(other.getCopyIndex()).thenReturn(1);
+                doReturn(game.pairedCopies() && capacity > 1 ? List.of(slot, other) : List.of(slot))
+                        .when(manager)
+                        .getMapInstances(map);
+            }
+            assertFalse(FormalEventMapResolver.hasCapacity(plugin, game, 1));
+            assertFalse(FormalEventMapResolver.hasCapacity(plugin, game, 5));
+            when(plugin.getPrepareSessionManager().canStart(game, "large")).thenReturn(true);
+            assertTrue(FormalEventMapResolver.hasCapacity(plugin, game, 5));
         }
     }
 }

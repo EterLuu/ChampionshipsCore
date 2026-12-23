@@ -16,6 +16,9 @@
     "suite:championship": "node src/suite-cli.js --suite=championship",
     "suite:all-games": "node src/suite-cli.js --suite=all-games",
     "suite:faults": "node src/suite-cli.js --suite=faults",
+    "suite:four-teams": "node src/suite-cli.js --suite=four-teams",
+    "suite:eight-teams": "node src/suite-cli.js --suite=eight-teams",
+    "suite:extreme-rosters": "node src/suite-cli.js --suite=extreme-rosters",
     "observer": "node src/build-observer.js"
   },
   "dependencies": {

@@ -31,7 +31,11 @@ public final class GameStartRules {
     }
 
     public static void validateTeamCount(GameTypeEnum game, int count) {
-        if (count < 1)
+        validateTeamCount(game, count, false);
+    }
+
+    static void validateTeamCount(GameTypeEnum game, int count, boolean event) {
+        if (count < 1 && !game.pairedCopies())
             throw new IllegalArgumentException(
                     MessageConfig.codeText("games.common.start.rules.no-teams"));
         switch (topology(game)) {
@@ -42,7 +46,7 @@ public final class GameStartRules {
                                     "games.common.start.rules.finale-pair-required"));
             }
             case PAIRED_COPIES -> {
-                if (count < 2 || count % 2 != 0) {
+                if (count < 2 || (!event && count % 2 != 0)) {
                     throw new IllegalArgumentException(
                             MessageConfig.codeText("games.common.start.rules.odd-team-count"));
                 }

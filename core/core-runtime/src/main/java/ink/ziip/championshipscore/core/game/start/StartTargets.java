@@ -77,6 +77,16 @@ public final class StartTargets {
             List<? extends ArenaSlot<?>> pool,
             int teams,
             ArenaSelection selection) {
+        GameStartRules.validateTeamCount(game, teams);
+        return forEvent(game, pool, teams, selection);
+    }
+
+    public List<? extends ArenaSlot<?>> forEvent(
+            GameTypeEnum game,
+            List<? extends ArenaSlot<?>> pool,
+            int teams,
+            ArenaSelection selection) {
+        GameStartRules.validateTeamCount(game, teams, true);
         if (GameStartRules.internalArenas(game)) {
             var target = copies(pool, ArenaSelection.all(), 1);
             var area = target.getFirst();

@@ -770,6 +770,7 @@ event:
   schedule:
     round-matchups-border: "<subtle>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     round-matchups-header: "<highlight><bold>%arg1% </bold><muted>•<primary> 第<accent>%arg2%<primary>轮对局"
+    round-matchups-bye: "<muted>本轮轮空：%arg1%"
     round-matchups-pair: "<muted>%arg1%. %arg2% <primary>对阵 %arg3%"
   command:
     export:
@@ -3098,6 +3099,7 @@ games:
     player-leave: "<muted>[<highlight>激光乱斗<muted>]<primary> %player%<subtle>离场"
 
   ParkourTag:
+    empty-cage: "<muted>对方本轮没有逃脱者，已完成追击"
     mirror-clear: "<success>我方追击已清场 <subtle>· <primary>坚持剩余时间即可获胜"
     start-preparation: "<muted>[<highlight>跑酷追击<muted>]<primary> 请按按钮选择追击者"
     start-preparation-title: "<highlight><bold>跑酷追击</bold>"

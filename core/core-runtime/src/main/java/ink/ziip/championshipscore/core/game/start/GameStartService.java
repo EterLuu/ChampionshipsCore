@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
+import ink.ziip.championshipscore.core.schedule.FormalPairingScheduler;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
 import ink.ziip.championshipscore.protocol.bingo.rules.BingoVariantRules;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -31,7 +32,7 @@ public final class GameStartService {
 
     public List<ChampionshipTeam> resolveEventTeams(GameStartArguments arguments) {
         return validateRoster(
-                arguments.game(), resolveTeamSelection(arguments), true, GameRunMode.EVENT);
+                arguments.game(), resolveTeamSelection(arguments, true), true, GameRunMode.EVENT);
     }
 
     private List<ChampionshipTeam> validateRoster(
@@ -47,6 +48,11 @@ public final class GameStartService {
 
     /** Resolves team identities without admission, for the finale command's start/stop toggle. */
     public List<ChampionshipTeam> resolveTeamSelection(GameStartArguments arguments) {
+        return resolveTeamSelection(arguments, false);
+    }
+
+    private List<ChampionshipTeam> resolveTeamSelection(
+            GameStartArguments arguments, boolean event) {
         List<ChampionshipTeam> teams = new ArrayList<>();
         if (arguments.allTeams()) {
             teams.addAll(plugin.getTeamManager().getTeamList());
@@ -62,7 +68,7 @@ public final class GameStartService {
                 teams.add(team);
             }
         }
-        GameStartRules.validateTeamCount(arguments.game(), teams.size());
+        GameStartRules.validateTeamCount(arguments.game(), teams.size(), event);
         return List.copyOf(teams);
     }
 
@@ -100,12 +106,14 @@ public final class GameStartService {
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
                                 "games.common.start.game-disabled", game.commandName()));
-            if (explicitTeams != null) GameStartRules.validateTeamCount(game, explicitTeams.size());
+            boolean event = runMode == GameRunMode.TEST_EVENT || runMode == GameRunMode.EVENT;
+            if (explicitTeams != null)
+                GameStartRules.validateTeamCount(game, explicitTeams.size(), event);
             var teams =
                     validateRoster(
                             game,
                             explicitTeams == null
-                                    ? resolveTeamSelection(arguments)
+                                    ? resolveTeamSelection(arguments, event)
                                     : List.copyOf(explicitTeams),
                             false,
                             runMode);
@@ -182,7 +190,10 @@ public final class GameStartService {
         }
         var targets = plugin.getGameManager().admission().targets(mode);
         return new SelectedMap(
-                map, targets.forGame(game, manager.getMapInstances(map), teamCount, arenas));
+                map,
+                mode == GameRunMode.EVENT || mode == GameRunMode.TEST_EVENT
+                        ? targets.forEvent(game, manager.getMapInstances(map), teamCount, arenas)
+                        : targets.forGame(game, manager.getMapInstances(map), teamCount, arenas));
     }
 
     private boolean startLocal(
@@ -194,6 +205,27 @@ public final class GameStartService {
         var admission = plugin.getGameManager().admission();
         return switch (GameStartRules.topology(game)) {
             case PAIRED_COPIES -> {
+                if (teams.size() % 2 != 0) {
+                    // The test orchestrator owns its round clock and settlement.
+                    var draw = FormalPairingScheduler.roundRobin(teams, teams.size());
+                    var pending = plugin.getTestSessionManager();
+                    int number =
+                            mode == GameRunMode.EVENT
+                                    ? plugin.getScheduleManager().roundNumber(game)
+                                    : pending == null ? 1 : pending.pendingRoundNumber();
+                    var round = draw.get(Math.floorMod(number - 1, draw.size()));
+                    var started =
+                            admission.startPaired(
+                                    game, map.name(), round, map.copies(), false, mode);
+                    if (started == null) yield false;
+                    plugin.getGameManager()
+                            .getSpectatorManager()
+                            .routes()
+                            .watchBye(
+                                    started.getFirst(),
+                                    FormalPairingScheduler.bye(teams, round).getMembers());
+                    yield true;
+                }
                 var pairs =
                         StartAllocation.pair(teams).stream()
                                 .map(pair -> new TwoVTwoVector(pair.first(), pair.second()))

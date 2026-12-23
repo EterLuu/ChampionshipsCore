@@ -5,6 +5,7 @@ const { EventEmitter } = require('node:events');
 const { config } = require('./cli');
 const { CoreTestControl, observer } = require('./core-control');
 const { runShards } = require('./shards');
+const { full, viewers, seats } = require('./suite-roster');
 const { planSuite } = require('./suites');
 
 function options(args, base = config()) {
@@ -18,9 +19,9 @@ function options(args, base = config()) {
     return +value;
   };
   const host = v.host || base.host;
-  const settings = { ...base, host, port: port(v.port ?? base.port), count: 68, startIndex: 0, prefix: 'autobot',
+  const settings = { ...base, host, port: port(v.port ?? base.port), count: seats(full).length + viewers.length, startIndex: 0, prefix: 'autobot',
     mode: 'resident', action: v.suite === 'spectator' ? 'idle' : 'game', coreSessionMode: 'observe',
-    intervalMs: 160, reconnectAttempts: 10, reconnectDelayMs: 800, verifyUxProbes: v.suite === 'ux',
+    intervalMs: 160, reconnectAttempts: 10, reconnectDelayMs: 450, verifyUxProbes: v.suite === 'ux',
     leaseSecret: v['lease-secret'] || base.leaseSecret, leaseServerId: v['lease-server-id'] || base.leaseServerId,
     leaseTtl: Math.max(7200, base.leaseTtl),
     coreRcon: { ...base.coreRcon, host: v['rcon-host'] || base.coreRcon.host || host,
@@ -29,6 +30,12 @@ function options(args, base = config()) {
   const dir = path.resolve(v['report-dir'] || 'suite-' + Date.now());
   const maps = v.maps ? JSON.parse(fs.readFileSync(v.maps, 'utf8')) : {};
   const plan = planSuite(v.suite, v.only, maps);
+  if (plan.some(m => m.game === 'craftingfeast') && !settings.feast) {
+    const kitchen = path.resolve(__dirname,'../../../core/core-games/src/main/resources/craftingfeast');
+    const files = process.env.CC_TEST_FEAST_MENU?.split(',').map(file=>file.trim()).filter(Boolean);
+    settings.feast = require('./feast-menu').loadFeast(files?.length ? files :
+      ['map.yml','order-pool.yml'].map(file=>path.join(kitchen,file)));
+  }
   return { settings, plan, dir, dry: v['dry-run'], suite: v.suite, db: v['sqlite-db'], exports: v['export-dir'] };
 }
 
@@ -65,20 +72,23 @@ async function main(args) {
   try {
     const preflight = await observer(c => ctl.client.execute(c), 'counts');
     if (!Number.isInteger(preflight.tick)) throw Error('SuiteObserver unavailable');
-    if (run.suite === 'spectator' && await observer(c => ctl.client.execute(c), 'strict') !== true)
+    if ((run.suite === 'spectator' || run.plan.some(m=>m.finale)) && await observer(c => ctl.client.execute(c), 'strict') !== true)
       throw Error('Enable strict-spectator-rule on the test server');
     await ctl.start();
     await ctl.leaseOffline();
-    workers = runShards(settings, signal);
+    settings.deferShutdown = run.plan.some(m => m.sizes || m.uneven);
+    workers = runShards(settings, settings.deferShutdown ? undefined : signal);
     await ctl.waitForReady({ signal, timeoutMs: 90000 });
-    console.log('68 signed clients ready');
+    console.log(settings.count, 'signed clients ready');
     const command = async c => {
       const reply = (await ctl.client.execute(c)).replace(/§./g, '').trim();
       log({ c, reply });
       return reply;
     };
-    await command('cc team test --confirm');
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    if (!run.plan.some(m=>m.sizes)) {
+      await command('cc team test --confirm');
+      await new Promise(resolve => setTimeout(resolve, 2000));
+    }
     await require('./suite-runner').execute({ ...run, clients, bus, signal, log, command, ctl, run });
   } finally {
     fs.writeFileSync(settings.stopFile, '');
@@ -86,7 +96,7 @@ async function main(args) {
       if (workers) {
         const report = await workers;
         fs.writeFileSync(path.join(dir, 'clients.json'), JSON.stringify(report), { mode: 0o600 });
-        if (!report.success || report.activeAtFinish !== 68 || report.players.some(p => !p.worldReady || p.deadAtFinish))
+        if (!report.success || report.activeAtFinish !== settings.count || report.players.some(p => !p.worldReady || p.deadAtFinish))
           throw Error('Client validation failed, see clients.json');
       }
     } finally {

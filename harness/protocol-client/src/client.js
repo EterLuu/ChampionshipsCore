@@ -309,24 +309,35 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       return !run?.verified || (run.epoch === state.teleportEpoch && tick - run.tick < 34);
     });
     if (recovering && !refereePaused && !spectator && !probeStart) probeStart = { tick, ...position };
-    if (!refereePaused && !spectator && (recovering || settings.verifyUxProbes
-        && ['END', 'HELD_INTERMISSION', 'COUNTDOWN'].includes(state.stage)
-        && (!movement.destination || probeStart))) {
+    // HELD_INTERMISSION and the incoming schedule countdown can arrive in one
+    // network batch. A surviving runner may also be airborne over a broken floor.
+    const handoff = settings.verifyUxProbes && probes.handoff?.game === state.game &&
+      ['HELD_INTERMISSION','SCHEDULE_COUNTDOWN'].includes(state.stage);
+    // A reserved survivor is a managed spectator during the hold. Test flight
+    // there while keeping all gameplay input disabled for spectator roles.
+    if (!refereePaused && (!spectator || handoff) && (recovering || handoff || settings.verifyUxProbes
+        && ['END', 'COUNTDOWN'].includes(state.stage) && (!movement.destination || probeStart))) {
       // One short walk is enough to sample displacement. Holding forward through
       // a full countdown can run the bot off the starting platform before GO.
       if (!recovering) movement.destination = null;
-      if (movement.player?.onGround || movement.flying || (recovering && probeStart)) {
+      if (movement.player?.onGround || movement.flying || (handoff && movement.player) || (recovering && probeStart)) {
         probeStart ??= { tick, ...position };
         const elapsed = tick - probeStart.tick;
-        const turn = recovering ? Math.floor(elapsed / 16) * Math.PI / 2 : 0;
+        const turn = recovering || handoff ? Math.floor(elapsed / (handoff ? 5 : 16)) * Math.PI / 2 : 0;
         const angle = (probeStart.yaw + 90) * Math.PI / 180 + turn;
-        const path = movement.walkingHeading(angle, index % 2 ? -1 : 1);
-        if (recovering && path && elapsed % 8 === 0 && settings.action === 'game') {
+        // During a hold there is no course to follow. Probe all four directions
+        // with normal movement input, even on a ledge with no walkable route.
+        // Cage spawns can be isolated one-block parkour pillars. A floor-only
+        // route search sends the runner back and forth on the same pillar.
+        const leap = recovering && state.game === 'parkourtag' && movement.player.onGround;
+        const path = leap ? { angle, jump:true } : handoff ? { angle, jump: movement.player.onGround && movement.player.isCollidedHorizontally }
+          : movement.walkingHeading(angle, index % 2 ? -1 : 1);
+        if (!spectator && recovering && path && elapsed % 8 === 0 && settings.action === 'game') {
           swing(movement);
           record('actionTypes', 'swing');
           result.actionPackets += 1;
         }
-        if ((recovering || elapsed < 20) && path && (recovering || !path.jump)) {
+        if ((recovering || elapsed < 20) && path && (recovering || handoff || !path.jump)) {
           if (path.jump) movement.intent.jump = true;
           movement.write('position_look', { ...position, yaw: path.angle * 180 / Math.PI - 90,
             x: position.x + Math.cos(path.angle), z: position.z + Math.sin(path.angle) });
@@ -600,6 +611,8 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       loadingAcknowledged = true;
     }
     state.worldReady = true;
+    state.world = movement.worldName;
+    state.lobbyWorld ??= state.world;
     if (currentReconnect) currentReconnect.worldReadyAfter = true;
     loop.start();
   };
@@ -622,6 +635,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     position = lastPosition = next;
     lastWorld = movement.worldName;
     movement.teleport(next, packet);
+    if (state.stage === 'PROGRESS') probeStart = null;
     if (profile.game !== 'hotycodydusky' || !origin || Math.hypot(previous.x - next.x, previous.z - next.z) > 8) {
       origin = { ...next };
       step = 0;
@@ -707,7 +721,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       const { game, map, role, round } = transition;
       if (currentReconnect && !currentReconnect.roleAfter)
         Object.assign(currentReconnect, { roleAfter: role, roundAfter: round });
-      Object.assign(state, { game, map, role, round, server: transition.server, stage: transition.stage || transition.to, phaseSource: 'telemetry' });
+      Object.assign(state, { game, map, role, round, server: transition.server, frameTime: Date.now(), stage: transition.stage || transition.to, phaseSource: 'telemetry' });
       if (automatic) {
         profile = actionProfile({ ...settings, game });
         state.detectedGame = game;

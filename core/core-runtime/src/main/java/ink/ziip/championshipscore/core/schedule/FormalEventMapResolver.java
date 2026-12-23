@@ -3,12 +3,14 @@ package ink.ziip.championshipscore.core.schedule;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
+import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.GameStartArguments;
 import ink.ziip.championshipscore.core.game.start.GameStartRules;
 import ink.ziip.championshipscore.core.game.start.GameStartService;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
+import ink.ziip.championshipscore.core.game.start.StartTargets;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
@@ -46,13 +48,13 @@ public final class FormalEventMapResolver {
         } else {
             var configured = plugin.getConfigurationManager().getCCConfig().formalEventMaps(game);
             candidates = pool(plugin, game, configured);
-            automatic = game == GameTypeEnum.LaserBox && configured.isEmpty();
+            automatic = automaticCapacitySelection(game, configured);
         }
         if (candidates.isEmpty())
             throw new IllegalArgumentException(
                     MessageConfig.logText("logs.server.schedule.no-maps"));
 
-        // Only an unconfigured LaserBox rotation allows falling back to a different map.
+        // Automatic copy and lane allocations may skip maps with too little capacity.
         var options =
                 automatic
                         ? candidates.stream().map(List::of).iterator()
@@ -69,6 +71,37 @@ public final class FormalEventMapResolver {
                 if (!options.hasNext()) throw unavailable;
             }
         }
+    }
+
+    private static boolean automaticCapacitySelection(GameTypeEnum game, List<String> configured) {
+        return configured.isEmpty()
+                && (game.pairedCopies()
+                        || game == GameTypeEnum.CraftingFeast
+                        || game == GameTypeEnum.IAmNotARobot);
+    }
+
+    public static boolean hasCapacity(RuntimePlugin plugin, GameTypeEnum game, int count) {
+        var manager = plugin.getGameManager().getAreaManager(game);
+        if (manager == null || count < 2) return false;
+        var configured = plugin.getConfigurationManager().getCCConfig().formalEventMaps(game);
+        var candidates = pool(plugin, game, configured);
+        if (candidates.isEmpty()) return false;
+        var targets = new StartTargets(slot -> true);
+        java.util.function.Predicate<String> ready =
+                name -> {
+                    if (!plugin.getPrepareSessionManager().canStart(game, name)) return false;
+                    if (!game.pairedCopies() && !game.internalArenas()) return true;
+                    try {
+                        targets.forEvent(
+                                game, manager.getMapInstances(name), count, ArenaSelection.auto());
+                        return true;
+                    } catch (IllegalArgumentException | IllegalStateException unavailable) {
+                        return false;
+                    }
+                };
+        if (automaticCapacitySelection(game, configured))
+            return candidates.stream().anyMatch(ready);
+        return roundMaps(game, candidates, count).stream().distinct().allMatch(ready);
     }
 
     static List<String> roundMaps(GameTypeEnum game, List<String> selected, int teamCount) {

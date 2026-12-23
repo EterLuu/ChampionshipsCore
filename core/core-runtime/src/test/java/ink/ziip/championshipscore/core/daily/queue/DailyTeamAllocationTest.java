@@ -38,7 +38,7 @@ class DailyTeamAllocationTest {
     @Test
     void mineHuntSplitsOneOversizedPartyAtFactionCapacity() {
         var rules = new DailyRules(2, 16, 16, 2, 15);
-        for (int n : List.of(2, 4, 5, 8, 9, 16)) {
+        for (int n : List.of(2, 3, 4, 5, 7, 8, 9, 16)) {
             var party = group(sizedPlayers(n));
             var teams = DailyTeamAllocator.allocate(List.of(party), rules, GameTypeEnum.MineHunt);
             assertEquals(2, teams.size());

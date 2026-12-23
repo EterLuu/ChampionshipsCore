@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.lasershowdown.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.start.StartAllocation;
 
 import org.bukkit.Location;
 
@@ -47,20 +48,41 @@ final class LaserArenaAssignments {
             List<Integer> selected,
             List<ChampionshipTeam> teams,
             Collection<UUID> roster) {
+        return assign(layout, selected, teams, roster, false);
+    }
+
+    static LaserArenaAssignments assign(
+            List<List<Location>> layout,
+            List<Integer> selected,
+            List<ChampionshipTeam> teams,
+            Collection<UUID> roster,
+            boolean daily) {
         var assignments = new LaserArenaAssignments();
         var remaining = new HashSet<>(roster);
         var pools = new ArrayList<Pool>();
         for (int index : selected) pools.add(new Pool(index, layout.get(index)));
         if (pools.isEmpty()) throw new IllegalArgumentException("No laser arena selected");
+        var groups =
+                teams.stream()
+                        .map(t -> t.getMembers().stream().filter(remaining::contains).toList())
+                        .toList();
+        if (groups.size() > 1
+                && StartAllocation.contestedArenas(groups, pools.size()) < pools.size())
+            throw new IllegalArgumentException("Not enough opponents for selected arenas");
         for (var team : teams) {
             // Stable sorting preserves random tie breaking. A full pass adds one seat to
             // every pool, so this order remains least-loaded first on subsequent passes.
             Collections.shuffle(pools);
-            pools.sort(Comparator.comparingInt(pool -> pool.next));
+            pools.sort(
+                    Comparator.<Pool>comparingInt(pool -> pool.next)
+                            .thenComparingInt(pool -> -pool.positions.size()));
             int next = 0;
             for (var id : team.getMembers()) {
                 if (!remaining.remove(id)) continue;
-                assignments.seats.put(id, pools.get(next++ % pools.size()).seat());
+                var pool = pools.get(next++ % pools.size());
+                if (pool.next >= pool.positions.size() && !daily)
+                    throw new IllegalArgumentException("Insufficient laser spawn points");
+                assignments.seats.put(id, pool.seat());
             }
         }
         if (!remaining.isEmpty())

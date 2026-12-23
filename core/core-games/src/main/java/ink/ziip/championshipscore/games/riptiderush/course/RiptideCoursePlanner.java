@@ -83,8 +83,13 @@ public final class RiptideCoursePlanner {
         int increment = Math.max(1, (geometry.totalSteps() - minimum + 5) / 6);
         for (int length = minimum; ; length = Math.min(geometry.totalSteps(), length + increment)) {
             var candidate = geometry.withLength(length);
+            // Even an empty course must fit the clock. Avoid thousands of
+            // impossible layouts on the server thread for a short timer override.
+            int reserve = config.isAdaptiveLayout() ? config.getTimeReserveSeconds() : 0;
             if (length / (count + 1D)
-                    >= Math.max(config.getMinimumLevelSpacing(), geometry.raftLength() + 5)) {
+                            >= Math.max(config.getMinimumLevelSpacing(), geometry.raftLength() + 5)
+                    && estimateTicks(config, candidate, List.of())
+                            < (config.getTimer() - reserve) * 20L) {
                 var result = plan(config, seed, candidate, stoppedAllocation, pool, count);
                 if (result != null) return result;
             }

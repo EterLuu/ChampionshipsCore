@@ -31,7 +31,7 @@
 | `IAmNotARobot` | `iamnotarobot` | 多队 | 是 | 按序 | 无 | `RobotManager`、`RobotSession`。每队四席，按队序独占赛道 |
 | `MineHunt` | `minehunt` | 多队 | 否 | 仅日常 | 有 | `MineHuntManager` 按阵营冻结名册和运行参数，两个阵营使用本场独立的三维度 |
 
-“按序”使用本次选中的完整地图序列，每张图开一轮。“首图三轮”只用第一张。“循环三轮”按顺序重复至三轮，超出的地图不参与本次赛程。指定单图会相应地重复该图。配对使用首图，轮数为 `min(9, 队数 - 1)`，前半段向上取整用预排轮转，随后按成绩与交手记录排对阵。决赛由 `FinaleStart` 单独启动，局内分局按对应玩法处理。
+“按序”使用本次选中的完整地图序列，每张图开一轮。“首图三轮”只用第一张。“循环三轮”按顺序重复至三轮，超出的地图不参与本次赛程。指定单图会相应地重复该图。配对使用首张满足容量的候选地图，偶数队轮数为 `min(9, 队数 - 1)`，奇数队轮数为 `min(9, 队数)`，每轮空出一队，前半段向上取整用预排轮转，随后按成绩与交手记录排对阵。决赛由 `FinaleStart` 单独启动，局内分局按对应玩法处理。
 
 表内的 DAILY 表示已有程序入口。实际开放还要满足游戏开关、`daily.enabled`、模式、排队条件和可用场地，见[自由游玩](../02-games/04-daily-mode.md)。`FormalEventMapResolverTest` 对照枚举、命令、启动类型、分区、两图轮换和日常适配器检查此表。
 
@@ -229,7 +229,7 @@ public final class ExampleSidebar {
 表中队数仅用于计算，仍要满足各游戏准入条件。四种网格玩法分别处理同队拆分和跨队余数。
 
 - `LaserShowdown` 的 `LaserArenaAssignments` 在每队分配前打乱池顺序，再按已用席位升序稳定排序。先让队员各进不同区，用完一轮再循环，最终区间总人数差不超过 1。`AUTO` 跳过无出生点区，`ALL` 或显式选中空区时拒绝。`DAILY` 随机选一个可玩区。
-- `FrostbiteFrenzy` 先由 `FrostbiteSession` 按队伍 ID 排序，正式赛轮号减一，其他模式取 0。`FrostbiteRound` 按 UUID 确定队内序号。队、成员和轮次均从 0 起，`multiply` 是 GF(4) 乘法，`^` 是异或。K 为 1、2、4 时取 `(member ^ multiply(team % 4, round)) % K`。K 为 3 时取 `((member ^ multiply(team % 4, round)) + team) % K`，按队轮转多出的一席，再查选区列表取物理编号。12 支四人队在算法支持的四个轮次索引中均为 `16+16+16`，正式赛仍循环三轮。
+- `FrostbiteFrenzy` 先由 `FrostbiteSession` 按队伍 ID 排序，正式赛轮号减一，其他模式取 0。`FrostbiteRound` 按 UUID 确定队内序号。有未满员队伍时，按轮次轮转队内次序，跨队连续循环分席，保证每区至少有两队。满员时，队、成员和轮次均从 0 起，`multiply` 是 GF(4) 乘法，`^` 是异或。K 为 1、2、4 时取 `(member ^ multiply(team % 4, round)) % K`。K 为 3 时取 `((member ^ multiply(team % 4, round)) + team) % K`，按队轮转多出的一席，再查选区列表取物理编号。12 支四人队在算法支持的四个轮次索引中均为 `16+16+16`，正式赛仍循环三轮。
 - `HotyCodyDusky` 在缩放后由 `CodyWave.allocate` 用 `StartAllocation.spread` 按 `(team + member) % K` 分盆。先限制盆数不超过人数的一半，若有盆不足两人，逐次缩短列表前缀重算，最少保留一盆。即使 `all` 也只把实际分到人的盆写入会话，保证有追逐对手。
 - `TNTRun` 的 `assignSpawns()` 沿启用塔楼轮流发放出生点。队间延续偏移，累计人数恰好整除塔数时额外轮转一塔，避免每队首席总在同一塔。
 

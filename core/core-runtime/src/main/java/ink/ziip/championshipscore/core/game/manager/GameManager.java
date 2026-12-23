@@ -790,7 +790,11 @@ public class GameManager extends BaseManager {
         if (instance.isDisposed()
                 || !isSpectatingStageAllowed(instance.getGameStageEnum(), administrator))
             return false;
+        boolean bye =
+                actor.external() && spectatorManager.routes().isByeViewer(player.getUniqueId());
+        if (bye && !byeCourt(actor.spectatorArea(), instance)) return false;
         if (strictTeamViewer(player)
+                && !bye
                 && (!permitsStrictTarget(
                                 hasParticipantAssignment(player.getUniqueId()),
                                 plugin.getRankManager().getRound(),
@@ -816,7 +820,15 @@ public class GameManager extends BaseManager {
                 || stage == GameStageEnum.PROGRESS;
     }
 
+    private static boolean byeCourt(ArenaSlot<?> home, ArenaSlot<?> target) {
+        return home != null
+                && home.getGameTypeEnum() == target.getGameTypeEnum()
+                && !target.getParticipantUniqueIds().isEmpty()
+                && home.getExecutionContext().equals(target.getExecutionContext());
+    }
+
     public boolean leaveSpectating(@NotNull Player player) {
+        if (spectatorManager.routes().isByeViewer(player.getUniqueId())) return false;
         var area = getPlayerSpectatorStatus(player.getUniqueId());
         if (area == null) return false;
         area.removeSpectator(player);

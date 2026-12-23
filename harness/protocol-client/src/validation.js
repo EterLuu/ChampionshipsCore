@@ -248,7 +248,7 @@ function recoveryErrors(f) {
     || (f.game === 'parkourtag' && f.inventoryBefore?.includes('ender_eye')))
     && !rescued
     || (f.game === 'battlebox' && (f.combatLog || f.action === 'death'))
-    || (f.game === 'dodgebolt' && f.action === 'death' && !f.paused));
+    || (f.game === 'dodgebolt' && ['death','void'].includes(f.action) && !f.paused));
   if (eliminated) {
     arena(f.spectator, f.round, 'SPECTATOR');
     if (f.serverTrace && !(f.serverTrace.play?.spectator > 0))
@@ -302,10 +302,10 @@ function lobby(s) {
   return s.role === 'LOBBY_IDLE' && s.mode === 'ADVENTURE' && s.world === 'world' && !s.flight &&
     !s.flying && !s.invulnerable && s.collidable && !s.kit.includes('SPYGLASS');
 }
-function viewer(s, c) {
+function viewer(s, c, online = 68) {
   return s.role === 'EXTERNAL_SPECTATOR' && s.mode === 'SPECTATOR' && s.world === s.arena &&
     c.role === 'SPECTATOR' && c.map === s.map && c.projectedMode === 2 &&
-    c.tab === 68 && ['compass', 'red_dye', 'feather', 'spyglass'].every((item, i) =>
+    c.tab === online && ['compass', 'red_dye', 'feather', 'spyglass'].every((item, i) =>
       c.hotbar[[1,5,7,8][i]] === item) && ['coal','sea_lantern'].includes(c.hotbar[0]);
 }
 module.exports = { viewer, lobby, collectEvidence, list, validateReport, chaosErrors, recoveryErrors };

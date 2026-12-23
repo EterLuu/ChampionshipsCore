@@ -7,7 +7,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { options } = require('../suite-cli');
 const { planSuite, games } = require('../suites');
-const { startCommand, execute, resizeRoster } = require('../suite-runner');
+const { startCommand, execute, resizeRoster, matchPhase } = require('../suite-runner');
 const { scenario, viewer, lobby, distance } = require('../suite-spectator');
 const { faultFor } = require('../suite-matches');
 const { aligned } = require('../suite-physics');
@@ -15,7 +15,7 @@ const { board, scores, reconcile } = require('../suite-audit');
 const { driveViewer } = require('../profiles/spectator-probe');
 
 test('CLI dry-run is offline and never prints connection secrets', () => {
-  for (const suite of ['ux','all-games','spectator','faults','championship']) {
+  for (const suite of ['ux','all-games','spectator','faults','championship','four-teams','eight-teams','extreme-rosters']) {
     const out = spawnSync(process.execPath, [require.resolve('../suite-cli'), '--suite='+suite, '--dry-run',
       '--lease-secret=hidden','--rcon-password=hidden'], {encoding:'utf8'});
     assert.equal(out.status, 0, out.stderr);
@@ -42,7 +42,7 @@ test('CLI validates the endpoint and maps without opening an RCON session', () =
 test('matrix covers all games at both rates and a complete tournament replay', () => {
   const all = planSuite('all-games');
   for (const native of [true,false]) {
-    assert.equal(new Set(all.filter(m => m.native === native).map(m => m.game)).size, 21);
+    assert.equal(new Set(all.filter(m => m.native === native).map(m => m.game)).size, 22);
     assert.deepEqual(all.filter(m => m.native === native && m.game === 'lasershowdown').map(m => m.teams), [8,12,10]);
   }
   const tournament = planSuite('championship');
@@ -98,10 +98,18 @@ test('stale inventory clicks are rejected and hotbar selection precedes main han
 
 test('event verifier follows three maps with one admission, flags stale destination', async () => {
   const commands = [], errors = [];
-  let current = view;
+  let current = view, delayed = true;
   const flow = scenario({m:{game:'tgttos',kind:'event'}, result:{server:{counts:{
     returnedTicks:10,'EXTERNAL_SPECTATOR.HELD_INTERMISSION':100}}},
-    client:()=>({...client,map:current.map}), state:async()=>current, wait:async()=>{},chat:(_,c)=>commands.push(c),
+    client:()=>({...client,map:current.map,role:delayed ? 'PLAYER' : 'SPECTATOR'}),
+    until:async fn=>{
+      if (delayed) {
+        assert.equal(await fn(),false);
+        delayed=false;
+      }
+      return fn();
+    },
+    state:async()=>current, wait:async()=>{},chat:(_,c)=>commands.push(c),
     check:(key,ok)=>{if(!ok) errors.push(key);} });
   for (const round of [1,2,3]) {
     current = {...view,map:'map'+round,xyz:[4096*round,0,0],held:round===2};
@@ -225,4 +233,416 @@ test('the championship compares actual finalist names against the top two teams'
   roster.bot0='COMPETITOR_ALIVE';
   await flow.phase({},'PROGRESS');
   assert.deepEqual(checks,[true,false]);
+});
+
+const { bot, full, seats, names, matchesRoster, withRosters } = require('../suite-roster');
+const { auditDraw, formalVote } = require('../suite-audit');
+const { topology } = require('../suite-topology');
+
+test('four, eight, odd and short matrices use the correct admission surfaces and physical capacity', () => {
+  for (const [suite,n] of [['four-teams',4],['eight-teams',8],['extreme-rosters',5]]) {
+    const plan = planSuite(suite);
+    const group = plan.filter(m=>m.sizes?.every(x=>x===4));
+    assert.deepEqual(new Set(group.map(m=>m.game)),new Set(Object.keys(games)));
+    assert.equal(group.filter(m=>m.vote).length,1);
+    assert.equal(group.filter(m=>m.finale).length,3);
+    const paired = group.filter(m=>m.courts);
+    assert.equal(paired.length,3);
+    for (const m of paired) {
+      assert.equal(m.rounds,n%2?n:n-1);
+      assert.equal(m.courts,Math.floor(n/2));
+      assert.equal(startCommand(m),'cc event start '+m.game+' '+m.map+' all');
+    }
+    assert.equal(group.some(m=>m.faults),n===8);
+    assert.equal(seats(group[0].sizes).length,4*n);
+  }
+  const extreme = planSuite('extreme-rosters');
+  assert.equal(startCommand(extreme[0]),'cc game start battlebox evalbox all');
+  assert.ok(extreme[0].rejectOdd);
+  const short = extreme.filter(m=>m.sizes?.includes(1));
+  assert.deepEqual(short.filter(m=>m.game==='parkourtag').map(m=>[m.rounds,seats(m.sizes).length]),[[5,14],[7,20]]);
+  assert.equal(short.filter(m=>m.finale).length,3);
+  for (const m of short.filter(m=>m.finale)) assert.match(startCommand(m),/test04 test02$/);
+  const daily = extreme.filter(m=>m.kind==='daily');
+  assert.deepEqual(daily.map(m=>m.players),[2,3,5,7]);
+  assert.ok(daily.every(m=>startCommand(m)==='cc play join minehunt'));
+});
+
+test('mock RCON reshapes real team membership and restores 16 by 4 even on failure', async () => {
+  let teams, calls = 0;
+  const command = async text => {
+    if (text === 'cc team test --confirm') { teams = names(full); calls++; return; }
+    const words = text.split(' ');
+    if (words[2] === 'delete') delete teams[words[3]];
+    else {
+      assert.match(text,/^cc team member delete test\d\d autobot\d\d$/);
+      assert.equal(teams[words[4]].pop(),words[5]);
+    }
+  };
+  const probe = async q => { assert.equal(q,'teams'); return teams; };
+  await assert.rejects(withRosters(command,probe,async shape => {
+    for (const sizes of [Array(4).fill(4),Array(8).fill(4),Array(5).fill(4),[4,3,2,1,4],[4,3,2,1,4,3,2,1]]) {
+      await shape(sizes);
+      await shape(sizes);
+      assert.ok(matchesRoster(teams,sizes));
+    }
+    throw Error('abort during roster scenario');
+  },async()=>{}),/abort during/);
+  assert.equal(calls,6);
+  assert.deepEqual(teams,names(full));
+});
+
+function drawFrames(sizes) {
+  const ring = Object.values(names(sizes));
+  if (sizes.length%2) ring.push(null);
+  return Array.from({length:ring.length-1},(_,r)=>{
+    const players = {}, copies = [], clears = [];
+    for (let i=0; i<ring.length/2; i++) {
+      const sides = [ring[i],ring[ring.length-1-i]];
+      const bye = sides.includes(null);
+      const copy = bye ? 1 : copies.push(copies.length+1);
+      for (const name of sides.flat().filter(Boolean)) players[name] =
+        {copy,bye,competitor:!bye,managed:bye,held:false,points:0,mode:bye?'SPECTATOR':'ADVENTURE'};
+    }
+    ring.splice(1,0,ring.pop());
+    return {round:r+1,players,copies,clears};
+  });
+}
+
+test('mock RCON paired probes audit all rounds including spectator ownership and rejection cases',async()=>{
+  for (const suite of ['four-teams','eight-teams','extreme-rosters']) {
+    const m = planSuite(suite,'event-battlebox')[0];
+    const frames = drawFrames(m.sizes);
+    const failures = [], result = {server:{counts:{}}};
+    let step = 0;
+    const viewers = [64,65,66,67];
+    const flow = topology({m,result,bot,viewers,until:async fn=>fn(),check:(k,ok)=>{if(!ok) failures.push(k);},chat:()=>{},
+      probe:async q=>{
+        if (q==='roster') return Object.fromEntries(viewers.map(i=>[bot(i),'EXTERNAL_SPECTATOR']));
+        assert.equal(q,'draw battlebox'); return frames[step++];
+      }});
+    for (const frame of frames) await flow.phase({round:frame.round,map:m.map},'PROGRESS');
+    flow.finish();
+    assert.deepEqual(failures,[]);
+    assert.notDeepEqual(auditDraw(m.sizes,frames.slice(1)),[]);
+    if (m.teams===5) {
+      for (const patch of [{points:1},{held:true},{managed:false},{copy:2},{mode:'ADVENTURE'}]) {
+        const bad = structuredClone(frames);
+        Object.assign(Object.values(bad[0].players).find(x=>x.bye),patch);
+        assert.ok(auditDraw(m.sizes,bad).length);
+      }
+      frames[1].players = frames[0].players;
+      assert.ok(auditDraw(m.sizes,frames).some(e=>e.includes('invalid bye')));
+    }
+  }
+});
+
+test('mock ballots use registered competitors only, including sparse seats',async()=>{
+  for (const sizes of [Array(4).fill(4),Array(5).fill(4),Array(8).fill(4),[4,3,2,1,4]]) {
+    const voters = [], counts = [];
+    const hud = { errors:[],vote:{},dual:0 };
+    const clients = new Map([['watch',{hud}]]);
+    await formalVote({ sizes,clients,command:async c=>assert.equal(c,'cc admin vote start'),
+      chat:(ids,c)=>{assert.match(c,/^cc vote /); voters.push(...ids); counts.push(ids.length);},
+      wait:async()=>{},until:async fn=>{
+        if (voters.length) {
+          hud.dual++;
+          hud.lastVote = {lobby:true,blind:true,winner:'TNT飞跃',counts,
+            turnout:'已投票 '+voters.length+'/'+voters.length,times:[0,1,2,3,4,8,13,20,30]};
+        }
+        assert.ok(fn());
+      },check:(label,pass)=>assert.ok(pass,label) });
+    assert.deepEqual(voters,seats(sizes));
+  }
+});
+
+test('mock RCON runner restores each topology after admission, rejection and partial setup failures', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'suite-test-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  for (const suite of ['four-teams','eight-teams','extreme-rosters']) {
+    const plan = planSuite(suite, suite === 'extreme-rosters' ? 'game-battlebox' : 'game-buildmart');
+    const m = plan[0];
+    const clients = new Map(Array.from({length:68},(_,i)=>[bot(i),{name:bot(i),active:true,worldReady:true}]));
+    const commands = [], bus = new EventEmitter();
+    let teams, started = false, observing = false;
+    bus.on('drive', ({indices,action})=>{
+      if (action.command?.startsWith('cc spectate ')) {
+        assert.deepEqual(indices,[64,65,66,67]);
+        observing = true;
+      }
+    });
+    const command = async c => {
+      commands.push(c);
+      if (c === 'cc team test --confirm') teams = names(full);
+      if (c.startsWith('cc team delete ')) delete teams[c.split(' ').at(-1)];
+      if (c === 'ccprobe teams') return JSON.stringify(teams);
+      if (c === 'ccprobe counts') return JSON.stringify({tick:10,counts:{}});
+      if (c.startsWith('ccprobe free ')) return 'true';
+      if (c === startCommand(m)) {
+        assert.ok(matchesRoster(teams,m.sizes));
+        if (m.rejectOdd) return '双队比赛需要双数队伍';
+        started = true;
+        Object.assign(clients.get(bot(0)), {game:m.game,map:m.map,round:1,stage:'PROGRESS',serverTick:11,
+          hud:{player:1,errors:[]}, maps:{leased:1,errors:[]}});
+      }
+      if (c === 'ccprobe roster') {
+        const active = new Set(seats(m.sizes).map(bot));
+        const roles = Object.fromEntries([...clients.keys()].map(name=>[name,
+          observing && active.has(name) ? 'COMPETITOR_ALIVE' :
+            observing && Number(name.slice(-2))>=64 ? 'EXTERNAL_SPECTATOR' : 'LOBBY_IDLE']));
+        observing = false;
+        return JSON.stringify(roles);
+      }
+      return 'true';
+    };
+    await execute({dir,clients,command,run:{},bus,log:()=>{},wait:async()=>{},
+      ctl:{client:{execute:command}},plan,suite});
+    assert.equal(started,!m.rejectOdd);
+    assert.deepEqual(teams,names(full));
+    assert.ok(commands.includes('tick rate 20'));
+    assert.equal(commands.at(-1),'ccprobe teams');
+    const fail = async c => {
+      if (c==='cc team delete test15') throw Error('transport interrupted');
+      return command(c);
+    };
+    await assert.rejects(execute({dir,clients,command:fail,run:{},bus,log:()=>{},wait:async()=>{},
+      ctl:{client:{execute:fail}},plan,suite}),/transport interrupted/);
+    assert.deepEqual(teams,names(full));
+  }
+});
+
+test('short rosters and lane shortages use observed seat and court counts',()=>{
+  const {topologyMatches} = require('../suite-matches');
+  const sizes = [4,3,2,1,4];
+  for (const game of ['iamnotarobot','craftingfeast']) {
+    const data = {seats:14,active:[0,1,2,3,4],playable:[0,1,2,3,4,5,6,7]};
+    assert.ok(topologyMatches({game,sizes},data));
+    assert.ok(!topologyMatches({game,sizes},{...data,active:[0,1,2,3]}));
+  }
+  for (const game of ['battlebox','laserbox','parkourtag']) {
+    const m = {game,sizes,kind:'event'};
+    assert.ok(topologyMatches(m,{seats:13,byeTeam:'test04',copies:[1,2]}));
+    assert.ok(!topologyMatches(m,{seats:13,byeTeam:'test01',copies:[1,2]}));
+  }
+});
+
+function shortFlow(m) {
+  const competitors = seats(m.sizes), viewers = [64,65,66,67];
+  const roles = Object.fromEntries(competitors.map(i=>[bot(i),'COMPETITOR_ALIVE']));
+  const result = {server:{counts:{}}};
+  const clients = new Map([...competitors,...viewers].map(i=>[bot(i),{
+    name:bot(i),active:true,worldReady:true,projectedMode:2,maps:{slider:0,errors:[]},
+  }]));
+  return {m,competitors,viewers,roles,result,clients,bot,client:i=>clients.get(bot(i)),
+    check:(label,ok)=>assert.ok(ok,label),
+    chat:(ids,command)=>{
+      assert.ok(command.startsWith('cc spectate ' + m.game + ' ' + m.map));
+      for (const id of ids) roles[bot(id)] = 'EXTERNAL_SPECTATOR';
+    },
+    until:async (fn,label)=>{
+      for (let i=0;i<12;i++) {
+        const result = await fn();
+        if (result) return result;
+      }
+      assert.fail(label);
+    }};
+}
+
+test('an instant solo court finish cannot mask another court in the same round', () => {
+  const live = {round:2,stage:'PROGRESS',frameTime:10};
+  const solo = {round:2,stage:'END',frameTime:11};
+  const next = {round:3,stage:'SCHEDULE_COUNTDOWN',frameTime:12};
+  assert.equal(matchPhase([live,solo],4),live);
+  assert.equal(matchPhase([solo],4),solo);
+  assert.equal(matchPhase([live,solo,next],4),next);
+  assert.equal(matchPhase([live,solo],1),solo);
+  assert.equal(matchPhase([],4),undefined);
+});
+
+test('asymmetric ParkourTag reads all seven draws even when solo cages resolve on different ticks',async()=>{
+  const m = planSuite('extreme-rosters','event-parkourtag').at(-1);
+  const ctx = shortFlow(m);
+  let frame, calls = 0;
+  ctx.probe = async q => {
+    if (q==='roster') return ctx.roles;
+    assert.equal(q,'draw parkourtag');
+    calls++;
+    return {...frame,clears:calls%2 ? ['test04'] : ['test04','test08']};
+  };
+  const flow = topology(ctx);
+  for (frame of drawFrames(m.sizes)) await flow.phase({round:frame.round,map:m.map},'PROGRESS');
+  flow.finish();
+  assert.equal(calls,14);
+});
+
+test('short verification lanes wait for fresh slider pixels and allow staggered finishes',async()=>{
+  const m = planSuite('extreme-rosters','game-iamnotarobot').at(-1);
+  const ctx = shortFlow(m);
+  ctx.baseline = {slider:1};
+  ctx.client(0).maps.slider = 1;
+  const rooms = ['ENTRY','WAREHOUSE','SLIDER','JOINT','SPRINT','DONE'];
+  let step = 0;
+  ctx.probe = async q => {
+    if (q==='roster') return ctx.roles;
+    if (q.startsWith('topology ')) return {seats:14,active:[0,1,2,3,4],playable:[0,1,2,3,4]};
+    assert.equal(q,'robot autobot00');
+    if (step>2) assert.equal(ctx.client(0).maps.slider,2);
+    const current = step++;
+    return m.sizes.map((_,i)=>rooms[i===4 ? Math.max(0,current-1) : current]);
+  };
+  const until = ctx.until;
+  ctx.until = async (fn,label)=>{
+    if (label==='fresh slider map') {
+      assert.equal(fn(),false);
+      ctx.client(0).maps.slider++;
+    }
+    return until(fn,label);
+  };
+  const flow = topology(ctx);
+  await flow.phase({round:1,map:m.map},'PROGRESS');
+  assert.equal(step,6);
+  flow.finish();
+});
+
+test('strict short finals admit one vs three and route every eliminated team to the audience',async()=>{
+  for (const m of planSuite('extreme-rosters').filter(m=>m.finalists)) {
+    const ctx = shortFlow(m);
+    ctx.qualified = m.finalists;
+    ctx.probe = async q => { assert.equal(q,'roster'); return ctx.roles; };
+    const flow = topology(ctx);
+    await flow.phase({round:1,map:m.map},'PROGRESS');
+    assert.deepEqual(Object.keys(ctx.roles).filter(id=>ctx.roles[id]==='COMPETITOR_ALIVE'),
+      [4,5,6,12].map(bot));
+    assert.equal(Object.values(ctx.roles).filter(role=>role==='EXTERNAL_SPECTATOR').length,14);
+    flow.finish();
+  }
+});
+
+test('remote Bingo requires fresh Worker frames and four connected viewers leaving Core',async()=>{
+  const m = planSuite('extreme-rosters','game-bingo').at(-1);
+  const ctx = shortFlow(m);
+  ctx.prior = new Map([...ctx.clients.keys()].map(name=>[name,10]));
+  for (const i of ctx.competitors) Object.assign(ctx.client(i),{game:'bingo',server:'bingo',frameTime:11});
+  let reads = 0;
+  ctx.probe = async q => {
+    assert.equal(q,'roster');
+    return ++reads===1 ? ctx.roles : {};
+  };
+  await topology(ctx).phase({round:1,map:m.map},'PROGRESS');
+  assert.equal(reads,2);
+  ctx.client(0).frameTime = 10;
+  await assert.rejects(topology(ctx).phase({round:1,map:m.map},'PROGRESS'),/Worker telemetry/);
+});
+
+test('DAILY MineHunt waits for fresh progress and compass use before the hunters leave',async()=>{
+  const m = planSuite('extreme-rosters','daily-minehunt')[1];
+  const ctx = shortFlow({...m,sizes:[3]});
+  const baseline = {moves:10,uses:2,tracking:7,scores:5};
+  ctx.prior = new Map();
+  ctx.m = m;
+  for (const i of ctx.competitors) Object.assign(ctx.client(i),{
+    game:'minehunt', server:'minehunt', frameTime:1, stage:i ? 'PROGRESS' : 'COUNTDOWN',
+    hotbar:i ? ['compass'] : [], hunt:baseline,
+  });
+  const calls = [];
+  ctx.until = async fn=>{
+    assert.equal(await fn(),false);
+    if (!calls.length) ctx.client(0).stage = 'PROGRESS';
+    else for (const i of [1,2]) ctx.client(i).hunt={moves:12,uses:3,tracking:8,scores:6};
+    return fn();
+  };
+  ctx.wait = async ms=>calls.push(ms);
+  ctx.chat = (ids,cmd)=>calls.push([ids,cmd]);
+  await topology(ctx).phase({round:1},'PROGRESS');
+  assert.deepEqual(calls,[5500,[[1,2],'cc play leave']]);
+  assert.equal(ctx.result.tracking.length,2);
+});
+
+test('suite loader preserves map-specific Manor clues when the default menu is absent',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'manor-'));
+  const previous=process.env.CC_TEST_FEAST_MENU;
+  t.after(()=>{
+    fs.rmSync(dir,{recursive:true,force:true});
+    if (previous==null) delete process.env.CC_TEST_FEAST_MENU;
+    else process.env.CC_TEST_FEAST_MENU=previous;
+  });
+  const files=['Manor.yml','pool.yml'].map((file,i)=>{
+    const target=path.join(dir,file);
+    fs.writeFileSync(target,'  name: '+['Manor','Pool'][i]+'\n  material: STONE\n');
+    return target;
+  });
+  process.env.CC_TEST_FEAST_MENU=files.join(', ');
+  const settings=options(['--suite=four-teams','--only=game-craftingfeast'],{host:'localhost',
+    port:35565,leaseTtl:7200,coreRcon:{port:35575}}).settings;
+  assert.deepEqual(settings.feast.dishes,{Manor:['stone'],Pool:['stone']});
+});
+
+test('championship export compares independently rounded cells and totals at four decimals',()=>{
+  const expected = { total:1848.75124, games:{ FrostbiteConquest:536.79104 } };
+  const data = {order:{FrostbiteConquest:3},teams:{test01:expected},players:{autobot00:expected}};
+  const row = name=>({name,totalScore:1848.7512,gameScores:[{gameKey:'FrostbiteConquest',sortOrder:3,score:536.791}]});
+  const exported = {players:[row('autobot00')],teams:[row('test01')]};
+  assert.deepEqual(reconcile(data,exported,[1]),[]);
+  exported.players[0].gameScores[0].score=536.7911;
+  assert.deepEqual(reconcile(data,exported,[1]),['autobot00/FrostbiteConquest']);
+});
+
+test('each intentional suite disconnect earns its own reconnect without spending the failure budget',()=>{
+  let ends = 0;
+  const state = { active:true, client:{state:'play',end:()=>ends++} };
+  for (let i=0;i<23;i++)
+    driveViewer(state,{type:'fault',fault:'disconnect',transition:{game:'laserbox',stage:'LOADING',round:1,serverTick:i}});
+  assert.equal(ends,23);
+  assert.equal(state.injectedDisconnects,23);
+  assert.equal(state.faultRecoveries.length,23);
+});
+
+test('RCON fault injection waits for a matching acknowledgement from the target shard',async()=>{
+  const bus = new EventEmitter(), run = {}, commands = [];
+  let message;
+  const finish = require('../suite-matches').injectFaults({
+    run, bus, m:{game:'buildmart'}, result:{phases:[]}, check:()=>{}, client:()=>null,
+    drive:(_,action)=>{ message=action; }, probe:async c=>commands.push(c), bot:i=>'bot'+i,
+  });
+  run.transition({name:'autobot17',transition:{game:'buildmart',stage:'PROGRESS',round:1,serverTick:72}});
+  bus.emit('armed/buildmart/71/17/death/PROGRESS',true);
+  await Promise.resolve();
+  assert.deepEqual(commands,[]);
+  bus.emit(message.id,true);
+  await finish();
+  assert.deepEqual(commands,['death bot17']);
+});
+
+test('hold drop remains attributable when the next schedule countdown arrives before RCON',()=>{
+  const {Probes}=require('../probes');
+  const fault={phase:'HELD_INTERMISSION',action:'void',game:'tntrun',round:1,at:Date.now()};
+  const state={stage:'SCHEDULE_COUNTDOWN',round:2,game:'tntrun',faultRecoveries:[fault]};
+  const probes=new Probes(state);
+  probes.teleport(10,{x:1,y:2,z:3},{x:1,y:-70,z:3},'arena','arena',false);
+  assert.equal(fault.voidAt,10);
+  probes.teleport(11,{x:1,y:-70,z:3},{x:1,y:2,z:3},'arena','arena',false);
+  assert.equal(fault.rescued,true);
+});
+
+test('the loading disconnect cannot be reused for a preparation fault on the same finale',()=>{
+  const loading=Array.from({length:8},(_,i)=>faultFor(i,{stage:'LOADING',round:1},8));
+  const dropped=loading.findIndex(f=>f?.action==='disconnect');
+  assert.equal(faultFor(dropped,{stage:'PREPARATION',round:1},8),undefined);
+});
+
+test('preparation snapshots the disconnect before Paper closes the connection',async()=>{
+  const bus = new EventEmitter(), commands = [], run = {};
+  const seat = {active:true, client:{state:'play',end:()=>assert.fail('premature socket close')}};
+  const finish = require('../suite-matches').injectFaults({
+    run, bus, m:{game:'parkourwarrior'}, result:{phases:[]}, check:()=>{}, client:()=>null,
+    drive:(i,action)=>bus.emit(action.id,driveViewer(seat,action)), bot:i=>'autobot0'+i,
+    command:async c=>{
+      assert.equal(seat.injectedDisconnects,1);
+      assert.equal(seat.faultRecoveries[0].phase,'PREPARATION');
+      commands.push(c);
+    }
+  });
+  run.transition({name:'autobot09',transition:{game:'parkourwarrior',stage:'PREPARATION',round:1,serverTick:45}});
+  await finish();
+  assert.deepEqual(commands,['minecraft:kick autobot09 preparation disconnect']);
 });

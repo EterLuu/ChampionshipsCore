@@ -113,7 +113,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
     }
 
     protected void playNextRoundSound() {
-        CoreMessages.playSoundToAllPlayers(Sound.ENTITY_PLAYER_LEVELUP, 1, 1F);
+        CoreMessages.playSoundToAllPlayers(Sound.ENTITY_PLAYER_LEVELUP, .32f, 1F);
     }
 
     protected void announceMatchups(int number) {}

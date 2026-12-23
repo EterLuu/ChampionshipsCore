@@ -30,6 +30,7 @@ class Crew {
     this.shelves = new Map();
     this.busy = new Map();
     this.unread = new Set(this.barrels);
+    this.readAttempts = new Map();
     this.unknown = new Set();
     this.opened = clock();
     for (const { item, pos, each } of this.wall) this.sources.set(item, { block: pos, each, cost: 1 / each });
@@ -606,7 +607,15 @@ class Cook {
     for (;;) {
       const barrel = [...this.crew.unread].find(pos => this.crew.claim('read' + pos, this));
       if (barrel) {
-        try { yield* this.readBarrel(barrel); } finally { this.crew.unread.delete(barrel); }
+        const attempts = (this.crew.readAttempts.get(barrel) || 0) + 1;
+        this.crew.readAttempts.set(barrel,attempts);
+        try {
+          yield* this.readBarrel(barrel);
+          this.crew.unread.delete(barrel);
+        } finally {
+          this.crew.busy.delete('read' + barrel);
+          if (attempts >= 3) this.crew.unread.delete(barrel);
+        }
         continue;
       }
       yield;
@@ -625,12 +634,16 @@ class Cook {
         this.job = null;
         continue;
       }
-      const guest = this.waitingGuest();
-      if (guest) { yield* this.greet(guest); continue; }
-      const shelf = this.unreadShelf();
-      if (shelf) { yield* this.readShelf(shelf); continue; }
+      // A solo cook must be able to finish a ticket even with a continuous queue.
       const [job] = this.jobs();
-      if (!job) { yield* this.pause(5); continue; }
+      if (!job) {
+        const shelf = this.unreadShelf();
+        if (shelf) { yield* this.readShelf(shelf); continue; }
+        const guest = this.waitingGuest();
+        if (guest) { yield* this.greet(guest); continue; }
+        yield* this.pause(5);
+        continue;
+      }
       this.job = job;
       this.crew.claim(job.key, this);
       yield* (job.guest ? this.serve(job) : this.stockShelf(job));

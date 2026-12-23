@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.tgttos.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.config.GamesConfigSnapshot.TGTTOSScoring;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
@@ -218,7 +219,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
                                 0.6,
                                 0.4,
                                 0.12);
-                player.playSound(loc, Sound.ENTITY_PLAYER_LEVELUP, 0.9F, 1.25F);
+                player.playSound(loc, Sound.ENTITY_PLAYER_LEVELUP, 0.32F, 1.25F);
             }
             player.sendTitle(
                     LegacyText.translateColorCodes(
@@ -235,6 +236,15 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         }
     }
 
+    static int remaining(int members, int arrivals) {
+        return Math.max(0, members - arrivals);
+    }
+
+    static int teamBonus(TGTTOSScoring rules, int members, int arrivals, int place) {
+        if (members < 1 || arrivals != members || place >= rules.teamBonusPlaces()) return 0;
+        return Math.max(0, rules.teamBonusBase() - rules.teamBonusDecrement() * place);
+    }
+
     public void addTeamArrivedPlayer(ChampionshipTeam championshipTeam) {
         teamArrivedPlayers.put(
                 championshipTeam, teamArrivedPlayers.getOrDefault(championshipTeam, 0) + 1);
@@ -244,10 +254,11 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
             if (arrivedTeamNumbers < teamScore.teamBonusPlaces()) {
                 slot.addPlayerPointsToAllTeamMembers(
                         championshipTeam,
-                        Math.max(
-                                0,
-                                teamScore.teamBonusBase()
-                                        - teamScore.teamBonusDecrement() * arrivedTeamNumbers));
+                        teamBonus(
+                                teamScore,
+                                championshipTeam.getMembers().size(),
+                                finishedPlayerCount,
+                                arrivedTeamNumbers));
                 audience.message(
                         TGTTOSMessages.TGTTOS_TEAM_ARRIVED_AT_POINT.replace(
                                 "%team%", championshipTeam.getColoredName()));
@@ -496,8 +507,9 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
 
         if (championshipTeam == null) return 0;
 
-        return championshipTeam.getMembers().size()
-                - teamArrivedPlayers.getOrDefault(championshipTeam, 0);
+        return remaining(
+                championshipTeam.getMembers().size(),
+                teamArrivedPlayers.getOrDefault(championshipTeam, 0));
     }
 
     private void giveBoatToAllPlayers() {
