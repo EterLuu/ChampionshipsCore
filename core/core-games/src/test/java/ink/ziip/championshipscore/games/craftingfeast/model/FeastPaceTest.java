@@ -57,4 +57,18 @@ class FeastPaceTest {
         assertEquals(8, pace.interval(480));
         assertEquals(3, new FeastPace(5, 400, 400, 0, 600).interval(600));
     }
+
+    @Test
+    void dailyTeamSizeScalingRelaxesArrivalIntervalsOnlyBelowFourPlayers() {
+        assertSamePace(12, pace.scaledForTeamSize(4));
+        assertSamePace(12, pace.scaledForTeamSize(5));
+        assertTrue(pace.scaledForTeamSize(2).arrivalSeconds() > pace.arrivalSeconds());
+        assertTrue(
+                pace.scaledForTeamSize(1).arrivalSeconds()
+                        > pace.scaledForTeamSize(2).arrivalSeconds());
+    }
+
+    private static void assertSamePace(int expectedArrival, FeastPace actual) {
+        assertEquals(expectedArrival, actual.arrivalSeconds());
+    }
 }

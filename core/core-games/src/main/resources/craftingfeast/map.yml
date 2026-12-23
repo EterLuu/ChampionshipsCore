@@ -15,7 +15,7 @@ spawns:
   introduction: null
   introduction-game-mode: ADVENTURE
 replication:
-  count: 8
+  count: 16
   origin:
   step:
     x: 64
@@ -24,6 +24,8 @@ replication:
   size:
 # 规则介绍阶段在各队自己的餐厅进行新手教学（不计分，开赛前重置餐厅）；false 恢复聊天规则播报。
 tutorial-enabled: true
+# 根据本地图补给桶、资源墙与工作站的可达配方，自动并入内置扩充订单池（不覆盖既有同名或同材质点名菜）。
+supplement-orders: true
 arrival-seconds: 12
 patience-seconds: 75
 maximum-tip: 40

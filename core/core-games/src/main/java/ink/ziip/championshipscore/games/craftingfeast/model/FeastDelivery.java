@@ -59,6 +59,23 @@ public final class FeastDelivery {
                     || cooldownSeconds > 600)
                 throw new IllegalArgumentException("Invalid Crafting Feast delivery timing");
         }
+
+        /**
+         * Caps per-batch takeout load to active team headcount in sub-4-player casual/daily games.
+         */
+        public Timing scaledForTeamSize(int teamSize) {
+            if (teamSize <= 0 || teamSize >= 4) return this;
+            int scaledMax = Math.min(maxOrders, Math.max(1, teamSize));
+            return scaledMax == maxOrders
+                    ? this
+                    : new Timing(
+                            firstSeconds,
+                            etaSeconds,
+                            orderSeconds,
+                            scaledMax,
+                            waitSeconds,
+                            cooldownSeconds);
+        }
     }
 
     private final Timing timing;
@@ -143,6 +160,14 @@ public final class FeastDelivery {
     /** The rider takes the batch: only while waiting at the window, and only all at once. */
     public List<Order> pickUp() {
         return phase == Phase.WAITING ? release() : List.of();
+    }
+
+    /**
+     * Atomically consumes and closes any in-flight or waiting batch at the closing bell so late
+     * ticks or repeated settlement hooks can never double-settle the same orders.
+     */
+    public List<Order> drainActiveBatch() {
+        return phase == Phase.IDLE || orders.isEmpty() ? List.of() : release();
     }
 
     private List<Order> release() {

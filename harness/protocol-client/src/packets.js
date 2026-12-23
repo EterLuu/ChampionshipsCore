@@ -115,14 +115,14 @@ function interactBlock(client, location, sequence, direction = 1, hand = 0) {
   return place(client, location, sequence, direction, hand);
 }
 
-function clickWindow(client, window, slot, button = 0) {
+function clickWindow(client, window, slot, button = 0, mode = 0) {
   if (!window || !Number.isInteger(window.windowId) || !Number.isInteger(slot)) return null;
   return write(client, 'window_click', {
     windowId: window.windowId,
     stateId: Number.isInteger(window.stateId) ? window.stateId : 0,
     slot,
     mouseButton: button,
-    mode: 0,
+    mode,
     changedSlots: [],
     cursorItem: null,
   });

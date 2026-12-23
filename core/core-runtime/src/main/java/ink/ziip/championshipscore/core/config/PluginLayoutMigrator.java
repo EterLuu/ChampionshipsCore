@@ -34,7 +34,7 @@ public final class PluginLayoutMigrator {
         for (var game : GameTypeEnum.values()) {
             if (!TemplateConsumptionMode.isTemplateManaged(game)) continue;
             for (var name : store.listMaps(game))
-                upgradeMap(store.draftConfigFile(new MapTemplateId(game, name)), game);
+                upgradeMap(store.draftGenerationConfigFile(new MapTemplateId(game, name)), game);
         }
     }
 

@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
+import ink.ziip.championshipscore.games.craftingfeast.geometry.FeastFloor;
 import ink.ziip.championshipscore.games.craftingfeast.geometry.FeastRoutes;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastGaze;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastGuest;
@@ -14,6 +15,7 @@ import ink.ziip.championshipscore.games.craftingfeast.model.FeastReputation;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastSeating;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastTutorial;
+import ink.ziip.championshipscore.games.craftingfeast.presentation.FeastBoardText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 
@@ -56,6 +58,7 @@ final class FeastRestaurant implements AutoCloseable {
     private int streak;
     private int bestStreak;
     private Mob pathRequester;
+    private FeastFloor floor;
     private TextDisplay deliveryBoard;
     private String deliveryBoardText = "";
     final FeastDeliveryDesk delivery;
@@ -70,6 +73,24 @@ final class FeastRestaurant implements AutoCloseable {
 
     int completed;
     int missed;
+    int revenue;
+    private final Map<UUID, int[]> contributions = new HashMap<>();
+
+    void recordSupply(UUID player) {
+        contributions.computeIfAbsent(player, ignored -> new int[3])[2]++;
+    }
+
+    void recordDineInServe(UUID player) {
+        if (area.running()) contributions.computeIfAbsent(player, ignored -> new int[3])[0]++;
+    }
+
+    void recordDeliveryPrep(UUID player) {
+        if (area.running()) contributions.computeIfAbsent(player, ignored -> new int[3])[1]++;
+    }
+
+    int[] contributionOf(UUID player) {
+        return contributions.getOrDefault(player, new int[3]);
+    }
 
     /**
      * A {@code lesson} restaurant serves the rule-introduction lesson: scripted guests, a delivery
@@ -103,7 +124,8 @@ final class FeastRestaurant implements AutoCloseable {
                                 : new FeastDeliveryDesk(
                                         this,
                                         area,
-                                        config.deliveryTiming(),
+                                        config.deliveryTiming()
+                                                .scaledForTeamSize(area.effectiveTeamScale()),
                                         i -> area.sequence().delivery(i));
     }
 
@@ -312,7 +334,10 @@ final class FeastRestaurant implements AutoCloseable {
     void tick(boolean second) {
         if (closed || !area.serving()) return;
         if (second) kitchen.tick();
-        if (delivery != null) delivery.tick(second, coach == null || coach.deliveryOpen());
+        if (delivery != null)
+            delivery.tick(
+                    second,
+                    coach != null ? coach.deliveryOpen() : area.acceptingDeliveryDispatches());
         List<Customer> queue =
                 customers.values().stream()
                         .filter(
@@ -398,6 +423,44 @@ final class FeastRestaurant implements AutoCloseable {
         }
     }
 
+    /** The hall as built, read once when the first guest needs a way through it. */
+    private FeastFloor floor() {
+        if (floor == null) {
+            Location entrance = at(config.getEntrance());
+            var corner = config.grid().origin(index);
+            var size = config.getCopySize();
+            List<Location> line = new ArrayList<>();
+            line.add(at(config.getOrderCounter()));
+            config.queueLocations().forEach(spot -> line.add(at(spot)));
+            floor =
+                    new FeastFloor(
+                            corner.getBlockX(),
+                            corner.getBlockZ(),
+                            size.getBlockX(),
+                            size.getBlockZ(),
+                            (x, z) ->
+                                    standable(
+                                            entrance.getWorld()
+                                                    .getBlockAt(x, entrance.getBlockY(), z)),
+                            line);
+        }
+        return floor;
+    }
+
+    /** Room for a guest on solid ground; a carpet underfoot does not count as an obstacle. */
+    private static boolean standable(Block feet) {
+        return height(feet) <= 0.2
+                && height(feet.getRelative(BlockFace.UP)) == 0
+                && height(feet.getRelative(BlockFace.DOWN)) > 0;
+    }
+
+    private static double height(Block block) {
+        return block.getCollisionShape().getBoundingBoxes().stream()
+                .mapToDouble(BoundingBox::getMaxY)
+                .max()
+                .orElse(0);
+    }
+
     /** Delivery shelves first, then the kitchen's workstations and supplies. */
     boolean interact(Player player, Block block) {
         if (delivery != null && delivery.interact(player, block)) return false;
@@ -457,7 +520,11 @@ final class FeastRestaurant implements AutoCloseable {
                         reputation.tipPercent());
         if (points < 0) {
             noticeHold = 2;
-            kitchen.actionBar(player, "wrong-dish", customer.ticket(), customer.dish());
+            if (FeastRequest.isIssuedTool(held) && request.answers().contains(held.getType())) {
+                kitchen.actionBar(player, "issued-tool");
+            } else {
+                kitchen.actionBar(player, "wrong-dish", customer.ticket(), customer.dish());
+            }
             kitchen.sound(player, Sound.ENTITY_VILLAGER_NO, 1f);
             return;
         }
@@ -465,9 +532,12 @@ final class FeastRestaurant implements AutoCloseable {
         completed++;
         streak++;
         bestStreak = Math.max(bestStreak, streak);
+        recordDineInServe(player.getUniqueId());
+        int oldStars = reputation.stars();
         reputation.served(quick);
         award(points);
         orderDone(points, customer.seat);
+        announceRatingChange(oldStars);
         customer.served = true;
         customer.depart();
         if (coach != null) coach.served(customer.ticket());
@@ -476,25 +546,48 @@ final class FeastRestaurant implements AutoCloseable {
     private void lose(Customer customer) {
         missed++;
         streak = 0;
+        int oldStars = reputation.stars();
         reputation.lost();
         customer.angry = true;
         teamActionBar(FeastKitchen.text("lost", customer.ticket()));
+        announceRatingChange(oldStars);
         teamSound(Sound.ENTITY_VILLAGER_NO, 0.8f);
         customer.particles(Particle.ANGRY_VILLAGER, 6);
         customer.depart();
         if (coach != null) coach.lost(customer.ticket());
     }
 
+    void onDeliveryBatchCompleted() {
+        if (isLesson()) return;
+        int oldStars = reputation.stars();
+        reputation.served(true);
+        announceRatingChange(oldStars);
+    }
+
+    private void announceRatingChange(int oldStars) {
+        int now = reputation.stars();
+        if (now == oldStars || isLesson()) return;
+        if (now > oldStars) {
+            teamActionBar(FeastKitchen.text("rating-up", stars(), reputation.tipPercent()));
+            teamSound(Sound.ENTITY_PLAYER_LEVELUP, 1.35f);
+        } else {
+            teamActionBar(FeastKitchen.text("rating-down", stars(), reputation.tipPercent()));
+        }
+    }
+
+    void settleClosingBell() {
+        if (!closed && delivery != null) delivery.settleAtClosingBell();
+    }
+
     /** The whole team earns this amount, split evenly into the existing player-points ledger. */
     void award(int points) {
         // The lesson shows what an order would earn but never writes to the points ledger.
-        if (!area.running()) return;
-        for (UUID member : team.getMembers())
-            area.addPlayerPoints(
-                    member,
-                    points
-                            * config.games().craftingFeast().scoring().orderPointMultiplier()
-                            / team.getMembers().size());
+        if (!area.running() || points <= 0) return;
+        revenue += points;
+        area.addSharedTeamPoints(
+                team,
+                points * config.games().craftingFeast().scoring().orderPointMultiplier(),
+                null);
     }
 
     void orderDone(int points, Location desk) {
@@ -504,13 +597,20 @@ final class FeastRestaurant implements AutoCloseable {
                     pill.append(
                             CoreMessages.pill(
                                     "games.CraftingFeast.order-streak", Map.of("streak", streak)));
+        boolean liveScored = area.running();
         for (Player player : area.onlineTeamPlayers(team)) {
-            CoreMessages.pushToast(player, "order", pill);
-            player.playSound(
-                    player.getLocation(),
-                    Sound.BLOCK_NOTE_BLOCK_CHIME,
-                    .24f,
-                    1.08f + .04f * Math.min(streak, 6));
+            if (liveScored) {
+                // SlotLifecycle already pushed the team score toast and chime; place the arcade
+                // revenue/streak status into the left ambient slot so both display side by side.
+                CoreMessages.sendActionBar(player, pill);
+            } else {
+                CoreMessages.pushToast(player, "order", pill);
+                player.playSound(
+                        player.getLocation(),
+                        Sound.BLOCK_NOTE_BLOCK_CHIME,
+                        .24f,
+                        1.08f + .04f * Math.min(streak, 6));
+            }
         }
         new NearbyParticles(desk).emit(Particle.HAPPY_VILLAGER, 1, 8, .35, .24, .35, .02);
     }
@@ -577,12 +677,20 @@ final class FeastRestaurant implements AutoCloseable {
         }
     }
 
+    /** Pixels between the board's flush edges; the sign wraps lines at its configured width. */
+    static int boardWidth() {
+        return MessageConfig.worldTextStyle(WorldTextStyles.Profile.CRAFTING_FEAST_BOARD)
+                        .lineWidth()
+                - 4;
+    }
+
     /** Most pickup orders the board lists before it folds the rest into a count. */
     private static final int BOARD_LINES = 10;
 
     /**
-     * The pickup half of the kitchen board shows only seated orders and their remaining time, most
-     * urgent first; the delivery half belongs to {@link FeastDeliveryDesk}.
+     * The pickup half of the kitchen board shows only seated orders, most urgent first: the ticket
+     * flush left and its remaining time flush right. The delivery half belongs to {@link
+     * FeastDeliveryDesk}.
      */
     private String boardText() {
         List<Customer> waiting =
@@ -590,19 +698,39 @@ final class FeastRestaurant implements AutoCloseable {
                         .filter(c -> c.order.phase() == FeastOrder.Phase.WAITING)
                         .sorted(Comparator.comparingInt(c -> c.order.remaining()))
                         .toList();
-        StringBuilder text = new StringBuilder(FeastKitchen.text("board-header"));
+        int width = boardWidth();
+        StringBuilder text =
+                new StringBuilder(
+                        FeastBoardText.row(
+                                FeastKitchen.text("board-header"),
+                                FeastKitchen.text("board-header-time"),
+                                width));
         if (waiting.isEmpty()) text.append('\n').append(FeastKitchen.text("board-none"));
         for (Customer customer : waiting.subList(0, Math.min(BOARD_LINES, waiting.size())))
             text.append('\n')
                     .append(
-                            FeastKitchen.text(
-                                    "board-time",
-                                    customer.ticket(),
-                                    patienceColor(customer.order),
-                                    customer.order.remaining()));
+                            FeastBoardText.row(
+                                    boardTicket(customer),
+                                    FeastKitchen.text(
+                                            "board-seconds",
+                                            patienceColor(customer.order),
+                                            customer.order.remaining()),
+                                    width));
         if (waiting.size() > BOARD_LINES)
             text.append('\n').append(FeastKitchen.text("board-more", waiting.size() - BOARD_LINES));
         return text.toString();
+    }
+
+    private static String boardTicket(Customer customer) {
+        String badge =
+                customer.guest.isSpecial()
+                        ? FeastKitchen.text("board-special-prefix")
+                        : customer.guest.vip()
+                                ? FeastKitchen.text("board-vip-prefix")
+                                : customer.request.clue()
+                                        ? FeastKitchen.text("board-clue-prefix")
+                                        : "";
+        return FeastKitchen.text("board-ticket", customer.ticket(), badge);
     }
 
     private static String patienceColor(FeastOrder order) {
@@ -645,13 +773,25 @@ final class FeastRestaurant implements AutoCloseable {
         final FeastOrder order;
         final int table;
         final Location seat;
-        final double speed;
+        double speed;
+
+        /** This guest's own way of crossing the hall, see {@link FeastFloor#route}. */
+        final long wander = ThreadLocalRandom.current().nextLong();
+
         List<Location> route;
         ArmorStand chair;
         int waypoint;
         int movingTicks;
         int pathTicks;
         int queuePosition = -1;
+
+        /** Ticks the guest still stands around before walking on. */
+        int pauseTicks;
+
+        boolean browsed;
+        boolean settling;
+        Entity glanceAt;
+        int glanceTicks;
         boolean enteredAisle;
         boolean served;
         boolean angry;
@@ -668,11 +808,14 @@ final class FeastRestaurant implements AutoCloseable {
             this.table = table;
             order = new FeastOrder(request.id(), patience);
             seat = seats.get(table);
-            // Every guest walks at the same pace whatever its mob type's base speed: a fixed
+            // Every guest walks at about the same pace whatever its mob type's base speed: a fixed
             // multiplier made snow golems, foxes and cats crawl and held up the whole queue.
             var movement = entity.getAttribute(org.bukkit.attribute.Attribute.MOVEMENT_SPEED);
             double base = movement == null ? 0.5 : movement.getBaseValue();
-            speed = WALK_SPEED / Math.max(0.05, base);
+            speed =
+                    WALK_SPEED
+                            * ThreadLocalRandom.current().nextDouble(0.94, 1.08)
+                            / Math.max(0.05, base);
         }
 
         int ticket() {
@@ -698,24 +841,53 @@ final class FeastRestaurant implements AutoCloseable {
                     || order.phase() == FeastOrder.Phase.FINISHED) return;
             if (order.phase() == FeastOrder.Phase.ORDERING) {
                 if (order.advanceOrdering(5)) {
-                    follow(FeastRoutes.seating(at(config.getOrderCounter()), seat));
+                    Location chair =
+                            FeastRoutes.approach(
+                                    seat, at(config.getOrderCounter()).getY(), floor());
+                    follow(way(entity.getLocation(), chair, List.of(chair)));
                     label();
                 }
                 return;
             }
             if (order.phase() == FeastOrder.Phase.ENTERING && queuePosition != position) {
+                boolean stepsUp = queuePosition >= 0 && !entity.hasAI();
                 queuePosition = position;
                 Location waiting =
                         at(
                                 position == 0
                                         ? config.getOrderCounter()
                                         : config.queueLocations().get(position - 1));
-                follow(enteredAisle ? List.of(waiting) : List.of(at(config.getAisle()), waiting));
+                follow(
+                        way(
+                                entity.getLocation(),
+                                waiting,
+                                enteredAisle
+                                        ? List.of(waiting)
+                                        : List.of(at(config.getAisle()), waiting)));
+                // The line moves up like a wave from the counter, not as one block.
+                if (stepsUp && position > 0)
+                    pauseTicks =
+                            5 * (Math.min(position, 3) + ThreadLocalRandom.current().nextInt(2));
+            }
+            if (pauseTicks > 0) {
+                pauseTicks -= 5;
+                return;
+            }
+            if (order.phase() == FeastOrder.Phase.LEAVING && chair != null) {
+                chair.eject();
+                chair.remove();
+                chair = null;
             }
             // Foxes nap in daylight through their own goals; a sleeping guest would never arrive.
             if (entity instanceof Fox fox && fox.isSleeping()) fox.setSleeping(false);
             Location target = route.get(waypoint);
-            if (entity.getLocation().distanceSquared(target) > 0.64) {
+            // Round the corners between two legs, but get up from and reach a chair or a place in
+            // the line exactly: cutting those would lead over the furniture.
+            boolean passing =
+                    waypoint + 1 < route.size()
+                            && (waypoint > 0 || order.phase() != FeastOrder.Phase.LEAVING);
+            if (entity.getLocation().distanceSquared(target) > (passing ? 1.69 : 0.64)) {
+                if (!entity.hasAI()) entity.setAI(true);
                 if ((movingTicks += 5) > 600) {
                     // A blocked path is the map's fault, not the team's: release without penalty.
                     order.finish();
@@ -733,6 +905,7 @@ final class FeastRestaurant implements AutoCloseable {
                 waypoint++;
                 movingTicks = 0;
                 pathTicks = 0;
+                if (order.phase() == FeastOrder.Phase.ENTERING) browse();
                 return;
             }
             entity.getPathfinder().stopPathfinding();
@@ -747,6 +920,12 @@ final class FeastRestaurant implements AutoCloseable {
             }
             if (order.phase() == FeastOrder.Phase.LEAVING) {
                 order.finish();
+                return;
+            }
+            if (!settling) {
+                settling = true;
+                pauseTicks = 5;
+                entity.lookAt(seat);
                 return;
             }
             chair =
@@ -775,14 +954,17 @@ final class FeastRestaurant implements AutoCloseable {
         /**
          * Drives the head and body of a guest that stands in the queue, orders or sits: the body
          * settles on the counter or the table and the head glances around and follows a cook who
-         * comes close. Walking guests keep their native look.
+         * comes close. Walking guests keep their native look, with a glance aside now and then.
          */
         void look() {
             if (entity.hasAI() || !entity.isValid()) {
                 gaze = null;
+                if (entity.isValid()) glance();
                 return;
             }
-            boolean seated = order.phase() == FeastOrder.Phase.WAITING;
+            boolean seated =
+                    order.phase() == FeastOrder.Phase.WAITING
+                            || order.phase() == FeastOrder.Phase.LEAVING;
             float rest = seated ? seat.getYaw() : at(config.getOrderCounter()).getYaw();
             // A guest that stopped mid-turn starts from its real body yaw, not a snapped one.
             if (gaze == null) gaze = new FeastGaze(entity.getBodyYaw());
@@ -809,21 +991,65 @@ final class FeastRestaurant implements AutoCloseable {
             entity.setBodyYaw(gaze.body());
         }
 
+        /** A walking guest now and then watches a nearby cook or another guest for a moment. */
+        private void glance() {
+            var random = ThreadLocalRandom.current();
+            if (glanceTicks <= 0) {
+                if (random.nextInt(12) != 0) return;
+                List<Entity> near = new ArrayList<>(area.onlineTeamPlayers(team));
+                for (Customer other : customers.values()) if (other != this) near.add(other.entity);
+                Location here = entity.getLocation();
+                near.removeIf(
+                        other ->
+                                other.getWorld() != here.getWorld()
+                                        || other.getLocation().distanceSquared(here)
+                                                > LOOK_RANGE * LOOK_RANGE);
+                if (near.isEmpty()) return;
+                glanceAt = near.get(random.nextInt(near.size()));
+                glanceTicks = 15 + 5 * random.nextInt(4);
+            }
+            glanceTicks -= 5;
+            if (glanceAt.isValid()) entity.lookAt(glanceAt);
+        }
+
+        /** Some guests stop once on their way in and look round the restaurant. */
+        private void browse() {
+            if (browsed || coach != null || queuePosition <= 0) return;
+            browsed = true;
+            var random = ThreadLocalRandom.current();
+            if (random.nextInt(3) != 0) return;
+            entity.getPathfinder().stopPathfinding();
+            pauseTicks = 10 + 5 * random.nextInt(4);
+            entity.lookAt(seats.get(random.nextInt(seats.size())));
+        }
+
+        /** The planned walk to {@code target}, or {@code fallback} when the floor has none. */
+        private List<Location> way(Location from, Location target, List<Location> fallback) {
+            List<Location> planned = floor().route(from, target, wander);
+            return planned.isEmpty() ? fallback : planned;
+        }
+
+        /** The guest sets off on its next {@link #walk} once any pause is over. */
         private void follow(List<Location> points) {
             route = points;
             waypoint = 0;
             movingTicks = 0;
             pathTicks = 0;
-            entity.setAI(true);
+            pauseTicks = 0;
         }
 
         void depart() {
-            if (chair != null) {
-                chair.eject();
-                chair.remove();
-                chair = null;
+            Location door = at(config.getEntrance());
+            Location behind = FeastRoutes.approach(seat, door.getY(), floor());
+            List<Location> out = new ArrayList<>(List.of(behind));
+            out.addAll(way(behind, door, List.of(door)));
+            follow(out);
+            if (served) {
+                pauseTicks = 10; // a moment with the dish and the cook before getting up
+            } else if (angry) {
+                speed *= 1.2;
+                if (entity instanceof Villager villager) villager.shakeHead();
             }
-            follow(FeastRoutes.leaving(at(config.getEntrance()), seat));
             label();
         }
 

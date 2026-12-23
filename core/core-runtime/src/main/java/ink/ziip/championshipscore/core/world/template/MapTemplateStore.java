@@ -368,6 +368,15 @@ public final class MapTemplateStore {
         return draftEntry(id, "map.yml");
     }
 
+    /**
+     * The draft's map.yml inside the generation the pointer selects. Upgrades that refuse linked
+     * files use this path, because a saved draft is always reached through the store's own link.
+     */
+    public Path draftGenerationConfigFile(MapTemplateId id) throws IOException {
+        draftConfigFile(id);
+        return generation(draftDir(id)).resolve("map.yml");
+    }
+
     public Path draftAssetsDir(MapTemplateId id) throws IOException {
         return draftEntry(id, "assets");
     }

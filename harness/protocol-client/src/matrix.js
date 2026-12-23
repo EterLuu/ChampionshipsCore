@@ -77,9 +77,9 @@ const MATRIX_DEFINITIONS = {
   },
   craftingfeast: {
     token: 'craftingfeast', topology: 'partitioned', mechanism: 'take-order',
-    actions: ['move', 'look', 'entity-interact'],
+    actions: ['move', 'look', 'entity-interact', 'block-dig', 'submit'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'orders'],
-    checks: ['order-taking', 'guest-state', 'round-state'],
+    checks: ['order-taking', 'guest-state', 'round-state', 'wall-harvest', 'supply-barrels', 'dish-serving', 'delivery-shelf'],
   },
   minehunt: {
     token: 'minehunt', topology: 'daily-only', mechanism: 'hunter-tracking',

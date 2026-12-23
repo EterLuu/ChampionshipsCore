@@ -6,6 +6,8 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
+import ink.ziip.championshipscore.games.craftingfeast.model.FeastCluePricing;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastGuestProfile;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastPace;
@@ -41,6 +43,14 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     /** Runs the interactive beginner lesson in each team's restaurant during the introduction. */
     @ConfigOption(path = "tutorial-enabled")
     private boolean tutorialEnabled = true;
+
+    /** Merges reachable dishes, riddles and visitor profiles from the bundled order pool. */
+    @ConfigOption(path = "supplement-orders", nullable = true)
+    private Boolean supplementOrders;
+
+    public boolean isSupplementOrders() {
+        return supplementOrders == null || supplementOrders;
+    }
 
     @ConfigOption(path = "replication.count")
     private int restaurants;
@@ -380,10 +390,46 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     }
 
     public List<FeastRequest> menu() {
-        return requests(requests);
+        return menu(FeastVanillaRecipes.reachability(this));
     }
 
-    private static List<FeastRequest> requests(ConfigurationSection section) {
+    public List<FeastRequest> menu(FeastVanillaRecipes.Reachability reachability) {
+        List<FeastRequest> rawMenu = parseRequests(requests);
+        if (rawMenu.isEmpty()) return rawMenu;
+        List<FeastGuestProfile> rawSpecials = profiles(specialGuests, false);
+        List<FeastGuestProfile> rawVips = profiles(vipGuests, true);
+        Set<String> authoredIds = collectRequestIds(rawMenu, rawSpecials, rawVips);
+        List<FeastRequest> combinedMenu =
+                isSupplementOrders()
+                        ? FeastOrderSupplement.supplementMenu(rawMenu, authoredIds, reachability)
+                        : rawMenu;
+        Set<String> reservedForGuests = new HashSet<>(authoredIds);
+        combinedMenu.forEach(r -> reservedForGuests.add(r.id()));
+        List<FeastGuestProfile> specials =
+                isSupplementOrders()
+                        ? FeastOrderSupplement.supplementSpecialGuests(
+                                rawSpecials, reservedForGuests, reachability)
+                        : rawSpecials;
+        specials.forEach(g -> g.requests().forEach(r -> reservedForGuests.add(r.id())));
+        List<FeastGuestProfile> vips =
+                isSupplementOrders()
+                        ? FeastOrderSupplement.supplementVipGuests(
+                                rawVips, getVipBonusPercent(), reservedForGuests, reachability)
+                        : rawVips;
+        List<FeastRequest> extras = new ArrayList<>();
+        specials.forEach(g -> extras.addAll(g.requests()));
+        vips.forEach(g -> extras.addAll(g.requests()));
+        Set<Material> rawAvailable =
+                reachability != null && !reachability.raw().isEmpty()
+                        ? reachability.raw()
+                        : FeastVanillaRecipes.rawAvailableMaterials(this);
+        Set<Material> reachableAvailable =
+                reachability != null ? reachability.available() : Set.of();
+        return FeastCluePricing.calibrateMenu(
+                combinedMenu, extras, rawAvailable, reachableAvailable);
+    }
+
+    public static List<FeastRequest> parseRequests(ConfigurationSection section) {
         if (section == null) return List.of();
         List<FeastRequest> result = new ArrayList<>();
         for (String key : section.getKeys(false)) {
@@ -419,11 +465,49 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     }
 
     public List<FeastGuestProfile> specialGuestList() {
-        return profiles(specialGuests, false);
+        return specialGuestList(FeastVanillaRecipes.reachability(this));
+    }
+
+    public List<FeastGuestProfile> specialGuestList(FeastVanillaRecipes.Reachability reachability) {
+        List<FeastGuestProfile> rawSpecials = profiles(specialGuests, false);
+        if (!isSupplementOrders() || rawSpecials.isEmpty()) return rawSpecials;
+        List<FeastRequest> rawMenu = parseRequests(requests);
+        if (rawMenu.isEmpty()) return rawSpecials;
+        List<FeastGuestProfile> rawVips = profiles(vipGuests, true);
+        Set<String> reserved = collectRequestIds(rawMenu, rawSpecials, rawVips);
+        FeastOrderSupplement.supplementMenu(rawMenu, reserved, reachability)
+                .forEach(r -> reserved.add(r.id()));
+        return FeastOrderSupplement.supplementSpecialGuests(rawSpecials, reserved, reachability);
     }
 
     public List<FeastGuestProfile> vipGuestList() {
-        return profiles(vipGuests, true);
+        return vipGuestList(FeastVanillaRecipes.reachability(this));
+    }
+
+    public List<FeastGuestProfile> vipGuestList(FeastVanillaRecipes.Reachability reachability) {
+        List<FeastGuestProfile> rawVips = profiles(vipGuests, true);
+        if (!isSupplementOrders() || rawVips.isEmpty()) return rawVips;
+        List<FeastRequest> rawMenu = parseRequests(requests);
+        if (rawMenu.isEmpty()) return rawVips;
+        List<FeastGuestProfile> rawSpecials = profiles(specialGuests, false);
+        Set<String> reserved = collectRequestIds(rawMenu, rawSpecials, rawVips);
+        FeastOrderSupplement.supplementMenu(rawMenu, reserved, reachability)
+                .forEach(r -> reserved.add(r.id()));
+        FeastOrderSupplement.supplementSpecialGuests(rawSpecials, reserved, reachability)
+                .forEach(g -> g.requests().forEach(r -> reserved.add(r.id())));
+        return FeastOrderSupplement.supplementVipGuests(
+                rawVips, getVipBonusPercent(), reserved, reachability);
+    }
+
+    private static Set<String> collectRequestIds(
+            List<FeastRequest> menu,
+            List<FeastGuestProfile> specials,
+            List<FeastGuestProfile> vips) {
+        Set<String> ids = new HashSet<>();
+        menu.forEach(r -> ids.add(r.id()));
+        specials.forEach(g -> g.requests().forEach(r -> ids.add(r.id())));
+        vips.forEach(g -> g.requests().forEach(r -> ids.add(r.id())));
+        return ids;
     }
 
     private List<FeastGuestProfile> profiles(ConfigurationSection section, boolean vip) {
@@ -443,16 +527,17 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                             guest.getString("name", key),
                             entity,
                             vip ? getVipBonusPercent() : guest.getInt("bonus-percent"),
-                            orders == null ? List.of() : requests(orders)));
+                            orders == null ? List.of() : parseRequests(orders)));
         }
         return List.copyOf(result);
     }
 
     /** Every request a guest can make, for reachability and stack-size checks. */
     public List<FeastRequest> allRequests() {
-        List<FeastRequest> result = new ArrayList<>(menu());
-        specialGuestList().forEach(guest -> result.addAll(guest.requests()));
-        vipGuestList().forEach(guest -> result.addAll(guest.requests()));
+        FeastVanillaRecipes.Reachability reachability = FeastVanillaRecipes.reachability(this);
+        List<FeastRequest> result = new ArrayList<>(menu(reachability));
+        specialGuestList(reachability).forEach(guest -> result.addAll(guest.requests()));
+        vipGuestList(reachability).forEach(guest -> result.addAll(guest.requests()));
         return List.copyOf(result);
     }
 

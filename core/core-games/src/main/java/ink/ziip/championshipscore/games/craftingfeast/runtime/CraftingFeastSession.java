@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaReci
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastOrderSequence;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastPace;
 import ink.ziip.championshipscore.games.craftingfeast.presentation.CraftingFeastSidebar;
+import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -25,6 +26,9 @@ import java.util.List;
 import java.util.Map;
 
 public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFeastConfig> {
+    /** Seconds before the closing bell during which no new dine-in guests enter the queue. */
+    public static final int DINE_IN_CLOSING_SECONDS = 20;
+
     private final List<FeastRestaurant> restaurants = new ArrayList<>();
     private final FeastEnclosure enclosure = new FeastEnclosure();
     private final FeastRecipeBook recipeBook = new FeastRecipeBook();
@@ -42,12 +46,6 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
         return timer;
     }
 
-    @Override
-    public Location spectatorSpawn() {
-        Location point = config.getSpectatorSpawnPoint();
-        return point == null ? null : point.clone();
-    }
-
     public static boolean validRoster(List<ChampionshipTeam> teams, int restaurants) {
         if (teams == null || teams.isEmpty() || teams.size() > restaurants) return false;
         Set<UUID> members = new HashSet<>();
@@ -59,12 +57,14 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
         return true;
     }
 
-    /** Read-only destinations for the restaurants actually assigned to this run. */
+    /** Read-only overlook destinations for the restaurants actually assigned to this run. */
     public Map<Integer, Location> spectatorRestaurantLocations() {
         Map<Integer, Location> result = new java.util.LinkedHashMap<>();
-
+        Location base = config.getSpectatorSpawnPoint();
+        if (base == null) base = config.getSpawn();
+        if (base == null) return result;
         for (FeastRestaurant restaurant : restaurants)
-            result.put(restaurant.index, config.at(config.getSpawn(), restaurant.index));
+            result.put(restaurant.index, config.at(base, restaurant.index));
         return result;
     }
 
@@ -127,11 +127,13 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
     @Override
     public void prepareBout(int bout) {
         recovery.resetParticipants();
-        recovery.setMode(GameMode.SURVIVAL);
         for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
                 spawn(player);
+                // After the teleport: leaving a world can restore the game mode its protection
+                // imposed, and an adventure-mode cook cannot mine the resource wall.
+                player.setGameMode(GameMode.SURVIVAL);
                 equip(player);
             }
         }
@@ -230,11 +232,11 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
     }
 
     private void begin() {
-
+        recovery.setMode(GameMode.SURVIVAL);
         timer = config.getTimer();
         ticks = 0;
         rush = false;
-        pace = config.pace();
+        pace = config.pace().scaledForTeamSize(effectiveTeamScale());
         flowPercent = pace.percent(0);
         nextArrival = pace.interval(0);
         sequence =
@@ -268,6 +270,10 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
                                     finishBout();
                                     return;
                                 }
+                                if (config.getTimer() >= 90 && timer == DINE_IN_CLOSING_SECONDS) {
+                                    audience.actionBar(FeastKitchen.text("last-call"));
+                                    audience.participantSound(Sound.BLOCK_BELL_USE, 0.65f, 1.25f);
+                                }
                                 int elapsed = config.getTimer() - timer;
                                 int percent = pace.percent(elapsed);
                                 if (!rush && pace.peak(elapsed)) {
@@ -293,7 +299,7 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
                                                         "timer", formattedTime, percent),
                                         timer,
                                         config.getTimer());
-                                if (--nextArrival <= 0) {
+                                if (acceptingDineInArrivals() && --nextArrival <= 0) {
                                     nextArrival = pace.interval(elapsed);
                                     restaurants.forEach(FeastRestaurant::arrive);
                                 }
@@ -337,6 +343,16 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
         return !slot.isDisposed() && stage() == GameStageEnum.PROGRESS;
     }
 
+    boolean acceptingDineInArrivals() {
+        return running() && (config.getTimer() < 90 || timer > DINE_IN_CLOSING_SECONDS);
+    }
+
+    boolean acceptingDeliveryDispatches() {
+        if (!running() || !config.isDeliveryEnabled()) return false;
+        int cutoff = Math.min(config.getDeliveryEtaSeconds(), Math.max(15, config.getTimer() / 3));
+        return timer > cutoff;
+    }
+
     boolean canPlay(Player player) {
         return serving()
                 && Bukkit.getPlayer(player.getUniqueId()) == player
@@ -349,10 +365,46 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
     }
 
     private FeastRestaurant restaurant(UUID player) {
+        if (player == null) return null;
         return restaurants.stream()
                 .filter(r -> r.team.getMembers().contains(player))
                 .findFirst()
                 .orElse(null);
+    }
+
+    private FeastRestaurant restaurantByArena(int arena) {
+        if (arena < 0) return null;
+        return restaurants.stream().filter(r -> r.index == arena).findFirst().orElse(null);
+    }
+
+    private FeastRestaurant restaurantByTeam(ChampionshipTeam team) {
+        if (team == null) return null;
+        return restaurants.stream().filter(r -> r.team.equals(team)).findFirst().orElse(null);
+    }
+
+    int effectiveTeamScale() {
+        if (slot == null || slot.getRunMode() != GameRunMode.DAILY) return 4;
+        return Math.clamp(
+                teams().stream().mapToInt(t -> t.getMembers().size()).max().orElse(4), 1, 4);
+    }
+
+    /** Resolves a member UUID corresponding to the spectator/participant sidebar focus, or null. */
+    public UUID resolveSidebarSubject(SidebarContribution sidebar) {
+        if (!sidebar.spectator()) {
+            UUID viewer = sidebar.subject();
+            return viewer != null && contains(viewer) && restaurant(viewer) != null ? viewer : null;
+        }
+        if (sidebar.overview() && sidebar.arena() < 0) return null;
+        FeastRestaurant byArena = restaurantByArena(sidebar.arena());
+        if (byArena != null) return firstMember(byArena.team);
+        UUID subject = sidebar.subject();
+        if (subject != null && contains(subject) && restaurant(subject) != null) return subject;
+        FeastRestaurant byTeam = restaurantByTeam(sidebar.viewerTeam());
+        return byTeam == null ? null : firstMember(byTeam.team);
+    }
+
+    private static UUID firstMember(ChampionshipTeam team) {
+        return team == null ? null : team.getMembers().stream().findFirst().orElse(null);
     }
 
     public int completed(UUID player) {
@@ -418,8 +470,8 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
                 && (stage() == GameStageEnum.PREPARATION
                         || stage() == GameStageEnum.COUNTDOWN
                         || stage() == GameStageEnum.PROGRESS)) {
-            player.setGameMode(GameMode.SURVIVAL);
             spawn(player);
+            player.setGameMode(GameMode.SURVIVAL);
             equip(player);
         }
     }
@@ -438,11 +490,26 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
         return r != null && r.canUse(player, inventory);
     }
 
-    boolean supplyInventory(Player player, org.bukkit.inventory.Inventory inventory, int slot) {
+    boolean supplyInventory(
+            Player player, org.bukkit.inventory.Inventory inventory, int slot, int batches) {
         FeastRestaurant r = restaurant(player.getUniqueId());
         if (r == null || !r.kitchen.isSupply(inventory)) return false;
-        r.kitchen.supply(player, inventory, slot);
+        r.kitchen.supply(player, inventory, slot, batches);
         return true;
+    }
+
+    boolean recycleSupplyBucket(
+            Player player,
+            org.bukkit.inventory.Inventory top,
+            org.bukkit.inventory.ItemStack current) {
+        FeastRestaurant r = restaurant(player.getUniqueId());
+        return r != null && r.kitchen.recycleEmptyBucket(player, top, current);
+    }
+
+    void recordSupplyAction(UUID player) {
+        if (!running()) return;
+        FeastRestaurant r = restaurant(player);
+        if (r != null) r.recordSupply(player);
     }
 
     boolean canHarvest(Player player, Block block) {
@@ -472,10 +539,29 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
         if (r != null) r.serve(player, entity);
     }
 
+    void recordDeliverySlotTouch(Player player, org.bukkit.inventory.Inventory top) {
+        FeastRestaurant r = restaurant(player.getUniqueId());
+        if (r != null && r.delivery != null) r.delivery.recordSlotModification(player, top);
+    }
+
     @Override
     protected void beforeSettlement() {
-
-        stopRuntime();
+        try {
+            for (FeastRestaurant restaurant : restaurants) {
+                try {
+                    restaurant.settleClosingBell();
+                } catch (RuntimeException error) {
+                    plugin.getLogger()
+                            .log(
+                                    java.util.logging.Level.WARNING,
+                                    "Failed to settle closing bell for restaurant "
+                                            + restaurant.index,
+                                    error);
+                }
+            }
+        } finally {
+            stopRuntime();
+        }
     }
 
     @Override
@@ -492,11 +578,17 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
                             restaurant.bestStreak(),
                             restaurant.stars(),
                             restaurant.delivered(),
-                            restaurant.deliveryLost());
+                            restaurant.deliveryLost(),
+                            restaurant.revenue);
             for (UUID id : restaurant.team.getMembers()) {
                 Player player = Bukkit.getPlayer(id);
-                if (player != null && plugin.getGameManager().getBasePlayerArea(id) == slot)
+                if (player != null && plugin.getGameManager().getBasePlayerArea(id) == slot) {
                     FeastKitchen.message(player, summary);
+                    int[] stats = restaurant.contributionOf(id);
+                    FeastKitchen.message(
+                            player,
+                            FeastKitchen.text("personal-summary", stats[0], stats[1], stats[2]));
+                }
             }
         }
     }

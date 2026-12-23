@@ -6,6 +6,7 @@ const { ClientMovement, TickLoop } = require('./movement');
 const { VerificationPickaxe } = require('./profiles/verification-pickaxe');
 const { actionProfile, announcedGame, runProfileTick } = require('./profiles');
 const { packetText, PhaseTracker } = require('./phase');
+const { RecipeBook } = require('./profiles/feast-recipes');
 
 function dyedColor(item) {
   return item?.components?.find(component => component.type === 'dyed_color')?.data;
@@ -35,6 +36,8 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   const data = require('minecraft-data')(version);
   const movement = new ClientMovement(client, version);
   const automatic = settings.action === 'game' && !settings.game;
+  const recipeBook = settings.feast && new RecipeBook(client, data);
+  if (settings.feast) state.feastLog ??= [];
   let profile = actionProfile(settings);
   let memory = {};
   let tick = state.clientTick ?? 0;
@@ -252,7 +255,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
           pickaxe,
           walkingHeading: (angle, side) => movement.walkingHeading(angle, side),
           fleeFrom: (threats, bearing) => movement.navigator.escapeHeading(movement.player, threats, bearing, tick),
-          navigate: (goal, mode) => movement.navigator.heading(movement.player, goal, mode, tick),
+          navigate: (goal, mode, approach) => movement.navigator.heading(movement.player, goal, mode, tick, approach),
+          feast: settings.feast && { ...settings.feast, log: state.feastLog },
+          recipeBook,
+          closeWindow: () => { state.window = null; },
           afterMove: (fn, target) => {
             const decision = memory, slot = state.heldSlot, item = state.hotbar[slot], role = state.hotbar[4];
             movement.intent.afterMove = () => {
@@ -265,6 +271,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
           hotbar: state.hotbar,
           inventory: state.inventorySlots,
           heldSlot: state.heldSlot,
+          gameMode: state.projectedMode,
           selectHeldSlot,
           allowWorldMutation: settings.allowWorldMutation === true,
           nextSequence,
@@ -431,6 +438,14 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     observe('open_window', packet);
   });
   client.on('close_window', () => { state.window = null; });
+  // An open container shows the player's own 36 slots after its own. The server
+  // reports changes there under the container's id, not under window 0.
+  const updateWindow = (slot, item) => {
+    const window = state.window;
+    window.items[slot] = item && item.itemCount !== 0 ? { ...item, name: itemName(item) } : null;
+    const own = slot - (window.items.length - 36);
+    if (own >= 0) updateInventory(own + 9, item);
+  };
   const updateInventory = (slot, item) => {
     if (!Number.isInteger(slot)) return;
     const stack = item && item.itemCount !== 0 ? { ...item, name: itemName(item) } : null;
@@ -452,6 +467,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (state.window && packet.windowId === state.window.windowId && Number.isInteger(packet.stateId))
       state.window.stateId = packet.stateId;
     if (packet.windowId === 0) updateInventory(packet.slot, packet.item);
+    else if (state.window?.items && packet.windowId === state.window.windowId) {
+      updateWindow(packet.slot, packet.item);
+      state.window.revision += 1;
+    }
     evidence('items', { event: 'slot', windowId: packet.windowId, slot: packet.slot, item: packet.item });
   });
   client.on('window_items', packet => {
@@ -462,6 +481,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (packet.windowId === 0) {
       const slots = packet.items || packet.slots || [];
       slots.forEach((item, slot) => updateInventory(slot, item));
+    } else if (state.window && packet.windowId === state.window.windowId && packet.items?.length > 36) {
+      state.window.items = new Array(packet.items.length).fill(null);
+      packet.items.forEach((item, slot) => updateWindow(slot, item));
+      state.window.revision = (state.window.revision ?? 0) + 1;
     }
     evidence('items', { event: 'window', windowId: packet.windowId, count: (packet.items || packet.slots || []).length });
   });

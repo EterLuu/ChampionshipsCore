@@ -106,12 +106,56 @@ class FeastOrderSequenceTest {
     }
 
     @Test
+    void deliveriesNeverCarryCluesUnlessTheMenuHasNothingElse() {
+        var clue =
+                new FeastRequest(
+                        "clue", "能钓鱼", Set.of(Material.FISHING_ROD), true, 1, 100, null, null);
+        List<FeastRequest> menu = new ArrayList<>(MENU);
+        menu.add(clue);
+        for (long seed = 0; seed < 20; seed++) {
+            var sequence = new FeastOrderSequence(menu, seed, 0);
+            Set<FeastRequest> delivered = new HashSet<>();
+            Set<FeastRequest> served = new HashSet<>();
+            for (int i = 0; i < menu.size(); i++) {
+                delivered.add(sequence.delivery(i));
+                served.add(sequence.guest(i).request());
+            }
+            assertEquals(new HashSet<>(MENU), delivered);
+            assertTrue(served.contains(clue), "Clues stay at the tables");
+        }
+        assertEquals(clue, new FeastOrderSequence(List.of(clue), 1, 0).delivery(3));
+    }
+
+    @Test
     void bonusesApplyToTheBasePointsOnly() {
         var bread = MENU.getFirst();
         assertEquals(100, new FeastGuest(1, bread, false, null).basePoints(50));
         assertEquals(150, new FeastGuest(1, bread, true, null).basePoints(50));
         assertEquals(360, new FeastGuest(1, FOX.requests().getFirst(), false, FOX).basePoints(10));
         assertThrows(IllegalArgumentException.class, () -> new FeastGuest(1, bread, true, FOX));
+    }
+
+    @Test
+    void spreadsHeavyOrdersWhenLighterDishesAreAvailable() {
+        List<FeastRequest> mixed =
+                List.of(
+                        new FeastRequest("anvil", "铁砧", Material.ANVIL, 1, 320),
+                        new FeastRequest("crafter", "合成器", Material.CRAFTER, 1, 260),
+                        new FeastRequest("bread", "面包", Material.BREAD, 1, 100),
+                        new FeastRequest("glass", "玻璃", Material.GLASS, 1, 100),
+                        new FeastRequest("cod", "熟鳕鱼", Material.COOKED_COD, 1, 100),
+                        new FeastRequest("beef", "牛排", Material.COOKED_BEEF, 1, 100));
+        for (long seed = 0; seed < 500; seed++) {
+            FeastOrderSequence seq = new FeastOrderSequence(mixed, seed, 0);
+            for (int i = 1; i < 18; i++) {
+                boolean prevHeavy =
+                        seq.guest(i - 1).request().points()
+                                >= FeastOrderSequence.HEAVY_ORDER_POINTS;
+                boolean currHeavy =
+                        seq.guest(i).request().points() >= FeastOrderSequence.HEAVY_ORDER_POINTS;
+                assertFalse(prevHeavy && currHeavy, "seed " + seed + " pos " + i);
+            }
+        }
     }
 
     @Test

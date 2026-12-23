@@ -1,6 +1,8 @@
 package ink.ziip.championshipscore.games.craftingfeast.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastSupply;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
@@ -11,6 +13,7 @@ import org.bukkit.block.Furnace;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.*;
+import org.bukkit.persistence.PersistentDataType;
 
 import java.util.*;
 
@@ -21,6 +24,7 @@ final class FeastKitchen {
     private final Map<Block, Material> resources = new LinkedHashMap<>();
     private final Map<Block, Material> workstations = new LinkedHashMap<>();
     private final Map<Block, SupplyInventory> supplies = new LinkedHashMap<>();
+    private final Set<Block> activeFurnaces = new HashSet<>();
     private final Set<UUID> equipped = new HashSet<>();
     private boolean open;
 
@@ -44,7 +48,7 @@ final class FeastKitchen {
     }
 
     void actionBar(Player player, String key, Object... args) {
-        player.sendActionBar(LegacyText.component(text(key, args)));
+        CoreMessages.sendActionBar(player, LegacyText.component(text(key, args)));
     }
 
     void sound(Player player, Sound sound, float pitch) {
@@ -105,12 +109,39 @@ final class FeastKitchen {
                 && location.distanceSquared(player.getLocation()) <= 64;
     }
 
-    void supply(Player player, Inventory inventory, int slot) {
-        if (!canUse(player, inventory)
-                || !(inventory.getHolder() instanceof SupplyInventory supply)) return;
-        if (slot < 0 || slot >= inventory.getSize()) return;
-        ItemStack item = inventory.getItem(slot);
-        if (item != null) give(player, item.clone());
+    void supply(Player player, Inventory inventory, int slot, int batches) {
+        if (!canUse(player, inventory) || !(inventory.getHolder() instanceof SupplyInventory))
+            return;
+        if (slot < 0 || slot >= inventory.getSize() || batches < 1) return;
+        ItemStack template = inventory.getItem(slot);
+        if (template == null || template.getType().isAir()) return;
+        int maxStack = template.getMaxStackSize();
+        boolean granted = false;
+        if (maxStack <= 1) {
+            int count = Math.min(3, batches);
+            for (int i = 0; i < count; i++) {
+                if (!give(player, template.asOne())) break;
+                granted = true;
+            }
+        } else {
+            int total = Math.min(maxStack, Math.max(1, template.getAmount() * batches));
+            granted = give(player, template.asQuantity(total));
+        }
+        if (granted) {
+            area.recordSupplyAction(player.getUniqueId());
+            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.22f, 1.35f);
+        }
+    }
+
+    boolean recycleEmptyBucket(Player player, Inventory top, ItemStack current) {
+        if (!canUse(player, top)
+                || !(top.getHolder() instanceof SupplyInventory)
+                || current == null
+                || current.getType() != Material.BUCKET
+                || current.hasItemMeta()) return false;
+        player.playSound(player.getLocation(), Sound.ITEM_BUCKET_EMPTY, 0.25f, 1.4f);
+        actionBar(player, "bucket-recycled");
+        return true;
     }
 
     boolean isSupply(Inventory inventory) {
@@ -129,12 +160,21 @@ final class FeastKitchen {
                 || block.getLocation().distanceSquared(player.getLocation()) > 36) return;
         // Cancel the physical break: the resource remains in place and there is no delayed respawn
         // that could affect the next game. Drops still come from the server's native loot table.
+        boolean granted = false;
         for (ItemStack drop : block.getDrops(player.getInventory().getItemInMainHand(), player))
-            give(player, drop);
+            granted |= give(player, drop);
+        if (granted) area.recordSupplyAction(player.getUniqueId());
     }
 
-    private void give(Player player, ItemStack stack) {
-        if (!player.getInventory().addItem(stack).isEmpty()) tell(player, "full");
+    private boolean give(Player player, ItemStack stack) {
+        int requested = stack.getAmount();
+        var leftover = player.getInventory().addItem(stack);
+        if (!leftover.isEmpty()) {
+            tell(player, "full");
+            int remaining = leftover.values().stream().mapToInt(ItemStack::getAmount).sum();
+            return remaining < requested;
+        }
+        return true;
     }
 
     void tick() {
@@ -143,28 +183,56 @@ final class FeastKitchen {
         // speed when fuel ignites. Writing burn time directly bypasses that initialization.
         for (Block block : workstations.keySet()) {
             if (!(block.getState(false) instanceof Furnace furnace)) continue;
-            ItemStack fuel = furnace.getInventory().getFuel();
-            if (fuel == null || fuel.getType().isAir())
-                furnace.getInventory().setFuel(new ItemStack(Material.COAL));
+            var inv = furnace.getInventory();
+            ItemStack fuel = inv.getFuel();
+            if (fuel == null || fuel.getType().isAir()) inv.setFuel(new ItemStack(Material.COAL));
+            ItemStack input = inv.getSmelting();
+            ItemStack output = inv.getResult();
+            boolean hasInput = input != null && !input.getType().isAir();
+            boolean hasOutput = output != null && !output.getType().isAir();
+            if (hasInput) {
+                activeFurnaces.add(block);
+            } else if (activeFurnaces.remove(block) && hasOutput) {
+                Location center = block.getLocation().add(0.5, 1.05, 0.5);
+                center.getWorld()
+                        .spawnParticle(Particle.HAPPY_VILLAGER, center, 6, 0.25, 0.18, 0.25, 0.02);
+                center.getWorld().playSound(center, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.65f, 1.45f);
+            }
         }
     }
+
+    private static final List<Material> ISSUED_TOOLS =
+            List.of(Material.NETHERITE_PICKAXE, Material.NETHERITE_AXE, Material.NETHERITE_SHOVEL);
 
     void equip(Player player) {
         if (!area.isGameplayParticipant(player)) return;
-        // The lesson clears each admitted inventory. In a live match a reconnect retains it.
-        if (!area.lessonRunning() && !equipped.add(player.getUniqueId())) return;
-        for (Material tool :
-                List.of(
-                        Material.NETHERITE_PICKAXE,
-                        Material.NETHERITE_AXE,
-                        Material.NETHERITE_SHOVEL)) {
+        equipped.add(player.getUniqueId());
+        var inv = player.getInventory();
+        for (Material tool : ISSUED_TOOLS) {
+            if (hasIssuedTool(inv, tool)) continue;
             ItemStack item = new ItemStack(tool);
-            item.editMeta(meta -> meta.setUnbreakable(true));
-            player.getInventory().addItem(item);
+            item.editMeta(
+                    meta -> {
+                        meta.setUnbreakable(true);
+                        meta.getPersistentDataContainer()
+                                .set(
+                                        FeastRequest.ISSUED_TOOL_KEY,
+                                        PersistentDataType.BYTE,
+                                        (byte) 1);
+                    });
+            inv.addItem(item);
         }
     }
 
+    private static boolean hasIssuedTool(PlayerInventory inventory, Material tool) {
+        for (ItemStack stack : inventory.getContents())
+            if (stack != null && stack.getType() == tool && FeastRequest.isIssuedTool(stack))
+                return true;
+        return false;
+    }
+
     private void clearStations() {
+        activeFurnaces.clear();
         for (Block block : workstations.keySet()) {
             if (!(block.getState() instanceof Container container)) continue;
             for (var viewer : List.copyOf(container.getInventory().getViewers()))
@@ -197,7 +265,11 @@ final class FeastKitchen {
         private final Inventory inventory;
 
         SupplyInventory(FeastSupply supply) {
-            inventory = Bukkit.createInventory(this, 27, LegacyText.component(supply.name()));
+            inventory =
+                    Bukkit.createInventory(
+                            this,
+                            27,
+                            LegacyText.component(text("supply-gui-title", supply.name())));
             int slot = 0;
             for (var entry : supply.items().entrySet())
                 inventory.setItem(slot++, new ItemStack(entry.getKey(), entry.getValue()));

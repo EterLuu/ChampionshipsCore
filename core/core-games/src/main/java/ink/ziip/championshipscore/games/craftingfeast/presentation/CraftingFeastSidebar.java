@@ -8,10 +8,11 @@ public final class CraftingFeastSidebar {
     private CraftingFeastSidebar() {}
 
     public static void contribute(CraftingFeastSession session, SidebarContribution sidebar) {
-        var id = sidebar.subject();
-        if (sidebar.overview() || !session.contains(id)) {
+        var id = session.resolveSidebarSubject(sidebar);
+        if (id == null) {
             sidebar.omit(
                     "craftingfeast.completed",
+                    "craftingfeast.missed",
                     "craftingfeast.rating",
                     "craftingfeast.streak",
                     "craftingfeast.delivered",

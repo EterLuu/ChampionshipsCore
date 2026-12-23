@@ -158,7 +158,7 @@ class CraftingFeastConfigTest {
                     profession: farmer
                     biome: jungle
                   clue_009:
-                    name: 喝下就能解除中毒的饮品
+                    name: 喝了能解毒
                     answers: [MILK_BUCKET, HONEY_BOTTLE]
                     amount: 1
                     points: 100
@@ -167,7 +167,7 @@ class CraftingFeastConfigTest {
                     name: 御宴主厨
                     requests:
                       royal_chef_cake:
-                        name: 庆典蛋糕
+                        name: 蛋糕
                         material: CAKE
                         amount: 1
                         points: 190
@@ -209,7 +209,7 @@ class CraftingFeastConfigTest {
         assertEquals(Material.COOKIE, cookie.material());
         assertEquals(4, cookie.amount());
         var drink = config.menu().stream().filter(r -> r.clue()).findFirst().orElseThrow();
-        assertEquals("喝下就能解除中毒的饮品", drink.name());
+        assertEquals("喝了能解毒", drink.name());
         assertNull(drink.material());
         assertEquals(Set.of(Material.MILK_BUCKET, Material.HONEY_BOTTLE), drink.answers());
 
@@ -221,7 +221,7 @@ class CraftingFeastConfigTest {
             deliveries.add(sequence.delivery(i).id());
         }
         assertEquals(Set.of("bread", "cookie", "clue_009"), tables);
-        assertEquals(tables, deliveries);
+        assertEquals(Set.of("bread", "cookie"), deliveries);
 
         yaml.set("requests.clue_009.answers", List.of("MILK_BUCKET", "NOT_AN_ITEM"));
         assertThrows(IllegalArgumentException.class, config::menu);

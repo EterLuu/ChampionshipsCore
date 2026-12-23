@@ -18,6 +18,13 @@ public final class FeastOrder {
     private int orderingTicks;
 
     public static final int ORDERING_TICKS = 8 * 20;
+    public static final int MAX_STREAK_STEPS = 10;
+
+    /**
+     * Percentage of {@code basePoints} added per consecutive completed order (in half-percent
+     * units: 5 means 2.5% per step, reaching +25% at {@link #MAX_STREAK_STEPS}).
+     */
+    private static final int STREAK_HALF_PERCENT_PER_STEP = 5;
 
     public FeastOrder(String recipe, int patience) {
         if (recipe == null || recipe.isBlank() || patience < 1)
@@ -84,15 +91,16 @@ public final class FeastOrder {
 
     /**
      * Returns -1 without mutation for wrong, expired, moving or already served orders. The tip
-     * follows remaining patience and is scaled by the restaurant's reputation percentage.
+     * follows remaining patience and is scaled by the restaurant's reputation percentage; the
+     * streak bonus scales with {@code basePoints} (+2.5% per consecutive order, capped at +25%).
      */
     public int serve(String dish, int basePoints, int maximumTip, int streak, int tipPercent) {
         if (phase != Phase.WAITING || !recipe.equals(dish)) return -1;
         if (tipPercent < 0) throw new IllegalArgumentException("Negative tip percentage");
         phase = Phase.LEAVING;
-        return basePoints
-                + maximumTip * remaining * tipPercent / (patience * 100)
-                + Math.min(5, Math.max(0, streak)) * 5;
+        int steps = Math.min(MAX_STREAK_STEPS, Math.max(0, streak));
+        int streakBonus = basePoints * steps * STREAK_HALF_PERCENT_PER_STEP / 200;
+        return basePoints + maximumTip * remaining * tipPercent / (patience * 100) + streakBonus;
     }
 
     public void leave() {

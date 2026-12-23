@@ -1,0 +1,2298 @@
+# 合成盛宴内置扩充订单池：仅在地图自身补给、资源点与工作站可原版制作/取得时自动并入，不覆盖地图既有同名订单。
+requests:
+  wooden_sword:
+    name: 木剑
+    material: WOODEN_SWORD
+    amount: 1
+    points: 100
+    profession: weaponsmith
+    biome: plains
+  copper_sword:
+    name: 铜剑
+    material: COPPER_SWORD
+    amount: 1
+    points: 170
+    profession: weaponsmith
+    biome: desert
+  wooden_spear:
+    name: 木矛
+    material: WOODEN_SPEAR
+    amount: 1
+    points: 100
+    profession: weaponsmith
+    biome: plains
+  stone_spear:
+    name: 石矛
+    material: STONE_SPEAR
+    amount: 1
+    points: 110
+    profession: weaponsmith
+    biome: plains
+  copper_spear:
+    name: 铜矛
+    material: COPPER_SPEAR
+    amount: 1
+    points: 170
+    profession: weaponsmith
+    biome: desert
+  iron_spear:
+    name: 铁矛
+    material: IRON_SPEAR
+    amount: 1
+    points: 180
+    profession: weaponsmith
+    biome: desert
+  golden_spear:
+    name: 金矛
+    material: GOLDEN_SPEAR
+    amount: 1
+    points: 180
+    profession: weaponsmith
+    biome: desert
+  diamond_spear:
+    name: 钻石矛
+    material: DIAMOND_SPEAR
+    amount: 1
+    points: 220
+    profession: weaponsmith
+    biome: plains
+  flint_and_steel:
+    name: 打火石
+    material: FLINT_AND_STEEL
+    amount: 1
+    points: 150
+    profession: weaponsmith
+    biome: desert
+  wooden_pickaxe:
+    name: 木镐
+    material: WOODEN_PICKAXE
+    amount: 1
+    points: 100
+    profession: toolsmith
+    biome: plains
+  wooden_axe:
+    name: 木斧
+    material: WOODEN_AXE
+    amount: 1
+    points: 100
+    profession: toolsmith
+    biome: plains
+  wooden_shovel:
+    name: 木锹
+    material: WOODEN_SHOVEL
+    amount: 1
+    points: 100
+    profession: toolsmith
+    biome: plains
+  wooden_hoe:
+    name: 木锄
+    material: WOODEN_HOE
+    amount: 1
+    points: 100
+    profession: toolsmith
+    biome: plains
+  copper_pickaxe:
+    name: 铜镐
+    material: COPPER_PICKAXE
+    amount: 1
+    points: 170
+    profession: toolsmith
+    biome: desert
+  copper_axe:
+    name: 铜斧
+    material: COPPER_AXE
+    amount: 1
+    points: 170
+    profession: toolsmith
+    biome: desert
+  copper_shovel:
+    name: 铜锹
+    material: COPPER_SHOVEL
+    amount: 1
+    points: 140
+    profession: toolsmith
+    biome: desert
+  copper_hoe:
+    name: 铜锄
+    material: COPPER_HOE
+    amount: 1
+    points: 150
+    profession: toolsmith
+    biome: desert
+  furnace_minecart:
+    name: 动力矿车
+    material: FURNACE_MINECART
+    amount: 1
+    points: 200
+    profession: toolsmith
+    biome: desert
+  copper_helmet:
+    name: 铜头盔
+    material: COPPER_HELMET
+    amount: 1
+    points: 190
+    profession: armorer
+    biome: desert
+  copper_chestplate:
+    name: 铜胸甲
+    material: COPPER_CHESTPLATE
+    amount: 1
+    points: 230
+    profession: armorer
+    biome: desert
+  copper_leggings:
+    name: 铜护腿
+    material: COPPER_LEGGINGS
+    amount: 1
+    points: 220
+    profession: armorer
+    biome: desert
+  copper_boots:
+    name: 铜靴子
+    material: COPPER_BOOTS
+    amount: 1
+    points: 180
+    profession: armorer
+    biome: desert
+  copper_chest:
+    name: 铜箱子
+    material: COPPER_CHEST
+    amount: 1
+    points: 240
+    profession: armorer
+    biome: desert
+  copper_lantern:
+    name: 铜灯笼
+    material: COPPER_LANTERN
+    amount: 1
+    points: 180
+    profession: armorer
+    biome: desert
+  waxed_copper_lantern:
+    name: 涂蜡的铜灯笼
+    material: WAXED_COPPER_LANTERN
+    amount: 1
+    points: 200
+    profession: armorer
+    biome: desert
+  copper_bars:
+    name: 铜栏杆
+    material: COPPER_BARS
+    amount: 8
+    points: 170
+    profession: armorer
+    biome: desert
+  copper_chain:
+    name: 铜链
+    material: COPPER_CHAIN
+    amount: 1
+    points: 160
+    profession: armorer
+    biome: desert
+  iron_chain:
+    name: 铁链
+    material: IRON_CHAIN
+    amount: 1
+    points: 160
+    profession: armorer
+    biome: desert
+  raw_iron_block:
+    name: 粗铁块
+    material: RAW_IRON_BLOCK
+    amount: 1
+    points: 150
+    profession: armorer
+    biome: plains
+  raw_gold_block:
+    name: 粗金块
+    material: RAW_GOLD_BLOCK
+    amount: 1
+    points: 160
+    profession: armorer
+    biome: plains
+  saddle:
+    name: 鞍
+    material: SADDLE
+    amount: 1
+    points: 190
+    profession: leatherworker
+    biome: desert
+  leather_horse_armor:
+    name: 皮革马铠
+    material: LEATHER_HORSE_ARMOR
+    amount: 1
+    points: 210
+    profession: leatherworker
+    biome: plains
+  bundle:
+    name: 收纳袋
+    material: BUNDLE
+    amount: 1
+    points: 140
+    profession: leatherworker
+    biome: plains
+  lead:
+    name: 拴绳
+    material: LEAD
+    amount: 2
+    points: 150
+    profession: leatherworker
+    biome: plains
+  white_harness:
+    name: 白色挽具
+    material: WHITE_HARNESS
+    amount: 1
+    points: 200
+    profession: leatherworker
+    biome: desert
+  red_harness:
+    name: 红色挽具
+    material: RED_HARNESS
+    amount: 1
+    points: 210
+    profession: leatherworker
+    biome: desert
+  blue_harness:
+    name: 蓝色挽具
+    material: BLUE_HARNESS
+    amount: 1
+    points: 210
+    profession: leatherworker
+    biome: desert
+  yellow_harness:
+    name: 黄色挽具
+    material: YELLOW_HARNESS
+    amount: 1
+    points: 210
+    profession: leatherworker
+    biome: desert
+  green_harness:
+    name: 绿色挽具
+    material: GREEN_HARNESS
+    amount: 1
+    points: 220
+    profession: leatherworker
+    biome: desert
+  black_harness:
+    name: 黑色挽具
+    material: BLACK_HARNESS
+    amount: 1
+    points: 210
+    profession: leatherworker
+    biome: desert
+  cyan_harness:
+    name: 青色挽具
+    material: CYAN_HARNESS
+    amount: 1
+    points: 220
+    profession: leatherworker
+    biome: desert
+  purple_harness:
+    name: 紫色挽具
+    material: PURPLE_HARNESS
+    amount: 1
+    points: 220
+    profession: leatherworker
+    biome: desert
+  name_tag:
+    name: 命名牌
+    material: NAME_TAG
+    amount: 1
+    points: 150
+    profession: librarian
+    biome: desert
+  flower_banner_pattern:
+    name: 花朵盾徽旗帜图案
+    material: FLOWER_BANNER_PATTERN
+    amount: 1
+    points: 130
+    profession: librarian
+    biome: plains
+  field_masoned_banner_pattern:
+    name: 砖纹旗帜图案
+    material: FIELD_MASONED_BANNER_PATTERN
+    amount: 1
+    points: 190
+    profession: librarian
+    biome: desert
+  lodestone:
+    name: 磁石
+    material: LODESTONE
+    amount: 1
+    points: 210
+    profession: cartographer
+    biome: desert
+  golden_dandelion:
+    name: 金蒲公英
+    material: GOLDEN_DANDELION
+    amount: 1
+    points: 180
+    profession: farmer
+    biome: desert
+  straw_bed:
+    name: 麦秆床
+    material: STRAW_BED
+    amount: 2
+    points: 150
+    profession: farmer
+    biome: plains
+  pumpkin_seeds:
+    name: 南瓜种子
+    material: PUMPKIN_SEEDS
+    amount: 4
+    points: 100
+    profession: farmer
+    biome: plains
+  melon_seeds:
+    name: 西瓜种子
+    material: MELON_SEEDS
+    amount: 2
+    points: 100
+    profession: farmer
+    biome: plains
+  charcoal:
+    name: 木炭
+    material: CHARCOAL
+    amount: 2
+    points: 110
+    profession: butcher
+    biome: desert
+  arrow:
+    name: 箭
+    material: ARROW
+    amount: 4
+    points: 120
+    profession: fletcher
+    biome: plains
+  spectral_arrow:
+    name: 光灵箭
+    material: SPECTRAL_ARROW
+    amount: 2
+    points: 160
+    profession: fletcher
+    biome: plains
+  fletching_table:
+    name: 制箭台
+    material: FLETCHING_TABLE
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  firework_rocket:
+    name: 烟花火箭
+    material: FIREWORK_ROCKET
+    amount: 3
+    points: 140
+    profession: fletcher
+    biome: plains
+  chest:
+    name: 箱子
+    material: CHEST
+    amount: 2
+    points: 120
+    profession: fletcher
+    biome: plains
+  crafting_table:
+    name: 工作台
+    material: CRAFTING_TABLE
+    amount: 1
+    points: 100
+    profession: fletcher
+    biome: plains
+  acacia_door:
+    name: 金合欢木门
+    material: ACACIA_DOOR
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  dark_oak_door:
+    name: 深色橡木门
+    material: DARK_OAK_DOOR
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  mangrove_door:
+    name: 红树木门
+    material: MANGROVE_DOOR
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  bamboo_door:
+    name: 竹门
+    material: BAMBOO_DOOR
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  pale_oak_trapdoor:
+    name: 苍白橡木活板门
+    material: PALE_OAK_TRAPDOOR
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  mangrove_trapdoor:
+    name: 红树木活板门
+    material: MANGROVE_TRAPDOOR
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  crimson_trapdoor:
+    name: 绯红木活板门
+    material: CRIMSON_TRAPDOOR
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  warped_trapdoor:
+    name: 诡异木活板门
+    material: WARPED_TRAPDOOR
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  pale_oak_fence:
+    name: 苍白橡木栅栏
+    material: PALE_OAK_FENCE
+    amount: 3
+    points: 130
+    profession: fletcher
+    biome: plains
+  mangrove_fence:
+    name: 红树木栅栏
+    material: MANGROVE_FENCE
+    amount: 3
+    points: 130
+    profession: fletcher
+    biome: plains
+  bamboo_fence:
+    name: 竹栅栏
+    material: BAMBOO_FENCE
+    amount: 3
+    points: 130
+    profession: fletcher
+    biome: plains
+  pale_oak_fence_gate:
+    name: 苍白橡木栅栏门
+    material: PALE_OAK_FENCE_GATE
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  cherry_fence_gate:
+    name: 樱花木栅栏门
+    material: CHERRY_FENCE_GATE
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  bamboo_fence_gate:
+    name: 竹栅栏门
+    material: BAMBOO_FENCE_GATE
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  pale_oak_sign:
+    name: 苍白橡木告示牌
+    material: PALE_OAK_SIGN
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  mangrove_sign:
+    name: 红树木告示牌
+    material: MANGROVE_SIGN
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  crimson_sign:
+    name: 绯红木告示牌
+    material: CRIMSON_SIGN
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  warped_sign:
+    name: 诡异木告示牌
+    material: WARPED_SIGN
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  poplar_door:
+    name: 杨木门
+    material: POPLAR_DOOR
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  poplar_trapdoor:
+    name: 杨木活板门
+    material: POPLAR_TRAPDOOR
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  poplar_fence:
+    name: 杨木栅栏
+    material: POPLAR_FENCE
+    amount: 3
+    points: 130
+    profession: fletcher
+    biome: plains
+  poplar_fence_gate:
+    name: 杨木栅栏门
+    material: POPLAR_FENCE_GATE
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  poplar_stairs:
+    name: 杨木楼梯
+    material: POPLAR_STAIRS
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  poplar_sign:
+    name: 杨木告示牌
+    material: POPLAR_SIGN
+    amount: 1
+    points: 130
+    profession: fletcher
+    biome: plains
+  birch_boat:
+    name: 白桦木船
+    material: BIRCH_BOAT
+    amount: 1
+    points: 140
+    profession: fisherman
+    biome: plains
+  jungle_boat:
+    name: 丛林木船
+    material: JUNGLE_BOAT
+    amount: 1
+    points: 140
+    profession: fisherman
+    biome: plains
+  acacia_boat:
+    name: 金合欢木船
+    material: ACACIA_BOAT
+    amount: 1
+    points: 140
+    profession: fisherman
+    biome: plains
+  dark_oak_boat:
+    name: 深色橡木船
+    material: DARK_OAK_BOAT
+    amount: 1
+    points: 140
+    profession: fisherman
+    biome: plains
+  mangrove_boat:
+    name: 红树木船
+    material: MANGROVE_BOAT
+    amount: 1
+    points: 140
+    profession: fisherman
+    biome: plains
+  pale_oak_boat:
+    name: 苍白橡木船
+    material: PALE_OAK_BOAT
+    amount: 1
+    points: 140
+    profession: fisherman
+    biome: plains
+  poplar_boat:
+    name: 杨木船
+    material: POPLAR_BOAT
+    amount: 1
+    points: 140
+    profession: fisherman
+    biome: plains
+  spruce_chest_boat:
+    name: 云杉木运输船
+    material: SPRUCE_CHEST_BOAT
+    amount: 1
+    points: 170
+    profession: fisherman
+    biome: plains
+  cherry_chest_boat:
+    name: 樱花木运输船
+    material: CHERRY_CHEST_BOAT
+    amount: 1
+    points: 170
+    profession: fisherman
+    biome: plains
+  mangrove_chest_boat:
+    name: 红树木运输船
+    material: MANGROVE_CHEST_BOAT
+    amount: 1
+    points: 170
+    profession: fisherman
+    biome: plains
+  pale_oak_chest_boat:
+    name: 苍白橡木运输船
+    material: PALE_OAK_CHEST_BOAT
+    amount: 1
+    points: 170
+    profession: fisherman
+    biome: plains
+  poplar_chest_boat:
+    name: 杨木运输船
+    material: POPLAR_CHEST_BOAT
+    amount: 1
+    points: 170
+    profession: fisherman
+    biome: plains
+  prismarine_stairs:
+    name: 海晶石楼梯
+    material: PRISMARINE_STAIRS
+    amount: 1
+    points: 140
+    profession: fisherman
+    biome: snow
+  prismarine_wall:
+    name: 海晶石墙
+    material: PRISMARINE_WALL
+    amount: 1
+    points: 140
+    profession: fisherman
+    biome: snow
+  prismarine_slab:
+    name: 海晶石台阶
+    material: PRISMARINE_SLAB
+    amount: 2
+    points: 130
+    profession: fisherman
+    biome: snow
+  white_cushion:
+    name: 白色坐垫
+    material: WHITE_CUSHION
+    amount: 1
+    points: 150
+    profession: shepherd
+    biome: plains
+  red_cushion:
+    name: 红色坐垫
+    material: RED_CUSHION
+    amount: 1
+    points: 160
+    profession: shepherd
+    biome: plains
+  yellow_cushion:
+    name: 黄色坐垫
+    material: YELLOW_CUSHION
+    amount: 1
+    points: 160
+    profession: shepherd
+    biome: plains
+  blue_cushion:
+    name: 蓝色坐垫
+    material: BLUE_CUSHION
+    amount: 1
+    points: 160
+    profession: shepherd
+    biome: plains
+  green_cushion:
+    name: 绿色坐垫
+    material: GREEN_CUSHION
+    amount: 1
+    points: 170
+    profession: shepherd
+    biome: desert
+  purple_cushion:
+    name: 紫色坐垫
+    material: PURPLE_CUSHION
+    amount: 1
+    points: 170
+    profession: shepherd
+    biome: plains
+  orange_cushion:
+    name: 橙色坐垫
+    material: ORANGE_CUSHION
+    amount: 1
+    points: 160
+    profession: shepherd
+    biome: plains
+  black_cushion:
+    name: 黑色坐垫
+    material: BLACK_CUSHION
+    amount: 1
+    points: 160
+    profession: shepherd
+    biome: plains
+  brown_cushion:
+    name: 棕色坐垫
+    material: BROWN_CUSHION
+    amount: 1
+    points: 160
+    profession: shepherd
+    biome: plains
+  pink_cushion:
+    name: 粉红色坐垫
+    material: PINK_CUSHION
+    amount: 1
+    points: 160
+    profession: shepherd
+    biome: plains
+  light_blue_cushion:
+    name: 淡蓝色坐垫
+    material: LIGHT_BLUE_CUSHION
+    amount: 1
+    points: 160
+    profession: shepherd
+    biome: plains
+  light_gray_cushion:
+    name: 淡灰色坐垫
+    material: LIGHT_GRAY_CUSHION
+    amount: 1
+    points: 160
+    profession: shepherd
+    biome: plains
+  gray_cushion:
+    name: 灰色坐垫
+    material: GRAY_CUSHION
+    amount: 1
+    points: 170
+    profession: shepherd
+    biome: plains
+  magenta_cushion:
+    name: 品红色坐垫
+    material: MAGENTA_CUSHION
+    amount: 1
+    points: 170
+    profession: shepherd
+    biome: plains
+  cyan_cushion:
+    name: 青色坐垫
+    material: CYAN_CUSHION
+    amount: 1
+    points: 170
+    profession: shepherd
+    biome: desert
+  lime_cushion:
+    name: 黄绿色坐垫
+    material: LIME_CUSHION
+    amount: 1
+    points: 170
+    profession: shepherd
+    biome: desert
+  white_bed:
+    name: 白色床
+    material: WHITE_BED
+    amount: 1
+    points: 160
+    profession: shepherd
+    biome: plains
+  black_bed:
+    name: 黑色床
+    material: BLACK_BED
+    amount: 1
+    points: 180
+    profession: shepherd
+    biome: plains
+  pink_bed:
+    name: 粉红色床
+    material: PINK_BED
+    amount: 1
+    points: 180
+    profession: shepherd
+    biome: plains
+  purple_bed:
+    name: 紫色床
+    material: PURPLE_BED
+    amount: 1
+    points: 190
+    profession: shepherd
+    biome: plains
+  white_carpet:
+    name: 白色地毯
+    material: WHITE_CARPET
+    amount: 3
+    points: 120
+    profession: shepherd
+    biome: plains
+  yellow_carpet:
+    name: 黄色地毯
+    material: YELLOW_CARPET
+    amount: 3
+    points: 140
+    profession: shepherd
+    biome: plains
+  blue_carpet:
+    name: 蓝色地毯
+    material: BLUE_CARPET
+    amount: 3
+    points: 140
+    profession: shepherd
+    biome: plains
+  purple_carpet:
+    name: 紫色地毯
+    material: PURPLE_CARPET
+    amount: 3
+    points: 150
+    profession: shepherd
+    biome: plains
+  green_carpet:
+    name: 绿色地毯
+    material: GREEN_CARPET
+    amount: 3
+    points: 150
+    profession: shepherd
+    biome: desert
+  blue_banner:
+    name: 蓝色旗帜
+    material: BLUE_BANNER
+    amount: 1
+    points: 180
+    profession: shepherd
+    biome: plains
+  yellow_banner:
+    name: 黄色旗帜
+    material: YELLOW_BANNER
+    amount: 1
+    points: 180
+    profession: shepherd
+    biome: plains
+  purple_banner:
+    name: 紫色旗帜
+    material: PURPLE_BANNER
+    amount: 1
+    points: 180
+    profession: shepherd
+    biome: plains
+  black_banner:
+    name: 黑色旗帜
+    material: BLACK_BANNER
+    amount: 1
+    points: 180
+    profession: shepherd
+    biome: plains
+  blue_wool:
+    name: 蓝色羊毛
+    material: BLUE_WOOL
+    amount: 1
+    points: 130
+    profession: shepherd
+    biome: plains
+  gray_wool:
+    name: 灰色羊毛
+    material: GRAY_WOOL
+    amount: 1
+    points: 140
+    profession: shepherd
+    biome: plains
+  white_wool_slab:
+    name: 白色羊毛台阶
+    material: WHITE_WOOL_SLAB
+    amount: 3
+    points: 140
+    profession: shepherd
+    biome: plains
+  red_wool_slab:
+    name: 红色羊毛台阶
+    material: RED_WOOL_SLAB
+    amount: 3
+    points: 150
+    profession: shepherd
+    biome: plains
+  yellow_wool_slab:
+    name: 黄色羊毛台阶
+    material: YELLOW_WOOL_SLAB
+    amount: 3
+    points: 150
+    profession: shepherd
+    biome: plains
+  blue_wool_slab:
+    name: 蓝色羊毛台阶
+    material: BLUE_WOOL_SLAB
+    amount: 3
+    points: 150
+    profession: shepherd
+    biome: plains
+  black_wool_slab:
+    name: 黑色羊毛台阶
+    material: BLACK_WOOL_SLAB
+    amount: 3
+    points: 150
+    profession: shepherd
+    biome: plains
+  light_blue_wool_slab:
+    name: 淡蓝色羊毛台阶
+    material: LIGHT_BLUE_WOOL_SLAB
+    amount: 3
+    points: 150
+    profession: shepherd
+    biome: plains
+  white_wool_stairs:
+    name: 白色羊毛楼梯
+    material: WHITE_WOOL_STAIRS
+    amount: 2
+    points: 160
+    profession: shepherd
+    biome: plains
+  orange_wool_stairs:
+    name: 橙色羊毛楼梯
+    material: ORANGE_WOOL_STAIRS
+    amount: 2
+    points: 170
+    profession: shepherd
+    biome: plains
+  pink_wool_stairs:
+    name: 粉红色羊毛楼梯
+    material: PINK_WOOL_STAIRS
+    amount: 2
+    points: 170
+    profession: shepherd
+    biome: plains
+  brown_wool_stairs:
+    name: 棕色羊毛楼梯
+    material: BROWN_WOOL_STAIRS
+    amount: 2
+    points: 170
+    profession: shepherd
+    biome: plains
+  purple_wool_stairs:
+    name: 紫色羊毛楼梯
+    material: PURPLE_WOOL_STAIRS
+    amount: 2
+    points: 180
+    profession: shepherd
+    biome: plains
+  green_wool_stairs:
+    name: 绿色羊毛楼梯
+    material: GREEN_WOOL_STAIRS
+    amount: 2
+    points: 180
+    profession: shepherd
+    biome: desert
+  green_dye:
+    name: 绿色染料
+    material: GREEN_DYE
+    amount: 2
+    points: 120
+    profession: shepherd
+    biome: desert
+  lime_dye:
+    name: 黄绿色染料
+    material: LIME_DYE
+    amount: 2
+    points: 130
+    profession: shepherd
+    biome: desert
+  pink_dye:
+    name: 粉红色染料
+    material: PINK_DYE
+    amount: 2
+    points: 110
+    profession: shepherd
+    biome: plains
+  light_blue_dye:
+    name: 淡蓝色染料
+    material: LIGHT_BLUE_DYE
+    amount: 2
+    points: 110
+    profession: shepherd
+    biome: plains
+  magenta_dye:
+    name: 品红色染料
+    material: MAGENTA_DYE
+    amount: 2
+    points: 120
+    profession: shepherd
+    biome: plains
+  creaking_heart:
+    name: 嘎枝之心
+    material: CREAKING_HEART
+    amount: 1
+    points: 180
+    profession: cleric
+    biome: plains
+  magma_block:
+    name: 岩浆块
+    material: MAGMA_BLOCK
+    amount: 1
+    points: 170
+    profession: cleric
+    biome: plains
+  copper_torch:
+    name: 铜火把
+    material: COPPER_TORCH
+    amount: 4
+    points: 140
+    profession: cleric
+    biome: desert
+  waxed_copper_bulb:
+    name: 涂蜡的铜灯
+    material: WAXED_COPPER_BULB
+    amount: 1
+    points: 250
+    profession: cleric
+    biome: desert
+  waxed_lightning_rod:
+    name: 涂蜡的避雷针
+    material: WAXED_LIGHTNING_ROD
+    amount: 1
+    points: 190
+    profession: cleric
+    biome: desert
+  red_stained_glass:
+    name: 红色染色玻璃
+    material: RED_STAINED_GLASS
+    amount: 4
+    points: 160
+    profession: cleric
+    biome: desert
+  purple_stained_glass:
+    name: 紫色染色玻璃
+    material: PURPLE_STAINED_GLASS
+    amount: 4
+    points: 170
+    profession: cleric
+    biome: desert
+  white_stained_glass:
+    name: 白色染色玻璃
+    material: WHITE_STAINED_GLASS
+    amount: 4
+    points: 160
+    profession: cleric
+    biome: desert
+  cyan_stained_glass:
+    name: 青色染色玻璃
+    material: CYAN_STAINED_GLASS
+    amount: 4
+    points: 170
+    profession: cleric
+    biome: desert
+  red_stained_glass_pane:
+    name: 红色染色玻璃板
+    material: RED_STAINED_GLASS_PANE
+    amount: 8
+    points: 170
+    profession: cleric
+    biome: desert
+  blue_stained_glass_pane:
+    name: 蓝色染色玻璃板
+    material: BLUE_STAINED_GLASS_PANE
+    amount: 8
+    points: 170
+    profession: cleric
+    biome: desert
+  yellow_stained_glass_pane:
+    name: 黄色染色玻璃板
+    material: YELLOW_STAINED_GLASS_PANE
+    amount: 8
+    points: 170
+    profession: cleric
+    biome: desert
+  white_stained_glass_pane:
+    name: 白色染色玻璃板
+    material: WHITE_STAINED_GLASS_PANE
+    amount: 8
+    points: 170
+    profession: cleric
+    biome: desert
+  red_candle:
+    name: 红色蜡烛
+    material: RED_CANDLE
+    amount: 1
+    points: 140
+    profession: cleric
+    biome: plains
+  yellow_candle:
+    name: 黄色蜡烛
+    material: YELLOW_CANDLE
+    amount: 1
+    points: 140
+    profession: cleric
+    biome: plains
+  purple_candle:
+    name: 紫色蜡烛
+    material: PURPLE_CANDLE
+    amount: 1
+    points: 150
+    profession: cleric
+    biome: plains
+  white_candle:
+    name: 白色蜡烛
+    material: WHITE_CANDLE
+    amount: 1
+    points: 140
+    profession: cleric
+    biome: plains
+  black_candle:
+    name: 黑色蜡烛
+    material: BLACK_CANDLE
+    amount: 1
+    points: 140
+    profession: cleric
+    biome: plains
+  decorated_pot:
+    name: 饰纹陶罐
+    material: DECORATED_POT
+    amount: 1
+    points: 180
+    profession: mason
+    biome: desert
+  snow_layer:
+    name: 雪
+    material: SNOW
+    amount: 6
+    points: 130
+    profession: mason
+    biome: plains
+  raw_copper_block:
+    name: 粗铜块
+    material: RAW_COPPER_BLOCK
+    amount: 1
+    points: 140
+    profession: mason
+    biome: plains
+  cracked_stone_bricks:
+    name: 裂纹石砖
+    material: CRACKED_STONE_BRICKS
+    amount: 2
+    points: 150
+    profession: mason
+    biome: desert
+  cracked_deepslate_bricks:
+    name: 裂纹深板岩砖
+    material: CRACKED_DEEPSLATE_BRICKS
+    amount: 2
+    points: 170
+    profession: mason
+    biome: desert
+  cracked_deepslate_tiles:
+    name: 裂纹深板岩瓦
+    material: CRACKED_DEEPSLATE_TILES
+    amount: 2
+    points: 180
+    profession: mason
+    biome: desert
+  waxed_copper_door:
+    name: 涂蜡的铜门
+    material: WAXED_COPPER_DOOR
+    amount: 1
+    points: 210
+    profession: mason
+    biome: desert
+  waxed_copper_trapdoor:
+    name: 涂蜡的铜活板门
+    material: WAXED_COPPER_TRAPDOOR
+    amount: 1
+    points: 200
+    profession: mason
+    biome: desert
+  waxed_chiseled_copper:
+    name: 涂蜡的雕纹铜块
+    material: WAXED_CHISELED_COPPER
+    amount: 1
+    points: 230
+    profession: mason
+    biome: snow
+  waxed_copper_grate:
+    name: 涂蜡的铜格栅
+    material: WAXED_COPPER_GRATE
+    amount: 1
+    points: 230
+    profession: mason
+    biome: snow
+  blue_glazed_terracotta:
+    name: 蓝色带釉陶瓦
+    material: BLUE_GLAZED_TERRACOTTA
+    amount: 1
+    points: 210
+    profession: mason
+    biome: desert
+  yellow_glazed_terracotta:
+    name: 黄色带釉陶瓦
+    material: YELLOW_GLAZED_TERRACOTTA
+    amount: 1
+    points: 200
+    profession: mason
+    biome: desert
+  purple_glazed_terracotta:
+    name: 紫色带釉陶瓦
+    material: PURPLE_GLAZED_TERRACOTTA
+    amount: 1
+    points: 210
+    profession: mason
+    biome: desert
+  white_glazed_terracotta:
+    name: 白色带釉陶瓦
+    material: WHITE_GLAZED_TERRACOTTA
+    amount: 1
+    points: 200
+    profession: mason
+    biome: desert
+  black_glazed_terracotta:
+    name: 黑色带釉陶瓦
+    material: BLACK_GLAZED_TERRACOTTA
+    amount: 1
+    points: 200
+    profession: mason
+    biome: desert
+  magenta_glazed_terracotta:
+    name: 品红色带釉陶瓦
+    material: MAGENTA_GLAZED_TERRACOTTA
+    amount: 1
+    points: 210
+    profession: mason
+    biome: desert
+  cobbled_deepslate_wall:
+    name: 深板岩圆石墙
+    material: COBBLED_DEEPSLATE_WALL
+    amount: 1
+    points: 120
+    profession: mason
+    biome: snow
+  polished_deepslate_wall:
+    name: 磨制深板岩墙
+    material: POLISHED_DEEPSLATE_WALL
+    amount: 1
+    points: 150
+    profession: mason
+    biome: snow
+  sandstone_wall:
+    name: 砂岩墙
+    material: SANDSTONE_WALL
+    amount: 1
+    points: 120
+    profession: mason
+    biome: snow
+  andesite_wall:
+    name: 安山岩墙
+    material: ANDESITE_WALL
+    amount: 1
+    points: 150
+    profession: mason
+    biome: snow
+  granite_wall:
+    name: 花岗岩墙
+    material: GRANITE_WALL
+    amount: 1
+    points: 150
+    profession: mason
+    biome: snow
+  polished_blackstone:
+    name: 磨制黑石
+    material: POLISHED_BLACKSTONE
+    amount: 1
+    points: 140
+    profession: mason
+    biome: snow
+  polished_blackstone_bricks:
+    name: 磨制黑石砖
+    material: POLISHED_BLACKSTONE_BRICKS
+    amount: 4
+    points: 160
+    profession: mason
+    biome: snow
+  chiseled_polished_blackstone:
+    name: 雕纹磨制黑石
+    material: CHISELED_POLISHED_BLACKSTONE
+    amount: 1
+    points: 160
+    profession: mason
+    biome: snow
+  cracked_polished_blackstone_bricks:
+    name: 裂纹磨制黑石砖
+    material: CRACKED_POLISHED_BLACKSTONE_BRICKS
+    amount: 2
+    points: 170
+    profession: mason
+    biome: desert
+  blackstone_wall:
+    name: 黑石墙
+    material: BLACKSTONE_WALL
+    amount: 1
+    points: 120
+    profession: mason
+    biome: snow
+  polished_blackstone_stairs:
+    name: 磨制黑石楼梯
+    material: POLISHED_BLACKSTONE_STAIRS
+    amount: 1
+    points: 160
+    profession: mason
+    biome: snow
+  polished_blackstone_brick_wall:
+    name: 磨制黑石砖墙
+    material: POLISHED_BLACKSTONE_BRICK_WALL
+    amount: 1
+    points: 170
+    profession: mason
+    biome: snow
+  polished_blackstone_button:
+    name: 磨制黑石按钮
+    material: POLISHED_BLACKSTONE_BUTTON
+    amount: 1
+    points: 120
+    profession: mason
+    biome: plains
+  blue_ice:
+    name: 蓝冰
+    material: BLUE_ICE
+    amount: 1
+    points: 130
+    profession: mason
+    biome: plains
+  clue_201:
+    name: 快乐恶魂的骑具
+    answers:
+    - BLACK_HARNESS
+    - BLUE_HARNESS
+    - BROWN_HARNESS
+    - CYAN_HARNESS
+    - GRAY_HARNESS
+    - GREEN_HARNESS
+    - LIGHT_BLUE_HARNESS
+    - LIGHT_GRAY_HARNESS
+    - LIME_HARNESS
+    - MAGENTA_HARNESS
+    - ORANGE_HARNESS
+    - PINK_HARNESS
+    - PURPLE_HARNESS
+    - RED_HARNESS
+    - WHITE_HARNESS
+    - YELLOW_HARNESS
+    points: 100
+    profession: leatherworker
+    biome: desert
+  clue_202:
+    name: 骑马要装的鞍具
+    answers:
+    - SADDLE
+    points: 100
+    profession: leatherworker
+    biome: desert
+  clue_203:
+    name: 能染色的马铠
+    answers:
+    - LEATHER_HORSE_ARMOR
+    points: 100
+    profession: leatherworker
+    biome: plains
+  clue_204:
+    name: 能突刺的武器
+    answers:
+    - WOODEN_SPEAR
+    - STONE_SPEAR
+    - COPPER_SPEAR
+    - IRON_SPEAR
+    - GOLDEN_SPEAR
+    - DIAMOND_SPEAR
+    - NETHERITE_SPEAR
+    points: 100
+    profession: weaponsmith
+    biome: plains
+  clue_205:
+    name: 能横扫的武器
+    answers:
+    - WOODEN_SWORD
+    - STONE_SWORD
+    - COPPER_SWORD
+    - IRON_SWORD
+    - GOLDEN_SWORD
+    - DIAMOND_SWORD
+    - NETHERITE_SWORD
+    points: 100
+    profession: weaponsmith
+    biome: plains
+  clue_206:
+    name: 能挖矿石的工具
+    answers:
+    - WOODEN_PICKAXE
+    - STONE_PICKAXE
+    - COPPER_PICKAXE
+    - IRON_PICKAXE
+    - GOLDEN_PICKAXE
+    - DIAMOND_PICKAXE
+    - NETHERITE_PICKAXE
+    points: 100
+    profession: toolsmith
+    biome: plains
+  clue_207:
+    name: 铜制玩家护甲
+    answers:
+    - COPPER_HELMET
+    - COPPER_CHESTPLATE
+    - COPPER_LEGGINGS
+    - COPPER_BOOTS
+    points: 100
+    profession: armorer
+    biome: desert
+  clue_208:
+    name: 能染色的玩家护甲
+    answers:
+    - LEATHER_HELMET
+    - LEATHER_CHESTPLATE
+    - LEATHER_LEGGINGS
+    - LEATHER_BOOTS
+    points: 100
+    profession: leatherworker
+    biome: plains
+  clue_209:
+    name: 钻石制玩家护甲
+    answers:
+    - DIAMOND_HELMET
+    - DIAMOND_CHESTPLATE
+    - DIAMOND_LEGGINGS
+    - DIAMOND_BOOTS
+    points: 100
+    profession: armorer
+    biome: plains
+  clue_210:
+    name: 铜傀儡取货的箱子
+    answers:
+    - COPPER_CHEST
+    - EXPOSED_COPPER_CHEST
+    - WEATHERED_COPPER_CHEST
+    - OXIDIZED_COPPER_CHEST
+    - WAXED_COPPER_CHEST
+    - WAXED_EXPOSED_COPPER_CHEST
+    - WAXED_WEATHERED_COPPER_CHEST
+    - WAXED_OXIDIZED_COPPER_CHEST
+    points: 100
+    profession: armorer
+    biome: desert
+  clue_211:
+    name: 铜火把做的灯笼
+    answers:
+    - COPPER_LANTERN
+    - EXPOSED_COPPER_LANTERN
+    - WEATHERED_COPPER_LANTERN
+    - OXIDIZED_COPPER_LANTERN
+    - WAXED_COPPER_LANTERN
+    - WAXED_EXPOSED_COPPER_LANTERN
+    - WAXED_WEATHERED_COPPER_LANTERN
+    - WAXED_OXIDIZED_COPPER_LANTERN
+    points: 100
+    profession: armorer
+    biome: desert
+  clue_212:
+    name: 燃绿火的火把
+    answers:
+    - COPPER_TORCH
+    points: 100
+    profession: cleric
+    biome: desert
+  clue_213:
+    name: 能唤出嘎枝的方块
+    answers:
+    - CREAKING_HEART
+    points: 100
+    profession: cleric
+    biome: plains
+  clue_214:
+    name: 能让指南针改指向
+    answers:
+    - LODESTONE
+    points: 100
+    profession: cartographer
+    biome: desert
+  clue_215:
+    name: 红砖合成的陶罐
+    answers:
+    - DECORATED_POT
+    points: 100
+    profession: mason
+    biome: desert
+  clue_216:
+    name: 让目标发光的箭
+    answers:
+    - SPECTRAL_ARROW
+    points: 100
+    profession: fletcher
+    biome: plains
+  clue_217:
+    name: 燧石+木棍+羽毛合成
+    answers:
+    - ARROW
+    points: 100
+    profession: fletcher
+    biome: plains
+  clue_218:
+    name: 加了花的炖菜
+    answers:
+    - SUSPICIOUS_STEW
+    points: 100
+    profession: farmer
+    biome: plains
+  clue_219:
+    name: 制箭师的工作方块
+    answers:
+    - FLETCHING_TABLE
+    points: 100
+    profession: fletcher
+    biome: plains
+  clue_220:
+    name: 制图师的工作方块
+    answers:
+    - CARTOGRAPHY_TABLE
+    points: 100
+    profession: cartographer
+    biome: plains
+  clue_221:
+    name: 快速烧矿的炉子
+    answers:
+    - BLAST_FURNACE
+    points: 100
+    profession: armorer
+    biome: desert
+  clue_222:
+    name: 快速烤肉的炉子
+    answers:
+    - SMOKER
+    points: 100
+    profession: butcher
+    biome: plains
+  clue_223:
+    name: 专切石头的方块
+    answers:
+    - STONECUTTER
+    points: 100
+    profession: mason
+    biome: desert
+  clue_224:
+    name: 皮匠的工作方块
+    answers:
+    - CAULDRON
+    points: 100
+    profession: armorer
+    biome: desert
+  clue_225:
+    name: 水下冒下沉气泡
+    answers:
+    - MAGMA_BLOCK
+    points: 100
+    profession: cleric
+    biome: plains
+  clue_226:
+    name: 指向世界出生点
+    answers:
+    - COMPASS
+    points: 100
+    profession: cartographer
+    biome: desert
+  clue_227:
+    name: 能推动方块的机关
+    answers:
+    - PISTON
+    - STICKY_PISTON
+    points: 100
+    profession: cleric
+    biome: desert
+  clue_228:
+    name: 红石粉+荧石合成
+    answers:
+    - REDSTONE_LAMP
+    points: 100
+    profession: cleric
+    biome: plains
+  clue_229:
+    name: 1根木棍+1块圆石合成
+    answers:
+    - LEVER
+    points: 100
+    profession: cleric
+    biome: plains
+  clue_230:
+    name: 能播放唱片
+    answers:
+    - JUKEBOX
+    points: 100
+    profession: cleric
+    biome: plains
+  clue_231:
+    name: 能调音的方块
+    answers:
+    - NOTE_BLOCK
+    points: 100
+    profession: cleric
+    biome: plains
+  clue_232:
+    name: 4个紫水晶碎片合成
+    answers:
+    - AMETHYST_BLOCK
+    points: 100
+    profession: cleric
+    biome: plains
+  clue_233:
+    name: 纸+滨菊合成
+    answers:
+    - FLOWER_BANNER_PATTERN
+    points: 100
+    profession: librarian
+    biome: plains
+  clue_234:
+    name: 纸+红砖块合成
+    answers:
+    - FIELD_MASONED_BANNER_PATTERN
+    points: 100
+    profession: librarian
+    biome: desert
+  clue_235:
+    name: 荧光墨囊+物品展示框合成
+    answers:
+    - GLOW_ITEM_FRAME
+    points: 100
+    profession: cartographer
+    biome: plains
+  clue_236:
+    name: 烧石砖得到
+    answers:
+    - CRACKED_STONE_BRICKS
+    points: 100
+    profession: mason
+    biome: desert
+  clue_237:
+    name: 烧原木得到
+    answers:
+    - CHARCOAL
+    points: 100
+    profession: butcher
+    biome: desert
+  clue_238:
+    name: 能给信标染色的薄片
+    answers:
+    - BLACK_STAINED_GLASS_PANE
+    - BLUE_STAINED_GLASS_PANE
+    - BROWN_STAINED_GLASS_PANE
+    - CYAN_STAINED_GLASS_PANE
+    - GRAY_STAINED_GLASS_PANE
+    - GREEN_STAINED_GLASS_PANE
+    - LIGHT_BLUE_STAINED_GLASS_PANE
+    - LIGHT_GRAY_STAINED_GLASS_PANE
+    - LIME_STAINED_GLASS_PANE
+    - MAGENTA_STAINED_GLASS_PANE
+    - ORANGE_STAINED_GLASS_PANE
+    - PINK_STAINED_GLASS_PANE
+    - PURPLE_STAINED_GLASS_PANE
+    - RED_STAINED_GLASS_PANE
+    - WHITE_STAINED_GLASS_PANE
+    - YELLOW_STAINED_GLASS_PANE
+    points: 100
+    profession: cleric
+    biome: desert
+  clue_239:
+    name: 6块木板+木棍合成
+    answers:
+    - OAK_SIGN
+    - SPRUCE_SIGN
+    - BIRCH_SIGN
+    - JUNGLE_SIGN
+    - ACACIA_SIGN
+    - DARK_OAK_SIGN
+    - MANGROVE_SIGN
+    - CHERRY_SIGN
+    - PALE_OAK_SIGN
+    - POPLAR_SIGN
+    - BAMBOO_SIGN
+    - CRIMSON_SIGN
+    - WARPED_SIGN
+    points: 100
+    profession: fletcher
+    biome: plains
+  clue_240:
+    name: 6块羊毛+木棍合成
+    answers:
+    - BLACK_BANNER
+    - BLUE_BANNER
+    - BROWN_BANNER
+    - CYAN_BANNER
+    - GRAY_BANNER
+    - GREEN_BANNER
+    - LIGHT_BLUE_BANNER
+    - LIGHT_GRAY_BANNER
+    - LIME_BANNER
+    - MAGENTA_BANNER
+    - ORANGE_BANNER
+    - PINK_BANNER
+    - PURPLE_BANNER
+    - RED_BANNER
+    - WHITE_BANNER
+    - YELLOW_BANNER
+    points: 100
+    profession: shepherd
+    biome: plains
+  clue_241:
+    name: 3个小麦合成
+    answers:
+    - BREAD
+    points: 100
+    profession: farmer
+    biome: plains
+  clue_242:
+    name: 南瓜+糖+鸡蛋合成
+    answers:
+    - PUMPKIN_PIE
+    points: 100
+    profession: farmer
+    biome: plains
+  clue_243:
+    name: 甜菜根+木碗合成
+    answers:
+    - BEETROOT_SOUP
+    points: 100
+    profession: farmer
+    biome: plains
+  clue_244:
+    name: 用熟兔肉炖的菜
+    answers:
+    - RABBIT_STEW
+    points: 100
+    profession: butcher
+    biome: savanna
+  clue_245:
+    name: 8个金锭+苹果合成
+    answers:
+    - GOLDEN_APPLE
+    points: 100
+    profession: cleric
+    biome: desert
+  clue_246:
+    name: 4个蜜脾合成
+    answers:
+    - HONEYCOMB_BLOCK
+    points: 100
+    profession: farmer
+    biome: plains
+  clue_247:
+    name: 金属锭+金属粒合成
+    answers:
+    - IRON_CHAIN
+    - COPPER_CHAIN
+    - EXPOSED_COPPER_CHAIN
+    - WEATHERED_COPPER_CHAIN
+    - OXIDIZED_COPPER_CHAIN
+    - WAXED_COPPER_CHAIN
+    - WAXED_EXPOSED_COPPER_CHAIN
+    - WAXED_WEATHERED_COPPER_CHAIN
+    - WAXED_OXIDIZED_COPPER_CHAIN
+    points: 100
+    profession: armorer
+    biome: desert
+  clue_248:
+    name: 4块木板合成
+    answers:
+    - CRAFTING_TABLE
+    points: 100
+    profession: fletcher
+    biome: plains
+  clue_249:
+    name: 8块木板合成
+    answers:
+    - CHEST
+    points: 100
+    profession: fletcher
+    biome: plains
+  clue_250:
+    name: 6块木板+2个木台阶合成
+    answers:
+    - BARREL
+    points: 100
+    profession: fletcher
+    biome: plains
+  clue_251:
+    name: 只能用红石开的门
+    answers:
+    - IRON_DOOR
+    points: 100
+    profession: armorer
+    biome: desert
+  clue_252:
+    name: 8个铁粒+火把合成
+    answers:
+    - LANTERN
+    points: 100
+    profession: armorer
+    biome: desert
+  clue_253:
+    name: 能酿药水的方块
+    answers:
+    - BREWING_STAND
+    points: 100
+    profession: cleric
+    biome: plains
+  clue_254:
+    name: 烈焰棒+爆裂紫颂果合成
+    answers:
+    - END_ROD
+    points: 100
+    profession: cleric
+    biome: desert
+  clue_255:
+    name: 挖掉会掉3本书
+    answers:
+    - BOOKSHELF
+    points: 100
+    profession: librarian
+    biome: plains
+  clue_256:
+    name: 5个铁锭做的车
+    answers:
+    - MINECART
+    points: 100
+    profession: toolsmith
+    biome: desert
+  clue_257:
+    name: 铁制玩家护甲
+    answers:
+    - IRON_HELMET
+    - IRON_CHESTPLATE
+    - IRON_LEGGINGS
+    - IRON_BOOTS
+    points: 100
+    profession: armorer
+    biome: desert
+  clue_258:
+    name: 铜制栏杆
+    answers:
+    - COPPER_BARS
+    - EXPOSED_COPPER_BARS
+    - WEATHERED_COPPER_BARS
+    - OXIDIZED_COPPER_BARS
+    - WAXED_COPPER_BARS
+    - WAXED_EXPOSED_COPPER_BARS
+    - WAXED_WEATHERED_COPPER_BARS
+    - WAXED_OXIDIZED_COPPER_BARS
+    points: 100
+    profession: armorer
+    biome: desert
+  clue_259:
+    name: 带网格的铜方块
+    answers:
+    - COPPER_GRATE
+    - EXPOSED_COPPER_GRATE
+    - WEATHERED_COPPER_GRATE
+    - OXIDIZED_COPPER_GRATE
+    - WAXED_COPPER_GRATE
+    - WAXED_EXPOSED_COPPER_GRATE
+    - WAXED_WEATHERED_COPPER_GRATE
+    - WAXED_OXIDIZED_COPPER_GRATE
+    points: 100
+    profession: mason
+    biome: snow
+  clue_260:
+    name: 2个树脂砖台阶合成
+    answers:
+    - CHISELED_RESIN_BRICKS
+    points: 100
+    profession: mason
+    biome: snow
+  clue_261:
+    name: 3块同色羊毛合成
+    answers:
+    - BLACK_WOOL_SLAB
+    - BLUE_WOOL_SLAB
+    - BROWN_WOOL_SLAB
+    - CYAN_WOOL_SLAB
+    - GRAY_WOOL_SLAB
+    - GREEN_WOOL_SLAB
+    - LIGHT_BLUE_WOOL_SLAB
+    - LIGHT_GRAY_WOOL_SLAB
+    - LIME_WOOL_SLAB
+    - MAGENTA_WOOL_SLAB
+    - ORANGE_WOOL_SLAB
+    - PINK_WOOL_SLAB
+    - PURPLE_WOOL_SLAB
+    - RED_WOOL_SLAB
+    - WHITE_WOOL_SLAB
+    - YELLOW_WOOL_SLAB
+    points: 100
+    profession: shepherd
+    biome: plains
+  clue_262:
+    name: 6块同色羊毛合成
+    answers:
+    - BLACK_WOOL_STAIRS
+    - BLUE_WOOL_STAIRS
+    - BROWN_WOOL_STAIRS
+    - CYAN_WOOL_STAIRS
+    - GRAY_WOOL_STAIRS
+    - GREEN_WOOL_STAIRS
+    - LIGHT_BLUE_WOOL_STAIRS
+    - LIGHT_GRAY_WOOL_STAIRS
+    - LIME_WOOL_STAIRS
+    - MAGENTA_WOOL_STAIRS
+    - ORANGE_WOOL_STAIRS
+    - PINK_WOOL_STAIRS
+    - PURPLE_WOOL_STAIRS
+    - RED_WOOL_STAIRS
+    - WHITE_WOOL_STAIRS
+    - YELLOW_WOOL_STAIRS
+    points: 100
+    profession: shepherd
+    biome: plains
+  clue_263:
+    name: 3块同色混凝土合成
+    answers:
+    - BLACK_CONCRETE_SLAB
+    - BLUE_CONCRETE_SLAB
+    - BROWN_CONCRETE_SLAB
+    - CYAN_CONCRETE_SLAB
+    - GRAY_CONCRETE_SLAB
+    - GREEN_CONCRETE_SLAB
+    - LIGHT_BLUE_CONCRETE_SLAB
+    - LIGHT_GRAY_CONCRETE_SLAB
+    - LIME_CONCRETE_SLAB
+    - MAGENTA_CONCRETE_SLAB
+    - ORANGE_CONCRETE_SLAB
+    - PINK_CONCRETE_SLAB
+    - PURPLE_CONCRETE_SLAB
+    - RED_CONCRETE_SLAB
+    - WHITE_CONCRETE_SLAB
+    - YELLOW_CONCRETE_SLAB
+    points: 100
+    profession: mason
+    biome: snow
+  clue_264:
+    name: 6块同色混凝土合成
+    answers:
+    - BLACK_CONCRETE_STAIRS
+    - BLUE_CONCRETE_STAIRS
+    - BROWN_CONCRETE_STAIRS
+    - CYAN_CONCRETE_STAIRS
+    - GRAY_CONCRETE_STAIRS
+    - GREEN_CONCRETE_STAIRS
+    - LIGHT_BLUE_CONCRETE_STAIRS
+    - LIGHT_GRAY_CONCRETE_STAIRS
+    - LIME_CONCRETE_STAIRS
+    - MAGENTA_CONCRETE_STAIRS
+    - ORANGE_CONCRETE_STAIRS
+    - PINK_CONCRETE_STAIRS
+    - PURPLE_CONCRETE_STAIRS
+    - RED_CONCRETE_STAIRS
+    - WHITE_CONCRETE_STAIRS
+    - YELLOW_CONCRETE_STAIRS
+    points: 100
+    profession: mason
+    biome: snow
+  clue_265:
+    name: 9块浮冰合成
+    answers:
+    - BLUE_ICE
+    points: 100
+    profession: mason
+    biome: plains
+  clue_266:
+    name: 烧磨制黑石砖得到
+    answers:
+    - CRACKED_POLISHED_BLACKSTONE_BRICKS
+    points: 100
+    profession: mason
+    biome: desert
+special-guests:
+  WANDERING_TRADER:
+    requests:
+      trader_bundle:
+        name: 收纳袋
+        material: BUNDLE
+        amount: 1
+        points: 150
+      trader_lodestone:
+        name: 磁石
+        material: LODESTONE
+        amount: 1
+        points: 215
+      trader_golden_dandelion:
+        name: 金蒲公英
+        material: GOLDEN_DANDELION
+        amount: 1
+        points: 185
+  SNOW_GOLEM:
+    requests:
+      golem_snow_layer:
+        name: 雪
+        material: SNOW
+        amount: 6
+        points: 135
+      golem_pumpkin_pie:
+        name: 南瓜派
+        material: PUMPKIN_PIE
+        amount: 2
+        points: 145
+      golem_blue_cushion:
+        name: 蓝色坐垫
+        material: BLUE_CUSHION
+        amount: 1
+        points: 165
+  FOX:
+    requests:
+      fox_cooked_chicken:
+        name: 熟鸡肉
+        material: COOKED_CHICKEN
+        amount: 2
+        points: 135
+      fox_leather_boots:
+        name: 皮革靴子
+        material: LEATHER_BOOTS
+        amount: 1
+        points: 160
+      fox_orange_cushion:
+        name: 橙色坐垫
+        material: ORANGE_CUSHION
+        amount: 1
+        points: 170
+  CAT:
+    requests:
+      cat_white_cushion:
+        name: 白色坐垫
+        material: WHITE_CUSHION
+        amount: 1
+        points: 155
+      cat_red_bed:
+        name: 红色床
+        material: RED_BED
+        amount: 1
+        points: 180
+      cat_yellow_carpet:
+        name: 黄色地毯
+        material: YELLOW_CARPET
+        amount: 3
+        points: 140
+  PIG:
+    requests:
+      pig_beetroot_soup:
+        name: 甜菜汤
+        material: BEETROOT_SOUP
+        amount: 1
+        points: 135
+      pig_saddle:
+        name: 鞍
+        material: SADDLE
+        amount: 1
+        points: 195
+  RABBIT:
+    requests:
+      rabbit_golden_dandelion:
+        name: 金蒲公英
+        material: GOLDEN_DANDELION
+        amount: 1
+        points: 185
+      rabbit_straw_bed:
+        name: 麦秆床
+        material: STRAW_BED
+        amount: 2
+        points: 155
+  WOLF:
+    requests:
+      wolf_cooked_mutton:
+        name: 熟羊肉
+        material: COOKED_MUTTON
+        amount: 3
+        points: 145
+      wolf_name_tag:
+        name: 命名牌
+        material: NAME_TAG
+        amount: 1
+        points: 155
+  OCELOT:
+    requests:
+      ocelot_jungle_boat:
+        name: 丛林木船
+        material: JUNGLE_BOAT
+        amount: 1
+        points: 145
+      ocelot_cooked_cod:
+        name: 熟鳕鱼
+        material: COOKED_COD
+        amount: 3
+        points: 145
+vip-guests:
+  banquet_chef:
+    requests:
+      banquet_chef_mushroom_stew:
+        name: 蘑菇煲
+        material: MUSHROOM_STEW
+        amount: 1
+        points: 165
+        profession: butcher
+        biome: savanna
+      banquet_chef_honey_block:
+        name: 蜂蜜块
+        material: HONEY_BLOCK
+        amount: 2
+        points: 185
+        profession: butcher
+        biome: savanna
+  expedition_leader:
+    requests:
+      expedition_leader_lodestone:
+        name: 磁石
+        material: LODESTONE
+        amount: 1
+        points: 215
+        profession: cartographer
+        biome: taiga
+      expedition_leader_recovery_compass:
+        name: 追溯指针
+        material: RECOVERY_COMPASS
+        amount: 1
+        points: 250
+        profession: cartographer
+        biome: taiga
+  royal_architect:
+    requests:
+      royal_architect_decorated_pot:
+        name: 饰纹陶罐
+        material: DECORATED_POT
+        amount: 1
+        points: 190
+        profession: mason
+        biome: desert
+      royal_architect_quartz_pillar:
+        name: 石英柱
+        material: QUARTZ_PILLAR
+        amount: 4
+        points: 195
+        profession: mason
+        biome: desert
+  redstone_master:
+    requests:
+      redstone_master_comparator:
+        name: 红石比较器
+        material: COMPARATOR
+        amount: 2
+        points: 220
+        profession: toolsmith
+        biome: snow
+      redstone_master_sticky_piston:
+        name: 黏性活塞
+        material: STICKY_PISTON
+        amount: 1
+        points: 225
+        profession: toolsmith
+        biome: snow
+  copper_artisan:
+    name: 铜艺宗师
+    requests:
+      copper_artisan_chest:
+        name: 铜箱子
+        material: COPPER_CHEST
+        amount: 1
+        points: 240
+        profession: armorer
+        biome: desert
+      copper_artisan_lantern:
+        name: 铜灯笼
+        material: COPPER_LANTERN
+        amount: 2
+        points: 205
+        profession: armorer
+        biome: desert
+      copper_artisan_bulb:
+        name: 涂蜡的铜灯
+        material: WAXED_COPPER_BULB
+        amount: 1
+        points: 255
+        profession: armorer
+        biome: desert
+      copper_artisan_chestplate:
+        name: 铜胸甲
+        material: COPPER_CHESTPLATE
+        amount: 1
+        points: 230
+        profession: armorer
+        biome: desert
+  royal_outfitter:
+    name: 皇家骑具师
+    requests:
+      royal_outfitter_saddle:
+        name: 鞍
+        material: SADDLE
+        amount: 1
+        points: 195
+        profession: leatherworker
+        biome: plains
+      royal_outfitter_horse_armor:
+        name: 皮革马铠
+        material: LEATHER_HORSE_ARMOR
+        amount: 1
+        points: 215
+        profession: leatherworker
+        biome: plains
+      royal_outfitter_harness:
+        name: 红色挽具
+        material: RED_HARNESS
+        amount: 1
+        points: 215
+        profession: leatherworker
+        biome: plains
+      royal_outfitter_spear:
+        name: 钻石矛
+        material: DIAMOND_SPEAR
+        amount: 1
+        points: 225
+        profession: leatherworker
+        biome: plains
+  grand_scholar:
+    name: 藏书阁学士
+    requests:
+      grand_scholar_writable_book:
+        name: 书与笔
+        material: WRITABLE_BOOK
+        amount: 1
+        points: 205
+        profession: librarian
+        biome: plains
+      grand_scholar_bookshelf:
+        name: 书架
+        material: BOOKSHELF
+        amount: 2
+        points: 235
+        profession: librarian
+        biome: plains
+      grand_scholar_masoned_pattern:
+        name: 砖纹旗帜图案
+        material: FIELD_MASONED_BANNER_PATTERN
+        amount: 1
+        points: 195
+        profession: librarian
+        biome: plains
+      grand_scholar_tinted_glass:
+        name: 遮光玻璃
+        material: TINTED_GLASS
+        amount: 4
+        points: 210
+        profession: librarian
+        biome: plains
+  pale_botanist:
+    name: 苍庭博物家
+    requests:
+      pale_botanist_creaking_heart:
+        name: 嘎枝之心
+        material: CREAKING_HEART
+        amount: 1
+        points: 195
+        profession: cleric
+        biome: swamp
+      pale_botanist_golden_dandelion:
+        name: 金蒲公英
+        material: GOLDEN_DANDELION
+        amount: 1
+        points: 190
+        profession: cleric
+        biome: swamp
+      pale_botanist_resin_bricks:
+        name: 雕纹树脂砖块
+        material: CHISELED_RESIN_BRICKS
+        amount: 2
+        points: 200
+        profession: cleric
+        biome: swamp
+      pale_botanist_beehive:
+        name: 蜂箱
+        material: BEEHIVE
+        amount: 1
+        points: 175
+        profession: cleric
+        biome: swamp

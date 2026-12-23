@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.craftingfeast.runtime;
 
 import ink.ziip.championshipscore.core.game.event.EventScope;
+import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -10,6 +11,7 @@ import org.bukkit.event.entity.*;
 import org.bukkit.event.inventory.*;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 
 public final class CraftingFeastEvents {
     private final CraftingFeastSession session;
@@ -111,37 +113,79 @@ public final class CraftingFeastEvents {
             event.setCancelled(true);
             return;
         }
-        // Supply icons are immutable. Both ordinary clicks on an icon hand out the configured
-        // vanilla bundle; the player's own inventory stays usable, but nothing may move across.
         int raw = event.getRawSlot();
         boolean topSlot = raw >= 0 && raw < top.getSize();
+        if (top.getType() != InventoryType.CRAFTING
+                && movesIssuedToolToTop(event, player, topSlot)) {
+            event.setCancelled(true);
+            return;
+        }
+        // Supply icons are immutable. Clicks hand out 1x (left), 4x (right) or 16x (shift)
+        // bundles; shift-clicking an empty bucket in the player's inventory recycles it cleanly.
         boolean crossing =
                 event.isShiftClick()
                         || event.getClick() == ClickType.DOUBLE_CLICK
                         || event.getAction() == InventoryAction.COLLECT_TO_CURSOR;
-        int slot =
-                topSlot
-                                && !event.isCancelled()
-                                && (event.getClick() == ClickType.LEFT
-                                        || event.getClick() == ClickType.RIGHT)
-                        ? raw
-                        : -1;
-        if (session.supplyInventory(player, top, slot) && (topSlot || crossing))
+        if (!topSlot
+                && !event.isCancelled()
+                && event.isShiftClick()
+                && session.recycleSupplyBucket(player, top, event.getCurrentItem())) {
+            event.setCurrentItem(null);
             event.setCancelled(true);
+            return;
+        }
+        int batches =
+                !topSlot || event.isCancelled()
+                        ? 0
+                        : switch (event.getClick()) {
+                            case LEFT -> 1;
+                            case RIGHT -> 4;
+                            case SHIFT_LEFT, SHIFT_RIGHT -> 16;
+                            default -> 0;
+                        };
+        int slot = batches > 0 ? raw : -1;
+        if (session.supplyInventory(player, top, slot, batches) && (topSlot || crossing)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (topSlot || crossing) session.recordDeliverySlotTouch(player, top);
     }
 
     public void inventoryDrag(InventoryDragEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)
                 || session.slot().notAreaPlayer(player)) return;
         var top = event.getView().getTopInventory();
+        boolean touchesTop = event.getRawSlots().stream().anyMatch(raw -> raw < top.getSize());
         if (!session.canUseInventory(player, top)
-                || (session.supplyInventory(player, top, -1)
-                        && event.getRawSlots().stream().anyMatch(raw -> raw < top.getSize())))
+                || (touchesTop
+                        && top.getType() != InventoryType.CRAFTING
+                        && FeastRequest.isIssuedTool(event.getOldCursor()))
+                || (session.supplyInventory(player, top, -1, 0) && touchesTop)) {
             event.setCancelled(true);
+            return;
+        }
+        if (touchesTop) session.recordDeliverySlotTouch(player, top);
+    }
+
+    private static boolean movesIssuedToolToTop(
+            InventoryClickEvent event, Player player, boolean topSlot) {
+        if (!topSlot && event.isShiftClick())
+            return FeastRequest.isIssuedTool(event.getCurrentItem());
+        if (!topSlot) return false;
+        if (FeastRequest.isIssuedTool(event.getCursor())) return true;
+        if (event.getClick() == ClickType.NUMBER_KEY && event.getHotbarButton() >= 0) {
+            ItemStack hotbar = player.getInventory().getItem(event.getHotbarButton());
+            return FeastRequest.isIssuedTool(hotbar);
+        }
+        if (event.getClick() == ClickType.SWAP_OFFHAND)
+            return FeastRequest.isIssuedTool(player.getInventory().getItemInOffHand());
+        return false;
     }
 
     public void drop(PlayerDropItemEvent event) {
-        if (!session.slot().notAreaPlayer(event.getPlayer()) && !session.canPlay(event.getPlayer()))
+        if (session.slot().notAreaPlayer(event.getPlayer())) return;
+        if (!session.canPlay(event.getPlayer())
+                || FeastRequest.isIssuedTool(event.getItemDrop().getItemStack()))
             event.setCancelled(true);
     }
 

@@ -99,7 +99,6 @@ final class FeastLesson implements AutoCloseable {
     void admit(Player player) {
         if (!current() || !admissible(player)) return;
         connections.put(player.getUniqueId(), player.getEntityId());
-        player.setGameMode(GameMode.SURVIVAL);
         player.setFlying(false);
         player.setAllowFlight(false);
         player.setFireTicks(0);
@@ -109,6 +108,8 @@ final class FeastLesson implements AutoCloseable {
         for (var effect : player.getActivePotionEffects())
             player.removePotionEffect(effect.getType());
         area.spawn(player);
+        // After the teleport: leaving a world can restore the game mode its protection imposed.
+        player.setGameMode(GameMode.SURVIVAL);
         area.equip(player);
     }
 
