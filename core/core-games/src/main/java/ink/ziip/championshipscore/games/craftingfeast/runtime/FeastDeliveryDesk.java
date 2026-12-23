@@ -1,8 +1,10 @@
 package ink.ziip.championshipscore.games.craftingfeast.runtime;
 
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
+import ink.ziip.championshipscore.games.craftingfeast.presentation.FeastBoardText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import io.papermc.paper.entity.TeleportFlag;
@@ -15,7 +17,9 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Pig;
 import org.bukkit.entity.Player;
@@ -23,6 +27,10 @@ import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Vindicator;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.Transformation;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
 import java.util.*;
 import java.util.function.IntFunction;
@@ -38,6 +46,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
 
     private static final double RIDER_SPEED = 0.45;
     private static final int LESSON_PICKUP_TICKS = 3 * 20;
+    static final int PARTIAL_SALVAGE_PERCENT = 80;
 
     private final FeastRestaurant restaurant;
     private final CraftingFeastSession area;
@@ -46,10 +55,14 @@ final class FeastDeliveryDesk implements AutoCloseable {
     private final IntFunction<FeastRequest> orders;
     private final List<Block> slots = new ArrayList<>();
     private final List<TextDisplay> slotLabels = new ArrayList<>();
+    private final Map<Integer, ItemDisplay> slotIcons = new HashMap<>();
+    private final Map<Integer, UUID> lastPreppers = new HashMap<>();
     private final Map<Integer, Slot> inventories = new HashMap<>();
     private final List<Location> route;
     private final int walkSeconds;
+    private BlockFace shelfFront = BlockFace.NORTH;
     private Rider rider;
+    private boolean closed;
     int delivered;
     int lost;
 
@@ -78,6 +91,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
         // Every shelf sign faces the kitchen side of the shelf. The area sign hangs above open air
         // (the window), where the nearest walkable side would turn it sideways along the wall.
         BlockFace front = restaurant.openSide(restaurant.at(points.getFirst()).getBlock());
+        shelfFront = front;
         for (Location point : points) {
             Block block = restaurant.at(point).getBlock();
             if (block.getType() != Material.BARREL)
@@ -96,6 +110,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
     // ------------------------------------------------------------------ clock
 
     void tick(boolean second, boolean acceptingOrders) {
+        if (closed) return;
         if (second && (acceptingOrders || delivery.phase() != FeastDelivery.Phase.IDLE)) {
             FeastDelivery.Tick tick = delivery.tick(orders);
             switch (tick.event()) {
@@ -108,6 +123,9 @@ final class FeastDeliveryDesk implements AutoCloseable {
         if (restaurant.isLesson()) {
             FeastDelivery.Order first = delivery.slot(0);
             if (first != null && filled(first)) delivery.approachEarly(walkSeconds);
+        } else if (complete() && delivery.approachEarly(walkSeconds)) {
+            restaurant.teamActionBar(FeastKitchen.text("delivery-hurried", delivery.countdown()));
+            restaurant.teamSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1.8f);
         }
         if (delivery.phase() == FeastDelivery.Phase.DISPATCHED
                 && rider == null
@@ -119,6 +137,14 @@ final class FeastDeliveryDesk implements AutoCloseable {
         if (rider != null && !rider.move()) {
             rider.close();
             rider = null;
+        }
+        if (second
+                && waiting()
+                && !complete()
+                && !restaurant.isLesson()
+                && delivery.countdown() == 10) {
+            restaurant.teamActionBar(FeastKitchen.text("delivery-hurry", delivery.countdown()));
+            restaurant.teamSound(Sound.BLOCK_BELL_USE, 1.55f);
         }
         if (second && rider != null) rider.label();
         if (second && !inventories.isEmpty()) refreshSlotIndicators();
@@ -134,15 +160,9 @@ final class FeastDeliveryDesk implements AutoCloseable {
             if (!label.isValid()) continue;
             boolean ready = filled(order);
             boolean wrong = !ready && misplaced(order);
-            String suffix =
-                    ready
-                            ? " " + FeastKitchen.text("delivery-ready")
-                            : wrong
-                                    ? " "
-                                            + ink.ziip.championshipscore.core.config.message
-                                                    .MessageConfig.codeText(
-                                                    "games.CraftingFeast.delivery-misplaced")
-                                    : "";
+            String badge = statusBadge(order, ready, wrong);
+            String hint = slotHint(order, ready, wrong);
+            String suffix = !badge.isEmpty() ? " " + badge : !hint.isEmpty() ? " " + hint : "";
             label.text(
                     LegacyText.component(
                             FeastKitchen.text("delivery-slot-label", order.number()) + suffix));
@@ -159,14 +179,44 @@ final class FeastDeliveryDesk implements AutoCloseable {
         }
     }
 
+    private String statusBadge(FeastDelivery.Order order, boolean ready, boolean wrong) {
+        if (ready) return FeastKitchen.text("delivery-ready");
+        if (wrong)
+            return ink.ziip.championshipscore.core.config.message.MessageConfig.codeText(
+                    "games.CraftingFeast.delivery-misplaced");
+        int partial = partialCount(order);
+        return partial > 0
+                ? FeastKitchen.text("delivery-progress", partial, order.request().amount())
+                : "";
+    }
+
+    private static String slotHint(FeastDelivery.Order order, boolean ready, boolean wrong) {
+        if (ready || wrong) return "";
+        if (order.request().clue()) return FeastKitchen.text("board-clue-prefix");
+        return order.request().amount() > 1
+                ? FeastKitchen.text("delivery-slot-amount", order.request().amount())
+                : "";
+    }
+
+    private int partialCount(FeastDelivery.Order order) {
+        Slot slot = inventories.get(order.slot());
+        if (slot == null) return 0;
+        int matched =
+                order.request().countMatching(Arrays.asList(slot.getInventory().getContents()));
+        return matched > 0 && matched < order.request().amount() ? matched : 0;
+    }
+
     private void announce(FeastDelivery.Order order) {
         Slot slot = new Slot(order);
         inventories.put(order.slot(), slot);
+        String hint = slotHint(order, false, false);
         slotLabels
                 .get(order.slot())
                 .text(
                         LegacyText.component(
-                                FeastKitchen.text("delivery-slot-label", order.number())));
+                                FeastKitchen.text("delivery-slot-label", order.number())
+                                        + (hint.isEmpty() ? "" : " " + hint)));
+        spawnSlotIcon(order);
         restaurant.teamActionBar(
                 FeastKitchen.text(
                         "delivery-new",
@@ -175,6 +225,38 @@ final class FeastDeliveryDesk implements AutoCloseable {
                         order.request().amount(),
                         delivery.countdown()));
         restaurant.teamSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1.6f);
+    }
+
+    private void spawnSlotIcon(FeastDelivery.Order order) {
+        if (closed || order.slot() < 0 || order.slot() >= slots.size()) return;
+        ItemDisplay old = slotIcons.remove(order.slot());
+        if (old != null) old.remove();
+        Block shelf = slots.get(order.slot());
+        Location iconLoc = shelf.getLocation().add(0.5, 1.52, 0.5);
+        BlockFace facing = shelfFront == null ? BlockFace.NORTH : shelfFront;
+        iconLoc.setDirection(facing.getDirection());
+        Material iconMat =
+                order.request().clue() ? Material.KNOWLEDGE_BOOK : order.request().material();
+        if (iconMat == null || !iconMat.isItem()) return;
+        ItemDisplay icon =
+                shelf.getWorld()
+                        .spawn(
+                                iconLoc,
+                                ItemDisplay.class,
+                                display -> {
+                                    display.setPersistent(false);
+                                    // Lies on the shelf like its label instead of turning with the
+                                    // viewer.
+                                    display.setBillboard(Display.Billboard.FIXED);
+                                    display.setItemStack(new ItemStack(iconMat));
+                                    display.setTransformation(
+                                            new Transformation(
+                                                    new Vector3f(),
+                                                    new AxisAngle4f(),
+                                                    new Vector3f(0.46f, 0.46f, 0.46f),
+                                                    new AxisAngle4f()));
+                                });
+        slotIcons.put(order.slot(), icon);
     }
 
     private void arrive(boolean announce) {
@@ -224,27 +306,72 @@ final class FeastDeliveryDesk implements AutoCloseable {
     }
 
     private void pickUp() {
+        if (closed) return;
         List<FeastDelivery.Order> batch = delivery.pickUp();
         if (batch.isEmpty()) return;
+        settleFullBatch(batch);
+        if (rider != null) rider.leave(true);
+    }
+
+    private void settleFullBatch(List<FeastDelivery.Order> batch) {
         int points =
                 batch.stream()
                         .mapToInt(o -> o.request().deliveryPoints(config.getDeliveryBonusPercent()))
                         .sum();
-        for (FeastDelivery.Order order : batch) {
-            if (order.request().clue()) {
-                Block shelf = slots.get(order.slot());
-                inventories.get(order.slot()).returnClueSurplus(shelf);
-            }
-        }
+        returnClueSurpluses(batch);
+        creditPreppers(batch);
         clearSlots();
         delivered += batch.size();
+        restaurant.onDeliveryBatchCompleted();
         restaurant.award(points);
-        restaurant.orderDone(
-                points, slots.get(batch.getFirst().slot()).getLocation().add(.5, 0, .5));
-        if (rider != null) rider.leave(true);
+        if (!slots.isEmpty() && batch.getFirst().slot() < slots.size()) {
+            restaurant.orderDone(
+                    points, slots.get(batch.getFirst().slot()).getLocation().add(.5, 0, .5));
+        }
+    }
+
+    private void returnClueSurpluses(List<FeastDelivery.Order> settled) {
+        for (FeastDelivery.Order order : settled) {
+            if (!order.request().clue() || order.slot() < 0 || order.slot() >= slots.size())
+                continue;
+            Block shelf = slots.get(order.slot());
+            Slot slot = inventories.get(order.slot());
+            if (slot != null) slot.returnClueSurplus(shelf);
+        }
+    }
+
+    private void creditPreppers(List<FeastDelivery.Order> settled) {
+        if (lastPreppers == null) return;
+        for (FeastDelivery.Order order : settled) {
+            UUID prepper = lastPreppers.get(order.slot());
+            if (prepper != null) restaurant.recordDeliveryPrep(prepper);
+        }
     }
 
     private void expire(List<FeastDelivery.Order> batch) {
+        if (closed) return;
+        if (!restaurant.isLesson()) {
+            List<FeastDelivery.Order> ready = batch.stream().filter(this::filled).toList();
+            if (!ready.isEmpty()) {
+                int salvagePoints =
+                        ready.stream()
+                                .mapToInt(o -> o.request().points() * PARTIAL_SALVAGE_PERCENT / 100)
+                                .sum();
+                returnClueSurpluses(ready);
+                creditPreppers(ready);
+                int missedCount = batch.size() - ready.size();
+                clearSlots();
+                delivered += ready.size();
+                lost += missedCount;
+                restaurant.award(salvagePoints);
+                restaurant.teamActionBar(
+                        FeastKitchen.text(
+                                "delivery-partial", ready.size(), salvagePoints, missedCount));
+                restaurant.teamSound(Sound.BLOCK_NOTE_BLOCK_CHIME, 0.95f);
+                if (rider != null) rider.leave(true);
+                return;
+            }
+        }
         clearSlots();
         lost += batch.size();
         restaurant.teamActionBar(FeastKitchen.text("delivery-expired", batch.size()));
@@ -252,29 +379,73 @@ final class FeastDeliveryDesk implements AutoCloseable {
         if (rider != null) rider.leave(false);
     }
 
+    /** Settles any already-prepared takeout slots at the closing bell without counting misses. */
+    void settleAtClosingBell() {
+        if (closed || restaurant.isLesson()) return;
+        List<FeastDelivery.Order> readyBeforeDrain =
+                delivery.orders().stream().filter(this::filled).toList();
+        boolean allComplete = !delivery.orders().isEmpty() && complete();
+        List<FeastDelivery.Order> batch = delivery.drainActiveBatch();
+        if (batch.isEmpty()) return;
+        if (allComplete) {
+            settleFullBatch(batch);
+            return;
+        }
+        if (readyBeforeDrain.isEmpty()) {
+            clearSlots();
+            return;
+        }
+        int salvagePoints =
+                readyBeforeDrain.stream()
+                        .mapToInt(o -> o.request().points() * PARTIAL_SALVAGE_PERCENT / 100)
+                        .sum();
+        returnClueSurpluses(readyBeforeDrain);
+        creditPreppers(readyBeforeDrain);
+        clearSlots();
+        delivered += readyBeforeDrain.size();
+        restaurant.award(salvagePoints);
+    }
+
     /** The rider takes (or the expired batch voids) everything left on the shelf. */
     private void clearSlots() {
+        if (slotIcons != null) {
+            for (ItemDisplay icon : slotIcons.values()) if (icon != null) icon.remove();
+            slotIcons.clear();
+        }
+        if (lastPreppers != null) lastPreppers.clear();
         for (Slot slot : inventories.values()) slot.discard();
         inventories.clear();
-        warnedMisplacedSlots.clear();
-        for (TextDisplay label : slotLabels)
-            if (label.isValid())
-                label.text(LegacyText.component(FeastKitchen.text("delivery-slot-free")));
+        if (warnedMisplacedSlots != null) warnedMisplacedSlots.clear();
+        if (slotLabels != null) {
+            for (TextDisplay label : slotLabels)
+                if (label != null && label.isValid())
+                    label.text(LegacyText.component(FeastKitchen.text("delivery-slot-free")));
+        }
     }
 
     // ---------------------------------------------------------------- players
 
     /** Opens the slot's shelf; returns true when {@code block} belongs to this counter. */
     boolean interact(Player player, Block block) {
+        if (closed) return false;
         int index = slots.indexOf(block);
         if (index < 0) return false;
         Slot slot = inventories.get(index);
         if (slot == null) {
-            player.sendActionBar(LegacyText.component(FeastKitchen.text("delivery-slot-empty")));
+            CoreMessages.sendActionBar(
+                    player, LegacyText.component(FeastKitchen.text("delivery-slot-empty")));
             return true;
         }
         player.openInventory(slot.getInventory());
         return true;
+    }
+
+    void recordSlotModification(Player player, Inventory inventory) {
+        if (closed || lastPreppers == null) return;
+        if (inventory.getHolder() instanceof Slot slot
+                && inventories.get(slot.order.slot()) == slot) {
+            lastPreppers.put(slot.order.slot(), player.getUniqueId());
+        }
     }
 
     boolean canUse(Player player, Inventory inventory) {
@@ -289,39 +460,67 @@ final class FeastDeliveryDesk implements AutoCloseable {
 
     // ----------------------------------------------------------- presentation
 
+    /**
+     * The rider's state on the header, then one row per order: ticket and progress flush left, the
+     * seconds until the rider leaves without it flush right.
+     */
     String boardText() {
-        StringBuilder text = new StringBuilder(FeastKitchen.text("delivery-header"));
-        if (delivery.phase() != FeastDelivery.Phase.IDLE)
+        int width = FeastRestaurant.boardWidth();
+        String state =
+                switch (delivery.phase()) {
+                    case IDLE -> "";
+                    case DISPATCHED -> FeastKitchen.text("delivery-eta", delivery.countdown());
+                    case WAITING -> FeastKitchen.text("delivery-waiting");
+                };
+        StringBuilder text =
+                new StringBuilder(
+                        FeastBoardText.row(FeastKitchen.text("delivery-header"), state, width));
+        List<FeastDelivery.Order> orders = delivery.orders();
+        if (orders.isEmpty()) {
+            boolean closedForCutoff =
+                    area != null
+                            && restaurant != null
+                            && !restaurant.isLesson()
+                            && !area.acceptingDeliveryDispatches();
             text.append('\n')
                     .append(
                             FeastKitchen.text(
-                                    delivery.phase() == FeastDelivery.Phase.DISPATCHED
-                                            ? "delivery-eta"
-                                            : "delivery-waiting",
-                                    delivery.countdown()));
-        List<FeastDelivery.Order> orders = delivery.orders();
-        if (orders.isEmpty()) text.append('\n').append(FeastKitchen.text("delivery-none"));
+                                    closedForCutoff ? "delivery-closed" : "delivery-none"));
+        }
+        boolean onTheWay = delivery.phase() == FeastDelivery.Phase.DISPATCHED;
+        int remaining = delivery.countdown() + (onTheWay ? delivery.timing().waitSeconds() : 0);
+        String urgency = onTheWay ? "<success>" : remaining > 10 ? "<highlight>" : "<danger>";
         for (FeastDelivery.Order order : orders) {
-            String badge =
-                    filled(order)
-                            ? FeastKitchen.text("delivery-ready")
-                            : misplaced(order)
-                                    ? ink.ziip.championshipscore.core.config.message.MessageConfig
-                                            .codeText("games.CraftingFeast.delivery-misplaced")
-                                    : "";
-            text.append('\n').append(FeastKitchen.text("delivery-ticket", order.number(), badge));
+            boolean ready = filled(order);
+            boolean wrong = !ready && misplaced(order);
+            String badge = statusBadge(order, ready, wrong);
+            text.append('\n')
+                    .append(
+                            FeastBoardText.row(
+                                    FeastKitchen.text("delivery-ticket", order.number(), badge),
+                                    FeastKitchen.text("board-seconds", urgency, remaining),
+                                    width));
         }
         return text.toString();
     }
 
     @Override
     public void close() {
-        for (Slot slot : inventories.values()) slot.discard();
-        inventories.clear();
+        if (closed) return;
+        closed = true;
+        if (slotIcons != null) {
+            for (ItemDisplay icon : slotIcons.values()) if (icon != null) icon.remove();
+            slotIcons.clear();
+        }
+        if (lastPreppers != null) lastPreppers.clear();
+        if (inventories != null) {
+            for (Slot slot : inventories.values()) slot.discard();
+            inventories.clear();
+        }
         if (rider != null) rider.close();
         rider = null;
-        slots.clear();
-        slotLabels.clear(); // removed with the restaurant's other labels
+        if (slots != null) slots.clear();
+        if (slotLabels != null) slotLabels.clear(); // removed with the restaurant's other labels
     }
 
     /** One numbered shelf compartment holding a single delivery order's items. */

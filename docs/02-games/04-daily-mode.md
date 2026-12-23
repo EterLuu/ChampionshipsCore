@@ -79,4 +79,4 @@ TAB 使用 `%cc_tab_prefix%`、`%cc_tab_name_color%` 与 `%cc_tab_footer_status%
 
 ## 合成盛宴日常局
 
-`CraftingFeast` 沿用统一的多队匹配规则：至少两个排队组，组队成员保持同队，按人数均衡分队，不要求每队满四人。`games.CraftingFeast.daily` 的 `min-players`、`max-players`、`team-size`、`teams`、`countdown-seconds` 默认分别为2人、16人、每队4人、最多4队和30秒。只有一个排队组时，即使已有四人也继续等待其他排队组。需同时开启 `games.CraftingFeast.enabled` 和 `games.CraftingFeast.daily.enabled`。玩法和 Manor 地图说明见 [合成盛宴](01-games.md#合成盛宴)。当局订单与队伍分通过游戏侧栏显示，个人分平均分配并保存到 `daily_match_results`，不计入正式赛事积分；尚无独立网页榜单，不应加入网页同步清单。
+`CraftingFeast` 沿用统一的多队匹配规则：至少两个排队组，组队成员保持同队，按人数均衡分队，不要求每队满四人。当日常局最大队伍人数不足四人时，系统自动按队伍规模放缓进客基础间隔并将每批外卖单上限收敛至该人数，保持各队节奏一致。`games.CraftingFeast.daily` 的 `min-players`、`max-players`、`team-size`、`teams`、`countdown-seconds` 默认分别为2人、16人、每队4人、最多4队和30秒。只有一个排队组时，即使已有四人也继续等待其他排队组。需同时开启 `games.CraftingFeast.enabled` 和 `games.CraftingFeast.daily.enabled`。玩法和 Manor 地图说明见 [合成盛宴](01-games.md#合成盛宴)。当局订单与队伍分通过游戏侧栏显示，个人分平均分配并保存到 `daily_match_results`，不计入正式赛事积分；尚无独立网页榜单，不应加入网页同步清单。

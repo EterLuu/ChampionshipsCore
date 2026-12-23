@@ -9,7 +9,9 @@ import java.util.Random;
  * identical orders, VIPs and rare special guests while the menu is reshuffled each round.
  */
 public final class FeastOrderSequence {
-    private final List<FeastRequest> menu;
+    /** Base-point threshold above which two orders should not appear back-to-back if avoidable. */
+    public static final int HEAVY_ORDER_POINTS = 220;
+
     private final Random random;
     private final int vipEvery;
     private final List<FeastGuestProfile> specials;
@@ -34,15 +36,18 @@ public final class FeastOrderSequence {
         if (vipEvery < 0) throw new IllegalArgumentException("Negative VIP interval");
         if (specialChancePercent < 0 || specialChancePercent > 100)
             throw new IllegalArgumentException("Invalid special guest chance");
-        this.menu = List.copyOf(menu);
         this.random = new Random(seed);
         this.vipEvery = vipEvery;
         this.specials = List.copyOf(specials);
         this.vips = List.copyOf(vips);
         this.specialChancePercent = specials.isEmpty() ? 0 : specialChancePercent;
-        deck = new Deck(random);
-        // Delivery orders draw from their own shuffled deck so they never shift the guests.
-        deliveries = new Deck(new Random(seed ^ 0x6A09E667F3BCC909L));
+        deck = new Deck(menu, random);
+        // Delivery orders draw from their own shuffled deck so they never shift the guests. Clue
+        // orders stay at the tables: a shelf ticket always names its item. Only a menu made of
+        // nothing but clues still delivers them.
+        List<FeastRequest> named = menu.stream().filter(request -> !request.clue()).toList();
+        deliveries =
+                new Deck(named.isEmpty() ? menu : named, new Random(seed ^ 0x6A09E667F3BCC909L));
     }
 
     public FeastGuest guest(int index) {
@@ -65,19 +70,24 @@ public final class FeastOrderSequence {
         return new FeastGuest(index + 1, request, vip, profile);
     }
 
-    /** The n-th delivery order; every restaurant receives the same delivery sequence. */
+    /**
+     * The n-th delivery order, never a clue and never a VIP's or special guest's own dish; every
+     * restaurant receives the same delivery sequence.
+     */
     public FeastRequest delivery(int index) {
         if (index < 0) throw new IllegalArgumentException("Negative delivery index");
         return deliveries.get(index);
     }
 
-    /** The menu reshuffled round after round. */
-    private final class Deck {
+    /** A menu reshuffled round after round. */
+    private static final class Deck {
+        private final List<FeastRequest> menu;
         private final Random random;
         private final List<FeastRequest> cards = new ArrayList<>();
         private int dealt;
 
-        Deck(Random random) {
+        Deck(List<FeastRequest> menu, Random random) {
+            this.menu = List.copyOf(menu);
             this.random = random;
         }
 
@@ -89,13 +99,60 @@ public final class FeastOrderSequence {
             while (cards.size() <= index) {
                 List<FeastRequest> round = new ArrayList<>(menu);
                 java.util.Collections.shuffle(round, random);
+                FeastRequest previous = cards.isEmpty() ? null : cards.getLast();
                 // Never serve the same dish twice in a row across a reshuffle boundary.
-                if (round.size() > 1
-                        && !cards.isEmpty()
-                        && cards.getLast().equals(round.getFirst())) round.add(round.removeFirst());
+                if (round.size() > 1 && previous != null && previous.equals(round.getFirst()))
+                    round.add(round.removeFirst());
+                spreadHeavyOrders(round, previous);
                 cards.addAll(round);
             }
             return cards.get(index);
+        }
+
+        private static void spreadHeavyOrders(List<FeastRequest> round, FeastRequest beforeFirst) {
+            int n = round.size();
+            if (n < 3) return;
+            for (int i = 0; i < n; i++) {
+                FeastRequest prev = i == 0 ? beforeFirst : round.get(i - 1);
+                if (prev == null || !isHeavy(prev) || !isHeavy(round.get(i))) continue;
+                int swapWith = findLightSwapTarget(round, beforeFirst, i);
+                if (swapWith >= 0) java.util.Collections.swap(round, i, swapWith);
+            }
+        }
+
+        private static int findLightSwapTarget(
+                List<FeastRequest> round, FeastRequest beforeFirst, int heavyIdx) {
+            int n = round.size();
+            FeastRequest heavyItem = round.get(heavyIdx);
+            FeastRequest prevOfHeavy = heavyIdx == 0 ? beforeFirst : round.get(heavyIdx - 1);
+            FeastRequest nextOfHeavy = heavyIdx + 1 < n ? round.get(heavyIdx + 1) : null;
+            // Search forward first, then backward into non-adjacent slots for tail clusters.
+            for (int pass = 0; pass < 2; pass++) {
+                int start = pass == 0 ? heavyIdx + 1 : 0;
+                int end = pass == 0 ? n : Math.max(0, heavyIdx - 1);
+                for (int j = start; j < end; j++) {
+                    FeastRequest light = round.get(j);
+                    if (isHeavy(light)) continue;
+                    if (light.equals(prevOfHeavy)
+                            || (nextOfHeavy != null
+                                    && j != heavyIdx + 1
+                                    && light.equals(nextOfHeavy))) continue;
+                    FeastRequest prevOfJ =
+                            j == 0 ? beforeFirst : (j - 1 == heavyIdx ? light : round.get(j - 1));
+                    FeastRequest nextOfJ =
+                            j + 1 >= n ? null : (j + 1 == heavyIdx ? light : round.get(j + 1));
+                    if (prevOfJ != null && (isHeavy(prevOfJ) || heavyItem.equals(prevOfJ)))
+                        continue;
+                    if (nextOfJ != null && (isHeavy(nextOfJ) || heavyItem.equals(nextOfJ)))
+                        continue;
+                    return j;
+                }
+            }
+            return -1;
+        }
+
+        private static boolean isHeavy(FeastRequest request) {
+            return request.points() >= HEAVY_ORDER_POINTS;
         }
     }
 }

@@ -110,3 +110,15 @@ test('preconfigured Bot slots require an explicit password for every assigned id
   config.credentials.autobot01 = { password: 'two' };
   assert.doesNotThrow(() => validateSettings(config));
 });
+
+test('the feast menu keeps the case of its paths and reaches client workers', t => {
+  const file = require('node:path').join(require('node:os').tmpdir(), `Feast-${process.pid}.yml`);
+  require('node:fs').writeFileSync(file, 'requests:\n  a:\n    name: 蓝冰\n    material: BLUE_ICE\n');
+  Object.assign(process.env, { CC_TEST_FEAST_MENU: file, CC_TEST_FEAST_PRACTICE: 'blue_ice, bread' });
+  t.after(() => {
+    require('node:fs').rmSync(file);
+    delete process.env.CC_TEST_FEAST_MENU;
+    delete process.env.CC_TEST_FEAST_PRACTICE;
+  });
+  assert.deepEqual(require('../cli').config().feast, { dishes: { 蓝冰: ['blue_ice'] }, practice: ['blue_ice', 'bread'] });
+});

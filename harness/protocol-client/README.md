@@ -120,6 +120,14 @@ resident 默认使用 `game`。省略 `CC_TEST_GAME` 时自动识别比赛，指
 
 CI 可以使用 `CC_TEST_DISCONNECT_PHASE=PROGRESS` 注入一次掉线；需要覆盖多个阶段时使用逗号分隔的 `CC_TEST_DISCONNECT_PHASES=PREPARATION,PROGRESS,END`。`CC_TEST_EXPECT_PHASES`、`CC_TEST_EXPECT_MECHANISMS`、`CC_TEST_EXPECT_ACTIONS`、`CC_TEST_EXPECT_SCORE_OBJECTIVE` 和 `CC_TEST_EXPECT_RECONNECTS` 可以把报告证据变成失败条件。
 
+### 合成盛宴整厨
+
+`CC_TEST_FEAST_MENU` 按逗号分隔填入地图的 `map.yml` 和 `order-pool.yml`。同时设置 `CC_TEST_ALLOW_WORLD_MUTATION=true` 时，Bot 会取料、开采、合成、烧炼、切石、接单、上菜和交外卖。没有菜单时只接单。`CC_TEST_FEAST_PRACTICE` 列出上菜前各做一次的物品，用于检查新订单。逐条经过写在每个客户端的 `feastLog`，其中 `setback` 是没做成的步骤，`unknown-dish` 是菜单里找不到的菜名。
+
+### 运行中发指令
+
+`CC_TEST_COMMAND_FILE` 指定一个文件，逐行追加 `<Bot 名> <指令>`，由该 Bot 在游戏内执行，指令不带斜杠。聊天、标题和厨房事件写入同名 `.log`。它只支持单进程，权限由服务器判断。需要管理指令时，请服主授予有时限的权限，结束后收回。
+
 ## 身份、UUID 与报告
 
 Bot 的 UUID 由 AuthProxy、BungeeCord、Paper 和身份平台提供。Core lease 只保存期望值，用于与 Paper 实际观察值和 AuthMe 登录结果核对。Harness 报告会记录服务器 UUID、登录状态、世界位置、传送确认、死亡/重生包和断线原因。

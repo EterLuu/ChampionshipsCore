@@ -116,6 +116,28 @@ class FeastDeliveryTest {
     }
 
     @Test
+    void drainActiveBatchConsumesInFlightOrWaitingOrdersExactlyOnce() {
+        var delivery = delivery(5);
+        assertTrue(delivery.drainActiveBatch().isEmpty(), "Idle desk has no batch to drain");
+        run(delivery, 3);
+        assertEquals(FeastDelivery.Phase.DISPATCHED, delivery.phase());
+        var drained = delivery.drainActiveBatch();
+        assertEquals(1, drained.size());
+        assertEquals(FeastDelivery.Phase.IDLE, delivery.phase());
+        assertTrue(delivery.drainActiveBatch().isEmpty(), "Second drain must be a no-op");
+        assertTrue(delivery.pickUp().isEmpty(), "Drained batch cannot be picked up again");
+    }
+
+    @Test
+    void scalingForSmallerDailyTeamsCapsMaxOrdersPerBatch() {
+        var timing = new FeastDelivery.Timing(45, 75, 20, 4, 30, 20);
+        assertEquals(4, timing.scaledForTeamSize(4).maxOrders());
+        assertEquals(3, timing.scaledForTeamSize(3).maxOrders());
+        assertEquals(2, timing.scaledForTeamSize(2).maxOrders());
+        assertEquals(1, timing.scaledForTeamSize(1).maxOrders());
+    }
+
+    @Test
     void rejectsInvalidTimelines() {
         assertThrows(
                 IllegalArgumentException.class, () -> new FeastDelivery.Timing(0, 10, 4, 3, 30, 2));

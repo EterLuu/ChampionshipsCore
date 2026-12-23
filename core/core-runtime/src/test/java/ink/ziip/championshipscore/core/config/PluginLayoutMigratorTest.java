@@ -44,6 +44,35 @@ class PluginLayoutMigratorTest {
         }
     }
 
+    /** The template store saves every draft behind its own link; a restart must accept that. */
+    @Test
+    void followsOnlyTheStoresOwnPointerToAPendingDraft() throws Exception {
+        Path map = Files.createDirectories(root.resolve("templates/craftingfeast/test"));
+        String original = "dont-edit-this: {version: 2}\ncustom: '001'\n";
+        Path generation = map.resolve(".draft-" + java.util.UUID.randomUUID());
+        Files.writeString(Files.createDirectory(generation).resolve("map.yml"), original);
+        Path pointer = map.resolve("draft");
+        Files.createSymbolicLink(pointer, generation.getFileName());
+        PluginLayoutMigrator.migrate(root);
+        assertTrue(Files.isSymbolicLink(pointer));
+        assertEquals(original, Files.readString(pointer.resolve("map.yml")));
+
+        // Any other link is skipped, so an outdated file behind it is neither read nor changed.
+        Files.delete(pointer);
+        Path elsewhere = Files.createDirectory(root.resolve("elsewhere"));
+        Files.writeString(elsewhere.resolve("map.yml"), "version: 1");
+        Files.createSymbolicLink(pointer, elsewhere);
+        PluginLayoutMigrator.migrate(root);
+        assertEquals("version: 1", Files.readString(elsewhere.resolve("map.yml")));
+
+        Files.delete(pointer);
+        Files.delete(generation.resolve("map.yml"));
+        Files.createSymbolicLink(generation.resolve("map.yml"), elsewhere.resolve("map.yml"));
+        Files.createSymbolicLink(pointer, generation.getFileName());
+        PluginLayoutMigrator.migrate(root);
+        assertEquals("version: 1", Files.readString(elsewhere.resolve("map.yml")));
+    }
+
     @Test
     void leavesPublishedRevisionsUntouched() throws Exception {
         Path file = root.resolve("templates/acerace/test/revisions/rev_1/map.yml");

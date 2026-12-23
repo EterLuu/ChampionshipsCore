@@ -1,4 +1,5 @@
 const packets = require('../packets');
+const { cookOrders } = require('./craftingfeast');
 const { playHotyCodyDusky } = require('./hotycodydusky');
 const { playFrostbiteConquest } = require('./frostbite-conquest');
 const { gameContract, supportedMatrixGames } = require('../matrix');
@@ -29,7 +30,7 @@ const PROFILE_DEFINITIONS = {
     markers: { activePlay: /^(?:游戏开始|争夺开始)$/ } },
   'frostbite-showdown': { kind: 'look', cadenceMs: 180, yawStep: 6, interaction: 'use-item', mechanism: 'freeze-cycle' },
   laserbox: { kind: 'look', cadenceMs: 180, yawStep: 8, interaction: 'swing', mechanism: 'two-target-laser' },
-  craftingfeast: { kind: 'walk', cadenceMs: 150, stride: 0.12, interaction: 'entity', mechanism: 'take-order' },
+  craftingfeast: { kind: 'walk', cadenceMs: 50, stride: 0.04, interaction: 'entity', mechanism: 'take-order' },
   sulfursoccer: { kind: 'walk', cadenceMs: 100, stride: 0.08, sprint: true, jumpEvery: 10, targetEntityTypes: ['sulfur_cube'], interaction: 'combat', mechanism: 'kick-pearl-score' },
 };
 
@@ -521,6 +522,7 @@ const GAME_BEHAVIORS = {
   },
 
   craftingfeast(ctx, profile) {
+    if (ctx.feast && ctx.allowWorldMutation) return cookOrders(ctx);
     let guest = null, distance = 32;
     for (const entity of ctx.entities.values()) {
       if (entity.type === 'player' || !/点餐.+\d+\s*s$/.test(entity.customName || '')) continue;

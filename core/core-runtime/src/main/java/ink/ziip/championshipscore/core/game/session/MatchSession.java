@@ -374,6 +374,16 @@ public abstract class MatchSession<C extends BaseGameConfig>
         if (current() && contains(id)) slot.addPlayerPoints(id, amount, reason);
     }
 
+    /** Splits {@code totalTeamPoints} evenly across active participants of {@code team}. */
+    public final void addSharedTeamPoints(
+            ChampionshipTeam team, double totalTeamPoints, @Nullable String reason) {
+        if (!current() || team == null || team.getMembers().isEmpty() || totalTeamPoints <= 0)
+            return;
+        List<UUID> activeRecipients = team.getMembers().stream().filter(this::contains).toList();
+        if (activeRecipients.isEmpty()) return;
+        slot.addSharedTeamPoints(team, activeRecipients, totalTeamPoints, reason);
+    }
+
     public void handlePlayerDeath(PlayerDeathEvent event) {}
 
     public void handlePlayerQuit(PlayerQuitEvent event) {}

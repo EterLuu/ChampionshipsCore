@@ -27,21 +27,24 @@ class FeastOrderTest {
         order.tick();
         assertEquals(-1, order.serve("bun", 100, 40, 1, 100));
         assertEquals(FeastOrder.Phase.WAITING, order.phase());
-        assertEquals(141, order.serve("fish", 100, 40, 1, 100));
+        assertEquals(138, order.serve("fish", 100, 40, 1, 100));
         assertEquals(-1, order.serve("fish", 100, 40, 1, 100));
         seat(order);
         assertEquals(FeastOrder.Phase.LEAVING, order.phase());
     }
 
     @Test
-    void tipsFollowRemainingPatienceAndStreakBonusIsCapped() {
+    void tipsFollowRemainingPatienceAndPercentageStreakBonusScalesWithBaseAndCapsAtTen() {
         for (int elapsed = 0; elapsed < 90; elapsed++) {
             FeastOrder order = new FeastOrder("soup", 90);
             seat(order);
             for (int i = 0; i < elapsed; i++) order.tick();
             int score = order.serve("soup", 120, 40, 100, 100);
-            assertEquals(120 + 40 * (90 - elapsed) / 90 + 25, score);
+            assertEquals(120 + 40 * (90 - elapsed) / 90 + 30, score);
         }
+        FeastOrder heavy = new FeastOrder("anvil", 90);
+        seat(heavy);
+        assertEquals(320 + 40 + 80, heavy.serve("anvil", 320, 40, 10, 100));
     }
 
     @Test
@@ -51,7 +54,7 @@ class FeastOrderTest {
             seat(order);
             for (int i = 0; i < 30; i++) order.tick();
             assertEquals(
-                    120 + 40 * 60 * percent / 9000 + 10, order.serve("soup", 120, 40, 2, percent));
+                    120 + 40 * 60 * percent / 9000 + 6, order.serve("soup", 120, 40, 2, percent));
         }
         FeastOrder order = new FeastOrder("soup", 90);
         seat(order);

@@ -3,6 +3,7 @@ const { monitorEventLoopDelay } = require('node:perf_hooks');
 const protocol = require('@wp2508/minecraft-protocol');
 const { customPackets } = require('./protocol-26-3');
 const { attachClient, successfulRun } = require('./client');
+const { attachConsole } = require('./console');
 const { gameContract } = require('./matrix');
 const { username } = require('./roster');
 const { collectEvidence, validateReport } = require('./validation');
@@ -85,6 +86,7 @@ async function runClients(settings, signal) {
     return state;
   });
   const stopSuite = settings.attachSuite?.(states);
+  const stopConsole = settings.commandFile && attachConsole(states, settings.commandFile);
   const windowStarted = performance.now();
   try {
     result.windowEndReason = await waitForWindow(
@@ -97,6 +99,7 @@ async function runClients(settings, signal) {
     result.fatalErrors.push({ message: error.message });
   }
   stopSuite?.();
+  stopConsole?.();
   result.windowElapsedMs = performance.now() - windowStarted;
   if (result.windowEndReason === 'deadline')
     result.fatalErrors.push({ message: 'server-controlled window did not finish before deadline' });
@@ -148,6 +151,7 @@ async function runClients(settings, signal) {
     scoreObjectives: state.scoreObjectives || {},
     evidence: state.evidence || {},
     injectedDisconnects: state.injectedDisconnects || 0,
+    feastLog: state.feastLog,
     scorePackets: state.scorePackets || 0,
     scores: state.scores || {},
     scoreHistory: state.scoreHistory || [],

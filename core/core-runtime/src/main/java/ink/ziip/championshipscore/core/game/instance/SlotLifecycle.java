@@ -495,14 +495,43 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     public void addPlayerPointsToAllTeamMembers(ChampionshipTeam championshipTeam, int points) {
-        addPlayerPointsToAllTeamMembers(championshipTeam, points, null);
+        addPlayerPointsToAllTeamMembers(championshipTeam, (double) points, null);
     }
 
     public void addPlayerPointsToAllTeamMembers(
             ChampionshipTeam championshipTeam, int points, @Nullable String reason) {
-        boolean awarded = false;
-        for (UUID id : championshipTeam.getMembers()) awarded |= award(id, points, reason, true);
-        if (awarded) onTeamOrPlayerPointsAwarded(championshipTeam, null, points, reason, true);
+        addPlayerPointsToAllTeamMembers(championshipTeam, (double) points, reason);
+    }
+
+    public void addPlayerPointsToAllTeamMembers(
+            ChampionshipTeam championshipTeam, double points, @Nullable String reason) {
+        if (championshipTeam == null || championshipTeam.getMembers().isEmpty()) return;
+        addSharedTeamPoints(
+                championshipTeam,
+                championshipTeam.getMembers(),
+                points * championshipTeam.getMembers().size(),
+                reason);
+    }
+
+    /**
+     * Splits {@code totalTeamPoints} evenly across {@code recipients} and emits one team-total
+     * score notification for focused spectators.
+     */
+    public void addSharedTeamPoints(
+            ChampionshipTeam championshipTeam,
+            Collection<UUID> recipients,
+            double totalTeamPoints,
+            @Nullable String reason) {
+        if (championshipTeam == null
+                || recipients == null
+                || recipients.isEmpty()
+                || totalTeamPoints <= 0) return;
+        double perMember = totalTeamPoints / recipients.size();
+        int awardedCount = 0;
+        for (UUID id : recipients) if (award(id, perMember, reason, true)) awardedCount++;
+        if (awardedCount > 0)
+            onTeamOrPlayerPointsAwarded(
+                    championshipTeam, null, perMember * awardedCount, reason, true);
     }
 
     /** Once per accepted award, including a single notification for a whole team. */

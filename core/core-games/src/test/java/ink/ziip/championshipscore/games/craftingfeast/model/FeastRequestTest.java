@@ -88,6 +88,36 @@ class FeastRequestTest {
     }
 
     @Test
+    void issuedHarvestToolsCannotBeConsumedByClueOrdersAndCountMatchingReportsPartialStacks() {
+        var shovelClue =
+                new FeastRequest(
+                        "clue_092",
+                        "能把草方块铲成土径的工具",
+                        java.util.Set.of(Material.WOODEN_SHOVEL, Material.NETHERITE_SHOVEL),
+                        true,
+                        1,
+                        105,
+                        null,
+                        null);
+        var issuedShovel = new Stack(Material.NETHERITE_SHOVEL, 1, true);
+        var craftedShovel = new Stack(Material.WOODEN_SHOVEL, 1, false);
+        assertTrue(FeastRequest.isIssuedTool(issuedShovel));
+        assertFalse(FeastRequest.isIssuedTool(craftedShovel));
+        assertFalse(shovelClue.accepts(issuedShovel));
+        assertFalse(shovelClue.fills(List.of(issuedShovel)));
+        assertTrue(shovelClue.accepts(craftedShovel));
+
+        var cookie = new FeastRequest("cookie", "曲奇", Material.COOKIE, 4, 120);
+        assertEquals(2, cookie.countMatching(List.of(new Stack(Material.COOKIE, 2, false))));
+        assertEquals(
+                -1,
+                cookie.countMatching(
+                        List.of(
+                                new Stack(Material.COOKIE, 2, false),
+                                new Stack(Material.BREAD, 1, false))));
+    }
+
+    @Test
     void markingsAreOptionalButNeverBlank() {
         var plain = new FeastRequest("bread", "面包", Material.BREAD, 1, 100);
         assertNull(plain.profession());

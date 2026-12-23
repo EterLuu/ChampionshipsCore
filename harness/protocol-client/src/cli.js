@@ -9,6 +9,7 @@ const { phases, ChaosInjector } = require('./chaos');
 const { AdaptiveTickGovernor } = require('./tick-governor');
 const { chaosErrors, list } = require('./validation');
 const { gameContract } = require('./matrix');
+const { loadFeast } = require('./feast-menu');
 
 const DEFAULTS = Object.freeze({
   mode: 'window',
@@ -41,7 +42,7 @@ const DEFAULTS = Object.freeze({
 });
 
 function help() {
-  console.log(`Championships Core protocol harness\n\nEnvironment:\n  CC_TEST_HOST, CC_TEST_PORT, CC_TEST_VERSION, CC_TEST_VIEW_DISTANCE\n  CC_TEST_COUNT, CC_TEST_START_INDEX, CC_TEST_PREFIX, CC_TEST_INTERVAL_MS, CC_TEST_HOLD_MS\n  CC_TEST_CLIENTS_PER_PROCESS=8\n  CC_TEST_RECONNECT_ATTEMPTS, CC_TEST_RECONNECT_DELAY_MS\n  CC_TEST_MODE=window|resident (default: window)\n  CC_TEST_ACTION=idle|look|walk|game|spectator-probe (bingo-walk is a legacy compatibility profile)\n  CC_TEST_VOTE_SLOT=0, CC_TEST_SUBMIT_SLOT=0 (window action slots)\n  CC_TEST_MENU_SLOT=0 (game equipment/weapon menu slot)\n  CC_TEST_ALLOW_WORLD_MUTATION=true (CI/window or Core automatic session only)\n  CC_TEST_GAME=<game-token> (optional override for game detection)\n  CC_TEST_IDENTITY_MODE=offline|cc-web\n  CC_TEST_WEB_BASE_URL, CC_TEST_WEB_KEY_ID, CC_TEST_WEB_HMAC_SECRET\n  CC_TEST_BOT_ALLOWED_CIDRS (required to provision accounts)\n  CC_TEST_BOT_CREDENTIALS (optional pre-provisioned per-account credentials)\n  CC_TEST_WEB_DISABLE_ON_FINISH=true (optional; disables the provisioned slots)\n  CC_TEST_REPORT=/tmp/.../bots.json\n  CC_TEST_STOP_FILE=/tmp/.../finished\n  CC_TEST_CORE_AUTO_SESSION=true
+  console.log(`Championships Core protocol harness\n\nEnvironment:\n  CC_TEST_HOST, CC_TEST_PORT, CC_TEST_VERSION, CC_TEST_VIEW_DISTANCE\n  CC_TEST_COUNT, CC_TEST_START_INDEX, CC_TEST_PREFIX, CC_TEST_INTERVAL_MS, CC_TEST_HOLD_MS\n  CC_TEST_CLIENTS_PER_PROCESS=8\n  CC_TEST_RECONNECT_ATTEMPTS, CC_TEST_RECONNECT_DELAY_MS\n  CC_TEST_MODE=window|resident (default: window)\n  CC_TEST_ACTION=idle|look|walk|game|spectator-probe (bingo-walk is a legacy compatibility profile)\n  CC_TEST_VOTE_SLOT=0, CC_TEST_SUBMIT_SLOT=0 (window action slots)\n  CC_TEST_MENU_SLOT=0 (game equipment/weapon menu slot)\n  CC_TEST_ALLOW_WORLD_MUTATION=true (CI/window or Core automatic session only)\n  CC_TEST_GAME=<game-token> (optional override for game detection)\n  CC_TEST_FEAST_MENU=/path/map.yml,/path/order-pool.yml (Crafting Feast cooks play the whole kitchen)\n  CC_TEST_FEAST_PRACTICE=blue_ice,... (dishes to make once before serving)\n  CC_TEST_IDENTITY_MODE=offline|cc-web\n  CC_TEST_WEB_BASE_URL, CC_TEST_WEB_KEY_ID, CC_TEST_WEB_HMAC_SECRET\n  CC_TEST_BOT_ALLOWED_CIDRS (required to provision accounts)\n  CC_TEST_BOT_CREDENTIALS (optional pre-provisioned per-account credentials)\n  CC_TEST_WEB_DISABLE_ON_FINISH=true (optional; disables the provisioned slots)\n  CC_TEST_REPORT=/tmp/.../bots.json\n  CC_TEST_STOP_FILE=/tmp/.../finished\n  CC_TEST_COMMAND_FILE=/tmp/.../commands (single process; lines "<bot> <command>", replies in <file>.log)\n  CC_TEST_CORE_AUTO_SESSION=true
   CC_TEST_CORE_RCON_HOST, CC_TEST_CORE_RCON_PORT, CC_TEST_CORE_RCON_PASSWORD
   CC_TEST_CORE_SESSION_MODE=single|event|observe (observe waits for external commands and stop file)
   CC_TEST_LEASE_SECRET, CC_TEST_LEASE_SERVER_ID, CC_TEST_LEASE_TTL=3600 (offline automatic sessions)
@@ -74,6 +75,11 @@ function numberEnv(name, fallback, minimum) {
   return parsed;
 }
 
+// Unlike list(), keeps the case of file paths.
+function words(value) {
+  return (value || '').split(',').map(entry => entry.trim()).filter(Boolean);
+}
+
 function config() {
   const game = process.env.CC_TEST_GAME || process.env.CC_TEST_CORE_GAME || null;
   return {
@@ -97,6 +103,8 @@ function config() {
     submitSlot: numberEnv('CC_TEST_SUBMIT_SLOT', 0, 0),
     menuSlot: numberEnv('CC_TEST_MENU_SLOT', 0, 0),
     allowWorldMutation: process.env.CC_TEST_ALLOW_WORLD_MUTATION === 'true',
+    feast: process.env.CC_TEST_FEAST_MENU
+      ? loadFeast(words(process.env.CC_TEST_FEAST_MENU), words(process.env.CC_TEST_FEAST_PRACTICE)) : null,
     identityMode: process.env.CC_TEST_IDENTITY_MODE || DEFAULTS.identityMode,
     webBaseUrl: process.env.CC_TEST_WEB_BASE_URL || null,
     webKeyId: process.env.CC_TEST_WEB_KEY_ID || null,
@@ -112,6 +120,7 @@ function config() {
     worldRoot: process.env.CC_TEST_WORLD_ROOT,
     report: process.env.CC_TEST_REPORT || null,
     stopFile: process.env.CC_TEST_STOP_FILE || null,
+    commandFile: process.env.CC_TEST_COMMAND_FILE || null,
     coreAutoSession: process.env.CC_TEST_CORE_AUTO_SESSION === 'true',
     coreSessionMode: process.env.CC_TEST_CORE_SESSION_MODE || DEFAULTS.coreSessionMode,
     coreGame: process.env.CC_TEST_CORE_GAME || null,
@@ -195,6 +204,8 @@ function validateSettings(settings, exists = fs.existsSync) {
     throw new Error(`unsupported identity mode: ${settings.identityMode}`);
   if (settings.stopFile && (!path.isAbsolute(settings.stopFile) || exists(settings.stopFile)))
     throw new Error('stop file must be an absolute path which does not already exist');
+  if (settings.commandFile && (!path.isAbsolute(settings.commandFile) || settings.count > settings.clientsPerProcess))
+    throw new Error('CC_TEST_COMMAND_FILE requires an absolute path and a single client process');
   if (![settings.count, settings.startIndex, settings.clientsPerProcess].every(Number.isSafeInteger))
     throw new Error('count, start index and clients per process must be integers');
   if ([settings.voteSlot, settings.submitSlot, settings.menuSlot].some(value => value != null

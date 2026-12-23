@@ -77,7 +77,7 @@ npm run connect
 | ParkourWarrior | `parkourwarrior` / 分区实例 | sprint、跳跃、检查点方向 | 房间进入、检查点、完成顺序 | PREPARATION（房间分配后）、PROGRESS、END | 检查点和完成顺序分、房间清理 | 可执行 profile；原生行为待验收 |
 | 人机验证 | `iamnotarobot` / 多队分区 | 第三关按白块选择灰块，换位或走叉车楼梯后用刻刀挖掘 | 工地轮次看板、刻刀、灰块更新 | PROGRESS | 关卡积分 | 隔离 Paper 26.3 已确认车顶挖掘，并用一组随机题验证三轮分别挖除 21、31、44 块后均可通过 |
 | HotyCodyDusky | `hotycodydusky` / 多队分区 | 按身份逃跑、追人与传鱼，识别补给、使用道具与技能、攻击替身 | 持鱼切换、背包两格、替身、淘汰 | PREPARATION、PROGRESS、END | 生存分、队伍累计、重连后持鱼身份 | 已在隔离 Paper 26.3 验证拾取、技能切换、传鱼与原版投掷 |
-| CraftingFeast | `craftingfeast` / 多队分区 | 按顾客名牌寻找正在点餐的顾客，走近后右键接单 | 顾客状态、接单交互 | PREPARATION、PROGRESS、END | 营业分、订单 | 客户端场景已覆盖 |
+| CraftingFeast | `craftingfeast` / 多队分区 | 按顾客名牌寻找正在点餐的顾客，走近后右键接单。提供菜单后还会备料、制作、上菜和交外卖 | 顾客状态、接单交互、开采、上菜、外卖架 | PREPARATION、PROGRESS、END | 营业分、订单 | 客户端场景已覆盖 |
 | BuildMart | `buildmart` / 多队实例 | 移动观察、就近材料采集/摆放、提交动作 | 材料采集、摆放、提交、独立补货、订单结算 | PREPARATION、PROGRESS、END | 蓝图匹配分、订单完成顺序、补货不重复、第二场清理 | 可执行 profile；原生行为待验收 |
 | Dodgebolt | `dodgebolt` / 决赛固定两队 | 视角、弓右键蓄力/放箭、箭矢交互 | 队伍准入、取箭、射击、回合结束 | PREPARATION（准入后）、PROGRESS（回合中）、END | 每回合胜负、总胜负、箭矢和队伍恢复 | 可执行 profile；原生行为待验收 |
 | AceRace | `acerace` / 多队实例 | sprint、跳跃、跑图、检查点视角 | 检查点、排名、重生、地图恢复 | COUNTDOWN、PROGRESS（检查点间）、END | 检查点/完成排名分、第二场路线恢复 | 可执行 profile；原生行为待验收 |

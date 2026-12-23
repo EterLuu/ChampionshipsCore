@@ -43,4 +43,17 @@ public record FeastPace(
         return Math.max(
                 MINIMUM_INTERVAL, Math.round(arrivalSeconds * 100f / percent(elapsedSeconds)));
     }
+
+    /**
+     * Scales base arrival pacing for sub-4-player casual/daily rosters without altering formal
+     * matches.
+     */
+    public FeastPace scaledForTeamSize(int teamSize) {
+        if (teamSize <= 0 || teamSize >= 4) return this;
+        int scaledArrival =
+                Math.max(
+                        arrivalSeconds,
+                        (int) Math.round(arrivalSeconds * Math.pow(4.0 / teamSize, 0.6)));
+        return new FeastPace(scaledArrival, startPercent, peakPercent, peakSeconds, serviceSeconds);
+    }
 }

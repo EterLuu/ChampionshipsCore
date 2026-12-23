@@ -1,7 +1,9 @@
 package ink.ziip.championshipscore.games.craftingfeast.model;
 
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 
 import java.util.Set;
 
@@ -77,23 +79,56 @@ public record FeastRequest(
         return 5;
     }
 
+    public static final Set<Material> KITCHEN_TOOLS =
+            Set.of(Material.NETHERITE_PICKAXE, Material.NETHERITE_AXE, Material.NETHERITE_SHOVEL);
+
+    public static final NamespacedKey ISSUED_TOOL_KEY =
+            new NamespacedKey("championshipscore", "craftingfeast_issued_tool");
+
+    /** True for unbreakable/PDC-marked harvest tools issued by the kitchen at match start. */
+    public static boolean isIssuedTool(ItemStack stack) {
+        if (stack == null || !KITCHEN_TOOLS.contains(stack.getType())) return false;
+        try {
+            if (!stack.hasItemMeta()) return false;
+            var meta = stack.getItemMeta();
+            if (meta == null) return true;
+            return meta.isUnbreakable()
+                    || meta.getPersistentDataContainer()
+                            .has(ISSUED_TOOL_KEY, PersistentDataType.BYTE);
+        } catch (RuntimeException ignored) {
+            // Headless unit tests without a Bukkit ItemFactory still flag meta-bearing tools.
+            return true;
+        }
+    }
+
     public boolean matchesItem(ItemStack stack) {
-        return stack != null && answers.contains(stack.getType()) && (clue || !stack.hasItemMeta());
+        return stack != null
+                && !isIssuedTool(stack)
+                && answers.contains(stack.getType())
+                && (clue || !stack.hasItemMeta());
     }
 
     public boolean accepts(ItemStack stack) {
         return matchesItem(stack) && stack.getAmount() >= amount;
     }
 
-    /** A shelf can hold split stacks, but every deposited item must match the order. */
-    public boolean fills(Iterable<ItemStack> contents) {
+    /**
+     * Total matching item count across {@code contents}, or {@code -1} if any non-empty slot holds
+     * an unaccepted item.
+     */
+    public int countMatching(Iterable<ItemStack> contents) {
         int total = 0;
         for (ItemStack stack : contents) {
             if (stack == null || stack.getType() == Material.AIR || stack.getAmount() < 1) continue;
-            if (!matchesItem(stack)) return false;
+            if (!matchesItem(stack)) return -1;
             total += stack.getAmount();
         }
-        return total >= amount;
+        return total;
+    }
+
+    /** A shelf can hold split stacks, but every deposited item must match the order. */
+    public boolean fills(Iterable<ItemStack> contents) {
+        return countMatching(contents) >= amount;
     }
 
     /** Delivery orders pay their base points plus the map's delivery bonus, without tips. */

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
+import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 
 import org.bukkit.*;
 import org.bukkit.block.data.BlockData;
@@ -28,13 +29,82 @@ public final class FeastVanillaRecipes {
 
     private FeastVanillaRecipes() {}
 
-    public static void validate(CraftingFeastConfig config) {
-        Set<Material> available = EnumSet.noneOf(Material.class);
-        config.supplyBarrels().forEach(s -> available.addAll(s.items().keySet()));
-        for (Material material : config.resourcePoints().keySet()) {
-            available.addAll(resourceDrops(material));
+    public record Reachability(Set<Material> raw, Set<Material> available, Set<Material> made) {
+        public static final Reachability EMPTY = new Reachability(Set.of(), Set.of(), Set.of());
+
+        public Reachability {
+            raw =
+                    raw == null || raw.isEmpty()
+                            ? Set.of()
+                            : Collections.unmodifiableSet(EnumSet.copyOf(raw));
+            available =
+                    available == null || available.isEmpty()
+                            ? Set.of()
+                            : Collections.unmodifiableSet(EnumSet.copyOf(available));
+            made =
+                    made == null || made.isEmpty()
+                            ? Set.of()
+                            : Collections.unmodifiableSet(EnumSet.copyOf(made));
         }
-        validateRecipes(config, available, config.workstationPoints().keySet());
+
+        public boolean canFulfill(FeastRequest request) {
+            return !Collections.disjoint(request.answers(), request.clue() ? available : made);
+        }
+    }
+
+    public static Set<Material> rawAvailableMaterials(CraftingFeastConfig config) {
+        Set<Material> raw = EnumSet.noneOf(Material.class);
+        config.supplyBarrels().forEach(s -> raw.addAll(s.items().keySet()));
+        for (Material material : config.resourcePoints().keySet()) {
+            raw.addAll(resourceDrops(material));
+        }
+        return raw.isEmpty() ? Set.of() : Collections.unmodifiableSet(raw);
+    }
+
+    public static Reachability reachability(CraftingFeastConfig config) {
+        Set<Material> raw = rawAvailableMaterials(config);
+        Set<Material> stations = config.workstationPoints().keySet();
+        if (raw.isEmpty() || stations.isEmpty() || Bukkit.getServer() == null)
+            return new Reachability(raw, raw, Set.of());
+        Iterator<Recipe> iterator = Bukkit.recipeIterator();
+        if (iterator == null) return new Reachability(raw, raw, Set.of());
+        List<Recipe> recipes = new ArrayList<>();
+        iterator.forEachRemaining(
+                recipe -> {
+                    if (recipe instanceof Keyed keyed
+                            && keyed.getKey().getNamespace().equals(NamespacedKey.MINECRAFT))
+                        recipes.add(recipe);
+                });
+        return reachability(raw, stations, recipes);
+    }
+
+    public static Reachability reachability(
+            Set<Material> raw, Set<Material> stations, Iterable<Recipe> recipes) {
+        if (raw == null || raw.isEmpty()) return Reachability.EMPTY;
+        Set<Material> available = EnumSet.copyOf(raw);
+        if (stations == null || stations.isEmpty() || recipes == null)
+            return new Reachability(raw, available, Set.of());
+        Set<Material> made = EnumSet.noneOf(Material.class);
+        boolean changed;
+        do {
+            changed = false;
+            for (Recipe recipe : recipes) {
+                List<RecipeChoice> ingredients = ingredients(recipe, stations);
+                if (ingredients.isEmpty()
+                        || !ingredients.stream().allMatch(c -> matches(c, available))) continue;
+                Material result = recipe.getResult().getType();
+                made.add(result);
+                changed |= available.add(result);
+            }
+        } while (changed);
+        return new Reachability(raw, available, made);
+    }
+
+    public static void validate(CraftingFeastConfig config) {
+        Reachability reachability = reachability(config);
+        for (var request : config.allRequests())
+            if (!reachability.canFulfill(request))
+                throw new IllegalArgumentException("Unreachable vanilla request: " + request.id());
     }
 
     public static void validateMounted(CraftingFeastConfig config) {
@@ -259,35 +329,6 @@ public final class FeastVanillaRecipes {
                     Set.of();
             default -> Set.of(block);
         };
-    }
-
-    private static void validateRecipes(
-            CraftingFeastConfig config, Set<Material> available, Set<Material> stations) {
-        List<Recipe> recipes = new ArrayList<>();
-        Bukkit.recipeIterator()
-                .forEachRemaining(
-                        recipe -> {
-                            if (recipe instanceof Keyed keyed
-                                    && keyed.getKey()
-                                            .getNamespace()
-                                            .equals(NamespacedKey.MINECRAFT)) recipes.add(recipe);
-                        });
-        Set<Material> made = EnumSet.noneOf(Material.class);
-        boolean changed;
-        do {
-            changed = false;
-            for (Recipe recipe : recipes) {
-                List<RecipeChoice> ingredients = ingredients(recipe, stations);
-                if (ingredients.isEmpty()
-                        || !ingredients.stream().allMatch(c -> matches(c, available))) continue;
-                Material result = recipe.getResult().getType();
-                made.add(result);
-                changed |= available.add(result);
-            }
-        } while (changed);
-        for (var request : config.allRequests())
-            if (Collections.disjoint(request.answers(), request.clue() ? available : made))
-                throw new IllegalArgumentException("Unreachable vanilla request: " + request.id());
     }
 
     private static boolean matches(RecipeChoice choice, Set<Material> available) {

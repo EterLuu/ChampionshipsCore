@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
+import ink.ziip.championshipscore.games.craftingfeast.presentation.FeastBoardText;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
@@ -20,22 +22,57 @@ class FeastDeliveryDeskTest {
         var delivery = new FeastDelivery(new FeastDelivery.Timing(1, 10, 1, 2, 5, 1), 2);
         set(desk, "delivery", delivery);
         set(desk, "inventories", new HashMap<>());
+        int width = FeastRestaurant.boardWidth();
         String idle =
-                FeastKitchen.text("delivery-header") + "\n" + FeastKitchen.text("delivery-none");
+                FeastBoardText.row(FeastKitchen.text("delivery-header"), "", width)
+                        + "\n"
+                        + FeastKitchen.text("delivery-none");
         assertEquals(idle, desk.boardText());
         var request = new FeastRequest("secret", "秘密菜品", Material.BREAD, 7, 100);
         delivery.tick(i -> request);
         assertTrue(desk.boardText().contains(FeastKitchen.text("delivery-eta", 10)));
-        assertTrue(desk.boardText().contains("W1"));
+        // The ticket is flush left and the time until the rider leaves (10 + 5) flush right.
+        String ticket = LegacyText.plainText(desk.boardText().lines().toList().get(1));
+        assertTrue(ticket.startsWith("W1"), ticket);
+        assertTrue(ticket.endsWith("15s"), ticket);
+        for (String row : desk.boardText().lines().toList())
+            assertEquals(width, FeastBoardText.width(row), row);
         assertFalse(desk.boardText().contains("秘密菜品"));
         assertFalse(desk.boardText().contains("×7"));
         for (int i = 0; i < 10; i++) delivery.tick(n -> request);
-        assertTrue(desk.boardText().contains(FeastKitchen.text("delivery-waiting", 5)));
+        assertTrue(desk.boardText().contains(FeastKitchen.text("delivery-waiting")));
         delivery.pickUp();
         assertEquals(idle, desk.boardText());
         delivery.tick(i -> request);
         assertTrue(desk.boardText().contains("W3"));
         for (int i = 0; i < 15; i++) delivery.tick(n -> request);
         assertEquals(idle, desk.boardText());
+    }
+
+    @Test
+    void closingBellSettlementDrainsActiveBatchIdempotentlyAndUnsafeCloseIsNullSafe()
+            throws Exception {
+        var desk = allocate(FeastDeliveryDesk.class);
+        var restaurant = allocate(FeastRestaurant.class);
+        var delivery = new FeastDelivery(new FeastDelivery.Timing(1, 10, 1, 2, 5, 1), 2);
+        set(desk, "restaurant", restaurant);
+        set(desk, "delivery", delivery);
+        set(desk, "inventories", new HashMap<>());
+        var request = new FeastRequest("bread", "面包", Material.BREAD, 1, 100);
+        delivery.tick(i -> request);
+        assertEquals(FeastDelivery.Phase.DISPATCHED, delivery.phase());
+
+        // First closing-bell settlement drains the batch even if shelves were empty.
+        desk.settleAtClosingBell();
+        assertEquals(FeastDelivery.Phase.IDLE, delivery.phase());
+        assertEquals(0, desk.delivered);
+        assertEquals(0, desk.lost);
+
+        // Repeated closing-bell calls and post-close calls are strict no-ops.
+        desk.settleAtClosingBell();
+        desk.close();
+        desk.close();
+        desk.settleAtClosingBell();
+        assertEquals(0, desk.delivered);
     }
 }

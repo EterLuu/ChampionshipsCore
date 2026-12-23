@@ -1,0 +1,648 @@
+const { Vec3 } = require('vec3');
+const packets = require('../packets');
+const { BlockMining, visibleFace } = require('../mining');
+const { packetText } = require('../phase');
+const { plain } = require('../feast-menu');
+const { methods, plan, DROPS, WALL_BLOCK } = require('./feast-recipes');
+
+const TOOLS = ['netherite_pickaxe', 'netherite_axe', 'netherite_shovel'];
+const STATIONS = new Set(['crafting_table', 'furnace', 'blast_furnace', 'smoker', 'stonecutter', 'chest']);
+const WAITING = /#(\d+)[★✦]?(.+?)×(\d+)▮/;
+const SHELF = /外卖W(\d+)·(.+)×(\d+)$/;
+const PATIENCE_TICKS = 50 * 20;
+// Each connection counts its own ticks, so the crew shares a wall clock instead.
+const clock = () => Math.floor(performance.now() / 50);
+const titleOf = window => plain(packetText(window.windowTitle));
+const BLOCK_REACH = 4, GUEST_REACH = 2.7;
+const ADVENTURE = 2;
+const EYE = 1.62;
+
+class Setback extends Error {}
+
+// Cooks of one kitchen talk to each other: who reads which barrel, who owns an order.
+class Crew {
+  constructor(kitchen, practice) {
+    Object.assign(this, kitchen);
+    this.sources = new Map();
+    this.version = 0;
+    this.practice = [...practice];
+    this.tickets = new Map();
+    this.shelves = new Map();
+    this.busy = new Map();
+    this.unread = new Set(this.barrels);
+    this.unknown = new Set();
+    this.opened = clock();
+    for (const { item, pos, each } of this.wall) this.sources.set(item, { block: pos, each, cost: 1 / each });
+    // About one gravel block in ten drops flint instead of itself.
+    const gravel = this.sources.get('gravel');
+    if (gravel) this.sources.set('flint', { ...gravel, cost: 8 });
+  }
+
+  // Owned by seat, so a cook that reconnects does not block its own earlier claims.
+  claim(key, cook) {
+    if (this.busy.has(key) && this.busy.get(key) !== cook.seat) return false;
+    this.busy.set(key, cook.seat);
+    return true;
+  }
+
+  release(cook) {
+    for (const [key, owner] of this.busy) if (owner === cook.seat) this.busy.delete(key);
+  }
+}
+
+const crews = new WeakMap();
+
+// The resource wall is the vertical layer holding the widest choice of minable
+// blocks. Supply barrels stand in the same row; shelves carry a W-number or 空.
+function surveyKitchen(world, origin, entities) {
+  const layers = new Map(), stations = [], barrels = [];
+  const x0 = Math.floor(origin.x), y0 = Math.floor(origin.y), z0 = Math.floor(origin.z);
+  for (let x = x0 - 24; x <= x0 + 24; x++) for (let z = z0 - 12; z <= z0 + 12; z++) for (let y = y0; y <= y0 + 2; y++) {
+    const pos = new Vec3(x, y, z), block = world.getBlock(pos);
+    if (!block) return null;
+    if (STATIONS.has(block.name)) stations.push({ name: block.name, pos });
+    else if (block.name === 'barrel' && y === y0) barrels.push(pos);
+    else if (WALL_BLOCK.test(block.name)) {
+      const layer = layers.get(z) ?? layers.set(z, new Map()).get(z);
+      layer.set(block.name, [...layer.get(block.name) ?? [], pos]);
+    }
+  }
+  const [z, wall] = [...layers].sort((a, b) => b[1].size - a[1].size)[0] ?? [];
+  if (!wall || wall.size < 4) return null;
+  // Posts and trim can repeat a wall block. Unique blocks tell where the wall is.
+  const unique = [...wall.values()].filter(list => list.length === 1).map(([pos]) => pos.x).sort((a, b) => a - b);
+  const middle = unique[Math.floor(unique.length / 2)] ?? x0;
+  const texts = [...entities.values()].filter(e => e.type === 'text_display' && e.text);
+  const near = pos => texts.some(e => Math.hypot(e.x - pos.x - 0.5, e.z - pos.z - 0.5) < 0.9
+    && Math.abs(e.y - pos.y - 0.5) < 1.2 && /^(空|W\d+)/.test(plain(e.text)));
+  return {
+    stations, z,
+    wall: [...wall].map(([name, list]) => {
+      const pos = list.reduce((a, b) => Math.abs(b.x - middle) < Math.abs(a.x - middle) ? b : a);
+      const [item, each = 1] = DROPS[name] ?? [name];
+      return { block: name, item, pos, each };
+    }),
+    barrels: barrels.filter(pos => pos.z === z && !near(pos)),
+  };
+}
+
+// Any container lists the main inventory (9-35) and then the hotbar (36-44).
+const wide = slot => slot - 9;
+
+// One cook. `work` is a script in which every `yield` lasts one client tick.
+class Cook {
+  constructor(mining, seat) {
+    this.mining = mining;
+    this.seat = seat;
+    this.failed = new Map();
+  }
+
+  tick(ctx) {
+    this.ctx = ctx;
+    this.script ??= this.work();
+    try {
+      if (this.script.next().done) this.script = null;
+    } catch (error) {
+      this.drop(error);
+    }
+    return 1;
+  }
+
+  drop(error) {
+    this.mining.cancel();
+    if (this.ctx.window) this.shut();
+    this.crew?.release(this);
+    this.log('setback', { job: this.job?.label, step: this.step, reason: error.message,
+      ...(error instanceof Setback ? {} : { bug: error.stack.split('\n').slice(0, 4) }) });
+    if (this.job) this.failed.set(this.job.key, (this.failed.get(this.job.key) ?? 0) + 1);
+    this.job = this.step = this.script = null;
+  }
+
+  log(event, detail) {
+    const log = this.ctx.feast.log;
+    if (log.length < 600) log.push({ tick: clock(), event, ...detail });
+  }
+
+  act(action, mechanism) {
+    this.ctx.record('actionTypes', action);
+    if (mechanism) this.ctx.record('mechanismPackets', mechanism);
+  }
+
+  // ---------------------------------------------------------------- waiting
+
+  * pause(ticks) { for (let i = 0; i < ticks; i++) yield; }
+
+  * until(test, ticks) {
+    for (let i = 0; i < ticks; i++) {
+      if (test()) return true;
+      yield;
+    }
+    return !!test();
+  }
+
+  * expect(test, ticks, reason) {
+    if (!(yield* this.until(test, ticks))) throw new Setback(reason);
+  }
+
+  // -------------------------------------------------------------- inventory
+
+  stock() {
+    const stock = new Map();
+    for (let slot = 9; slot <= 44; slot++) {
+      const stack = this.ctx.inventory[slot];
+      if (stack && !TOOLS.includes(stack.name)) stock.set(stack.name, (stock.get(stack.name) ?? 0) + stack.itemCount);
+    }
+    return stock;
+  }
+
+  count(item) { return this.stock().get(item) ?? 0; }
+
+  find(item, amount = 1) {
+    let best = -1;
+    for (let slot = 44; slot >= 9; slot--) {
+      const stack = this.ctx.inventory[slot];
+      if (stack?.name !== item || stack.itemCount < amount) continue;
+      if (best < 0 || stack.itemCount < this.ctx.inventory[best].itemCount) best = slot;
+    }
+    return best;
+  }
+
+  free() {
+    let free = 0;
+    for (let slot = 9; slot <= 44; slot++) if (!this.ctx.inventory[slot]) free++;
+    return free;
+  }
+
+  * click(slot, button = 0, mode = 0) {
+    const window = this.ctx.window ?? { windowId: 0, stateId: this.ctx.inventoryStateId, revision: -1 };
+    const { revision } = window;
+    packets.clickWindow(this.ctx.client, window, slot, button, mode);
+    this.act('submit');
+    yield* this.until(() => window.revision !== revision && window.revision >= 0, 6);
+    yield;
+  }
+
+  top() { return this.ctx.window.items.length - 36; }
+
+  // Put exactly `amount` of an item into one slot of the open station.
+  * insert(item, amount, target) {
+    for (let left = amount; left > 0;) {
+      const slot = this.find(item);
+      if (slot < 0) throw new Setback('missing ' + item);
+      const from = this.top() + wide(slot), size = this.ctx.inventory[slot].itemCount;
+      yield* this.click(from);
+      if (size <= left) {
+        yield* this.click(target);
+        left -= size;
+        continue;
+      }
+      for (; left > 0; left--) yield* this.click(target, 1);
+      yield* this.click(from);
+    }
+  }
+
+  // Keep the dish in the hand. The issued tools stay on the first three slots.
+  * hold(item, amount = 1) {
+    let slot = this.find(item, amount);
+    if (slot < 0) throw new Setback('nothing to hold: ' + item);
+    if (slot < 36) {
+      const free = [8, 7, 6, 5, 4, 3].find(i => !this.ctx.hotbar[i]) ?? 8;
+      yield* this.click(slot, free, 2);
+      slot = 36 + free;
+      yield* this.expect(() => this.ctx.hotbar[slot - 36]?.name === item, 10, 'swap refused');
+    }
+    this.ctx.selectHeldSlot(slot - 36);
+    yield;
+  }
+
+  // --------------------------------------------------------------- movement
+
+  eye(feet = this.ctx.client.player.pos) { return new Vec3(feet.x, feet.y + EYE, feet.z); }
+
+  * goTo(target, near, label) {
+    const { client } = this.ctx;
+    const approach = { canStand: () => true, canMine: (terrain, node) => near(node) };
+    let lost = 0, sprinting = null;
+    for (let ticks = 0; ticks < 500; ticks++) {
+      if (near(client.player.pos)) return;
+      const way = this.ctx.navigate(target, 'feast-' + label, approach);
+      if (way) {
+        lost = 0;
+        const { x, z } = this.ctx.position;
+        packets.positionLook(client, { x: x + Math.cos(way.angle), y: this.ctx.position.y, z: z + Math.sin(way.angle),
+          yaw: way.angle * 180 / Math.PI - 90, pitch: 0 }, true);
+        if (sprinting !== !!way.sprint) packets.sprint(client, this.ctx.entityId, sprinting = !!way.sprint);
+        if (way.jump) packets.input(client, { jump: true });
+        this.act('move');
+      } else if (++lost > 60) break;
+      yield;
+    }
+    throw new Setback('cannot reach ' + label);
+  }
+
+  * aim(point) {
+    const line = point.minus(this.eye());
+    const yaw = -Math.atan2(line.x, line.z) * 180 / Math.PI;
+    const pitch = -Math.atan2(line.y, Math.hypot(line.x, line.z)) * 180 / Math.PI;
+    packets.look(this.ctx.client, yaw, pitch, true);
+    this.act('look');
+    yield;
+  }
+
+  // ---------------------------------------------------------------- windows
+
+  face(pos) {
+    const { client } = this.ctx;
+    return visibleFace(client, this.eye(), pos, BLOCK_REACH + 0.5);
+  }
+
+  * openBlock(pos, label) {
+    if (this.ctx.window) { this.shut(); yield; }
+    const near = p => this.eye(p).distanceTo(pos.offset(0.5, 0.5, 0.5)) < BLOCK_REACH
+      && !!visibleFace(this.ctx.client, this.eye(p), pos, BLOCK_REACH);
+    yield* this.goTo(pos, near, label);
+    const hit = this.face(pos);
+    if (!hit) throw new Setback('no view of ' + label);
+    yield* this.aim(hit.point);
+    packets.swing(this.ctx.client);
+    packets.interactBlock(this.ctx.client, pos, this.ctx.nextSequence(), hit.face);
+    this.act('block-interact');
+    yield* this.expect(() => this.ctx.window?.items, 30, 'did not open: ' + label);
+    yield;
+  }
+
+  shut() {
+    packets.write(this.ctx.client, 'close_window', { windowId: this.ctx.window.windowId });
+    this.ctx.closeWindow();
+  }
+
+  * station(name) {
+    const exclusive = name !== 'crafting_table' && name !== 'stonecutter' && name !== 'chest';
+    const { pos } = this.ctx.client.player;
+    const options = this.crew.stations.filter(s => s.name === name).sort((a, b) => a.pos.distanceTo(pos) - b.pos.distanceTo(pos));
+    if (!options.length) throw new Setback('kitchen has no ' + name);
+    let chosen = options[0];
+    if (exclusive)
+      yield* this.expect(() => (chosen = options.find(s => this.crew.claim(s.pos.toString(), this))), 600, 'all busy: ' + name);
+    yield* this.openBlock(chosen.pos, name);
+    return () => {
+      if (this.ctx.window) this.shut();
+      if (exclusive) this.crew.busy.delete(chosen.pos.toString());
+    };
+  }
+
+  // -------------------------------------------------------------- gathering
+
+  * readBarrel(pos) {
+    yield* this.openBlock(pos, 'barrel');
+    const { items } = this.ctx.window;
+    const contents = items.slice(0, this.top());
+    for (const [slot, stack] of contents.entries())
+      if (stack && !this.crew.sources.has(stack.name)) this.crew.sources.set(stack.name, { barrel: pos, slot, cost: 0.4 });
+    this.crew.version++;
+    this.log('barrel', { title: titleOf(this.ctx.window), items: contents.filter(Boolean).map(i => i.name) });
+    this.shut();
+    yield;
+  }
+
+  * supply(source, wants) {
+    yield* this.openBlock(source.barrel, 'supply');
+    for (const [item, amount] of wants) {
+      const slot = this.crew.sources.get(item).slot;
+      const before = this.count(item), size = this.ctx.window.items[slot]?.itemCount ?? 1;
+      for (let i = 0; i < 24 && this.count(item) < before + amount; i++) {
+        const batches = (before + amount - this.count(item)) / size;
+        const had = this.count(item);
+        yield* (batches >= 16 ? this.click(slot, 0, 1) : this.click(slot, batches >= 4 ? 1 : 0));
+        yield* this.until(() => this.count(item) > had, 8);
+      }
+      if (this.count(item) < before + amount) throw new Setback('barrel gave no ' + item);
+      this.act('submit', 'take-supply');
+      this.log('supply', { item, amount: this.count(item) - before });
+    }
+    this.shut();
+    yield;
+  }
+
+  * mine(item, amount, { block: pos }) {
+    const { client } = this.ctx, before = this.count(item);
+    if (this.ctx.gameMode === ADVENTURE) throw new Setback('adventure mode: the server refuses to break blocks');
+    const near = p => !!visibleFace(client, this.eye(p), pos, BLOCK_REACH);
+    yield* this.goTo(pos, near, 'wall');
+    const block = client.getBlock(pos);
+    // Ores report their tier instead of their tool. All of them need the pickaxe.
+    const tool = 'netherite_' + (block.material?.match(/mineable\/(axe|shovel)$/)?.[1] ?? 'pickaxe');
+    const slot = this.ctx.hotbar.findIndex(stack => stack?.name === tool);
+    if (slot < 0) throw new Setback('no ' + tool);
+    this.ctx.selectHeldSlot(slot);
+    const hit = this.face(pos);
+    if (!hit) throw new Setback('no view of ' + block.name);
+    yield* this.aim(hit.point);
+    // Every netherite tool digs its own blocks at speed 9.
+    const duration = Math.ceil(block.hardness * 30 / 9) * 50;
+    let broken = 0;
+    for (let idle = 0; this.count(item) < before + amount;) {
+      const had = this.count(item);
+      while (!this.mining.tick(pos, hit.face, duration, tool, block.stateId)) yield;
+      this.act('block-dig', 'harvest');
+      broken++;
+      yield* this.pause(6);
+      idle = this.count(item) > had ? 0 : idle + 1;
+      // Gravel only sometimes turns into flint.
+      if (idle > (item === 'flint' ? 60 : 4)) throw new Setback(block.name + ' drops no ' + item);
+    }
+    this.log('harvest', { block: block.name, item, amount: this.count(item) - before, broken });
+  }
+
+  // ------------------------------------------------------------- production
+
+  * craft({ recipe, batches }) {
+    const target = this.count(recipe.makes) + batches * recipe.count;
+    const leave = yield* this.station('crafting_table');
+    while (this.count(recipe.makes) < target) {
+      const had = this.count(recipe.makes);
+      const rounds = Math.min(16, Math.ceil((target - had) / recipe.count));
+      for (let i = 0; i < rounds; i++) {
+        packets.write(this.ctx.client, 'craft_recipe_request',
+          { windowId: this.ctx.window.windowId, recipeId: recipe.id, makeAll: false });
+        yield* this.pause(2);
+      }
+      yield* this.expect(() => this.ctx.window?.items[0]?.name === recipe.makes, 30, 'recipe did not fill');
+      yield* this.click(0, 0, 1);
+      yield* this.expect(() => this.count(recipe.makes) > had, 20, 'result not taken');
+    }
+    this.act('submit', 'craft');
+    leave();
+    yield;
+  }
+
+  * smelt({ recipe, batches, picks }) {
+    const target = this.count(recipe.makes) + batches * recipe.count;
+    const leave = yield* this.station(recipe.station);
+    for (const slot of [2, 0]) if (this.ctx.window.items[slot]) yield* this.click(slot, 0, 1);
+    yield* this.insert([...picks.keys()][0], batches, 0);
+    yield* this.expect(() => (this.ctx.window?.items[2]?.itemCount ?? 0) >= batches * recipe.count,
+      batches * recipe.ticks + 160, 'not cooked in time');
+    yield* this.click(2, 0, 1);
+    yield* this.expect(() => this.count(recipe.makes) >= target, 20, 'result not taken');
+    this.act('submit', 'smelt');
+    leave();
+    yield;
+  }
+
+  * cut({ recipe, batches, picks }) {
+    const target = this.count(recipe.makes) + batches * recipe.count, input = [...picks.keys()][0];
+    const leave = yield* this.station('stonecutter');
+    yield* this.insert(input, batches, 0);
+    const button = this.ctx.recipeBook.cutButton(input, recipe.makes);
+    if (button < 0) throw new Setback('stonecutter does not list ' + recipe.makes);
+    packets.write(this.ctx.client, 'enchant_item', { windowId: this.ctx.window.windowId, enchantment: button });
+    yield* this.expect(() => this.ctx.window?.items[1]?.name === recipe.makes, 20, 'no stonecutter result');
+    yield* this.click(1, 0, 1);
+    yield* this.expect(() => this.count(recipe.makes) >= target, 20, 'result not taken');
+    this.act('submit', 'stonecut');
+    leave();
+    yield;
+  }
+
+  * prepare({ dish, amount, takes, steps }, valid) {
+    const check = () => { if (!valid()) throw new Setback('order is gone'); };
+    const barrels = new Map();
+    for (const [item, wanted] of takes) {
+      const source = this.crew.sources.get(item);
+      if (source.barrel) {
+        const key = source.barrel.toString();
+        if (!barrels.has(key)) barrels.set(key, { source, wants: [] });
+        barrels.get(key).wants.push([item, wanted]);
+        continue;
+      }
+      check();
+      this.step = 'mine ' + item;
+      yield* this.mine(item, wanted, source);
+    }
+    for (const { source, wants } of barrels.values()) {
+      check();
+      this.step = 'supply ' + wants.map(([item]) => item);
+      yield* this.supply(source, wants);
+    }
+    for (const step of steps) {
+      check();
+      this.step = step.recipe.kind + ' ' + step.recipe.makes;
+      yield* this[step.recipe.kind](step);
+    }
+    this.step = null;
+    yield* this.expect(() => this.count(dish) >= amount, 10, 'made too few ' + dish);
+  }
+
+  * tidy(keep) {
+    const leave = yield* this.station('chest');
+    for (let slot = 9; slot <= 44; slot++) {
+      const stack = this.ctx.inventory[slot];
+      if (stack && !TOOLS.includes(stack.name) && !keep.has(stack.name)) yield* this.click(this.top() + wide(slot), 0, 1);
+    }
+    leave();
+    yield;
+    this.full = this.free() < 8;
+  }
+
+  // ----------------------------------------------------------------- orders
+
+  recipeFor(answers, amount) {
+    const version = this.crew.version + ':' + this.ctx.recipeBook.version;
+    if (this.known?.version !== version)
+      this.known = { version, best: methods(this.ctx.recipeBook.recipes(), this.crew.sources) };
+    let choice = null;
+    for (const item of answers ?? []) {
+      const next = plan(this.known.best, this.stock(), item, amount);
+      if (next && (!choice || next.seconds < choice.seconds)) choice = next;
+    }
+    return choice;
+  }
+
+  // Seated guests and shelf orders, soonest finished first.
+  jobs() {
+    const { entities, feast } = this.ctx, jobs = [], now = clock();
+    const add = job => {
+      if (this.crew.busy.has(job.key) || (this.failed.get(job.key) ?? 0) > 1) return;
+      const answers = feast.dishes[job.name];
+      if (!answers) {
+        if (!this.crew.unknown.has(job.name)) {
+          this.crew.unknown.add(job.name);
+          this.log('unknown-dish', { name: job.name });
+        }
+        return;
+      }
+      job.recipe = this.recipeFor(answers, job.amount);
+      if (job.recipe && now + (job.recipe.seconds + 5) * 20 <= job.deadline) jobs.push(job);
+    };
+    for (const guest of entities.values()) {
+      const match = guest.type !== 'player' && plain(guest.customName).match(WAITING);
+      if (!match) continue;
+      const key = '#' + match[1];
+      if (!this.crew.tickets.has(key)) this.crew.tickets.set(key, now);
+      add({ key, label: key + match[2], guest, name: match[2], amount: Number(match[3]),
+        deadline: this.crew.tickets.get(key) + PATIENCE_TICKS });
+    }
+    for (const [key, order] of this.crew.shelves) if (!order.done) add({ key, label: key + order.name, ...order });
+    return jobs.sort((a, b) => a.recipe.seconds - b.recipe.seconds);
+  }
+
+  waitingGuest() {
+    for (const guest of this.ctx.entities.values()) {
+      if (guest.type !== 'player' && /点餐/.test(guest.customName ?? '')
+        && Math.abs(guest.x - this.ctx.origin.x) < 24 && !this.crew.busy.has('counter' + guest.entityId)) return guest;
+    }
+    return null;
+  }
+
+  // A shelf order becomes known by opening the numbered barrel, like a player would.
+  unreadShelf() {
+    for (const label of this.ctx.entities.values()) {
+      const number = label.type === 'text_display' && plain(label.text).match(/^W(\d+)/)?.[1];
+      if (!number || Math.abs(label.x - this.ctx.origin.x) > 24) continue;
+      const key = 'W' + number;
+      if (this.crew.shelves.has(key) || this.crew.busy.has(key)) continue;
+      const pos = this.shelfBelow(label);
+      if (pos) return { key, pos };
+    }
+    return null;
+  }
+
+  shelfBelow(label) {
+    for (let dy = 0; dy < 3; dy++) for (const dz of [0, 1, -1]) for (const dx of [0, 1, -1]) {
+      const pos = new Vec3(Math.floor(label.x) + dx, Math.floor(label.y) - dy, Math.floor(label.z) + dz);
+      if (this.ctx.client.getBlock(pos)?.name === 'barrel') return pos;
+    }
+    return null;
+  }
+
+  beside(guest) {
+    return p => Math.hypot(guest.x - p.x, guest.z - p.z) < GUEST_REACH && Math.abs(guest.y - p.y) < 2;
+  }
+
+  * greet(guest) {
+    const key = 'counter' + guest.entityId;
+    this.crew.claim(key, this);
+    yield* this.goTo(guest, this.beside(guest), 'counter');
+    yield* this.aim(new Vec3(guest.x, guest.y + 1, guest.z));
+    if (/点餐/.test(guest.customName ?? '')) {
+      packets.useEntity(this.ctx.client, guest.entityId, { x: 0, y: 1, z: 0 });
+      this.act('entity-interact', 'take-order');
+      const taken = yield* this.until(() => !/点餐/.test(guest.customName ?? ''), 15);
+      this.log('greet', { taken });
+    }
+    this.crew.busy.delete(key);
+  }
+
+  * serve({ key, guest, name, amount, recipe }) {
+    const { entities } = this.ctx;
+    const waiting = () => entities.get(guest.entityId) === guest && plain(guest.customName).match(WAITING)?.[1] === key.slice(1);
+    yield* this.prepare(recipe, waiting);
+    yield* this.hold(recipe.dish, amount);
+    yield* this.goTo(guest, this.beside(guest), 'guest');
+    if (!waiting()) throw new Setback('order is gone');
+    yield* this.aim(new Vec3(guest.x, guest.y + 1, guest.z));
+    const before = this.count(recipe.dish);
+    packets.useEntity(this.ctx.client, guest.entityId, { x: 0, y: 1, z: 0 });
+    this.act('entity-interact', 'serve-order');
+    yield* this.expect(() => this.count(recipe.dish) < before && !waiting(), 30, 'guest refused ' + recipe.dish);
+    this.log('served', { ticket: key, name, item: recipe.dish, amount });
+  }
+
+  * readShelf({ key, pos }) {
+    this.crew.claim(key, this);
+    yield* this.openBlock(pos, 'shelf');
+    const match = titleOf(this.ctx.window).match(SHELF);
+    this.shut();
+    this.crew.busy.delete(key);
+    if (!match) throw new Setback('unreadable shelf title');
+    this.crew.shelves.set('W' + match[1], { pos, name: match[2], amount: Number(match[3]), deadline: clock() + 1500 });
+    this.log('delivery-order', { ticket: 'W' + match[1], name: match[2], amount: Number(match[3]) });
+    yield;
+  }
+
+  * stockShelf({ key, pos, name, amount, recipe }) {
+    const label = () => [...this.ctx.entities.values()].some(e => e.type === 'text_display'
+      && plain(e.text).match(/^W(\d+)/)?.[1] === key.slice(1));
+    yield* this.prepare(recipe, label);
+    yield* this.openBlock(pos, 'shelf');
+    if (titleOf(this.ctx.window).match(SHELF)?.[1] !== key.slice(1))
+      throw new Setback('shelf changed hands');
+    const before = this.count(recipe.dish);
+    yield* this.click(this.top() + wide(this.find(recipe.dish)), 0, 1);
+    yield* this.expect(() => before - this.count(recipe.dish) >= amount, 10, 'shelf refused ' + recipe.dish);
+    this.act('submit', 'fill-delivery');
+    this.crew.shelves.get(key).done = true;
+    this.log('shelved', { ticket: key, name, item: recipe.dish, amount });
+    this.shut();
+    yield;
+  }
+
+  // ----------------------------------------------------------------- script
+
+  * open() {
+    const { ctx } = this;
+    yield* this.expect(() => TOOLS.every(tool => ctx.inventory && this.ctx.hotbar.some(i => i?.name === tool)), 1200, 'no kitchen tools');
+    let kitchen = null;
+    for (let i = 0; i < 20 && !kitchen; i++) {
+      kitchen = surveyKitchen(this.ctx.client, this.ctx.origin, this.ctx.entities);
+      if (!kitchen) yield* this.pause(20);
+    }
+    if (!kitchen) throw new Setback('no resource wall in sight');
+    if (!crews.has(ctx.feast.dishes)) crews.set(ctx.feast.dishes, new Map());
+    const kitchens = crews.get(ctx.feast.dishes);
+    const key = ctx.client.worldName + '/' + kitchen.wall[0].pos;
+    // A crew forms at the opening bell; a later survey belongs to another match.
+    if (!(clock() - kitchens.get(key)?.opened < 1200)) {
+      kitchens.set(key, new Crew(kitchen, ctx.feast.practice));
+      this.log('kitchen', { wall: kitchen.wall.map(w => w.block), barrels: kitchen.barrels.length, stations: kitchen.stations.length });
+    }
+    this.crew = kitchens.get(key);
+    this.crew.release(this);
+  }
+
+  * work() {
+    if (!this.crew) yield* this.open();
+    for (;;) {
+      const barrel = [...this.crew.unread].find(pos => this.crew.claim('read' + pos, this));
+      if (barrel) {
+        try { yield* this.readBarrel(barrel); } finally { this.crew.unread.delete(barrel); }
+        continue;
+      }
+      yield;
+      if (this.crew.unread.size) continue;
+      if (this.free() < 8 && !this.full) { yield* this.tidy(new Set()); continue; }
+
+      const drill = this.crew.practice.shift();
+      if (drill) {
+        this.job = { key: 'drill-' + drill, label: 'practice ' + drill };
+        // Stock on hand does not count: the point is to go through the steps once.
+        const recipe = this.recipeFor([drill], this.count(drill) + 1);
+        if (!recipe) throw new Setback('no way to make it here');
+        const started = clock();
+        yield* this.prepare(recipe, () => true);
+        this.log('made', { item: drill, steps: recipe.steps.map(s => s.recipe.kind), ticks: clock() - started });
+        this.job = null;
+        continue;
+      }
+      const guest = this.waitingGuest();
+      if (guest) { yield* this.greet(guest); continue; }
+      const shelf = this.unreadShelf();
+      if (shelf) { yield* this.readShelf(shelf); continue; }
+      const [job] = this.jobs();
+      if (!job) { yield* this.pause(5); continue; }
+      this.job = job;
+      this.crew.claim(job.key, this);
+      yield* (job.guest ? this.serve(job) : this.stockShelf(job));
+      this.crew.busy.delete(job.key);
+      this.job = null;
+    }
+  }
+}
+
+function cookOrders(ctx) {
+  ctx.memory.cook ??= new Cook(new BlockMining(ctx.client.client, ctx.nextSequence), ctx.index);
+  return ctx.memory.cook.tick(ctx);
+}
+
+module.exports = { cookOrders, surveyKitchen, Cook, Crew, WAITING, SHELF };
