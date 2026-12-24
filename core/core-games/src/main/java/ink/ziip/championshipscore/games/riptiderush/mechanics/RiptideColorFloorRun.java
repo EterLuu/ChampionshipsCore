@@ -181,6 +181,10 @@ public final class RiptideColorFloorRun {
         return remainingTicks > 0 && --remainingTicks == 0;
     }
 
+    public int introRemaining() {
+        return introRemaining;
+    }
+
     public boolean preparing() {
         return introRemaining > 0;
     }
@@ -349,6 +353,10 @@ public final class RiptideColorFloorRun {
 
     public int roundNumber() {
         return round + 1;
+    }
+
+    public float progress() {
+        return Math.clamp((float) remainingTicks / durations.get(round), 0f, 1f);
     }
 
     public int remainingTicks() {

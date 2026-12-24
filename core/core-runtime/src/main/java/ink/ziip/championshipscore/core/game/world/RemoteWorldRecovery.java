@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.model.MatchMessages;
 import ink.ziip.championshipscore.protocol.transport.DeliveryDisposition;
 import ink.ziip.championshipscore.protocol.transport.MatchInboundMessage;
+import ink.ziip.championshipscore.redis.RedisFailureLog;
 import ink.ziip.championshipscore.redis.RedisMatchConsumer;
 import ink.ziip.championshipscore.spi.game.world.RemoteWorldReservation;
 import ink.ziip.championshipscore.spi.game.world.RemoteWorldReservation.Key;
@@ -92,13 +93,9 @@ public final class RemoteWorldRecovery implements AutoCloseable {
                                                 DeliveryDisposition.DEAD_LETTER);
                                     return receive(orphan, envelope.event());
                                 },
-                                error ->
-                                        plugin.getLogger()
-                                                .log(
-                                                        Level.SEVERE,
-                                                        "Remote world event consumer failure: "
-                                                                + route,
-                                                        error));
+                                new RedisFailureLog(
+                                        plugin.getLogger(),
+                                        "Remote world event consumer " + route));
         consumers.put(route, consumer);
         return consumer.start();
     }

@@ -18,6 +18,16 @@ final class PairedSchedule extends RoundSchedule {
     private final Map<ChampionshipTeam, Double> standings = new HashMap<>();
     private List<ChampionshipTeam> teams = List.of();
     private String failure;
+    private int simultaneous;
+    private final List<ChampionshipTeam> byes = new ArrayList<>();
+
+    private void appendDraw(List<TwoVTwoVector> pairs) {
+        var bye = FormalPairingScheduler.bye(teams, pairs);
+        for (int i = 0; i < pairs.size(); i += simultaneous) {
+            rounds.add(List.copyOf(pairs.subList(i, Math.min(i + simultaneous, pairs.size()))));
+            byes.add(i == 0 ? bye : null);
+        }
+    }
 
     PairedSchedule(RuntimePlugin plugin, ScheduleManager owner, GameTypeEnum game) {
         super(plugin, owner, game);
@@ -33,7 +43,8 @@ final class PairedSchedule extends RoundSchedule {
                         draw, FormalPairingScheduler.seededRounds(draw.size()));
         if (seeded.isEmpty()) return reject("Invalid paired roster: " + gameTypeEnum.name());
         teams = List.copyOf(draw);
-        rounds.addAll(seeded);
+        simultaneous = plan.rounds().getFirst().copies().indices().size();
+        seeded.forEach(this::appendDraw);
         rounds.forEach(pairs -> FormalPairingScheduler.rememberOpponents(pairs, opponents));
         return true;
     }
@@ -52,9 +63,7 @@ final class PairedSchedule extends RoundSchedule {
     @Override
     protected void announceMatchups(int number) {
         var pairs = rounds.get(number - 1);
-        scheduleManager
-                .presentation()
-                .announce(gameTypeEnum, number, pairs, FormalPairingScheduler.bye(teams, pairs));
+        scheduleManager.presentation().announce(gameTypeEnum, number, pairs, byes.get(number - 1));
     }
 
     @Override
@@ -69,7 +78,7 @@ final class PairedSchedule extends RoundSchedule {
                                 roundMap().copies(),
                                 subRound == 1,
                                 GameRunMode.EVENT);
-        var bye = FormalPairingScheduler.bye(teams, rounds.get(subRound - 1));
+        var bye = byes.get(subRound - 1);
         if (started != null && bye != null)
             plugin.getGameManager()
                     .getSpectatorManager()
@@ -102,7 +111,7 @@ final class PairedSchedule extends RoundSchedule {
                                     + (subRound + 1));
             return false;
         }
-        rounds.add(next);
+        appendDraw(next);
         FormalPairingScheduler.rememberOpponents(next, opponents);
         return true;
     }
@@ -111,6 +120,7 @@ final class PairedSchedule extends RoundSchedule {
     public void endSchedule() {
         super.endSchedule();
         rounds.clear();
+        byes.clear();
         standings.clear();
         opponents.clear();
         teams = List.of();

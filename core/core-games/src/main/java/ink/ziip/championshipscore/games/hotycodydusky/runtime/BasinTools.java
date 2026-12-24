@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.hotycodydusky.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.PlayerDecoy;
+import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
 import ink.ziip.championshipscore.games.hotycodydusky.mechanics.BasinLoot;
@@ -591,6 +592,7 @@ final class BasinTools {
         BasinLoot kind = BasinLoot.of(stack);
         if (kind == null) return false;
         if (!area.canUseBasinItem(player)) return true;
+        if (kind == BasinLoot.PEARL && !area.slot().getGameConfig().pearlEnabled()) return true;
         if (!area.activeWave()
                 && (kind == BasinLoot.CLOCK
                         || kind == BasinLoot.COMPASS
@@ -915,6 +917,7 @@ final class BasinTools {
         if (owner == null) return true;
         switch (shot.kind()) {
             case PEARL -> {
+                if (!area.slot().getGameConfig().pearlEnabled()) return true;
                 boolean wasJailed = isJailed(owner);
                 if (land(owner, at) && wasJailed) {
                     releasePrisonOnEscape(owner, owner.getLocation());
@@ -950,9 +953,10 @@ final class BasinTools {
         Location dest = candidate.toBlockLocation().add(0.5, 0, 0.5);
         for (int i = 0; i < 14; i++, dest.subtract(0, 1, 0)) {
             if (!area.insideBasin(area.arenaOf(p.getUniqueId()), dest)) return false;
-            if (!dest.getBlock().isPassable()
-                    || !dest.clone().add(0, 1, 0).getBlock().isPassable()
-                    || !dest.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) continue;
+            var safe =
+                    SpawnScatterUtil.supported(
+                            dest, at -> area.insideBasin(area.arenaOf(p.getUniqueId()), at));
+            if (safe == null || safe.getY() != dest.getY()) continue;
             dest.setDirection(p.getLocation().getDirection());
             return p.teleport(dest);
         }

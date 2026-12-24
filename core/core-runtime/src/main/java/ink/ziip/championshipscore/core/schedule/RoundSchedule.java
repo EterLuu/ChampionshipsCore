@@ -32,6 +32,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
     @Getter protected boolean enabled;
     protected long scheduleGeneration;
     private BukkitTask clock;
+    private Countdown pendingCountdown;
     private EventStartSelection selection;
     private Round round;
 
@@ -87,6 +88,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
     private void cancelClock() {
         if (clock != null) clock.cancel();
         clock = null;
+        pendingCountdown = null;
     }
 
     @Override
@@ -149,6 +151,7 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
                         first
                                 ? pacing.openingCountdownSeconds()
                                 : pacing.interRoundCountdownSeconds());
+        pendingCountdown = countdown;
         clock = plugin.getServer().getScheduler().runTaskTimer(plugin, countdown, 0L, 20L);
         prepared.whenComplete(
                 (ready, error) ->
@@ -367,5 +370,13 @@ public class RoundSchedule extends BaseManager implements FormalSchedule {
                     else endSchedule();
                 },
                 resultDisplayTicks(next));
+    }
+
+    boolean skipCountdown() {
+        var current = pendingCountdown;
+        if (!enabled || current == null || current.seconds < 0) return false;
+        current.seconds = 0;
+        current.run();
+        return true;
     }
 }

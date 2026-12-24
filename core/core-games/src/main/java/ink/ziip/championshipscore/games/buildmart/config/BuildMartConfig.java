@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.SourceAnchoredRowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.buildmart.geometry.BuildMartMapGeometry;
@@ -686,5 +687,10 @@ public class BuildMartConfig extends BaseGameConfig {
                 this.getSpectatorSpawnPoint(),
                 base == null ? null : base.getPortalPoint(),
                 this.getHubPortalPoint());
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        return FormalCapacity.teams(baseCount, "replication.count");
     }
 }

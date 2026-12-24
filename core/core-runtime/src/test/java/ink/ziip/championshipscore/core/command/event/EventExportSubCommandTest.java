@@ -66,7 +66,8 @@ class EventExportSubCommandTest {
                                     new String(
                                             exchange.getRequestBody().readAllBytes(),
                                             StandardCharsets.UTF_8));
-                        exchange.sendResponseHeaders(uploads.size() == 1 ? 503 : 204, -1);
+                        exchange.sendResponseHeaders(
+                                uploads.size() == 1 ? 503 : uploads.size() == 2 ? 409 : 204, -1);
                     }
                 });
         server.start();
@@ -96,9 +97,14 @@ class EventExportSubCommandTest {
             assertTrue(failed.message().contains(exported.toString()));
             assertTrue(failed.message().contains("/cc event export Red"));
             assertFalse(store.load().archived());
+            var conflict = command.write(store, active, snapshot, "Red");
+            assertTrue(conflict.warning());
+            assertTrue(conflict.message().contains("409"));
+            assertFalse(conflict.message().contains("安全重试"));
+            assertFalse(store.load().archived());
             assertFalse(command.write(store, active, snapshot, "Red").warning());
             assertTrue(store.load().archived());
-            assertEquals(2, uploads.size());
+            assertEquals(3, uploads.size());
             assertEquals(uploads.getFirst(), uploads.getLast());
             assertEquals(
                     "Red",
@@ -109,5 +115,21 @@ class EventExportSubCommandTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void resolutionOptionLeavesMultiWordTeamIntact() {
+        var options = EventExportSubCommand.parse("--resolution", "force-win", "Red", "Foxes");
+        assertEquals("Red Foxes", options.champion());
+        assertEquals("FORCE_WIN", options.resolution().name());
+        assertEquals(
+                "PLAYED",
+                EventExportSubCommand.parse("Red", "--resolution", "played").resolution().name());
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> EventExportSubCommand.parse("Red", "--resolution", "unknown"));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> EventExportSubCommand.parse("--resolution", "played"));
     }
 }

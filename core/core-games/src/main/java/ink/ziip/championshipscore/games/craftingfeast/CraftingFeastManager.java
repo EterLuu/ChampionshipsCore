@@ -101,7 +101,11 @@ public final class CraftingFeastManager
                 CraftingFeastSession::new) {
             @Override
             public boolean tryStartGame(List<ChampionshipTeam> teams, List<UUID> players) {
-                if (!CraftingFeastSession.validRoster(teams, getGameConfig().getRestaurants())
+                if (!CraftingFeastSession.validRoster(
+                                teams,
+                                hasCapacityOverride()
+                                        ? Integer.MAX_VALUE
+                                        : getGameConfig().getRestaurants())
                         || !getGameConfig().isPrepareReady()
                         || players == null
                         || players.size()

@@ -217,6 +217,7 @@ final class GamePreparation {
                 || stage == GameStageEnum.LOADING) return;
         if (start != null) seconds = finalSeconds(seconds);
         Run run = new Run(instance.captureGameGeneration(), revision, Math.max(0, seconds));
+        run.finalCountdown = start != null;
         countdown = run;
         try {
             instance.timerBar.clear();
@@ -378,6 +379,7 @@ final class GamePreparation {
         final int duration;
         int remaining;
         boolean interactive;
+        boolean finalCountdown;
         List<List<String>> rules = List.of();
         int lastSection = -1;
         BukkitTask task;
@@ -397,5 +399,41 @@ final class GamePreparation {
             tick = null;
             if (task != null) task.cancel();
         }
+    }
+
+    boolean skipIntroduction() {
+        requireMain();
+        var run = introduction;
+        if (run == null || run.stopped || run.tick == null || !currentIntroduction(run))
+            return false;
+        run.remaining = 0;
+        run.tick.run();
+        return true;
+    }
+
+    boolean fastForwardCountdown(int toSeconds) {
+        requireMain();
+        var run = countdown;
+        if (toSeconds < 0
+                || run == null
+                || run.stopped
+                || run.tick == null
+                || toSeconds > run.remaining
+                || !currentCountdown(run)) return false;
+        if (run.finalCountdown && toSeconds < 5) {
+            instance.timerBar.clear();
+            if (run.remaining >= 5)
+                instance.countdownBlockDisappearance.start(Math.max(1, toSeconds));
+            if (toSeconds == 0) instance.countdownBlockDisappearance.finishNow();
+            if (!currentCountdown(run)) return false;
+        }
+        run.remaining = toSeconds;
+        run.tick.run();
+        return true;
+    }
+
+    private static void requireMain() {
+        if (!org.bukkit.Bukkit.isPrimaryThread())
+            throw new IllegalStateException("Match preparation requires the server thread");
     }
 }

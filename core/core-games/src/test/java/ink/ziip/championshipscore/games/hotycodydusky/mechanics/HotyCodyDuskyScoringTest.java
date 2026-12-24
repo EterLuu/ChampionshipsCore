@@ -68,11 +68,20 @@ class HotyCodyDuskyScoringTest {
     }
 
     @Test
-    void eliminationsAndWipesUseIndependentCountsAndRates() {
-        assertEquals(66, HotyCodyDuskyScoring.eliminationSurvivorAward(3, 2, 12, 15));
-        assertEquals(30, HotyCodyDuskyScoring.eliminationSurvivorAward(-1, 2, 12, 15));
-        assertEquals(36, HotyCodyDuskyScoring.eliminationSurvivorAward(3, -1, 12, 15));
-        assertEquals(30, HotyCodyDuskyScoring.eliminationSurvivorAward(3, 2, -1, 15));
-        assertEquals(36, HotyCodyDuskyScoring.eliminationSurvivorAward(3, 2, 12, -1));
+    void crowdedWavePaysOnceAcrossBatchesAndRejectsStaleGenerations() {
+        var awards = new HotyCodyDuskyScoring.Settlement();
+        var first = new HotyCodyDuskyScoring.WaveKey(12, 1);
+        var next = new HotyCodyDuskyScoring.WaveKey(13, 1);
+        awards.begin(first);
+        awards.record(first, 11, 0);
+        awards.record(first, 8, 2);
+        assertEquals(30, awards.settle(first, 15, 15).orElseThrow());
+        awards.begin(first);
+        assertTrue(awards.settle(first, 15, 15).isEmpty());
+        awards.begin(next);
+        awards.record(first, 1, 1);
+        assertTrue(awards.settle(first, 12, 15).isEmpty());
+        awards.record(next, 19, 0);
+        assertEquals(12, awards.settle(next, 12, 15).orElseThrow());
     }
 }

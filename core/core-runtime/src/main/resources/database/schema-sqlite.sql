@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS teams
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     colorName TEXT NOT NULL,
-    colorCode TEXT NOT NULL
+    colorCode TEXT NOT NULL,
+    entrantKind TEXT NOT NULL DEFAULT 'HUMAN'
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_teams_name ON teams (LOWER(name));
 CREATE UNIQUE INDEX IF NOT EXISTS uq_teams_color_name ON teams (LOWER(colorName));
@@ -205,6 +206,7 @@ CREATE TABLE IF NOT EXISTS cc_active_event
     archived INTEGER NOT NULL DEFAULT 0,
     gamesJson TEXT NOT NULL,
     roundMultipliersJson TEXT NOT NULL,
+    finaleJson TEXT NULL,
     updatedAt INTEGER NOT NULL,
     PRIMARY KEY (id)
 );

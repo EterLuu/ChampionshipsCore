@@ -44,9 +44,13 @@ public enum BasinLoot {
     TOTEM(Material.TOTEM_OF_UNDYING, 0);
 
     public static List<BasinLoot> pool(boolean extended) {
-        return extended
-                ? List.of(values())
-                : List.copyOf(java.util.EnumSet.range(MUSHROOM, COBWEB));
+        return pool(extended, false);
+    }
+
+    public static List<BasinLoot> pool(boolean extended, boolean allowPearl) {
+        var pool = java.util.EnumSet.range(MUSHROOM, extended ? TOTEM : COBWEB);
+        if (!allowPearl) pool.remove(PEARL);
+        return List.copyOf(pool);
     }
 
     public static final int SPAWN_INTERVAL = 5;

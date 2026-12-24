@@ -11,7 +11,9 @@ import ink.ziip.championshipscore.core.config.message.ServerMessages;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.test.TestIdentityRegistry.BindingSnapshot;
 import ink.ziip.championshipscore.core.test.TestSessionManager;
+import ink.ziip.championshipscore.core.test.TestTelemetryPublisher;
 import ink.ziip.championshipscore.core.test.auth.TestAuthGateway;
+import ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel;
 import ink.ziip.championshipscore.platform.bukkit.text.ChatMessageText;
 import ink.ziip.championshipscore.platform.bukkit.text.CrossServerChatText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -35,6 +37,7 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.projectiles.ProjectileSource;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -174,8 +177,20 @@ public class PlayerListener extends BaseListener {
                         : testSessions.observePreLogin(
                                 event.getName(), event.getUniqueId(), java.time.Instant.now());
         if (testLogin.status() == TestAuthGateway.PreLoginStatus.REJECTED) {
-            rejectIdentity(event);
-            return;
+            ChampionshipTeam assignedTeam =
+                    plugin.getTeamManager() == null
+                            ? null
+                            : plugin.getTeamManager().getTeamByPlayer(event.getUniqueId());
+            boolean allowFormalAssignedBot =
+                    testSessions != null
+                            && !testSessions.isEnabled()
+                            && plugin.isPreJoinedOrConfirmedBot(event.getUniqueId())
+                            && assignedTeam != null
+                            && assignedTeam.isBotTeam();
+            if (!allowFormalAssignedBot) {
+                rejectIdentity(event);
+                return;
+            }
         }
         PendingLogins.Login login;
         if (testLogin.status() == TestAuthGateway.PreLoginStatus.ACCEPTED) {
@@ -327,10 +342,40 @@ public class PlayerListener extends BaseListener {
         if (area != null) area.publishTestState(player);
     }
 
+    void confirmFormalBotLogin(Player player) {
+        if (!current(player) || !plugin.isFormalBot(player.getUniqueId())) return;
+        replayFormalBotState(player);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChannelReady(PlayerRegisterChannelEvent event) {
+        if (!TestTelemetryChannel.BOT_STATE_CHANNEL.equals(event.getChannel())) return;
+        Player player = event.getPlayer();
+        if (current(player) && plugin.isFormalBot(player.getUniqueId())) {
+            replayFormalBotState(player);
+        }
+    }
+
+    private void replayFormalBotState(Player player) {
+        var games = plugin.getGameManager();
+        var area = games == null ? null : games.getBasePlayerArea(player.getUniqueId());
+        if (area == null && games != null)
+            area = games.getSpectatorManager().areaOf(player.getUniqueId());
+        if (area != null) {
+            area.publishTestState(player);
+            return;
+        }
+        var votes = plugin.getVoteManager();
+        if (TestTelemetryPublisher.replayActiveFinale(plugin, player)) return;
+        String lobbyPhase = votes != null && votes.isVoting() ? "VOTING" : "WAITING";
+        TestTelemetryPublisher.replayFormalBotLobby(plugin, player, lobbyPhase);
+    }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerQuit(PlayerQuitEvent event) {
         onlinePlayerCount.updateAndGet(current -> Math.max(0, current - 1));
         Player player = event.getPlayer();
+        plugin.clearFormalBotSession(player);
         var login = takePending(player);
         PlayerPresentation presentation = presentation(player);
         event.quitMessage(

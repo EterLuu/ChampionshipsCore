@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ParkourWarriorMessages;
 import ink.ziip.championshipscore.core.game.instance.multiteam.RaceCompletion;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
+import ink.ziip.championshipscore.core.game.session.PresentationLease;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -14,7 +15,6 @@ import ink.ziip.championshipscore.games.parkourwarrior.model.CCSelection;
 import ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckPointTypeEnum;
 import ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckpoint;
 import ink.ziip.championshipscore.games.parkourwarrior.presentation.ParkourWarriorSidebar;
-import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -52,6 +52,35 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     }
 
     private boolean timedOut;
+    private boolean suddenDeath;
+    private long roundGeneration;
+    private PresentationLease collisions;
+
+    boolean terminal(UUID id) {
+        var runner = runners.get(id);
+        return runner != null && runner.terminal();
+    }
+
+    private void invalidateRecovery() {
+        roundGeneration++;
+        suddenDeath = false;
+        backConfirmUntil.clear();
+    }
+
+    boolean eliminateOnFailure(Player player) {
+        if (!suddenDeath || stage() != GameStageEnum.PROGRESS || !current()) return false;
+        UUID id = player.getUniqueId();
+        var runner = runners.get(id);
+        if (runner != null && runner.eliminate()) {
+            backConfirmUntil.remove(id);
+            plugin.getGameManager()
+                    .getSpectatorManager()
+                    .enterParticipantSpectator(player, slot, spectatorSpawn());
+            hideAndShowPlayer(player);
+            checkCompletion();
+        }
+        return true;
+    }
 
     /** PROGRESS start of the current run; the zero point for DAILY fastest-finish records. */
     private long progressStartTick = -1L;
@@ -117,7 +146,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         return current()
                 && stage() == GameStageEnum.PROGRESS
                 && isGameplayParticipant(player)
-                && !isFinishedPlayer(player.getUniqueId());
+                && !terminal(player.getUniqueId());
     }
 
     private void enterCheckpoint(Player player, PKWCheckpoint checkpoint, ParkourRunner runner) {
@@ -239,7 +268,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
 
     @Override
     protected void checkCompletion() {
-        if (RaceCompletion.ready(slot, this::isFinishedPlayer)) finishBout();
+        if (RaceCompletion.ready(slot, this::terminal)) finishBout();
     }
 
     @Override
@@ -265,7 +294,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     }
 
     public synchronized void requestBackToMainSpawnPoint(Player player) {
-        if (!canAdvance(player)) return;
+        if (!canAdvance(player) || eliminateOnFailure(player)) return;
         UUID uuid = player.getUniqueId();
         var runner = runners.get(uuid);
         if (runner == null || runner.current() == null) return;
@@ -282,7 +311,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     }
 
     public synchronized void backToMainSpawnPoint(Player player) {
-        if (!canAdvance(player)) return;
+        if (!canAdvance(player) || eliminateOnFailure(player)) return;
         UUID uuid = player.getUniqueId();
         var runner = runners.get(uuid);
         if (runner == null || runner.current() == null) return;
@@ -371,6 +400,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
 
     @Override
     public void prepareBout(int index) {
+        invalidateRecovery();
         runners.clear();
         for (UUID id : participants())
             runners.put(id, new ParkourRunner(config.getPlayerSpawnPoint()));
@@ -392,7 +422,9 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                             MessageConfig.logText(
                                     "logs.games.ParkourWarrior.visibility.teammates-only"));
 
-        plugin.getTeamManager().setCollision(false);
+        if (collisions != null) collisions.close();
+        collisions = new PresentationLease();
+        for (var team : teams()) collisions.disableCollision(team.getTeam());
 
         audience.preparation(ParkourWarriorMessages.PARKOUR_WARRIOR_START_PREPARATION);
 
@@ -431,11 +463,9 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                                                         "%time%",
                                                         String.valueOf(suddenDeathWarning)));
                             }
-                            if (seconds
-                                    == config.games()
-                                            .parkourWarrior()
-                                            .rules()
-                                            .suddenDeathSeconds()) {
+                            if (!suddenDeath && suddenDeathWarning <= 0 && seconds > 0) {
+                                suddenDeath = true;
+                                backConfirmUntil.clear();
                                 audience.actionBar(
                                         ParkourWarriorMessages.PARKOUR_WARRIOR_START_SUDDEN_DEATH);
                                 audience.title(
@@ -498,7 +528,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
 
     public void hideAndShowPlayer(Player player) {
         UUID uuid = player.getUniqueId();
-        boolean activeRunner = visibilityActive && contains(uuid) && !isFinishedPlayer(uuid);
+        boolean activeRunner = visibilityActive && contains(uuid) && !terminal(uuid);
         if (activeRunner) hideOnlinePlayers(player);
         else showOnlinePlayers(player);
         plugin.getVisibilityManager().reconcilePlayer(uuid);
@@ -524,6 +554,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     }
 
     public void teleportPlayerToSpawnPoint(Player player, boolean broadcast) {
+        if (terminal(player.getUniqueId()) || eliminateOnFailure(player)) return;
         player.teleport(spawn(player.getUniqueId()));
         if (broadcast) {
             String name = CoreMessages.formatPlayerName(plugin, player);
@@ -537,24 +568,14 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     private boolean visibilityActive;
 
     private void releaseVisibility() {
+        invalidateRecovery();
+        if (collisions != null) {
+            collisions.close();
+            collisions = null;
+        }
         if (!visibilityActive) return;
         plugin.getVisibilityManager().releaseAll(participants(), visibilityOwner);
         visibilityActive = false;
-        // Concurrent DAILY copies share the global collision switch; only the last running copy may
-        // restore it, otherwise players of the still-running copy would start pushing each other.
-        boolean anotherCopyRunning =
-                plugin
-                        .getGameManager()
-                        .manager(GameModule.PARKOUR_WARRIOR)
-                        .getRuntimeInstances()
-                        .stream()
-                        .anyMatch(
-                                area ->
-                                        area != slot
-                                                && area.activeSession()
-                                                        instanceof ParkourWarriorSession other
-                                                && other.visibilityActive);
-        if (!anotherCopyRunning) plugin.getTeamManager().setCollision(true);
     }
 
     @Override
@@ -580,7 +601,18 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         event.getDrops().clear();
         event.setDroppedExp(0);
 
-        slot.scheduleParticipantRespawn(player, () -> handlePlayerJoin(player));
+        long generation = roundGeneration;
+        var phase = stage();
+        slot.scheduleParticipantRespawn(
+                player,
+                () -> {
+                    if (generation != roundGeneration
+                            || !current()
+                            || (phase == GameStageEnum.PROGRESS && phase != stage())) return;
+                    if (!terminal(player.getUniqueId()) && eliminateOnFailure(player)) return;
+                    handlePlayerJoin(player);
+                });
+        eliminateOnFailure(player);
     }
 
     @Override
@@ -590,7 +622,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
     public void handlePlayerJoin(@NotNull Player player) {
         if (slot.notAreaPlayer(player)) return;
         GameStageEnum stage = stage();
-        if (shouldRestoreFinishedPlayerAsSpectator(stage, isFinishedPlayer(player.getUniqueId()))) {
+        if (shouldRestoreFinishedPlayerAsSpectator(stage, terminal(player.getUniqueId()))) {
             plugin.getGameManager()
                     .getSpectatorManager()
                     .enterParticipantSpectator(player, slot, spectatorSpawn());

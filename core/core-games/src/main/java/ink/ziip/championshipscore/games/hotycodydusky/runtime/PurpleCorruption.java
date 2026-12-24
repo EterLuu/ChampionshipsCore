@@ -381,10 +381,8 @@ final class PurpleCorruption {
                             previous != null
                                     && area.holdsFish(previous)
                                     && area.arenaOf(previous.getUniqueId()) == area.arenaOf(id);
-                    area.infect(p, false);
-                    if (area.holdsFish(p) && sourceWasHolding) {
-                        area.shedFish(previous);
-                    }
+                    if (sourceWasHolding) area.transferInfection(previous, p);
+                    else area.infect(p, false);
                     forget(id);
                 } else {
                     exposure.put(id, level);

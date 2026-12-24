@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.FourArenaConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -150,5 +151,33 @@ public class LaserShowdownConfig extends FourArenaConfig {
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
         return GameSpawnResolver.firstSectionLocation(this, this.getPlayerSpawnPoints());
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(List<Integer> selected) {
+        if (playerSpawnPoints == null || selected.isEmpty())
+            return FormalCapacity.players(0, "player-spawn-points");
+        var keys =
+                playerSpawnPoints.getKeys(false).stream()
+                        .sorted(String.CASE_INSENSITIVE_ORDER)
+                        .toList();
+        int min = Integer.MAX_VALUE;
+        String path = "player-spawn-points";
+        for (int index : selected) {
+            String key = hasCopyLayout() ? "area1" : index < keys.size() ? keys.get(index) : null;
+            if (key == null) return FormalCapacity.players(0, path);
+            int count =
+                    FormalCapacity.distinct(LocationConfig.readList(playerSpawnPoints.get(key)));
+            if (count < min) {
+                min = count;
+                path = "player-spawn-points." + key;
+            }
+        }
+        return FormalCapacity.players((long) min * selected.size(), path);
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        return formalCapacity(java.util.stream.IntStream.range(0, selectedArenas).boxed().toList());
     }
 }

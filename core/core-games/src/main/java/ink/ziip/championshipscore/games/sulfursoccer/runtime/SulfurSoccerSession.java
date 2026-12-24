@@ -5,6 +5,8 @@ import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.SulfurSoccerMessages;
+import ink.ziip.championshipscore.core.finale.FinaleOutcome;
+import ink.ziip.championshipscore.core.finale.FinaleResolution;
 import ink.ziip.championshipscore.core.game.flow.MultiBoutMatchFlow;
 import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
@@ -83,11 +85,15 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
     /** Original smooth-quartz goal blocks, restored when this match leaves the field. */
     private final Map<Vector, Material> originalGoalBlocks = new LinkedHashMap<>();
 
+    private final String eventId;
+    private FinaleResolution resolution = FinaleResolution.PLAYED;
+
     public SulfurSoccerSession(SessionContext<SulfurSoccerConfig> request) {
         super(
                 request,
                 new MultiBoutMatchFlow(s -> ((SulfurSoccerSession) s).champion != null, true));
         ballKey = new NamespacedKey(plugin, "sulfursoccer_ball");
+        eventId = FinaleOutcome.eventId(plugin, context);
     }
 
     @Override
@@ -146,6 +152,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                 || stage() == GameStageEnum.WAITING
                 || stage() == GameStageEnum.END
                 || (!team.equals(rightTeam()) && !team.equals(leftTeam()))) return false;
+        resolution = FinaleResolution.FORCE_WIN;
         champion = team;
         if (stage() == GameStageEnum.PROGRESS) finishBout();
         else settle();
@@ -349,7 +356,8 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
 
     private void assignSpawns(ChampionshipTeam team, List<Location> points) {
         int index = 0;
-        for (UUID player : team.getMembers()) spawns.put(player, points.get(index++).clone());
+        for (UUID player : team.getMembers())
+            spawns.put(player, points.get(index++ % points.size()).clone());
     }
 
     List<Player> players() {
@@ -849,6 +857,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
     @Override
     protected void beforeSettlement() {
         if (stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END) return;
+        FinaleOutcome.record(plugin, eventId, slot.getGameTypeEnum(), champion, resolution);
         if (champion != null) {
             int points = config.games().sulfurSoccer().scoring().championTeamPoints();
             if (points > 0) slot.addPlayerPointsToAllTeamMembers(champion, points);

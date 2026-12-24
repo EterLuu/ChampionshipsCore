@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.worker;
 
+import ink.ziip.championshipscore.platform.bukkit.anticheat.VulcanBotExemptionBridge;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
@@ -9,6 +10,7 @@ import ink.ziip.championshipscore.platform.bukkit.world.ManagedWorldService;
 import ink.ziip.championshipscore.platform.bukkit.world.lifecycle.FoliaWorldLifecycleBridge;
 import ink.ziip.championshipscore.platform.bukkit.world.portal.MultiWorldPortalRouter;
 import ink.ziip.championshipscore.protocol.GameType;
+import ink.ziip.championshipscore.redis.RedisFailureLog;
 import ink.ziip.championshipscore.redis.RedisMatchConsumer;
 import ink.ziip.championshipscore.redis.RedisMatchTransport;
 import ink.ziip.championshipscore.worker.command.WorkerPlayCommand;
@@ -34,6 +36,10 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 
 /** Dedicated Folia execution plugin. ChampionshipsCore remains the authoritative control plane. */
@@ -59,6 +65,7 @@ public final class WorldWorkerPlugin extends JavaPlugin {
 
     private WorkerVisibilityManager visibility;
     private SpectatorProtocolGateway playerPackets;
+    private VulcanBotExemptionBridge vulcanBotExemption;
 
     public ServerTickClock gameTime() {
         return gameTime;
@@ -99,6 +106,22 @@ public final class WorldWorkerPlugin extends JavaPlugin {
         if (workerConfig.testEnabled())
             ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.register(
                     this);
+        ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.registerBotState(
+                this);
+        vulcanBotExemption =
+                new VulcanBotExemptionBridge(
+                        this,
+                        player -> {
+                            var current = registry;
+                            if (current == null) return false;
+                            var session = current.session(player.getUniqueId());
+                            return session != null
+                                    && session.audience()
+                                            .isAuthorizedBot(
+                                                    player.getUniqueId(),
+                                                    System.currentTimeMillis());
+                        });
+        vulcanBotExemption.register();
         movementAuthority = new MovementAuthority();
         movementAuthority.register(this);
         scheduler = new PlatformScheduler(this);
@@ -122,7 +145,27 @@ public final class WorldWorkerPlugin extends JavaPlugin {
                             WorkerMenuService::isReadOnly);
             managed = new ManagedWorldService(this, new FoliaWorldLifecycleBridge(this));
             router = new PluginMessagePlayerRouter(this, workerConfig.proxyChannel());
-            for (GameType game : GameType.values()) slots.add(slot(workerConfig.forGame(game)));
+            connectSlots(0, new RedisFailureLog(getLogger(), "Worker Redis connect"));
+        } catch (RuntimeException error) {
+            initializationFailed(error);
+        }
+    }
+
+    private void initializationFailed(Throwable error) {
+        getLogger().log(Level.SEVERE, "World worker initialization failed", error);
+        getServer().getPluginManager().disablePlugin(this);
+    }
+
+    private static final int START_RETRIES = 4;
+
+    private void connectSlots(int attempt, RedisFailureLog log) {
+        if (!isEnabled()) return;
+        try {
+            while (slots.size() < GameType.values().length) {
+                var game = GameType.values()[slots.size()];
+                slots.add(slot(workerConfig.forGame(game)));
+            }
+            log.recovered();
             registry = directory.dispatcher();
             visibility = new WorkerVisibilityManager(this, registry, playerPackets);
             var controls = new WorkerPlayCommand(registry);
@@ -153,8 +196,10 @@ public final class WorldWorkerPlugin extends JavaPlugin {
                             () -> slots.stream().allMatch(slot -> slot.registry().idle()));
             scheduler.runGlobalTimer(fallback::poll, 200, 100);
         } catch (IOException | RuntimeException error) {
-            getLogger().log(Level.SEVERE, "World worker initialization failed", error);
-            getServer().getPluginManager().disablePlugin(this);
+            if (attempt < START_RETRIES && RedisFailureLog.transientFailure(error)) {
+                log.accept(error);
+                scheduler.runGlobalLater(() -> connectSlots(attempt + 1, log), 20L << attempt);
+            } else initializationFailed(error);
         }
     }
 
@@ -186,36 +231,63 @@ public final class WorldWorkerPlugin extends JavaPlugin {
     private Slot slot(WorkerConfig config) throws IOException {
         var controller = new WorkerWorldController(this, config);
         var transport = new RedisMatchTransport(config.redis());
-        var data = WorkerStorageMigration.directory(getDataFolder().toPath(), config.slotId());
-        var journal = new WorkerMatchJournal(data.resolve("matches"), config.slotId());
-        var outbox =
-                new DurableEventOutbox(
-                        transport, data.resolve("outbox"), this::stagingFailed, journal);
-        outbox.initialize();
-        var local =
-                new WorkerMatchRegistry(
-                        directory,
-                        this,
-                        movementAuthority,
-                        config,
-                        outbox,
-                        router,
-                        transport::lobbyReady,
-                        controller,
-                        journal);
-        var consumer =
-                new RedisMatchConsumer(
-                        config.redis(),
-                        config.consumer(),
-                        config.redis().commandStream(),
-                        new WorkerPresentations(transport::fetchPresentation, local::handle),
-                        error ->
-                                getLogger()
-                                        .log(
-                                                Level.SEVERE,
-                                                "Redis command failure: " + config.slotId(),
-                                                error));
-        return new Slot(config, controller, local, outbox, consumer);
+        var target = new AtomicReference<WorkerMatchRegistry>();
+        RedisMatchConsumer consumer = null;
+        try {
+            consumer =
+                    new RedisMatchConsumer(
+                            config.redis(),
+                            config.consumer(),
+                            config.redis().commandStream(),
+                            new WorkerPresentations(
+                                    transport::fetchPresentation,
+                                    delivery -> target.get().handle(delivery)),
+                            new RedisFailureLog(getLogger(), "Redis commands " + config.slotId()));
+            var data = WorkerStorageMigration.directory(getDataFolder().toPath(), config.slotId());
+            var journal = new WorkerMatchJournal(data.resolve("matches"), config.slotId());
+            var outbox =
+                    new DurableEventOutbox(
+                            transport, data.resolve("outbox"), this::stagingFailed, journal);
+            outbox.initialize();
+            var local =
+                    new WorkerMatchRegistry(
+                            directory,
+                            this,
+                            movementAuthority,
+                            config,
+                            outbox,
+                            router,
+                            transport::lobbyReady,
+                            controller,
+                            journal);
+            target.set(local);
+            return new Slot(config, controller, local, outbox, consumer);
+        } catch (IOException | RuntimeException failure) {
+            if (consumer != null) consumer.close();
+            transport.close();
+            throw failure;
+        }
+    }
+
+    private CompletionStage<Void> startConsumer(Slot slot, int attempt, RedisFailureLog log) {
+        if (!isEnabled())
+            return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
+        return slot.consumer()
+                .start()
+                .thenRun(log::recovered)
+                .exceptionallyCompose(
+                        error -> {
+                            if (!isEnabled()
+                                    || attempt >= START_RETRIES
+                                    || !RedisFailureLog.transientFailure(error))
+                                return CompletableFuture.failedFuture(error);
+                            log.accept(error);
+                            return CompletableFuture.runAsync(
+                                            () -> {},
+                                            CompletableFuture.delayedExecutor(
+                                                    1L << attempt, TimeUnit.SECONDS))
+                                    .thenCompose(v -> startConsumer(slot, attempt + 1, log));
+                        });
     }
 
     private void start(Slot slot) {
@@ -228,7 +300,10 @@ public final class WorldWorkerPlugin extends JavaPlugin {
                         ready -> {
                             if (!ready || !isEnabled())
                                 throw new IllegalStateException("Slot recovery incomplete");
-                            return slot.consumer().start();
+                            return startConsumer(
+                                    slot,
+                                    0,
+                                    new RedisFailureLog(getLogger(), "Redis startup " + game));
                         })
                 .whenComplete(
                         (ignored, failure) -> {
@@ -316,6 +391,10 @@ public final class WorldWorkerPlugin extends JavaPlugin {
                     }
                 }
             }
+        }
+        if (vulcanBotExemption != null) {
+            vulcanBotExemption.close();
+            vulcanBotExemption = null;
         }
         if (movementAuthority != null) movementAuthority.close();
         if (playerPackets != null) playerPackets.close();

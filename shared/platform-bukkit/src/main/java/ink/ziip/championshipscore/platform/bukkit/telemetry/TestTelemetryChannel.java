@@ -12,12 +12,17 @@ import java.util.logging.Level;
 /** Called on the target connection's owning thread. Authorization is rechecked at delivery. */
 public final class TestTelemetryChannel {
     public static final String NAME = "cc:test_telemetry";
+    public static final String BOT_STATE_CHANNEL = "cc:bot_state";
     private static final Gson JSON = new Gson();
 
     private TestTelemetryChannel() {}
 
     public static void register(Plugin plugin) {
         plugin.getServer().getMessenger().registerOutgoingPluginChannel(plugin, NAME);
+    }
+
+    public static void registerBotState(Plugin plugin) {
+        plugin.getServer().getMessenger().registerOutgoingPluginChannel(plugin, BOT_STATE_CHANNEL);
     }
 
     public record Frame(
@@ -34,7 +39,43 @@ public final class TestTelemetryChannel {
             Integer timerRemaining,
             Long serverTick,
             Boolean movementFrozen,
-            Boolean ruleIntroduction) {
+            Boolean ruleIntroduction,
+            Boolean finale,
+            Boolean participant) {
+        public Frame(
+                int v,
+                String source,
+                String game,
+                String map,
+                String phase,
+                int round,
+                String role,
+                long ts,
+                String stage,
+                Integer totalRounds,
+                Integer timerRemaining,
+                Long serverTick,
+                Boolean movementFrozen,
+                Boolean ruleIntroduction) {
+            this(
+                    v,
+                    source,
+                    game,
+                    map,
+                    phase,
+                    round,
+                    role,
+                    ts,
+                    stage,
+                    totalRounds,
+                    timerRemaining,
+                    serverTick,
+                    movementFrozen,
+                    ruleIntroduction,
+                    null,
+                    null);
+        }
+
         public Frame(
                 int v,
                 String source,
@@ -147,11 +188,129 @@ public final class TestTelemetryChannel {
             Long serverTick,
             Boolean movementFrozen,
             Boolean ruleIntroduction) {
+        sendToChannel(
+                NAME,
+                plugin,
+                enabled,
+                player,
+                leased,
+                source,
+                game,
+                map,
+                phase,
+                round,
+                spectator,
+                stage,
+                totalRounds,
+                timerRemaining,
+                serverTick,
+                movementFrozen,
+                ruleIntroduction,
+                null,
+                null);
+    }
+
+    public static void sendBotState(
+            Plugin plugin,
+            Player player,
+            Predicate<Player> authorized,
+            String source,
+            String game,
+            String map,
+            String phase,
+            int round,
+            boolean spectator,
+            String stage,
+            Integer totalRounds,
+            Integer timerRemaining,
+            Long serverTick,
+            Boolean movementFrozen,
+            Boolean ruleIntroduction) {
+        sendBotState(
+                plugin,
+                player,
+                authorized,
+                source,
+                game,
+                map,
+                phase,
+                round,
+                spectator,
+                stage,
+                totalRounds,
+                timerRemaining,
+                serverTick,
+                movementFrozen,
+                ruleIntroduction,
+                null,
+                null);
+    }
+
+    public static void sendBotState(
+            Plugin plugin,
+            Player player,
+            Predicate<Player> authorized,
+            String source,
+            String game,
+            String map,
+            String phase,
+            int round,
+            boolean spectator,
+            String stage,
+            Integer totalRounds,
+            Integer timerRemaining,
+            Long serverTick,
+            Boolean movementFrozen,
+            Boolean ruleIntroduction,
+            Boolean finale,
+            Boolean participant) {
+        sendToChannel(
+                BOT_STATE_CHANNEL,
+                plugin,
+                true,
+                player,
+                authorized,
+                source,
+                game,
+                map,
+                phase,
+                round,
+                spectator,
+                stage,
+                totalRounds,
+                timerRemaining,
+                serverTick,
+                movementFrozen,
+                ruleIntroduction,
+                finale,
+                participant);
+    }
+
+    private static void sendToChannel(
+            String channel,
+            Plugin plugin,
+            boolean enabled,
+            Player player,
+            Predicate<Player> authorized,
+            String source,
+            String game,
+            String map,
+            String phase,
+            int round,
+            boolean spectator,
+            String stage,
+            Integer totalRounds,
+            Integer timerRemaining,
+            Long serverTick,
+            Boolean movementFrozen,
+            Boolean ruleIntroduction,
+            Boolean finale,
+            Boolean participant) {
         if (!enabled || player == null || !plugin.isEnabled()) return;
         try {
             if (!player.isOnline()
                     || plugin.getServer().getPlayer(player.getUniqueId()) != player
-                    || !leased.test(player)) return;
+                    || !authorized.test(player)) return;
             var frame =
                     new Frame(
                             1,
@@ -167,11 +326,14 @@ public final class TestTelemetryChannel {
                             timerRemaining,
                             serverTick,
                             movementFrozen,
-                            ruleIntroduction);
+                            ruleIntroduction,
+                            finale,
+                            participant);
             player.sendPluginMessage(
-                    plugin, NAME, JSON.toJson(frame).getBytes(StandardCharsets.UTF_8));
+                    plugin, channel, JSON.toJson(frame).getBytes(StandardCharsets.UTF_8));
         } catch (RuntimeException failure) {
-            plugin.getLogger().log(Level.WARNING, "Test telemetry delivery failed", failure);
+            plugin.getLogger()
+                    .log(Level.WARNING, "Telemetry delivery failed on " + channel, failure);
         }
     }
 }

@@ -28,10 +28,14 @@ public final class TeamLaneVenue extends PartitionedGridVenue {
     }
 
     public <T> Map<T, Integer> assign(List<T> teams, List<Integer> active) {
-        validateSubArenas(active, teams.size());
+        return assign(teams, active, false);
+    }
+
+    public <T> Map<T, Integer> assign(List<T> teams, List<Integer> active, boolean share) {
+        validateSubArenas(active, share ? active.size() : teams.size());
         Map<T, Integer> lanes = new LinkedHashMap<>();
         for (int i = 0; i < teams.size(); i++)
-            if (lanes.put(teams.get(i), active.get(i)) != null)
+            if (lanes.put(teams.get(i), active.get(i % active.size())) != null)
                 throw new IllegalArgumentException("Duplicate team");
         return Map.copyOf(lanes);
     }

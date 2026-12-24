@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.games.parkourtag.geometry.ParkourTagLayout;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -185,5 +186,20 @@ public class ParkourTagConfig extends BaseGameConfig {
                 this.getLeftAreaChaserSpawnPoint(),
                 GameSpawnResolver.firstPoint(this, this.getRightAreaEscapeeSpawnPoints()),
                 GameSpawnResolver.firstPoint(this, this.getLeftAreaEscapeeSpawnPoints()));
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        int members =
+                leftAreaChaserSpawnPoint == null || rightAreaChaserSpawnPoint == null
+                        ? 0
+                        : 1
+                                + Math.min(
+                                        FormalCapacity.distinct(leftAreaEscapeeSpawnPoints),
+                                        FormalCapacity.distinct(rightAreaEscapeeSpawnPoints));
+        return FormalCapacity.sides(
+                Math.min(copyCount, selectedArenas),
+                members,
+                "replication.count / left-area,right-area.chaser-spawn-point,escapee-spawn-points");
     }
 }

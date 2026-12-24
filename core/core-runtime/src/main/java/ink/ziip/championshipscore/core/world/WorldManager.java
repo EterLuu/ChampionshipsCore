@@ -270,6 +270,11 @@ public class WorldManager extends BaseManager {
         // The lobby is Paper's normal level-name world. CC configures it but never creates/unloads
         // it.
         // WorldGuard remains responsible for its protected regions and the dedicated PvP region.
+        var centre = CCConfig.lobbyLocation();
+        var surface = TeleportPositions.ground(centre);
+        if (surface != null && centre.getY() - surface.getY() > 1)
+            plugin.getLogger()
+                    .warning("lobby.location.y=" + centre.getY() + " floor y=" + surface.getY());
         lobby.setDifficulty(Difficulty.PEACEFUL);
         lobby.setSpawnFlags(false, true);
         lobby.setAutoSave(true);

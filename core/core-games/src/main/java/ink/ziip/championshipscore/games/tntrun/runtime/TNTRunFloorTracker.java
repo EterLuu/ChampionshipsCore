@@ -25,6 +25,7 @@ final class TNTRunFloorTracker implements AutoCloseable {
     private BukkitTask sampler;
     private boolean closed;
     private long tick;
+    private int graceTicks;
 
     TNTRunFloorTracker(
             Plugin plugin,
@@ -40,8 +41,9 @@ final class TNTRunFloorTracker implements AutoCloseable {
         for (int i = 0; i <= DELAY_TICKS; i++) due.add(new ArrayDeque<>());
     }
 
-    void start() {
+    void start(int graceTicks) {
         if (sampler != null || closed) return;
+        this.graceTicks = graceTicks;
         sampler = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 0L, 1L);
     }
 
@@ -50,7 +52,7 @@ final class TNTRunFloorTracker implements AutoCloseable {
             close();
             return;
         }
-        tick++;
+        if (++tick <= graceTicks) return;
         removeDue();
         for (Player player : participants.get()) {
             if (valid(player)) observe(player);

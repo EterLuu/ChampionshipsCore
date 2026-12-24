@@ -1,10 +1,16 @@
 package ink.ziip.championshipscore.core.event;
 
+import com.google.gson.Gson;
+
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.command.MainCommand;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.database.DatabaseManager;
 import ink.ziip.championshipscore.core.database.event.ActiveEventDao;
 import ink.ziip.championshipscore.core.database.event.ActiveEventDaoImpl;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
+import ink.ziip.championshipscore.core.finale.FinaleOutcome;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.redis.sync.DatabaseSyncDomain;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -29,7 +35,22 @@ public final class EventStateStore {
             @NotNull String title,
             boolean archived,
             @NotNull List<EventGame> games,
-            @NotNull List<Double> roundMultipliers) {
+            @NotNull List<Double> roundMultipliers,
+            @Nullable FinaleOutcome finale) {
+        public ActiveEvent(
+                String id,
+                String slug,
+                String title,
+                boolean archived,
+                List<EventGame> games,
+                List<Double> roundMultipliers) {
+            this(id, slug, title, archived, games, roundMultipliers, null);
+        }
+
+        public ActiveEvent withFinale(@Nullable FinaleOutcome outcome) {
+            return new ActiveEvent(id, slug, title, archived, games, roundMultipliers, outcome);
+        }
+
         public boolean allows(@NotNull GameTypeEnum game) {
             return games.stream().anyMatch(configured -> configured.type() == game);
         }
@@ -44,6 +65,8 @@ public final class EventStateStore {
     private final ActiveEventDao dao;
     private volatile boolean loaded;
     private volatile ActiveEvent cached;
+    private long finaleVersion;
+    private boolean finalePending;
 
     public static EventStateStore forPlugin(RuntimePlugin plugin) {
         var shared = plugin.getEventStateStore();
@@ -59,7 +82,7 @@ public final class EventStateStore {
 
     public synchronized void save(@NotNull EventTeamImport.Event event) throws IOException {
         if (database != null && (loaded || database.isInitialized())) {
-            if (!loaded && file.isFile()) reloadFromDatabase();
+            if (!loaded) reloadFromDatabase();
             var games =
                     event.games().stream()
                             .map(
@@ -79,14 +102,19 @@ public final class EventStateStore {
                             event.title(),
                             false,
                             games,
-                            List.copyOf(event.roundMultipliers()));
+                            List.copyOf(event.roundMultipliers()),
+                            previousFinale(cached, event.id()));
             dao.save(current);
+            finaleVersion++;
+            finalePending = false;
             cached = current;
             loaded = true;
             publishChange();
             return;
         }
         YamlConfiguration yaml = new YamlConfiguration();
+        var outcome = previousFinale(readLegacy(), event.id());
+        if (outcome != null) yaml.set("event.finale", new Gson().toJson(outcome));
         yaml.set("event.id", event.id());
         yaml.set("event.slug", event.slug());
         yaml.set("event.title", event.title());
@@ -129,6 +157,12 @@ public final class EventStateStore {
                 publishChange();
             }
             event = dao.load();
+        }
+        if (finalePending && event != null && event.id().equals(cached.id()))
+            event = event.withFinale(cached.finale());
+        else if (finalePending) {
+            finaleVersion++;
+            finalePending = false;
         }
         cached = event;
         loaded = true;
@@ -175,7 +209,8 @@ public final class EventStateStore {
                 title,
                 yaml.getBoolean("event.archived", false),
                 List.copyOf(games),
-                List.copyOf(roundMultipliers));
+                List.copyOf(roundMultipliers),
+                new Gson().fromJson(yaml.getString("event.finale"), FinaleOutcome.class));
     }
 
     /**
@@ -205,7 +240,8 @@ public final class EventStateStore {
                                 active.title(),
                                 true,
                                 active.games(),
-                                active.roundMultipliers());
+                                active.roundMultipliers(),
+                                active.finale());
                 publishChange();
                 return true;
             }
@@ -218,5 +254,68 @@ public final class EventStateStore {
                     .log(Level.WARNING, "Unable to persist archived event state", failure);
             return false;
         }
+    }
+
+    private static FinaleOutcome previousFinale(ActiveEvent previous, String id) {
+        return previous != null && previous.id().equals(id) ? previous.finale() : null;
+    }
+
+    public synchronized void clearFinale(GameTypeEnum game) {
+        var active = load();
+        if (active != null && active.finale() != null && active.finale().game() == game)
+            recordFinale(active.id(), null);
+    }
+
+    /** Publish immediately. A later replay, undo or import supersedes queued writes. */
+    public synchronized void recordFinale(String eventId, @Nullable FinaleOutcome outcome) {
+        var active = load();
+        if (active == null || !active.id().equals(eventId)) return;
+        try {
+            if (!loaded) {
+                var yaml = YamlConfiguration.loadConfiguration(file);
+                yaml.set("event.finale", outcome == null ? null : new Gson().toJson(outcome));
+                yaml.save(file);
+                return;
+            }
+            cached = active.withFinale(outcome);
+            long version = ++finaleVersion;
+            finalePending = true;
+            database.execute(() -> persistFinale(version))
+                    .whenComplete(
+                            (ignored, failure) -> {
+                                if (failure != null) finaleFailure(failure);
+                            });
+        } catch (IOException | RuntimeException error) {
+            finaleFailure(error);
+        }
+    }
+
+    private synchronized void persistFinale(long version) {
+        if (version != finaleVersion) return;
+        try {
+            if (!dao.updateFinale(cached.id(), cached.finale()))
+                throw new IllegalStateException("Active event changed before finale write");
+            finalePending = false;
+            publishChange();
+        } catch (RuntimeException failure) {
+            finaleFailure(failure);
+        }
+    }
+
+    private void finaleFailure(Throwable failure) {
+        plugin.getLogger().log(Level.SEVERE, "Unable to save finale outcome", failure);
+        if (plugin.isEnabled())
+            plugin.getServer()
+                    .getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+                                for (var player : plugin.getServer().getOnlinePlayers())
+                                    if (player.hasPermission(MainCommand.ADMIN_PERMISSION))
+                                        CoreMessages.sendAdminError(
+                                                player,
+                                                MessageConfig.codeText(
+                                                        "event.command.export.finale-save-failed"));
+                            });
     }
 }

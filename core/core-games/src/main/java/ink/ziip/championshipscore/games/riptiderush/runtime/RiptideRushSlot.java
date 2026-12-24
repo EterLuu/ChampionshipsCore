@@ -6,11 +6,13 @@ import ink.ziip.championshipscore.core.game.venue.ProceduralCourseVenue;
 import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
 import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.games.registry.GameModule;
+import ink.ziip.championshipscore.games.riptiderush.RiptideRushManager;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.game.RoundPreparer;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -112,11 +114,43 @@ public final class RiptideRushSlot extends ArenaSlot<RiptideRushConfig> implemen
     }
 
     private String lessonName;
+    private RiptideIntroductionSession embedded;
+
+    @Override
+    public List<MapTemplateId> formalAuxiliaryTemplates() {
+        var manager = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH);
+        return manager != null && manager.lessonEnabled()
+                ? List.of(RiptideRushManager.INTRODUCTION)
+                : List.of();
+    }
+
+    RiptideIntroductionSession lesson() {
+        return isFormalEventRun()
+                ? embedded
+                : plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).getIntroductionArena();
+    }
+
+    @Override
+    protected CompletableFuture<Void> auxiliaryReadiness() {
+        return embedded == null ? super.auxiliaryReadiness() : embedded.readiness();
+    }
 
     @Override
     protected ArenaLease acquireAuxiliaryWorlds() {
         if (!introductionRequested()) return ArenaLease.empty();
         var manager = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH);
+        if (isFormalEventRun() && manager != null && manager.lessonEnabled()) {
+            var match =
+                    java.util.Objects.requireNonNull(
+                            plugin.getScheduleManager().matchWorld(this, getExecutionContext()),
+                            "Formal Riptide requires a published race and lesson");
+            var cell = match.auxiliaryOrigin(RiptideRushManager.INTRODUCTION);
+            var mounted =
+                    java.util.Objects.requireNonNull(plugin.getServer().getWorld(getWorldName()));
+            embedded = manager.embeddedLesson();
+            embedded.bind(mounted, cell);
+            return ArenaLease.empty();
+        }
         return manager == null
                 ? ArenaLease.empty()
                 : manager.acquireLesson(name -> lessonName = name);
@@ -125,6 +159,10 @@ public final class RiptideRushSlot extends ArenaSlot<RiptideRushConfig> implemen
     @Override
     protected void onWorldReleased() {
         lessonName = null;
+        if (embedded != null) {
+            embedded.close();
+            embedded = null;
+        }
     }
 
     @Override

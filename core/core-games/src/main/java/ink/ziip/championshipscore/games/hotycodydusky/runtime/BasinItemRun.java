@@ -87,7 +87,7 @@ final class BasinItemRun {
                 config.getCopyGrid().origin(arena).clone().add(config.getItemSpawns().get(index));
         World world = Bukkit.getWorld(area.slot().getWorldName());
         Location loc = position.toLocation(world).add(0, 1.25, 0);
-        var pool = BasinLoot.pool(config.isExtendedItems());
+        var pool = BasinLoot.pool(config.isExtendedItems(), config.pearlEnabled());
         BasinLoot loot = pool.get(random.nextInt(pool.size()));
         GamePickup display =
                 new GamePickup(loc, loot.stack(), GamePickup.Motion.FLOAT_AND_SPIN, true);

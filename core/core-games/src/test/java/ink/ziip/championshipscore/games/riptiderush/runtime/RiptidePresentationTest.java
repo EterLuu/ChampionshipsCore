@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
+import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideColorFloorInventory;
+import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideColorFloorRun;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideDodgeRun;
+import ink.ziip.championshipscore.platform.bukkit.hud.ActionBarCompositor;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
@@ -16,6 +19,45 @@ import java.util.Locale;
 
 @ExtendWith(ConfigurationStateExtension.class)
 class RiptidePresentationTest {
+    @Test
+    void targetRemainsVisibleAcrossPreparationDeadlineAndScoreToast() throws Exception {
+        ink.ziip.championshipscore.support.MessageConfigurations.defaults();
+        var run =
+                new RiptideColorFloorRun(
+                        7,
+                        9,
+                        java.util.Collections.nCopies(7, 40),
+                        new java.util.Random(1),
+                        RiptideColorFloorRun.Theme.TERRACOTTA);
+        var hud = new ActionBarCompositor();
+        var id = java.util.UUID.randomUUID();
+        var first = run.target();
+        var cue = RiptidePresentation.floor(run);
+        assertEquals(1f, cue.progress());
+        assertEquals(RiptideColorFloorInventory.indicator(run), cue.title().subtitle());
+        String key = "block.minecraft." + first.name().toLowerCase(Locale.ROOT);
+        assertTrue(cue.title().subtitle().toString().contains(key));
+        assertTrue(cue.bossBar().toString().contains(key));
+        assertTrue(cue.actionbar().toString().contains(key));
+        hud.cue(id, cue.actionbar());
+        var toast = hud.pushScoreToast(id, "score", 12, d -> Component.text("points"));
+        assertTrue(toast.toString().contains(key));
+        assertTrue(toast.toString().contains("points"));
+        assertTrue(hud.ambient(id, Component.empty()).toString().contains(key));
+        while (run.preparing()) run.tick();
+        for (int i = 0; i < 20; i++) run.tick();
+        cue = RiptidePresentation.floor(run);
+        assertEquals(.5f, cue.progress());
+        assertTrue(cue.bossBar().toString().contains("1.0"));
+        assertTrue(cue.title().subtitle().toString().contains(key));
+        while (run.remainingTicks() > 0) run.tick();
+        assertEquals(0f, run.progress());
+        assertTrue(run.advance());
+        assertNotEquals(first, run.target());
+        assertFalse(RiptidePresentation.floor(run).bossBar().toString().contains(key));
+        assertFalse(hud.cue(id, Component.empty()).toString().contains(key));
+    }
+
     @Test
     void customAndEmptySeparatorsKeepTargetTranslationAndFeedbackPriority() throws Exception {
         var config = ink.ziip.championshipscore.support.MessageConfigurations.defaults();

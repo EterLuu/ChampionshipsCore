@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.api.team;
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
@@ -15,9 +16,12 @@ import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.core.player.entry.PlayerIdentityMigrationResult;
 import ink.ziip.championshipscore.core.player.identity.PlayerUuidLookupException;
 import ink.ziip.championshipscore.core.redis.RedisManager;
+import ink.ziip.championshipscore.core.team.entry.FormalTeamSnapshot;
+import ink.ziip.championshipscore.core.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.core.team.entry.TeamMemberEntry;
 import ink.ziip.championshipscore.core.util.concurrent.LifecycleTasks;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
+import ink.ziip.championshipscore.platform.bukkit.scoreboard.NativeTeamService;
 import ink.ziip.championshipscore.support.TestArena;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -526,6 +530,104 @@ class TeamManagerMemberIdentityTest {
             assertEquals(2, f.dao.teamId);
             assertFalse(f.manager.isMutationPending(source));
             assertFalse(f.manager.isMutationPending(target));
+        }
+    }
+
+    @Test
+    void staleLoginBurstCannotDeleteOrMoveImportedMembersAndSharesTwoReads() throws Exception {
+        try (var f = new Fixture()) {
+            var id = UUID.randomUUID();
+            var team = f.team(4, "red", Map.of());
+            var login =
+                    new PlayerIdentityMigrationResult(
+                            "Runner",
+                            id,
+                            Set.of(),
+                            null,
+                            0,
+                            true,
+                            true,
+                            null,
+                            f.manager.rosterEpoch());
+            var oldTeam =
+                    new PlayerIdentityMigrationResult(
+                            "Runner",
+                            id,
+                            Set.of(),
+                            new PlayerIdentityMigrationResult.Membership(7, false),
+                            0,
+                            true,
+                            true,
+                            null,
+                            f.manager.rosterEpoch());
+            var roster =
+                    List.of(
+                            new FormalTeamSnapshot(
+                                    4, "red", "red", "&c", Map.of(id, "Runner"), Set.of()));
+            set(f.manager, "nativeTeams", mock(NativeTeamService.class));
+            var core = field(TeamManager.class, "plugin").get(f.manager);
+            set(core, "playerManager", mock(PlayerManager.class));
+            set(core, "visibilityManager", mock(PlayerVisibilityManager.class));
+            var started = new CountDownLatch(1);
+            var committed = new CompletableFuture<Void>();
+            var reads = new java.util.concurrent.atomic.AtomicInteger();
+            set(
+                    f.manager,
+                    "teamDaoImpl",
+                    new Dao() {
+                        @Override
+                        public List<FormalTeamSnapshot> readRoster() {
+                            reads.incrementAndGet();
+                            started.countDown();
+                            committed.orTimeout(5, TimeUnit.SECONDS).join();
+                            return roster;
+                        }
+                    });
+            f.manager.applyRosterRead(1, roster);
+            assertTrue(f.manager.rosterEpoch() > login.rosterEpoch());
+            f.manager.applyRosterRead(0, List.of());
+            assertSame(team, f.manager.getFormalTeamByPlayer(id));
+            f.manager.applyIdentityMigration(login);
+            assertTrue(started.await(3, TimeUnit.SECONDS));
+            for (int i = 1; i < 64; i++)
+                f.manager.applyIdentityMigration(i % 2 == 0 ? login : oldTeam);
+            assertSame(team, f.manager.getFormalTeamByPlayer(id));
+            assertEquals(1, reads.get());
+            committed.complete(null);
+            // Two serial barriers drain the first read and its one queued follow-up.
+            for (int i = 0; i < 2; i++) f.tasks.submit(() -> {}).get(3, TimeUnit.SECONDS);
+            assertEquals(2, reads.get());
+            assertSame(team, f.manager.getFormalTeamByPlayer(id));
+            f.manager.applyIdentityMigration(login.withRosterEpoch(f.manager.rosterEpoch()));
+            assertNull(f.manager.getFormalTeamByPlayer(id));
+        }
+    }
+
+    @Test
+    void coverageCountsOnlyPlayersOnTheirImportedTeam() throws Exception {
+        try (var f = new Fixture()) {
+            var id = UUID.randomUUID();
+            var other = UUID.randomUUID();
+            f.team(1, "red", Map.of(id, "Runner"));
+            f.team(2, "blue", Map.of(other, "Wrong"));
+            f.online(id, "Runner");
+            var coverage =
+                    f.manager.importCoverage(
+                            List.of(
+                                    new TeamImportEntry(
+                                            "red",
+                                            "red",
+                                            "&c",
+                                            List.of(
+                                                    new TeamImportEntry.Member(id, "Runner"),
+                                                    new TeamImportEntry.Member(other, "Wrong"),
+                                                    new TeamImportEntry.Member(
+                                                            UUID.randomUUID(), "Missing")))));
+            assertEquals(3, coverage.expected());
+            assertEquals(1, coverage.present());
+            assertEquals(1, coverage.online());
+            assertEquals(List.of("Wrong", "Missing"), coverage.missing());
+            assertFalse(coverage.complete());
         }
     }
 }

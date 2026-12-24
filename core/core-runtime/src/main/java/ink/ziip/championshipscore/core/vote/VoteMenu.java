@@ -18,8 +18,10 @@ import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -29,14 +31,49 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.util.function.LongSupplier;
 
 /** Live voting inventory backed directly by {@link VoteManager}. */
 final class VoteMenu implements Listener {
     private static final String MENU_PATH = MenuId.VOTING_BALLOT.path();
+    private static final int BURST = 4;
+    private static final long REFILL_NANOS = 150_000_000L;
     private final VoteManager manager;
+    private final LongSupplier nanos;
+
+    /** Kept outside the holder, because reopening the menu must not refill the allowance. */
+    private final Map<UUID, Bucket> clicks = new HashMap<>();
+
+    private static final class Bucket {
+        int tokens = BURST;
+        long since;
+
+        Bucket(long now) {
+            since = now;
+        }
+    }
 
     VoteMenu(@NotNull VoteManager manager) {
+        this(manager, System::nanoTime);
+    }
+
+    VoteMenu(@NotNull VoteManager manager, @NotNull LongSupplier nanos) {
         this.manager = manager;
+        this.nanos = nanos;
+    }
+
+    private boolean allowClick(UUID player) {
+        long now = nanos.getAsLong();
+        var bucket = clicks.computeIfAbsent(player, ignored -> new Bucket(now));
+        long gained = (now - bucket.since) / REFILL_NANOS;
+        if (gained > 0) {
+            bucket.tokens = (int) Math.min(BURST, bucket.tokens + gained);
+            bucket.since += gained * REFILL_NANOS;
+        }
+        if (bucket.tokens == 0) return false;
+        bucket.tokens--;
+        return true;
     }
 
     void open(@NotNull Player player, boolean previewOnly) {
@@ -57,6 +94,7 @@ final class VoteMenu implements Listener {
     }
 
     void closeAll() {
+        clicks.clear();
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (player.getOpenInventory().getTopInventory().getHolder() instanceof Holder holder
                     && holder.owner == this) player.closeInventory();
@@ -75,19 +113,22 @@ final class VoteMenu implements Listener {
             player.closeInventory();
             return;
         }
+        if (event.getClick() == ClickType.DOUBLE_CLICK || event.getClick().isKeyboardClick())
+            return;
         int slot = event.getRawSlot();
-        if (slot == holder.layout.control("previous") && holder.page > 0) {
-            holder.page--;
+        int turn =
+                slot == holder.layout.control("previous") && holder.page > 0
+                        ? -1
+                        : slot == holder.layout.control("next") && holder.page + 1 < holder.pages
+                                ? 1
+                                : 0;
+        GameTypeEnum gameType = holder.gamesBySlot.get(slot);
+        if (turn == 0 && gameType == null || !allowClick(player.getUniqueId())) return;
+        if (turn != 0) {
+            holder.page += turn;
             refresh(holder);
             return;
         }
-        if (slot == holder.layout.control("next") && holder.page + 1 < holder.pages) {
-            holder.page++;
-            refresh(holder);
-            return;
-        }
-        GameTypeEnum gameType = holder.gamesBySlot.get(event.getRawSlot());
-        if (gameType == null) return;
         if (holder.previewOnly) {
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_ADMIN);
             return;
@@ -107,6 +148,11 @@ final class VoteMenu implements Listener {
     public void onInventoryDrag(@NotNull InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder() instanceof Holder holder
                 && holder.owner == this) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onPlayerQuit(@NotNull PlayerQuitEvent event) {
+        clicks.remove(event.getPlayer().getUniqueId());
     }
 
     private void refresh(@NotNull Holder holder) {

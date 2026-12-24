@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.message.HotyCodyDuskyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
@@ -60,7 +61,14 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     final Map<UUID, Integer> playerArenas = new HashMap<>();
     private final Set<UUID> uncontestedHolders = new HashSet<>();
     private long holderGeneration;
-    private int lastSettledWave;
+    private final HotyCodyDuskyScoring.Settlement settlement =
+            new HotyCodyDuskyScoring.Settlement();
+
+    private HotyCodyDuskyScoring.WaveKey waveKey() {
+        return new HotyCodyDuskyScoring.WaveKey(holderGeneration, wave.number());
+    }
+
+    private HotyCodyDuskyScoring.WaveKey detonated;
 
     private void stopWaveClock() {
         for (UUID id : wave.holders()) {
@@ -137,12 +145,14 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         return true;
     }
 
+    boolean belowCeiling(int arena, Location location) {
+        return arena >= 0
+                && config.belowCeiling(config.getCopyGrid().origin(arena).getY(), location.getY());
+    }
+
     boolean insideBasin(int arena, Location location) {
         if (!withinArena(arena, location)) return false;
-        Integer ceiling = config.getCeilingOffset();
-        if (ceiling != null
-                && location.getY() >= config.getCopyGrid().origin(arena).getY() + ceiling)
-            return false;
+        if (!belowCeiling(arena, location)) return false;
         Integer offset = config.getSafeFloorOffset();
         return offset == null
                 || location.getWorld()
@@ -212,7 +222,11 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                 && boxes.get(arena).contains(at.toVector());
     }
 
+    private final Map<UUID, Location> personalSpawns = new HashMap<>();
+
     private Location playerSpawn(UUID id) {
+        var assigned = personalSpawns.get(id);
+        if (assigned != null) return assigned.clone();
         return arenaSpawn(arenaOf(id));
     }
 
@@ -267,7 +281,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         uncontestedHolders.clear();
         eliminationBatch = 0;
         lastEliminationTick = -1;
-        lastSettledWave = 0;
+        detonated = null;
+        personalSpawns.clear();
     }
 
     @Override
@@ -277,6 +292,16 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
 
     @Override
     public void prepareBout(int bout) {
+        personalSpawns.clear();
+        for (int arena : activeSubArenas) {
+            var members = participants().stream().filter(id -> arenaOf(id) == arena).toList();
+            personalSpawns.putAll(
+                    SpawnScatterUtil.compact(
+                            arenaSpawn(arena),
+                            members,
+                            slot.captureGameGeneration() + bout,
+                            at -> withinArena(arena, at) && belowCeiling(arena, at)));
+        }
 
         recovery.setMode(GameMode.ADVENTURE);
 
@@ -404,6 +429,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
         pendingHolderSpeedTicks.clear();
         uncontestedHolders.clear();
         wave.start(groups.values());
+        settlement.begin(waveKey());
         slot.publishTestState();
         if (terrain != null) terrain.startWave();
         for (UUID id : wave.holders()) {
@@ -449,13 +475,14 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     private void tickBoundaries() {
         var cfg = config;
         var grid = cfg.getCopyGrid();
-        Integer floor = cfg.getSafeFloorOffset(), ceiling = cfg.getCeilingOffset();
+        Integer floor = cfg.getSafeFloorOffset();
         for (var entry : playerArenas.entrySet()) {
             UUID id = entry.getKey();
             Player player = Bukkit.getPlayer(id);
             if (player == null || deathPlayer.contains(id) || !isGameplayParticipant(player))
                 continue;
-            if (!isInsideAssignedArena(player)) {
+            if (!isInsideAssignedArena(player)
+                    || !belowCeiling(entry.getValue(), player.getLocation())) {
                 player.teleport(playerSpawn(id));
                 outsideSamples.remove(id);
                 continue;
@@ -470,10 +497,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             int x = at.getBlockX(), z = at.getBlockZ();
             boolean outside =
                     floor != null
-                                    && world.getBlockAt(x, baseY + floor, z).getType()
-                                            != Material.GREEN_TERRACOTTA
-                            || ceiling != null
-                                    && player.getBoundingBox().getMaxY() > baseY + ceiling;
+                            && world.getBlockAt(x, baseY + floor, z).getType()
+                                    != Material.GREEN_TERRACOTTA;
             if (!outside) {
                 if (outsideSamples.remove(id) != null)
                     CoreMessages.sendActionBar(
@@ -532,6 +557,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                 startWave();
                 return;
             }
+            if (waveKey().equals(detonated)) return;
+            detonated = waveKey();
             var victims = wave.holders();
             capture(victims, false);
             settleActiveWaveEscapes(victims);
@@ -572,9 +599,9 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
     }
 
     private void settleActiveWaveEscapes(Collection<UUID> caughtAtBuzzer) {
-        int currentWave = wave.number();
-        if (currentWave <= 0 || lastSettledWave == currentWave) return;
-        lastSettledWave = currentWave;
+        var rules = config.games().hotyCodyDusky().scoring();
+        var award = settlement.settle(waveKey(), rules.waveSurvive(), rules.teamWipe());
+        if (award.isEmpty()) return;
         Set<UUID> excluded = new HashSet<>(caughtAtBuzzer);
         excluded.addAll(uncontestedHolders);
         Set<UUID> touched = wave.waveTouched();
@@ -584,6 +611,8 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                         .filter(id -> !deathPlayer.contains(id) && !excluded.contains(id))
                         .toList();
         var scoring = config.games().hotyCodyDusky().scoring();
+        if (award.getAsInt() > 0)
+            for (UUID survivor : waveSurvivors) addPlayerPoints(survivor, award.getAsInt());
         HotyCodyDuskyScoring.waveEscapeBonuses(
                         waveSurvivors,
                         touched,
@@ -691,6 +720,19 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                 || (blockable && fishPass().breakVest(player))) return;
         if (wave.infect(id)) {
             fishPass().equipFish(player, false);
+            invalidateSidebar();
+        } else player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 1));
+    }
+
+    void transferInfection(Player source, Player target) {
+        if (!isGameplayParticipant(source)
+                || !isGameplayParticipant(target)
+                || deathPlayer.contains(target.getUniqueId())
+                || !isInsideAssignedArena(target)
+                || arenaOf(source.getUniqueId()) != arenaOf(target.getUniqueId())) return;
+        if (wave.transferInfection(source.getUniqueId(), target.getUniqueId())) {
+            fishPass().removeFish(source);
+            fishPass().equipFish(target, false);
             invalidateSidebar();
         }
     }
@@ -957,15 +999,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                 }
             }
         }
-        var scoring = config.games().hotyCodyDusky().scoring();
-        int award =
-                HotyCodyDuskyScoring.eliminationSurvivorAward(
-                        eliminatedPlayers, wipedTeams, scoring.waveSurvive(), scoring.teamWipe());
-        if (award > 0) {
-            for (UUID id : participants()) {
-                if (!deathPlayer.contains(id)) addPlayerPoints(id, award);
-            }
-        }
+        settlement.record(waveKey(), eliminatedPlayers, wipedTeams);
         invalidateSidebar();
     }
 

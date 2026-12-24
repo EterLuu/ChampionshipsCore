@@ -23,7 +23,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +41,7 @@ final class RiptideCourseStops implements AutoCloseable {
     private int next;
     private int completedSteps;
     private int floorNumber;
+    private final RiptideFloorBar floorBar = new RiptideFloorBar();
     private final RiptideFloorProtection protectedFloorPlayers = new RiptideFloorProtection();
     private RiptideColorFloorRun colorFloorRun;
     private RiptideColorFloorPlatform colorFloorPlatform;
@@ -138,8 +138,7 @@ final class RiptideCourseStops implements AutoCloseable {
             player.closeInventory();
             colorFloorInventories.computeIfAbsent(
                     uuid, key -> RiptideColorFloorInventory.capture(player.getInventory()));
-            RiptideColorFloorInventory.show(
-                    player.getInventory(), new ItemStack(colorFloorRun.target(), 64));
+            RiptideColorFloorInventory.show(player.getInventory(), colorFloorRun);
         }
         area.logChallenge(
                 Level.INFO,
@@ -166,7 +165,8 @@ final class RiptideCourseStops implements AutoCloseable {
         boolean preparing = colorFloorRun.preparing();
         boolean deadline = colorFloorRun.tick();
         if (preparing) {
-            if (!colorFloorRun.preparing()) refreshColorFloorPresentation();
+            if (!colorFloorRun.preparing() || colorFloorRun.introRemaining() % 5 == 0)
+                refreshColorFloorPresentation();
             return;
         }
         if (deadline) {
@@ -290,12 +290,15 @@ final class RiptideCourseStops implements AutoCloseable {
 
     private void refreshColorFloorPresentation() {
         RiptidePresentation.Floor presentation = RiptidePresentation.floor(colorFloorRun);
+        var viewers = new ArrayList<>(area.coursePlayers());
+        viewers.addAll(area.slot().getOnlineSpectators());
+        floorBar.update(presentation, viewers);
         Title display = presentation.title();
         Component actionbar = presentation.actionbar();
         for (Player player : area.coursePlayers()) {
             UUID uuid = player.getUniqueId();
             player.showTitle(display);
-            CoreMessages.sendActionBar(
+            CoreMessages.sendObjectiveCue(
                     player,
                     RiptidePresentation.floorActionbar(
                             actionbar,
@@ -306,23 +309,25 @@ final class RiptideCourseStops implements AutoCloseable {
             Player player = spectator.getPlayer();
             if (player != null) {
                 player.showTitle(display);
-                CoreMessages.sendActionBar(player, actionbar);
+                CoreMessages.sendObjectiveCue(player, actionbar);
             }
         }
     }
 
     void restoreInventory(Player player) {
+        floorBar.remove(player.getUniqueId());
         var saved = colorFloorInventories.remove(player.getUniqueId());
         if (saved != null) {
             player.closeInventory();
             saved.restore(player.getInventory());
             player.resetTitle();
-            CoreMessages.sendActionBar(player, Component.empty());
+            CoreMessages.sendObjectiveCue(player, Component.empty());
         }
     }
 
     private void finishColorFloor() {
         protectedFloorPlayers.clear();
+        floorBar.close();
         boolean active = colorFloorRun != null;
         colorFloorRun = null;
         if (colorFloorPlatform != null) {
@@ -339,7 +344,7 @@ final class RiptideCourseStops implements AutoCloseable {
                 Player player = spectator.getPlayer();
                 if (player != null) {
                     player.resetTitle();
-                    CoreMessages.sendActionBar(player, Component.empty());
+                    CoreMessages.sendObjectiveCue(player, Component.empty());
                 }
             }
     }

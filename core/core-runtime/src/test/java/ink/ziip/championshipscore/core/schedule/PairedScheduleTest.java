@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
@@ -113,7 +114,15 @@ class PairedScheduleTest {
             var plan =
                     new EventStartSelection(
                             game,
-                            Collections.nCopies(n, RoundMap.single("test")),
+                            Collections.nCopies(
+                                    n,
+                                    new RoundMap(
+                                            "test",
+                                            ArenaSelection.explicit(
+                                                    java.util.stream.IntStream.range(0, n / 2)
+                                                            .boxed()
+                                                            .toList()),
+                                            ArenaSelection.all())),
                             new EventRoster(teams));
             set(schedule, "selection", plan);
             set(schedule, "enabled", true);
@@ -154,5 +163,46 @@ class PairedScheduleTest {
             schedule.endSchedule();
             assertFalse(schedule.isEnabled());
         }
+    }
+
+    @Test
+    void explicitSmallMapPlaysEveryPairInSeparateBatches() throws Exception {
+        var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+        var game = GameTypeEnum.BattleBox;
+        var schedule = new PairedSchedule(plugin, mock(ScheduleManager.class), game);
+        var teams = new ArrayList<ChampionshipTeam>();
+        for (int i = 0; i < 4; i++)
+            teams.add(
+                    new ChampionshipTeam(
+                            i, "team" + i, "red", "#ffffff", Set.of(UUID.randomUUID()), null) {});
+        var plan =
+                new EventStartSelection(
+                        game,
+                        Collections.nCopies(6, RoundMap.single("small")),
+                        new EventRoster(teams));
+        set(schedule, "selection", plan);
+        set(schedule, "enabled", true);
+        assertTrue(schedule.prepareSchedule(plan));
+        Set<String> seen = new HashSet<>();
+        var controller = plugin.getGameManager().admission();
+        doAnswer(
+                        call -> {
+                            List<TwoVTwoVector> pairs = call.getArgument(2);
+                            assertEquals(1, pairs.size());
+                            var pair = pairs.getFirst();
+                            assertTrue(
+                                    seen.add(
+                                            FormalPairingScheduler.opponentKey(
+                                                    pair.getTeamOne(), pair.getTeamTwo())));
+                            return List.of();
+                        })
+                .when(controller)
+                .startPaired(eq(game), eq("small"), anyList(), any(), anyBoolean(), any());
+        for (int i = 1; i <= 6; i++) {
+            schedule.subRound = i;
+            assertTrue(schedule.openRound().toCompletableFuture().join());
+            assertEquals(i < 6, schedule.planNextRound());
+        }
+        assertEquals(6, seen.size());
     }
 }

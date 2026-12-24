@@ -285,7 +285,28 @@ public final class DatabaseMigrationController {
                             connection -> {
                                 installSchema(connection, "cc_active_event");
                                 installSchema(connection, "cc_public_chat_mutes");
-                            }));
+                            }),
+                    new DatabaseMigration(
+                            22,
+                            "team-entrant-kind",
+                            connection ->
+                                    ensureColumn(
+                                            connection,
+                                            "teams",
+                                            "entrantKind",
+                                            switch (SqlDialect.detect(connection)) {
+                                                case SQLITE -> "TEXT NOT NULL DEFAULT 'HUMAN'";
+                                                default -> "VARCHAR(16) NOT NULL DEFAULT 'HUMAN'";
+                                            })),
+                    new DatabaseMigration(
+                            23,
+                            "event-finale-outcome",
+                            connection ->
+                                    ensureColumn(
+                                            connection,
+                                            "cc_active_event",
+                                            "finaleJson",
+                                            "TEXT NULL")));
 
     private static void execute(Connection connection, String sql) throws SQLException {
         try (Statement statement = connection.createStatement()) {

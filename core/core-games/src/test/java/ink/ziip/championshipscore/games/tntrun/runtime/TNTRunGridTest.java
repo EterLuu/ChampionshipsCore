@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.tntrun.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.games.registry.PartitionedGridFixture;
 import ink.ziip.championshipscore.games.tntrun.TNTRunManager;
@@ -16,6 +17,39 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.List;
 
 class TNTRunGridTest {
+    @org.junit.jupiter.api.Test
+    void sixtyFourOnOneCopyUseDistinctFloorBlocksAndBothAuthoredOffsets() throws Exception {
+        try (var f = new PartitionedGridFixture(16, "1")) {
+            var config = f.configure(new TNTRunConfig(f.plugin, "test"));
+            config.setCopies(4);
+            config.setCopySize(new Vector(16, 96, 16));
+            config.setCopyLayoutOrigin(new Vector());
+            config.setCopyLayoutStep(new Vector(128, 0, 0));
+            config.setEliminationY(50D);
+            config.setCopySpawn(new Location(f.world, 8, 70, 8));
+            config.setSpawnPoints(
+                    List.of(
+                            new ConfiguredLocation(null, 4.5, 70, 4.5, 0, 0),
+                            new ConfiguredLocation(null, 11.5, 70, 11.5, 90, 0)));
+            assertEquals(
+                    List.of(132.5, 139.5),
+                    config.spawnAnchors(1).stream().map(ConfiguredLocation::x).toList());
+            var slot = new TNTRunManager(f.plugin).createSlot(config);
+            var session = new TNTRunSession(f.request(slot));
+            InstanceFixture.bind(session, GameStageEnum.LOADING);
+            session.worldsReady();
+            session.assignSpawns();
+            var cells = new java.util.HashSet<Vector>();
+            for (var at : session.getPlayerSpawnLocations().values()) {
+                assertTrue(
+                        cells.add(new Vector(at.getBlockX(), at.getBlockY() - 1, at.getBlockZ())));
+            }
+            assertEquals(64, cells.size());
+            assertTrue(cells.contains(new Vector(4, 69, 4)));
+            assertTrue(cells.contains(new Vector(11, 69, 11)));
+        }
+    }
+
     @ParameterizedTest
     @MethodSource("ink.ziip.championshipscore.games.registry.PartitionedGridFixture#cases")
     void scalesAndBalancesOnlySelectedCells(int teamsCount, String option) throws Exception {
@@ -36,6 +70,9 @@ class TNTRunGridTest {
             assertEquals(f.expected, session.activeSubArenas());
 
             session.assignSpawns();
+            if (teamsCount == 16 && f.expected.size() == 4)
+                assertEquals(
+                        64, session.getPlayerSpawnLocations().values().stream().distinct().count());
             f.assertBalanced(id -> session.getPlayerSpawnLocations().get(id).getBlockX() / 128);
             assertEquals(f.expected, List.copyOf(session.spectatorArenaLocations().keySet()));
             assertEquals(

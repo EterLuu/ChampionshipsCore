@@ -52,6 +52,8 @@ public final class WorldPlayerRoutes {
         UUID id = player.getUniqueId();
         var role = match.roleOf(id);
         if (role == null) return;
+        // A second route for a paced seat would hit the proxy's "already connecting" rejection.
+        if (role == ParticipantRole.PLAYER && match.claimReconnect(id)) return;
         var admission =
                 role == ParticipantRole.SPECTATOR
                         ? plugin.getGameManager()

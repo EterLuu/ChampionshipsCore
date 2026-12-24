@@ -165,7 +165,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
     @Override
     protected TeamLaneVenue createVenue() {
         var layout = (TeamLaneVenue) slot.venue();
-        var assignment = layout.assign(teams(), activeSubArenas);
+        var assignment = layout.assign(teams(), activeSubArenas, slot.hasCapacityOverride());
         assignedLanes = teams().stream().map(assignment::get).toList();
         return layout;
     }

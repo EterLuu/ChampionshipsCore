@@ -75,6 +75,12 @@ public final class RiptideRushMessages {
     @ConfigOption(path = "games.RiptideRush.floor-intro-title")
     public static String RIPTIDE_RUSH_FLOOR_INTRO_TITLE;
 
+    @ConfigOption(path = "games.RiptideRush.floor-indicator")
+    public static String RIPTIDE_RUSH_FLOOR_INDICATOR;
+
+    @ConfigOption(path = "games.RiptideRush.floor-boss-bar")
+    public static String RIPTIDE_RUSH_FLOOR_BOSS_BAR;
+
     @ConfigOption(path = "games.RiptideRush.floor-actionbar")
     public static String RIPTIDE_RUSH_FLOOR_ACTIONBAR;
 

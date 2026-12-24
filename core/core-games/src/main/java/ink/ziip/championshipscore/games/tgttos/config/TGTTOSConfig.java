@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -198,5 +199,22 @@ public class TGTTOSConfig extends BaseGameConfig {
                         getChickenSpawnAreaPos2()))
             if (point != null) points.add(point.toLocation(world));
         return points;
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        if (playerSpawnAreaPos1 == null || playerSpawnAreaPos2 == null)
+            return FormalCapacity.players(0, "player-spawn-area-pos1/2");
+        long width =
+                1
+                        + Math.abs(
+                                (long) playerSpawnAreaPos1.getBlockX()
+                                        - playerSpawnAreaPos2.getBlockX());
+        long depth =
+                1
+                        + Math.abs(
+                                (long) playerSpawnAreaPos1.getBlockZ()
+                                        - playerSpawnAreaPos2.getBlockZ());
+        return FormalCapacity.players(width * depth, "player-spawn-area-pos1/2");
     }
 }

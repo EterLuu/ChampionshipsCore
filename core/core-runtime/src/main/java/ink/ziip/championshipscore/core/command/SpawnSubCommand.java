@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
@@ -52,7 +53,7 @@ public class SpawnSubCommand extends BaseSubCommand {
             CoreMessages.sendAdminError(sender, AdminMessages.SPAWN_MISSING);
             return true;
         }
-        player.teleport(lobby);
+        player.teleport(TeleportPositions.getScatteredLobbyLocation(lobby, player));
 
         return true;
     }

@@ -183,6 +183,8 @@ public class ParticipantRecovery {
         releaseMatchState(player);
         resetPlayer(player);
         area.onParticipantCleared(player);
+        var teams = area.plugin.getTeamManager();
+        if (teams != null) teams.restoreLobbyCollision(player);
         area.plugin
                 .getGameManager()
                 .getSpectatorManager()
@@ -251,7 +253,7 @@ public class ParticipantRecovery {
     }
 
     public void rescueFromVoid(Player player) {
-        Location safe = area.roundWaitingSpawn();
+        Location safe = area.roundWaitingSpawn(player);
         if (safe == null || safe.getWorld() == null || safe.getY() < safe.getWorld().getMinHeight())
             safe = area.getLobbyLocation();
         if (safe == null || safe.getWorld() == null) return;
@@ -297,5 +299,7 @@ public class ParticipantRecovery {
         if (teleport) teleportToLobby(player);
         player.setGameMode(GameMode.ADVENTURE);
         area.onParticipantCleared(player);
+        var teams = area.plugin.getTeamManager();
+        if (teams != null) teams.restoreLobbyCollision(player);
     }
 }

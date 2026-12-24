@@ -674,16 +674,32 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
     }
 
     private void assignTeamSpawnPoints() {
-        var spawnPointsI = mapGeometry().getTeamSpawns().iterator();
-
+        var points = new java.util.LinkedHashMap<org.bukkit.util.Vector, Location>();
+        for (var point : mapGeometry().getTeamSpawns()) {
+            var at = LocationConfig.readLocation(point);
+            if (at != null) points.putIfAbsent(at.toVector(), at);
+        }
+        var spawns = new ArrayList<>(points.values());
         var order = new ArrayList<>(teams());
         Collections.shuffle(order);
-
+        if (spawns.size() < order.size())
+            plugin.getLogger()
+                    .warning(
+                            "Sharing islands game="
+                                    + slot.getGameTypeEnum().name()
+                                    + " map="
+                                    + config.getConfigName()
+                                    + " teams="
+                                    + order.size()
+                                    + " team-spawn-points="
+                                    + spawns.size());
+        if (spawns.isEmpty())
+            spawns.add(
+                    java.util.Objects.requireNonNull(
+                            spectatorSpawn(), "Missing island and spectator spawns"));
+        int next = 0;
         for (ChampionshipTeam championshipTeam : order) {
-            if (!spawnPointsI.hasNext()) {
-                spawnPointsI = mapGeometry().getTeamSpawns().iterator();
-            }
-            Location location = LocationConfig.readLocation(spawnPointsI.next());
+            Location location = spawns.get(next++ % spawns.size());
             // Record the raw spawn point (without player offsets) so the team's
             // happy ghast can be spawned exactly here later in the game.
             teamSpawnLocations.put(championshipTeam, location.clone());

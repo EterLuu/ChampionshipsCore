@@ -97,6 +97,18 @@ public final class TeamTestSubCommand extends BaseSubCommand {
                                                                     ? MessageConfig.codeText(
                                                                             "team.command.test.busy")
                                                                     : failure.getMessage()));
+                                            return;
+                                        }
+                                        var coverage =
+                                                plugin.getTeamManager().importCoverage(teams);
+                                        if (!coverage.complete()) {
+                                            CoreMessages.sendAdminError(
+                                                    sender,
+                                                    MessageConfig.codeText(
+                                                            "team.command.test.shortfall",
+                                                            coverage.present(),
+                                                            coverage.expected(),
+                                                            String.join(", ", coverage.missing())));
                                         } else {
                                             CoreMessages.sendAdminSuccess(
                                                     sender,

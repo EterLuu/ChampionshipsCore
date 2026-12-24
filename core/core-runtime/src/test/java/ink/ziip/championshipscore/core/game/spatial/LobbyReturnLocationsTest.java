@@ -133,17 +133,6 @@ class LobbyReturnLocationsTest {
     }
 
     private static World world(String name) {
-        Block block =
-                proxy(
-                        Block.class,
-                        (object, method, args) ->
-                                switch (method.getName()) {
-                                    case "isPassable" -> true;
-                                    case "getType" -> Material.STONE;
-                                    default ->
-                                            throw new UnsupportedOperationException(
-                                                    method.getName());
-                                });
         return proxy(
                 World.class,
                 (object, method, args) ->
@@ -151,7 +140,37 @@ class LobbyReturnLocationsTest {
                             case "getName" -> name;
                             case "equals" -> object == args[0];
                             case "hashCode" -> System.identityHashCode(object);
-                            case "getBlockAt" -> block;
+                            case "isChunkLoaded" -> true;
+                            case "getPlayers" -> java.util.List.of();
+                            case "getMinHeight" -> -64;
+                            case "getMaxHeight" -> 320;
+                            case "getBlockAt" -> {
+                                int x = (int) args[0], y = (int) args[1], z = (int) args[2];
+                                double top =
+                                        switch (x) {
+                                            case 35, -17 -> 99.5;
+                                            case -73 -> 101.25;
+                                            case 52 -> 99.25;
+                                            default -> 99;
+                                        };
+                                yield proxy(
+                                        Block.class,
+                                        (b, m, a) ->
+                                                switch (m.getName()) {
+                                                    case "isPassable" -> y >= top;
+                                                    case "isSolid" -> y < top;
+                                                    case "isLiquid" -> false;
+                                                    case "getBoundingBox" ->
+                                                            new org.bukkit.util.BoundingBox(
+                                                                    x,
+                                                                    y,
+                                                                    z,
+                                                                    x + 1,
+                                                                    Math.min(top, y + 1),
+                                                                    z + 1);
+                                                    default -> throw new AssertionError(m);
+                                                });
+                            }
                             default -> throw new UnsupportedOperationException(method.getName());
                         });
     }
@@ -205,5 +224,20 @@ class LobbyReturnLocationsTest {
                                                         method.getName());
                                     });
         }
+    }
+
+    @Test
+    void airborneRecordsAreNeitherSavedNorRestored() {
+        World w = world("lobby");
+        var p = new LobbyPlayer(w);
+        var lobby = new Location(w, 0.5, 102, 0.5);
+        LobbyReturnLocations.remember(p.player, lobby, lobby);
+        assertTrue(p.data.isEmpty());
+        p.data.put(
+                NamespacedKey.fromString("championshipscore:last_lobby_location"),
+                "lobby:30:102:30:0:0");
+        assertEquals(
+                TeleportPositions.getScatteredLobbyLocation(lobby, p.player),
+                LobbyReturnLocations.resolve(p.player, lobby));
     }
 }

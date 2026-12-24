@@ -22,7 +22,8 @@ public final class LobbyReturnLocations {
         if (lobby == null
                 || lobby.getWorld() == null
                 || location == null
-                || !lobby.getWorld().equals(location.getWorld())) return;
+                || !lobby.getWorld().equals(location.getWorld())
+                || !TeleportPositions.grounded(location)) return;
         player.getPersistentDataContainer()
                 .set(
                         LAST_LOBBY_LOCATION,
@@ -50,8 +51,10 @@ public final class LobbyReturnLocations {
                 Location location =
                         decode(saved)
                                 .resolve(id -> LocationConfig.resolveWorld(player.getServer(), id));
-                if (location != null && lobby.getWorld().equals(location.getWorld()))
-                    return location;
+                if (location != null
+                        && lobby.getWorld().equals(location.getWorld())
+                        && TeleportPositions.grounded(location)
+                        && TeleportPositions.unoccupied(location, player)) return location;
             } catch (IllegalArgumentException invalid) {
                 player.getPersistentDataContainer().remove(LAST_LOBBY_LOCATION);
             }

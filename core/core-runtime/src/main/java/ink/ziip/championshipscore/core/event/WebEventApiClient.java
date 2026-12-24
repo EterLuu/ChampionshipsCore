@@ -82,6 +82,7 @@ public final class WebEventApiClient implements AutoCloseable {
         HttpRequest request = requests.post(baseUri.resolve(RESULTS_PATH), requestTimeout, body);
         HttpResponse<String> response =
                 client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() == 409) throw new ResultsAlreadyPublished();
         requireSuccess(response, "Event results upload");
     }
 
@@ -196,5 +197,11 @@ public final class WebEventApiClient implements AutoCloseable {
     @Override
     public void close() {
         client.shutdownNow();
+    }
+
+    public static final class ResultsAlreadyPublished extends IllegalStateException {
+        ResultsAlreadyPublished() {
+            super("HTTP 409: results already published on cc-web. Retrying will not change them.");
+        }
     }
 }

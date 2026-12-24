@@ -124,4 +124,20 @@ public final class GameRun {
             return restoration();
         return area.abortAndReset();
     }
+
+    public boolean skipIntroduction() {
+        return preparation.skipIntroduction();
+    }
+
+    public boolean skipCountdown() {
+        return preparation.fastForwardCountdown(0)
+                || (area.getGameStageEnum()
+                                == ink.ziip.championshipscore.spi.game.GameStageEnum.PREPARATION
+                        && !preparation.isIntroductionActive()
+                        && clock.setRemainingSeconds(0));
+    }
+
+    public boolean setRemainingSeconds(int seconds) {
+        return clock.setRemainingSeconds(seconds);
+    }
 }

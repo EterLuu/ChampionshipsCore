@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -148,5 +149,14 @@ public final class RobotConfig extends BaseGameConfig {
 
     public void setSpectatorSpawnPoint(Location value) {
         spectatorSpawnPoint = captureLocation(value);
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        return new FormalCapacity(
+                Math.min(lanes, selectedArenas),
+                GameTypeEnum.ROBOT_TRACKS,
+                Math.min(lanes, selectedArenas) * GameTypeEnum.ROBOT_TRACKS,
+                "replication.count");
     }
 }

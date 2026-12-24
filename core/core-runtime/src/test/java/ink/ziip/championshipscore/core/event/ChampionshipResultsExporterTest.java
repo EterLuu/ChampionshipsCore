@@ -9,6 +9,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import ink.ziip.championshipscore.core.finale.FinaleOutcome;
+import ink.ziip.championshipscore.core.finale.FinaleResolution;
 import ink.ziip.championshipscore.core.rank.ChampionshipArchiveSnapshot;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -138,5 +140,54 @@ class ChampionshipResultsExporterTest {
                 false,
                 List.of(new EventStateStore.EventGame(GameTypeEnum.Bingo, "s3cc", "Bingo")),
                 List.of(1D));
+    }
+
+    @Test
+    void resolutionRequiresAMatchingChampionUnlessOverridden() throws Exception {
+        var snapshot =
+                new ChampionshipArchiveSnapshot(
+                        List.of(),
+                        List.of(new ChampionshipArchiveSnapshot.TeamScore("Red", 1, 1, List.of())),
+                        List.of());
+        for (var resolution : FinaleResolution.values()) {
+            var active =
+                    event("s4cc")
+                            .withFinale(
+                                    new FinaleOutcome(
+                                            GameTypeEnum.Dodgebolt, "Red", resolution, 1));
+            var exported =
+                    ChampionshipResultsExporter.export(temporaryDirectory, active, snapshot, "red");
+            assertEquals(
+                    resolution.name(),
+                    JsonParser.parseString(Files.readString(exported))
+                            .getAsJsonObject()
+                            .get("finaleResolution")
+                            .getAsString());
+        }
+        var mismatch =
+                event("s4cc")
+                        .withFinale(
+                                new FinaleOutcome(
+                                        GameTypeEnum.Dodgebolt,
+                                        "Blue",
+                                        FinaleResolution.FORCE_WIN,
+                                        1));
+        for (var active : List.of(mismatch, event("s4cc"))) {
+            var exported =
+                    ChampionshipResultsExporter.export(temporaryDirectory, active, snapshot, "Red");
+            assertFalse(
+                    JsonParser.parseString(Files.readString(exported))
+                            .getAsJsonObject()
+                            .has("finaleResolution"));
+        }
+        var exported =
+                ChampionshipResultsExporter.export(
+                        temporaryDirectory, mismatch, snapshot, "Red", FinaleResolution.PLAYED);
+        assertEquals(
+                "PLAYED",
+                JsonParser.parseString(Files.readString(exported))
+                        .getAsJsonObject()
+                        .get("finaleResolution")
+                        .getAsString());
     }
 }

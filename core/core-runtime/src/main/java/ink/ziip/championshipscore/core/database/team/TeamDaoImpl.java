@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.team.entry.FormalTeamSnapshot;
 import ink.ziip.championshipscore.core.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.core.team.entry.TeamMemberEntry;
+import ink.ziip.championshipscore.spi.team.TeamEntrantKind;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -40,7 +41,8 @@ public class TeamDaoImpl implements TeamDao {
         return dialect.prepareInsertReturningId(
                 connection,
                 dialect.identifiers(
-                        "INSERT INTO `teams` (`name`, `colorName`, `colorCode`) VALUES (?,?,?)"));
+                        "INSERT INTO `teams` (`name`, `colorName`, `colorCode`, `entrantKind`)"
+                                + " VALUES (?,?,?,?)"));
     }
 
     @Override
@@ -50,7 +52,7 @@ public class TeamDaoImpl implements TeamDao {
                         prepare(
                                 connection,
                                 """
-                                SELECT t.id, t.name, t.colorName, t.colorCode, m.uuid, m.username, m.isSubstitute
+                                SELECT t.id, t.name, t.colorName, t.colorCode, t.entrantKind, m.uuid, m.username, m.isSubstitute
                                 FROM teams t LEFT JOIN team_members m ON m.teamId = t.id
                                 ORDER BY t.id, m.uuid
                                 """);
@@ -62,6 +64,7 @@ public class TeamDaoImpl implements TeamDao {
                 String name = rows.getString("name");
                 String color = rows.getString("colorName");
                 String code = rows.getString("colorCode");
+                TeamEntrantKind entrantKind = parseEntrantKind(rows.getString("entrantKind"));
                 Map<UUID, String> members = new LinkedHashMap<>();
                 Set<UUID> substitutes = new HashSet<>();
                 do {
@@ -73,12 +76,22 @@ public class TeamDaoImpl implements TeamDao {
                     }
                     more = rows.next();
                 } while (more && rows.getInt("id") == id);
-                roster.add(new FormalTeamSnapshot(id, name, color, code, members, substitutes));
+                roster.add(
+                        new FormalTeamSnapshot(
+                                id, name, color, code, entrantKind, members, substitutes));
             }
             return List.copyOf(roster);
         } catch (SQLException failure) {
             throw new IllegalStateException(
                     MessageConfig.logText("logs.database.team.list-query"), failure);
+        }
+    }
+
+    private static TeamEntrantKind parseEntrantKind(String raw) {
+        try {
+            return TeamEntrantKind.fromWire(raw);
+        } catch (IllegalArgumentException invalid) {
+            return TeamEntrantKind.HUMAN;
         }
     }
 
@@ -89,6 +102,7 @@ public class TeamDaoImpl implements TeamDao {
                 statement.setString(1, name);
                 statement.setString(2, colorName);
                 statement.setString(3, colorCode);
+                statement.setString(4, TeamEntrantKind.HUMAN.name());
 
                 int affectedRows = statement.executeUpdate();
                 if (affectedRows > 0) {
@@ -321,6 +335,7 @@ public class TeamDaoImpl implements TeamDao {
                     insertTeam.setString(1, imported.name());
                     insertTeam.setString(2, imported.colorName());
                     insertTeam.setString(3, imported.colorCode());
+                    insertTeam.setString(4, imported.entrantKind().name());
                     if (insertTeam.executeUpdate() != 1)
                         throw new SQLException(
                                 MessageConfig.logText(
@@ -442,8 +457,8 @@ public class TeamDaoImpl implements TeamDao {
                 PreparedStatement update =
                         prepare(
                                 connection,
-                                "UPDATE `teams` SET `name`=?, `colorName`=?, `colorCode`=?"
-                                        + " WHERE `id`=?")) {
+                                "UPDATE `teams` SET `name`=?, `colorName`=?, `colorCode`=?,"
+                                        + " `entrantKind`=? WHERE `id`=?")) {
             for (int id : kept.values()) {
                 park.setString(1, "\u0001import-" + id);
                 park.setInt(2, id);
@@ -454,7 +469,8 @@ public class TeamDaoImpl implements TeamDao {
                 update.setString(1, entry.getKey().name());
                 update.setString(2, entry.getKey().colorName());
                 update.setString(3, entry.getKey().colorCode());
-                update.setInt(4, entry.getValue());
+                update.setString(4, entry.getKey().entrantKind().name());
+                update.setInt(5, entry.getValue());
                 if (update.executeUpdate() != 1)
                     throw new SQLException(
                             "Team row disappeared during import: " + entry.getKey().name());

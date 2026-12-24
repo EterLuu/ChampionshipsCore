@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.games.sulfursoccer.geometry.SulfurSoccerGeometry;
 import ink.ziip.championshipscore.games.sulfursoccer.geometry.SulfurSoccerPenaltyLayout;
@@ -239,5 +240,15 @@ public final class SulfurSoccerConfig extends BaseGameConfig {
     protected org.bukkit.Location configuredPlayerSpawn() {
         return GameSpawnResolver.firstPoint(
                 this, this.getRightSpawnPoints(), this.getLeftSpawnPoints());
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        int left = FormalCapacity.distinct(leftSpawnPoints),
+                right = FormalCapacity.distinct(rightSpawnPoints);
+        return FormalCapacity.sides(
+                1,
+                Math.min(left, right),
+                left <= right ? "left-spawn-points" : "right-spawn-points");
     }
 }

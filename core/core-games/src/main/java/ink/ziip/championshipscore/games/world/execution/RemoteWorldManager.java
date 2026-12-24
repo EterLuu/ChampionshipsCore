@@ -313,10 +313,12 @@ public final class RemoteWorldManager extends BaseManager
         long now = System.currentTimeMillis();
         long timeoutMillis = Math.max(1L, CCConfig.WORLD_HEARTBEAT_TIMEOUT_SECONDS) * 1000L;
         for (RemoteWorldMatch match : Set.copyOf(matches.values())) {
+            String routingFailure =
+                    match.routingFailure(now, CCConfig.WORLD_ARRIVAL_TIMEOUT_SECONDS * 1000L);
             if (match.releaseDue(now)) {
                 actions.requestRelease(match, "release-retry");
-            } else if (match.routingExpired(now, CCConfig.WORLD_ARRIVAL_TIMEOUT_SECONDS * 1000L)) {
-                timeout(match, match.state(), "arrival-timeout");
+            } else if (routingFailure != null) {
+                timeout(match, match.state(), routingFailure);
             } else if (match.heartbeatExpired(now, timeoutMillis)) {
                 actions.failMatch(match, "worker-heartbeat-timeout", null);
             }

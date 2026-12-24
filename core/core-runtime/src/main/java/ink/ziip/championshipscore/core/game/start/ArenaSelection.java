@@ -8,7 +8,15 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 /** Human-facing arena numbers are one-based; runtime geometry always uses zero-based indices. */
-public record ArenaSelection(Mode mode, List<Integer> indices) {
+public record ArenaSelection(Mode mode, List<Integer> indices, boolean capacityOverride) {
+    public ArenaSelection(Mode mode, List<Integer> indices) {
+        this(mode, indices, false);
+    }
+
+    ArenaSelection withCapacityOverride() {
+        return new ArenaSelection(mode, indices, true);
+    }
+
     public enum Mode {
         AUTO,
         ALL,
@@ -42,6 +50,7 @@ public record ArenaSelection(Mode mode, List<Integer> indices) {
     public ArenaSelection {
         indices = List.copyOf(indices);
         if (mode == null
+                || (capacityOverride && mode != Mode.EXPLICIT)
                 || (mode == Mode.EXPLICIT) == indices.isEmpty()
                 || indices.stream().anyMatch(index -> index < 0)
                 || new HashSet<>(indices).size() != indices.size()) {

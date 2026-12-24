@@ -19,10 +19,11 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- Create the teams table if it does not exist
 CREATE TABLE IF NOT EXISTS `teams`
 (
-    `id`        INTEGER      NOT NULL AUTO_INCREMENT,
-    `name`      VARCHAR(255) NOT NULL,
-    `colorName` VARCHAR(16)  NOT NULL,
-    `colorCode` VARCHAR(255) NOT NULL,
+    `id`          INTEGER      NOT NULL AUTO_INCREMENT,
+    `name`        VARCHAR(255) NOT NULL,
+    `colorName`   VARCHAR(16)  NOT NULL,
+    `colorCode`   VARCHAR(255) NOT NULL,
+    `entrantKind` VARCHAR(16)  NOT NULL DEFAULT 'HUMAN',
 
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_teams_name` (`name`),
@@ -270,6 +271,7 @@ CREATE TABLE IF NOT EXISTS `cc_active_event`
     `archived` BOOLEAN NOT NULL DEFAULT FALSE,
     `gamesJson` TEXT NOT NULL,
     `roundMultipliersJson` TEXT NOT NULL,
+    `finaleJson` TEXT NULL,
     `updatedAt` BIGINT NOT NULL,
     PRIMARY KEY (`id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

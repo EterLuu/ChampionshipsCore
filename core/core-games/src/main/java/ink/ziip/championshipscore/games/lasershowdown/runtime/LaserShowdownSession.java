@@ -181,7 +181,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
                         activeSubArenas,
                         teams(),
                         participants(),
-                        slot.getRunMode() == GameRunMode.DAILY);
+                        slot.getRunMode() == GameRunMode.DAILY || slot.hasCapacityOverride());
     }
 
     public void startGameProgress() {
@@ -932,9 +932,19 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         return combat().reachedKillTarget(individualKills, teamKills);
     }
 
+    @Override
+    public void showSpectatorOverlay(Player viewer) {
+        if (nameTags != null) nameTags.showSpectator(viewer);
+    }
+
+    @Override
+    public void clearSpectatorOverlay(Player viewer) {
+        if (nameTags != null) nameTags.restore(viewer.getUniqueId());
+    }
+
     private void hideNameTags() {
         restoreNameTags();
-        nameTags = new LaserNameTags(plugin);
+        nameTags = new LaserNameTags(plugin, slot, teams());
         nameTags.refresh(participants());
     }
 
@@ -945,6 +955,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
 
     @Override
     protected void onClose() {
+        restoreNameTags();
         discardRound();
     }
 

@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.SubArenaSupport;
 import ink.ziip.championshipscore.core.game.venue.PartitionedGridVenue;
+import ink.ziip.championshipscore.support.SpawnTestWorld;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.*;
@@ -35,16 +36,7 @@ public final class PartitionedGridFixture implements AutoCloseable {
 
     public final TestPlugin plugin = allocate(TestPlugin.class);
     private final Object previous = field(Bukkit.class, "server").get(null);
-    public final World world =
-            proxy(
-                    World.class,
-                    (self, m, args) ->
-                            switch (m.getName()) {
-                                case "getName" -> "grid";
-                                case "equals" -> self == args[0];
-                                case "hashCode" -> System.identityHashCode(self);
-                                default -> throw new AssertionError(m.getName());
-                            });
+    public final World world = SpawnTestWorld.flat("grid", 69);
     public final List<ChampionshipTeam> teams = new ArrayList<>();
     public final List<UUID> players = new ArrayList<>();
     public final List<Integer> expected;
@@ -60,6 +52,7 @@ public final class PartitionedGridFixture implements AutoCloseable {
                 switch (option) {
                     case "all" -> List.of(0, 1, 2, 3);
                     case "2,4" -> List.of(1, 3);
+                    case "1" -> List.of(0);
                     default ->
                             switch (count) {
                                 case 2, 4 -> List.of(0);

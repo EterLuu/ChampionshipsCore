@@ -878,4 +878,32 @@ class GamePreparationTest {
             teleports++;
         }
     }
+
+    @Test
+    void adminAdvanceRunsOwnedCallbacksOnceAndRebasesElapsedClock() throws Exception {
+        try (var f = new Fixture(directory)) {
+            var count = new AtomicInteger();
+            f.introduction(() -> f.countdown(15, true, count::incrementAndGet));
+            var intro = f.last();
+            var run = f.area.currentRun();
+            assertTrue(run.skipIntroduction());
+            intro.tick.run();
+            assertFalse(run.skipIntroduction());
+            var countdown = f.last();
+            assertTrue(run.skipCountdown());
+            countdown.tick.run();
+            assertEquals(1, count.get());
+            assertFalse(run.skipCountdown());
+            var elapsed = new java.util.concurrent.atomic.AtomicLong(400);
+            var values = new ArrayList<Integer>();
+            run.clock.start(90, elapsed::get, values::add, count::incrementAndGet);
+            assertTrue(run.setRemainingSeconds(4));
+            elapsed.addAndGet(20);
+            f.last().tick.run();
+            assertTrue(run.setRemainingSeconds(0));
+            assertFalse(run.setRemainingSeconds(5));
+            assertEquals(List.of(90, 4, 3, 0), values);
+            assertEquals(2, count.get());
+        }
+    }
 }

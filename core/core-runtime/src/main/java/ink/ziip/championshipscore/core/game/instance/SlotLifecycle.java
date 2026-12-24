@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
 import ink.ziip.championshipscore.core.game.framework.PhaseGraph;
@@ -242,9 +243,10 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     private boolean telemetryEnabled() {
-        return Boolean.TRUE.equals(CCConfig.TEST_ENABLED)
-                && plugin != null
-                && plugin.getTestSessionManager() != null;
+        return plugin != null
+                && ((Boolean.TRUE.equals(CCConfig.TEST_ENABLED)
+                                && plugin.getTestSessionManager() != null)
+                        || plugin.hasOnlineFormalBots());
     }
 
     public final void publishTestState(Player player) {
@@ -747,6 +749,14 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         return run.preparation.introductionRequested();
     }
 
+    public List<MapTemplateId> formalAuxiliaryTemplates() {
+        return List.of();
+    }
+
+    protected CompletableFuture<Void> auxiliaryReadiness() {
+        return auxiliaryLease.ready();
+    }
+
     protected ArenaLease acquireAuxiliaryWorlds() {
         return ArenaLease.empty();
     }
@@ -814,7 +824,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     final CompletableFuture<Void> worldReadiness() {
         return runLease == null
                 ? CompletableFuture.completedFuture(null)
-                : CompletableFuture.allOf(runLease.ready(), auxiliaryLease.ready());
+                : CompletableFuture.allOf(runLease.ready(), auxiliaryReadiness());
     }
 
     final void worldsReady() {
@@ -917,19 +927,25 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     /** A reconnect during a formal countdown still belongs to the previous mounted cell. */
-    protected final Location roundWaitingSpawn() {
-        if (getGameStageEnum() == GameStageEnum.WAITING && plugin.getScheduleManager() != null) {
-            var previous = plugin.getScheduleManager().waitingSpawn(slot());
-            if (previous != null) return previous;
-        }
-        return getSpectatorSpawnLocation();
+    private Location scheduledWaitingSpawn(Player player) {
+        var schedule = plugin.getScheduleManager();
+        return schedule == null ? null : schedule.waitingSpawn(slot(), player.getUniqueId());
+    }
+
+    protected final Location roundWaitingSpawn(Player player) {
+        var previous = scheduledWaitingSpawn(player);
+        return previous != null ? previous : getSpectatorSpawnLocation();
     }
 
     protected void restoreArenaWaitingLocation(Player player) {
-        Location destination = roundWaitingSpawn();
+        var previous = scheduledWaitingSpawn(player);
+        var destination = previous != null ? previous : getSpectatorSpawnLocation();
         if (destination == null || destination.getWorld() == null) return;
         if (destination.getWorld().equals(player.getWorld())
-                && player.getY() >= player.getWorld().getMinHeight()) return;
+                && player.getY() >= player.getWorld().getMinHeight()
+                && (previous == null
+                        || !gameTypeEnum.internalArenas()
+                        || player.getLocation().distanceSquared(destination) < 1)) return;
         if (isManagedSpectator(player)) teleportSpectatorAsync(player, destination);
         else player.teleport(destination);
     }
@@ -1011,6 +1027,10 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         if (ownsRun(releasing)) plugin.getGameManager().releaseInstanceParticipants(slot());
         if (ownsRun(releasing) && releasing.context.runMode() == GameRunMode.DAILY)
             plugin.getDailyManager().releaseSession(slot());
+        if (ownsRun(releasing)
+                && releasing.context.formalEvent()
+                && FinaleGameRegistry.isRegistered(gameTypeEnum))
+            TestTelemetryPublisher.publishFormalBotLobbyAll(plugin, "WAITING");
         if (ownsRun(releasing))
             for (var id : viewers) {
                 if (plugin.getGameManager().getNextRoundHoldArea(id) != this)

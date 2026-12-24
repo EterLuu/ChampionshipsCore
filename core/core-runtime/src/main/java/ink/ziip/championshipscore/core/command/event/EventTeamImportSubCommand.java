@@ -180,7 +180,20 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
                                                                                         plan
                                                                                                 .resetScores()));
                                             },
-                                            background);
+                                            background)
+                                    .thenApplyAsync(
+                                            message -> {
+                                                var coverage =
+                                                        plugin.getTeamManager()
+                                                                .importCoverage(plan.teams());
+                                                String detail =
+                                                        EventCommandSupport.importCoverage(
+                                                                coverage);
+                                                if (!coverage.complete())
+                                                    throw new IllegalStateException(detail);
+                                                return message + detail;
+                                            },
+                                            main);
                         },
                         main);
     }

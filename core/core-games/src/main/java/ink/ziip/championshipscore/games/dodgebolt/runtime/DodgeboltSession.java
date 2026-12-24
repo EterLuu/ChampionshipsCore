@@ -4,6 +4,8 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.DodgeboltMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.finale.FinaleOutcome;
+import ink.ziip.championshipscore.core.finale.FinaleResolution;
 import ink.ziip.championshipscore.core.game.flow.MultiBoutMatchFlow;
 import ink.ziip.championshipscore.core.game.instance.RoundTasks;
 import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
@@ -74,6 +76,9 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     private final DodgeboltCelebration celebration = new DodgeboltCelebration();
     private RoundTasks.Handle roundTransitionTask;
 
+    private final String eventId;
+    private FinaleResolution resolution = FinaleResolution.PLAYED;
+
     public DodgeboltSession(SessionContext<DodgeboltConfig> request) {
         super(
                 request,
@@ -90,6 +95,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
                                 Set.copyOf(request.participants()))
                         .orElseThrow();
         firstRoundArrowTeam = ((DodgeboltSlot) slot).takeSeed();
+        eventId = FinaleOutcome.eventId(plugin, context);
     }
 
     @Override
@@ -438,6 +444,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         if (side == DodgeboltSide.RIGHT)
             rightWins = config.games().dodgebolt().rules().winsToChampion();
         else leftWins = config.games().dodgebolt().rules().winsToChampion();
+        resolution = FinaleResolution.FORCE_WIN;
         champion = team;
         settle();
         return true;
@@ -490,6 +497,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     @Override
     protected void beforeSettlement() {
         if (stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END) return;
+        FinaleOutcome.record(plugin, eventId, slot.getGameTypeEnum(), champion, resolution);
         if (champion != null) {
             int points = config.games().dodgebolt().scoring().championTeamPoints();
             if (points > 0) slot.addPlayerPointsToAllTeamMembers(champion, points);
@@ -606,7 +614,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     private boolean outside(@NotNull Location location) {
         Vector areaPos1 = config.getAreaPos1();
         Vector areaPos2 = config.getAreaPos2();
-        Location spectatorSpawn = spectatorSpawn();
+        Location spectatorSpawn = config.getSpectatorSpawnPoint();
         return areaPos1 == null
                 || areaPos2 == null
                 || location.getWorld() == null
@@ -629,7 +637,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     public boolean allowsSpectator(@NotNull Location location) {
         Vector pos1 = config.getSpectatorAreaPos1();
         Vector pos2 = config.getSpectatorAreaPos2();
-        Location spectatorSpawn = spectatorSpawn();
+        Location spectatorSpawn = config.getSpectatorSpawnPoint();
         return pos1 != null
                 && pos2 != null
                 && spectatorSpawn != null
@@ -776,7 +784,17 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
 
     @Override
     public Location spectatorSpawn() {
-        return config.getSpectatorSpawnPoint();
+        var configured = config.getSpectatorSpawnPoint();
+        var low = config.getSpectatorAreaPos1();
+        var high = config.getSpectatorAreaPos2();
+        if (configured == null || low == null || high == null) return configured;
+        var stands = box(low, high);
+        if (contains(stands, configured) && slot.notInArea(configured)) return configured;
+        var center =
+                stands.getCenter()
+                        .toLocation(
+                                configured.getWorld(), configured.getYaw(), configured.getPitch());
+        return slot.notInArea(center) ? center : configured;
     }
 
     @Override

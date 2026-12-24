@@ -122,13 +122,18 @@ public final class DodgeboltEvents {
 
     public void handleRoutedPlayerMoveHigh(PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (session.slot().notAreaPlayer(player) || event.getTo() == null) return;
-        if (session.slot().isIntroductionPhase()) return;
+        if (event.getTo() == null || session.slot().isIntroductionPhase()) return;
+        if (session.slot().isManagedSpectator(player)) {
+            if (!session.allowsSpectator(event.getTo()) && player.getSpectatorTarget() == null)
+                event.setTo(session.spectatorSpawn());
+            return;
+        }
+        if (session.slot().notAreaPlayer(player)) return;
         if (session.isEliminatedPlayer(player)) {
             if (!session.allowsSpectator(event.getTo())) session.teleportToSpectatorArea(player);
             return;
         }
-        if (session.slot().isManagedSpectator(player)) return;
+
         if (session.isPaused() && session.stage() == GameStageEnum.PROGRESS) {
             if (changedBlock(event.getFrom(), event.getTo())) event.setCancelled(true);
             return;

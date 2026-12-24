@@ -28,6 +28,8 @@ item-spawns: []
 safe-floor-offset:
 ceiling-offset:
 extended-items: false
+# Explicit opt-in for the custom PEARL tool only.
+item-allowlist: []
 quicksand: []
 escape-rope:
 meteor-spawns: []

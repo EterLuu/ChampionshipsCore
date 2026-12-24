@@ -1,17 +1,25 @@
 package ink.ziip.championshipscore.games.world.execution;
 
+import ink.ziip.championshipscore.core.command.MainCommand;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.games.world.execution.control.FormalTransferGate;
 import ink.ziip.championshipscore.protocol.MatchCommand;
 import ink.ziip.championshipscore.protocol.MatchCommandType;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchManifest;
+import ink.ziip.championshipscore.protocol.MatchRunMode;
 import ink.ziip.championshipscore.protocol.MatchState;
 import ink.ziip.championshipscore.protocol.model.MatchMessages;
 import ink.ziip.championshipscore.protocol.model.ParticipantRole;
 import ink.ziip.championshipscore.protocol.model.PlayerRoute;
 import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Clock;
 import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,10 +27,16 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.LongSupplier;
+import java.util.function.Predicate;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 /** Live player admissions only. The immutable manifest remains the scoring authority. */
 final class RemoteWorldSeats {
+    private static final long GATE_INTERVAL_TICKS = 10L;
+    private static final long COMMIT_RETRY_MILLIS = 2_000L;
+
     private final MatchManifest manifest;
     private final Map<UUID, Seat> players = new LinkedHashMap<>();
     private final ArrayDeque<MatchCommand> removals = new ArrayDeque<>();
@@ -38,11 +52,24 @@ final class RemoteWorldSeats {
     }
 
     private final RemoteWorldMatch owner;
+    private final LongSupplier clock;
     private CompletableFuture<Boolean> publishing;
     private long routingSince;
 
+    /** Formal runs only. Created with ROUTING and released exactly once by its verdict. */
+    private FormalTransferGate gate;
+
+    private long releasedAt;
+    private boolean gateAborted;
+    private long commitRetryAt;
+
     RemoteWorldSeats(RemoteWorldMatch owner) {
+        this(owner, System::currentTimeMillis);
+    }
+
+    RemoteWorldSeats(RemoteWorldMatch owner, LongSupplier clock) {
         this.owner = owner;
+        this.clock = clock;
         MatchManifest manifest = owner.manifest();
         this.manifest = manifest;
         for (var player : manifest.participants())
@@ -84,14 +111,36 @@ final class RemoteWorldSeats {
     }
 
     synchronized List<UUID> pending() {
+        if (gate != null) return gate.missing();
         return players.values().stream()
                 .filter(seat -> !seat.arrived && required(seat.player))
                 .map(seat -> seat.player.uuid())
                 .toList();
     }
 
+    /** A gated match starts only on the gate's verdict, which also owns the publication retry. */
     synchronized boolean ready() {
-        return !players.isEmpty() && removals.isEmpty() && pending().isEmpty();
+        return !players.isEmpty()
+                && removals.isEmpty()
+                && (gate == null ? pending().isEmpty() : releasedAt != 0);
+    }
+
+    synchronized boolean gated() {
+        return gate != null;
+    }
+
+    /** Whether the transfer gate, rather than the reconnect path, will route this player. */
+    boolean claimReconnect(UUID id) {
+        synchronized (owner) {
+            var state = owner.state();
+            return gate != null
+                    && !gateAborted
+                    && (state == MatchState.ROUTING
+                            || state == MatchState.COUNTDOWN
+                            || state == MatchState.RUNNING)
+                    && (releasedAt == 0 || gate.active())
+                    && gate.reconnected(id, clock.getAsLong());
+        }
     }
 
     /**
@@ -114,6 +163,7 @@ final class RemoteWorldSeats {
                         Map.of("players", joined),
                         Clock.systemUTC());
         players.keySet().removeAll(ids);
+        if (gate != null) gate.withdrawn(ids);
         removals.addLast(command);
     }
 
@@ -138,7 +188,7 @@ final class RemoteWorldSeats {
             }
             if (owner.state() == MatchState.ROUTING) return flushRemovalsAndCommit();
             if (owner.state() == MatchState.PREPARING) {
-                routingSince = System.currentTimeMillis();
+                routingSince = clock.getAsLong();
                 owner.markReady();
             }
             String retained = event.attributes().getOrDefault("retainedPlayers", "");
@@ -148,38 +198,209 @@ final class RemoteWorldSeats {
                     this.retain(uuid);
                 }
             owner.markRouting();
+            if (!manifest.runMode().test() && manifest.runMode() != MatchRunMode.DAILY)
+                gate = openGate();
         }
         owner.spectators().ready();
-        var routes =
-                manifest.participants().stream()
-                        .filter(this::route)
-                        .filter(
-                                player ->
-                                        player.requiredAtStart()
-                                                || owner.plugin()
-                                                                .getServer()
-                                                                .getPlayer(player.uuid())
-                                                        != null)
-                        .map(
-                                player ->
-                                        new PlayerRoute(
-                                                player.uuid(),
-                                                manifest.matchId(),
-                                                manifest.epoch(),
-                                                owner.workerServer(),
-                                                player.role(),
-                                                routingSince + 120_000L))
-                        .toList();
-        dispatchRoutes(routes, 0);
+        if (gated()) {
+            tickGate();
+            return flushRemovalsAndCommit();
+        }
+        dispatchRoutes(routes(this::route), 0);
         // Only PLAYER_ARRIVED satisfies a required seat. A proxy write may fail or never reply.
         return flushRemovalsAndCommit();
+    }
+
+    private List<PlayerRoute> routes(Predicate<PlayerSnapshot> selected) {
+        return manifest.participants().stream()
+                .filter(selected)
+                .filter(
+                        player ->
+                                player.requiredAtStart()
+                                        || owner.plugin().getServer().getPlayer(player.uuid())
+                                                != null)
+                .map(
+                        player ->
+                                new PlayerRoute(
+                                        player.uuid(),
+                                        manifest.matchId(),
+                                        manifest.epoch(),
+                                        owner.workerServer(),
+                                        player.role(),
+                                        clock.getAsLong() + 120_000L))
+                .toList();
+    }
+
+    /** Players already offline at READY keep their ordinary reconnect path and are not awaited. */
+    private FormalTransferGate openGate() {
+        Map<UUID, Integer> expected = new LinkedHashMap<>();
+        Set<UUID> present = new HashSet<>();
+        for (var seat : players.values()) {
+            UUID id = seat.player.uuid();
+            if (seat.retained) present.add(id);
+            else if (!onCore(id)) continue;
+            expected.put(id, seat.player.teamId());
+        }
+        return new FormalTransferGate(
+                expected, present, FormalTransferGate.Limits.configured(), routingSince);
+    }
+
+    private boolean onCore(UUID id) {
+        return owner.plugin().getServer().getPlayer(id) != null;
+    }
+
+    /** One pacing step on the server thread. Proxy writes happen outside the match monitor. */
+    private void tickGate() {
+        FormalTransferGate.Step step;
+        boolean released = false;
+        boolean aborted;
+        boolean commit;
+        long now = clock.getAsLong();
+        synchronized (owner) {
+            var state = owner.state();
+            if (gateAborted
+                    || state.terminal()
+                    || state == MatchState.SETTLING
+                    || state == MatchState.FINISHED) return;
+            step = gate.tick(now, this::onCore);
+            if (releasedAt == 0) {
+                switch (step.verdict()) {
+                    case START, START_SHORT -> {
+                        releasedAt = now;
+                        released = true;
+                    }
+                    case ABORT -> gateAborted = true;
+                    case WAIT -> {}
+                }
+            }
+            aborted = gateAborted;
+            commit = releasedAt != 0 && state == MatchState.ROUTING && now >= commitRetryAt;
+        }
+        if (aborted) {
+            // The manager's watchdog fails the match with the recorded reason.
+            logTransfer(Level.WARNING, "shortfall");
+            return;
+        }
+        for (UUID id : step.route()) routeAttempt(id, gate.routeExpiry(now));
+        if (released) {
+            logTransfer(Level.INFO, step.verdict().name());
+            if (step.verdict() == FormalTransferGate.Verdict.START_SHORT) notifyShortStart();
+            dispatchRoutes(routes(player -> player.role() == ParticipantRole.SPECTATOR), 0);
+        }
+        if (commit)
+            flushRemovalsAndCommit()
+                    .whenComplete(
+                            (ignored, failure) -> {
+                                if (failure != null) deferCommit(failure);
+                            });
+        // Keep running until START_COMMIT is published and every late transfer is resolved.
+        synchronized (owner) {
+            if (owner.state() != MatchState.ROUTING && !gate.active()) return;
+        }
+        owner.scheduler().runGlobalLater(this::tickGate, GATE_INTERVAL_TICKS);
+    }
+
+    /** No Worker event redelivers this command, so a later tick has to publish it again. */
+    private void deferCommit(Throwable failure) {
+        synchronized (owner) {
+            commitRetryAt = clock.getAsLong() + COMMIT_RETRY_MILLIS;
+        }
+        owner.plugin()
+                .getLogger()
+                .log(
+                        Level.WARNING,
+                        "Unable to publish START_COMMIT, retrying; match=" + manifest.matchId(),
+                        failure);
+    }
+
+    private void routeAttempt(UUID id, long expiry) {
+        var route =
+                new PlayerRoute(
+                        id,
+                        manifest.matchId(),
+                        manifest.epoch(),
+                        owner.workerServer(),
+                        ParticipantRole.PLAYER,
+                        expiry);
+        if (!routeCurrent(route)) return;
+        // A rejected or failed write simply lets the attempt expire and be retried.
+        try {
+            owner.router()
+                    .route(route, () -> routeCurrent(route))
+                    .whenComplete(
+                            (receipt, failure) -> {
+                                if (failure != null) logFailedRoute(id, failure.toString());
+                                else if (receipt != null && !receipt.accepted())
+                                    logFailedRoute(id, receipt.detail());
+                            });
+        } catch (RuntimeException failure) {
+            logFailedRoute(id, failure.toString());
+        }
+    }
+
+    private void logFailedRoute(UUID id, String detail) {
+        owner.plugin()
+                .getLogger()
+                .warning(
+                        "FORMAL_TRANSFER match="
+                                + manifest.matchId()
+                                + " player="
+                                + id
+                                + " stage=route-failed detail="
+                                + detail);
+    }
+
+    private void logTransfer(Level level, String verdict) {
+        List<UUID> missing;
+        int expected;
+        synchronized (owner) {
+            missing = gate.missing();
+            expected = gate.expected();
+        }
+        owner.plugin()
+                .getLogger()
+                .log(
+                        level,
+                        "FORMAL_TRANSFER match="
+                                + manifest.matchId()
+                                + " verdict="
+                                + verdict
+                                + " arrived="
+                                + (expected - missing.size())
+                                + "/"
+                                + expected
+                                + " missing="
+                                + missing);
+    }
+
+    private void notifyShortStart() {
+        Set<UUID> missing;
+        int expected;
+        synchronized (owner) {
+            missing = Set.copyOf(gate.missing());
+            expected = gate.expected();
+        }
+        String names =
+                manifest.participants().stream()
+                        .filter(player -> missing.contains(player.uuid()))
+                        .map(PlayerSnapshot::username)
+                        .collect(Collectors.joining(", "));
+        String message =
+                MessageConfig.codeText(
+                        "admin.world.transfer.short-start",
+                        expected - missing.size(),
+                        expected,
+                        names);
+        for (var player : owner.plugin().getServer().getOnlinePlayers())
+            if (player.hasPermission(MainCommand.ADMIN_PERMISSION))
+                CoreMessages.sendAdminInfo(player, message);
     }
 
     private void dispatchRoutes(List<PlayerRoute> routes, int start) {
         int end = RemoteWorldMatch.windowEnd(start, routes.size(), manifest.runMode().test());
         for (int i = start; i < end; i++) {
             var route = routes.get(i);
-            if (owner.state().terminal() || route.expiredAt(System.currentTimeMillis())) return;
+            if (owner.state().terminal() || route.expiredAt(clock.getAsLong())) return;
             if (!routeCurrent(route)) continue;
             int next = i + 1;
             logTestRoute("dispatch", route, next, routes.size(), "");
@@ -226,7 +447,7 @@ final class RemoteWorldSeats {
         synchronized (owner) {
             return !owner.state().terminal()
                     && owner.state() != MatchState.SETTLING
-                    && !route.expiredAt(System.currentTimeMillis())
+                    && !route.expiredAt(clock.getAsLong())
                     && !owner.spectators().dynamic(route.playerId())
                     && owner.roleOf(route.playerId()) == route.role()
                     && admittedForTransfer(route.playerId(), route.role());
@@ -272,6 +493,9 @@ final class RemoteWorldSeats {
                         ParticipantRole.PLAYER.name().equals(reported) && this.withdrawn(playerId)
                                 || ParticipantRole.SPECTATOR.name().equals(reported)
                                         && owner.spectators().removed(playerId));
+            // Late arrivals after a short start must stop their own background retries.
+            if (gate != null && role == ParticipantRole.PLAYER)
+                gate.arrived(playerId, clock.getAsLong());
             if (owner.state() != MatchState.ROUTING)
                 return CompletableFuture.completedFuture(
                         owner.state() == MatchState.COUNTDOWN
@@ -395,7 +619,13 @@ final class RemoteWorldSeats {
         return active;
     }
 
-    boolean routingExpired(long now, long limit) {
-        return routingSince != 0 && now - routingSince >= limit;
+    /**
+     * A gated pass owns its deadlines. Once released, only an unpublished START_COMMIT can expire.
+     */
+    @Nullable
+    synchronized String routingFailure(long now, long limit) {
+        if (gateAborted) return "formal-arrival-shortfall";
+        long since = gate == null ? routingSince : releasedAt;
+        return since != 0 && now - since >= limit ? "arrival-timeout" : null;
     }
 }

@@ -174,4 +174,49 @@ class WebEventApiClientTest {
         assertEquals("BattleBox", score.get("gameKey").getAsString());
         assertFalse(score.has("variantKey"));
     }
+
+    @Test
+    void resultConflictExplainsPublicationAndKeepsResolutionOnWire(
+            @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var wire = new java.util.concurrent.atomic.AtomicReference<String>();
+        server.createContext(
+                "/",
+                exchange -> {
+                    try (exchange) {
+                        wire.set(
+                                new String(
+                                        exchange.getRequestBody().readAllBytes(),
+                                        StandardCharsets.UTF_8));
+                        exchange.sendResponseHeaders(409, -1);
+                    }
+                });
+        server.start();
+        try (var client =
+                new WebEventApiClient(
+                        "http://127.0.0.1:" + server.getAddress().getPort(),
+                        "core",
+                        "a".repeat(32),
+                        true,
+                        2,
+                        5)) {
+            Path exported =
+                    java.nio.file.Files.writeString(
+                            directory.resolve("result.json"),
+                            "{\"finaleResolution\":\"FORCE_WIN\"}");
+            var failure =
+                    assertThrows(
+                            WebEventApiClient.ResultsAlreadyPublished.class,
+                            () -> client.submitResults(exported));
+            assertTrue(failure.getMessage().contains("already published on cc-web"));
+            assertEquals(
+                    "FORCE_WIN",
+                    JsonParser.parseString(wire.get())
+                            .getAsJsonObject()
+                            .get("finaleResolution")
+                            .getAsString());
+        } finally {
+            server.stop(0);
+        }
+    }
 }

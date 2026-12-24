@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.games.riptiderush.course;
 
+import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
+
 import org.bukkit.Location;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
@@ -251,5 +253,38 @@ public final class RiptideCourseGeometry {
 
     public int raftLength() {
         return halfLength * 2 + 1;
+    }
+
+    /** Keep the deck lattice symmetric about both axes, with a full player margin. */
+    private static int seats(int dimension) {
+        int count = (int) ((dimension - .6) / SpawnScatterUtil.SPACING) + 1;
+        return count - count % 2;
+    }
+
+    public int spawnCapacity() {
+        return seats(raftWidth()) * seats(raftLength());
+    }
+
+    public Location deckSpawn(int index) {
+        int slot = Math.floorMod(index, spawnCapacity());
+        int half = seats(raftWidth()) / 2;
+        int quadrant = slot % 4;
+        int rank = slot / 4;
+        // Fill a square from the middle out, alternating quadrants at each distance.
+        int depth = seats(raftLength()) / 2;
+        int ring = 0;
+        while (rank >= Math.min(half, ring + 1) * Math.min(depth, ring + 1)) ring++;
+        int offset = rank - Math.min(half, ring) * Math.min(depth, ring);
+        int row = ring < depth ? Math.min(half, ring + 1) : 0;
+        double lateral =
+                ((offset < row ? offset : ring) + .5)
+                        * SpawnScatterUtil.SPACING
+                        * (quadrant % 2 == 0 ? -1 : 1);
+        double forward =
+                ((offset < row ? ring : offset - row) + .5)
+                        * SpawnScatterUtil.SPACING
+                        * (quadrant < 2 ? -1 : 1);
+        return centerAt(0)
+                .add(stepX * forward + crossX * lateral, 0, stepZ * forward + crossZ * lateral);
     }
 }

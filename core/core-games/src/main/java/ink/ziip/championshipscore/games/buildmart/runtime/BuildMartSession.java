@@ -128,7 +128,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         BuildMartBase base = config.getBaseTemplate();
         boolean configured =
                 teamCount > 0
-                        && teamCount <= config.getBaseCount()
+                        && config.getBaseCount() > 0
                         && config.getTimer() > 0
                         && geometry.getHub() != null
                         && config.getHubPortalPoint() != null
@@ -308,7 +308,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                                     base != null
                                             ? config.isInBase(location, assignedSeat)
                                             : config.isInHub(location)));
-            seat++;
+            seat = (seat + 1) % config.getBaseCount();
         }
     }
 

@@ -170,6 +170,11 @@ public class HotyCodyDuskyEvents {
 
     public void onChorusTeleport(PlayerTeleportEvent event) {
         Player p = event.getPlayer();
+        if (event.getCause() == PlayerTeleportEvent.TeleportCause.ENDER_PEARL
+                && !session.slot().notAreaPlayer(p)) {
+            event.setCancelled(true);
+            return;
+        }
         if (event.getCause() != PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT
                 || session.slot().notAreaPlayer(p)) return;
         var items = session.basinItems();
@@ -224,6 +229,14 @@ public class HotyCodyDuskyEvents {
     }
 
     public void onMove(PlayerMoveEvent event) {
+        var p = event.getPlayer();
+        if (session.stage() == GameStageEnum.PROGRESS
+                && session.isGameplayParticipant(p)
+                && event.getTo() != null
+                && !session.belowCeiling(session.arenaOf(p.getUniqueId()), event.getTo())) {
+            event.setCancelled(true);
+            return;
+        }
         var items = session.basinItems();
         if (items != null && event.hasChangedPosition() && items.tools.isJailed(event.getPlayer()))
             event.setCancelled(true);

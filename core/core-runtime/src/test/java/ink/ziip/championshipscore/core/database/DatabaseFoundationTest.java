@@ -23,6 +23,8 @@ import ink.ziip.championshipscore.core.database.rank.RankDaoImpl;
 import ink.ziip.championshipscore.core.database.team.TeamDaoImpl;
 import ink.ziip.championshipscore.core.database.world.RemoteWorldStore;
 import ink.ziip.championshipscore.core.event.EventStateStore.*;
+import ink.ziip.championshipscore.core.finale.FinaleOutcome;
+import ink.ziip.championshipscore.core.finale.FinaleResolution;
 import ink.ziip.championshipscore.core.rank.entry.GameStatusEntry;
 import ink.ziip.championshipscore.core.rank.entry.PlayerPointEntry;
 import ink.ziip.championshipscore.core.team.entry.TeamImportEntry;
@@ -280,6 +282,10 @@ class DatabaseFoundationTest {
                             connection,
                             "SELECT COALESCE(metricsJson,'{}') FROM daily_map_player_stats"));
             statement.execute("DELETE FROM daily_map_player_stats WHERE uuid='legacy'");
+            // Also exercise an already-installed v22 table, independently of the new baseline.
+            statement.execute("DELETE FROM cc_schema_migrations WHERE version=23");
+            statement.execute("ALTER TABLE cc_active_event DROP COLUMN finaleJson");
+            new DatabaseMigrationController(plugin).migrate(connection);
         }
         roster();
         scoringAndMaps();
@@ -436,6 +442,11 @@ class DatabaseFoundationTest {
         assertFalse(events.insertIfAbsent(event));
         events.save(event);
         assertEquals(event, events.load());
+        var outcome =
+                new FinaleOutcome(GameTypeEnum.Dodgebolt, "Red", FinaleResolution.FORCE_WIN, 1);
+        assertFalse(events.updateFinale("other-event", outcome));
+        assertTrue(events.updateFinale(event.id(), outcome));
+        assertEquals(outcome, events.load().finale());
         assertTrue(events.markArchived(event.id()));
         assertTrue(events.load().archived());
         var chat = new PublicChatMuteDaoImpl(database::getConnection);

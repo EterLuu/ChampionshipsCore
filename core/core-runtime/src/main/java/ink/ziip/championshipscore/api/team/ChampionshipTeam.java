@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.core.team.entry.TeamMemberEntry;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.spi.team.TeamEntrantKind;
 
 import lombok.Getter;
 
@@ -28,6 +29,7 @@ public class ChampionshipTeam {
     @Getter private String name;
     @Getter private String colorName;
     @Getter private String colorCode;
+    @Getter private TeamEntrantKind entrantKind;
     @Getter private Team team;
 
     private final Function<UUID, ChampionshipPlayer> players;
@@ -37,7 +39,7 @@ public class ChampionshipTeam {
     }
 
     protected ChampionshipTeam(int id, String name, String colorName, String colorCode, Team team) {
-        this(null, id, name, colorName, colorCode, Map.of(), Set.of(), team);
+        this(null, id, name, colorName, colorCode, TeamEntrantKind.HUMAN, Map.of(), Set.of(), team);
     }
 
     protected ChampionshipTeam(
@@ -64,7 +66,16 @@ public class ChampionshipTeam {
             Map<UUID, String> members,
             Set<UUID> substitutes,
             Team team) {
-        this(null, id, name, colorName, colorCode, members, substitutes, team);
+        this(
+                null,
+                id,
+                name,
+                colorName,
+                colorCode,
+                TeamEntrantKind.HUMAN,
+                members,
+                substitutes,
+                team);
     }
 
     ChampionshipTeam(
@@ -76,10 +87,33 @@ public class ChampionshipTeam {
             Map<UUID, String> members,
             Set<UUID> substitutes,
             Team team) {
+        this(
+                players,
+                id,
+                name,
+                colorName,
+                colorCode,
+                TeamEntrantKind.HUMAN,
+                members,
+                substitutes,
+                team);
+    }
+
+    ChampionshipTeam(
+            PlayerManager players,
+            int id,
+            String name,
+            String colorName,
+            String colorCode,
+            TeamEntrantKind entrantKind,
+            Map<UUID, String> members,
+            Set<UUID> substitutes,
+            Team team) {
         this.id = id;
         this.name = name;
         this.colorName = colorName;
         this.colorCode = colorCode;
+        this.entrantKind = Objects.requireNonNullElse(entrantKind, TeamEntrantKind.HUMAN);
         this.team = team;
         // Standalone rosters have no manager cache. Their players belong to this roster.
         this.players =
@@ -87,6 +121,14 @@ public class ChampionshipTeam {
                         ? uuid -> new ChampionshipPlayer(uuid, player -> this)
                         : players::getPlayer;
         members.forEach((uuid, username) -> addMember(uuid, username, substitutes.contains(uuid)));
+    }
+
+    public boolean isBotTeam() {
+        return entrantKind == TeamEntrantKind.BOT;
+    }
+
+    void setEntrantKind(@NotNull TeamEntrantKind entrantKind) {
+        this.entrantKind = Objects.requireNonNull(entrantKind, "entrantKind");
     }
 
     public boolean isSubstitute(@NotNull UUID uuid) {

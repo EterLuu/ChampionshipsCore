@@ -249,6 +249,13 @@ public class CCConfig extends BaseConfigurationFile {
         WORLD_READY_TIMEOUT_SECONDS = next.worldGames().readyTimeoutSeconds();
         WORLD_ARRIVAL_TIMEOUT_SECONDS = next.worldGames().arrivalTimeoutSeconds();
         WORLD_HEARTBEAT_TIMEOUT_SECONDS = next.worldGames().heartbeatTimeoutSeconds();
+        var transfer = next.worldGames().formalTransfer();
+        WORLD_FORMAL_MAX_IN_FLIGHT = transfer.maxInFlight();
+        WORLD_FORMAL_ATTEMPT_TIMEOUT_SECONDS = transfer.attemptTimeoutSeconds();
+        WORLD_FORMAL_MAX_ATTEMPTS = transfer.maxAttempts();
+        WORLD_FORMAL_STALL_TIMEOUT_SECONDS = transfer.stallTimeoutSeconds();
+        WORLD_FORMAL_HARD_TIMEOUT_SECONDS = transfer.hardTimeoutSeconds();
+        WORLD_FORMAL_MIN_ARRIVAL_SHARE = transfer.minArrivalShare();
         ENABLED_GAMES = next.gameplay().enabledGames();
         MODE = next.gameplay().mode();
         DAILY_ENABLED_GAMES = next.gameplay().dailyEnabledGames();
@@ -463,6 +470,24 @@ public class CCConfig extends BaseConfigurationFile {
 
     @ConfigOption(path = "world-games.arrival-timeout-seconds")
     public static volatile int WORLD_ARRIVAL_TIMEOUT_SECONDS;
+
+    @ConfigOption(path = "world-games.formal-transfer.max-in-flight")
+    public static volatile int WORLD_FORMAL_MAX_IN_FLIGHT;
+
+    @ConfigOption(path = "world-games.formal-transfer.attempt-timeout-seconds")
+    public static volatile int WORLD_FORMAL_ATTEMPT_TIMEOUT_SECONDS;
+
+    @ConfigOption(path = "world-games.formal-transfer.max-attempts")
+    public static volatile int WORLD_FORMAL_MAX_ATTEMPTS;
+
+    @ConfigOption(path = "world-games.formal-transfer.stall-timeout-seconds")
+    public static volatile int WORLD_FORMAL_STALL_TIMEOUT_SECONDS;
+
+    @ConfigOption(path = "world-games.formal-transfer.hard-timeout-seconds")
+    public static volatile int WORLD_FORMAL_HARD_TIMEOUT_SECONDS;
+
+    @ConfigOption(path = "world-games.formal-transfer.min-arrival-share")
+    public static volatile double WORLD_FORMAL_MIN_ARRIVAL_SHARE;
 
     @ConfigOption(path = "world-games.heartbeat-timeout-seconds")
     public static volatile int WORLD_HEARTBEAT_TIMEOUT_SECONDS;

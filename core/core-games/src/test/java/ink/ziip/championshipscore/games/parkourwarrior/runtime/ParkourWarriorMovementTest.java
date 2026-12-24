@@ -373,6 +373,23 @@ class ParkourWarriorMovementTest {
         }
     }
 
+    @Test
+    void suddenDeathBarrierEliminatesOnceAndRetainsProgress() throws Exception {
+        try (var f = new Fixture(directory)) {
+            f.move(10);
+            f.move(11);
+            var tally = f.progress.tally();
+            set(f.area, "suddenDeath", true);
+            f.area.requestBackToMainSpawnPoint(f.runner.player);
+            f.area.teleportPlayerToSpawnPoint(f.runner.player, false);
+            assertTrue(f.progress.eliminated());
+            assertFalse(f.progress.finish(f.main));
+            assertSame(tally, f.progress.tally());
+            assertEquals(1, f.slot.ends);
+            assertTrue(f.runner.teleports.isEmpty());
+        }
+    }
+
     private static World world() {
         return proxy(
                 World.class,

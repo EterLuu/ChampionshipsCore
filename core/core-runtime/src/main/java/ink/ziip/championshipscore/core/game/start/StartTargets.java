@@ -90,7 +90,9 @@ public final class StartTargets {
         if (GameStartRules.internalArenas(game)) {
             var target = copies(pool, ArenaSelection.all(), 1);
             var area = target.getFirst();
-            SubArenaSupport.validate(area, SubArenaSupport.resolve(area, selection, teams), teams);
+            var selected = SubArenaSupport.resolve(area, selection, teams);
+            SubArenaSupport.validate(
+                    area, selected, selection.capacityOverride() ? selected.size() : teams);
             return target;
         }
         if (GameStartRules.topology(game) != GameStartRules.Topology.PAIRED_COPIES
@@ -103,7 +105,7 @@ public final class StartTargets {
                 pool,
                 selection,
                 GameStartRules.topology(game) == GameStartRules.Topology.PAIRED_COPIES
-                        ? teams / 2
+                        ? Math.ceilDiv(teams, 2)
                         : 1);
     }
 }

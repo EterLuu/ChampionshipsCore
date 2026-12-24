@@ -7,7 +7,9 @@ import ink.ziip.championshipscore.core.config.message.EventMessages;
 import ink.ziip.championshipscore.core.finale.FinaleArena;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
+import ink.ziip.championshipscore.core.game.start.FormalCapacityCheck;
 import ink.ziip.championshipscore.core.game.start.StartTargets;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.test.TestTelemetryPublisher;
@@ -54,6 +56,7 @@ final class FinaleStart {
     }
 
     private int seconds;
+    private boolean started;
 
     FinaleStart(
             RuntimePlugin plugin,
@@ -137,14 +140,35 @@ final class FinaleStart {
             String requestedArea,
             ChampionshipTeam requestedRight,
             ChampionshipTeam requestedLeft) {
-        String configured =
-                FormalEventMapResolver.maps(plugin, game).stream().findFirst().orElse(null);
+        var finalists = resolveFinalists(board, requestedRight, requestedLeft, requester);
+        if (finalists == null) return;
+        var right = finalists.right();
+        var left = finalists.left();
+        var required = FormalCapacityCheck.roster(List.of(right, left));
+        var manager = plugin.getGameManager().getAreaManager(game);
+        boolean explicit = requestedArea != null && !requestedArea.isBlank();
+        var pool = FormalEventMapResolver.maps(plugin, game);
+        if (pool.isEmpty()) pool = List.of(FinaleGameRegistry.definition(game).defaultArea());
         String area =
-                requestedArea != null && !requestedArea.isBlank()
+                explicit
                         ? requestedArea
-                        : configured != null
-                                ? configured
-                                : FinaleGameRegistry.definition(game).defaultArea();
+                        : pool.stream()
+                                .filter(
+                                        name -> {
+                                            var target = finaleArea(game, name);
+                                            return target != null
+                                                    && StartTargets.available(target)
+                                                    && plugin.getPrepareSessionManager()
+                                                            .canStart(game, name)
+                                                    && required.assess(
+                                                                    manager,
+                                                                    game,
+                                                                    name,
+                                                                    ArenaSelection.all())
+                                                            .fits();
+                                        })
+                                .findFirst()
+                                .orElse(pool.getFirst());
         ArenaSlot<?> instance = finaleArea(game, area);
         if (instance == null
                 || !StartTargets.available(instance)
@@ -156,11 +180,13 @@ final class FinaleStart {
                             Map.of("%game%", game.toString(), "%map%", area)));
             return;
         }
+        var check = required.assess(manager, game, area, ArenaSelection.all());
+        if (!explicit && !check.fits()) {
+            CoreMessages.sendAdminError(requester, check.warning());
+            return;
+        }
+        check.require(plugin, explicit ? requester::sendMessage : null);
         map = area;
-        var finalists = resolveFinalists(board, requestedRight, requestedLeft, requester);
-        if (finalists == null) return;
-        var right = finalists.right();
-        var left = finalists.left();
         if (roster == null) roster = new EventRoster(List.of(right, left));
         if (!checkFinalists(right, left)) return;
         double r = pointsOf(board, right), l = pointsOf(board, left);
@@ -194,7 +220,7 @@ final class FinaleStart {
                                         ready.join();
                                         owner.presentation().showClock(game, 1, seconds, duration);
                                         TestTelemetryPublisher.schedule(
-                                                plugin, game, map, 1, 1, seconds);
+                                                plugin, game, map, 1, 1, seconds, roster);
                                         if (seconds == duration) {
                                             List<String> intro = finale.finaleIntroduction();
                                             if (intro != null && !intro.isEmpty())
@@ -215,7 +241,7 @@ final class FinaleStart {
                                         }
                                         if (seconds-- != 0) return;
                                         if (!checkFinalists(right, left)) return;
-                                        boolean started =
+                                        started =
                                                 finaleArea(game, area) == instance
                                                         && plugin.getGameManager()
                                                                 .admission()
@@ -249,6 +275,7 @@ final class FinaleStart {
         if (clock != null) {
             clock.cancel();
             clock = null;
+            if (!started) TestTelemetryPublisher.publishFormalBotLobbyAll(plugin, "WAITING");
             owner.presentation().clear(game);
         }
     }
@@ -316,4 +343,10 @@ final class FinaleStart {
     }
 
     private record Finalists(@NotNull ChampionshipTeam right, @NotNull ChampionshipTeam left) {}
+
+    boolean skipCountdown() {
+        if (clock == null || seconds < 0 || !owner.owns(this)) return false;
+        seconds = 0;
+        return true;
+    }
 }

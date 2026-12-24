@@ -8,6 +8,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
 import org.junit.jupiter.api.Test;
 
@@ -110,13 +111,18 @@ class TeleportPositionsTest {
 
     private record Cell(int x, int y, int z) {}
 
-    private static final class Platform {
+    static final class Platform {
         private final Map<Cell, Material> blocks = new HashMap<>();
-        private final World world =
+        private final List<Player> players = new ArrayList<>();
+        final World world =
                 proxy(
                         World.class,
                         (p, m, a) ->
                                 switch (m.getName()) {
+                                    case "getPlayers" -> players;
+                                    case "getMinHeight" -> -64;
+                                    case "getMaxHeight" -> 320;
+                                    case "isChunkLoaded" -> true;
                                     case "getBlockAt" -> {
                                         if (a[0] instanceof Location location)
                                             yield block(
@@ -161,9 +167,54 @@ class TeleportPositionsTest {
                                 case "isPassable" -> empty;
                                 case "isLiquid" -> type == Material.WATER;
                                 case "getBoundingBox" ->
-                                        new BoundingBox(x, y, z, x + 1, y + 1, z + 1);
+                                        new BoundingBox(
+                                                x,
+                                                y,
+                                                z,
+                                                x + 1,
+                                                y + (type == Material.STONE_SLAB ? .5 : 1),
+                                                z + 1);
                                 default -> throw new AssertionError(m.getName());
                             });
         }
+    }
+
+    @Test
+    void projectsCrowdOntoDistinctGroundEvenWithIdenticalHashes() {
+        var floor = new Platform();
+        floor.floor(-6, 6, -6, 6);
+        var centre = new Location(floor.world, .5, 67, .5);
+        var locations = new HashSet<Location>();
+        for (int i = 0; i < 64; i++) {
+            UUID id = new UUID(i, i);
+            Location[] position = {centre};
+            var player =
+                    proxy(
+                            Player.class,
+                            (p, m, a) ->
+                                    switch (m.getName()) {
+                                        case "getUniqueId" -> id;
+                                        case "getLocation" -> position[0];
+                                        case "isOnline" -> true;
+                                        default -> throw new AssertionError(m);
+                                    });
+            position[0] = TeleportPositions.getScatteredLobbyLocation(centre, player);
+            floor.players.add(player);
+            assertEquals(64, position[0].getY());
+            assertTrue(locations.add(position[0]));
+        }
+    }
+
+    @Test
+    void slabsWaterWallsAndVoids() {
+        var floor = new Platform();
+        var centre = new Location(floor.world, .5, 67, .5);
+        assertNull(TeleportPositions.ground(centre));
+        floor.put(0, 63, 0, Material.STONE_SLAB);
+        assertEquals(63.5, TeleportPositions.ground(centre).getY());
+        floor.put(0, 64, 0, Material.WATER);
+        assertNull(TeleportPositions.ground(centre));
+        for (int y = 64; y < 71; y++) floor.put(0, y, 0, Material.STONE);
+        assertNull(TeleportPositions.ground(centre));
     }
 }

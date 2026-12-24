@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastCluePricing;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
@@ -722,5 +723,10 @@ public final class CraftingFeastConfig extends BaseGameConfig {
 
     public File restaurantSchematicFile() {
         return new File(mapAssetsDir(), "restaurant.schem");
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        return FormalCapacity.teams(Math.min(restaurants, selectedArenas), "replication.count");
     }
 }

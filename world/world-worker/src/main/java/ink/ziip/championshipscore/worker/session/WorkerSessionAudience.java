@@ -32,36 +32,72 @@ public final class WorkerSessionAudience {
         this.host = host;
     }
 
-    private final Map<UUID, Long> deadlines = new java.util.HashMap<>();
+    private volatile Map<UUID, Long> deadlines = Map.of();
+    private volatile Map<UUID, Long> botParticipants = Map.of();
 
     static boolean authorized(Map<UUID, Long> deadlines, UUID id, long now) {
         return deadlines.getOrDefault(id, 0L) > now;
     }
 
+    public boolean isAuthorizedBot(UUID id, long now) {
+        return id != null
+                && (botParticipants.getOrDefault(id, 0L) > 0L
+                        || (host.config != null
+                                && host.config.testEnabled()
+                                && authorized(deadlines, id, now)));
+    }
+
     private String testMap;
     private int testRound = 1;
+    private String botMap;
+    private int botRound = 1;
 
     void configureTelemetry(Map<String, String> attributes) {
+        Map<UUID, Long> nextDeadlines = new java.util.HashMap<>(deadlines);
+        Map<UUID, Long> nextBots = new java.util.HashMap<>();
         for (var participant : host.manifest().participants()) {
             String value = attributes.get("telemetry." + participant.uuid());
-            if (value != null) deadlines.put(participant.uuid(), Long.parseLong(value));
+            if (value != null) nextDeadlines.put(participant.uuid(), Long.parseLong(value));
+            String botGen = attributes.get("botState." + participant.uuid());
+            if (botGen != null) {
+                long parsed = Long.parseLong(botGen);
+                if (parsed > 0L) nextBots.put(participant.uuid(), parsed);
+            }
         }
+        deadlines = Map.copyOf(nextDeadlines);
+        botParticipants = Map.copyOf(nextBots);
         testMap = attributes.getOrDefault("testMap", host.config.slotId());
         testRound = Integer.parseInt(attributes.getOrDefault("testRound", "1"));
         if (testRound < 1) throw new IllegalArgumentException("Invalid telemetry round");
+        botMap = attributes.getOrDefault("botMap", testMap);
+        botRound =
+                Integer.parseInt(attributes.getOrDefault("botRound", Integer.toString(testRound)));
+        if (botRound < 1) throw new IllegalArgumentException("Invalid bot telemetry round");
     }
 
     public void replayTelemetry(Player player) {
         var role = host.participant(player.getUniqueId());
-        if (role != null) sendTelemetry(player, role, host.state());
+        if (role != null) dispatchEntityTelemetry(player, role, host.state());
+    }
+
+    private void dispatchEntityTelemetry(Player player, PlayerSnapshot role, MatchState phase) {
+        if (player == null || host.scheduler == null) {
+            sendTelemetry(player, role, phase);
+            return;
+        }
+        if (host.plugin() != null && host.plugin().getServer().isOwnedByCurrentRegion(player)) {
+            sendTelemetry(player, role, phase);
+            return;
+        }
+        host.scheduler.runEntity(player, () -> sendTelemetry(player, role, phase));
     }
 
     void sendTelemetry(Player player, PlayerSnapshot role, MatchState phase) {
-        if (host.config == null
-                || !host.config.testEnabled()
-                || deadlines.isEmpty()
-                || !host.active()
-                || phase != host.state()) return;
+        if (host.config == null || player == null || !host.active() || phase != host.state())
+            return;
+        boolean testAllowed = host.config.testEnabled() && !deadlines.isEmpty();
+        boolean botAllowed = !botParticipants.isEmpty();
+        if (!testAllowed && !botAllowed) return;
         String stage =
                 switch (phase) {
                     case CREATED, READY, ROUTING -> "WAITING";
@@ -70,23 +106,46 @@ public final class WorkerSessionAudience {
                     case RUNNING -> "PROGRESS";
                     case SETTLING, SUSPENDED, FINISHED, ABORTED -> "END";
                 };
-        ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.send(
-                host.plugin(),
-                host.config.testEnabled(),
-                player,
-                target ->
-                        authorized(deadlines, target.getUniqueId(), System.currentTimeMillis())
-                                && host.connected(target, role),
-                host.manifest().slotId(),
-                host.manifest().slotId(),
-                testMap == null ? host.config.slotId() : testMap,
-                stage,
-                testRound,
-                role.role() != ParticipantRole.PLAYER);
+        boolean spectator = role.role() != ParticipantRole.PLAYER;
+        if (testAllowed) {
+            ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.send(
+                    host.plugin(),
+                    host.config.testEnabled(),
+                    player,
+                    target ->
+                            authorized(deadlines, target.getUniqueId(), System.currentTimeMillis())
+                                    && host.connected(target, role),
+                    host.manifest().slotId(),
+                    host.manifest().slotId(),
+                    testMap == null ? host.config.slotId() : testMap,
+                    stage,
+                    testRound,
+                    spectator);
+        }
+        if (botAllowed && botParticipants.getOrDefault(player.getUniqueId(), 0L) > 0L) {
+            ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.sendBotState(
+                    host.plugin(),
+                    player,
+                    target ->
+                            botParticipants.getOrDefault(target.getUniqueId(), 0L) > 0L
+                                    && host.connected(target, role),
+                    host.manifest().slotId(),
+                    host.manifest().slotId(),
+                    botMap == null ? host.config.slotId() : botMap,
+                    stage,
+                    botRound,
+                    spectator,
+                    stage,
+                    null,
+                    null,
+                    null,
+                    phase == MatchState.COUNTDOWN,
+                    null);
+        }
     }
 
     public void showSidebar(Player player, PlayerSnapshot snapshot) {
-        sendTelemetry(player, snapshot, host.state());
+        dispatchEntityTelemetry(player, snapshot, host.state());
         host.runtime().show(player, snapshot);
     }
 
@@ -256,7 +315,9 @@ public final class WorkerSessionAudience {
     }
 
     void phaseChanged(MatchState next) {
-        if (host.config == null || !host.config.testEnabled() || deadlines.isEmpty()) return;
+        if (host.config == null
+                || ((!host.config.testEnabled() || deadlines.isEmpty())
+                        && botParticipants.isEmpty())) return;
         // No Bukkit player queries under the state lock. Entity work rechecks admission.
         try {
             host.scheduler.runGlobal(

@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.game.arena.ArenaLayoutPlanner;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.games.tntrun.geometry.TNTRunLayout;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -193,20 +194,39 @@ public class TNTRunConfig extends BaseGameConfig {
         return false;
     }
 
+    @ConfigOption(path = "floor-grace-ticks", nullable = true)
+    private Integer floorGraceTicks;
+
+    public int getFloorGraceTicks() {
+        return floorGraceTicks == null ? 25 : Math.max(0, floorGraceTicks);
+    }
+
     /**
-     * Effective per-copy spawn points the game spreads players across. When the prepare/template
-     * fields ({@link #copySpawn} + {@link #copies}) are set they are derived from the grid;
-     * otherwise explicit {@link #spawnPoints} are used.
+     * Explicit per-copy points override the derived anchor. A set authored in copy zero is
+     * translated together when no explicit points exist in another copy.
      */
-    public List<ConfiguredLocation> getPlayerSpawnPoints() {
-        if (copySpawn != null && copies > 0) {
-            List<ConfiguredLocation> derived = new ArrayList<>();
-            for (int i = 0; i < copies; i++) {
-                derived.add(runtimeCoordinates(copySpawn).offset(getCopyGrid().delta(i)));
-            }
-            return derived;
+    public List<ConfiguredLocation> spawnAnchors(int index) {
+        var points = getSpawnPoints();
+        var boxes = getCopyBoxes();
+        if (points != null && !points.isEmpty()) {
+            if (index < boxes.size()) {
+                var local =
+                        points.stream()
+                                .filter(p -> boxes.get(index).contains(p.toVector()))
+                                .toList();
+                if (!local.isEmpty()) return local;
+                if (points.stream().allMatch(p -> boxes.getFirst().contains(p.toVector())))
+                    return points.stream().map(p -> p.offset(getCopyGrid().delta(index))).toList();
+            } else if (index < points.size()) return List.of(points.get(index));
         }
-        return getSpawnPoints();
+        return List.of(runtimeCoordinates(copySpawn).offset(getCopyGrid().delta(index)));
+    }
+
+    public List<ConfiguredLocation> getPlayerSpawnPoints() {
+        if (copySpawn == null || copies <= 0) return getSpawnPoints();
+        List<ConfiguredLocation> derived = new ArrayList<>();
+        for (int i = 0; i < copies; i++) derived.add(spawnAnchors(i).getFirst());
+        return derived;
     }
 
     @Override
@@ -238,5 +258,28 @@ public class TNTRunConfig extends BaseGameConfig {
                     ink.ziip.championshipscore.core.config.location.LocationConfig.readLocation(
                             raw));
         return points;
+    }
+
+    @ConfigOption(path = "formal-max-players-per-arena", nullable = true)
+    private Integer formalMaxPlayersPerArena;
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        int available =
+                copySpawn != null && copies > 0 ? copies : FormalCapacity.distinct(spawnPoints);
+        int limit = formalMaxPlayersPerArena == null ? 16 : formalMaxPlayersPerArena;
+        return FormalCapacity.players(
+                (long) Math.min(available, selectedArenas) * limit,
+                available < selectedArenas
+                        ? "replication.spawn / spawn-points"
+                        : "formal-max-players-per-arena × replication.count");
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(List<Integer> selected) {
+        if ((copySpawn == null || copies <= 0)
+                && !FormalCapacity.distinctSelected(spawnPoints, selected))
+            return FormalCapacity.players(0, "spawn-points");
+        return formalCapacity(selected.size());
     }
 }

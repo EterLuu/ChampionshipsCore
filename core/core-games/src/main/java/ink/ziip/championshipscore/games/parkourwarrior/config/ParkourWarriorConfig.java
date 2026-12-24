@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
@@ -76,5 +77,11 @@ public class ParkourWarriorConfig extends BaseGameConfig {
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
         return this.getPlayerSpawnPoint();
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        return FormalCapacity.players(
+                playerSpawnPoint == null ? 0 : FormalCapacity.ANY, "player-spawn-point");
     }
 }

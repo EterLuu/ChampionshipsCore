@@ -8,6 +8,7 @@ import com.google.gson.JsonPrimitive;
 
 import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
+import ink.ziip.championshipscore.core.finale.FinaleResolution;
 import ink.ziip.championshipscore.core.rank.ChampionshipArchiveSnapshot;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -44,6 +45,16 @@ public final class ChampionshipResultsExporter {
             @NotNull EventStateStore.ActiveEvent event,
             @NotNull ChampionshipArchiveSnapshot snapshot,
             @Nullable String championTeamName)
+            throws IOException {
+        return export(dataDirectory, event, snapshot, championTeamName, null);
+    }
+
+    public static @NotNull Path export(
+            Path dataDirectory,
+            EventStateStore.ActiveEvent event,
+            ChampionshipArchiveSnapshot snapshot,
+            @Nullable String championTeamName,
+            @Nullable FinaleResolution override)
             throws IOException {
         String eventSlug = event.slug();
         if (!eventSlug.matches("[a-z0-9][a-z0-9-]{1,31}"))
@@ -109,6 +120,12 @@ public final class ChampionshipResultsExporter {
         results.add(
                 "championTeamName",
                 champion == null ? JsonNull.INSTANCE : new JsonPrimitive(champion));
+        if (champion != null) {
+            var recorded = event.finale();
+            if (override != null) results.addProperty("finaleResolution", override.name());
+            else if (recorded != null && champion.equalsIgnoreCase(recorded.championTeam()))
+                results.addProperty("finaleResolution", recorded.resolution().name());
+        }
         results.add("games", GSON.toJsonTree(games));
         results.add("teams", GSON.toJsonTree(teams));
         results.add("players", GSON.toJsonTree(players));

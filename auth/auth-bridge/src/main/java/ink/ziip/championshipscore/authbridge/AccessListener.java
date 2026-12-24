@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.authbridge;
 
 import fr.xephi.authme.events.LoginEvent;
+import fr.xephi.authme.events.RestoreSessionEvent;
 
 import ink.ziip.championshipscore.auth.AuthAdmissionOwner;
 import ink.ziip.championshipscore.auth.BanPresentation;
@@ -117,6 +118,9 @@ public final class AccessListener implements Listener {
         this.ticketRejectedMessage = ticketRejectedMessage;
         this.core = core;
         this.state = state;
+        if (this.core != null) {
+            this.core.registerBotAccountLookup(this::isAuthoritativeBot);
+        }
         this.failClosed = failClosed;
         this.maintenanceMessage = maintenanceMessage;
         this.unavailableMessage = unavailableMessage;
@@ -148,24 +152,47 @@ public final class AccessListener implements Listener {
             event.disallow(
                     AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
                     BridgeText.component(decision.message()));
+            return;
+        }
+        if (isAuthoritativeBot(event.getName()) && core != null && core.isEnabled()) {
+            core.onFormalBotPreJoin(event.getUniqueId(), event.getName());
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onAuthMeLogin(LoginEvent event) {
+        verifyAndConfirmAuthMeSession(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onAuthMeRestoreSession(RestoreSessionEvent event) {
+        verifyAndConfirmAuthMeSession(event.getPlayer());
+    }
+
+    private void verifyAndConfirmAuthMeSession(org.bukkit.entity.Player player) {
         if (!allowsBotLogin(
-                event.getPlayer().getName(),
-                event.getPlayer().getAddress() == null
-                        ? null
-                        : event.getPlayer().getAddress().getAddress())) {
-            event.getPlayer().kick(BridgeText.component("Bot source address is not allowed."));
+                player.getName(),
+                player.getAddress() == null ? null : player.getAddress().getAddress())) {
+            player.kick(BridgeText.component("Bot source address is not allowed."));
             return;
         }
-        AccessDecision decision =
-                accessDecision(event.getPlayer().getName(), event.getPlayer().getUniqueId());
+        AccessDecision decision = accessDecision(player.getName(), player.getUniqueId());
         if (decision.result() != AccessResult.ALLOWED)
-            event.getPlayer().kick(BridgeText.component(decision.message()));
-        else confirmCoreTestIdentity(event);
+            player.kick(BridgeText.component(decision.message()));
+        else {
+            confirmCoreTestIdentity(player);
+            confirmCoreFormalBotIdentity(player);
+        }
+    }
+
+    private boolean isAuthoritativeBot(String username) {
+        LocalAccessState.Identity identity = state.identity(username);
+        return identity != null && Boolean.TRUE.equals(identity.bot());
+    }
+
+    private void confirmCoreFormalBotIdentity(org.bukkit.entity.Player player) {
+        if (core == null || !core.isEnabled() || !isAuthoritativeBot(player.getName())) return;
+        core.onFormalBotLoginConfirmed(player);
     }
 
     private boolean allowsBotLogin(String username, java.net.InetAddress address) {
@@ -175,14 +202,14 @@ public final class AccessListener implements Listener {
                 : botLoginPolicy.allows(username, address, identity.bot(), identity.allowedCidrs());
     }
 
-    private void confirmCoreTestIdentity(LoginEvent event) {
+    private void confirmCoreTestIdentity(org.bukkit.entity.Player player) {
 
         TestSessionManager tests = core == null ? null : core.getTestSessionManager();
         if (core == null
                 || !core.isEnabled()
                 || tests == null
-                || !tests.hasTestLease(event.getPlayer().getName())) return;
-        core.onTestLoginConfirmed(event.getPlayer());
+                || !tests.hasTestLease(player.getName())) return;
+        core.onTestLoginConfirmed(player);
     }
 
     AccessDecision accessDecision(String username) {

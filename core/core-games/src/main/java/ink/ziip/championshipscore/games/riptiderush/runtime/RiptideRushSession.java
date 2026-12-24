@@ -1,17 +1,16 @@
 package ink.ziip.championshipscore.games.riptiderush.runtime;
 
-import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
 import ink.ziip.championshipscore.core.game.flow.MultiBoutMatchFlow;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
 import ink.ziip.championshipscore.core.game.venue.ProceduralCourseVenue;
 import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCoursePlan;
@@ -125,7 +124,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
     }
 
     private RiptideIntroductionSession introductionArena() {
-        return plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).getIntroductionArena();
+        return arena.lesson();
     }
 
     @Override
@@ -181,7 +180,16 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
         if (hadActivity) {
             lessonFinished = true;
             Location waiting = arena.waitingSpawn();
-            if (waiting != null)
+            if (waiting != null) {
+                boolean onCourse = inside(waiting);
+                var waitingSlots =
+                        SpawnScatterUtil.compact(
+                                waiting,
+                                participants(),
+                                generationEpoch,
+                                at -> !onCourse || inside(at));
+                playerSpawnLocations.clear();
+                playerSpawnLocations.putAll(waitingSlots);
                 for (UUID uuid : participants()) {
                     Player player = Bukkit.getPlayer(uuid);
                     if (player == null || plugin.getGameManager().getBasePlayerArea(uuid) != slot)
@@ -189,10 +197,11 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                     if (isGameplayParticipant(player)) {
                         plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
                         player.setFallDistance(0F);
-                        player.teleport(waiting);
+                        player.teleport(waitingSlots.get(uuid).clone());
                     } else if (slot.isManagedSpectator(player))
                         slot.teleportSpectatorAsync(player, spectatorSpawn());
                 }
+            }
             slot.teleportAllSpectators(spectatorSpawn());
         }
     }
@@ -523,20 +532,30 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
     }
 
     private void assignAndTeleportSpawns() {
-        for (ChampionshipTeam team : teams()) {
-            List<UUID> members =
-                    participants().stream().filter(team::isTeamMember).sorted().toList();
-            for (int index = 0; index < members.size(); index++) {
-                UUID uuid = members.get(index);
-                Location location = geometry.teamSpawn(index);
-                playerSpawnLocations.put(uuid, location);
-                Player player = Bukkit.getPlayer(uuid);
-                if (player != null) {
-                    disableSpawnCollision(player);
-                    plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
-                    player.setFallDistance(0F);
-                    player.teleport(location);
-                }
+        playerSpawnLocations.clear();
+        int index = 0;
+        for (UUID uuid : participants().stream().sorted().toList()) {
+            Location location = null;
+            while (location == null && index < geometry.spawnCapacity())
+                location =
+                        SpawnScatterUtil.supported(
+                                geometry.deckSpawn(index++),
+                                at ->
+                                        at.getY() == geometry.floorY() + 1
+                                                && geometry.containsMovingRaftHorizontally(
+                                                        at, 0, -.3));
+            if (location == null) throw new IllegalStateException("Insufficient safe deck area");
+            playerSpawnLocations.put(uuid, location);
+        }
+        for (var entry : playerSpawnLocations.entrySet()) {
+            UUID uuid = entry.getKey();
+            var location = entry.getValue().clone();
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) {
+                disableSpawnCollision(player);
+                plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
+                player.setFallDistance(0F);
+                player.teleport(location);
             }
         }
     }

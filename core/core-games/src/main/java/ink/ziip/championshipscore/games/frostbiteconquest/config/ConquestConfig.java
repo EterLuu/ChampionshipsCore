@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
@@ -142,5 +143,11 @@ public final class ConquestConfig extends BaseGameConfig {
 
     public Vector getAreaPos2() {
         return resolveRuntimeVector(areaPos2);
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        int teams = Math.min(SPAWN_COUNT, FormalCapacity.distinct(spawnPoints));
+        return new FormalCapacity(teams, 4, teams * 4, "spawn-points");
     }
 }

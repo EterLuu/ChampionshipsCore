@@ -47,6 +47,30 @@ public class ListenerManager extends BaseManager {
                         });
     }
 
+    /** Publishes initial HUD lifecycle state once AuthBridge confirms an official Bot login. */
+    public void onFormalBotLoginConfirmed(Player player) {
+        var owner = playerListener;
+        if (owner == null || player == null) return;
+        try {
+            player.getScheduler()
+                    .run(
+                            plugin,
+                            ignored -> {
+                                if (owner == playerListener && player.isOnline())
+                                    owner.confirmFormalBotLogin(player);
+                            },
+                            null);
+        } catch (RuntimeException fallback) {
+            plugin.getServer()
+                    .getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+                                if (owner == playerListener) owner.confirmFormalBotLogin(player);
+                            });
+        }
+    }
+
     @Override
     public void unload() {
         if (publicChatMuteListener != null) {

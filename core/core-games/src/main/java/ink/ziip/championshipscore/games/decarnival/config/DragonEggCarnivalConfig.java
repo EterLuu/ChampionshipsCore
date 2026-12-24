@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -56,4 +57,13 @@ public class DragonEggCarnivalConfig extends BaseGameConfig {
         World world = GameSpawnResolver.world(this);
         return world == null ? null : new Location(world, 100D, 49D, 0D, 90F, 0F);
     }
+
+    @Override
+    public FormalCapacity formalCapacity(
+            int selectedArenas) { // Both End platforms are generated at +/-100. The centre and
+        // first spiral ring fit the 5x5 pad.
+        return FormalCapacity.sides(1, PLATFORM_SPAWNS, "generated End platforms");
+    }
+
+    public static final int PLATFORM_SPAWNS = 9;
 }

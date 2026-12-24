@@ -27,10 +27,44 @@ class ParkourWarriorFaultRecoveryTest {
 
     ParkourWarriorFaultRecoveryTest() throws Exception {
         set(session, "slot", slot);
+        doReturn(true).when(session).current();
         set(session, "plugin", plugin);
         when(player.getUniqueId()).thenReturn(id);
         when(event.getEntity()).thenReturn(player);
         doReturn(GameStageEnum.COUNTDOWN).when(session).stage();
+    }
+
+    @Test
+    void pendingRespawnBecomesEliminationAndReconnectCannotResurrect() throws Exception {
+        doReturn(GameStageEnum.PROGRESS).when(session).stage();
+        var runner = new ParkourRunner(new Location(null, 1, 2, 3));
+        set(session, "runners", Map.of(id, runner));
+        set(session, "backConfirmUntil", new HashMap<>());
+        doReturn(new Location(null, 3, 4, 5)).when(session).spectatorSpawn();
+        doNothing().when(session).hideAndShowPlayer(player);
+        doNothing().when(session).checkCompletion();
+        session.handlePlayerDeath(event);
+        var callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(slot).scheduleParticipantRespawn(eq(player), callback.capture());
+        set(session, "suddenDeath", true);
+        callback.getValue().run();
+        assertTrue(runner.eliminated());
+        session.handlePlayerJoin(player);
+        session.teleportPlayerToSpawnPoint(player, true);
+        verify(session, times(1)).checkCompletion();
+        verify(player, never()).teleport(any(Location.class));
+        verify(plugin.getGameManager().getSpectatorManager(), times(2))
+                .enterParticipantSpectator(eq(player), eq(slot), any(Location.class));
+    }
+
+    @Test
+    void earlierRoundRespawnIsIgnored() throws Exception {
+        session.handlePlayerDeath(event);
+        var callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(slot).scheduleParticipantRespawn(eq(player), callback.capture());
+        set(session, "roundGeneration", 1L);
+        callback.getValue().run();
+        verify(session, never()).handlePlayerJoin(player);
     }
 
     void respawn() {
