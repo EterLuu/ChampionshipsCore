@@ -7,11 +7,13 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm cache clean --force
 
+COPY bin ./bin
 COPY src ./src
 COPY README.md ./README.md
 
-RUN mkdir -p /app/reports \
-    && chown -R node:node /app
+RUN chmod +x /app/bin/cc-botctl \
+    && mkdir -p /app/reports /tmp/cc-bot \
+    && chown -R node:node /app /tmp/cc-bot
 
 USER node
 ENTRYPOINT ["node", "src/cli.js"]

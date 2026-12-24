@@ -2,6 +2,33 @@ const packets = require('../packets');
 const { cookOrders } = require('./craftingfeast');
 const { playHotyCodyDusky } = require('./hotycodydusky');
 const { playFrostbiteConquest } = require('./frostbite-conquest');
+const {
+  playBattleBoxPrep,
+  playBattleBox,
+  playLaserPrep,
+  playLaser,
+  playSkyIsland,
+  playFrostbiteShowdown,
+  playDodgebolt,
+} = require('./combat');
+const {
+  playAceRace,
+  playTGTTOS,
+  playParkourWarrior,
+  playTNTRun,
+  playRiptide,
+  playParkourTagPrep,
+  playParkourTag,
+} = require('./movement');
+const { playIAmNotARobot, playBuildMart } = require('./coop');
+const {
+  playDragonEggCarnival,
+  playSulfurSoccer,
+  playBingo,
+  playMineHunt,
+} = require('./world-finale');
+const { handleVotingTick, distanceTo, aimAt } = require('../squad/tactics');
+const { CAPABILITIES, hasCapability } = require('../squad/capabilities');
 const { gameContract, supportedMatrixGames } = require('../matrix');
 
 const verificationPlayTitle = /^(?:请验证你是人类\.{3}开始！|第三关\s*·\s*向右推动滑块到底，完全嵌合)$/;
@@ -14,7 +41,7 @@ const PROFILE_DEFINITIONS = {
   tntrun: { kind: 'walk', cadenceMs: 80, stride: 0.1, sprint: true, jumpEvery: 12, interaction: 'swing', mechanism: 'floor-break' },
   parkourtag: { kind: 'walk', cadenceMs: 80, stride: 0.1, sprint: true, jumpEvery: 8, interaction: 'look', mechanism: 'tag-chase' },
   battlebox: { kind: 'look', cadenceMs: 180, yawStep: 7, sprint: true, jumpEvery: 16, interaction: 'combat', mechanism: 'weapon-combat' },
-  lasershowdown: { kind: 'look', cadenceMs: 180, yawStep: 8, interaction: 'swing', mechanism: 'laser-shot' },
+  lasershowdown: { kind: 'look', cadenceMs: 50, yawStep: 8, interaction: 'swing', mechanism: 'laser-shot' },
   skywars: { kind: 'walk', cadenceMs: 100, stride: 0.08, sprint: true, jumpEvery: 10, interaction: 'use-item', mechanism: 'resource-combat' },
   skyblockle: { kind: 'walk', cadenceMs: 100, stride: 0.08, sprint: true, jumpEvery: 10, interaction: 'use-item', mechanism: 'resource-combat' },
   tgttos: { kind: 'walk', cadenceMs: 70, stride: 0.12, sprint: true, jumpEvery: 5, interaction: 'look', mechanism: 'parkour-finish' },
@@ -23,20 +50,17 @@ const PROFILE_DEFINITIONS = {
   hotycodydusky: { kind: 'walk', cadenceMs: 100, interaction: 'entity',
     markers: { activePlay: /鳕鱼点名啦|鳕鱼抓人倒数/ } },
   buildmart: { kind: 'walk', cadenceMs: 120, stride: 0.06, interaction: 'build', mechanism: 'collect-place-submit' },
-  dodgebolt: { kind: 'look', cadenceMs: 180, yawStep: 8, interaction: 'combat', mechanism: 'arrow-round' },
+  dodgebolt: { kind: 'look', cadenceMs: 50, yawStep: 8, interaction: 'combat', mechanism: 'arrow-round' },
   acerace: { kind: 'walk', cadenceMs: 70, stride: 0.12, sprint: true, jumpEvery: 6, interaction: 'look', mechanism: 'checkpoint-race' },
   riptide: { kind: 'walk', cadenceMs: 70, stride: 0.12, sprint: true, jumpEvery: 8, interaction: 'use-item', mechanism: 'raft-stage' },
   'frostbite-conquest': { kind: 'walk', cadenceMs: 100, interaction: 'attack',
     markers: { activePlay: /^(?:游戏开始|争夺开始)$/ } },
   'frostbite-showdown': { kind: 'look', cadenceMs: 180, yawStep: 6, interaction: 'use-item', mechanism: 'freeze-cycle' },
-  laserbox: { kind: 'look', cadenceMs: 180, yawStep: 8, interaction: 'swing', mechanism: 'two-target-laser' },
+  laserbox: { kind: 'look', cadenceMs: 50, yawStep: 8, interaction: 'swing', mechanism: 'two-target-laser' },
   craftingfeast: { kind: 'walk', cadenceMs: 50, stride: 0.04, interaction: 'entity', mechanism: 'take-order' },
   sulfursoccer: { kind: 'walk', cadenceMs: 100, stride: 0.08, sprint: true, jumpEvery: 10, targetEntityTypes: ['sulfur_cube'], interaction: 'combat', mechanism: 'kick-pearl-score' },
 };
 
-// Keep game behavior data-driven.  The profile owns client actions; the matrix
-// owns the evidence and lifecycle contract.  Combining them here gives callers
-// one immutable object and makes drift fail in tests instead of at runtime.
 const GAME_PROFILES = Object.freeze(Object.fromEntries(
   Object.entries(PROFILE_DEFINITIONS).map(([game, profile]) => {
     const contract = gameContract(game);
@@ -113,466 +137,74 @@ function blockTarget(ctx) {
   return target;
 }
 
-// ---------------------------------------------------------------------------
-// Geometry and aim helpers.  Movement is bounded client input; aim and reach
-// checks use only coordinates the server already told the client about, so the
-// harness never invents targets.
-// ---------------------------------------------------------------------------
-
-function locationOf(ctx, entityId) {
-  if (typeof ctx.entityLocation !== 'function' || !Number.isInteger(entityId)) return null;
-  const location = ctx.entityLocation(entityId);
-  if (!location || ![location.x, location.y, location.z].every(Number.isFinite)) return null;
-  return location;
-}
-
-function distanceTo(ctx, location) {
-  return Math.hypot(
-    location.x - ctx.position.x,
-    location.y - ctx.position.y,
-    location.z - ctx.position.z);
-}
-
-function inReach(ctx, entityId, reach = 4.5) {
-  const location = locationOf(ctx, entityId);
-  return location != null && distanceTo(ctx, location) <= reach;
-}
-
-// Prefer the nearest server-observed block the player can actually reach; fall
-// back to the single target block when the server has only sent one update.
-function nearestObservedBlock(ctx, reach = 4.5) {
-  const blocks = Array.isArray(ctx.recentBlocks) ? ctx.recentBlocks : [];
-  let best = null;
-  let bestDistance = Infinity;
-  for (const block of blocks) {
-    if (![block.x, block.y, block.z].every(Number.isFinite)) continue;
-    const distance = distanceTo(ctx, block);
-    if (distance <= reach && distance < bestDistance) {
-      best = block;
-      bestDistance = distance;
-    }
-  }
-  return best;
-}
-
-const EYE_HEIGHT = 1.62;
-
-function aimAt(ctx, location, height = EYE_HEIGHT) {
-  const dx = location.x - ctx.position.x;
-  const dy = location.y + height - (ctx.position.y + EYE_HEIGHT);
-  const dz = location.z - ctx.position.z;
-  const yaw = Math.atan2(-dx, dz) * 180 / Math.PI;
-  const pitch = Math.max(-90, Math.min(90, -Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI));
-  ctx.position.yaw = yaw;
-  ctx.position.pitch = pitch;
-  packets.look(ctx.client, yaw, pitch, true);
-  ctx.record('actionTypes', 'look');
-}
-
-function lookAround(ctx, profile, mechanism) {
-  const yaw = (ctx.position.yaw || 0) + (ctx.index % 2 ? -1 : 1) * (profile.yawStep || 3);
-  ctx.position.yaw = yaw;
-  packets.look(ctx.client, yaw, ctx.position.pitch || 0, true);
-  ctx.record('actionTypes', 'look');
-  if (mechanism) recordMechanism(ctx, mechanism);
-}
-
-function doSprint(ctx) {
-  if (ctx.entityId == null) return;
-  packets.sprint(ctx.client, ctx.entityId, true);
-  ctx.record('actionTypes', 'sprint');
-}
-
-function doJump(ctx) {
-  packets.input(ctx.client, { forward: true, sprint: true, jump: true });
-  ctx.record('actionTypes', 'jump');
-}
-
-function doUse(ctx, mechanism) {
-  packets.useItem(ctx.client, ctx.nextSequence(), 0, { x: ctx.position.yaw, y: ctx.position.pitch });
-  ctx.record('actionTypes', 'use-item');
-  recordMechanism(ctx, mechanism);
-}
-
-function doSwing(ctx, mechanism) {
-  packets.swing(ctx.client, ctx.nextSequence());
-  ctx.record('actionTypes', 'swing');
-  recordMechanism(ctx, mechanism);
-}
-
-function doInteract(ctx, entityId, mechanism) {
-  packets.useEntity(ctx.client, entityId, { x: 0, y: 0.5, z: 0 });
-  ctx.record('actionTypes', 'entity-interact');
-  recordMechanism(ctx, mechanism);
-}
-
-function doAttack(ctx, entityId, mechanism, height) {
-  const location = locationOf(ctx, entityId);
-  if (location) aimAt(ctx, location, height);
-  packets.attack(ctx.client, entityId);
-  ctx.record('actionTypes', 'attack');
-  recordMechanism(ctx, mechanism);
-}
-
-function itemLabel(item) {
-  if (!item) return '';
-  return String(item.name || item.itemId || item.itemType || item.type || '');
-}
-
-// Select a real hotbar slot before a mechanism action.  Falls back to the first
-// occupied slot when the server item id is not descriptive.
-function selectWeapon(ctx) {
-  if (!Array.isArray(ctx.hotbar) || typeof ctx.selectHeldSlot !== 'function') return false;
-  let slot = ctx.hotbar.findIndex(item => /sword|axe|bow|trident|pickaxe|shovel|hoe|snowball|egg/i.test(itemLabel(item)));
-  if (slot < 0) slot = ctx.hotbar.findIndex(Boolean);
-  if (slot < 0) return false;
-  if (slot === ctx.heldSlot) return true;
-  return ctx.selectHeldSlot(slot) === true;
-}
-
-function walkPattern(ctx, profile, mechanism) {
-  const base = ctx.origin || ctx.position;
-  const extent = profile.kind === 'bingo-walk' ? 8 : 40;
-  const phaseStep = (ctx.step || 0) % (extent * 2);
-  const stride = profile.stride || 0.08;
-  ctx.position.x = base.x + (phaseStep < extent ? phaseStep : extent * 2 - phaseStep) * stride;
-  packets.position(ctx.client, ctx.position, profile.grounded === true);
-  ctx.record('actionTypes', profile.kind === 'bingo-walk' ? 'move-ground' : 'move');
-  recordMechanism(ctx, mechanism || profile.mechanism);
-}
-
-function stepToward(ctx, location, profile, speed = 0.2) {
-  const dx = location.x - ctx.position.x;
-  const dz = location.z - ctx.position.z;
-  const length = Math.hypot(dx, dz) || 1;
-  const nextX = ctx.position.x + (dx / length) * speed;
-  const nextZ = ctx.position.z + (dz / length) * speed;
-  const yaw = Math.atan2(-dx, dz) * 180 / Math.PI;
-  ctx.position.x = nextX;
-  ctx.position.z = nextZ;
-  ctx.position.yaw = yaw;
-  packets.positionLook(ctx.client, {
-    x: nextX, y: ctx.position.y, z: nextZ, yaw, pitch: ctx.position.pitch || 0,
-  }, true);
-  ctx.record('actionTypes', 'move');
-  recordMechanism(ctx, profile.mechanism);
-}
-
-// ---------------------------------------------------------------------------
-// Per-game progress behaviors.  Each strategy uses server-observed entities,
-// blocks, inventory and windows instead of firing every action blindly.
-// ---------------------------------------------------------------------------
-
-function runner(ctx, profile) {
-  // Start along the course's spawn facing. A local detour can carry the runner
-  // around a wall, then the next decision tries the original heading again.
-  const pos = ctx.position;
-  const heading = ((ctx.origin?.yaw ?? pos.yaw) + 90) * Math.PI / 180;
-  const way = ctx.walkingHeading(heading, ctx.index % 2 ? -1 : 1);
-  if (way) {
-    const stride = 0.27;
-    pos.yaw = way.angle * 180 / Math.PI - 90;
-    packets.positionLook(ctx.client, { ...pos, x: pos.x + Math.cos(way.angle) * stride,
-      z: pos.z + Math.sin(way.angle) * stride }, true);
-    ctx.record('actionTypes', 'move');
-    recordMechanism(ctx, profile.mechanism);
-  }
-  if (profile.actions.includes('sprint') && !ctx.memory.sprinting) {
-    doSprint(ctx);
-    ctx.memory.sprinting = true;
-  }
-  if (profile.actions.includes('jump') && (way?.jump || !profile.jumpEvery || (ctx.step || 0) % profile.jumpEvery === 0))
-    doJump(ctx);
-  if (way && profile.actions.includes('look')) ctx.record('actionTypes', 'look');
-  if (profile.actions.includes('swing')
-    && (ctx.step || 0) % (profile.jumpEvery || 20) === 0) doSwing(ctx, profile.mechanism);
-  return 1;
-}
-
-function laserFighter(ctx, profile) {
-  const target = ctx.nearestEntity(20, ['player']);
-  const location = locationOf(ctx, target);
-  if (location) aimAt(ctx, location);
-  doSwing(ctx, profile.mechanism);
-  if (profile.actions.includes('use-item') && (ctx.step || 0) % 2 === 0) doUse(ctx, profile.mechanism);
-  return 1;
-}
-
-function playSkyIsland(ctx, profile) {
-    const target = ctx.nearestEntity(16, ['player']);
-    const location = locationOf(ctx, target);
-    if (target != null && location && distanceTo(ctx, location) <= 4.5) {
-      selectWeapon(ctx);
-      doAttack(ctx, target, 'resource-combat');
-    } else if (location) {
-      selectWeapon(ctx);
-      stepToward(ctx, location, profile, 0.25);
-    } else {
-      walkPattern(ctx, profile);
-    }
-    if ((ctx.step || 0) % 6 === 0) doUse(ctx, 'resource-combat');
-    return 1;
-  }
+const GAME_PREP_BEHAVIORS = {
+  battlebox: playBattleBoxPrep,
+  parkourtag: playParkourTagPrep,
+  lasershowdown: playLaserPrep,
+  laserbox: playLaserPrep,
+};
 
 const GAME_BEHAVIORS = {
-  iamnotarobot(ctx, profile) {
-    if (!ctx.allowWorldMutation) return 0;
-    const action = ctx.pickaxe.workJoint(ctx.position, ctx.index, ctx.tick);
-    if (!action) return 0;
-    ctx.record('actionTypes', action);
-    if (action === 'block-dig') recordMechanism(ctx, profile.mechanism);
-    return 1;
-  },
-  minehunt(ctx, profile) {
-    const slot = ctx.hotbar?.findIndex(item => item?.name === 'compass') ?? -1;
-    if (slot >= 0 && ctx.step % 4 === 0 && (slot === ctx.heldSlot || ctx.selectHeldSlot?.(slot))) {
-      doUse(ctx, profile.mechanism);
-    } else {
-      walkPattern(ctx, profile);
-    }
-    return 1;
-  },
-  bingo(ctx, profile) {
-    // Teammates can be in reach for an entire round. Keep exploring between interactions.
-    if (ctx.step % 2) {
-      walkPattern(ctx, profile);
-    } else if (ctx.step % 8 === 0) {
-      doUse(ctx, profile.mechanism);
-    } else {
-      const entity = ctx.nearestEntity(4.5);
-      const block = ctx.allowWorldMutation && (nearestObservedBlock(ctx) || blockTarget(ctx));
-      if (entity != null && inReach(ctx, entity)) {
-        doInteract(ctx, entity, profile.mechanism);
-      } else if (block && distanceTo(ctx, block) <= 4.5) {
-        packets.dig(ctx.client, block, ctx.nextSequence());
-        ctx.record('actionTypes', 'block-dig');
-        recordMechanism(ctx, profile.mechanism);
-      } else {
-        walkPattern(ctx, profile);
-      }
-    }
-    return 1;
-  },
-
-  tntrun(ctx, profile) { return runner(ctx, profile); },
-  tgttos(ctx, profile) { return runner(ctx, profile); },
-  parkourwarrior(ctx, profile) { return runner(ctx, profile); },
+  iamnotarobot: playIAmNotARobot,
+  minehunt: playMineHunt,
+  bingo: playBingo,
+  tntrun: playTNTRun,
+  tgttos: playTGTTOS,
+  parkourwarrior: playParkourWarrior,
   hotycodydusky: playHotyCodyDusky,
-  acerace(ctx, profile) { return runner(ctx, profile); },
-  riptide(ctx, profile) { return runner(ctx, profile); },
-
-  parkourtag(ctx, profile) {
-    const kit = ctx.hotbar[0]?.name;
-    if (kit !== 'feather' && kit !== 'ender_eye') return 0;
-    const chaser = kit === 'feather';
-    let opponent = null, closest = 48;
-    for (const e of ctx.entities.values()) {
-      if (e.type !== 'player' || e.hand !== (chaser ? 'ender_eye' : 'feather')) continue;
-      const d = distanceTo(ctx, e);
-      if (d < closest) { closest = d; opponent = e; }
-    }
-    if (opponent && chaser && closest <= 2.9 && ctx.tick >= (ctx.memory.tagReady ?? 0)) {
-      doAttack(ctx, opponent.entityId, 'tag-chase');
-      ctx.memory.tagReady = ctx.tick + 8;
-    } else if (opponent) {
-      const destination = chaser ? opponent : { x: 2 * ctx.position.x - opponent.x,
-        z: 2 * ctx.position.z - opponent.z };
-      stepToward(ctx, destination, profile, chaser ? 0.33 : 0.25);
-    } else runner(ctx, profile);
-    if (ctx.tick >= (ctx.memory.toolReady ?? 0)) {
-      if (ctx.heldSlot !== 0) ctx.selectHeldSlot(0);
-      doUse(ctx, profile.mechanism);
-      ctx.memory.toolReady = ctx.tick + 200;
-    }
-    return 1;
-  },
-
-  battlebox(ctx, profile) {
-    const target = ctx.nearestEntity(24, ['player']);
-    const location = locationOf(ctx, target);
-    if (target != null && location && distanceTo(ctx, location) <= 4.5) {
-      selectWeapon(ctx);
-      doAttack(ctx, target, 'weapon-combat');
-      if ((ctx.step || 0) % 3 === 0) doUse(ctx, 'weapon-combat');
-      return 1;
-    }
-    // Keep the kit equipped while closing the distance.
-    selectWeapon(ctx);
-    if (location) {
-      aimAt(ctx, location);
-      stepToward(ctx, location, profile, 0.28);
-    } else {
-      lookAround(ctx, profile, 'weapon-combat');
-    }
-    if (profile.actions.includes('sprint')) doSprint(ctx);
-    if (profile.actions.includes('jump') && profile.jumpEvery && (ctx.step || 0) % profile.jumpEvery === 0)
-      doJump(ctx);
-    return 1;
-  },
-
-  lasershowdown(ctx, profile) { return laserFighter(ctx, profile); },
-  laserbox(ctx, profile) { return laserFighter(ctx, profile); },
-
+  acerace: playAceRace,
+  riptide: playRiptide,
+  parkourtag: playParkourTag,
+  battlebox: playBattleBox,
+  lasershowdown: playLaser,
+  laserbox: playLaser,
   skywars: playSkyIsland,
   skyblockle: playSkyIsland,
-
-  dragoneggcarnival(ctx, profile) {
-    // The mirror spawns are outside tracking range of the central End fight.
-    // Move towards the island before choosing a visible objective.
-    const pearl = ctx.hotbar?.findIndex(item => item?.name === 'ender_pearl') ?? -1;
-    if (pearl >= 0 && Math.hypot(ctx.position.x, ctx.position.z) > 65) {
-      if (ctx.tick - (ctx.memory.thrownAt ?? -Infinity) < 100) return 0;
-      ctx.selectHeldSlot(pearl);
-      aimAt(ctx, { x: 0, y: ctx.position.y + 70, z: 0 });
-      doUse(ctx, profile.mechanism);
-      ctx.memory.thrownAt = ctx.tick;
-      return 1;
-    }
-    const bow = ctx.hotbar?.findIndex(item => item?.name === 'bow') ?? -1;
-    const objective = ctx.nearestEntity(85, ['end_crystal']) ?? ctx.nearestEntity(85, ['ender_dragon']);
-    const target = objective ?? ctx.nearestEntity(24, ['item', 'interaction']);
-    const location = locationOf(ctx, target);
-    if (location && objective != null && bow >= 0) {
-      if (ctx.heldSlot !== bow) ctx.selectHeldSlot(bow);
-      aimAt(ctx, location);
-      if (ctx.memory.drawnAt == null) {
-        doUse(ctx, profile.mechanism);
-        ctx.memory.drawnAt = ctx.tick;
-      } else if (ctx.tick - ctx.memory.drawnAt >= 20) {
-        packets.releaseItem(ctx.client, ctx.nextSequence());
-        ctx.memory.drawnAt = null;
-      }
-    } else if (target != null && location && distanceTo(ctx, location) <= 4.5) {
-      doInteract(ctx, target, 'egg-objective');
-    } else if (location) {
-      stepToward(ctx, location, profile, 0.3);
-    } else {
-      walkPattern(ctx, profile);
-    }
-    return 1;
-  },
-
-  buildmart(ctx, profile) {
-    const target = nearestObservedBlock(ctx) || blockTarget(ctx);
-    if (ctx.allowWorldMutation && target) {
-      // Alternate harvesting the observed material block and placing at the plot.
-      if ((ctx.step || 0) % 2 === 0) {
-        packets.dig(ctx.client, target, ctx.nextSequence());
-        ctx.record('actionTypes', 'block-dig');
-      } else {
-        packets.place(ctx.client, target, ctx.nextSequence());
-        ctx.record('actionTypes', 'block-place');
-      }
-      recordMechanism(ctx, 'collect-place-submit');
-      return 1;
-    }
-    walkPattern(ctx, profile);
-    if (profile.actions.includes('look') && (ctx.step || 0) % 4 === 0) lookAround(ctx, profile, null);
-    return 1;
-  },
-
-  dodgebolt(ctx, profile) {
-    const bow = ctx.hotbar.findIndex(stack => stack?.name === 'bow');
-    if (bow < 0) return 0;
-    // Both teams face the other half at spawn. Preserve that bearing while
-    // chasing tokens, even when a correction subsequently rotates the player.
-    const yaw = ctx.memory.spawnYaw ??= ctx.origin?.yaw ?? ctx.position.yaw;
-    const angle = yaw * Math.PI / 180;
-    const forward = e => (e.z - ctx.position.z) * Math.cos(angle) - (e.x - ctx.position.x) * Math.sin(angle);
-    const players = [...ctx.entities.values()].filter(e => e.type === 'player' && !e.dead
-      && e.entityId !== ctx.entityId && Math.abs(e.y - ctx.position.y) < 3 && distanceTo(ctx, e) <= 64);
-    if (!Object.values(ctx.inventory).some(stack => stack?.name === 'arrow')) {
-      ctx.memory.drawnAt = null;
-      let arrow = null, closest = 32;
-      for (const e of ctx.entities.values()) {
-        if (e.type !== 'item' || e.displayItem !== 'arrow') continue;
-        const d = distanceTo(ctx, e);
-        if (d < closest) { closest = d; arrow = e; }
-      }
-      // Leave the pickup lane clear if another player is already closer.
-      if (arrow && players.some(p => Math.hypot(p.x - arrow.x, p.z - arrow.z) + 0.25 < closest)) return 0;
-      if (arrow) stepToward(ctx, arrow, profile);
-      return arrow ? 1 : 0;
-    }
-    const location = players.length
-      ? players.filter(p => forward(p) > 1).sort((a, b) => forward(b) - forward(a))[0]
-      : locationOf(ctx, ctx.nearestEntity(64, ['player']));
-    if (!location) return 0;
-    aimAt(ctx, location);
-    if (ctx.heldSlot !== bow) ctx.selectHeldSlot(bow);
-    if (ctx.memory.drawnAt == null) {
-      doUse(ctx, profile.mechanism);
-      ctx.memory.drawnAt = ctx.tick;
-    } else if (ctx.tick - ctx.memory.drawnAt >= 20) {
-      packets.releaseItem(ctx.client, ctx.nextSequence());
-      ctx.memory.drawnAt = null;
-    }
-    return 1;
-  },
-
+  dragoneggcarnival: playDragonEggCarnival,
+  buildmart: playBuildMart,
+  dodgebolt: playDodgebolt,
   'frostbite-conquest': playFrostbiteConquest,
-
-  'frostbite-showdown'(ctx, profile) {
-    const target = ctx.nearestEntity(16, ['player']);
-    const location = locationOf(ctx, target);
-    if (location) aimAt(ctx, location);
-    else lookAround(ctx, profile, null);
-    doUse(ctx, 'freeze-cycle');
-    return 1;
-  },
-
+  'frostbite-showdown': playFrostbiteShowdown,
+  sulfursoccer: playSulfurSoccer,
   craftingfeast(ctx, profile) {
-    if (ctx.feast && ctx.allowWorldMutation) return cookOrders(ctx);
+    // Full kitchen solver activates when world mutation is authorized AND either external menu
+    // or standalone competition mode with RecipeBook is available.
+    if (hasCapability(ctx, CAPABILITIES.BREAK_BLOCK) && (ctx.feast || (ctx.competitionMode && ctx.recipeBook))) {
+      return cookOrders(ctx);
+    }
     let guest = null, distance = 32;
-    for (const entity of ctx.entities.values()) {
+    for (const entity of ctx.entities?.values() || []) {
       if (entity.type === 'player' || !/点餐.+\d+\s*s$/.test(entity.customName || '')) continue;
       const d = distanceTo(ctx, entity);
       if (d < distance) { guest = entity; distance = d; }
     }
-    if (!guest) walkPattern(ctx, profile);
-    else if (distance > 3) stepToward(ctx, guest, profile);
-    else if (ctx.tick >= (ctx.memory.orderReady ?? 0)) {
+    if (!guest) {
+      const base = ctx.origin || ctx.position;
+      const phaseStep = (ctx.step || 0) % 80;
+      ctx.position.x = base.x + (phaseStep < 40 ? phaseStep : 80 - phaseStep) * (profile.stride || 0.04);
+      packets.position(ctx.client, ctx.position, false);
+      ctx.record('actionTypes', 'move');
+      recordMechanism(ctx, profile.mechanism);
+    } else if (distance > 3) {
+      const dx = guest.x - ctx.position.x, dz = guest.z - ctx.position.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const yaw = Math.atan2(-dx, dz) * 180 / Math.PI;
+      ctx.position.x += (dx / len) * 0.2;
+      ctx.position.z += (dz / len) * 0.2;
+      ctx.position.yaw = yaw;
+      packets.positionLook(ctx.client, ctx.position, true);
+      ctx.record('actionTypes', 'move');
+      recordMechanism(ctx, profile.mechanism);
+    } else if ((ctx.tick ?? 0) >= (ctx.memory.orderReady ?? 0)) {
       aimAt(ctx, guest);
-      doInteract(ctx, guest.entityId, profile.mechanism);
-      ctx.memory.orderReady = ctx.tick + 10;
+      packets.useEntity(ctx.client, guest.entityId, { x: 0, y: 0.5, z: 0 });
+      ctx.record('actionTypes', 'entity-interact');
+      recordMechanism(ctx, profile.mechanism);
+      ctx.memory.orderReady = (ctx.tick ?? 0) + 10;
     }
-    return 1;
-  },
-
-  sulfursoccer(ctx, profile) {
-    // The keeper gets three direction controls. Choose once per penalty,
-    // otherwise two deterministic teams can block the centre indefinitely.
-    const panes = ctx.hotbar?.slice(0, 3);
-    if (panes?.length === 3 && panes.every(p => /^(lime|gray)_stained_glass_pane$/.test(p?.name))) {
-      ctx.memory.keeperLane ??= (ctx.index + Math.floor(ctx.tick / 20)) % 3;
-      if (ctx.heldSlot !== ctx.memory.keeperLane) ctx.selectHeldSlot(ctx.memory.keeperLane);
-      return 1;
-    }
-    ctx.memory.keeperLane = null;
-    const target = ctx.nearestEntity(6, profile.targetEntityTypes);
-    const location = locationOf(ctx, target);
-    if (target != null && location && distanceTo(ctx, location) <= 4.5) {
-      // A level, eye-height hit rolls to a stop short of the goal. Strike
-      // the lower face to lift the cube without stepping over the line.
-      const penalty = !ctx.hotbar?.some(item => item?.name === 'ender_pearl');
-      doAttack(ctx, target, 'kick-pearl-score', penalty ? 0.35 + 0.18 * (ctx.index % 4) : undefined);
-      if ((ctx.step || 0) % 4 === 0) doUse(ctx, 'kick-pearl-score');
-    } else if (location && ctx.hotbar?.some(item => item?.name === 'ender_pearl')) {
-      stepToward(ctx, location, profile, 0.3);
-    } else if (ctx.hotbar?.some(item => item?.name === 'ender_pearl')) {
-      // Only regulation supplies a pearl. Waiting penalty takers are anchored
-      // off the pitch and every attempted step would cause a server setback.
-      walkPattern(ctx, profile);
-      if ((ctx.step || 0) % 6 === 0) doUse(ctx, 'kick-pearl-score');
-    } else return 0;
     return 1;
   },
 };
-
-// ---------------------------------------------------------------------------
-// Low-level action emitter used by the non-progress phases (voting, preparation
-// kit selection and block interaction) and as a legacy fallback.
-// ---------------------------------------------------------------------------
 
 function emitAction(action, profile, ctx) {
   const type = typeof action === 'string' ? action : action.type;
@@ -604,7 +236,7 @@ function emitAction(action, profile, ctx) {
       recordMechanism(ctx, mechanism);
       return emitted();
     case 'attack': {
-      const target = ctx.nearestEntity(6, profile.targetEntityTypes);
+      const target = ctx.nearestEntity(3.0, profile.targetEntityTypes);
       if (target != null) packets.attack(ctx.client, target);
       else packets.swing(ctx.client, ctx.nextSequence());
       recordMechanism(ctx, `${mechanism}${target != null ? '' : '-search'}`);
@@ -618,7 +250,7 @@ function emitAction(action, profile, ctx) {
       return emitted();
     }
     case 'block-dig': {
-      if (!ctx.allowWorldMutation) return 0;
+      if (!hasCapability(ctx, CAPABILITIES.BREAK_BLOCK)) return 0;
       const target = blockTarget(ctx);
       if (!target) return 0;
       packets.dig(ctx.client, target, ctx.nextSequence());
@@ -626,7 +258,7 @@ function emitAction(action, profile, ctx) {
       return emitted();
     }
     case 'block-place': {
-      if (!ctx.allowWorldMutation) return 0;
+      if (!hasCapability(ctx, CAPABILITIES.PLACE_BLOCK)) return 0;
       const target = blockTarget(ctx);
       if (!target) return 0;
       packets.place(ctx.client, target, ctx.nextSequence());
@@ -672,24 +304,27 @@ function runProfileTick(profile, ctx) {
   const point = ctx.position;
   if (!point || phase === 'END') return 0;
   if (phase === 'VOTING') {
-    if (phaseAllows(profile, phase, 'vote-window') && ctx.window && !ctx.voteSent
-      && packets.clickWindow(ctx.client, ctx.window, Number.isInteger(ctx.voteSlot) ? ctx.voteSlot : 0)) {
-      ctx.voteSent = true;
-      recordMechanism(ctx, 'vote-click');
-      return 1;
-    }
+    const voted = handleVotingTick(ctx, profile, phaseAllows);
+    if (voted) return voted;
     if (phaseAllows(profile, phase, 'look') && step % 10 === 0)
       packets.look(ctx.client, point.yaw + (ctx.index % 2 ? -1 : 1) * (profile.yawStep || 3), point.pitch);
     return phaseAllows(profile, phase, 'look') && step % 10 === 0 ? 1 : 0;
   }
   if (phase === 'WAITING' || phase === 'PREPARATION' || phase === 'COUNTDOWN') {
-    if (phase === 'PREPARATION' && phaseAllows(profile, phase, 'menu-select')) {
-      const selected = emitAction('menu-select', profile, ctx);
-      if (selected) return selected;
-    }
-    if (phase === 'PREPARATION' && phaseAllows(profile, phase, 'block-interact')) {
-      const interacted = emitAction('block-interact', profile, ctx);
-      if (interacted) return interacted;
+    if (phase === 'PREPARATION') {
+      const prepBehavior = GAME_PREP_BEHAVIORS[profile.game];
+      if (prepBehavior) {
+        const acted = prepBehavior(ctx, profile);
+        if (acted) return acted;
+      }
+      if (phaseAllows(profile, phase, 'menu-select')) {
+        const selected = emitAction('menu-select', profile, ctx);
+        if (selected) return selected;
+      }
+      if (phaseAllows(profile, phase, 'block-interact')) {
+        const interacted = emitAction('block-interact', profile, ctx);
+        if (interacted) return interacted;
+      }
     }
     if (phaseAllows(profile, phase, 'look') && step % 20 === 0) {
       packets.look(ctx.client, point.yaw + (ctx.index % 2 ? -1 : 1) * (profile.yawStep || 2), point.pitch);
@@ -697,8 +332,6 @@ function runProfileTick(profile, ctx) {
     }
     return 0;
   }
-  // PROGRESS: defer to the game-specific strategy.  A profile without one keeps
-  // the legacy data-driven loop so external scripts remain compatible.
   if (profile.kind === 'observe') return 0;
   const behavior = GAME_BEHAVIORS[profile.game];
   if (behavior) return behavior(ctx, profile);

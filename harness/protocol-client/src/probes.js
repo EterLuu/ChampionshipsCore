@@ -285,9 +285,14 @@ function timerErrors(samples) {
 
 // Each login starts with a new client-side player list. Hiding the entity alone
 // must never evict the corresponding listed profile.
-function trackViewerPackets(client, state, data = require('minecraft-data')('26.3')) {
-  trackVirtualMaps(client, state, data);
-  state.flushHud = trackHud(client, state).flush;
+function trackViewerPackets(client, state, data = require('minecraft-data')('26.3'), options = {}) {
+  const collectDiagnostics = options.collectDiagnostics !== false;
+  if (collectDiagnostics) {
+    trackVirtualMaps(client, state, data);
+    state.flushHud = trackHud(client, state).flush;
+  } else {
+    state.flushHud = () => {};
+  }
   state.tab = new Set();
   state.projectedMode = null;
   state.controlSequence = 0;

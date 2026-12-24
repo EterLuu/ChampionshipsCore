@@ -179,7 +179,7 @@ function parseCredentials(value) {
 }
 
 function validateSettings(settings, exists = fs.existsSync) {
-  if (!['window', 'resident'].includes(settings.mode))
+  if (!['window', 'resident', 'competition'].includes(settings.mode))
     throw new Error(`unsupported mode: ${settings.mode}`);
   if (!['idle', 'look', 'walk', 'game', 'bingo-walk', 'spectator-probe'].includes(settings.action))
     throw new Error(`unsupported action: ${settings.action}`);

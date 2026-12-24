@@ -263,3 +263,12 @@ npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127
 速通猎人等全部席位收到 Worker 进行中遥测后，等待猎人解冻并检查移动、指南针使用、追踪和侧栏增量。隔离服建议把 `hunter-freeze-seconds` 设为 5。猎人通过 `cc play leave` 弃权，剩余玩家经正常结算返回大厅。两次远程 Bingo 之间如果执行端明确拒绝准入，套件会等待上一代释放并在 90 秒内重试。
 
 故障套件先让客户端确认已记录故障前状态，再执行虚空传送或死亡。躲避箭断线重连后使用裁判恢复命令。龙蛋狂欢计时结束且平分时会继续比赛，套件会在进行中给一名在场决赛选手授予原版击杀末影龙进度，验证进度监听与结算。该场景不验证机器人独立击杀末影龙。
+
+## 正式赛纯 Bot 参赛守护进程（Competition Supervisor）
+
+正式锦标赛中，64 个持久 Bot 账号（`autobot00` 至 `autobot63`）在 cc-web 的报名与纯 Bot 分队由赛事管理员完成。生产运行端使用 `npm run bot:supervisor`（`harness/protocol-client/src/competition/fleet-supervisor.js`）按两级确定性状态机拉取已确认名单并组队参赛：
+
+- **队伍级状态机**（`harness/protocol-client/src/competition/state-machine.js`）：`IDLE -> POLLING_ROSTER -> PROVISIONING_CREDENTIALS -> CONNECTING -> LOBBY_READY -> IN_MATCH <-> TRANSFERRING_WORKER -> INTERMISSION -> DRAINING -> STOPPED`（含 `DEGRADED` 与 `RECONNECTING` 故障自愈分支）。
+- **单局子状态机**：`LOBBY_STANDBY -> VOTING -> MATCH_LOADING -> RULE_INTRO -> PREPARATION -> COUNTDOWN -> ACTIVE_PLAY -> RESPAWNING / ELIMINATED_SPECTATING -> ROUND_END`。当赛事存在人类队伍时，正式赛 Bot 在 `VOTING` 阶段自动弃权；全 Bot 赛事则正常投票。
+- **控制面与本地运维**：守护进程通过 `BOT_RUNNER` HMAC 凭证访问 cc-web `/api/internal/bots/runtime/manifest`、`/credentials`、`/outbox-status`、`/deactivate` 与 `/heartbeat`，仅在内存中保存当次参赛 Bot 密码；运维可通过 `bin/cc-botctl status|reconcile|drain|stop` 查询双层状态机快照或平滑排空，通过 `harness/protocol-client/compose.yml` 接入 `proxy:25566`。
+- **正式赛 HUD 通道**：`test.enabled=false` 时，Core 与 Worker 通过 `TestTelemetryChannel` 的 `cc:bot_state` 通道向已核验 Bot 身份推送公平 HUD 阶段帧，并通过 `VulcanBotExemptionBridge` 对已认证正式 Bot 应用服务端豁免，同时客户端保持 20Hz 物理步进、平顺转向与合法交互节流。

@@ -37,6 +37,14 @@ class RecipeBook {
     client.on('declare_recipes', packet => { this.cuts = packet.stoneCutterRecipes ?? []; this.version++; });
   }
 
+  clear() {
+    this.tags.clear();
+    this.entries.clear();
+    this.cuts = [];
+    this.listed = null;
+    this.version++;
+  }
+
   item(id) { return this.items[id]?.name; }
 
   holders(set) {

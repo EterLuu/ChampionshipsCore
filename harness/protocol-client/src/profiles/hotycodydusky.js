@@ -159,6 +159,23 @@ function playHotyCodyDusky(ctx) {
     memory.charging = null;
     return 0;
   }
+  // Quicksand rescue: when standing on SOUL_SAND and an escape rope Interaction
+  // hitbox is within reach, alternate right-click / left-click 5 times to break free!
+  if (ctx.client?.player && typeof ctx.client.getBlock === 'function') {
+    const feet = ctx.client.player.pos;
+    const under = ctx.client.getBlock({ floored: () => ({ x: Math.floor(feet.x), y: Math.floor(feet.y) - 1, z: Math.floor(feet.z) }) });
+    if (under?.name === 'soul_sand') {
+      for (const e of ctx.entities.values()) {
+        if (e.type === 'interaction' && Math.hypot(e.x - feet.x, e.y - feet.y, e.z - feet.z) <= 3.5) {
+          aim(ctx, e, 0.5);
+          const left = ((memory.ropeClicks ?? 0) % 2) === 1;
+          click(ctx, e, left, 'fish-quicksand-rope');
+          memory.ropeClicks = (memory.ropeClicks ?? 0) + 1;
+          return 1;
+        }
+      }
+    }
+  }
   if (memory.role !== holder) {
     memory.role = holder;
     memory.skillReady ??= tick;

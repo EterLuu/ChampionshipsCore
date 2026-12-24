@@ -25,12 +25,18 @@ function unobstructed(world, eye, point, target) {
   return true;
 }
 
-function visibleFace(world, eye, pos, reach) {
+function visibleSpecificFace(world, eye, pos, targetFace, reach = 4.2) {
+  if (![2, 3, 4, 5].includes(targetFace)) return null;
+  return visibleFace(world, eye, pos, reach, targetFace);
+}
+
+function visibleFace(world, eye, pos, reach, targetFace = null) {
   const center = pos.offset(.5, .5, .5);
   if (center.distanceTo(eye) > reach + Math.sqrt(3) / 2) return null;
   for (const inset of [0, .44]) {
     let closest = null;
     for (const [face, [x, y, z]] of faces.entries()) {
+      if (targetFace != null && targetFace !== face) continue;
       const normal = new Vec3(x, y, z);
       const middle = center.plus(normal.scaled(.5));
       if (middle.minus(eye).dot(normal) >= 0) continue;
@@ -92,4 +98,4 @@ class BlockMining {
   }
 }
 
-module.exports = { BlockMining, visibleFace };
+module.exports = { BlockMining, visibleFace, visibleSpecificFace };

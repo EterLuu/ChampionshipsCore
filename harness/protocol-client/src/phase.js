@@ -73,6 +73,12 @@ function phaseForText(text, markers) {
   return null;
 }
 
+const HISTORY_CAP = 32;
+function pushRing(list, item, cap = HISTORY_CAP) {
+  list.push(item);
+  if (list.length > cap) list.shift();
+}
+
 class PhaseTracker {
   constructor(markers = {}, initial = PHASES.WAITING, initialRound = null) {
     this.markers = compileMarkers(markers);
@@ -84,6 +90,7 @@ class PhaseTracker {
   reset() {
     this.ruleIntroduction = false;
     this.stage = this.totalRounds = this.timerRemaining = this.serverTick = this.movementFrozen = null;
+    this.finale = this.participant = this.voteGeneration = null;
     this.stageHistory = [];
     this.timerSamples = [];
     this.phase = PHASES.WAITING;
@@ -100,11 +107,42 @@ class PhaseTracker {
       const frame = telemetryFrame(packet);
       if (!frame) return null;
       const { phase, game, map, role, round, source: server, ts } = frame;
-      const { stage = null, totalRounds = null, timerRemaining = null, serverTick = null, movementFrozen = null } = frame;
+      const {
+        stage = null,
+        totalRounds = null,
+        timerRemaining = null,
+        serverTick = null,
+        movementFrozen = null,
+        finale = null,
+        participant = null,
+        voteGeneration = null,
+      } = frame;
       const ruleIntroduction = frame.ruleIntroduction === true;
-      const changed = this.ruleIntroduction !== ruleIntroduction || this.stage !== stage || this.movementFrozen !== movementFrozen;
-      if (stage && (this.stage !== stage || this.round !== round || this.game !== game)) this.stageHistory.push(stage);
-      Object.assign(this, { stage, ruleIntroduction, movementFrozen, totalRounds, timerRemaining, serverTick });
+      const prevServerTick = this.serverTick;
+      const prevVoteGeneration = this.voteGeneration;
+      const newVoteCycle = this.source === 'telemetry'
+        && this.phase === PHASES.VOTING
+        && phase === PHASES.VOTING
+        && (
+          (voteGeneration != null && voteGeneration !== prevVoteGeneration)
+          || (serverTick != null && prevServerTick != null && (serverTick - prevServerTick) > 400)
+        );
+      const changed = newVoteCycle
+        || this.ruleIntroduction !== ruleIntroduction
+        || this.stage !== stage
+        || this.movementFrozen !== movementFrozen
+        || this.finale !== finale
+        || this.participant !== participant;
+      if (phase === PHASES.WAITING && this.phase !== PHASES.WAITING) {
+        this.timerSamples = [];
+      }
+      if (stage && (this.stage !== stage || this.round !== round || this.game !== game)) {
+        pushRing(this.stageHistory, stage, HISTORY_CAP);
+      }
+      Object.assign(this, {
+        stage, ruleIntroduction, movementFrozen, totalRounds, timerRemaining, serverTick,
+        finale, participant, voteGeneration,
+      });
       if (timerRemaining != null) {
         this.timerSamples.push({ game, map, phase, stage, stageIndex: this.stageHistory.length, ruleIntroduction, round, timerRemaining, serverTick, ts });
         if (this.timerSamples.length > 512) this.timerSamples.shift();
@@ -113,11 +151,13 @@ class PhaseTracker {
           && this.map === map && this.role === role && this.round === round && this.server === server) return null;
       const transition = {
         from: this.phase, to: phase, packet: packetName, source: 'telemetry', server,
-        game, map, role, round, ts, stage, ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen, at: new Date().toISOString(),
+        game, map, role, round, ts, stage, ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen,
+        finale, participant, voteGeneration, ...(newVoteCycle ? { newVoteCycle: true } : {}),
+        at: new Date().toISOString(),
       };
-      if (this.round !== round) this.roundHistory.push(round);
+      if (this.round !== round) pushRing(this.roundHistory, round, HISTORY_CAP);
       Object.assign(this, { phase, game, map, role, round, server, source: 'telemetry', lastPacket: packetName });
-      this.history.push(transition);
+      pushRing(this.history, transition, HISTORY_CAP);
       return transition;
     }
     if (this.source === 'telemetry') return null;
@@ -126,7 +166,7 @@ class PhaseTracker {
     const round = roundOfText(text);
     if (round != null && round !== this.round) {
       this.round = round;
-      this.roundHistory.push(round);
+      pushRing(this.roundHistory, round, HISTORY_CAP);
     }
     const inferred = phaseForText(text, this.markers) || this.phaseForPacket(packetName, packet);
     const accepted = inferred && this.acceptTransition(inferred) ? inferred : null;
@@ -134,6 +174,7 @@ class PhaseTracker {
     this.lastText = text || this.lastText;
     this.lastPacket = packetName;
     if (phase === this.phase) return null;
+    if (phase === PHASES.WAITING) this.timerSamples = [];
     const transition = {
       from: this.phase,
       to: phase,
@@ -142,7 +183,7 @@ class PhaseTracker {
       at: new Date().toISOString(),
     };
     this.phase = phase;
-    this.history.push(transition);
+    pushRing(this.history, transition, HISTORY_CAP);
     return transition;
   }
 
