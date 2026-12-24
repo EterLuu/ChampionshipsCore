@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCoursePlan;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideDifficulty;
@@ -559,5 +560,23 @@ public class RiptideRushConfig extends BaseGameConfig {
 
     public void setSpectatorSpawnPoint(Location value) {
         spectatorSpawnPoint = captureLocation(value);
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        if (startPoint == null || finishPoint == null)
+            return FormalCapacity.players(0, "start-point/finish-point");
+        try {
+            var deck =
+                    RiptideCourseGeometry.resolve(
+                            startPoint.resolve(w -> null),
+                            finishPoint.resolve(w -> null),
+                            raftWidth,
+                            raftLength);
+            return FormalCapacity.players(
+                    deck.spawnCapacity(), "generation.raft-width/raft-length");
+        } catch (IllegalArgumentException invalid) {
+            return FormalCapacity.players(0, "generation.raft-width/raft-length or course anchors");
+        }
     }
 }

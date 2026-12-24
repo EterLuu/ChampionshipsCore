@@ -18,6 +18,7 @@ import ink.ziip.championshipscore.core.gui.AnvilInputMenu;
 import ink.ziip.championshipscore.core.integration.papi.PlaceholderManager;
 import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
 import ink.ziip.championshipscore.core.listener.BootstrapAdmissionGate;
+import ink.ziip.championshipscore.core.listener.FormalTickGuard;
 import ink.ziip.championshipscore.core.listener.ListenerManager;
 import ink.ziip.championshipscore.core.logging.CCLogManager;
 import ink.ziip.championshipscore.core.logging.LogText;
@@ -25,6 +26,7 @@ import ink.ziip.championshipscore.core.player.PlayerManager;
 import ink.ziip.championshipscore.core.presentation.sidebar.CoreSidebarManager;
 import ink.ziip.championshipscore.core.rank.RankManager;
 import ink.ziip.championshipscore.core.redis.RedisManager;
+import ink.ziip.championshipscore.core.schedule.FormalMapAudit;
 import ink.ziip.championshipscore.core.schedule.ScheduleManager;
 import ink.ziip.championshipscore.core.test.TestSessionManager;
 import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
@@ -33,6 +35,7 @@ import ink.ziip.championshipscore.core.vote.VoteManager;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.world.execution.RemoteWorldManager;
+import ink.ziip.championshipscore.platform.bukkit.anticheat.VulcanBotExemptionBridge;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
@@ -64,6 +67,9 @@ public final class ChampionshipsCore extends RuntimePlugin {
     @Getter(AccessLevel.NONE)
     private CoreServices services;
 
+    @Getter(AccessLevel.NONE)
+    private VulcanBotExemptionBridge vulcanBotExemption;
+
     private volatile long bootstrapGeneration;
     private volatile boolean bootstrapReady;
 
@@ -86,7 +92,14 @@ public final class ChampionshipsCore extends RuntimePlugin {
         bootstrapReady = false;
         instance = this;
         Bukkit.getPluginManager().registerEvents(admissionGate, this);
+        Bukkit.getPluginManager().registerEvents(new FormalTickGuard(this), this);
         ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.register(this);
+        ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel.registerBotState(
+                this);
+        vulcanBotExemption =
+                new VulcanBotExemptionBridge(
+                        this, player -> isPreJoinedOrConfirmedBot(player.getUniqueId()));
+        vulcanBotExemption.register();
         Bukkit.getPluginManager()
                 .registerEvents(
                         new ink.ziip.championshipscore.platform.bukkit.gui.GuiMenuListener(
@@ -221,6 +234,7 @@ public final class ChampionshipsCore extends RuntimePlugin {
             pendingNameChanges.clear();
         }
         HandlerList.unregisterAll(admissionGate);
+        FormalMapAudit.run(this);
         queuedNameChanges.forEach(this::handlePlayerNameChange);
         String readyMessage =
                 LogText.formatModuleLog(
@@ -245,6 +259,11 @@ public final class ChampionshipsCore extends RuntimePlugin {
         }
         abandoned.forEach(event -> event.completion().complete(false));
         bootstrapGeneration++;
+        clearAllFormalBotSessions();
+        if (vulcanBotExemption != null) {
+            vulcanBotExemption.close();
+            vulcanBotExemption = null;
+        }
         if (services != null) services.close();
         if (instance == this) instance = null;
     }

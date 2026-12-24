@@ -22,6 +22,21 @@ final class ParkourRunner {
     private PKWCheckpoint current;
     private volatile PKWCheckpoint finish;
     private Location spawn;
+    private boolean eliminated;
+
+    boolean eliminated() {
+        return eliminated;
+    }
+
+    boolean terminal() {
+        return eliminated || finished();
+    }
+
+    boolean eliminate() {
+        if (terminal()) return false;
+        eliminated = true;
+        return true;
+    }
 
     ParkourRunner(Location start) {
         spawn = start;
@@ -53,6 +68,7 @@ final class ParkourRunner {
     }
 
     void advance(int index, Location destination) {
+        if (terminal()) return;
         progress.put(current, index);
         spawn = destination;
         tally = ParkourTally.count(progress);
@@ -64,7 +80,7 @@ final class ParkourRunner {
     }
 
     boolean finish(PKWCheckpoint checkpoint) {
-        if (finished()) return false;
+        if (terminal()) return false;
         finish = checkpoint;
         return true;
     }

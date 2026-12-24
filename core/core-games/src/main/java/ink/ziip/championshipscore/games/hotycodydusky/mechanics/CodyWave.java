@@ -44,6 +44,12 @@ public final class CodyWave {
     private final Map<UUID, Integer> drawCounts = new HashMap<>();
     private Set<UUID> lastDraw = Set.of();
     private Phase phase = Phase.INTERMISSION;
+    private int maxActiveHolders;
+
+    public int maxActiveHolders() {
+        return maxActiveHolders;
+    }
+
     private int number;
     private int remaining;
     private int frozen;
@@ -64,6 +70,7 @@ public final class CodyWave {
 
     private void clearWaveState() {
         holders.clear();
+        maxActiveHolders = 0;
         waveTouched.clear();
         frenzyPassers.clear();
         tagBackLocks.clear();
@@ -100,6 +107,7 @@ public final class CodyWave {
             waveTouched.addAll(picked);
             for (UUID id : picked) drawCounts.merge(id, 1, Integer::sum);
         }
+        maxActiveHolders = holders.size();
         lastDraw = Set.copyOf(holders);
     }
 
@@ -128,9 +136,16 @@ public final class CodyWave {
     }
 
     public boolean infect(UUID target) {
-        if (phase != Phase.ACTIVE || !holders.add(target)) return false;
+        if (phase != Phase.ACTIVE || holders.size() >= maxActiveHolders || !holders.add(target))
+            return false;
         waveTouched.add(target);
         return true;
+    }
+
+    public boolean transferInfection(UUID source, UUID target) {
+        if (!active() || holders.contains(target) || !holders.contains(source)) return false;
+        remove(source);
+        return infect(target);
     }
 
     public boolean holds(UUID id) {

@@ -126,10 +126,19 @@ public final class WorkerListener implements BingoObjectiveListener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChannelReady(PlayerRegisterChannelEvent event) {
         // A proxy can finish registering the client channel after the join snapshot was sent.
-        if (!TestTelemetryChannel.NAME.equals(event.getChannel())) return;
-        var session = registry.session(event.getPlayer().getUniqueId());
-        if (session != null && (session.testRun() || session.dailyMode()))
-            session.audience().replayTelemetry(event.getPlayer());
+        String channel = event.getChannel();
+        if (TestTelemetryChannel.NAME.equals(channel)) {
+            var session = registry.session(event.getPlayer().getUniqueId());
+            if (session != null && (session.testRun() || session.dailyMode()))
+                session.audience().replayTelemetry(event.getPlayer());
+        } else if (TestTelemetryChannel.BOT_STATE_CHANNEL.equals(channel)) {
+            var session = registry.session(event.getPlayer().getUniqueId());
+            if (session != null
+                    && session.audience()
+                            .isAuthorizedBot(
+                                    event.getPlayer().getUniqueId(), System.currentTimeMillis()))
+                session.audience().replayTelemetry(event.getPlayer());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

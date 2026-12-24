@@ -15,6 +15,7 @@ public final class RedisMatchConsumer extends RedisConsumerLoop<MatchInboundMess
             Consumer<Throwable> errorHandler) {
         super(
                 config.uri(),
+                config.commandTimeout(),
                 config.approximateMaxStreamLength(),
                 "0-0",
                 decoder(config),

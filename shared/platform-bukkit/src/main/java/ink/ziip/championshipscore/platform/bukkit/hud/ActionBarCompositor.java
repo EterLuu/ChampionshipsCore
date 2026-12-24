@@ -22,20 +22,23 @@ public final class ActionBarCompositor {
 
     private static final class Slots {
         Component ambientStatus = Component.empty();
+        Component cue = Component.empty();
+        long cueUntil;
         long updated;
         boolean passive;
         Toast activeToast;
 
         Component render(long now) {
             if (now - updated > FRESH_MS) ambientStatus = Component.empty();
-            if (activeToast == null) return ambientStatus;
+            Component status = now < cueUntil ? cue : ambientStatus;
+            if (activeToast == null) return status;
             if (now >= activeToast.expiresAtMillis) {
                 activeToast = null;
-                return ambientStatus;
+                return status;
             }
-            if (ambientStatus.equals(Component.empty())) return activeToast.pill;
+            if (status.equals(Component.empty())) return activeToast.pill;
             return Component.empty()
-                    .append(ambientStatus)
+                    .append(status)
                     .append(LegacyText.component("<subtle> │ "))
                     .append(activeToast.pill);
         }
@@ -59,6 +62,17 @@ public final class ActionBarCompositor {
         slots.passive = true;
         slots.updated = now;
         slots.ambientStatus = status;
+        return slots.render(now);
+    }
+
+    /**
+     * Short-lived objective cue takes precedence over ambient messages and composes with toasts.
+     */
+    public Component cue(UUID id, Component cue) {
+        var slots = players.computeIfAbsent(id, ignored -> new Slots());
+        long now = clock.getAsLong();
+        slots.cue = cue;
+        slots.cueUntil = cue.equals(Component.empty()) ? 0 : now + FRESH_MS;
         return slots.render(now);
     }
 
@@ -102,8 +116,9 @@ public final class ActionBarCompositor {
                                 if (now < slots.activeToast.expiresAtMillis) return false;
                                 send.accept(entry.getKey(), slots.render(now));
                             }
-                            return now - slots.updated > FRESH_MS
-                                    || slots.ambientStatus.equals(Component.empty());
+                            return now >= slots.cueUntil
+                                    && (now - slots.updated > FRESH_MS
+                                            || slots.ambientStatus.equals(Component.empty()));
                         });
     }
 

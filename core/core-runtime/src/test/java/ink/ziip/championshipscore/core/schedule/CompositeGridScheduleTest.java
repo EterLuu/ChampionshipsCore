@@ -164,4 +164,48 @@ class CompositeGridScheduleTest extends TemplateWorldFixture {
         }
         assertTrue(loaded.isEmpty());
     }
+
+    @Test
+    void unpublishedMapCannotSplitAFormalRotation() throws Exception {
+        area(TNTRun, "one");
+        var missing = new Slot(plugin, new MapTemplateId(TNTRun, "legacy"));
+        var manager = plugin.getGameManager().getAreaManager(TNTRun);
+        doReturn(missing).when(manager).getArea("legacy");
+        var plan =
+                new EventStartSelection(
+                        TNTRun,
+                        List.of(RoundMap.single("one"), RoundMap.single("legacy")),
+                        new EventRoster(List.of()));
+        try (var schedule = new ScheduleWorlds(plugin)) {
+            assertTrue(
+                    assertThrows(IllegalStateException.class, () -> schedule.stage(plan))
+                            .getMessage()
+                            .contains("legacy"));
+            assertTrue(loaded.isEmpty());
+        }
+    }
+
+    @Test
+    void keepsArenaNumbersAndDistributesIndependentWaitingLocations() {
+        var area = mock(ink.ziip.championshipscore.core.game.slot.ArenaSlot.class);
+        when(area.spectatorArenaLocations())
+                .thenReturn(
+                        Map.of(3, new Location(null, 30, 70, 1), 1, new Location(null, 10, 70, 1)));
+        try (var schedule = new ScheduleWorlds(plugin)) {
+            schedule.admitted(area, 1);
+            var first = new UUID(0, 0);
+            schedule.waitingSpawn(area, first).add(100, 0, 0);
+            assertEquals(10, schedule.waitingSpawn(area, first).getX());
+            assertEquals(30, schedule.waitingSpawn(area, new UUID(0, 1)).getX());
+        }
+        var copies = ArenaSelection.explicit(List.of(0));
+        var a = new RoundMap("one", copies, ArenaSelection.explicit(List.of(3, 1)));
+        var b = new RoundMap("one", copies, ArenaSelection.explicit(List.of(1)));
+        var plan = new EventStartSelection(TNTRun, List.of(a, a, a), new EventRoster(List.of()));
+        plan.verifyArenas(3, "one", List.of(3, 1));
+        assertThrows(IllegalStateException.class, () -> plan.verifyArenas(2, "one", List.of(1)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EventStartSelection(TNTRun, List.of(a, b), new EventRoster(List.of())));
+    }
 }

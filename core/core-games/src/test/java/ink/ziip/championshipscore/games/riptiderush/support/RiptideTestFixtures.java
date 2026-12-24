@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
+import ink.ziip.championshipscore.support.SpawnTestWorld;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -23,20 +24,7 @@ import java.util.*;
 public final class RiptideTestFixtures {
     private RiptideTestFixtures() {}
 
-    private static final World WORLD =
-            (World)
-                    Proxy.newProxyInstance(
-                            World.class.getClassLoader(),
-                            new Class<?>[] {World.class},
-                            (proxy, method, args) ->
-                                    switch (method.getName()) {
-                                        case "getName" -> "raft-test";
-                                        case "equals" -> proxy == args[0];
-                                        case "hashCode" -> 1;
-                                        default ->
-                                                throw new UnsupportedOperationException(
-                                                        method.getName());
-                                    });
+    private static final World WORLD = SpawnTestWorld.flat("raft-test", 79);
 
     public static RiptideRushConfig config() throws Exception {
         return config(WORLD);

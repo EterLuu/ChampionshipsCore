@@ -9,6 +9,22 @@ import java.util.stream.IntStream;
 
 class CodyWaveTest {
     @Test
+    void crowdedBasinCapsInfectionAfterPass() {
+        var roster = IntStream.range(0, 64).mapToObj(i -> new UUID(0, i)).toList();
+        var wave = new CodyWave();
+        wave.start(List.of(roster));
+        assertEquals(8, wave.maxActiveHolders());
+        var source = wave.holders().getFirst();
+        var targets = roster.stream().filter(id -> !wave.holds(id)).toList();
+        assertTrue(wave.transferInfection(source, targets.getFirst()));
+        for (var target : targets) {
+            assertFalse(wave.transferInfection(source, target));
+            assertFalse(wave.infect(target));
+        }
+        assertEquals(8, wave.holders().size());
+    }
+
+    @Test
     void freezeStopsTheSharedClockButNotHeadStartOrEnvironmentalInfection() {
         var players = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         var wave = new CodyWave();
@@ -20,9 +36,10 @@ class CodyWaveTest {
         for (int i = 0; i < 3; i++) assertFalse(wave.tick());
         assertEquals(55, wave.remaining());
         assertTrue(wave.pass(source, target, false));
-        assertTrue(wave.infect(source));
         assertFalse(wave.infect(source));
-        assertEquals(2, wave.holders().size());
+        assertTrue(wave.transferInfection(target, source));
+        assertFalse(wave.infect(source));
+        assertEquals(1, wave.holders().size());
         for (int i = 0; i < 28; i++) wave.tick();
         assertEquals(54, wave.remaining());
         wave.beginIntermission();
@@ -147,7 +164,10 @@ class CodyWaveTest {
         var target = others.get(2);
         assertFalse(wave.pass(drawn, passer, false));
         assertEquals(Set.of(drawn), wave.waveTouched());
+        assertFalse(wave.infect(infected));
+        wave.remove(drawn);
         assertTrue(wave.infect(infected));
+        assertTrue(wave.transferInfection(infected, drawn));
         assertEquals(Set.of(drawn, infected), wave.waveTouched());
         for (int i = 0; i < CodyWave.IMMUNITY; i++) wave.tick();
         assertTrue(wave.pass(drawn, passer, false));

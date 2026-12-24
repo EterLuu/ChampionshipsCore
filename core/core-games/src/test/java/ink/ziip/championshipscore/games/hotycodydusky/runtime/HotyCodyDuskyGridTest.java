@@ -17,6 +17,34 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.List;
 
 class HotyCodyDuskyGridTest {
+    @Test
+    void nativePearlsCannotBypassTheCustomLandingChecks() throws Exception {
+        try (var f = new PartitionedGridFixture(2, "all")) {
+            var config = f.configure(new HotyCodyDuskyConfig(f.plugin, "test"));
+            config.setCopies(4);
+            config.prepareCopyGrid(new Vector(16, 96, 16));
+            config.setCopySpawn(new Location(f.world, 4, 1, 4));
+            config.setItemAllowlist(List.of("PEARL"));
+            var slot = new HotyCodyDuskyManager(f.plugin).createSlot(config);
+            var session = new HotyCodyDuskySession(f.request(slot));
+            InstanceFixture.bind(session, GameStageEnum.PROGRESS);
+            var from = new Location(f.world, 4, 1, 4);
+            var roof = new Location(f.world, 4, 13, 4);
+            assertTrue(session.insideBasin(0, from));
+            assertFalse(session.insideBasin(0, roof));
+            var player = org.mockito.Mockito.mock(org.bukkit.entity.Player.class);
+            org.mockito.Mockito.when(player.getUniqueId()).thenReturn(f.players.getFirst());
+            var event =
+                    new org.bukkit.event.player.PlayerTeleportEvent(
+                            player,
+                            from,
+                            roof,
+                            org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.ENDER_PEARL);
+            new HotyCodyDuskyEvents(session).onChorusTeleport(event);
+            assertTrue(event.isCancelled());
+        }
+    }
+
     @ParameterizedTest
     @MethodSource("ink.ziip.championshipscore.games.registry.PartitionedGridFixture#cases")
     void scalesAndBalancesOnlySelectedCells(int teamsCount, String option) throws Exception {

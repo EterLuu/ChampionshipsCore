@@ -14,10 +14,32 @@ import java.util.UUID;
 public final class HotyCodyDuskyScoring {
     private HotyCodyDuskyScoring() {}
 
-    public static int eliminationSurvivorAward(
-            int eliminatedPlayers, int wipedTeams, int waveSurvive, int teamWipe) {
-        return Math.max(0, eliminatedPlayers) * Math.max(0, waveSurvive)
-                + Math.max(0, wipedTeams) * Math.max(0, teamWipe);
+    public record WaveKey(long generation, int number) {}
+
+    /** Each wave pays at most one survival award and one team-wipe award across all basins. */
+    public static final class Settlement {
+        private WaveKey current;
+        private boolean settled;
+        private boolean elimination, wipe;
+
+        public void begin(WaveKey key) {
+            if (key.equals(current)) return;
+            current = key;
+            settled = elimination = wipe = false;
+        }
+
+        public void record(WaveKey key, int eliminatedPlayers, int wipedTeams) {
+            if (!key.equals(current) || settled) return;
+            elimination |= eliminatedPlayers > 0;
+            wipe |= wipedTeams > 0;
+        }
+
+        public java.util.OptionalInt settle(WaveKey key, int survive, int teamWipe) {
+            if (!key.equals(current) || settled) return java.util.OptionalInt.empty();
+            settled = true;
+            return java.util.OptionalInt.of(
+                    (elimination ? Math.max(0, survive) : 0) + (wipe ? Math.max(0, teamWipe) : 0));
+        }
     }
 
     public static Map<UUID, Integer> waveEscapeBonuses(

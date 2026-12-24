@@ -415,6 +415,11 @@ server:
     name: "<primary>%arg1%"
 
 admin:
+  match:
+    description: "调整正式比赛进度"
+    inactive: "当前没有可调整的正式比赛阶段。"
+    advanced: "已调整比赛进度 × %arg1%"
+    tick-blocked: "正式比赛期间禁止修改服务器时钟，请使用 /cc admin match 或 /cc admin vote end"
   mute:
     default-reason: "管理员未填写原因"
     set: "已永久禁言玩家<highlight>%player%<primary>的公共聊天<subtle> •<primary> 原因：%reason%"
@@ -448,6 +453,8 @@ admin:
     session: "隔离会话=%arg1%"
     counts: "当前在线目标：可见=%arg1%，隐藏=%arg2%"
   world:
+    transfer:
+      short-start: "世界游戏以部分到场阵容开局：已到场 %arg1%/%arg2%，后台继续传送 %arg3%。"
     delete-command: "/cc admin world delete %world% confirm"
     list-separator: "<subtle>, <muted>"
     invalid-name: "世界名仅支持字母、数字、下划线和连字符。"
@@ -780,7 +787,9 @@ event:
       upload-failed: "已保存本地成绩至 %file%，但上传 cc-web 失败（%detail%）。请重新执行 /cc event export %champion% 安全重试。"
       archive-failed: "。已成功上传 cc-web，但未能标记当前赛事为已归档，请检查赛事状态。"
       uploaded: "。已成功上传 cc-web 并归档当前赛事。"
-      usage: "/cc event export [冠军队伍]"
+      usage: "/cc event export [冠军队伍] [--resolution played|force-win]"
+      already-published: " cc-web 已发布本届成绩（HTTP 409），重试无法修改。请在 cc-web 核对已发布的成绩。"
+      finale-save-failed: "决赛结果保存失败，请核对日志并在导出时指定 --resolution played|force-win。"
     description: "正式比赛的规则、观战者与赛程管理"
     reset:
       description: "重置正式比赛轮次"
@@ -797,12 +806,15 @@ event:
       sync: "从 cc-web 同步当前赛事阵容和替补，保留积分"
       syncing: "正在同步当前赛事的阵容和替补，保留积分与游戏顺序。"
       credentials: "同步当前赛事需要配置 cc-web 的 HMAC 凭据。"
+      coverage: " 已生效 %arg1%/%arg2% 名选手，其中 %arg3% 名在线。"
+      shortfall: " <danger>仅 %arg1%/%arg2% 名选手已生效，%arg3% 名在线；未生效：%arg4%。请重新同步阵容。"
     teams:
       description: "从 cc-web 管理正式比赛阵容"
     undo:
       description: "撤销最近正式比赛的轮次与成绩"
 
 team:
+  reconcile-failed: "队伍名单与数据库对齐失败，请检查数据库后执行 /cc event sync。"
   manage:
     no-teams: "<subtle>没有已创建的队伍。"
     successfully-added: "<prefix:admin><primary>已添加队伍%team%"
@@ -897,6 +909,7 @@ team:
       failed: "测试队伍创建失败：%arg1%"
       busy: "现有队伍正在比赛中，或队伍数据库操作未完成"
       completed: "已将 %arg1% 个 resident Bot 分配到 %arg2% 支测试队伍（test01-test16）。"
+      shortfall: "测试队伍只有 %arg1%/%arg2% 个 Bot 生效，未生效：%arg3%"
     teleportation:
       description: "将队伍传送到你所在的位置"
       usage: "/cc team tphere <队伍ID|all>"
@@ -3185,6 +3198,8 @@ games:
     floor-title: "<accent>%seconds%秒"
     floor-intro-title: "<highlight>踩在对应方块上！"
     floor-actionbar: "<info>%block%"
+    floor-indicator: "<highlight>安全方块 <muted>· <info>%block%"
+    floor-boss-bar: "<highlight>安全方块 <muted>· <info>%block% <muted>· <accent>%seconds%秒"
     dodge-title: "<danger>注意%direction%！"
     dodge-actionbar: "<highlight>躲避冲刺生物 <muted>•<primary> 剩余 <accent>%seconds%秒"
     reason:

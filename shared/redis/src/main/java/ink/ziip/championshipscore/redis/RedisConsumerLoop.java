@@ -15,6 +15,7 @@ import io.lettuce.core.XGroupCreateArgs;
 import io.lettuce.core.XReadArgs;
 import io.lettuce.core.api.async.RedisAsyncCommands;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,10 +25,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * At-least-once Redis Streams consumer. Deliveries are processed serially per consumer so match
@@ -54,6 +57,7 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
 
     RedisConsumerLoop(
             String uri,
+            Duration commandTimeout,
             long maxStreamLength,
             String groupStartOffset,
             Function<Map<String, String>, T> decode,
@@ -69,9 +73,11 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
         this.deadLetterStream = stream + ":dead";
         this.handler = Objects.requireNonNull(handler, "handler");
         this.errorHandler = Objects.requireNonNull(errorHandler, "errorHandler");
-        this.connections = new RedisConnections(io.lettuce.core.RedisURI.create(uri));
-        this.reads = connections.open();
-        this.control = connections.open();
+        var endpoint = io.lettuce.core.RedisURI.create(uri);
+        endpoint.setTimeout(commandTimeout);
+        this.connections = new RedisConnections(endpoint);
+        this.reads = connections.open(readTimeout(consumerConfig.blockTimeout(), commandTimeout));
+        this.control = connections.open(commandTimeout);
         this.consumer = Consumer.from(consumerConfig.group(), consumerConfig.consumer());
     }
 
@@ -92,22 +98,21 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
                         .minIdleTime(consumerConfig.reclaimIdle())
                         .startId(nextClaimId)
                         .count(consumerConfig.batchSize());
-        control.xautoclaim(stream, args)
+        submit(() -> control.xautoclaim(stream, args))
                 .whenComplete(
                         (claimed, error) -> {
                             if (!running()) return;
                             if (error != null) {
-                                recover(error, this::readNew);
+                                recover(error, this::reclaimThenRead);
                                 return;
                             }
-                            resetFailures();
                             nextClaimId = claimed.getId();
                             processSerially(claimed.getMessages(), true)
                                     .whenComplete(
                                             (ignored, processingError) -> {
                                                 if (processingError != null)
-                                                    report(processingError);
-                                                readNew();
+                                                    recover(processingError, this::reclaimThenRead);
+                                                else readNew();
                                             });
                         });
     }
@@ -118,21 +123,28 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
                 new XReadArgs()
                         .count(consumerConfig.batchSize())
                         .block(consumerConfig.blockTimeout());
-        reads.xreadgroup(consumer, args, streamOffsets(XReadArgs.StreamOffset.lastConsumed(stream)))
+        submit(
+                        () ->
+                                reads.xreadgroup(
+                                        consumer,
+                                        args,
+                                        streamOffsets(XReadArgs.StreamOffset.lastConsumed(stream))))
                 .whenComplete(
                         (messages, error) -> {
                             if (!running()) return;
                             if (error != null) {
-                                recover(error, this::reclaimThenRead);
+                                recover(error, this::readNew);
                                 return;
                             }
-                            resetFailures();
                             processSerially(messages, false)
                                     .whenComplete(
                                             (ignored, processingError) -> {
                                                 if (processingError != null)
-                                                    report(processingError);
-                                                reclaimThenRead();
+                                                    recover(processingError, this::reclaimThenRead);
+                                                else {
+                                                    resetFailures();
+                                                    reclaimThenRead();
+                                                }
                                             });
                         });
     }
@@ -174,6 +186,9 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
         try {
             payload = decode.apply(message.getBody());
         } catch (RuntimeException malformed) {
+            if (RedisFailureLog.transientFailure(malformed))
+                return CompletableFuture.failedFuture(malformed);
+            report(malformed);
             return deadLetter(message, "decode:" + concise(malformed))
                     .thenCompose(ignored -> acknowledge(message));
         }
@@ -189,6 +204,8 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
         try {
             result = handler.handle(delivery);
         } catch (RuntimeException failure) {
+            if (RedisFailureLog.transientFailure(failure))
+                return CompletableFuture.failedFuture(failure);
             report(failure);
             return CompletableFuture.completedFuture(null);
         }
@@ -199,6 +216,8 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
         return result.handle(
                         (disposition, failure) -> {
                             if (failure != null) {
+                                if (RedisFailureLog.transientFailure(failure))
+                                    throw new CompletionException(failure);
                                 report(failure);
                                 return DeliveryDisposition.RETRY;
                             }
@@ -245,10 +264,12 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
     }
 
     private CompletionStage<Void> ensureGroup() {
-        return control.xgroupCreate(
-                        XReadArgs.StreamOffset.from(stream, groupStartOffset),
-                        consumerConfig.group(),
-                        new XGroupCreateArgs().mkstream(true))
+        return submit(
+                        () ->
+                                control.xgroupCreate(
+                                        XReadArgs.StreamOffset.from(stream, groupStartOffset),
+                                        consumerConfig.group(),
+                                        new XGroupCreateArgs().mkstream(true)))
                 .handle(
                         (ignored, error) -> {
                             Throwable cause = unwrap(error);
@@ -281,7 +302,7 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
     private void retryLater(Runnable retry) {
         if (!running()) return;
         int failures = Math.min(consecutiveFailures.getAndIncrement(), 6);
-        long delayMillis = Math.min(5_000L, 100L << failures);
+        long delayMillis = retryDelay(failures);
         CompletableFuture.delayedExecutor(delayMillis, TimeUnit.MILLISECONDS)
                 .execute(
                         () -> {
@@ -290,7 +311,8 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
     }
 
     private void resetFailures() {
-        consecutiveFailures.set(0);
+        if (consecutiveFailures.getAndSet(0) > 0 && errorHandler instanceof RedisFailureLog log)
+            log.recovered();
     }
 
     private void report(Throwable error) {
@@ -339,5 +361,24 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
     public final void close() {
         if (!closed.compareAndSet(false, true)) return;
         connections.close();
+    }
+
+    static long retryDelay(int failures) {
+        long ceiling = Math.min(5000L, 100L << Math.min(failures, 6));
+        return ThreadLocalRandom.current().nextLong(ceiling / 2, ceiling + 1);
+    }
+
+    static Duration readTimeout(Duration block, Duration command) {
+        var total = block.plus(command);
+        return total.compareTo(Duration.ofSeconds(10)) < 0 ? Duration.ofSeconds(10) : total;
+    }
+
+    /** Lettuce can reject synchronously while a disconnected connection is being closed. */
+    static <V> CompletionStage<V> submit(Supplier<CompletionStage<V>> command) {
+        try {
+            return command.get();
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
     }
 }

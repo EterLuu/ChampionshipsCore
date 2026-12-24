@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.games.decarnival.runtime;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.DragonEggCarnivalMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.finale.FinaleOutcome;
+import ink.ziip.championshipscore.core.finale.FinaleResolution;
 import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
@@ -101,8 +103,12 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     private final Map<ChampionshipTeam, Double> teamDragonDamage = new HashMap<>();
     private final Map<UUID, Double> playerDragonDamage = new HashMap<>();
 
+    private final String eventId;
+    private FinaleResolution resolution = FinaleResolution.PLAYED;
+
     public DragonEggCarnivalSession(SessionContext<DragonEggCarnivalConfig> request) {
         super(request);
+        eventId = FinaleOutcome.eventId(plugin, context);
     }
 
     @Override
@@ -118,6 +124,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                 || stage() == GameStageEnum.WAITING
                 || stage() == GameStageEnum.END
                 || (!team.equals(rightTeam()) && !team.equals(leftTeam()))) return false;
+        resolution = FinaleResolution.FORCE_WIN;
         winningTeam = team;
         settle();
         return true;
@@ -720,7 +727,9 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         List<Player> players = team.getOnlinePlayers();
         for (int index = 0; index < players.size(); index++)
             players.get(index)
-                    .teleport(TeleportPositions.getCollisionSafeTeleportLocation(spawn, index));
+                    .teleport(
+                            TeleportPositions.getCollisionSafeTeleportLocation(
+                                    spawn, index % DragonEggCarnivalConfig.PLATFORM_SPAWNS));
     }
 
     private void teleportPlayerToTeamPlatform(@NotNull Player player) {
@@ -978,6 +987,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     @Override
     protected void beforeSettlement() {
         if (stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END) return;
+        FinaleOutcome.record(plugin, eventId, slot.getGameTypeEnum(), winningTeam, resolution);
 
         waitingForDragon = false;
         slot.cancelFinalCountdown();

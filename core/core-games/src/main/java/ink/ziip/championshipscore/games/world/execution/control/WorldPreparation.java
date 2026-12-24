@@ -12,8 +12,10 @@ import ink.ziip.championshipscore.spi.test.TestSessionManager;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.ToLongFunction;
 
 public final class WorldPreparation {
     private WorldPreparation() {}
@@ -28,6 +30,28 @@ public final class WorldPreparation {
             CompletableFuture<Void> reservation,
             CompletableFuture<Boolean> admission,
             TestSessionManager leases) {
+        return open(
+                saved,
+                validate,
+                match,
+                commands,
+                scheduler,
+                reservation,
+                admission,
+                leases,
+                ignored -> 0L);
+    }
+
+    public static CompletionStage<Boolean> open(
+            CompletionStage<Void> saved,
+            Runnable validate,
+            RemoteWorldMatch match,
+            MatchCommandPublisher commands,
+            PlatformScheduler scheduler,
+            CompletableFuture<Void> reservation,
+            CompletableFuture<Boolean> admission,
+            TestSessionManager leases,
+            ToLongFunction<UUID> formalBotGenerations) {
         var manifest = match.manifest();
         var previousRound = match.previousRound();
         var instance = match.instance();
@@ -88,6 +112,37 @@ public final class WorldPreparation {
                                                         attributes.put(
                                                                 "telemetry." + player.uuid(),
                                                                 Long.toString(expiry));
+                                                }
+                                            }
+                                            if (!manifest.runMode().test()
+                                                    && formalBotGenerations != null) {
+                                                Map<String, String> botAttributes = null;
+                                                for (var player : manifest.participants()) {
+                                                    long generation =
+                                                            formalBotGenerations.applyAsLong(
+                                                                    player.uuid());
+                                                    if (generation <= 0L) continue;
+                                                    if (botAttributes == null)
+                                                        botAttributes = new HashMap<>(attributes);
+                                                    botAttributes.put(
+                                                            "botState." + player.uuid(),
+                                                            Long.toString(generation));
+                                                }
+                                                if (botAttributes != null) {
+                                                    if (instance.getGameConfig() != null) {
+                                                        botAttributes.putIfAbsent(
+                                                                "botMap",
+                                                                java.util.Objects.toString(
+                                                                        instance.getGameConfig()
+                                                                                .getAreaName(),
+                                                                        manifest.slotId()));
+                                                        botAttributes.putIfAbsent(
+                                                                "botRound",
+                                                                Integer.toString(
+                                                                        instance.getExecutionContext()
+                                                                                .roundNumber()));
+                                                    }
+                                                    attributes = botAttributes;
                                                 }
                                             }
                                             var prepare =

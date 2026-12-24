@@ -60,7 +60,8 @@ record FormalRosterUpdate(List<ChampionshipTeam> remove, List<FormalTeamSnapshot
         return next != null
                 && team.getName().equals(next.name())
                 && team.getColorName().equals(next.colorName())
-                && team.getColorCode().equals(next.colorCode());
+                && team.getColorCode().equals(next.colorCode())
+                && team.getEntrantKind() == next.entrantKind();
     }
 
     private record Side(int id, String name, String color, Set<UUID> members) {

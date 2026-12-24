@@ -40,7 +40,10 @@ public final class GameStartMainCommand extends BaseSubCommand {
             @NotNull String[] args) {
         try {
             var arguments = GameStartArguments.parse(args, false);
-            var future = new GameStartService(plugin).startManual(arguments).toCompletableFuture();
+            var future =
+                    new GameStartService(plugin, sender::sendMessage)
+                            .startManual(arguments)
+                            .toCompletableFuture();
             if (future.isDone()) {
                 report(sender, future.join());
             } else {

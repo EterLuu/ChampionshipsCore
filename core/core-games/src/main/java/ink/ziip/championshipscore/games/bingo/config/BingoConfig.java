@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.bingo.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.GamesConfigSnapshot.BingoPreset;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.WorldGameConfig;
 import ink.ziip.championshipscore.platform.bukkit.world.ManagedWorldSlot;
 import ink.ziip.championshipscore.protocol.bingo.rules.BingoStartRules;
@@ -54,5 +55,15 @@ public final class BingoConfig extends WorldGameConfig {
                 daily ? 40 : preset.scatterMaxTries(),
                 180,
                 daily ? List.of() : preset.permanentEffects());
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        int size = ink.ziip.championshipscore.core.config.CCConfig.TEAM_MAX_EVENT_ROSTER_MEMBERS;
+        return new FormalCapacity(
+                16,
+                size > 0 ? size : 4,
+                16 * (size > 0 ? size : 4),
+                "team.max-event-roster-members");
     }
 }

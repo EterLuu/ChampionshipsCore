@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.manager.GameIntroductions.VotingSettings;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.GameManagerFixture;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
@@ -56,6 +57,7 @@ class VoteManagerTest {
         MessageConfigurations.defaults();
         try (var bukkit = mockStatic(Bukkit.class);
                 var messages = mockStatic(CoreMessages.class)) {
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
             var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
             when(plugin.getConfigurationManager().introductions().voting())
                     .thenReturn(new VotingSettings(5, 0));
@@ -80,6 +82,11 @@ class VoteManagerTest {
             when(plugin.getGameManager().isGameEnabled(game)).thenReturn(true);
             when(plugin.getGameManager().getAreaManager(game).getAreaNameList())
                     .thenReturn(List.of("test"));
+            when(plugin.getGameManager()
+                            .getAreaManager(game)
+                            .getMapConfig("test")
+                            .formalCapacity(1))
+                    .thenReturn(FormalCapacity.UNLIMITED);
             when(plugin.getPrepareSessionManager().canStart(game, "test")).thenReturn(true);
             var team = mock(ChampionshipTeam.class);
             when(team.getMembers()).thenReturn(java.util.Set.of(java.util.UUID.randomUUID()));
@@ -215,6 +222,10 @@ class VoteManagerTest {
             when(plugin.getPrepareSessionManager().canStart(game, "small")).thenReturn(true);
             for (var map : List.of("small", "large")) {
                 int capacity = map.equals("small") ? 1 : 5;
+                when(manager.getMapConfig(map).formalCapacity(anyInt()))
+                        .thenReturn(FormalCapacity.UNLIMITED);
+                when(manager.getMapConfig(map).formalCapacity(anyList()))
+                        .thenReturn(FormalCapacity.teams(capacity, "replication.count"));
                 var slot = mock(ArenaSlot.class);
                 when(slot.getGameStageEnum()).thenReturn(GameStageEnum.WAITING);
                 when(slot.subArenaPolicy()).thenReturn(SubArenaPolicy.TEAM_LANE);
@@ -230,7 +241,13 @@ class VoteManagerTest {
                 var other = mock(ArenaSlot.class);
                 when(other.getGameStageEnum()).thenReturn(GameStageEnum.WAITING);
                 when(other.getCopyIndex()).thenReturn(1);
-                doReturn(game.pairedCopies() && capacity > 1 ? List.of(slot, other) : List.of(slot))
+                var third = mock(ArenaSlot.class);
+                when(third.getGameStageEnum()).thenReturn(GameStageEnum.WAITING);
+                when(third.getCopyIndex()).thenReturn(2);
+                doReturn(
+                                game.pairedCopies() && capacity > 1
+                                        ? List.of(slot, other, third)
+                                        : List.of(slot))
                         .when(manager)
                         .getMapInstances(map);
             }
@@ -238,6 +255,178 @@ class VoteManagerTest {
             assertFalse(FormalEventMapResolver.hasCapacity(plugin, game, 5));
             when(plugin.getPrepareSessionManager().canStart(game, "large")).thenReturn(true);
             assertTrue(FormalEventMapResolver.hasCapacity(plugin, game, 5));
+        }
+    }
+
+    @Test
+    void formalBotsAbstainWhenHumanTeamsParticipateAndVoteInAllBotEvents() throws Exception {
+        MessageConfigurations.defaults();
+        try (var bukkit = mockStatic(Bukkit.class);
+                var messages = mockStatic(CoreMessages.class)) {
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
+            var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+            when(plugin.getConfigurationManager().introductions().voting())
+                    .thenReturn(new VotingSettings(30, 0));
+            var ranks = mock(RankManager.class);
+            var game = GameTypeEnum.AceRace;
+            when(ranks.getGameOrder(game)).thenReturn(-1);
+            when(plugin.getGameManager().isGameEnabled(game)).thenReturn(true);
+            when(plugin.getGameManager().getAreaManager(game).getAreaNameList())
+                    .thenReturn(List.of("track"));
+            when(plugin.getGameManager()
+                            .getAreaManager(game)
+                            .getMapConfig("track")
+                            .formalCapacity(1))
+                    .thenReturn(FormalCapacity.UNLIMITED);
+            when(plugin.getPrepareSessionManager().canStart(game, "track")).thenReturn(true);
+            when(plugin.getConfigurationManager().getCCConfig().formalEventMaps(game))
+                    .thenReturn(List.of());
+
+            var humanId = java.util.UUID.randomUUID();
+            var botId = java.util.UUID.randomUUID();
+            var humanPlayer = mock(org.bukkit.entity.Player.class);
+            var botPlayer = mock(org.bukkit.entity.Player.class);
+            when(humanPlayer.getUniqueId()).thenReturn(humanId);
+            when(botPlayer.getUniqueId()).thenReturn(botId);
+
+            var humanTeam = mock(ChampionshipTeam.class);
+            when(humanTeam.isBotTeam()).thenReturn(false);
+            when(humanTeam.getMembers()).thenReturn(java.util.Set.of(humanId));
+
+            var botTeam = mock(ChampionshipTeam.class);
+            when(botTeam.isBotTeam()).thenReturn(true);
+            when(botTeam.getMembers()).thenReturn(java.util.Set.of(botId));
+
+            var botId2 = java.util.UUID.randomUUID();
+            var botTeam2 = mock(ChampionshipTeam.class);
+            when(botTeam2.isBotTeam()).thenReturn(true);
+            when(botTeam2.getMembers()).thenReturn(java.util.Set.of(botId2));
+
+            when(plugin.getTeamManager().getTeamByPlayer(humanPlayer)).thenReturn(humanTeam);
+            when(plugin.getTeamManager().getTeamByPlayer(humanId)).thenReturn(humanTeam);
+            when(plugin.getTeamManager().getTeamByPlayer(botPlayer)).thenReturn(botTeam);
+            when(plugin.getTeamManager().getTeamByPlayer(botId)).thenReturn(botTeam);
+            when(plugin.isFormalBot(botId)).thenReturn(true);
+            when(plugin.isFormalBot(botId2)).thenReturn(true);
+
+            // Mixed human + bot event: bots are excluded from turnout and rejected at ballot box.
+            when(plugin.getTeamManager().getTeamList()).thenReturn(List.of(humanTeam, botTeam));
+            var manager = new VoteManager(plugin, ranks);
+            manager.startVote();
+            assertEquals(1, manager.getEligibleVoterCount());
+            assertFalse(manager.vote(botPlayer, game));
+            assertTrue(manager.vote(humanPlayer, game));
+            assertEquals(1, manager.getTotalVoteCount());
+            manager.cancelVote();
+
+            // Pure all-bot event (2 bot squads): bots are eligible voters and can cast normal
+            // votes.
+            when(plugin.getTeamManager().getTeamList()).thenReturn(List.of(botTeam, botTeam2));
+            manager.startVote();
+            assertEquals(2, manager.getEligibleVoterCount());
+            assertTrue(manager.vote(botPlayer, game));
+            assertEquals(1, manager.getTotalVoteCount());
+            var scheduled = new java.util.ArrayDeque<Runnable>();
+            var handle = mock(BukkitTask.class);
+            when(plugin.getServer().getScheduler().runTask(eq(plugin), any(Runnable.class)))
+                    .thenAnswer(
+                            call -> {
+                                scheduled.add(call.getArgument(1));
+                                return handle;
+                            });
+            when(plugin.getTeamManager().getTeamList()).thenReturn(List.of(humanTeam, botTeam));
+            when(plugin.getPrepareSessionManager().canStart(game, "track")).thenReturn(false);
+            for (int i = 0; i < 10; i++) manager.ballotInputsChanged();
+            assertEquals(1, scheduled.size());
+            scheduled.remove().run();
+            assertEquals(1, manager.getEligibleVoterCount());
+            assertFalse(manager.canVoteFor(game));
+            assertEquals(0, manager.getTotalVoteCount());
+            assertNull(manager.getPlayerVote(botPlayer));
+            manager.ballotInputsChanged();
+            manager.cancelVote();
+            verify(handle).cancel();
+            clearInvocations(plugin.getPrepareSessionManager());
+            scheduled.remove().run();
+            verify(plugin.getPrepareSessionManager(), never()).canStart(any(), anyString());
+        }
+    }
+
+    @Test
+    void ballotBurstSharesOneRefreshAndOneCapacityCheck() throws Exception {
+        MessageConfigurations.defaults();
+        try (var bukkit = mockStatic(Bukkit.class);
+                var messages = mockStatic(CoreMessages.class)) {
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
+            messages.when(() -> CoreMessages.bossBarTime(anyLong())).thenReturn("0:30");
+            var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+            when(plugin.getConfigurationManager().introductions().voting())
+                    .thenReturn(new VotingSettings(30, 0));
+            var scheduler = plugin.getServer().getScheduler();
+            var refreshes = new java.util.ArrayList<Runnable>();
+            var handle = mock(BukkitTask.class);
+            when(scheduler.runTaskLater(eq(plugin), any(Runnable.class), eq(4L)))
+                    .thenAnswer(
+                            call -> {
+                                refreshes.add(call.getArgument(1));
+                                return handle;
+                            });
+            var ranks = mock(RankManager.class);
+            var game = GameTypeEnum.AceRace;
+            when(ranks.getGameOrder(game)).thenReturn(-1);
+            when(plugin.getGameManager().isGameEnabled(game)).thenReturn(true);
+            when(plugin.getGameManager().getAreaManager(game).getAreaNameList())
+                    .thenReturn(List.of("track"));
+            when(plugin.getGameManager()
+                            .getAreaManager(game)
+                            .getMapConfig("track")
+                            .formalCapacity(1))
+                    .thenReturn(FormalCapacity.UNLIMITED);
+            var prepare = plugin.getPrepareSessionManager();
+            when(prepare.canStart(game, "track")).thenReturn(true);
+            when(plugin.getConfigurationManager().getCCConfig().formalEventMaps(game))
+                    .thenReturn(List.of());
+            var player = mock(org.bukkit.entity.Player.class, RETURNS_DEEP_STUBS);
+            when(player.getUniqueId()).thenReturn(java.util.UUID.randomUUID());
+            var team = mock(ChampionshipTeam.class);
+            when(team.getMembers()).thenReturn(java.util.Set.of(java.util.UUID.randomUUID()));
+            when(plugin.getTeamManager().getTeamList()).thenReturn(List.of(team, team));
+            bukkit.when(() -> Bukkit.createBossBar(anyString(), any(), any()))
+                    .thenReturn(mock(org.bukkit.boss.BossBar.class));
+
+            var manager = new VoteManager(plugin, ranks);
+            manager.startVote();
+            // Sounds need a live registry, so nobody is online while the ballot opens or closes.
+            bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(player));
+            clearInvocations(prepare);
+            for (int i = 0; i < 500; i++) assertTrue(manager.vote(player, game));
+            assertEquals(1, refreshes.size());
+            verify(prepare, never()).canStart(any(), anyString());
+
+            refreshes.getFirst().run();
+            assertTrue(manager.vote(player, game));
+            assertEquals(1, refreshes.size());
+
+            // Closing the ballot drops the pending refresh and checks availability again.
+            when(prepare.canStart(game, "track")).thenReturn(false);
+            bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of());
+            manager.endVote();
+            verify(handle, never()).cancel();
+            assertFalse(manager.isRevealing());
+            assertFalse(manager.canVoteFor(game));
+        }
+    }
+
+    @Test
+    void offThreadBallotMutationsAreRejected() throws Exception {
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
+            var manager = allocate(VoteManager.class);
+            assertThrows(IllegalStateException.class, manager::startVote);
+            assertThrows(IllegalStateException.class, manager::cancelVote);
+            assertThrows(IllegalStateException.class, manager::endVote);
+            assertThrows(IllegalStateException.class, manager::ballotInputsChanged);
+            assertThrows(IllegalStateException.class, () -> manager.vote(null, GameTypeEnum.Bingo));
         }
     }
 }

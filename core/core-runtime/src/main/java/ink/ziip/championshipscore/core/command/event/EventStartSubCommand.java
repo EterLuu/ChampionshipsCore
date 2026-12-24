@@ -76,7 +76,9 @@ public final class EventStartSubCommand extends BaseSubCommand {
                 if (outsidePool != null) CoreMessages.sendAdminInfo(sender, outsidePool);
                 return true;
             }
-            action = plugin.getScheduleManager().startOrStopFormalEvent(arguments);
+            action =
+                    plugin.getScheduleManager()
+                            .startOrStopFormalEvent(arguments, sender::sendMessage);
         } catch (IllegalArgumentException failure) {
             CoreMessages.sendAdminError(sender, failure.getMessage());
             return true;

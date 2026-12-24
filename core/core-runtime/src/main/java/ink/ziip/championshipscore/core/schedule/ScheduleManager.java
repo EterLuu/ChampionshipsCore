@@ -86,6 +86,7 @@ public class ScheduleManager extends BaseManager {
             presentation().clear(game);
             plugin.getGameManager().getSpectatorManager().routes().releaseEvent(game);
             plugin.getGameManager().releaseRoundTransitionHolds(game);
+            if (plugin.getTeamManager() != null) plugin.getTeamManager().retryDeferredRoster();
         } finally {
             if (lease != null) lease.close();
         }
@@ -97,6 +98,11 @@ public class ScheduleManager extends BaseManager {
     }
 
     public EventAction startOrStopFormalEvent(GameStartArguments arguments) {
+        return startOrStopFormalEvent(arguments, ignored -> {});
+    }
+
+    public EventAction startOrStopFormalEvent(
+            GameStartArguments arguments, java.util.function.Consumer<String> warning) {
         GameTypeEnum game = arguments.game();
         if (!supportsFormalEvent(game) || FinaleGameRegistry.isRegistered(game))
             return EventAction.UNSUPPORTED;
@@ -104,7 +110,7 @@ public class ScheduleManager extends BaseManager {
             stopFormalEvent(game);
             return EventAction.STOPPED;
         }
-        return startSchedule(FormalEventMapResolver.plan(plugin, arguments));
+        return startSchedule(FormalEventMapResolver.plan(plugin, arguments, warning));
     }
 
     private final Map<GameTypeEnum, ScheduleWorlds> scheduleLeases =
@@ -197,9 +203,9 @@ public class ScheduleManager extends BaseManager {
         return registration == null ? null : registration.sessionId;
     }
 
-    public @Nullable org.bukkit.Location waitingSpawn(ArenaSlot<?> area) {
+    public @Nullable org.bukkit.Location waitingSpawn(ArenaSlot<?> area, java.util.UUID id) {
         var worlds = scheduleLeases.get(area.getGameTypeEnum());
-        return worlds == null ? null : worlds.waitingSpawn(area);
+        return worlds == null ? null : worlds.waitingSpawn(area, id);
     }
 
     public void track(ArenaSlot<?> instance) {
@@ -437,6 +443,8 @@ public class ScheduleManager extends BaseManager {
         // reject every subsequent game start. Reserve the result-display window immediately;
         // ranking output is scheduled independently below.
         cancelRoundSettlement(gameType);
+        var mounted = scheduleLeases.get(gameType);
+        if (hasNextRound && mounted != null) instances.forEach(mounted::captureWaitingSpawns);
         EventRoundSettlement settlement = new EventRoundSettlement(instances);
         roundSettlements.put(gameType, settlement);
         try {
@@ -535,8 +543,13 @@ public class ScheduleManager extends BaseManager {
                         },
                         rank::undoGame)
                 .whenComplete(
-                        (ignored, failure) -> {
-                            if (pendingUndo == request) pendingUndo = null;
+                        (undone, failure) -> {
+                            if (pendingUndo == request) {
+                                pendingUndo = null;
+                                if (failure == null && plugin.getEventStateStore() != null)
+                                    undone.filter(FinaleGameRegistry::isRegistered)
+                                            .ifPresent(plugin.getEventStateStore()::clearFinale);
+                            }
                         });
     }
 
@@ -584,5 +597,14 @@ public class ScheduleManager extends BaseManager {
 
         finale = new FinaleStart(plugin, this, gameType, requester, forcePartialRoster);
         finale.select(requestedArea, requestedRight, requestedLeft);
+    }
+
+    public boolean skipCountdown() {
+        if (!org.bukkit.Bukkit.isPrimaryThread())
+            throw new IllegalStateException("Schedule requires the server thread");
+        if (finale != null && finale.skipCountdown()) return true;
+        for (var schedule : schedules.values())
+            if (schedule instanceof RoundSchedule rounds && rounds.skipCountdown()) return true;
+        return false;
     }
 }

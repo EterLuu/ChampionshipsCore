@@ -1,14 +1,17 @@
 package ink.ziip.championshipscore.core.command.event;
 
+import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.EventMessages;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.event.EventStateStore;
 import ink.ziip.championshipscore.core.event.EventTeamImport;
 import ink.ziip.championshipscore.core.event.WebEventApiClient;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.team.TeamEntrantKind;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -142,10 +145,14 @@ final class EventCommandSupport {
                                 .replace(
                                         "%max%",
                                         String.valueOf(CCConfig.TEAM_MAX_EVENT_ROSTER_MEMBERS)));
+            TeamEntrantKind entrantKind = TeamEntrantKind.fromWire(team.kind());
             List<TeamImportEntry.Member> members = new ArrayList<>();
             for (EventTeamImport.Member member : team.members()) {
                 if (member == null || member.username() == null || member.uuid() == null)
                     throw new IllegalArgumentException(EventMessages.EVENT_IMPORT_INCOMPLETE);
+                if (entrantKind == TeamEntrantKind.BOT && member.isSubstitute())
+                    throw new IllegalArgumentException(
+                            "Bot teams cannot declare substitute members: " + name);
                 if (!member.username().matches("[A-Za-z0-9_]{3,16}"))
                     throw new IllegalArgumentException(
                             EventMessages.EVENT_IMPORT_USERNAME_INVALID.replace(
@@ -165,7 +172,9 @@ final class EventCommandSupport {
                 members.add(
                         new TeamImportEntry.Member(uuid, member.username(), member.isSubstitute()));
             }
-            teams.add(new TeamImportEntry(name, color, expectedHex, List.copyOf(members)));
+            teams.add(
+                    new TeamImportEntry(
+                            name, color, expectedHex, entrantKind, List.copyOf(members)));
         }
         return List.copyOf(teams);
     }
@@ -198,6 +207,22 @@ final class EventCommandSupport {
         return message.contains("%scores%")
                 ? message.replace("%scores%", scores)
                 : message + scores;
+    }
+
+    /** The live roster can still differ from the database, so report what the server recognises. */
+    static @NotNull String importCoverage(@NotNull TeamManager.ImportCoverage coverage) {
+        return coverage.complete()
+                ? MessageConfig.codeText(
+                        "event.command.team-import.coverage",
+                        coverage.present(),
+                        coverage.expected(),
+                        coverage.online())
+                : MessageConfig.codeText(
+                        "event.command.team-import.shortfall",
+                        coverage.present(),
+                        coverage.expected(),
+                        coverage.online(),
+                        String.join(", ", coverage.missing()));
     }
 
     private static Map<String, String> createTeamColors() {

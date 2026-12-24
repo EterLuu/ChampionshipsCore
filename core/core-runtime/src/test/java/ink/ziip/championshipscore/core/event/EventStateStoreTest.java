@@ -8,7 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.PluginPaths;
+import ink.ziip.championshipscore.core.database.DatabaseManager;
+import ink.ziip.championshipscore.core.finale.FinaleOutcome;
+import ink.ziip.championshipscore.core.finale.FinaleResolution;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -99,5 +105,77 @@ class EventStateStoreTest {
                         .map(game -> new EventTeamImport.Game(game.name(), "s4cc", game.name()))
                         .toList(),
                 Collections.nCopies(rounds, 1D));
+    }
+
+    @Test
+    void databasePreservesSameEventAndRejectsStaleWritesAndUndoes() throws Exception {
+        var plugin = mock(RuntimePlugin.class);
+        var database = mock(DatabaseManager.class);
+        when(plugin.paths()).thenReturn(PluginPaths.of(directory));
+        when(plugin.getDatabaseManager()).thenReturn(database);
+        when(database.isInitialized()).thenReturn(true);
+        String url = "jdbc:sqlite:" + directory.resolve("events.db");
+        when(database.getConnection()).thenAnswer(i -> java.sql.DriverManager.getConnection(url));
+        try (var connection = database.getConnection();
+                var statement = connection.createStatement()) {
+            var schema =
+                    new String(
+                            getClass()
+                                    .getResourceAsStream("/database/schema-sqlite.sql")
+                                    .readAllBytes(),
+                            java.nio.charset.StandardCharsets.UTF_8);
+            int start = schema.indexOf("CREATE TABLE IF NOT EXISTS cc_active_event");
+            statement.execute(schema.substring(start, schema.indexOf(';', start)));
+        }
+        var writes = new java.util.ArrayDeque<Runnable>();
+        when(database.execute(any()))
+                .thenAnswer(
+                        i -> {
+                            writes.add(i.getArgument(0));
+                            return java.util.concurrent.CompletableFuture.completedFuture(null);
+                        });
+        var store = new EventStateStore(plugin);
+        var event = event(List.of(GameTypeEnum.Bingo, GameTypeEnum.Dodgebolt), 1);
+        store.save(event);
+        var played = new FinaleOutcome(GameTypeEnum.Dodgebolt, "Red", FinaleResolution.PLAYED, 42);
+        var forced =
+                new FinaleOutcome(GameTypeEnum.Dodgebolt, "Blue", FinaleResolution.FORCE_WIN, 43);
+        store.recordFinale(event.id(), played);
+        store.recordFinale(event.id(), forced);
+        store.reloadFromDatabase();
+        assertEquals(forced, store.load().finale());
+        writes.removeLast().run();
+        writes.removeFirst().run();
+        var restart = new EventStateStore(plugin);
+        restart.save(event);
+        assertEquals(forced, new EventStateStore(plugin).load().finale());
+        restart.clearFinale(GameTypeEnum.Bingo);
+        assertEquals(forced, restart.load().finale());
+        restart.clearFinale(GameTypeEnum.Dodgebolt);
+        writes.remove().run();
+        assertNull(new EventStateStore(plugin).load().finale());
+        restart.recordFinale(event.id(), played);
+        writes.remove().run();
+        assertEquals(played, new EventStateStore(plugin).load().finale());
+        restart.recordFinale(event.id(), forced);
+        restart.save(event(POOL, 1));
+        writes.remove().run();
+        restart.recordFinale(event.id(), forced);
+        assertTrue(writes.isEmpty());
+        assertNull(new EventStateStore(plugin).load().finale());
+    }
+
+    @Test
+    void legacyStorePreservesDecisionThroughArchiveAndReimport() throws Exception {
+        var imported = event(POOL, 1);
+        var outcome =
+                new FinaleOutcome(GameTypeEnum.Dodgebolt, "Red", FinaleResolution.FORCE_WIN, 1);
+        store().save(imported);
+        store().recordFinale(imported.id(), outcome);
+        store().save(imported);
+        assertTrue(store().markArchived());
+        assertEquals(outcome, store().load().finale());
+        store().save(event(POOL, 1));
+        assertNull(store().load().finale());
     }
 }

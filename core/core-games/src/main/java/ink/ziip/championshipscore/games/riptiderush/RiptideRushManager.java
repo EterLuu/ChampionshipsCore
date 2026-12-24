@@ -22,7 +22,7 @@ import org.jetbrains.annotations.NotNull;
 
 public final class RiptideRushManager
         extends ArenaSlotManager<RiptideRushConfig, ArenaSlot<RiptideRushConfig>> {
-    private static final MapTemplateId INTRODUCTION =
+    public static final MapTemplateId INTRODUCTION =
             MapTemplateId.system(GameTypeEnum.RiptideRush, "_introduction");
     @Getter private RiptideIntroductionSession introductionArena;
     private World lessonWorld;
@@ -179,5 +179,10 @@ public final class RiptideRushManager
     private ArenaSlot<RiptideRushConfig> createSlot(RiptideRushConfig config, String name) {
         config.setAreaName(name);
         return new RiptideRushSlot(plugin, config);
+    }
+
+    public RiptideIntroductionSession embeddedLesson() {
+        if (!lessonEnabled()) throw new IllegalStateException("Lesson disabled");
+        return new RiptideIntroductionSession(plugin, lesson);
     }
 }

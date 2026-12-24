@@ -212,6 +212,10 @@ public final class CoreMessages {
         if (frame != null) player.sendActionBar(frame);
     }
 
+    public static void sendObjectiveCue(Player player, Component cue) {
+        player.sendActionBar(BARS.cue(player.getUniqueId(), cue));
+    }
+
     public static void sendActionBar(Player player, Component status) {
         player.sendActionBar(BARS.ambient(player.getUniqueId(), status));
     }

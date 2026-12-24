@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.games.skyisland.geometry.SkyIslandMapGeometry;
 import ink.ziip.championshipscore.games.skyisland.model.SkyIslandSettings;
@@ -143,5 +144,10 @@ public class SkyIslandConfig extends BaseGameConfig {
                     ink.ziip.championshipscore.core.config.location.LocationConfig.readLocation(
                             raw));
         return points;
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        return FormalCapacity.teams(FormalCapacity.distinct(teamSpawnPoints), "team-spawn-points");
     }
 }

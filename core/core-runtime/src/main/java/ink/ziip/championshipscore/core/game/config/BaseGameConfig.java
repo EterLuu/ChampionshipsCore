@@ -506,4 +506,13 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         prepareWorldBuilt = true;
         return markPrepareDirty();
     }
+
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        return FormalCapacity.UNLIMITED;
+    }
+
+    /** Sparse selections may have a different capacity than the first N arenas. */
+    public FormalCapacity formalCapacity(List<Integer> selected) {
+        return formalCapacity(selected.size());
+    }
 }

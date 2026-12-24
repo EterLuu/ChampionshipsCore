@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.api.team.*;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.manager.GameAdmission;
@@ -205,7 +206,7 @@ class GameStartServiceTest {
     @EnumSource(
             value = GameTypeEnum.class,
             names = {"CraftingFeast", "IAmNotARobot"})
-    void formalEventWithTooFewPhysicalVenuesNeverReservesTeams(GameTypeEnum game) throws Exception {
+    void onlyExplicitMapsMayShareAnUndersizedLaneSelection(GameTypeEnum game) throws Exception {
         withFixture(
                 game,
                 f -> {
@@ -219,9 +220,25 @@ class GameStartServiceTest {
                                     true);
                     assertThrows(
                             IllegalArgumentException.class,
-                            () -> schedule.startOrStopFormalEvent(insufficient));
-                    assertNull(schedule.selection(game));
-                    assertEquals(0, schedule.dispatches);
+                            () ->
+                                    new GameStartService(f.plugin)
+                                            .planMap(
+                                                    game,
+                                                    "Chosen",
+                                                    f.teams,
+                                                    insufficient.arenas()));
+                    var warnings = new java.util.ArrayList<String>();
+                    assertEquals(
+                            ScheduleManager.EventAction.STARTED,
+                            schedule.startOrStopFormalEvent(insufficient, warnings::add));
+                    assertEquals(1, warnings.size());
+                    assertTrue(
+                            schedule.selection(game)
+                                    .rounds()
+                                    .getFirst()
+                                    .arenas()
+                                    .capacityOverride());
+                    schedule.endGameSchedule(game);
 
                     var enough =
                             GameStartArguments.parse(
@@ -419,6 +436,7 @@ class GameStartServiceTest {
         for (var copy : List.of(first, second)) {
             set(copy, "gameStageEnum", GameStageEnum.WAITING);
             set(copy, "gameConfig", new AceRaceConfig(f.plugin, "Chosen"));
+            set(copy.getGameConfig(), "startSpawnPoint", testSpawns().getFirst());
             set(copy, "gameTypeEnum", game);
             set(copy, "copyIndex", copy == first ? 0 : 1);
         }
@@ -577,12 +595,13 @@ class GameStartServiceTest {
                                     true);
                     assertEquals(
                             List.of("trial_zone"), FormalEventMapResolver.maps(f.plugin, game));
-                    assertTrue(FormalEventMapResolver.selectableMaps(f.plugin, game).isEmpty());
-                    assertThrows(
-                            IllegalArgumentException.class,
-                            () -> schedule.startOrStopFormalEvent(arguments));
-                    assertEquals(0, schedule.dispatches);
-                    assertNull(schedule.selection(game));
+                    assertEquals(
+                            List.of("Chosen"),
+                            FormalEventMapResolver.selectableMaps(f.plugin, game));
+                    assertEquals(
+                            ScheduleManager.EventAction.STARTED,
+                            schedule.startOrStopFormalEvent(arguments));
+                    schedule.endGameSchedule(game);
                     assertTrue(
                             new GameStartService(f.plugin)
                                     .startManual(arguments)
@@ -594,7 +613,7 @@ class GameStartServiceTest {
                             .getConfigurationManager()
                             .getGamesConfig()
                             .loadFromConfiguration(config);
-                    assertTrue(FormalEventMapResolver.maps(f.plugin, game).isEmpty());
+                    assertEquals(List.of("Chosen"), FormalEventMapResolver.maps(f.plugin, game));
                 });
     }
 
@@ -669,6 +688,7 @@ class GameStartServiceTest {
                                     }));
 
             ChampionshipsCore plugin = allocate(ChampionshipsCore.class);
+            set(plugin, "logger", java.util.logging.Logger.getAnonymousLogger());
             set(plugin, "server", serverField.get(null));
             set(
                     plugin,
@@ -977,6 +997,7 @@ class GameStartServiceTest {
                                             });
             sf.set(null, server);
             var plugin = allocate(ChampionshipsCore.class);
+            set(plugin, "logger", java.util.logging.Logger.getAnonymousLogger());
             set(plugin, "server", server);
             set(plugin, "dataFolder", pluginDirectory);
             var manager = allocate(RecordingManager.class);
@@ -1027,7 +1048,7 @@ class GameStartServiceTest {
                 }
                 case TNTRun -> {
                     var c = new TNTRunConfig(plugin, "Chosen");
-                    set(c, "spawnPoints", List.of("1", "2", "3", "4"));
+                    set(c, "spawnPoints", testSpawns());
                     config = c;
                     area =
                             new ink.ziip.championshipscore.games.tntrun.TNTRunManager(plugin)
@@ -1042,6 +1063,7 @@ class GameStartServiceTest {
 
                     var c = new HotyCodyDuskyConfig(plugin, "Chosen");
                     c.setCopies(4);
+                    set(c, "spawnPoints", testSpawns());
                     config = c;
                     area =
                             new ink.ziip.championshipscore.games.hotycodydusky.HotyCodyDuskyManager(
@@ -1078,10 +1100,15 @@ class GameStartServiceTest {
                     area =
                             new ink.ziip.championshipscore.games.frostbite.FrostbiteManager(plugin)
                                     .createSlot((FrostbiteConfig) config);
+                    set(config, "spawnPoints", testSpawns());
                 }
                 default -> {
                     area = allocate(RiptideRushSlot.class);
                     config = new RiptideRushConfig(plugin, "Chosen");
+                    set(config, "startPoint", testSpawns().getFirst());
+                    set(config, "finishPoint", testSpawns().getLast());
+                    set(config, "raftWidth", 7);
+                    set(config, "raftLength", 9);
                 }
             }
             set(area, "gameConfig", config);
@@ -1441,5 +1468,11 @@ class GameStartServiceTest {
                             : Set.of(new UUID(id, 1)),
                     null);
         }
+    }
+
+    private static List<ConfiguredLocation> testSpawns() {
+        return java.util.stream.IntStream.range(0, 4)
+                .mapToObj(i -> new ConfiguredLocation(null, i * 100, 70, 0, 0, 0))
+                .toList();
     }
 }

@@ -19,31 +19,64 @@ import java.util.function.Predicate;
 public final class TeleportPositions {
     private TeleportPositions() {}
 
-    /**
-     * Horizontal scatter radius (blocks) around the lobby spawn used to spread returning players
-     * apart.
-     */
-    private static final double LOBBY_SCATTER_RADIUS = 5.0D;
+    private static final int LOBBY_SLOTS = 80;
 
-    /**
-     * Lobby spawn scattered horizontally around the configured centre for one player. The player's
-     * UUID selects a stable golden-angle offset, so a crowd returning from a finished match spreads
-     * over the surrounding floor instead of stacking on one point and pushing each other apart.
-     * Offsets that land on walls or off the floor shrink progressively back to the exact centre.
-     */
     public static Location getScatteredLobbyLocation(
             @Nullable Location lobby, @NotNull Player player) {
         if (lobby == null || lobby.getWorld() == null) return lobby;
-        int hash = player.getUniqueId().hashCode();
-        double angle = ((hash & 0xFFFF) / 65536.0D) * Math.PI * 2.0D;
-        double radius = LOBBY_SCATTER_RADIUS * Math.sqrt(((hash >>> 16) & 0xFFFF) / 65536.0D);
-        for (double scale = 1.0D; scale >= 0.2D; scale *= 0.5D) {
-            Location candidate = lobby.clone();
-            candidate.setX(lobby.getX() + Math.cos(angle) * radius * scale);
-            candidate.setZ(lobby.getZ() + Math.sin(angle) * radius * scale);
-            if (isSafeLobbySpot(candidate)) return candidate;
+        int first = Math.floorMod(player.getUniqueId().hashCode(), LOBBY_SLOTS);
+        for (int i = 0; i < LOBBY_SLOTS; i++) {
+            var point =
+                    ground(getCollisionSafeTeleportLocation(lobby, (first + i) % LOBBY_SLOTS + 1));
+            if (point != null && unoccupied(point, player)) return point;
         }
-        return lobby;
+        var centre = ground(lobby);
+        return centre == null ? lobby : centre;
+    }
+
+    /** Search only resident chunks. Use the support surface, including fractional slab heights. */
+    public static @Nullable Location ground(@Nullable Location point) {
+        if (point == null || point.getWorld() == null) return null;
+        var world = point.getWorld();
+        int x = point.getBlockX(), z = point.getBlockZ();
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) return null;
+        int low = Math.max(world.getMinHeight(), point.getBlockY() - 6);
+        for (int y = Math.min(world.getMaxHeight() - 3, point.getBlockY() + 1); y >= low; y--) {
+            var floor = world.getBlockAt(x, y, z);
+            if (!floor.isSolid() || floor.isLiquid()) continue;
+            var box = floor.getBoundingBox();
+            if (box.getMaxY() <= y
+                    || box.getMaxY() > y + 1
+                    || point.getX() < box.getMinX()
+                    || point.getX() > box.getMaxX()
+                    || point.getZ() < box.getMinZ()
+                    || point.getZ() > box.getMaxZ()) continue;
+            if (!clear(world.getBlockAt(x, y + 1, z)) || !clear(world.getBlockAt(x, y + 2, z)))
+                continue;
+            var landing = point.clone();
+            landing.setY(box.getMaxY());
+            return landing;
+        }
+        return null;
+    }
+
+    private static boolean clear(Block block) {
+        return block.isPassable() && !block.isLiquid();
+    }
+
+    static boolean grounded(Location point) {
+        var surface = ground(point);
+        return surface != null && Math.abs(point.getY() - surface.getY()) < 1e-5;
+    }
+
+    static boolean unoccupied(Location spot, Player player) {
+        for (var other : spot.getWorld().getPlayers()) {
+            if (other == player || !other.isOnline()) continue;
+            var pos = other.getLocation();
+            double dx = pos.getX() - spot.getX(), dz = pos.getZ() - spot.getZ();
+            if (dx * dx + dz * dz < 0.36) return false;
+        }
+        return true;
     }
 
     /**
@@ -142,6 +175,13 @@ public final class TeleportPositions {
         return result;
     }
 
+    /** Zero-based slot centres include both ends of even rows, including both corners of row 8. */
+    public static double lateralOffset(int column, int columns, double spacing) {
+        if (column < 0 || column >= columns)
+            throw new IllegalArgumentException("Column outside start grid");
+        return (column - (columns - 1) * .5) * spacing;
+    }
+
     private static boolean isSafeTeamSpawn(Location spot) {
         if (spot.getWorld() == null) return false;
         Block feet = spot.getBlock();
@@ -153,41 +193,13 @@ public final class TeleportPositions {
                 || head.isLiquid()
                 || !floor.isSolid()) return false;
         for (Block block : List.of(floor, feet, head))
-            switch (block.getType()) {
-                case NETHER_PORTAL,
-                        END_PORTAL,
-                        END_GATEWAY,
-                        FIRE,
-                        SOUL_FIRE,
-                        CAMPFIRE,
-                        SOUL_CAMPFIRE,
-                        MAGMA_BLOCK,
-                        CACTUS,
-                        POWDER_SNOW -> {
-                    return false;
-                }
-                default -> {}
-            }
+            if (SpawnScatterUtil.unsafe(block)) return false;
         var support = floor.getBoundingBox();
         return Math.abs(support.getMaxY() - spot.getY()) < 1e-6
                 && support.getMinX() <= spot.getX() - 0.3D
                 && support.getMaxX() >= spot.getX() + 0.3D
                 && support.getMinZ() <= spot.getZ() - 0.3D
                 && support.getMaxZ() >= spot.getZ() + 0.3D;
-    }
-
-    /**
-     * Solid ground with passable feet and head space, so a scattered player neither falls nor
-     * suffocates.
-     */
-    private static boolean isSafeLobbySpot(@NotNull Location spot) {
-        World world = spot.getWorld();
-        int x = spot.getBlockX();
-        int y = spot.getBlockY();
-        int z = spot.getBlockZ();
-        return world.getBlockAt(x, y - 1, z).getType().isSolid()
-                && world.getBlockAt(x, y, z).isPassable()
-                && world.getBlockAt(x, y + 1, z).isPassable();
     }
 
     /**

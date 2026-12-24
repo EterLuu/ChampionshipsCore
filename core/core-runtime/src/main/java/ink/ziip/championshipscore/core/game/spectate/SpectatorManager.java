@@ -20,11 +20,13 @@ import ink.ziip.championshipscore.platform.bukkit.player.SpectatorSnapshot;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import net.kyori.adventure.text.Component;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Entity;
@@ -46,8 +48,10 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -707,8 +711,103 @@ public final class SpectatorManager extends BaseManager implements Listener {
         plugin.getVisibilityManager().clearManualOverrides(uuid);
     }
 
+    private ArenaSlot<?> destinationArea(Location at, ArenaSlot<?> previous) {
+        if (at == null || at.getWorld() == null) return null;
+        var world = at.getWorld().getName();
+        if (previous != null
+                && !previous.isDisposed()
+                && previous.eventWorlds().contains(world)
+                && (!previous.notInArea(at) || previous.isSpectatorLocationAllowed(at)))
+            return previous;
+        ArenaSlot<?> fallback = null;
+        for (var area : gameManager.getSpectatableInstances()) {
+            if (area.isRemoteExecution()
+                    || area.isDisposed()
+                    || !area.eventWorlds().contains(world)) continue;
+            if (!area.notInArea(at) || area.isSpectatorLocationAllowed(at)) return area;
+            if (fallback == null || previous == area) fallback = area;
+        }
+        return fallback;
+    }
+
+    static Location freeDestination(ArenaSlot<?> area, Location requested) {
+        if (area.getGameTypeEnum() != GameTypeEnum.Dodgebolt
+                || area.isIntroductionPhase()
+                || area.isSpectatorLocationAllowed(requested)) return requested;
+        var stands = area.getSpectatorSpawnLocation();
+        return stands != null && area.isSpectatorLocationAllowed(stands) ? stands.clone() : null;
+    }
+
+    /** Validate before moving. A cancelled teleport must never create a spectator admission. */
+    public void guardTeleport(PlayerTeleportEvent event) {
+        if (!loaded || event.isCancelled() || event.getTo() == null) return;
+        var player = event.getPlayer();
+        var actor = gameManager.presence().presenceOf(player.getUniqueId());
+        if (actor.held() || actor.competitor() && !actor.spectating()) return;
+        var target =
+                actor.competitor() ? actor.area() : destinationArea(event.getTo(), actor.area());
+        if (target == null) return;
+        if (target != actor.area() && !gameManager.canJoinSpectatorArea(player, target)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!target.eventWorlds().contains(event.getTo().getWorld().getName())) return;
+        var destination = freeDestination(target, event.getTo());
+        if (destination == null) event.setCancelled(true);
+        else if (destination != event.getTo()) event.setTo(destination);
+    }
+
+    /**
+     * Also handles non-command world changes. Never claim an active participant or a round hold.
+     */
+    public void arrived(Player player, Location destination) {
+        if (!loaded || destination == null || destination.getWorld() == null) return;
+        UUID id = player.getUniqueId();
+        var actor = gameManager.presence().presenceOf(id);
+        if (actor.competitor() || actor.held()) return;
+        var area = destinationArea(destination, actor.area());
+        if (area == null) {
+            if (actor.external()
+                    && !actor.area().eventWorlds().contains(destination.getWorld().getName())) {
+                actor.area().releaseCountdownViewer(player);
+                actor.area().detachSpectator(player);
+                routes.clear(id, actor.area());
+                player.sendMessage(LegacyText.component(MapEditorMessages.SPECTATOR_LEFT));
+            }
+            return;
+        }
+        if (actor.area() != area) {
+            if (!gameManager.canJoinSpectatorArea(player, area)) {
+                area.recovery().teleportToLobby(player);
+                return;
+            }
+            routes.arrived(player, area);
+        } else if (player.getGameMode() != GameMode.SPECTATOR) refreshPresentation(player);
+        var safe = freeDestination(area, destination);
+        if (safe != null && safe != destination) rescueManaged(player, area, safe);
+    }
+
+    /** Gameplay routes deliberately skip managed spectators, so enforce free flight here. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void guardFreeFlight(PlayerMoveEvent event) {
+        if (event instanceof PlayerTeleportEvent
+                || event.getTo() == null
+                || !event.hasChangedPosition()) return;
+        var viewer = event.getPlayer();
+        var area = areaOf(viewer.getUniqueId());
+        if (area == null
+                || area.getGameTypeEnum() != GameTypeEnum.Dodgebolt
+                || viewer.getGameMode() != GameMode.SPECTATOR
+                || viewer.getSpectatorTarget() != null) return;
+        var safe = freeDestination(area, event.getTo());
+        if (safe == null) event.setCancelled(true);
+        else if (safe != event.getTo()) event.setTo(safe);
+    }
+
     /** Prefers a live participant in the same instance over the arena's spectator anchor. */
     public org.bukkit.Location defaultDestination(Player viewer, ArenaSlot<?> area) {
+        if (area.getGameTypeEnum() == GameTypeEnum.Dodgebolt)
+            return area.getSpectatorSpawnLocation();
         // During preparation roster admission can precede the move out of the lobby.
         var worlds = area.eventWorlds();
         List<Player> targets =

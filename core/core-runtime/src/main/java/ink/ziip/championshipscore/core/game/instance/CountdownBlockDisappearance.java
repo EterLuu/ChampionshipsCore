@@ -317,4 +317,9 @@ public final class CountdownBlockDisappearance {
             }
         }
     }
+
+    void finishNow() {
+        cancelTask();
+        removeRange(0, snapshots.size());
+    }
 }

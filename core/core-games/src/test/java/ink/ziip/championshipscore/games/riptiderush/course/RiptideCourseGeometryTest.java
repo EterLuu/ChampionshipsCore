@@ -125,4 +125,18 @@ class RiptideCourseGeometryTest {
                                                     method.getName());
                                 });
     }
+
+    @Test
+    void sixtyFourDistinctRidersFitOnTheStandardDeck() {
+        var course =
+                RiptideCourseGeometry.resolve(
+                        new Location(WORLD, 1, 65, 1), new Location(WORLD, 41, 65, 1), 7, 9);
+        assertTrue(course.spawnCapacity() >= 64);
+        var points = new HashSet<Location>();
+        for (int i = 0; i < course.spawnCapacity(); i++) {
+            var at = course.deckSpawn(i);
+            assertTrue(points.add(at));
+            assertTrue(course.containsMovingRaftHorizontally(at, 0, -.299999));
+        }
+    }
 }

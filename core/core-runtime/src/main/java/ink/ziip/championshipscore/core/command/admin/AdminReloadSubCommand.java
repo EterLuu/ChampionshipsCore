@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.schedule.FormalMapAudit;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.command.Command;
@@ -170,6 +171,7 @@ public class AdminReloadSubCommand extends BaseSubCommand {
             @NotNull List<String> restartRequired) {
         if (failure != null || report == null) {
             plugin.getScheduleManager().load();
+            refreshBallot(plugin);
             RELOAD_IN_PROGRESS.set(false);
             CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_RELOAD_RESET_FAILED);
             plugin.getLogger()
@@ -208,7 +210,9 @@ public class AdminReloadSubCommand extends BaseSubCommand {
             plugin.getVisibilityManager().reconcileAll();
             plugin.getSidebarManager().reload();
             plugin.getSidebarManager().invalidateAll();
+            FormalMapAudit.run(plugin);
             plugin.getScheduleManager().load();
+            refreshBallot(plugin);
             String restartNotice =
                     restartRequired.isEmpty()
                             ? ""
@@ -247,6 +251,12 @@ public class AdminReloadSubCommand extends BaseSubCommand {
         } finally {
             RELOAD_IN_PROGRESS.set(false);
         }
+    }
+
+    /** Enabled games, map pools and slot capacity may all have changed under a running vote. */
+    private static void refreshBallot(RuntimePlugin plugin) {
+        var votes = plugin.getVoteManager();
+        if (votes != null) votes.ballotInputsChanged();
     }
 
     private record DatabaseSettings(

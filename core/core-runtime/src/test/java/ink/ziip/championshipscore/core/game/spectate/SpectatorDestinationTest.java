@@ -23,7 +23,7 @@ import java.util.*;
 
 class SpectatorDestinationTest {
     @Test
-    void allGamesPreferLivePlayersAndFallbackAfterTheLastPlayerStopsPlaying() throws Exception {
+    void dodgeboltUsesStandsWhileOtherGamesPreferLivePlayers() throws Exception {
         var serverField = Bukkit.class.getDeclaredField("server");
         serverField.setAccessible(true);
         Object previous = serverField.get(null);
@@ -85,9 +85,13 @@ class SpectatorDestinationTest {
                 assertEquals(
                         area.getSpectatorSpawnLocation(), manager.defaultDestination(viewer, area));
                 area.world = "lobby";
-                assertEquals(live.getLocation(), manager.defaultDestination(viewer, area));
+                var expected =
+                        type == GameTypeEnum.Dodgebolt
+                                ? area.getSpectatorSpawnLocation()
+                                : live.getLocation();
+                assertEquals(expected, manager.defaultDestination(viewer, area));
                 registry.spectating(eliminated.getUniqueId(), area, true);
-                assertEquals(live.getLocation(), manager.defaultDestination(eliminated, area));
+                assertEquals(expected, manager.defaultDestination(eliminated, area));
                 game.presence().release(area, List.of(eliminated.getUniqueId()), true, Map.of());
                 assertEquals(
                         area.getSpectatorSpawnLocation(),

@@ -34,12 +34,24 @@ import java.util.concurrent.ThreadLocalRandom;
 public class VoteManager extends BaseManager {
     private static final int[] STEPS = {0, 4, 8, 13, 19, 26, 35, 46};
     private static final int LOCK_TICK = 50;
+    private static final long BALLOT_REFRESH_TICKS = 4L;
     private VotingSettings settings = VotingSettings.DEFAULT;
     private BukkitTask revealTask, resolutionTask;
+
+    /** At most one pending broadcast of ballot changes, however many ballots arrive. */
+    private BukkitTask ballotRefreshTask;
+
+    /** At most one pending rebuild of the voter and game lists. */
+    private BukkitTask inputRefreshTask;
+
+    /** Votable games of the running ballot; null outside a vote, when every check is live. */
+    private Set<GameTypeEnum> ballotGames;
+
     private long generation;
     private long lastLeadNanos;
     private boolean announcedLead;
     private boolean revealing;
+    private boolean botVotingAllowed;
     private List<Candidate> standings = List.of();
 
     private int eligibleVoters;
@@ -119,7 +131,38 @@ public class VoteManager extends BaseManager {
         return standings.getFirst().game();
     }
 
+    /** Every ballot field is plain state owned by the server thread. */
+    private static void requireMainThread() {
+        if (!Bukkit.isPrimaryThread())
+            throw new IllegalStateException("The ballot must be changed on the server thread");
+    }
+
+    /**
+     * Coalesces roster, map pool and configuration changes into one rebuild of the running ballot.
+     */
+    public void ballotInputsChanged() {
+        requireMainThread();
+        if (!vote || inputRefreshTask != null) return;
+        long current = generation;
+        inputRefreshTask =
+                scheduler.runTask(
+                        plugin,
+                        () -> {
+                            if (!vote || current != generation) return;
+                            inputRefreshTask = null;
+                            botVotingAllowed = computeAllBotRoster();
+                            ballotGames = votableGames();
+                            playerVotes
+                                    .entrySet()
+                                    .removeIf(e -> !isValidVote(e.getKey(), e.getValue()));
+                            tally();
+                            invalidate();
+                            refreshBallot();
+                        });
+    }
+
     public void startVote() {
+        requireMainThread();
         if (vote) return;
 
         if (revealing || resolutionTask != null) cancelVote();
@@ -127,6 +170,8 @@ public class VoteManager extends BaseManager {
         long current = generation;
         var config = plugin.getConfigurationManager();
         settings = config == null ? VotingSettings.DEFAULT : config.introductions().voting();
+        botVotingAllowed = computeAllBotRoster();
+        ballotGames = votableGames();
         vote = true;
         TestTelemetryPublisher.lobby(plugin, "VOTING");
 
@@ -145,7 +190,7 @@ public class VoteManager extends BaseManager {
                 DailyMessages.VOTE_START_VOTE_TITLE, DailyMessages.VOTE_START_VOTE_SUBTITLE);
         playToAll(() -> Sound.BLOCK_NOTE_BLOCK_PLING, 0.36F, 1.2F);
 
-        updateVoteBars();
+        refreshBallot();
         tickSound();
 
         voteTask =
@@ -160,7 +205,7 @@ public class VoteManager extends BaseManager {
                             }
                             if (!wasBlind && isBlindPhase()) invalidate();
                             tally();
-                            updateVoteBars();
+                            refreshBallot();
                             tickSound();
                         },
                         20L,
@@ -219,7 +264,31 @@ public class VoteManager extends BaseManager {
                             entry.getValue().removeAll();
                             return true;
                         });
+    }
+
+    /** Re-rendering every open menu is expensive, so ballots only request it. */
+    private void refreshBallot() {
+        cancelBallotRefresh();
+        updateVoteBars();
         voteMenu.refreshOpenMenus();
+    }
+
+    private void requestBallotRefresh() {
+        if (ballotRefreshTask != null || Bukkit.getOnlinePlayers().isEmpty()) return;
+        long current = generation;
+        ballotRefreshTask =
+                scheduler.runTaskLater(
+                        plugin,
+                        () -> {
+                            ballotRefreshTask = null;
+                            if (vote && current == generation) refreshBallot();
+                        },
+                        BALLOT_REFRESH_TICKS);
+    }
+
+    private void cancelBallotRefresh() {
+        if (ballotRefreshTask != null) ballotRefreshTask.cancel();
+        ballotRefreshTask = null;
     }
 
     private void removeVoteBars() {
@@ -232,11 +301,15 @@ public class VoteManager extends BaseManager {
         timer = 0;
         if (voteTask != null) voteTask.cancel();
         voteTask = null;
+        cancelBallotRefresh();
+        if (inputRefreshTask != null) inputRefreshTask.cancel();
+        inputRefreshTask = null;
         removeVoteBars();
         voteMenu.closeAll();
     }
 
     public void cancelVote() {
+        requireMainThread();
         generation++;
         if (vote) closeBallot();
         if (revealing) Bukkit.getOnlinePlayers().forEach(Player::clearTitle);
@@ -249,6 +322,9 @@ public class VoteManager extends BaseManager {
     private void finish() {
         revealing = false;
         announcedLead = false;
+        ballotGames = null;
+        botVotingAllowed = false;
+        eligibleVoters = 0;
         standings = List.of();
         playerVotes.clear();
         TestTelemetryPublisher.lobby(plugin, "WAITING");
@@ -256,11 +332,14 @@ public class VoteManager extends BaseManager {
     }
 
     public void endVote() {
+        requireMainThread();
         if (!vote) {
             cancelVote();
             return;
         }
         closeBallot();
+        botVotingAllowed = computeAllBotRoster();
+        ballotGames = votableGames();
         playerVotes.entrySet().removeIf(e -> !isValidVote(e.getKey(), e.getValue()));
         tally();
         invalidate();
@@ -385,6 +464,7 @@ public class VoteManager extends BaseManager {
     }
 
     public boolean vote(Player player, GameTypeEnum gameTypeEnum) {
+        requireMainThread();
         if (player.hasPermission(MainCommand.ADMIN_PERMISSION)) {
             if (vote && playerVotes.remove(player.getUniqueId()) != null) {
                 tally();
@@ -399,7 +479,7 @@ public class VoteManager extends BaseManager {
         }
 
         ChampionshipTeam championshipTeam = plugin.getTeamManager().getTeamByPlayer(player);
-        if (championshipTeam == null) {
+        if (championshipTeam == null || isAbstainingBot(player.getUniqueId(), championshipTeam)) {
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_NOT_PLAYER);
             return false;
         }
@@ -416,10 +496,12 @@ public class VoteManager extends BaseManager {
             return false;
         }
 
-        if (!hasPublishedArea(gameTypeEnum)) {
+        if (!canVoteFor(gameTypeEnum)) {
             player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_UNPUBLISHED);
             return false;
         }
+
+        if (playerVotes.get(player.getUniqueId()) == gameTypeEnum) return true;
 
         var previous = soleLeader();
         playerVotes.put(player.getUniqueId(), gameTypeEnum);
@@ -428,7 +510,7 @@ public class VoteManager extends BaseManager {
         announceLead(previous);
         CoreMessages.sendActionBar(
                 player, DailyMessages.VOTE_PLAYER_VOTE.replace("%game%", gameTypeEnum.toString()));
-        updateVoteBars();
+        requestBallotRefresh();
         return true;
     }
 
@@ -459,14 +541,29 @@ public class VoteManager extends BaseManager {
 
     private int countEligibleVoters() {
         Set<UUID> players = new HashSet<>();
+        boolean allowBots = isVotingOrRevealing() ? botVotingAllowed : computeAllBotRoster();
         for (ChampionshipTeam team : plugin.getTeamManager().getTeamList()) {
+            if (!allowBots && team.isBotTeam()) continue;
             players.addAll(team.getMembers());
         }
-        players.removeIf(this::isAdmin);
+        players.removeIf(id -> isAdmin(id) || (!allowBots && plugin.isFormalBot(id)));
         return players.size();
     }
 
     public boolean canVoteFor(GameTypeEnum gameTypeEnum) {
+        var games = ballotGames;
+        return games == null
+                ? isVotable(gameTypeEnum)
+                : gameTypeEnum != null && games.contains(gameTypeEnum);
+    }
+
+    private Set<GameTypeEnum> votableGames() {
+        var games = EnumSet.noneOf(GameTypeEnum.class);
+        for (var game : GameTypeEnum.values()) if (isVotable(game)) games.add(game);
+        return games;
+    }
+
+    private boolean isVotable(GameTypeEnum gameTypeEnum) {
         return isBallotGame(gameTypeEnum)
                 && rankManager.getGameOrder(gameTypeEnum) == -1
                 && hasPublishedArea(gameTypeEnum);
@@ -489,14 +586,30 @@ public class VoteManager extends BaseManager {
         if (plugin.getGameManager().getAreaManager(gameTypeEnum) == null) return false;
         var teams = plugin.getTeamManager().getTeamList();
         return teams.stream().noneMatch(team -> team.getMembers().isEmpty())
-                && FormalEventMapResolver.hasCapacity(plugin, gameTypeEnum, teams.size());
+                && FormalEventMapResolver.hasCapacity(plugin, gameTypeEnum, teams);
     }
 
     private boolean isValidVote(UUID uuid, GameTypeEnum gameTypeEnum) {
+        ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(uuid);
         return gameTypeEnum != null
                 && !isAdmin(uuid)
-                && plugin.getTeamManager().getTeamByPlayer(uuid) != null
+                && team != null
+                && !isAbstainingBot(uuid, team)
                 && canVoteFor(gameTypeEnum);
+    }
+
+    private boolean computeAllBotRoster() {
+        var activeTeams =
+                plugin.getTeamManager().getTeamList().stream()
+                        .filter(team -> !team.getMembers().isEmpty())
+                        .toList();
+        return !activeTeams.isEmpty() && activeTeams.stream().allMatch(ChampionshipTeam::isBotTeam);
+    }
+
+    private boolean isAbstainingBot(UUID uuid, ChampionshipTeam team) {
+        boolean allowBots = isVotingOrRevealing() ? botVotingAllowed : computeAllBotRoster();
+        if (allowBots) return false;
+        return (team != null && team.isBotTeam()) || plugin.isFormalBot(uuid);
     }
 
     private boolean isAdmin(UUID uuid) {

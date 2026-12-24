@@ -243,6 +243,15 @@ public final class SpectatorRouting {
     }
 
     private void move(Player player, ArenaSlot<?> target, Location destination) {
+        move(player, target, destination, false);
+    }
+
+    /** A successful external teleport already owns the destination. Do not queue a second one. */
+    void arrived(Player player, ArenaSlot<?> target) {
+        move(player, target, null, true);
+    }
+
+    private void move(Player player, ArenaSlot<?> target, Location destination, boolean arriving) {
         UUID id = player.getUniqueId();
         var previous = area(id);
         if (previous != null && previous != target) previous.detachSpectator(player);
@@ -250,8 +259,10 @@ public final class SpectatorRouting {
         assign(id, target);
         try {
             spectators.prepareExternal(player);
-            if (destination == null) target.addSpectator(player);
-            else target.addSpectator(player, destination);
+            if (!arriving) {
+                if (destination == null) target.addSpectator(player);
+                else target.addSpectator(player, destination);
+            }
             if (area(id) != target) return;
             plugin.getVisibilityManager().reconcilePlayer(id);
             if (plugin.getDailyManager() != null)

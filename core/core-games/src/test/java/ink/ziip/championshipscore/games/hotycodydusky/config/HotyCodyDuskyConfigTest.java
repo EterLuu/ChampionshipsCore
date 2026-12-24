@@ -17,6 +17,19 @@ import java.util.Map;
 
 class HotyCodyDuskyConfigTest {
     @Test
+    void pearlRequiresExplicitOptInAndHeightIsRelativeToBasinOrigin() throws Exception {
+        var config = new HotyCodyDuskyConfig(allocate(TestPlugin.class), "height");
+        assertFalse(config.pearlEnabled());
+        config.setItemAllowlist(List.of("PEARL"));
+        assertTrue(config.pearlEnabled());
+        assertTrue(config.belowCeiling(60, 71.99));
+        assertFalse(config.belowCeiling(60, 72));
+        config.setCeilingOffset(6);
+        assertFalse(config.belowCeiling(-30, -24));
+        assertTrue(config.belowCeiling(-30, -25));
+    }
+
+    @Test
     void existingSquareOriginsAndTheirDistinctHeightBoundsRemainOneMap() throws Exception {
 
         var plugin = allocate(TestPlugin.class);

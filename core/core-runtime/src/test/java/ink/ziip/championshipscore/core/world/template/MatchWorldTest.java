@@ -31,6 +31,8 @@ class MatchWorldTest extends TemplateWorldFixture {
         var occupants = new ArrayList<>(List.of(player, spectator));
         when(mounted.getPlayers()).thenReturn(occupants);
         var lobby = new Location(mock(World.class), 0, 70, 0);
+        when(player.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(spectator.getUniqueId()).thenReturn(UUID.randomUUID());
         when(player.getWorld()).thenReturn(mounted);
         when(spectator.getWorld()).thenReturn(mounted);
         when(player.teleport(lobby)).thenAnswer(call -> occupants.remove(player));

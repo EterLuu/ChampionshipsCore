@@ -1,16 +1,22 @@
 package ink.ziip.championshipscore.games.laser.presentation;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.ScoreboardManager;
 import org.bukkit.scoreboard.Team;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 class LaserNameTagsTest {
     @Test
@@ -24,7 +30,9 @@ class LaserNameTagsTest {
         assertEquals(Set.of("one", "two"), original.getEntries());
         assertEquals("prefix", original.getPrefix());
         assertEquals("suffix", original.getSuffix());
-        assertEquals(Team.OptionStatus.NEVER, original.getOption(Team.Option.NAME_TAG_VISIBILITY));
+        assertEquals(
+                Team.OptionStatus.FOR_OTHER_TEAMS,
+                original.getOption(Team.Option.NAME_TAG_VISIBILITY));
         state.release(game);
         assertEquals(Team.OptionStatus.ALWAYS, original.getOption(Team.Option.NAME_TAG_VISIBILITY));
         assertSame(original, board.proxy.getEntryTeam("one"));
@@ -40,7 +48,9 @@ class LaserNameTagsTest {
         state.update(oldGame, Set.of("one"));
         state.update(newGame, Set.of("one"));
         state.release(oldGame);
-        assertEquals(Team.OptionStatus.NEVER, original.getOption(Team.Option.NAME_TAG_VISIBILITY));
+        assertEquals(
+                Team.OptionStatus.FOR_OTHER_TEAMS,
+                original.getOption(Team.Option.NAME_TAG_VISIBILITY));
         state.release(newGame);
         assertEquals(
                 Team.OptionStatus.FOR_OTHER_TEAMS,
@@ -49,7 +59,7 @@ class LaserNameTagsTest {
     }
 
     @Test
-    void unassignedEntriesAreSharedUntilTheLastOwnerReleasesThem() {
+    void unassignedEnemiesRemainSeparateUntilTheLastOwnerReleasesThem() {
         var board = new Board();
         var state = new LaserNameTags.BoardState(board.proxy);
         Object first = new Object();
@@ -57,7 +67,7 @@ class LaserNameTagsTest {
         state.update(first, Set.of("one"));
         Team hidden = board.proxy.getEntryTeam("one");
         state.update(second, Set.of("one", "two"));
-        assertSame(hidden, board.proxy.getEntryTeam("two"));
+        assertNotSame(hidden, board.proxy.getEntryTeam("two"));
         state.release(first);
         assertSame(hidden, board.proxy.getEntryTeam("one"));
         state.release(second);
@@ -75,7 +85,8 @@ class LaserNameTagsTest {
         state.update(game, Set.of("one"));
         assertSame(replacement, board.proxy.getEntryTeam("one"));
         assertEquals(
-                Team.OptionStatus.NEVER, replacement.getOption(Team.Option.NAME_TAG_VISIBILITY));
+                Team.OptionStatus.FOR_OTHER_TEAMS,
+                replacement.getOption(Team.Option.NAME_TAG_VISIBILITY));
         assertEquals(1, board.teams.size());
         state.release(game);
         assertEquals(
@@ -118,7 +129,7 @@ class LaserNameTagsTest {
     void repeatedRefreshesOnlyWriteActualVisibilityChanges() {
         var board = new Board();
         var visible = board.team("rank_001", Team.OptionStatus.ALWAYS, "one");
-        board.team("rank_002", Team.OptionStatus.NEVER, "two");
+        board.team("rank_002", Team.OptionStatus.FOR_OTHER_TEAMS, "two");
         var state = new LaserNameTags.BoardState(board.proxy);
         Object game = new Object();
         for (int i = 0; i < 64; i++) state.update(game, Set.of("one", "two"));
@@ -130,6 +141,66 @@ class LaserNameTagsTest {
         assertEquals(4, board.optionWrites);
         assertEquals(
                 Team.OptionStatus.FOR_OWN_TEAM, visible.getOption(Team.Option.NAME_TAG_VISIBILITY));
+    }
+
+    @Test
+    void contestantsOnlySeeTheirOwnTeamAndSpectatorMirrorShowsAll() {
+        var active = new Board();
+        var spectator = new Board();
+        for (String name : List.of("a", "b", "enemy")) {
+            String team = name.equals("enemy") ? "blue" : "red";
+            LaserNameTags.mirrorEntry(active.proxy, team, name, false);
+            LaserNameTags.mirrorEntry(spectator.proxy, team, name, true);
+        }
+        assertSame(active.entries.get("a"), active.entries.get("b"));
+        assertNotSame(active.entries.get("a"), active.entries.get("enemy"));
+        for (Team team : active.teams.values())
+            assertEquals(
+                    Team.OptionStatus.FOR_OTHER_TEAMS,
+                    team.getOption(Team.Option.NAME_TAG_VISIBILITY));
+        for (Team team : spectator.teams.values())
+            assertEquals(Team.OptionStatus.ALWAYS, team.getOption(Team.Option.NAME_TAG_VISIBILITY));
+    }
+
+    @Test
+    void spectatorExitRestoresThePreviousBoardAndCloseLeavesThirdPartyChangesAlone() {
+        var original = new Board();
+        var mirror = new Board();
+        var other = new Board();
+        var current = new java.util.concurrent.atomic.AtomicReference<>(original.proxy);
+        var manager = mock(ScoreboardManager.class);
+        when(manager.getNewScoreboard()).thenReturn(mirror.proxy);
+        var player = mock(Player.class);
+        var id = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(id);
+        when(player.getScoreboard()).thenAnswer(ignored -> current.get());
+        doAnswer(
+                        call -> {
+                            current.set(call.getArgument(0));
+                            return null;
+                        })
+                .when(player)
+                .setScoreboard(any());
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScoreboardManager).thenReturn(manager);
+            bukkit.when(() -> Bukkit.getPlayer(id)).thenReturn(player);
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+            var tags =
+                    new LaserNameTags(
+                            mock(org.bukkit.plugin.Plugin.class),
+                            mock(ink.ziip.championshipscore.core.game.slot.ArenaSlot.class),
+                            List.of());
+            tags.showSpectator(player);
+            tags.showSpectator(player);
+            assertSame(mirror.proxy, current.get());
+            tags.restore(id);
+            assertSame(original.proxy, current.get());
+            tags.showSpectator(player);
+            current.set(other.proxy);
+            tags.close();
+            tags.close();
+            assertSame(other.proxy, current.get());
+        }
     }
 
     private static final class Board {

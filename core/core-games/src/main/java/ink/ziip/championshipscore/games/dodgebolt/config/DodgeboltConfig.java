@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -118,5 +119,15 @@ public final class DodgeboltConfig extends BaseGameConfig {
     protected org.bukkit.Location configuredPlayerSpawn() {
         return GameSpawnResolver.firstPoint(
                 this, this.getRightSpawnPoints(), this.getLeftSpawnPoints());
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        int left = FormalCapacity.distinct(leftSpawnPoints),
+                right = FormalCapacity.distinct(rightSpawnPoints);
+        return FormalCapacity.sides(
+                1,
+                Math.min(left, right),
+                left <= right ? "left-spawn-points" : "right-spawn-points");
     }
 }

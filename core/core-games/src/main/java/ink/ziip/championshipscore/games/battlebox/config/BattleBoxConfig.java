@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.ArenaLayoutPlanner;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.games.battlebox.geometry.BattleBoxLayout;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -144,5 +145,17 @@ public class BattleBoxConfig extends BaseGameConfig {
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
         return GameSpawnResolver.first(this.getRightSpawnPoint(), this.getLeftSpawnPoint());
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        boolean valid =
+                rightSpawnPoint != null
+                        && leftSpawnPoint != null
+                        && !rightSpawnPoint.toVector().equals(leftSpawnPoint.toVector());
+        return FormalCapacity.sides(
+                Math.min(copyCount, selectedArenas),
+                valid ? FormalCapacity.ANY : 0,
+                "replication.count / left-spawn-point,right-spawn-point");
     }
 }

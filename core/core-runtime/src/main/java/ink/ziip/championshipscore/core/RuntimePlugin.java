@@ -35,8 +35,57 @@ import ink.ziip.championshipscore.spi.game.world.RemoteWorldControl;
 
 import org.bukkit.entity.Player;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
 /** Bukkit host and read-only engine services shared with installed game definitions. */
 public abstract class RuntimePlugin extends CorePlugin {
+    private static final long PREJOIN_BOT_TTL_NANOS = 60_000_000_000L;
+
+    private record PreJoinBotStamp(long generation, long expiresAtNanos) {}
+
+    private record ConfirmedBotSession(Player player, long generation) {}
+
+    private volatile Map<UUID, PreJoinBotStamp> preJoinedFormalBots;
+    private volatile Map<UUID, ConfirmedBotSession> confirmedFormalBots;
+    private volatile AtomicLong formalBotGeneration;
+    private volatile java.util.function.Predicate<String> botUsernameLookup;
+
+    private Map<UUID, PreJoinBotStamp> preJoinedMap() {
+        Map<UUID, PreJoinBotStamp> map = preJoinedFormalBots;
+        if (map == null) {
+            synchronized (this) {
+                map = preJoinedFormalBots;
+                if (map == null) preJoinedFormalBots = map = new ConcurrentHashMap<>();
+            }
+        }
+        return map;
+    }
+
+    private Map<UUID, ConfirmedBotSession> confirmedMap() {
+        Map<UUID, ConfirmedBotSession> map = confirmedFormalBots;
+        if (map == null) {
+            synchronized (this) {
+                map = confirmedFormalBots;
+                if (map == null) confirmedFormalBots = map = new ConcurrentHashMap<>();
+            }
+        }
+        return map;
+    }
+
+    private AtomicLong generationCounter() {
+        AtomicLong counter = formalBotGeneration;
+        if (counter == null) {
+            synchronized (this) {
+                counter = formalBotGeneration;
+                if (counter == null) formalBotGeneration = counter = new AtomicLong();
+            }
+        }
+        return counter;
+    }
+
     public PluginPaths paths() {
         return PluginPaths.of(getFolder());
     }
@@ -44,6 +93,97 @@ public abstract class RuntimePlugin extends CorePlugin {
     @Override
     public final void onTestLoginConfirmed(Player player) {
         getListenerManager().onTestLoginConfirmed(player);
+    }
+
+    @Override
+    public void registerBotAccountLookup(java.util.function.Predicate<String> usernameIsBot) {
+        this.botUsernameLookup = usernameIsBot;
+    }
+
+    @Override
+    public boolean isKnownBotUsername(String username) {
+        var lookup = botUsernameLookup;
+        return username != null && lookup != null && lookup.test(username);
+    }
+
+    @Override
+    public void onFormalBotPreJoin(UUID playerId, String username) {
+        if (playerId == null) return;
+        long now = System.nanoTime();
+        Map<UUID, PreJoinBotStamp> map = preJoinedMap();
+        map.entrySet().removeIf(entry -> entry.getValue().expiresAtNanos() <= now);
+        map.put(
+                playerId,
+                new PreJoinBotStamp(
+                        generationCounter().incrementAndGet(), now + PREJOIN_BOT_TTL_NANOS));
+    }
+
+    @Override
+    public void onFormalBotLoginConfirmed(Player player) {
+        if (player == null) return;
+        UUID playerId = player.getUniqueId();
+        if (preJoinedFormalBots != null) preJoinedFormalBots.remove(playerId);
+        confirmedMap()
+                .put(
+                        playerId,
+                        new ConfirmedBotSession(player, generationCounter().incrementAndGet()));
+        var listeners = getListenerManager();
+        if (listeners != null) listeners.onFormalBotLoginConfirmed(player);
+    }
+
+    @Override
+    public boolean isFormalBot(UUID playerId) {
+        Map<UUID, ConfirmedBotSession> map = confirmedFormalBots;
+        return playerId != null && map != null && map.containsKey(playerId);
+    }
+
+    @Override
+    public long formalBotSessionGeneration(UUID playerId) {
+        Map<UUID, ConfirmedBotSession> map = confirmedFormalBots;
+        if (playerId == null || map == null) return 0L;
+        ConfirmedBotSession session = map.get(playerId);
+        return session == null ? 0L : session.generation();
+    }
+
+    public boolean isPreJoinedOrConfirmedBot(UUID playerId) {
+        if (playerId == null) return false;
+        Map<UUID, ConfirmedBotSession> confirmed = confirmedFormalBots;
+        if (confirmed != null && confirmed.containsKey(playerId)) return true;
+        Map<UUID, PreJoinBotStamp> preJoined = preJoinedFormalBots;
+        if (preJoined == null) return false;
+        PreJoinBotStamp stamp = preJoined.get(playerId);
+        if (stamp == null) return false;
+        if (stamp.expiresAtNanos() <= System.nanoTime()) {
+            preJoined.remove(playerId, stamp);
+            return false;
+        }
+        return true;
+    }
+
+    public boolean hasOnlineFormalBots() {
+        Map<UUID, ConfirmedBotSession> map = confirmedFormalBots;
+        return map != null && !map.isEmpty();
+    }
+
+    public void clearFormalBotSession(Player quittingPlayer) {
+        if (quittingPlayer == null) return;
+        UUID playerId = quittingPlayer.getUniqueId();
+        if (confirmedFormalBots != null) {
+            confirmedFormalBots.computeIfPresent(
+                    playerId,
+                    (ignored, session) -> session.player() == quittingPlayer ? null : session);
+        }
+    }
+
+    public void clearFormalBotSession(UUID playerId) {
+        if (playerId == null) return;
+        if (preJoinedFormalBots != null) preJoinedFormalBots.remove(playerId);
+        if (confirmedFormalBots != null) confirmedFormalBots.remove(playerId);
+    }
+
+    public void clearAllFormalBotSessions() {
+        if (preJoinedFormalBots != null) preJoinedFormalBots.clear();
+        if (confirmedFormalBots != null) confirmedFormalBots.clear();
     }
 
     @Override

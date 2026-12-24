@@ -158,8 +158,11 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                             activeSubArenas);
             for (int arena : activeSubArenas)
                 if (round.seats().values().stream().filter(s -> s.arena() == arena).count()
-                        > roundSpawns.get(arena).size())
-                    throw new IllegalArgumentException("Insufficient Frostbite spawn points");
+                        > roundSpawns.get(arena).size()) {
+                    if (!slot.hasCapacityOverride())
+                        throw new IllegalArgumentException("Insufficient Frostbite spawn points");
+                    plugin.getLogger().warning("Sharing Frostbite spawn points in arena " + arena);
+                }
             tick = 0;
             ending = false;
             recovery.resetParticipants();

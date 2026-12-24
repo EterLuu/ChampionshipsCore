@@ -17,6 +17,7 @@ import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.games.parkourtag.geometry.ParkourTagGeometry;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.support.SpawnTestWorld;
 import ink.ziip.championshipscore.support.TestObjects;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -73,6 +74,7 @@ class ParkourTagPreparationTest {
                                 (proxy, method, arguments) ->
                                         switch (method.getName()) {
                                             case "getUniqueId" -> uuid;
+                                            case "teleport" -> true;
                                             case "sendMessage" -> {
                                                 messages.add((String) arguments[0]);
                                                 yield null;
@@ -94,9 +96,43 @@ class ParkourTagPreparationTest {
     @Test
     void spendsTwentySecondsAtTheTeamPreparationSpotsBeforeEnteringTheCages() throws Exception {
         Fixture fixture = fixture();
+        loadMessages();
+        var arrivals = new java.util.HashMap<UUID, Location>();
+        for (TestTeam team : List.of(fixture.right, fixture.left)) {
+            team.onlinePlayers =
+                    team.getMembers().stream()
+                            .map(
+                                    id ->
+                                            TestObjects.proxy(
+                                                    Player.class,
+                                                    (p, m, a) ->
+                                                            switch (m.getName()) {
+                                                                case "getUniqueId" -> id;
+                                                                case "sendMessage", "setGameMode" ->
+                                                                        null;
+                                                                case "teleport" -> {
+                                                                    arrivals.put(
+                                                                            id, (Location) a[0]);
+                                                                    yield true;
+                                                                }
+                                                                default ->
+                                                                        throw new AssertionError(m);
+                                                            }))
+                            .toList();
+        }
         fixture.area.startGamePreparation();
-        assertEquals(fixture.match.getRightPrepareSpot(), fixture.right.teleported);
-        assertEquals(fixture.match.getLeftPrepareSpot(), fixture.left.teleported);
+        assertEquals(4, new java.util.HashSet<>(arrivals.values()).size());
+        for (var entry : arrivals.entrySet()) {
+            var anchor =
+                    fixture.right.getMembers().contains(entry.getKey())
+                            ? fixture.match.getRightPrepareSpot()
+                            : fixture.match.getLeftPrepareSpot();
+            assertTrue(entry.getValue().distance(anchor) < 1);
+        }
+        var returning = fixture.right.onlinePlayers.getFirst();
+        var original = arrivals.remove(returning.getUniqueId());
+        fixture.area.handlePlayerJoin(returning);
+        assertEquals(original, arrivals.get(returning.getUniqueId()));
         assertEquals(GameStageEnum.PREPARATION, fixture.area.getGameStageEnum());
         assertEquals(0, fixture.area.starts);
         fixture.match.setRightAreaChaser(new UUID(1, 1));
@@ -246,7 +282,25 @@ class ParkourTagPreparationTest {
                                     throw new AssertionError(method.getName());
                                 });
         set(area, "scheduler", scheduler);
+        var world = SpawnTestWorld.flat("arena", 63);
+        set(
+                gameManager,
+                "spectatorManager",
+                org.mockito.Mockito.mock(
+                        ink.ziip.championshipscore.core.game.spectate.SpectatorManager.class));
+        set(
+                plugin,
+                "server",
+                TestObjects.proxy(
+                        org.bukkit.Server.class,
+                        (s, m, a) ->
+                                m.getName().equals("getWorld")
+                                        ? world
+                                        : TestObjects.proxy(
+                                                org.bukkit.plugin.PluginManager.class,
+                                                (x, y, z) -> null)));
         var config = new ParkourTagConfig(plugin, "arena");
+        config.bindActiveRuntimeWorld("arena");
         config.setRightPrepareSpot(new Location(null, 1, 64, 1));
         config.setLeftPrepareSpot(new Location(null, 101, 64, 1));
         config.setRightAreaChaserSpawnPoint(new Location(null, 10, 64, 10));
@@ -267,14 +321,6 @@ class ParkourTagPreparationTest {
         var match =
                 new ParkourTagMatch(
                         0, right, left, ParkourTagGeometry.from(config), new ParkourTagRotation(4));
-        set(
-                plugin,
-                "server",
-                TestObjects.proxy(
-                        org.bukkit.Server.class,
-                        (p, m, a) ->
-                                TestObjects.proxy(
-                                        org.bukkit.plugin.PluginManager.class, (x, y, z) -> null)));
         InstanceFixture.silenceParticipants(area);
         var session =
                 new ParkourTagSession(
@@ -337,7 +383,7 @@ class ParkourTagPreparationTest {
     }
 
     private static final class TestTeam extends ChampionshipTeam {
-        Location teleported;
+
         List<Player> onlinePlayers = List.of();
 
         private TestTeam(int id) {
@@ -348,11 +394,6 @@ class ParkourTagPreparationTest {
                     "#FFFFFF",
                     Set.of(new UUID(id, 1), new UUID(id, 2)),
                     null);
-        }
-
-        @Override
-        public void teleportAllPlayers(Location target) {
-            teleported = target;
         }
 
         @Override

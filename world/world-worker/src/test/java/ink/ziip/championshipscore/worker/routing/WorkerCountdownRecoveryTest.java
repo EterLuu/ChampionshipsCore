@@ -45,6 +45,17 @@ class WorkerCountdownRecoveryTest {
         when(session.dailyMode()).thenReturn(true);
         listener.onChannelReady(ready);
         verify(audience, times(2)).replayTelemetry(player);
+
+        when(session.dailyMode()).thenReturn(false);
+        var botId = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(botId);
+        var botChannelReady =
+                new PlayerRegisterChannelEvent(player, TestTelemetryChannel.BOT_STATE_CHANNEL);
+        listener.onChannelReady(botChannelReady);
+        verify(audience, times(2)).replayTelemetry(player);
+        when(audience.isAuthorizedBot(eq(botId), anyLong())).thenReturn(true);
+        listener.onChannelReady(botChannelReady);
+        verify(audience, times(3)).replayTelemetry(player);
     }
 
     @Test

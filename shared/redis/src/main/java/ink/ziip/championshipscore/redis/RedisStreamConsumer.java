@@ -16,6 +16,7 @@ public final class RedisStreamConsumer extends RedisConsumerLoop<Map<String, Str
             Consumer<Throwable> errorHandler) {
         super(
                 config.uri(),
+                config.commandTimeout(),
                 config.approximateMaxStreamLength(),
                 groupStartOffset,
                 Map::copyOf,

@@ -33,7 +33,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -58,7 +57,7 @@ public final class RedisManager extends BaseManager {
     private final AtomicBoolean connecting = new AtomicBoolean();
     private final AtomicBoolean reconciling = new AtomicBoolean();
     private final AtomicBoolean stopping = new AtomicBoolean();
-    private final AtomicInteger connectionFailures = new AtomicInteger();
+    private RedisFailureLog connectionLog;
     private volatile CompletableFuture<Void> readyFuture = new CompletableFuture<>();
     private final AtomicLong lifecycleGeneration = new AtomicLong();
     private RedisConnectionConfig connectionConfig;
@@ -90,7 +89,14 @@ public final class RedisManager extends BaseManager {
         ready.set(false);
         connecting.set(false);
         reconciling.set(false);
-        connectionFailures.set(0);
+        connectionLog =
+                new RedisFailureLog(
+                        plugin.getLogger(),
+                        count ->
+                                count == 0
+                                        ? "Redis startup"
+                                        : MessageConfig.logText(
+                                                "logs.transport.redis.retry", count));
         readyFuture = new CompletableFuture<>();
         configuredEnabled = Boolean.TRUE.equals(CCConfig.REDIS_ENABLED);
         configuredUri = CCConfig.REDIS_URI;
@@ -178,12 +184,8 @@ public final class RedisManager extends BaseManager {
                             dataSyncStream(),
                             "$",
                             delivery -> consumeDatabaseSync(generation, delivery),
-                            failure ->
-                                    plugin.getLogger()
-                                            .log(
-                                                    Level.SEVERE,
-                                                    "Redis database-sync consumer failure",
-                                                    failure));
+                            new RedisFailureLog(
+                                    plugin.getLogger(), "Redis database-sync consumer"));
             RedisConsumerConfig chatConsumerConfig =
                     new RedisConsumerConfig(
                             RedisGroupNames.chat(configuredGroupPrefix, instanceId),
@@ -199,12 +201,8 @@ public final class RedisManager extends BaseManager {
                             message -> {
                                 if (isCurrent(generation)) receiveChat(message);
                             },
-                            failure ->
-                                    plugin.getLogger()
-                                            .log(
-                                                    Level.WARNING,
-                                                    "Redis cross-server chat consumer failure",
-                                                    failure));
+                            new RedisFailureLog(
+                                    plugin.getLogger(), "Redis cross-server chat consumer"));
             RedisStreamPublisher connectedPublisher = candidatePublisher;
             RedisStreamConsumer connectedConsumer = candidateConsumer;
             RedisChatTransport connectedChat = candidateChat;
@@ -259,7 +257,7 @@ public final class RedisManager extends BaseManager {
         publisher = connectedPublisher;
         syncConsumer = connectedConsumer;
         chatTransport = connectedChat;
-        connectionFailures.set(0);
+        connectionLog.recovered();
         ready.set(true);
         connecting.set(false);
         if (connectionRetryTask != null) connectionRetryTask.cancel();
@@ -279,17 +277,7 @@ public final class RedisManager extends BaseManager {
 
     private void connectionAttemptFailed(long generation, Throwable failure) {
         if (!isCurrent(generation)) return;
-        int attempts = connectionFailures.incrementAndGet();
-        if (attempts == 1 || attempts % 6 == 0) {
-            plugin.getLogger()
-                    .log(
-                            Level.WARNING,
-                            LogText.formatModuleLog(
-                                    "Redis",
-                                    MessageConfig.logText("logs.transport.redis.startup-tag"),
-                                    MessageConfig.logText("logs.transport.redis.retry", attempts)),
-                            failure);
-        }
+        connectionLog.accept(failure);
     }
 
     public CompletionStage<Void> whenReady() {

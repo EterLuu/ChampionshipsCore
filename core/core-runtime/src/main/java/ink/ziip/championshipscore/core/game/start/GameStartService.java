@@ -4,6 +4,8 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.instance.GameRun;
+import ink.ziip.championshipscore.core.game.instance.RunResult;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.schedule.FormalPairingScheduler;
@@ -19,15 +21,22 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
 
 /** Resolves the complete command request before invoking the game's existing start lifecycle. */
 public final class GameStartService {
     public record Result(boolean started, String detail) {}
 
     private final RuntimePlugin plugin;
+    private final Consumer<String> warning;
 
     public GameStartService(RuntimePlugin plugin) {
+        this(plugin, ignored -> {});
+    }
+
+    public GameStartService(RuntimePlugin plugin, Consumer<String> warning) {
         this.plugin = plugin;
+        this.warning = warning;
     }
 
     public List<ChampionshipTeam> resolveEventTeams(GameStartArguments arguments) {
@@ -117,9 +126,9 @@ public final class GameStartService {
                                     : List.copyOf(explicitTeams),
                             false,
                             runMode);
-            var map = manualMap(arguments, runMode, teams.size());
+            var map = manualMap(arguments, runMode, teams);
             if (game == GameTypeEnum.Bingo) return startBingo(map.name(), runMode, teams, variant);
-            boolean started = startLocal(game, map, arguments.arenas(), runMode, teams);
+            boolean started = startLocal(game, map, map.arenas(), runMode, teams);
             return CompletableFuture.completedFuture(
                     new Result(
                             started,
@@ -134,13 +143,15 @@ public final class GameStartService {
     }
 
     /** Runtime references stay within this launch. A formal plan retains only physical indices. */
-    private record SelectedMap(String name, List<? extends ArenaSlot<?>> slots) {
+    private record SelectedMap(
+            String name, List<? extends ArenaSlot<?>> slots, ArenaSelection arenas) {
         ArenaSelection copies() {
             return new ArenaSelection(slots.stream().map(ArenaSlot<?>::getCopyIndex).toList());
         }
     }
 
-    private SelectedMap manualMap(GameStartArguments arguments, GameRunMode mode, int teamCount) {
+    private SelectedMap manualMap(
+            GameStartArguments arguments, GameRunMode mode, List<ChampionshipTeam> teams) {
         var game = arguments.game();
         if (game == GameTypeEnum.MineHunt)
             throw new IllegalArgumentException(MessageConfig.codeText("games.MineHunt.daily-only"));
@@ -160,11 +171,11 @@ public final class GameStartService {
                                                     MessageConfig.codeText(
                                                             "games.common.start.map-missing",
                                                             arguments.map())));
-            return select(manager, game, name, mode, teamCount, arguments.arenas());
+            return select(manager, game, name, mode, teams, arguments.arenas(), true);
         }
         for (String name : names.stream().sorted(String.CASE_INSENSITIVE_ORDER).toList()) {
             try {
-                return select(manager, game, name, mode, teamCount, arguments.arenas());
+                return select(manager, game, name, mode, teams, arguments.arenas(), false);
             } catch (IllegalArgumentException unavailable) {
                 // Automatic selection may try the next published map.
             }
@@ -178,22 +189,39 @@ public final class GameStartService {
             GameTypeEnum game,
             String map,
             GameRunMode mode,
-            int teamCount,
-            ArenaSelection arenas) {
+            List<ChampionshipTeam> teams,
+            ArenaSelection arenas,
+            boolean explicit) {
+        int teamCount = teams.size();
         manager.demandMap(map);
         if (!plugin.getPrepareSessionManager().canStart(game, map, mode))
             throw new IllegalArgumentException(
                     MessageConfig.codeText("games.common.start.map-not-ready", map));
+        if (mode == GameRunMode.GAME || mode == GameRunMode.EVENT) {
+            var check = FormalCapacityCheck.roster(teams).assess(manager, game, map, arenas);
+            check.require(plugin, explicit ? warning : null);
+            arenas = check.arenas();
+            if (explicit && !check.fits() && game.internalArenas())
+                arenas = arenas.withCapacityOverride();
+            if (explicit && game.pairedCopies()) {
+                int copies =
+                        arenas.isExplicit()
+                                ? arenas.indices().size()
+                                : manager.getMapInstances(map).size();
+                teamCount = Math.min(teamCount, 2 * copies);
+            }
+        }
         if (game == GameTypeEnum.Bingo) {
             arenas.resolve(1);
-            return new SelectedMap(map, List.of());
+            return new SelectedMap(map, List.of(), arenas);
         }
         var targets = plugin.getGameManager().admission().targets(mode);
         return new SelectedMap(
                 map,
                 mode == GameRunMode.EVENT || mode == GameRunMode.TEST_EVENT
                         ? targets.forEvent(game, manager.getMapInstances(map), teamCount, arenas)
-                        : targets.forGame(game, manager.getMapInstances(map), teamCount, arenas));
+                        : targets.forGame(game, manager.getMapInstances(map), teamCount, arenas),
+                arenas);
     }
 
     private boolean startLocal(
@@ -230,8 +258,7 @@ public final class GameStartService {
                         StartAllocation.pair(teams).stream()
                                 .map(pair -> new TwoVTwoVector(pair.first(), pair.second()))
                                 .toList();
-                yield admission.startPaired(game, map.name(), pairs, map.copies(), false, mode)
-                        != null;
+                yield startPairs(game, map, pairs, mode);
             }
             case PAIRED_FINAL ->
                     admission.startFinale(
@@ -283,11 +310,20 @@ public final class GameStartService {
 
     public RoundMap planMap(
             GameTypeEnum game, String map, List<ChampionshipTeam> teams, ArenaSelection arenas) {
+        return planMap(game, map, teams, arenas, false);
+    }
+
+    public RoundMap planMap(
+            GameTypeEnum game,
+            String map,
+            List<ChampionshipTeam> teams,
+            ArenaSelection arenas,
+            boolean explicit) {
         var manager = plugin.getGameManager().getAreaManager(game);
         if (manager == null)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("games.common.start.map-manager-missing"));
-        var selected = select(manager, game, map, GameRunMode.EVENT, teams.size(), arenas);
+        var selected = select(manager, game, map, GameRunMode.EVENT, teams, arenas, explicit);
         if (game == GameTypeEnum.Bingo) {
             if (!plugin.getGameManager()
                     .admission()
@@ -296,6 +332,77 @@ public final class GameStartService {
                         MessageConfig.codeText("games.common.start.bingo-unavailable"));
             return RoundMap.single(map);
         }
-        return new RoundMap(map, selected.copies(), internalSelection(game, arenas));
+        return new RoundMap(map, selected.copies(), internalSelection(game, selected.arenas()));
+    }
+
+    /** Oversubscribed explicit maps reuse copies only after the previous batch restored. */
+    private boolean startPairs(
+            GameTypeEnum game, SelectedMap map, List<TwoVTwoVector> pairs, GameRunMode mode) {
+        int end = Math.min(map.slots().size(), pairs.size());
+        var started =
+                plugin.getGameManager()
+                        .admission()
+                        .startPaired(
+                                game, map.name(), pairs.subList(0, end), map.copies(), false, mode);
+        if (started == null) return false;
+        if (end < pairs.size()) {
+            var restored =
+                    started.stream()
+                            .map(ArenaSlot::currentRun)
+                            .map(GameStartService::restoredNormally)
+                            .toList();
+            var remaining = List.copyOf(pairs.subList(end, pairs.size()));
+            var roster =
+                    new EventRoster(
+                            remaining.stream()
+                                    .flatMap(
+                                            pair ->
+                                                    java.util.stream.Stream.of(
+                                                            pair.getTeamOne(), pair.getTeamTwo()))
+                                    .toList());
+            CompletableFuture.allOf(restored.toArray(CompletableFuture[]::new))
+                    .whenComplete(
+                            (ignored, failure) -> {
+                                if (failure != null) {
+                                    plugin.getLogger()
+                                            .log(
+                                                    java.util.logging.Level.SEVERE,
+                                                    "Paired batch restoration failed",
+                                                    failure);
+                                    return;
+                                }
+                                if (!plugin.isEnabled()
+                                        || !restored.stream().allMatch(CompletableFuture::join))
+                                    return;
+                                plugin.getServer()
+                                        .getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    var manager =
+                                                            plugin.getGameManager()
+                                                                    .getAreaManager(game);
+                                                    if (manager == null
+                                                            || !manager.getMapInstances(map.name())
+                                                                    .containsAll(map.slots())
+                                                            || !roster.unchanged()
+                                                            || !startPairs(
+                                                                    game, map, remaining, mode))
+                                                        plugin.getLogger()
+                                                                .warning(
+                                                                        "Could not admit next"
+                                                                                + " paired batch "
+                                                                                + map.name());
+                                                });
+                            });
+        }
+        return true;
+    }
+
+    private static CompletableFuture<Boolean> restoredNormally(GameRun run) {
+        return run.result()
+                .thenCombine(
+                        run.restoration(),
+                        (result, ok) -> Boolean.TRUE.equals(ok) && result == RunResult.FINISHED);
     }
 }

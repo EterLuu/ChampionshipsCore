@@ -403,7 +403,7 @@ public final class RiptideCourseTrial implements Listener {
 
     private void paintFloor() {
         platform.paint(floor.floor());
-        RiptideColorFloorInventory.show(player.getInventory(), new ItemStack(floor.target(), 64));
+        RiptideColorFloorInventory.show(player.getInventory(), floor);
         showFloor();
     }
 
@@ -419,7 +419,7 @@ public final class RiptideCourseTrial implements Listener {
                                                         Locale.ROOT,
                                                         "%.1f",
                                                         floor.remainingTicks() / 20D))),
-                        Component.empty(),
+                        RiptideColorFloorInventory.indicator(floor),
                         Title.Times.times(
                                 Duration.ZERO,
                                 Duration.ofMillis(floor.preparing() ? 1500 : 350),

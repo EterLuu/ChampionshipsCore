@@ -14,6 +14,7 @@ public class AdminMainCommand extends BaseMainCommand {
                 MessageConfig.codeText("admin.command.description"),
                 ADMIN_PERMISSION);
         addSubCommand(new AdminVoteMainCommand(plugin));
+        addSubCommand(new AdminMatchSubCommand(plugin));
         addSubCommand(new AdminSetMaxPlayerSubCommand(plugin));
         addSubCommand(new AdminSudoSubCommand(plugin));
         addSubCommand(new AdminTeleportationSubCommand(plugin));

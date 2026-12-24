@@ -56,7 +56,7 @@ final class LaserArenaAssignments {
             List<Integer> selected,
             List<ChampionshipTeam> teams,
             Collection<UUID> roster,
-            boolean daily) {
+            boolean allowSharedSpawns) {
         var assignments = new LaserArenaAssignments();
         var remaining = new HashSet<>(roster);
         var pools = new ArrayList<Pool>();
@@ -80,7 +80,7 @@ final class LaserArenaAssignments {
             for (var id : team.getMembers()) {
                 if (!remaining.remove(id)) continue;
                 var pool = pools.get(next++ % pools.size());
-                if (pool.next >= pool.positions.size() && !daily)
+                if (pool.next >= pool.positions.size() && !allowSharedSpawns)
                     throw new IllegalArgumentException("Insufficient laser spawn points");
                 assignments.seats.put(id, pool.seat());
             }

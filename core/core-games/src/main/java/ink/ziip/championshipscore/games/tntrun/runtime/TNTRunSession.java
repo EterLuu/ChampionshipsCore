@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.core.config.message.TNTRunMessages;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.util.Enchants;
@@ -55,7 +56,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     private List<ConfiguredLocation> selectedSpawnPoints() {
         List<ConfiguredLocation> configured = config.getPlayerSpawnPoints();
         if (configured == null || configured.isEmpty()) return List.of();
-        return activeSubArenas.stream().map(configured::get).toList();
+        return activeSubArenas.stream().flatMap(i -> config.spawnAnchors(i).stream()).toList();
     }
 
     @Override
@@ -159,7 +160,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         for (UUID uuid : playerSpawnLocations.keySet()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && isGameplayParticipant(player)) {
-                player.teleport(playerSpawnLocations.get(uuid));
+                player.teleport(playerSpawnLocations.get(uuid).clone());
             }
         }
 
@@ -261,7 +262,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                                         && isGameplayParticipant(player),
                         this::inside,
                         () -> isCurrentProgress(generation, terrain));
-        floorTracker.start();
+        floorTracker.start(config.getFloorGraceTicks());
     }
 
     private boolean isCurrentProgress(long generation, int terrain) {
@@ -640,15 +641,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         }
         Location location = playerSpawnLocations.get(player.getUniqueId());
 
-        if (location != null) {
-            player.teleport(location);
-            return;
-        }
-
-        for (Location spawnLocations : playerSpawnLocations.values()) {
-            player.teleport(spawnLocations);
-            return;
-        }
+        if (location != null) player.teleport(location.clone());
     }
 
     /**
@@ -687,17 +680,37 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     }
 
     void assignSpawns() {
-        var locations = selectedSpawnPoints().stream().map(LocationConfig::readLocation).toList();
-        // Carry uneven remainders across teams. Full cycles leave all towers level,
-        // so the next team can start one tower further along.
-        int offset = 0;
+        playerSpawnLocations.clear();
+        Map<Integer, List<UUID>> groups = new LinkedHashMap<>();
+        for (int arena : activeSubArenas) groups.put(arena, new ArrayList<>());
+        int offset = 0, total = 0;
         for (var team : teams()) {
-            for (var id : team.getMembers()) {
-                if (contains(id))
-                    playerSpawnLocations.put(id, locations.get(offset++ % locations.size()));
+            for (var id : team.getMembers().stream().sorted().toList()) {
+                if (!contains(id)) continue;
+                groups.get(activeSubArenas.get(offset++ % groups.size())).add(id);
+                total++;
             }
-            if (playerSpawnLocations.size() % locations.size() == 0) offset++;
+            if (total % groups.size() == 0) offset++;
         }
+        var boxes = config.getCopyBoxes();
+        groups.forEach(
+                (arena, ids) -> {
+                    var anchors =
+                            config.spawnAnchors(arena).stream()
+                                    .map(LocationConfig::readLocation)
+                                    .toList();
+                    playerSpawnLocations.putAll(
+                            SpawnScatterUtil.allocate(
+                                    anchors,
+                                    ids,
+                                    slot.captureGameGeneration() + arena,
+                                    SpawnScatterUtil.Mode.DISTINCT_FLOOR,
+                                    at ->
+                                            boxes.get(arena).contains(at.toVector())
+                                                    && (config.getEliminationY() == null
+                                                            || at.getY()
+                                                                    >= config.getEliminationY())));
+                });
     }
 
     public TNTRunSession(SessionContext<TNTRunConfig> request) {

@@ -91,4 +91,32 @@ class RiptideIntroductionLessonTest {
                 plan.levels().get(5).step() - 4
                         > RiptideIntroductionLesson.stepAt(Stage.RHYTHM.start()));
     }
+
+    @Test
+    void embeddedLessonSeparatesSpectatorBoundsFromRaceInSameWorld() throws Exception {
+        var world =
+                ink.ziip.championshipscore.support.TestObjects.proxy(
+                        org.bukkit.World.class, (p, m, a) -> "run_riptiderush_test");
+        var id =
+                ink.ziip.championshipscore.spi.world.MapTemplateId.system(
+                        ink.ziip.championshipscore.spi.game.GameTypeEnum.RiptideRush,
+                        "_introduction");
+        var location =
+                new ink.ziip.championshipscore.core.config.location.ConfiguredLocation(
+                        null, .5, 70, .5, 0, 0);
+        var cell =
+                new ink.ziip.championshipscore.core.world.template.GridCellBinding(
+                        id, 4096, -512, 1);
+        var start = RiptideIntroductionSession.projectedSpawn(world, location, cell);
+        var lesson = new RiptideIntroductionSession(null, null);
+        ink.ziip.championshipscore.support.TestObjects.set(
+                lesson, "geometry", RiptideIntroductionSession.lessonGeometry(start));
+        assertSame(world, lesson.spawn().getWorld());
+        assertEquals(4096.5, lesson.spawn().getX());
+        assertTrue(lesson.contains(lesson.spectatorSpawn()));
+        assertTrue(lesson.contains(lesson.spawn()));
+        assertFalse(
+                lesson.contains(RiptideIntroductionSession.projectedSpawn(world, location, null)));
+        assertFalse(lesson.contains(lesson.spawn().add(25, 0, 0)));
+    }
 }

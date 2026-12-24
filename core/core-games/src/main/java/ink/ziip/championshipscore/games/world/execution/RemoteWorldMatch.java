@@ -22,6 +22,8 @@ import ink.ziip.championshipscore.protocol.transport.PlayerRoutingGateway;
 import ink.ziip.championshipscore.protocol.transport.RouteReceipt;
 import ink.ziip.championshipscore.spi.game.world.RemoteWorldReservation;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -161,9 +163,17 @@ public final class RemoteWorldMatch {
         return release.releaseDue(now, events.lastActivityMillis());
     }
 
-    synchronized boolean routingExpired(long now, long limit) {
-        return (state() == MatchState.READY || state() == MatchState.ROUTING)
-                && seats.routingExpired(now, limit);
+    /** The reason this match can no longer leave routing, or null while it still may. */
+    @Nullable
+    synchronized String routingFailure(long now, long limit) {
+        return state() == MatchState.READY || state() == MatchState.ROUTING
+                ? seats.routingFailure(now, limit)
+                : null;
+    }
+
+    /** True while the formal transfer gate will route this reconnected player itself. */
+    public boolean claimReconnect(UUID id) {
+        return seats.claimReconnect(id);
     }
 
     public void confirmResourcesReleased() {
@@ -189,7 +199,23 @@ public final class RemoteWorldMatch {
                 scheduler,
                 reservation,
                 admission,
-                plugin.getTestSessionManager());
+                plugin.getTestSessionManager(),
+                this::formalBotGenerationForParticipant);
+    }
+
+    private long formalBotGenerationForParticipant(UUID playerId) {
+        if (plugin == null || playerId == null) return 0L;
+        var teams = plugin.getTeamManager();
+        if (teams == null) return 0L;
+        var team = teams.getTeamByPlayer(playerId);
+        if (team == null) return 0L;
+        long generation = plugin.formalBotSessionGeneration(playerId);
+        if (team.isBotTeam()) {
+            // Bots stay on the worker across multi-round Bingo/MineHunt matches, so Core's
+            // online session map is empty from round 2 onward; team.isBotTeam() is authoritative.
+            return generation > 0L ? generation : Math.max(1L, System.currentTimeMillis());
+        }
+        return teams.isTransientTeam(team) && generation > 0L ? generation : 0L;
     }
 
     public synchronized boolean markPreparing() {

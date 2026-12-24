@@ -1,11 +1,13 @@
 package ink.ziip.championshipscore.core.schedule;
 
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
+import ink.ziip.championshipscore.core.game.start.FormalCapacityCheck;
 import ink.ziip.championshipscore.core.game.start.GameStartArguments;
 import ink.ziip.championshipscore.core.game.start.GameStartRules;
 import ink.ziip.championshipscore.core.game.start.GameStartService;
@@ -15,11 +17,13 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
 /** Resolves formal-event map registration names from the single CCConfig contract. */
@@ -27,7 +31,12 @@ public final class FormalEventMapResolver {
     private FormalEventMapResolver() {}
 
     static EventStartSelection plan(RuntimePlugin plugin, GameStartArguments arguments) {
-        var service = new GameStartService(plugin);
+        return plan(plugin, arguments, ignored -> {});
+    }
+
+    static EventStartSelection plan(
+            RuntimePlugin plugin, GameStartArguments arguments, Consumer<String> warning) {
+        var service = new GameStartService(plugin, warning);
         var game = arguments.game();
         var teams = service.resolveEventTeams(arguments);
         var arenas = arguments.arenas();
@@ -47,7 +56,8 @@ public final class FormalEventMapResolver {
             candidates = List.of(requested);
         } else {
             var configured = plugin.getConfigurationManager().getCCConfig().formalEventMaps(game);
-            candidates = pool(plugin, game, configured);
+            candidates =
+                    fitting(plugin, game, configured, FormalCapacityCheck.roster(teams), arenas);
             automatic = automaticCapacitySelection(game, configured);
         }
         if (candidates.isEmpty())
@@ -64,9 +74,20 @@ public final class FormalEventMapResolver {
             try {
                 var targets = new HashMap<String, RoundMap>();
                 for (String name : new LinkedHashSet<>(rounds))
-                    targets.put(name, service.planMap(game, name, teams, arenas));
-                return new EventStartSelection(
-                        game, rounds.stream().map(targets::get).toList(), new EventRoster(teams));
+                    targets.put(
+                            name,
+                            service.planMap(game, name, teams, arenas, arguments.map() != null));
+                var resolved = rounds.stream().map(targets::get).toList();
+                if (game.pairedCopies()) {
+                    int batches =
+                            Math.ceilDiv(
+                                    teams.size() / 2,
+                                    resolved.getFirst().copies().indices().size());
+                    if (batches > 1)
+                        resolved =
+                                Collections.nCopies(resolved.size() * batches, resolved.getFirst());
+                }
+                return new EventStartSelection(game, resolved, new EventRoster(teams));
             } catch (IllegalArgumentException unavailable) {
                 if (!options.hasNext()) throw unavailable;
             }
@@ -80,28 +101,74 @@ public final class FormalEventMapResolver {
                         || game == GameTypeEnum.IAmNotARobot);
     }
 
-    public static boolean hasCapacity(RuntimePlugin plugin, GameTypeEnum game, int count) {
+    private static List<String> fitting(
+            RuntimePlugin plugin,
+            GameTypeEnum game,
+            List<String> configured,
+            FormalCapacityCheck roster,
+            ArenaSelection selection) {
         var manager = plugin.getGameManager().getAreaManager(game);
-        if (manager == null || count < 2) return false;
+        if (manager == null) return List.of();
+        return pool(plugin, game, configured).stream()
+                .filter(
+                        name -> {
+                            try {
+                                // A missing configured round is still an error, never silently
+                                // replace an unpublished map.
+                                if (manager.getMapConfig(name) == null)
+                                    return !configured.isEmpty();
+                                return roster.assess(manager, game, name, selection).fits();
+                            } catch (IllegalArgumentException | IllegalStateException invalid) {
+                                return false;
+                            }
+                        })
+                .toList();
+    }
+
+    public static boolean hasCapacity(RuntimePlugin plugin, GameTypeEnum game, int count) {
+        return hasCapacity(plugin, game, new FormalCapacityCheck(count, 4, count * 4));
+    }
+
+    public static boolean hasCapacity(
+            RuntimePlugin plugin, GameTypeEnum game, Collection<ChampionshipTeam> teams) {
+        return hasCapacity(plugin, game, FormalCapacityCheck.roster(teams));
+    }
+
+    private static boolean hasCapacity(
+            RuntimePlugin plugin, GameTypeEnum game, FormalCapacityCheck roster) {
+        var manager = plugin.getGameManager().getAreaManager(game);
+        if (manager == null || roster.teams() < 2) return false;
         var configured = plugin.getConfigurationManager().getCCConfig().formalEventMaps(game);
-        var candidates = pool(plugin, game, configured);
+        var candidates = fitting(plugin, game, configured, roster, ArenaSelection.auto());
         if (candidates.isEmpty()) return false;
         var targets = new StartTargets(slot -> true);
+        var active = new java.util.HashSet<ArenaSelection>();
         java.util.function.Predicate<String> ready =
                 name -> {
-                    if (!plugin.getPrepareSessionManager().canStart(game, name)) return false;
+                    if (manager.getMapConfig(name) == null
+                            || !plugin.getPrepareSessionManager().canStart(game, name))
+                        return false;
                     if (!game.pairedCopies() && !game.internalArenas()) return true;
                     try {
+                        var assessment = roster.assess(manager, game, name, ArenaSelection.auto());
+                        if (game.internalArenas()
+                                && !automaticCapacitySelection(game, configured)) {
+                            active.add(assessment.arenas());
+                            if (active.size() > 1) return false;
+                        }
                         targets.forEvent(
-                                game, manager.getMapInstances(name), count, ArenaSelection.auto());
+                                game,
+                                manager.getMapInstances(name),
+                                roster.teams(),
+                                assessment.arenas());
                         return true;
                     } catch (IllegalArgumentException | IllegalStateException unavailable) {
                         return false;
                     }
                 };
-        if (automaticCapacitySelection(game, configured))
-            return candidates.stream().anyMatch(ready);
-        return roundMaps(game, candidates, count).stream().distinct().allMatch(ready);
+        return automaticCapacitySelection(game, configured)
+                ? candidates.stream().anyMatch(ready)
+                : roundMaps(game, candidates, roster.teams()).stream().distinct().allMatch(ready);
     }
 
     static List<String> roundMaps(GameTypeEnum game, List<String> selected, int teamCount) {
@@ -145,12 +212,7 @@ public final class FormalEventMapResolver {
     public static List<String> selectableMaps(RuntimePlugin plugin, GameTypeEnum game) {
         ArenaSlotManager<?, ?> manager = plugin.getGameManager().getAreaManager(game);
         if (manager == null) return List.of();
-        var registered = manager.getAreaNameList();
-        if (game != GameTypeEnum.HotyCodyDusky) return registered;
-        var pool = plugin.getConfigurationManager().getCCConfig().formalEventMaps(game);
-        return registered.stream()
-                .filter(name -> pool.stream().anyMatch(name::equalsIgnoreCase))
-                .toList();
+        return manager.getAreaNameList();
     }
 
     /** Snapshots a map sequence in configured order, repeating it as needed for fixed rounds. */

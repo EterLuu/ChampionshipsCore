@@ -13,12 +13,12 @@ import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 
 import org.bukkit.GameMode;
-import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -146,10 +146,9 @@ public class GameManagerHandler extends BaseListener {
         player.setCanPickupItems(true);
         player.setSleepingIgnored(false);
 
-        World world = player.getWorld();
         if (!lobbyAvailable()) {
             warnLobbyUnavailable();
-        } else if (!world.equals(CCConfig.lobbyLocation().getWorld())) {
+        } else {
             plugin.getServer()
                     .getScheduler()
                     .runTask(
@@ -232,6 +231,17 @@ public class GameManagerHandler extends BaseListener {
         else if (actor.leaveOnDisconnect()) games.leaveSpectating(player);
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onArenaTeleport(PlayerTeleportEvent event) {
+        plugin.getGameManager().getSpectatorManager().guardTeleport(event);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onArenaWorldChanged(PlayerChangedWorldEvent event) {
+        var player = event.getPlayer();
+        plugin.getGameManager().getSpectatorManager().arrived(player, player.getLocation());
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onLobbyDeparture(PlayerTeleportEvent event) {
         if (event.getTo() != null
@@ -242,7 +252,11 @@ public class GameManagerHandler extends BaseListener {
             var area = held != null ? held : games.getBasePlayerArea(player.getUniqueId());
             if (area != null) area.recovery().checkVoidLanding(player, held != null);
         }
-        if (event.getTo() == null || event.getFrom().getWorld() == event.getTo().getWorld()) return;
+        if (event.getTo() == null) return;
+        if (event.getFrom().getWorld() == event.getTo().getWorld()) {
+            plugin.getGameManager().getSpectatorManager().arrived(event.getPlayer(), event.getTo());
+            return;
+        }
         LobbyReturnLocations.remember(event.getPlayer(), event.getFrom(), CCConfig.lobbyLocation());
     }
 }

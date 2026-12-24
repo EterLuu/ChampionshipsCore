@@ -13,13 +13,12 @@ import java.util.stream.Collectors;
 
 class BasinLootTest {
     @Test
-    void tournamentPoolUsesFourteenDropsAndExtendedPoolAddsClockAndTotem() {
-        assertEquals(14, BasinLoot.pool(false).size());
+    void tournamentPoolExcludesPearlsAndExtendedPoolAddsClockAndTotem() {
+        assertEquals(13, BasinLoot.pool(false).size());
         assertEquals(
                 Set.of(
                         "MUSHROOM",
                         "CHORUS",
-                        "PEARL",
                         "HORN",
                         "TRIDENT",
                         "VEST",
@@ -32,9 +31,11 @@ class BasinLootTest {
                         "SLIME",
                         "COBWEB"),
                 BasinLoot.pool(false).stream().map(Enum::name).collect(Collectors.toSet()));
+        assertFalse(BasinLoot.pool(true).contains(BasinLoot.PEARL));
+        assertTrue(BasinLoot.pool(false, true).contains(BasinLoot.PEARL));
         assertEquals(30, BasinLoot.SLIME.cooldownTicks());
         assertEquals(10, BasinLoot.COBWEB.cooldownTicks());
-        assertEquals(16, BasinLoot.pool(true).size());
+        assertEquals(15, BasinLoot.pool(true).size());
         assertTrue(BasinLoot.pool(true).containsAll(BasinLoot.pool(false)));
         assertTrue(BasinLoot.pool(true).containsAll(List.of(BasinLoot.CLOCK, BasinLoot.TOTEM)));
         assertEquals(5, BasinLoot.SPAWN_INTERVAL);

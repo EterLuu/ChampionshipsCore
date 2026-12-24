@@ -186,7 +186,13 @@ public class PlayerManager extends BaseManager {
     public CompletionStage<PlayerIdentityMigrationResult> migrateApprovedName(
             @NotNull String oldName, @NotNull String newName, @Nullable UUID replacementUuid) {
         return plugin.getDatabaseManager()
-                .query(() -> playerDao.migrateNameChange(oldName, newName, replacementUuid))
+                .query(
+                        () -> {
+                            long rosterEpoch = plugin.getTeamManager().rosterEpoch();
+                            return playerDao
+                                    .migrateNameChange(oldName, newName, replacementUuid)
+                                    .withRosterEpoch(rosterEpoch);
+                        })
                 .thenApply(
                         migration -> {
                             if (!migration.successful()) return migration;
@@ -325,7 +331,12 @@ public class PlayerManager extends BaseManager {
         Object identityLock =
                 identityLocks[Math.floorMod(normalizedName.hashCode(), identityLocks.length)];
         synchronized (identityLock) {
-            result = playerDao.synchronizeIdentity(username, currentUuid);
+            // Read the epoch first: a roster change during the query must make this result stale.
+            long rosterEpoch = plugin.getTeamManager().rosterEpoch();
+            result =
+                    playerDao
+                            .synchronizeIdentity(username, currentUuid)
+                            .withRosterEpoch(rosterEpoch);
         }
 
         if (!result.successful()) {

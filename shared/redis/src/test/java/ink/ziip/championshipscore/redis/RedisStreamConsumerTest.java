@@ -99,7 +99,10 @@ class RedisStreamConsumerTest {
                 assertEquals(1, dead.size(), () -> failures.toString());
                 assertEquals(id, dead.getFirst().getBody().get("sourceEntryId"));
                 assertTrue(dead.getFirst().getBody().get("reason").startsWith("decode:"));
-                assertTrue(failures.isEmpty());
+                assertEquals(
+                        1,
+                        failures.size(),
+                        "A decode bug must be reported as well as dead-lettered");
             } finally {
                 commands.del(stream, stream + ":dead");
             }

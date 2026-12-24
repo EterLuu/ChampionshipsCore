@@ -64,7 +64,7 @@ record ParkourWarriorEvents(ParkourWarriorSession session) {
                 EventPriority.LOW,
                 event -> {
                     Player player = event.getPlayer();
-                    if (session.slot().notInArea(player.getLocation())) {
+                    if (session.slot().notInArea(event.getTo())) {
                         recover(event);
                         return;
                     }
@@ -88,11 +88,10 @@ record ParkourWarriorEvents(ParkourWarriorSession session) {
             return;
         }
 
-        Location location = player.getLocation();
-        if (session.slot().notInArea(location)) {
+        if (session.slot().notInArea(event.getTo())) {
             GameStageEnum stage = session.stage();
-            // An out-of-bounds runner is always restored to the course. Spectator mode is
-            // reserved for players who reach the final checkpoint.
+            if (session.terminal(player.getUniqueId()) || session.eliminateOnFailure(player))
+                return;
             if (stage == GameStageEnum.PREPARATION
                     || stage == GameStageEnum.COUNTDOWN
                     || stage == GameStageEnum.PROGRESS) {
@@ -110,6 +109,14 @@ record ParkourWarriorEvents(ParkourWarriorSession session) {
                 return;
             }
 
+            if (!event.isCancelled()
+                    && session.isGameplayParticipant(player)
+                    && (event.getCause() == EntityDamageEvent.DamageCause.VOID
+                            || event.getFinalDamage() >= player.getHealth())
+                    && session.eliminateOnFailure(player)) {
+                event.setCancelled(true);
+                return;
+            }
             Location location = player.getLocation();
             if (session.slot().notInArea(location)) {
                 return;

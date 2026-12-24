@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.riptiderush.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
+import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideColorFloorInventory;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideColorFloorRun;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideDodgeRun;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -14,7 +15,17 @@ import java.util.Locale;
 
 /** One rendering policy for the real game and its interactive lesson. */
 final class RiptidePresentation {
-    record Floor(Title title, Component actionbar) {}
+    record Floor(Title title, Component actionbar, Component bossBar, float progress) {}
+
+    static Component target(String template, RiptideColorFloorRun run) {
+        var block = RiptideColorFloorInventory.block(run);
+        return LegacyText.component(template.replace("%seconds%", seconds(run.remainingTicks())))
+                .replaceText(builder -> builder.matchLiteral("%block%").replacement(block));
+    }
+
+    static Component indicator(RiptideColorFloorRun run) {
+        return RiptideColorFloorInventory.indicator(run);
+    }
 
     private RiptidePresentation() {}
 
@@ -26,25 +37,22 @@ final class RiptidePresentation {
                                 : RiptideRushMessages.RIPTIDE_RUSH_FLOOR_TITLE.replace(
                                         "%seconds%", seconds(run.remainingTicks())));
         Component actionbar =
-                LegacyText.component(
-                                RiptideRushMessages.RIPTIDE_RUSH_FLOOR_ACTIONBAR
-                                        .replace("%round%", String.valueOf(run.roundNumber()))
-                                        .replace("%rounds%", String.valueOf(run.roundCount())))
-                        .replaceText(
-                                builder ->
-                                        builder.matchLiteral("%block%")
-                                                .replacement(
-                                                        Component.translatable(
-                                                                run.target().translationKey())));
+                target(
+                        RiptideRushMessages.RIPTIDE_RUSH_FLOOR_ACTIONBAR
+                                .replace("%round%", String.valueOf(run.roundNumber()))
+                                .replace("%rounds%", String.valueOf(run.roundCount())),
+                        run);
         return new Floor(
                 Title.title(
                         title,
-                        Component.empty(),
+                        indicator(run),
                         Title.Times.times(
                                 Duration.ZERO,
                                 Duration.ofMillis(run.preparing() ? 1500 : 350),
                                 Duration.ZERO)),
-                actionbar);
+                actionbar,
+                target(RiptideRushMessages.RIPTIDE_RUSH_FLOOR_BOSS_BAR, run),
+                run.progress());
     }
 
     static Component floorActionbar(Component target, boolean shieldExpired, boolean shieldBreak) {

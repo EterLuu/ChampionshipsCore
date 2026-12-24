@@ -57,7 +57,7 @@ public abstract class TemplateWorldFixture {
     final BlockingQueue<Runnable> queue = new LinkedBlockingQueue<>();
     protected WorldManager worlds;
     protected TemplateRuntimeService runtime;
-    Path source;
+    protected Path source;
     protected Server server;
 
     @BeforeEach

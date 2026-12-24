@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.manager.ConfigurationManager;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.listener.BootstrapAdmissionGate;
@@ -15,6 +16,7 @@ import ink.ziip.championshipscore.core.redis.RedisManager;
 import ink.ziip.championshipscore.games.bingo.BingoManager;
 import ink.ziip.championshipscore.games.world.execution.RemoteWorldManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.support.BundledYaml;
 
 import org.bukkit.Server;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
@@ -56,6 +58,8 @@ class BootstrapReadinessTest {
         set(plugin, "services", services);
         set(plugin, "isEnabled", true);
         set(plugin, "teamManager", allocate(TeamManager.class));
+        set(plugin.getTeamManager(), "cachedTeams", new java.util.concurrent.ConcurrentHashMap<>());
+        set(plugin, "configurationManager", new ConfigurationManager(plugin));
         set(plugin, "pendingNameChanges", new ArrayList<>());
         gate = new BootstrapAdmissionGate(plugin::isBootstrapReady);
         set(plugin, "admissionGate", gate);
@@ -183,5 +187,25 @@ class BootstrapReadinessTest {
         obsolete.run();
         assertDenied();
         assertTrue(logs.isEmpty());
+    }
+
+    @Test
+    void badFormalPoolWarnsOnceAndStillOpensTheAdmissionGate() throws Exception {
+        start(false, Duration.ofSeconds(10));
+        var games = BundledYaml.load("games.yml");
+        games.set("games.SkyWars.formal-maps", List.of("missing_islands"));
+        plugin.getConfigurationManager().getGamesConfig().loadFromConfiguration(games);
+        maps.complete(null);
+        finish();
+        assertEquals(
+                1,
+                logs.stream()
+                        .filter(
+                                line ->
+                                        line.getLevel() == Level.WARNING
+                                                && line.getMessage()
+                                                        .contains(
+                                                                "SkyWars/missing_islands missing"))
+                        .count());
     }
 }

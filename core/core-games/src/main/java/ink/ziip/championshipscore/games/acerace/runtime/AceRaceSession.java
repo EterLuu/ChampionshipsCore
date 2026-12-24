@@ -61,6 +61,7 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
 
     final AceRaceLaunchPads launchPads;
     final AceRaceProgress raceProgress = new AceRaceProgress();
+    private Map<UUID, RaceStartAllocator.Seat> startSeats = Map.of();
     final Map<UUID, AceRaceTrackState> tracks = new HashMap<>();
     private final AceRacePresentation presentation;
     private final AceRaceEvents bindings = new AceRaceEvents(this);
@@ -129,6 +130,7 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         launchPads.stop();
         raceProgress.reset();
         tracks.clear();
+        startSeats = Map.of();
     }
 
     void clearTrackContact(UUID id) {
@@ -159,18 +161,45 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
     @Override
     public void prepareBout(int index) {
         Location start = config.getStartSpawnPoint();
-        slot.teleportAllPlayers(start);
+        startSeats =
+                RaceStartAllocator.allocate(
+                        start,
+                        getStartLine(),
+                        participants(),
+                        slot.captureGameGeneration(),
+                        at ->
+                                config.getAreaPos1() == null
+                                        || config.getAreaPos2() == null
+                                        || inside(at));
+        placeRacers(false);
         recovery.setMode(GameMode.ADVENTURE);
         recovery.resetParticipants();
         audience.preparation(AceRaceMessages.ACE_RACE_START_PREPARATION);
         startGameProgress();
     }
 
+    private void placeRacers(boolean launch) {
+        startSeats.forEach(
+                (id, seat) -> {
+                    var p = Bukkit.getPlayer(id);
+                    if (p != null && isGameplayParticipant(p))
+                        place(p, launch ? seat.launch() : seat.staging());
+                });
+    }
+
+    private void place(Player racer, Location at) {
+        if (!racer.teleport(at.clone()))
+            throw new IllegalStateException("Race start teleport cancelled");
+        racer.setFallDistance(0);
+        plugin.getMovementAuthority().setVelocity(racer, new Vector(), 5);
+    }
+
     private void startGameProgress() {
-        Location start = config.getStartSpawnPoint();
         raceProgress.reset();
         for (UUID uuid : participants()) {
-            tracks.put(uuid, new AceRaceTrackState(start, config.getStartFallY()));
+            tracks.put(
+                    uuid,
+                    new AceRaceTrackState(startSeats.get(uuid).launch(), config.getStartFallY()));
         }
         startFinalCountdown(
                 5,
@@ -181,6 +210,9 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
     }
 
     private void beginGameProgress() {
+        placeRacers(true);
+        long released = ServerTickClock.SERVER.nanos();
+        for (UUID id : startSeats.keySet()) raceProgress.startLap(id, released);
         bindings.progress(phaseEvents(GameStageEnum.PROGRESS));
         presentation.startProgress(roundTasks());
         launchPads.start();
@@ -597,7 +629,7 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
             } else {
                 player.setGameMode(GameMode.ADVENTURE);
                 if (stage() == GameStageEnum.COUNTDOWN)
-                    player.teleport(config.getStartSpawnPoint());
+                    place(player, startSeats.get(player.getUniqueId()).staging());
                 else returnToLatestRespawnPoint(player);
                 equipment.restoreRacerEquipment(player);
                 equipment.applyBaseSpeed(player, true);

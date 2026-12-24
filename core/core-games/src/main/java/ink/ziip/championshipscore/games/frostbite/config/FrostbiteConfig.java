@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.FourArenaConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -140,5 +141,11 @@ public final class FrostbiteConfig extends FourArenaConfig {
                         MessageConfig.codeText(
                                 "studio.games.FrostbiteFrenzy.validation.invalid-point", p));
         }
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        int players = FormalCapacity.distinct(spawnPoints) * Math.min(ARENA_COUNT, selectedArenas);
+        return new FormalCapacity(16, 4, players, "spawn-points");
     }
 }

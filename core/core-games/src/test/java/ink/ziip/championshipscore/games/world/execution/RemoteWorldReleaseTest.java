@@ -49,9 +49,9 @@ class RemoteWorldReleaseTest {
     @org.junit.jupiter.params.provider.EnumSource(
             value = MatchRunMode.class,
             names = {"GAME", "EVENT"})
-    void readyCommitsEvenWhenNobodyIsOnlineOrTheOnlyRouteFails(MatchRunMode mode) throws Exception {
+    void formalReadyCommitsWhenNobodyOnCoreHasToTravel(MatchRunMode mode) throws Exception {
+        UUID retained = UUID.randomUUID();
         UUID offline = UUID.randomUUID();
-        UUID disconnecting = UUID.randomUUID();
         var match = match(mode, false);
         var template = match.manifest();
         set(
@@ -72,13 +72,13 @@ class RemoteWorldReleaseTest {
                         template.deck(),
                         List.of(
                                 new TeamSnapshot(
-                                        1, "red", "red", "red", List.of(offline, disconnecting))),
+                                        1, "red", "red", "red", List.of(retained, offline))),
                         List.of(
                                 new PlayerSnapshot(
-                                        offline, "offline", ParticipantRole.PLAYER, 1, false, 0D),
+                                        retained, "staying", ParticipantRole.PLAYER, 1, false, 0D),
                                 new PlayerSnapshot(
-                                        disconnecting,
-                                        "leaving",
+                                        offline,
+                                        "offline",
                                         ParticipantRole.PLAYER,
                                         1,
                                         false,
@@ -93,15 +93,9 @@ class RemoteWorldReleaseTest {
                 proxy(
                         org.bukkit.Server.class,
                         (p, m, a1) ->
-                                m.getName().equals("getGlobalRegionScheduler")
-                                        ? scheduler
-                                        : m.getName().equals("getPlayer")
-                                                        && a1[0].equals(disconnecting)
-                                                ? proxy(
-                                                        org.bukkit.entity.Player.class,
-                                                        (p2, m2, a2) -> null)
-                                                : null);
+                                m.getName().equals("getGlobalRegionScheduler") ? scheduler : null);
         set(plugin, "server", server);
+        set(plugin, "logger", java.util.logging.Logger.getAnonymousLogger());
         set(
                 match,
                 "scheduler",
@@ -114,9 +108,7 @@ class RemoteWorldReleaseTest {
                 match,
                 "router",
                 (ink.ziip.championshipscore.protocol.transport.PlayerRoutingGateway)
-                        route ->
-                                CompletableFuture.failedFuture(
-                                        new IllegalStateException("disconnected")));
+                        route -> fail("Nobody on Core should travel"));
         set(
                 match,
                 "commands",
@@ -149,7 +141,7 @@ class RemoteWorldReleaseTest {
                                         MatchEventType.READY,
                                         Map.of(
                                                 "configHash", template.configHash(),
-                                                "retainedPlayers", offline.toString()),
+                                                "retainedPlayers", retained.toString()),
                                         Clock.systemUTC()))
                         .toCompletableFuture()
                         .join());
@@ -867,7 +859,8 @@ class RemoteWorldReleaseTest {
         var ready = dailyEvent(match, 1, MatchEventType.READY, first);
         assertTrue(match.apply(ready).toCompletableFuture().join());
         assertEquals(MatchState.ROUTING, match.state());
-        assertTrue(match.routingExpired(System.currentTimeMillis() + 2000L, 1000L));
+        assertEquals(
+                "arrival-timeout", match.routingFailure(System.currentTimeMillis() + 2000L, 1000L));
         assertTrue(
                 match.apply(dailyEvent(match, 2, MatchEventType.PLAYER_ARRIVED, first))
                         .toCompletableFuture()
@@ -1132,6 +1125,42 @@ class RemoteWorldReleaseTest {
                             .toCompletableFuture()
                             .join());
         }
+    }
+
+    @Test
+    void aTransferShortfallNamesItsReasonAndReleasesResourcesOnce() throws Exception {
+        var f = new FormalMatchFixture(MatchRunMode.EVENT, 8);
+        f.ready();
+        f.players.subList(0, 4).forEach(f::arrive);
+        assertNull(f.match.routingFailure(f.now, 1));
+        f.tick(45_000);
+        assertEquals("formal-arrival-shortfall", f.match.routingFailure(f.now, Long.MAX_VALUE));
+        assertEquals(f.players.subList(4, 8), f.match.pendingArrivalPlayers());
+        assertTrue(f.ticks.isEmpty());
+        assertTrue(f.commands.isEmpty());
+        assertFalse(f.match.claimReconnect(f.players.getLast()));
+
+        f.match.abortLocally();
+        assertNull(f.match.routingFailure(f.now, 1));
+        var released = new java.util.concurrent.atomic.AtomicInteger();
+        f.match.resourcesReleasedFuture().thenRun(released::incrementAndGet);
+        assertTrue(f.apply(MatchEventType.RELEASED, Map.of("worlds", "reset")));
+        f.match.confirmResourcesReleased();
+        f.match.confirmResourcesReleased();
+        assertEquals(1, released.get());
+        assertTrue(f.commands.isEmpty());
+    }
+
+    @Test
+    void anAbortDuringTheTransferStopsTheGate() throws Exception {
+        var f = new FormalMatchFixture(MatchRunMode.EVENT, 16);
+        f.ready();
+        assertEquals(8, f.routed.size());
+        f.match.abortLocally();
+        f.tick(35_000);
+        assertTrue(f.ticks.isEmpty());
+        assertEquals(8, f.routed.size());
+        assertTrue(f.commands.isEmpty());
     }
 
     @Test

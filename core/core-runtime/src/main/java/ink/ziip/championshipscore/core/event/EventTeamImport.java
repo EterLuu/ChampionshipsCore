@@ -21,7 +21,16 @@ public record EventTeamImport(@NotNull Event event, @NotNull List<Team> teams) {
             @NotNull String name,
             @NotNull String colorName,
             @NotNull String colorHex,
-            @NotNull List<Member> members) {}
+            @Nullable String kind,
+            @NotNull List<Member> members) {
+        public Team(
+                @NotNull String name,
+                @NotNull String colorName,
+                @NotNull String colorHex,
+                @NotNull List<Member> members) {
+            this(name, colorName, colorHex, null, members);
+        }
+    }
 
     public record Member(@NotNull String username, @NotNull String uuid, boolean isSubstitute) {
         public Member(@NotNull String username, @NotNull String uuid) {

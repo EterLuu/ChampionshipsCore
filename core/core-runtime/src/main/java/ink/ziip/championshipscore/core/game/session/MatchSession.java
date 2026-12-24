@@ -252,7 +252,7 @@ public abstract class MatchSession<C extends BaseGameConfig>
         if (venue() instanceof TeamLaneVenue || hasTeamBaseMenu()) {
             for (int i = 0; i < teams.size(); i++)
                 if (teams.get(i).getMembers().contains(player))
-                    return hasTeamBaseMenu() ? i : activeSubArenas.get(i);
+                    return hasTeamBaseMenu() ? i : activeSubArenas.get(i % activeSubArenas.size());
         }
         return -1;
     }

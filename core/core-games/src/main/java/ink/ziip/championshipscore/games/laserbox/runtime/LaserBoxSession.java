@@ -741,9 +741,19 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         restoreNameTags();
     }
 
+    @Override
+    public void showSpectatorOverlay(Player viewer) {
+        if (nameTags != null) nameTags.showSpectator(viewer);
+    }
+
+    @Override
+    public void clearSpectatorOverlay(Player viewer) {
+        if (nameTags != null) nameTags.restore(viewer.getUniqueId());
+    }
+
     private void hideNameTags() {
         restoreNameTags();
-        nameTags = new LaserNameTags(plugin);
+        nameTags = new LaserNameTags(plugin, slot, teams());
         nameTags.refresh(participants());
     }
 
@@ -766,6 +776,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
 
     @Override
     protected void onClose() {
+        restoreNameTags();
         try {
             if (slot.isDisposed()) resetArena();
         } finally {

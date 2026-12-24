@@ -94,6 +94,21 @@ class TNTRunTerrainTest {
         }
     }
 
+    @Test
+    void releaseGracePrecedesFirstSampleAndEightTickDelay() throws Exception {
+        for (Integer grace : Arrays.asList(null, 3)) {
+            try (var f = new Fixture(grace)) {
+                f.start();
+                f.floor.advance(grace == null ? 25 : grace);
+                assertEquals(0, f.floor.locationReads);
+                f.floor.advance(8);
+                assertTrue(f.floor.changes.isEmpty());
+                f.floor.step();
+                assertEquals(2, f.floor.changes.size());
+            }
+        }
+    }
+
     private static final class Area extends TNTRunSession {
         private Area() {
             super(null);
@@ -107,6 +122,10 @@ class TNTRunTerrainTest {
         final Area area = InstanceFixture.isolated(Area.class);
 
         Fixture() throws Exception {
+            this(0);
+        }
+
+        Fixture(Integer grace) throws Exception {
             var plugin = allocate(TestPlugin.class);
             set(plugin, "server", floor.server);
             set(plugin, "isEnabled", true);
@@ -122,6 +141,7 @@ class TNTRunTerrainTest {
             var config = new TNTRunConfig(plugin, "test");
             set(config, "configuration", new YamlConfiguration());
             config.bindActiveRuntimeWorld("grid");
+            config.setFloorGraceTicks(grace);
             config.setCopies(2);
             config.setCopySize(new Vector(16, 96, 16));
             config.setCopyLayoutOrigin(new Vector());

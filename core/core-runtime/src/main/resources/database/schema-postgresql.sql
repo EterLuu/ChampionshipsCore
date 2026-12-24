@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS teams
     name VARCHAR(255) NOT NULL,
     colorName VARCHAR(16) NOT NULL,
     colorCode VARCHAR(255) NOT NULL,
+    entrantKind VARCHAR(16) NOT NULL DEFAULT 'HUMAN',
     PRIMARY KEY (id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_teams_name ON teams (LOWER(name));
@@ -211,6 +212,7 @@ CREATE TABLE IF NOT EXISTS cc_active_event
     archived BOOLEAN NOT NULL DEFAULT FALSE,
     gamesJson TEXT NOT NULL,
     roundMultipliersJson TEXT NOT NULL,
+    finaleJson TEXT NULL,
     updatedAt BIGINT NOT NULL,
     PRIMARY KEY (id)
 );

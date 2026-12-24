@@ -91,19 +91,13 @@ class RiptideSpawnTest {
         var roster = new ArrayList<>(players.keySet());
         var teams = new ArrayList<ChampionshipTeam>();
         var expected = new HashMap<UUID, Location>();
-        var positions =
-                List.of(
-                        g.centerAt(0).add(-2D, 0D, -2D),
-                        g.centerAt(0).add(2D, 0D, -2D),
-                        g.centerAt(0).add(-2D, 0D, 2D),
-                        g.centerAt(0).add(2D, 0D, 2D));
         for (int teamIndex = 0; teamIndex < 2; teamIndex++) {
             var members = new HashSet<UUID>();
             members.add(new UUID(0, -1 - teamIndex)); // Not selected for this round.
             for (int index = 0; index < teamSize; index++) {
                 UUID id = roster.get(index * 2 + teamIndex);
                 members.add(id);
-                expected.put(id, positions.get(index));
+                expected.put(id, g.deckSpawn(index * 2 + teamIndex));
             }
             var team = allocate(ChampionshipTeam.class);
             set(team, "members", members);
@@ -138,6 +132,7 @@ class RiptideSpawnTest {
             assign.setAccessible(true);
             assign.invoke(area);
             assertEquals(expected, spawns, "Offline participants also reserve a personal spawn");
+            assertEquals(roster.size(), spawns.values().stream().distinct().count());
             assertFalse(targets.containsKey(returning));
             online.put(returning, players.get(returning));
             area.teleportPlayerToSpawnPoint(players.get(returning));

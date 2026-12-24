@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
 import ink.ziip.championshipscore.core.game.arena.ConfiguredArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
@@ -125,6 +126,21 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
 
     @ConfigOption(path = "ceiling-offset", nullable = true)
     private Integer ceilingOffset;
+
+    @ConfigOption(path = "item-allowlist", nullable = true)
+    private List<String> itemAllowlist;
+
+    public boolean pearlEnabled() {
+        return itemAllowlist != null && itemAllowlist.stream().anyMatch("PEARL"::equalsIgnoreCase);
+    }
+
+    public int maxPlayableHeightAboveOrigin() {
+        return ceilingOffset == null ? 12 : ceilingOffset;
+    }
+
+    public boolean belowCeiling(double originY, double feetY) {
+        return feetY < originY + maxPlayableHeightAboveOrigin();
+    }
 
     @ConfigOption(path = "replication.bounds")
     private List<Map<String, Object>> copyBounds = new ArrayList<>();
@@ -294,5 +310,30 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
         return this.getPlayerSpawnPoint();
+    }
+
+    @ConfigOption(path = "formal-max-players-per-arena", nullable = true)
+    private Integer formalMaxPlayersPerArena;
+
+    @Override
+    public FormalCapacity formalCapacity(int selectedArenas) {
+        int available =
+                spawnPoints != null && !spawnPoints.isEmpty()
+                        ? Math.min(copies, FormalCapacity.distinct(spawnPoints))
+                        : copySpawn == null ? 0 : copies;
+        int limit = formalMaxPlayersPerArena == null ? 16 : formalMaxPlayersPerArena;
+        return FormalCapacity.players(
+                (long) Math.min(available, selectedArenas) * limit,
+                available < selectedArenas
+                        ? "replication.spawn / spawn-points"
+                        : "formal-max-players-per-arena × replication.count");
+    }
+
+    @Override
+    public FormalCapacity formalCapacity(List<Integer> selected) {
+        if ((spawnPoints != null && !spawnPoints.isEmpty())
+                && !FormalCapacity.distinctSelected(spawnPoints, selected))
+            return FormalCapacity.players(0, "spawn-points");
+        return formalCapacity(selected.size());
     }
 }

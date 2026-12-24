@@ -2,13 +2,16 @@ package ink.ziip.championshipscore.api.team;
 
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.command.MainCommand;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.database.team.TeamDaoImpl;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.player.entry.PlayerIdentityMigrationResult;
 import ink.ziip.championshipscore.core.player.identity.PlayerUuidLookupException;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.redis.sync.DatabaseSyncDomain;
+import ink.ziip.championshipscore.core.schedule.FormalMapAudit;
 import ink.ziip.championshipscore.core.team.entry.FormalTeamSnapshot;
 import ink.ziip.championshipscore.core.team.entry.TeamImportEntry;
 import ink.ziip.championshipscore.core.team.entry.TeamMemberEntry;
@@ -31,6 +34,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -59,6 +63,25 @@ public class TeamManager extends BaseManager {
     }
 
     private static final String DAILY_LOBBY_TEAM_ID = "ccd_lobby";
+    private static final long[] RECONCILE_RETRY_TICKS = {20L, 100L, 300L};
+
+    /** Advances whenever the database roster may differ from what an earlier query returned. */
+    private final AtomicLong rosterEpoch = new AtomicLong();
+
+    private final AtomicLong rosterReads = new AtomicLong();
+
+    // Server thread only.
+    private long appliedRosterRead;
+    private boolean reconcileRunning;
+    private boolean reconcileAgain;
+    private boolean reconcileOnRelease;
+
+    public void retryDeferredRoster() {
+        if (!reconcileOnRelease) return;
+        reconcileOnRelease = false;
+        requestReconcile();
+    }
+
     private final ConcurrentHashMap<UUID, ChampionshipTeam> formalTeamByPlayer =
             new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ChampionshipTeam> cachedTeams =
@@ -167,21 +190,76 @@ public class TeamManager extends BaseManager {
                                 .thenCompose(
                                         replaced ->
                                                 replaced
-                                                        ? publishImport(work)
+                                                        ? publishImport(work, roster)
                                                         : CompletableFuture.completedFuture(
                                                                 false)));
     }
 
-    private CompletionStage<Boolean> publishImport(TeamEdit work) {
+    private CompletionStage<Boolean> publishImport(TeamEdit work, List<TeamImportEntry> roster) {
         return refreshFormalTeams(work.token)
+                .thenCompose(ignored -> work.onMain(() -> importCoverage(roster).complete()))
+                .thenCompose(
+                        complete ->
+                                complete
+                                        ? CompletableFuture.completedFuture(null)
+                                        : refreshFormalTeams(work.token))
                 .thenCompose(ignored -> plugin.getRankManager().refreshFromDatabase())
                 .thenCompose(
                         ignored ->
                                 work.onMain(
                                         () -> {
+                                            logImportCoverage(importCoverage(roster));
                                             publishTeamChange("event-teams-imported");
+                                            FormalMapAudit.run(plugin);
                                             return true;
                                         }));
+    }
+
+    /**
+     * How much of an imported roster the running server recognises.
+     *
+     * @param online imported players connected to this server
+     * @param missing imported names without a formal team
+     */
+    public record ImportCoverage(int expected, int online, List<String> missing) {
+        public ImportCoverage {
+            missing = List.copyOf(missing);
+        }
+
+        public int present() {
+            return expected - missing.size();
+        }
+
+        public boolean complete() {
+            return missing.isEmpty();
+        }
+    }
+
+    public ImportCoverage importCoverage(@NotNull List<TeamImportEntry> roster) {
+        int expected = 0, online = 0;
+        var missing = new ArrayList<String>();
+        for (var entry : roster) {
+            for (var member : entry.members()) {
+                expected++;
+                if (Bukkit.getPlayer(member.uuid()) != null) online++;
+                var team = getFormalTeamByPlayer(member.uuid());
+                if (team == null || !team.getName().equals(entry.name()))
+                    missing.add(member.username());
+            }
+        }
+        return new ImportCoverage(expected, online, missing);
+    }
+
+    private void logImportCoverage(ImportCoverage coverage) {
+        String summary =
+                "Imported roster is live for "
+                        + coverage.present()
+                        + "/"
+                        + coverage.expected()
+                        + " players, online="
+                        + coverage.online();
+        if (coverage.complete()) plugin.getLogger().info(summary);
+        else plugin.getLogger().severe(summary + ", missing=" + coverage.missing());
     }
 
     @Override
@@ -210,45 +288,148 @@ public class TeamManager extends BaseManager {
         return refreshFormalTeams(token);
     }
 
+    /** Epoch to capture before reading a membership that will be applied to this cache later. */
+    public long rosterEpoch() {
+        return rosterEpoch.get();
+    }
+
+    private record RosterRead(long sequence, List<FormalTeamSnapshot> teams) {}
+
     private CompletionStage<Void> refreshFormalTeams(LifecycleTasks.Token token) {
-        return token.supply(teamDaoImpl::readRoster)
+        return token.supply(
+                        () ->
+                                new RosterRead(
+                                        rosterReads.incrementAndGet(), teamDaoImpl.readRoster()))
                 .thenCompose(
-                        snapshots ->
+                        read ->
                                 token.dispatch(
                                         task -> scheduler.runTask(plugin, task),
-                                        () -> applyFormalTeamSnapshots(snapshots)));
+                                        () -> applyRosterRead(read.sequence(), read.teams())));
+    }
+
+    /** A read that started before the last applied one may describe an older roster. */
+    void applyRosterRead(long sequence, List<FormalTeamSnapshot> snapshots) {
+        if (sequence <= appliedRosterRead) return;
+        appliedRosterRead = sequence;
+        applyFormalTeamSnapshots(snapshots);
+    }
+
+    /**
+     * Rereads the roster after a login result went stale. Requests made while a read is running
+     * share one more read.
+     */
+    private void requestReconcile() {
+        if (reconcileRunning) {
+            reconcileAgain = true;
+            return;
+        }
+        LifecycleTasks.Token token;
+        try {
+            token = teamTasks.token();
+        } catch (java.util.concurrent.CancellationException stopped) {
+            return;
+        }
+        reconcileRunning = true;
+        reconcile(token, 0);
+    }
+
+    private void reconcile(LifecycleTasks.Token token, int attempt) {
+        reconcileAgain = false;
+        refreshFormalTeams(token)
+                .handle((ignored, failure) -> Optional.ofNullable(failure))
+                .thenCompose(
+                        failure ->
+                                token.dispatch(
+                                        task -> scheduler.runTask(plugin, task),
+                                        () -> reconciled(token, attempt, failure.orElse(null))));
+    }
+
+    private void reconciled(LifecycleTasks.Token token, int attempt, @Nullable Throwable failure) {
+        if (failure == null) {
+            if (reconcileAgain) reconcile(token, 0);
+            else reconcileRunning = false;
+            return;
+        }
+        if (attempt < RECONCILE_RETRY_TICKS.length) {
+            plugin.getLogger()
+                    .log(Level.WARNING, "Formal roster reconcile failed, retrying", failure);
+            scheduler.runTaskLater(
+                    plugin,
+                    () -> {
+                        if (token.isCurrent()) reconcile(token, attempt + 1);
+                    },
+                    RECONCILE_RETRY_TICKS[attempt]);
+            return;
+        }
+        reconcileRunning = false;
+        plugin.getLogger()
+                .log(Level.SEVERE, "Formal roster reconcile failed after every retry", failure);
+        String message = MessageConfig.codeText("team.reconcile-failed");
+        for (Player player : Bukkit.getOnlinePlayers())
+            if (player.hasPermission(MainCommand.ADMIN_PERMISSION))
+                CoreMessages.sendAdminError(player, message);
+    }
+
+    private static boolean matches(ChampionshipTeam team, FormalTeamSnapshot snapshot) {
+        return team.getEntrantKind() == snapshot.entrantKind()
+                && team.getMembers().equals(snapshot.members().keySet())
+                && team.getTeamMemberEntries().stream()
+                        .allMatch(
+                                member ->
+                                        member.getUsername()
+                                                        .equals(
+                                                                snapshot.members()
+                                                                        .get(member.getUuid()))
+                                                && member.isSubstitute()
+                                                        == snapshot.substitutes()
+                                                                .contains(member.getUuid()));
     }
 
     private void applyFormalTeamSnapshots(List<FormalTeamSnapshot> snapshots) {
         Set<UUID> changedMembers = new HashSet<>();
+        Set<UUID> admitted = new HashSet<>();
+        boolean changedRoster = false;
         synchronized (cachedTeams) {
+            var previous = Set.copyOf(formalTeamByPlayer.keySet());
             var update =
                     FormalRosterUpdate.plan(
                             cachedTeams.values(),
                             snapshots,
-                            team ->
-                                    pendingTeamIds.contains(team.getId())
-                                            || plugin.getGameManager().isTeamInUse(team),
+                            team -> pendingTeamIds.contains(team.getId()) || deferIfInUse(team),
                             pendingTeamNames,
                             pendingTeamColors);
             for (var old : update.remove()) {
+                changedRoster = true;
                 removeFormalTeam(old);
                 changedMembers.addAll(old.getMembers());
                 unregister(old.getTeam());
             }
             for (var snapshot : update.apply()) {
                 ChampionshipTeam team = getTeamById(snapshot.id());
+                changedRoster |= team == null || !matches(team, snapshot);
                 if (team == null) {
                     cachedTeams.put(snapshot.name(), createFormalTeam(snapshot));
                     changedMembers.addAll(snapshot.members().keySet());
                 } else {
+                    team.setEntrantKind(snapshot.entrantKind());
                     reconcileFormalMembers(
                             team, snapshot.members(), snapshot.substitutes(), changedMembers);
                 }
             }
+            if (changedRoster) rosterEpoch.incrementAndGet();
+            for (UUID id : formalTeamByPlayer.keySet())
+                if (!previous.contains(id)) admitted.add(id);
         }
+        if (changedRoster) ballotInputsChanged();
         for (UUID playerId : changedMembers)
-            plugin.getVisibilityManager().reconcilePlayer(playerId);
+            if (admitted.contains(playerId)) reconcileMemberAfterTeamChange(playerId);
+            else plugin.getVisibilityManager().reconcilePlayer(playerId);
+    }
+
+    private boolean deferIfInUse(ChampionshipTeam team) {
+        if (!plugin.getGameManager().isTeamInUse(team)) return false;
+        reconcileOnRelease = true;
+        return true;
     }
 
     private void removeFormalTeam(ChampionshipTeam team) {
@@ -269,7 +450,7 @@ public class TeamManager extends BaseManager {
                         snapshot.colorName(),
                         snapshot.colorCode(),
                         nativeEntries,
-                        Team.OptionStatus.ALWAYS);
+                        Team.OptionStatus.NEVER);
         snapshot.members()
                 .forEach(
                         (uuid, username) ->
@@ -281,6 +462,7 @@ public class TeamManager extends BaseManager {
                         snapshot.name(),
                         snapshot.colorName(),
                         snapshot.colorCode(),
+                        snapshot.entrantKind(),
                         snapshot.members(),
                         snapshot.substitutes(),
                         scoreboardTeam);
@@ -337,6 +519,10 @@ public class TeamManager extends BaseManager {
         pendingMemberNames.clear();
         pendingTeamIds.clear();
         replacingRoster = false;
+        reconcileRunning = false;
+        reconcileAgain = false;
+        reconcileOnRelease = false;
+        rosterEpoch.incrementAndGet();
     }
 
     public List<ChampionshipTeam> getTeamList() {
@@ -494,7 +680,7 @@ public class TeamManager extends BaseManager {
                     "Daily lobby identity must be updated on the server thread");
         Team lobbyTeam =
                 nativeTeams.getOrCreateTeam(
-                        DAILY_LOBBY_TEAM_ID, "DAILY", "white", "#ffffff", Team.OptionStatus.ALWAYS);
+                        DAILY_LOBBY_TEAM_ID, "DAILY", "white", "#ffffff", Team.OptionStatus.NEVER);
         dailyLobbyNativeTeam.own(lobbyTeam);
         dailyLobbyNativeTeam.assign(player.getUniqueId(), player.getName(), lobbyTeam);
     }
@@ -592,6 +778,14 @@ public class TeamManager extends BaseManager {
         if (!migration.successful()) return;
 
         synchronized (cachedTeams) {
+            if (migration.rosterEpoch() != rosterEpoch.get()) {
+                // The roster moved on after this login read it. Never edit the cache from that
+                // result.
+                requestReconcile();
+                if (getFormalTeamByPlayer(migration.currentUuid()) != null)
+                    endSpectating(migration.currentUuid());
+                return;
+            }
             var membership = migration.membership();
             ChampionshipTeam resolved =
                     membership == null ? null : getTeamById(membership.teamId());
@@ -619,11 +813,8 @@ public class TeamManager extends BaseManager {
                             .toList();
             // A pre-login result can arrive after an event or a member mutation has started.
             // Reconciliation will apply any changes once these teams are released.
-            if (affected.stream()
-                    .anyMatch(
-                            team ->
-                                    isMutationPending(team)
-                                            || plugin.getGameManager().isTeamInUse(team))) return;
+            if (affected.stream().anyMatch(team -> isMutationPending(team) || deferIfInUse(team)))
+                return;
             for (var team : affected) {
                 for (var member : team.getTeamMemberEntries()) {
                     if (!aliases.contains(member.getUuid())) continue;
@@ -635,7 +826,10 @@ public class TeamManager extends BaseManager {
                     team.getTeam().removeEntry(member.getUsername());
                 }
             }
-            if (resolved == null) return;
+            if (resolved == null) {
+                if (!affected.isEmpty()) ballotInputsChanged();
+                return;
+            }
             resolved.addMember(
                     migration.currentUuid(), migration.username(), membership.substitute());
             formalTeamByPlayer.put(migration.currentUuid(), resolved);
@@ -643,9 +837,8 @@ public class TeamManager extends BaseManager {
                 resolved.getTeam().addEntry(migration.username());
         }
 
-        Player player = Bukkit.getPlayer(migration.currentUuid());
-        if (player != null) plugin.getGameManager().leaveSpectating(player);
-        else plugin.getGameManager().removeSpectator(migration.currentUuid());
+        ballotInputsChanged();
+        endSpectating(migration.currentUuid());
     }
 
     @Nullable
@@ -706,6 +899,8 @@ public class TeamManager extends BaseManager {
         if (invalid != null) return CompletableFuture.completedFuture(invalid);
         if (getFormalTeamByPlayer(lookup.id()) != null)
             return CompletableFuture.completedFuture(MemberAddResult.ALREADY_MEMBER);
+        if (violatesPureTeamKind(team, lookup.id(), username))
+            return CompletableFuture.completedFuture(MemberAddResult.IDENTITY_CONFLICT);
         return edit.write(
                 () -> insertMember(team.getId(), lookup.id(), username),
                 result -> {
@@ -774,6 +969,10 @@ public class TeamManager extends BaseManager {
         ChampionshipTeam currentTeam = getFormalTeamByPlayer(uuid);
         if (currentTeam == targetTeam)
             return CompletableFuture.completedFuture(MemberMoveResult.SAME_TEAM);
+        if (currentTeam != null && currentTeam.isBotTeam() != targetTeam.isBotTeam())
+            return CompletableFuture.completedFuture(MemberMoveResult.FAILED);
+        if (violatesPureTeamKind(targetTeam, uuid, username))
+            return CompletableFuture.completedFuture(MemberMoveResult.FAILED);
         if (targetTeam.getMembers().size() >= CCConfig.TEAM_MAX_MEMBERS)
             return CompletableFuture.completedFuture(MemberMoveResult.TARGET_FULL);
         if (plugin.getGameManager().isTeamInUse(targetTeam)
@@ -814,6 +1013,11 @@ public class TeamManager extends BaseManager {
                                     publishTeamChange("team-member-moved");
                                     return MemberMoveResult.SUCCESS;
                                 }));
+    }
+
+    private boolean violatesPureTeamKind(ChampionshipTeam team, UUID playerId, String username) {
+        boolean isBot = plugin.isFormalBot(playerId) || plugin.isKnownBotUsername(username);
+        return team.isBotTeam() != isBot;
     }
 
     public enum MemberMoveResult {
@@ -918,6 +1122,7 @@ public class TeamManager extends BaseManager {
         synchronized (cachedTeams) {
             if (replacingRoster || !acquire.getAsBoolean())
                 return CompletableFuture.completedFuture(busy);
+            rosterEpoch.incrementAndGet();
         }
         CompletableFuture<T> result = token.future();
         CompletionStage<T> edit;
@@ -933,6 +1138,7 @@ public class TeamManager extends BaseManager {
                                 () -> {
                                     synchronized (cachedTeams) {
                                         release.run();
+                                        rosterEpoch.incrementAndGet();
                                     }
                                 });
                     } catch (java.util.concurrent.CancellationException stopped) {
@@ -944,10 +1150,14 @@ public class TeamManager extends BaseManager {
         return result;
     }
 
-    private void reconcileMemberAfterTeamChange(UUID uuid) {
+    private void endSpectating(UUID uuid) {
         Player player = Bukkit.getPlayer(uuid);
         if (player != null) plugin.getGameManager().leaveSpectating(player);
         else plugin.getGameManager().removeSpectator(uuid);
+    }
+
+    private void reconcileMemberAfterTeamChange(UUID uuid) {
+        endSpectating(uuid);
         plugin.getVisibilityManager().reconcilePlayer(uuid);
     }
 
@@ -977,17 +1187,23 @@ public class TeamManager extends BaseManager {
         return LegacyText.translateColorCodes(stringBuilder.toString());
     }
 
-    public void setCollision(boolean collision) {
-        for (Team team : scoreboard.getTeams()) {
-            if (collision) {
-                team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.ALWAYS);
-            } else {
-                team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
-            }
-        }
+    public void restoreLobbyCollision(Player player) {
+        var member = getTeamByPlayer(player.getUniqueId());
+        Team team = scoreboard.getEntryTeam(player.getName());
+        if (team != null
+                && (DAILY_LOBBY_TEAM_ID.equals(team.getName())
+                        || member != null && team.equals(member.getTeam()))
+                && team.getOption(Team.Option.COLLISION_RULE) != Team.OptionStatus.NEVER)
+            team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
+    }
+
+    private void ballotInputsChanged() {
+        var votes = plugin.getVoteManager();
+        if (votes != null) votes.ballotInputsChanged();
     }
 
     private void publishTeamChange(String reason) {
+        ballotInputsChanged();
         plugin.getRedisManager().publishDatabaseChange(reason, DatabaseSyncDomain.TEAM);
     }
 }

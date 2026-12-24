@@ -404,7 +404,7 @@ class TNTRunFloorTrackerTest {
                             p -> p.getGameMode() != GameMode.SPECTATOR,
                             location -> true,
                             () -> current);
-            tracker.start();
+            tracker.start(0);
         }
 
         void step() {

@@ -82,8 +82,9 @@ class TeamDaoImplTest {
         int park = jdbc.sql.indexOf("UPDATE `teams` SET `name`=? WHERE `id`=? [\u0001import-4, 4]");
         int rename =
                 jdbc.sql.indexOf(
-                        "UPDATE `teams` SET `name`=?, `colorName`=?, `colorCode`=? WHERE `id`=?"
-                                + " [红队, red, #B02E26, 4]");
+                        "UPDATE `teams` SET `name`=?, `colorName`=?, `colorCode`=?,"
+                                + " `entrantKind`=? WHERE `id`=?"
+                                + " [红队, red, #B02E26, HUMAN, 4]");
         assertTrue(park >= 0 && rename > park);
         assertEquals(1, count(jdbc, "INSERT INTO `teams`"));
         assertEquals(List.of(4, 100), jdbc.memberTeamIds);

@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.game.instance.RoundTasks;
 import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.ReplicatedSpatialLayout;
+import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.core.game.venue.DualTrackPairedVenue;
 import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
@@ -65,6 +66,19 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
     private final int copyIndex;
     ParkourTagMatch match;
     private ChampionshipTeam matchWinner;
+    private final Map<UUID, Location> prepareSpawns = new HashMap<>();
+
+    private void prepareTeam(ChampionshipTeam team, Location anchor) {
+        var members = team.getMembers().stream().filter(this::contains).toList();
+        var positions =
+                SpawnScatterUtil.compact(
+                        anchor, members, slot.captureGameGeneration(), this::inside);
+        prepareSpawns.putAll(positions);
+        for (Player player : team.getOnlinePlayers()) {
+            var at = positions.get(player.getUniqueId());
+            if (at != null && isGameplayParticipant(player)) player.teleport(at.clone());
+        }
+    }
 
     boolean parkourTagGlowsActive;
 
@@ -197,8 +211,9 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
 
         recovery.setMode(GameMode.ADVENTURE);
         if (match != null) {
-            match.getRight().teleportAllPlayers(match.getRightPrepareSpot());
-            match.getLeft().teleportAllPlayers(match.getLeftPrepareSpot());
+            prepareSpawns.clear();
+            prepareTeam(match.getRight(), match.getRightPrepareSpot());
+            prepareTeam(match.getLeft(), match.getLeftPrepareSpot());
         }
 
         recovery.resetParticipants();
@@ -897,7 +912,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                             ? current.getRightPrepareSpot()
                             : current.getLeftPrepareSpot();
             if (target != null) {
-                player.teleport(target);
+                player.teleport(prepareSpawns.getOrDefault(player.getUniqueId(), target).clone());
                 player.setGameMode(GameMode.ADVENTURE);
                 return;
             }

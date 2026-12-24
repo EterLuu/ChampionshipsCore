@@ -223,7 +223,15 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
                 || new HashSet<>(participants).size() != participants.size()
                 || paired() && teams.size() != 2) return false;
         var selected = SubArenaSupport.resolve(this, pendingSelection(), teams.size());
-        validateSubArenas(selected, teams.size());
+        validateSubArenas(
+                selected, pendingSelection().capacityOverride() ? selected.size() : teams.size());
+        if (isFormalEventRun() && gameTypeEnum.internalArenas()) {
+            int round = getExecutionContext().roundNumber();
+            String name = mapDefinition().getConfigName();
+            var plan = plugin.getScheduleManager().selection(gameTypeEnum);
+            if (plan != null) plan.verifyArenas(round, name, selected);
+            plugin.getLogger().info("round=" + round + " map=" + name + " arenas=" + selected);
+        }
         var owner = currentRun();
         try {
             if (!beginLoading(
@@ -502,5 +510,9 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
     @Override
     public Map<ChampionshipTeam, Location> spectatorTeamBases() {
         return activeSession == null ? Map.of() : activeSession.spectatorTeamBases();
+    }
+
+    public final boolean hasCapacityOverride() {
+        return pendingSelection().capacityOverride();
     }
 }

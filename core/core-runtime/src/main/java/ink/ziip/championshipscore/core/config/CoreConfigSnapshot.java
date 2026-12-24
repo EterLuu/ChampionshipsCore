@@ -119,7 +119,8 @@ public record CoreConfigSnapshot(
             String proxyChannel,
             int readyTimeoutSeconds,
             int arrivalTimeoutSeconds,
-            int heartbeatTimeoutSeconds) {
+            int heartbeatTimeoutSeconds,
+            FormalTransferConfig formalTransfer) {
         public WorldGamesConfig {
             for (var mode : List.of(bingoExecutionMode, mineHuntExecutionMode))
                 if (!mode.equalsIgnoreCase("LOCAL") && !mode.equalsIgnoreCase("REMOTE"))
@@ -131,6 +132,33 @@ public record CoreConfigSnapshot(
                     || arrivalTimeoutSeconds < 1
                     || heartbeatTimeoutSeconds < 1)
                 throw new IllegalArgumentException("Invalid world-games worker configuration");
+        }
+    }
+
+    /** Pacing limits for moving a formal roster to the Worker. */
+    public record FormalTransferConfig(
+            int maxInFlight,
+            int attemptTimeoutSeconds,
+            int maxAttempts,
+            int stallTimeoutSeconds,
+            int hardTimeoutSeconds,
+            double minArrivalShare) {
+        public FormalTransferConfig {
+            if (maxInFlight < 1
+                    || maxInFlight > 64
+                    || attemptTimeoutSeconds < 5
+                    || attemptTimeoutSeconds > 300
+                    || maxAttempts < 1
+                    || maxAttempts > 10)
+                throw new IllegalArgumentException("Invalid world-games.formal-transfer attempts");
+            // A stall window shorter than one attempt would end the pass before any retry.
+            if (stallTimeoutSeconds <= attemptTimeoutSeconds
+                    || hardTimeoutSeconds < stallTimeoutSeconds
+                    || hardTimeoutSeconds > 1800)
+                throw new IllegalArgumentException("Invalid world-games.formal-transfer timeouts");
+            if (!(minArrivalShare > 0D && minArrivalShare <= 1D))
+                throw new IllegalArgumentException(
+                        "world-games.formal-transfer.min-arrival-share must be in (0, 1]");
         }
     }
 
@@ -240,7 +268,22 @@ public record CoreConfigSnapshot(
                         (String) values.get("world-games.proxy-channel"),
                         (int) values.get("world-games.ready-timeout-seconds"),
                         (int) values.get("world-games.arrival-timeout-seconds"),
-                        (int) values.get("world-games.heartbeat-timeout-seconds")),
+                        (int) values.get("world-games.heartbeat-timeout-seconds"),
+                        new FormalTransferConfig(
+                                (int) values.get("world-games.formal-transfer.max-in-flight"),
+                                (int)
+                                        values.get(
+                                                "world-games.formal-transfer.attempt-timeout-seconds"),
+                                (int) values.get("world-games.formal-transfer.max-attempts"),
+                                (int)
+                                        values.get(
+                                                "world-games.formal-transfer.stall-timeout-seconds"),
+                                (int)
+                                        values.get(
+                                                "world-games.formal-transfer.hard-timeout-seconds"),
+                                (double)
+                                        values.get(
+                                                "world-games.formal-transfer.min-arrival-share"))),
                 new GameplayConfig(
                         games.names(GamesConfigSnapshot.GameEntry::enabled),
                         (String) values.get("mode"),

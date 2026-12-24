@@ -617,6 +617,8 @@ public class GameManager extends BaseManager {
                         : Set.of();
         var released = participants.release(admission, exit, pending);
         released.forEach(CoreMessages::clearFeedback);
+        if (admission != null && !next && plugin.getTeamManager() != null)
+            plugin.getTeamManager().retryDeferredRoster();
         if (next) {
             for (UUID id : released) {
                 Player player = Bukkit.getPlayer(id);

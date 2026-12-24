@@ -6,7 +6,10 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.core.world.template.MatchWorld;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
+
+import org.bukkit.Location;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -17,7 +20,7 @@ final class ScheduleWorlds implements AutoCloseable {
     private final RuntimePlugin plugin;
     private final Set<MatchWorld> mounts = new LinkedHashSet<>();
     private final Map<Integer, MatchWorld> byRound = new HashMap<>();
-    private final Map<ArenaSlot<?>, org.bukkit.Location> waitingSpawns = new IdentityHashMap<>();
+    private final Map<ArenaSlot<?>, List<Location>> waitingSpawns = new IdentityHashMap<>();
     private final List<ArenaSlot<?>> rounds = new ArrayList<>();
     private final Set<ArenaChunkPreloader.ChunkTicket> tickets = new LinkedHashSet<>();
     private ArenaLease legacy = ArenaLease.empty();
@@ -40,34 +43,48 @@ final class ScheduleWorlds implements AutoCloseable {
             if (area.hasPublishedTemplate()) published.put(rounds.size(), area.templateId());
             else names.addAll(area.eventWorlds());
         }
-        boolean allConsumable = published.values().stream().allMatch(this::isConsumable);
-        grid =
-                allConsumable
-                        && rounds.size() > 1
-                        && switch (plan.game()) {
-                            case TGTTOS, TNTRun, SkyWars, SkyBlockle -> true;
-                            // Reuse the procedural arena when the same map cycles for all three
-                            // rounds.
-                            case FrostbiteConquest, FrostbiteFrenzy, RiptideRush ->
-                                    new HashSet<>(published.values()).size() > 1;
-                            default -> false;
-                        };
-        if (!names.isEmpty()) legacy = plugin.getWorldManager().virtualization().acquire(names);
-        if (grid && published.size() == rounds.size()) {
-            var composite = acquire(List.copyOf(published.values()));
-            published.keySet().forEach(round -> byRound.put(round, composite));
+        if (!published.isEmpty() && published.size() != rounds.size()
+                || published.isEmpty() && names.size() > 1 && rounds.size() > 1) {
+            var missing =
+                    plan.rounds().stream()
+                            .filter(r -> !manager.getArea(r.name()).hasPublishedTemplate())
+                            .findFirst()
+                            .orElseThrow();
+            throw new IllegalStateException(
+                    "Unpublished formal map "
+                            + plan.game().name()
+                            + "/"
+                            + missing.name()
+                            + " cannot mix worlds");
+        }
+        if (published.isEmpty()) {
+            if (!names.isEmpty()) legacy = plugin.getWorldManager().virtualization().acquire(names);
+            return legacy.ready();
+        }
+        var auxiliary = rounds.getFirst().formalAuxiliaryTemplates();
+        for (var id : auxiliary)
+            if (!plugin.getWorldManager().published(id))
+                throw new IllegalStateException("Unpublished formal lesson " + id);
+        var reset = RoundReset.forGame(plan.game());
+        var distinct = new LinkedHashSet<>(published.values());
+        boolean consumable = isConsumable(published.get(1));
+        if (distinct.stream().anyMatch(id -> isConsumable(id) != consumable))
+            throw new IllegalStateException("Mixed consumption modes " + distinct);
+        if (consumable) {
+            grid = rounds.size() > 1 && (reset == RoundReset.GRID_CELL || distinct.size() > 1);
+            var ids = grid ? List.copyOf(published.values()) : List.of(published.get(1));
+            var match = MatchWorld.acquire(plugin, ids, auxiliary);
+            mounts.add(match);
+            published.keySet().forEach(round -> byRound.put(round, match));
         } else {
-            // During migration keep legacy rounds on their own registered worlds. A published
-            // disposable grid cell can still be played once, even in a mixed rotation.
+            if (reset == RoundReset.GRID_CELL || !auxiliary.isEmpty())
+                throw new IllegalStateException("Disposable grid required for " + distinct);
             var pinned = new HashMap<MapTemplateId, MatchWorld>();
             published.forEach(
                     (round, id) ->
                             byRound.put(
                                     round,
-                                    grid
-                                            ? acquire(List.of(id))
-                                            : pinned.computeIfAbsent(
-                                                    id, key -> acquire(List.of(key)))));
+                                    pinned.computeIfAbsent(id, key -> acquire(List.of(key)))));
         }
         var ready = new ArrayList<CompletableFuture<Void>>();
         ready.add(legacy.ready());
@@ -99,16 +116,38 @@ final class ScheduleWorlds implements AutoCloseable {
     }
 
     void admitted(ArenaSlot<?> area, int current) {
-        if (area.usesTemplateWorld()) {
-            var spawn = area.getSpectatorSpawnLocation();
-            if (spawn != null) waitingSpawns.put(area, spawn.clone());
-        }
+        captureWaitingSpawns(area);
         warmNext(current);
     }
 
-    org.bukkit.Location waitingSpawn(ArenaSlot<?> area) {
-        var spawn = waitingSpawns.get(area);
-        return spawn == null ? null : spawn.clone();
+    void captureWaitingSpawns(ArenaSlot<?> area) {
+        var spawns =
+                area.spectatorArenaLocations().entrySet().stream()
+                        .sorted(Map.Entry.comparingByKey())
+                        .map(Map.Entry::getValue)
+                        .filter(Objects::nonNull)
+                        .map(Location::clone)
+                        .toList();
+        if (spawns.isEmpty())
+            spawns =
+                    area.namedSpectatorLocations().entrySet().stream()
+                            .sorted(Map.Entry.comparingByKey())
+                            .map(Map.Entry::getValue)
+                            .filter(Objects::nonNull)
+                            .map(Location::clone)
+                            .toList();
+        if (spawns.isEmpty()) {
+            var fallback = area.getSpectatorSpawnLocation();
+            if (fallback != null) spawns = List.of(fallback.clone());
+        }
+        if (!spawns.isEmpty()) waitingSpawns.put(area, spawns);
+    }
+
+    Location waitingSpawn(ArenaSlot<?> area, UUID id) {
+        var points = waitingSpawns.get(area);
+        return points == null
+                ? null
+                : points.get(Math.floorMod(id.hashCode(), points.size())).clone();
     }
 
     private void warmNext(int current) {
@@ -141,6 +180,34 @@ final class ScheduleWorlds implements AutoCloseable {
         } finally {
             legacy.close();
             mounts.forEach(MatchWorld::close);
+        }
+    }
+
+    enum RoundReset {
+        STATE_ONLY,
+        REBUILD_IN_PLACE,
+        GRID_CELL;
+
+        static RoundReset forGame(GameTypeEnum game) {
+            return switch (game) {
+                case TGTTOS, TNTRun, SkyWars, SkyBlockle -> GRID_CELL;
+                case RiptideRush, FrostbiteConquest, FrostbiteFrenzy, BuildMart -> REBUILD_IN_PLACE;
+                case HotyCodyDusky,
+                        LaserShowdown,
+                        ParkourTag,
+                        BattleBox,
+                        LaserBox,
+                        AceRace,
+                        ParkourWarrior,
+                        CraftingFeast,
+                        IAmNotARobot,
+                        Dodgebolt,
+                        SulfurSoccer,
+                        DragonEggCarnival,
+                        Bingo,
+                        MineHunt ->
+                        STATE_ONLY;
+            };
         }
     }
 }

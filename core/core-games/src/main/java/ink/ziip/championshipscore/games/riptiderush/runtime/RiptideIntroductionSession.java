@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaChunkPreloader;
 import ink.ziip.championshipscore.core.game.framework.PhaseGraph;
+import ink.ziip.championshipscore.core.world.template.GridCellBinding;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideIntroductionConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGenerator;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
@@ -25,7 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
 
-/** Owns one fixed teaching world and its chunk leases, never a parallel game-instance registry. */
+/** Owns the teaching footprint and its chunk tickets, including inside a formal match grid. */
 public final class RiptideIntroductionSession implements AutoCloseable {
     /** Marks every non-persistent lesson entity so a restart can sweep leftovers. */
     static final String TAG = "cc_riptide_introduction";
@@ -65,7 +66,14 @@ public final class RiptideIntroductionSession implements AutoCloseable {
         bind(null);
     }
 
+    private boolean embedded;
+
     public void bind(World mounted) {
+        bind(mounted, null);
+    }
+
+    public void bind(World mounted, GridCellBinding origin) {
+        embedded = origin != null;
         try {
             if (!config.isEnabled()) return;
             ConfiguredLocation spawn =
@@ -84,15 +92,8 @@ public final class RiptideIntroductionSession implements AutoCloseable {
                 if (world == null)
                     throw new IllegalStateException("Missing Riptide teaching world");
             }
-            Location start =
-                    new Location(
-                            world, spawn.x(), spawn.y(), spawn.z(), spawn.yaw(), spawn.pitch());
-            geometry =
-                    RiptideCourseGeometry.resolve(
-                            start,
-                            start.clone().add(0, 0, RiptideIntroductionLesson.COURSE_LENGTH),
-                            7,
-                            9);
+            Location start = projectedSpawn(world, spawn, origin);
+            geometry = lessonGeometry(start);
             if (geometry.floorY() + RiptideIntroductionBlueprint.MIN_HEIGHT
                             < start.getWorld().getMinHeight()
                     || geometry.floorY() + RiptideIntroductionBlueprint.MAX_HEIGHT
@@ -227,7 +228,7 @@ public final class RiptideIntroductionSession implements AutoCloseable {
     }
 
     private void finishBuild() {
-        prepareLighting(world(), null);
+        if (!embedded) prepareLighting(world(), null);
         // The moving deck strip is reserved for mechanics. Recover even after an abrupt shutdown
         // saved a moving raft or a painted floor; docks, water and authored decoration stay intact.
         for (int f = -geometry.halfLength();
@@ -241,8 +242,9 @@ public final class RiptideIntroductionSession implements AutoCloseable {
                                         : Material.AIR,
                                 false);
         for (var entity : world().getEntities())
-            if (entity.getScoreboardTags().contains(TAG)) entity.remove();
-        world().setSpawnLocation(geometry.centerAt(-10));
+            if (entity.getScoreboardTags().contains(TAG) && contains(entity.getLocation()))
+                entity.remove();
+        if (!embedded) world().setSpawnLocation(geometry.centerAt(-10));
         // Labels sit beside the course and never cover a real wall opening.
         for (var sign : RiptideIntroductionBlueprint.SIGNS) {
             Location at = geometry.centerAt(sign.forward()).add(sign.lateral(), 3.5, 0);
@@ -305,7 +307,7 @@ public final class RiptideIntroductionSession implements AutoCloseable {
     RiptideIntroductionRun begin(RiptideRushSession area) {
         if (!availableTo(area) || owner != null) return null;
         Location start = area.slot().getGameConfig().getStartPoint();
-        prepareLighting(world(), start == null ? null : start.getWorld());
+        if (!embedded) prepareLighting(world(), start == null ? null : start.getWorld());
         var run = new RiptideIntroductionRun(plugin, area, this, geometry);
         owner = area;
         return run;
@@ -338,9 +340,15 @@ public final class RiptideIntroductionSession implements AutoCloseable {
     }
 
     boolean contains(Location location) {
-        return location.getWorld() == world()
-                && location.toVector()
-                        .isInAABB(geometry.areaMinimum(10, 8), geometry.areaMaximum(10, 12));
+        if (geometry == null || location == null || location.getWorld() != world()) return false;
+        double forward = geometry.forwardOffset(location, 0);
+        double height = location.getY() - geometry.floorY();
+        return forward >= RiptideIntroductionBlueprint.MIN_FORWARD - .5
+                && forward <= RiptideIntroductionBlueprint.MAX_FORWARD + .5
+                && Math.abs(geometry.lateralOffset(location, 0))
+                        <= RiptideIntroductionBlueprint.MAX_LATERAL + .5
+                && height >= RiptideIntroductionBlueprint.MIN_HEIGHT
+                && height < RiptideIntroductionBlueprint.MAX_HEIGHT + 1;
     }
 
     private World world() {
@@ -360,5 +368,17 @@ public final class RiptideIntroductionSession implements AutoCloseable {
         for (TextDisplay label : labels) if (label.isValid()) label.remove();
         labels.clear();
         ArenaChunkPreloader.release(plugin, tickets);
+    }
+
+    static Location projectedSpawn(World world, ConfiguredLocation spawn, GridCellBinding origin) {
+        var start =
+                new Location(world, spawn.x(), spawn.y(), spawn.z(), spawn.yaw(), spawn.pitch());
+        if (origin != null) start.add(origin.deltaBlockX(), 0, origin.deltaBlockZ());
+        return start;
+    }
+
+    static RiptideCourseGeometry lessonGeometry(Location start) {
+        return RiptideCourseGeometry.resolve(
+                start, start.clone().add(0, 0, RiptideIntroductionLesson.COURSE_LENGTH), 7, 9);
     }
 }

@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
 import ink.ziip.championshipscore.core.game.instance.RoundTasks;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseReveal;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideDifficulty;
@@ -28,7 +29,6 @@ import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
@@ -61,6 +61,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
     private int tick;
     private int step;
     private boolean closed;
+    private final RiptideFloorBar floorBar = new RiptideFloorBar();
     private RiptideColorFloorRun colors;
     private RiptideColorFloorPlatform platform;
     private TextDisplay targetDisplay;
@@ -309,7 +310,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
         floorInventories.computeIfAbsent(
                 player.getUniqueId(),
                 ignored -> RiptideColorFloorInventory.capture(player.getInventory()));
-        RiptideColorFloorInventory.show(player.getInventory(), new ItemStack(colors.target(), 64));
+        RiptideColorFloorInventory.show(player.getInventory(), colors);
     }
 
     private void tickMath(List<Player> players) {
@@ -455,6 +456,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
     }
 
     void disconnected(UUID uuid) {
+        floorBar.remove(uuid);
         Player player = Bukkit.getPlayer(uuid);
         if (player != null) restoreFloorInventory(player);
         connections.remove(uuid);
@@ -468,6 +470,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
         targetDisplay = null;
         if (platform != null) platform.restore();
         platform = null;
+        floorBar.close();
         colors = null;
         for (UUID uuid : List.copyOf(floorInventories.keySet())) {
             Player player = Bukkit.getPlayer(uuid);
@@ -497,10 +500,15 @@ final class RiptideIntroductionRun implements AutoCloseable {
     private void refreshPresentation(List<Player> players) {
         if (colors != null && (colors.preparing() || colors.remainingTicks() % 5 == 0)) {
             RiptidePresentation.Floor display = RiptidePresentation.floor(colors);
+            var viewers =
+                    new java.util.ArrayList<>(players.stream().filter(this::admitted).toList());
+            viewers.addAll(area.slot().getOnlineSpectators());
+            floorBar.update(display, viewers);
             for (Player player : players)
                 if (admitted(player)) {
                     player.showTitle(display.title());
-                    player.sendActionBar(
+                    CoreMessages.sendObjectiveCue(
+                            player,
                             RiptidePresentation.floorActionbar(
                                     display.actionbar(),
                                     shieldExpiryNoticeUntil > tick,
@@ -509,7 +517,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                 }
             for (Player player : area.slot().getOnlineSpectators()) {
                 player.showTitle(display.title());
-                player.sendActionBar(display.actionbar());
+                CoreMessages.sendObjectiveCue(player, display.actionbar());
             }
         } else if (colors == null) {
             if (shieldExpiryNoticeUntil > tick)

@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.games.laser.presentation;
 
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 
 import org.bukkit.Bukkit;
@@ -25,6 +27,11 @@ import java.util.UUID;
 public final class LaserNameTags implements AutoCloseable {
     private static final Map<Scoreboard, BoardState> BOARDS = new IdentityHashMap<>();
     private final Plugin plugin;
+    private final ArenaSlot<?> slot;
+    private final Map<UUID, String> groups = new HashMap<>();
+    private final Map<UUID, Scoreboard> originalBoards = new HashMap<>();
+    private Scoreboard spectatorBoard;
+    private Scoreboard contestantBoard;
     private final PlatformScheduler scheduler;
     private final Map<UUID, String> names = new HashMap<>();
     private final Map<UUID, Scoreboard> viewerBoards = new HashMap<>();
@@ -33,7 +40,11 @@ public final class LaserNameTags implements AutoCloseable {
     private Set<UUID> roster = Set.of();
     private boolean closed;
 
-    public LaserNameTags(Plugin plugin) {
+    public LaserNameTags(Plugin plugin, ArenaSlot<?> slot, Collection<ChampionshipTeam> teams) {
+        this.slot = slot;
+        for (var team : teams)
+            for (var id : team.getMembers())
+                groups.put(id, "ls" + Integer.toUnsignedString(team.getId()));
         this.plugin = plugin;
         scheduler = new PlatformScheduler(plugin);
     }
@@ -41,8 +52,11 @@ public final class LaserNameTags implements AutoCloseable {
     /** Resolves each name and scoreboard on that viewer's current entity thread. */
     public synchronized void refresh(Collection<UUID> participants) {
         if (closed) return;
-        roster = Set.copyOf(participants);
-        names.keySet().retainAll(roster);
+        var all = new HashSet<>(participants);
+        all.addAll(slot.getSpectatorUniqueIds());
+        roster = Set.copyOf(all);
+        for (UUID id : Set.copyOf(originalBoards.keySet())) if (!roster.contains(id)) restore(id);
+        names.keySet().retainAll(participants);
         viewerBoards.keySet().retainAll(roster);
         reconcileBoards();
         for (UUID id : roster) {
@@ -64,12 +78,97 @@ public final class LaserNameTags implements AutoCloseable {
                 || !roster.contains(id)
                 || !player.isOnline()
                 || Bukkit.getPlayer(id) != player) return;
+        if (slot.isManagedSpectator(player)) {
+            showSpectator(player);
+            return;
+        }
+        if (!slot.getParticipantUniqueIds().contains(id)) return;
         String name = player.getName();
         String previousName = names.put(id, name);
+        if (!name.equals(previousName)) syncMirrors();
         Scoreboard board = player.getScoreboard();
+        if (board == spectatorBoard) {
+            restore(id);
+            board = player.getScoreboard();
+        }
+        if (board != contestantBoard && !matchesRoster(board)) {
+            if (contestantBoard == null)
+                contestantBoard = Bukkit.getScoreboardManager().getNewScoreboard();
+            syncMirror(contestantBoard, false);
+            originalBoards.put(id, board);
+            player.setScoreboard(contestantBoard);
+            board = contestantBoard;
+        }
         Scoreboard previousBoard = viewerBoards.put(id, board);
         // refresh() has already checked all existing boards for external changes.
-        if (board != previousBoard || !name.equals(previousName)) reconcileBoards(board);
+        if (!name.equals(previousName)) reconcileBoards();
+        else if (board != previousBoard) reconcileBoards(board);
+    }
+
+    private boolean matchesRoster(Scoreboard board) {
+        var byGroup = new HashMap<String, Team>();
+        var seen = new HashSet<Team>();
+        for (var e : names.entrySet()) {
+            Team team = board.getEntryTeam(e.getValue());
+            if (team == null) return false;
+            var previous = byGroup.putIfAbsent(group(e.getKey()), team);
+            if (previous == null ? !seen.add(team) : !previous.equals(team)) return false;
+        }
+        return true;
+    }
+
+    private String group(UUID id) {
+        return groups.getOrDefault(id, "u" + Integer.toUnsignedString(id.hashCode()));
+    }
+
+    private void syncMirrors() {
+        if (spectatorBoard != null) syncMirror(spectatorBoard, true);
+        if (contestantBoard != null) syncMirror(contestantBoard, false);
+    }
+
+    private void syncMirror(Scoreboard board, boolean spectator) {
+        names.forEach((id, name) -> mirrorEntry(board, group(id), name, spectator));
+    }
+
+    static void mirrorEntry(Scoreboard board, String group, String name, boolean spectator) {
+        Team team = board.getTeam(group);
+        if (team == null) {
+            team = board.registerNewTeam(group);
+            team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
+        }
+        var rule = spectator ? Team.OptionStatus.ALWAYS : Team.OptionStatus.FOR_OTHER_TEAMS;
+        if (team.getOption(Team.Option.NAME_TAG_VISIBILITY) != rule)
+            team.setOption(Team.Option.NAME_TAG_VISIBILITY, rule);
+        if (!team.equals(board.getEntryTeam(name))) team.addEntry(name);
+    }
+
+    public synchronized void showSpectator(Player viewer) {
+        if (closed) return;
+        var id = viewer.getUniqueId();
+        if (viewerBoards.remove(id) != null) reconcileBoards();
+        if (spectatorBoard == null)
+            spectatorBoard = Bukkit.getScoreboardManager().getNewScoreboard();
+        if (viewer.getScoreboard() == spectatorBoard) return;
+        if (viewer.getScoreboard() != contestantBoard)
+            originalBoards.put(id, viewer.getScoreboard());
+        syncMirror(spectatorBoard, true);
+        viewer.setScoreboard(spectatorBoard);
+    }
+
+    public synchronized void restore(UUID id) {
+        var original = originalBoards.remove(id);
+        if (original == null) return;
+        var player = Bukkit.getPlayer(id);
+        if (player == null) return;
+        Runnable release =
+                () -> {
+                    if (Bukkit.getPlayer(id) == player
+                            && (player.getScoreboard() == spectatorBoard
+                                    || player.getScoreboard() == contestantBoard))
+                        player.setScoreboard(original);
+                };
+        if (Bukkit.isOwnedByCurrentRegion(player)) release.run();
+        else scheduler.runEntity(player, release, () -> {});
     }
 
     private synchronized void retired(Player player, UUID id) {
@@ -78,6 +177,7 @@ public final class LaserNameTags implements AutoCloseable {
     }
 
     public synchronized void remove(UUID id) {
+        restore(id);
         names.remove(id);
         viewerBoards.remove(id);
         reconcileBoards();
@@ -113,6 +213,7 @@ public final class LaserNameTags implements AutoCloseable {
     public synchronized void close() {
         if (closed) return;
         closed = true;
+        Set.copyOf(originalBoards.keySet()).forEach(this::restore);
         names.clear();
         viewerBoards.clear();
         roster = Set.of();
@@ -126,8 +227,7 @@ public final class LaserNameTags implements AutoCloseable {
         private final Scoreboard board;
         private final Map<Object, Set<String>> scopes = new IdentityHashMap<>();
         private final Map<String, Lease> leases = new LinkedHashMap<>();
-        private Team unassigned;
-        private Set<String> temporaryEntries = Set.of();
+        private final Map<String, Team> temporary = new HashMap<>();
 
         BoardState(Scoreboard board) {
             this.board = board;
@@ -154,7 +254,7 @@ public final class LaserNameTags implements AutoCloseable {
             Set<String> fallback = new HashSet<>();
             for (String entry : entries) {
                 Team team = board.getEntryTeam(entry);
-                if (team == null || team.equals(unassigned)) fallback.add(entry);
+                if (team == null || team.equals(temporary.get(entry))) fallback.add(entry);
                 else wanted.put(team.getName(), team);
             }
             for (var iterator = leases.entrySet().iterator(); iterator.hasNext(); ) {
@@ -171,35 +271,47 @@ public final class LaserNameTags implements AutoCloseable {
             for (var entry : wanted.entrySet()) {
                 Team team = entry.getValue();
                 Team.OptionStatus current = team.getOption(Team.Option.NAME_TAG_VISIBILITY);
-                if (!leases.containsKey(entry.getKey()) || current != Team.OptionStatus.NEVER)
+                if (!leases.containsKey(entry.getKey())
+                        || current != Team.OptionStatus.FOR_OTHER_TEAMS)
                     leases.put(entry.getKey(), new Lease(team, current));
                 // CraftTeam broadcasts a team packet even for an unchanged option.
-                if (current != Team.OptionStatus.NEVER)
-                    team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+                if (current != Team.OptionStatus.FOR_OTHER_TEAMS)
+                    team.setOption(
+                            Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.FOR_OTHER_TEAMS);
             }
-            if (unassigned != null && !registered(unassigned)) {
-                unassigned = null;
-                temporaryEntries = Set.of();
+            // A plugin can remove native memberships between captures. Never group unrelated
+            // players on the same fallback team, even for the remainder of a refresh.
+            temporary
+                    .entrySet()
+                    .removeIf(
+                            entry -> {
+                                Team team = entry.getValue();
+                                if (!registered(team)) return true;
+                                if (fallback.contains(entry.getKey())) return false;
+                                team.unregister();
+                                return true;
+                            });
+            for (String name : fallback) {
+                Team team =
+                        temporary.computeIfAbsent(
+                                name,
+                                ignored -> {
+                                    String id =
+                                            "laser"
+                                                    + UUID.randomUUID()
+                                                            .toString()
+                                                            .replace("-", "")
+                                                            .substring(0, 10);
+                                    var created = board.registerNewTeam(id);
+                                    created.setOption(
+                                            Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
+                                    created.setOption(
+                                            Team.Option.NAME_TAG_VISIBILITY,
+                                            Team.OptionStatus.FOR_OTHER_TEAMS);
+                                    return created;
+                                });
+                if (!team.equals(board.getEntryTeam(name))) team.addEntry(name);
             }
-            if (!fallback.isEmpty() && unassigned == null) {
-                String id =
-                        "laser" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
-                unassigned = board.registerNewTeam(id);
-                unassigned.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
-            }
-            if (unassigned != null) {
-                for (String previous : temporaryEntries)
-                    if (!fallback.contains(previous)
-                            && unassigned.equals(board.getEntryTeam(previous)))
-                        unassigned.removeEntry(previous);
-                for (String entry : fallback)
-                    if (!unassigned.equals(board.getEntryTeam(entry))) unassigned.addEntry(entry);
-                if (fallback.isEmpty()) {
-                    unassigned.unregister();
-                    unassigned = null;
-                }
-            }
-            temporaryEntries = Set.copyOf(fallback);
         }
 
         private static boolean registered(Team team) {
@@ -211,9 +323,9 @@ public final class LaserNameTags implements AutoCloseable {
         }
 
         private static void restore(Lease lease) {
-            if (lease.original() != Team.OptionStatus.NEVER
+            if (lease.original() != Team.OptionStatus.FOR_OTHER_TEAMS
                     && lease.team().getOption(Team.Option.NAME_TAG_VISIBILITY)
-                            == Team.OptionStatus.NEVER)
+                            == Team.OptionStatus.FOR_OTHER_TEAMS)
                 lease.team().setOption(Team.Option.NAME_TAG_VISIBILITY, lease.original());
         }
     }

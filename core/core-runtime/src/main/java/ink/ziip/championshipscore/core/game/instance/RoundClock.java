@@ -80,7 +80,7 @@ public final class RoundClock {
         final Runnable end;
         BukkitTask task;
 
-        final int duration = remaining;
+        long duration = remaining;
         final java.util.function.LongSupplier elapsedTicks;
 
         Tick(
@@ -136,5 +136,17 @@ public final class RoundClock {
                 end.run();
             }
         }
+    }
+
+    public boolean setRemainingSeconds(int targetSeconds) {
+        if (!org.bukkit.Bukkit.isPrimaryThread())
+            throw new IllegalStateException("Match clock requires the server thread");
+        var request = active;
+        if (targetSeconds < 0 || request == null || !request.current()) return false;
+        if (request.elapsedTicks != null)
+            request.duration = targetSeconds + request.elapsedTicks.getAsLong() / 20L;
+        remaining = targetSeconds;
+        request.show();
+        return true;
     }
 }

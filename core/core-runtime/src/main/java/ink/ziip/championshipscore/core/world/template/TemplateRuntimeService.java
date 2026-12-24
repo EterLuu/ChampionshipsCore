@@ -81,7 +81,7 @@ public final class TemplateRuntimeService {
         var manifest = store.readManifest(id).orElse(null);
         if (manifest == null || manifest.currentRevision() == 0)
             throw new NoSuchFileException("Unpublished template: " + id);
-        if (manifest.consumptionMode() != expected)
+        if (expected != null && manifest.consumptionMode() != expected)
             throw new IllegalArgumentException("Wrong template mode");
         var server = clones.serverFormat();
         boolean compatible = manifest.world().canLink(server);
@@ -373,5 +373,28 @@ public final class TemplateRuntimeService {
         } finally {
             draining = false;
         }
+    }
+
+    /**
+     * A disposable grid makes independent copies of the auxiliary templates, including shared
+     * lessons.
+     */
+    ConsumableWorldLease acquireWithAuxiliaries(
+            List<MapTemplateId> rounds, List<MapTemplateId> auxiliary) throws IOException {
+        var ids = new ArrayList<>(rounds);
+        ids.addAll(auxiliary);
+        var first = rounds.getFirst();
+        if (ids.stream().anyMatch(id -> id.game() != first.game()))
+            throw new IllegalArgumentException("Mixed grid games");
+        List<Source> sources = new ArrayList<>();
+        for (var id : rounds) sources.add(resolve(id, CONSUMABLE));
+        for (var id : auxiliary) sources.add(resolve(id, null));
+        var mount =
+                stage(
+                        first.runWorldName(UUID.randomUUID().toString().substring(0, 12)),
+                        ids,
+                        sources);
+        register(mount);
+        return new ConsumableWorldLease(acquire(mount), mount.cells);
     }
 }

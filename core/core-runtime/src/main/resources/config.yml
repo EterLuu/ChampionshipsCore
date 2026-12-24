@@ -107,6 +107,16 @@ world-games:
   proxy-channel: "BungeeCord"
   ready-timeout-seconds: 30
   arrival-timeout-seconds: 45
+  # Paced transfer of formal rosters. Only a Worker arrival acknowledges a transfer.
+  formal-transfer:
+    max-in-flight: 8
+    # Must exceed the proxy's 30 second read timeout.
+    attempt-timeout-seconds: 35
+    max-attempts: 3
+    stall-timeout-seconds: 45
+    hard-timeout-seconds: 240
+    # A short start also requires at least one arrival from every team.
+    min-arrival-share: 0.9
   # Running matches are aborted if the worker produces no ordered event or heartbeat in this window.
   heartbeat-timeout-seconds: 20
 

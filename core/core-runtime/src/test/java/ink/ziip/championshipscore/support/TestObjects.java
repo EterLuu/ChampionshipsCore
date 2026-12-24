@@ -58,6 +58,10 @@ public final class TestObjects {
         if (fixture instanceof ink.ziip.championshipscore.core.game.manager.GameManager games) {
             ink.ziip.championshipscore.core.game.manager.GameManagerFixture.initialize(games);
         }
+        if (fixture instanceof ink.ziip.championshipscore.api.team.TeamManager) {
+            for (var name : new String[] {"rosterEpoch", "rosterReads"})
+                field(type, name).set(fixture, new java.util.concurrent.atomic.AtomicLong());
+        }
         return fixture;
     }
 

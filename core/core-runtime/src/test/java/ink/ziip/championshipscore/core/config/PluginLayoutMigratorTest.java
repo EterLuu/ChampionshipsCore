@@ -101,6 +101,8 @@ class PluginLayoutMigratorTest {
                     key: '001'
                 world-games:
                   worker-id: explicit-8
+                  formal-transfer:
+                    max-in-flight: 6
                 redis:
                   uri: example
                 """);
@@ -122,6 +124,12 @@ class PluginLayoutMigratorTest {
         assertEquals(90, migrated.getInt("world-games.arrival-timeout-seconds"));
         assertEquals(30, migrated.getInt("world-games.ready-timeout-seconds"));
         assertEquals("001", migrated.getString("world-games.extension.key"));
+        assertEquals(6, migrated.getInt("world-games.formal-transfer.max-in-flight"));
+        assertEquals(35, migrated.getInt("world-games.formal-transfer.attempt-timeout-seconds"));
+        assertEquals(3, migrated.getInt("world-games.formal-transfer.max-attempts"));
+        assertEquals(45, migrated.getInt("world-games.formal-transfer.stall-timeout-seconds"));
+        assertEquals(240, migrated.getInt("world-games.formal-transfer.hard-timeout-seconds"));
+        assertEquals(0.9, migrated.getDouble("world-games.formal-transfer.min-arrival-share"));
         assertEquals("example", migrated.getString("redis.uri"));
         games.load(paths.gamesFile().toFile());
         assertFalse(games.contains("games.MineHunt.rules.execution-mode"));
