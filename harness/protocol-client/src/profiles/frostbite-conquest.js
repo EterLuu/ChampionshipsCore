@@ -302,8 +302,13 @@ function playFrostbiteConquest(ctx, profile) {
     tacticalTargets,
   } = scanEntities(ctx);
 
-  const ally = frozenAllies[0] || null;
-  const enemy = activeEnemies[0] || null;
+  const ally = frozenAllies.find(a => !ctx.squad || ctx.squad.claim(`fc:rescue:${a.entityId}`, ctx.botId, 25, tick))
+    || frozenAllies[0] || null;
+  // Prefer enemies inside 14m highlight radius of an open site when available.
+  const highlightEnemy = openSites.length
+    ? activeEnemies.find(e => openSites.some(s => planarDistance(e, s) <= 14))
+    : null;
+  const enemy = highlightEnemy || activeEnemies[0] || null;
   const downedEnemy = frozenEnemies[0] || null;
   const sabotage = tacticalTargets[0] || null;
 
@@ -339,7 +344,7 @@ function playFrostbiteConquest(ctx, profile) {
     return planarDistance(ctx.position, s) <= r && Math.abs((s.y - 3.6) - ctx.position.y) <= 3.5;
   }) || null;
 
-  const role = (ctx.index ?? 0) % 4;
+  const role = ctx.squad ? ctx.squad.activeRoleIndex(ctx.botId).role : ((ctx.index ?? 0) % 4);
   const coreSite = openSites.find(s => CORE_SITE_RE.test(s.text || '')) || null;
   const vacantSite = openSites.find(s => /\s空闲$/.test(s.text || '')) || null;
   let point = null;
@@ -353,10 +358,17 @@ function playFrostbiteConquest(ctx, profile) {
   }
 
   const hasFreeSlot = !ctx.hotbar?.[0] || !ctx.hotbar?.[1];
-  const tacticalLoot = hasFreeSlot && tacticalCrates[0]
-    && distanceTo(ctx, tacticalCrates[0]) < (role === 0 ? 40 : 24) ? tacticalCrates[0] : null;
-  const regularLoot = hasFreeSlot && regularCrates[0]
-    && distanceTo(ctx, regularCrates[0]) < (role === 0 ? 36 : 20) ? regularCrates[0] : null;
+  const claimCrate = c => !ctx.squad || ctx.squad.claim(`fc:crate:${c.entityId}`, ctx.botId, 40, tick);
+  const freeTactical = tacticalCrates.find(claimCrate) || null;
+  const freeRegular = regularCrates.find(claimCrate) || null;
+  // Allow sneaking over a nearby tactical crate (ICE_PICK / SPAWNFIRE) to swap when slots 0 & 1 are full.
+  const wantsTacticalSwap = !hasFreeSlot && freeTactical && distanceTo(ctx, freeTactical) < 5
+    && findSlot(ctx, 'iron_axe') < 0 && findSlot(ctx, 'campfire') < 0;
+  if (wantsTacticalSwap && typeof ctx.client?.holdSneak === 'function') ctx.client.holdSneak();
+  const tacticalLoot = (hasFreeSlot || wantsTacticalSwap) && freeTactical
+    && distanceTo(ctx, freeTactical) < (role === 0 ? 40 : 24) ? freeTactical : null;
+  const regularLoot = hasFreeSlot && freeRegular
+    && distanceTo(ctx, freeRegular) < (role === 0 ? 36 : 20) ? freeRegular : null;
   const loot = tacticalLoot || regularLoot;
 
   // 1. Immediate melee rescue of a frozen teammate in reach.

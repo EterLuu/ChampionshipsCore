@@ -4,12 +4,15 @@ const { BlockMining, visibleFace } = require('../mining');
 const { packetText } = require('../phase');
 const { plain } = require('../feast-menu');
 const { methods, plan, DROPS, WALL_BLOCK } = require('./feast-recipes');
+const { ZH_DISH_DICTIONARY } = require('./feast-zh-dictionary');
 
 const TOOLS = ['netherite_pickaxe', 'netherite_axe', 'netherite_shovel'];
 const STATIONS = new Set(['crafting_table', 'furnace', 'blast_furnace', 'smoker', 'stonecutter', 'chest']);
-const WAITING = /#(\d+)[★✦]?(.+?)×(\d+)▮/;
+const WAITING = /#(\d+)([★✦]?)(.+?)×(\d+)▮/;
 const SHELF = /外卖W(\d+)·(.+)×(\d+)$/;
 const PATIENCE_TICKS = 50 * 20;
+const VIP_PATIENCE_TICKS = 35 * 20;
+const DEFAULT_FEAST = Object.freeze({ dishes: ZH_DISH_DICTIONARY, practice: [] });
 // Each connection counts its own ticks, so the crew shares a wall clock instead.
 const clock = () => Math.floor(performance.now() / 50);
 const titleOf = window => plain(packetText(window.windowTitle));
@@ -120,8 +123,8 @@ class Cook {
   }
 
   log(event, detail) {
-    const log = this.ctx.feast.log;
-    if (log.length < 600) log.push({ tick: clock(), event, ...detail });
+    const log = this.ctx.feast?.log;
+    if (Array.isArray(log) && log.length < 600) log.push({ tick: clock(), event, ...detail });
   }
 
   act(action, mechanism) {
@@ -308,6 +311,9 @@ class Cook {
 
   * supply(source, wants) {
     yield* this.openBlock(source.barrel, 'supply');
+    // Recycle any plain empty buckets back into the supply barrel via shift-click.
+    const emptyBucket = this.find('bucket');
+    if (emptyBucket >= 0) yield* this.click(this.top() + wide(emptyBucket), 0, 1);
     for (const [item, amount] of wants) {
       const slot = this.crew.sources.get(item).slot;
       const before = this.count(item), size = this.ctx.window.items[slot]?.itemCount ?? 1;
@@ -460,12 +466,16 @@ class Cook {
     return choice;
   }
 
-  // Seated guests and shelf orders, soonest finished first.
+  // Seated guests and shelf orders, soonest finished first (VIP orders weighted higher).
   jobs() {
-    const { entities, feast } = this.ctx, jobs = [], now = clock();
+    const { entities } = this.ctx, feast = this.ctx.feast || DEFAULT_FEAST, jobs = [], now = clock();
+    const resolveAnswers = (name, directItem) => {
+      if (directItem && directItem !== 'knowledge_book') return [directItem];
+      return feast.dishes?.[name] || ZH_DISH_DICTIONARY[name] || null;
+    };
     const add = job => {
       if (this.crew.busy.has(job.key) || (this.failed.get(job.key) ?? 0) > 1) return;
-      const answers = feast.dishes[job.name];
+      const answers = resolveAnswers(job.name, job.directItem);
       if (!answers) {
         if (!this.crew.unknown.has(job.name)) {
           this.crew.unknown.add(job.name);
@@ -480,12 +490,13 @@ class Cook {
       const match = guest.type !== 'player' && plain(guest.customName).match(WAITING);
       if (!match) continue;
       const key = '#' + match[1];
+      const vip = Boolean(match[2]);
       if (!this.crew.tickets.has(key)) this.crew.tickets.set(key, now);
-      add({ key, label: key + match[2], guest, name: match[2], amount: Number(match[3]),
+      add({ key, label: key + match[3], guest, vip, name: match[3], amount: Number(match[4]),
         deadline: this.crew.tickets.get(key) + PATIENCE_TICKS });
     }
     for (const [key, order] of this.crew.shelves) if (!order.done) add({ key, label: key + order.name, ...order });
-    return jobs.sort((a, b) => a.recipe.seconds - b.recipe.seconds);
+    return jobs.sort((a, b) => (a.recipe.seconds - (a.vip ? 2 : 0)) - (b.recipe.seconds - (b.vip ? 2 : 0)));
   }
 
   waitingGuest() {
@@ -557,8 +568,21 @@ class Cook {
     this.shut();
     this.crew.busy.delete(key);
     if (!match) throw new Setback('unreadable shelf title');
-    this.crew.shelves.set('W' + match[1], { pos, name: match[2], amount: Number(match[3]), deadline: clock() + 1500 });
-    this.log('delivery-order', { ticket: 'W' + match[1], name: match[2], amount: Number(match[3]) });
+    // Read the floating ItemDisplay icon above the delivery barrel (x+0.5, y+1.52, z+0.5)
+    // so non-clue delivery shelves resolve exact vanilla item names with zero external YAML!
+    let directItem = null;
+    for (const e of this.ctx.entities.values()) {
+      if (e.type === 'item_display' && e.displayItem
+        && Math.hypot(e.x - (pos.x + 0.5), e.z - (pos.z + 0.5)) < 0.75
+        && Math.abs(e.y - (pos.y + 1.52)) < 0.6) {
+        directItem = e.displayItem;
+        break;
+      }
+    }
+    this.crew.shelves.set('W' + match[1], {
+      pos, name: match[2], amount: Number(match[3]), directItem, deadline: clock() + 1500,
+    });
+    this.log('delivery-order', { ticket: 'W' + match[1], name: match[2], amount: Number(match[3]), directItem });
     yield;
   }
 
@@ -590,12 +614,13 @@ class Cook {
       if (!kitchen) yield* this.pause(20);
     }
     if (!kitchen) throw new Setback('no resource wall in sight');
-    if (!crews.has(ctx.feast.dishes)) crews.set(ctx.feast.dishes, new Map());
-    const kitchens = crews.get(ctx.feast.dishes);
+    const feast = ctx.feast || DEFAULT_FEAST;
+    if (!crews.has(feast.dishes)) crews.set(feast.dishes, new Map());
+    const kitchens = crews.get(feast.dishes);
     const key = ctx.client.worldName + '/' + kitchen.wall[0].pos;
     // A crew forms at the opening bell; a later survey belongs to another match.
     if (!(clock() - kitchens.get(key)?.opened < 1200)) {
-      kitchens.set(key, new Crew(kitchen, ctx.feast.practice));
+      kitchens.set(key, new Crew(kitchen, feast.practice || []));
       this.log('kitchen', { wall: kitchen.wall.map(w => w.block), barrels: kitchen.barrels.length, stations: kitchen.stations.length });
     }
     this.crew = kitchens.get(key);

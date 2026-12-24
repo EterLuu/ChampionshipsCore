@@ -1,0 +1,52 @@
+// Bundled static zh_cn -> vanilla item name dictionary for standalone
+// Crafting Feast execution when external CC_TEST_FEAST_MENU YAML is absent.
+// Covers standard vanilla materials & crafted dishes; custom server riddles
+// can still extend this via CC_TEST_FEAST_MENU.
+
+const ZH_DISH_DICTIONARY = Object.freeze({
+  橡木木板: ['oak_planks'], 云杉木板: ['spruce_planks'], 白桦木板: ['birch_planks'],
+  丛林木板: ['jungle_planks'], 金合欢木板: ['acacia_planks'], 深色橡木木板: ['dark_oak_planks'],
+  木棍: ['stick'], 工作台: ['crafting_table'], 箱子: ['chest'], 木桶: ['barrel'],
+  梯子: ['ladder'], 栅栏: ['oak_fence'], 木门: ['oak_door'], 活板门: ['oak_trapdoor'],
+  木船: ['oak_boat'], 木碗: ['bowl'], 书架: ['bookshelf'], 讲台: ['lectern'],
+  圆石: ['cobblestone'], 石头: ['stone'], 平滑石头: ['smooth_stone'], 石砖: ['stone_bricks'],
+  深板岩圆石: ['cobbled_deepslate'], 深板岩: ['deepslate'], 深板岩砖: ['deepslate_bricks'],
+  磨制深板岩: ['polished_deepslate'], 黑石: ['blackstone'], 磨制黑石: ['polished_blackstone'],
+  熔炉: ['furnace'], 高炉: ['blast_furnace'], 烟熏炉: ['smoker'], 切石机: ['stonecutter'],
+  砂轮: ['grindstone'], 铁砧: ['anvil'], 锻造台: ['smithing_table'], 酿造台: ['brewing_stand'],
+  铁锭: ['iron_ingot'], 铁块: ['iron_block'], 铁粒: ['iron_nugget'], 铁栏杆: ['iron_bars'],
+  金锭: ['gold_ingot'], 金块: ['gold_block'], 金粒: ['gold_nugget'],
+  铜锭: ['copper_ingot'], 铜块: ['copper_block'], 切制铜块: ['cut_copper'],
+  钻石: ['diamond'], 钻石块: ['diamond_block'], 绿宝石: ['emerald'], 绿宝石块: ['emerald_block'],
+  煤炭: ['coal'], 煤炭块: ['coal_block'], 木炭: ['charcoal'], 火把: ['torch'], 灯笼: ['lantern'],
+  红石: ['redstone'], 红石块: ['redstone_block'], 红石火把: ['redstone_torch'],
+  红石中继器: ['repeater'], 红石比较器: ['comparator'], 活塞: ['piston'], 侦测器: ['observer'],
+  发射器: ['dispenser'], 投掷器: ['dropper'], 漏斗: ['hopper'], 矿车: ['minecart'], 铁轨: ['rail'],
+  动力铁轨: ['powered_rail'], 探测铁轨: ['detector_rail'], 激活铁轨: ['activator_rail'],
+  青金石: ['lapis_lazuli'], 青金石块: ['lapis_block'], 下界石英: ['quartz'], 石英块: ['quartz_block'],
+  玻璃: ['glass'], 玻璃板: ['glass_pane'], 玻璃瓶: ['glass_bottle'], 遮光玻璃: ['tinted_glass'],
+  红砖: ['brick'], 红砖块: ['bricks'], 陶瓦: ['terracotta'], 黏土块: ['clay'], 花盆: ['flower_pot'],
+  沙石: ['sandstone'], 砂岩: ['sandstone'], 切制砂岩: ['cut_sandstone'], 平滑砂岩: ['smooth_sandstone'],
+  冰: ['ice'], 浮冰: ['packed_ice'], 蓝冰: ['blue_ice'], 雪块: ['snow_block'],
+  铁桶: ['bucket'], 剪刀: ['shears'], 打火石: ['flint_and_steel'], 指南针: ['compass'], 钟: ['clock'],
+  望远镜: ['spyglass'], 避雷针: ['lightning_rod'], 铁链: ['chain'], 铁门: ['iron_door'],
+  面包: ['bread'], 蛋糕: ['cake'], 曲奇: ['cookie'], 南瓜派: ['pumpkin_pie'], 金苹果: ['golden_apple'],
+  金胡萝卜: ['golden_carrot'], 烤马铃薯: ['baked_potato'], 熟牛排: ['cooked_beef'], 牛排: ['cooked_beef'],
+  熟猪排: ['cooked_porkchop'], 熟鸡肉: ['cooked_chicken'], 熟羊肉: ['cooked_mutton'],
+  熟鳕鱼: ['cooked_cod'], 熟鲑鱼: ['cooked_salmon'], 蘑菇煲: ['mushroom_stew'], 甜菜汤: ['beetroot_soup'],
+  兔肉煲: ['rabbit_stew'], 糖: ['sugar'], 纸: ['paper'], 书: ['book'], 书与笔: ['writable_book'],
+  地图: ['map'], 空地图: ['map'], 制图台: ['cartography_table'], 织布机: ['loom'],
+  木剑: ['wooden_sword'], 石剑: ['stone_sword'], 铁剑: ['iron_sword'], 金剑: ['golden_sword'], 钻石剑: ['diamond_sword'],
+  铁镐: ['iron_pickaxe'], 铁斧: ['iron_axe'], 铁锹: ['iron_shovel'], 铁锄: ['iron_hoe'],
+  弓: ['bow'], 弩: ['crossbow'], 箭: ['arrow'], 盾牌: ['shield'], 钓鱼竿: ['fishing_rod'],
+  铁头盔: ['iron_helmet'], 铁胸甲: ['iron_chestplate'], 铁护腿: ['iron_leggings'], 铁靴子: ['iron_boots'],
+  皮革头盔: ['leather_helmet'], 皮革外套: ['leather_chestplate'], 皮革裤子: ['leather_leggings'], 皮革靴子: ['leather_boots'],
+  白色羊毛: ['white_wool'], 白色床: ['white_bed'], 红色床: ['red_bed'], 蓝色床: ['blue_bed'],
+  白色混凝土: ['white_concrete'], 红色混凝土: ['red_concrete'], 蓝色混凝土: ['blue_concrete'],
+  黄色混凝土: ['yellow_concrete'], 绿色混凝土: ['green_concrete'], 黑色混凝土: ['black_concrete'],
+  干草捆: ['hay_block'], 靶子: ['target'], 营火: ['campfire'], 灵魂营火: ['soul_campfire'],
+  音符盒: ['note_block'], 唱片机: ['jukebox'], TNT: ['tnt'], 萤石: ['glowstone'], 红石灯: ['redstone_lamp'],
+  海晶灯: ['sea_lantern'], 末地烛: ['end_rod'], 铁活板门: ['iron_trapdoor'],
+});
+
+module.exports = { ZH_DISH_DICTIONARY };

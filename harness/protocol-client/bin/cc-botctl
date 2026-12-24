@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+const net = require('node:net');
+const { runPreflight } = require('../src/competition/preflight');
+
+const command = process.argv[2] || 'status';
+const args = process.argv.slice(3);
+const socketPath = process.env.CC_BOT_CONTROL_SOCK || '/tmp/cc-bot.sock';
+
+const VALID_COMMANDS = ['status', 'reconcile', 'drain', 'stop', 'preflight', 'hibernate', 'wake'];
+if (!VALID_COMMANDS.includes(command)) {
+  console.error(`Usage: cc-botctl <${VALID_COMMANDS.join('|')}> [args]`);
+  process.exit(1);
+}
+
+if (command === 'preflight') {
+  const checkNetwork = args.includes('--network');
+  const requireRuntimeConfig = args.includes('--strict');
+  const squadsArg = args.find(a => a.startsWith('--squads='));
+  const squadCount = squadsArg ? Number(squadsArg.split('=')[1]) : undefined;
+  runPreflight({ checkNetwork, requireRuntimeConfig, squadCount })
+    .then(report => {
+      console.log(JSON.stringify(report, null, 2));
+      process.exit(report.ok ? 0 : 1);
+    })
+    .catch(err => {
+      console.error(err.message);
+      process.exit(2);
+    });
+} else {
+  const payload = { command };
+  if (command === 'hibernate') {
+    if (args.includes('--auto')) payload.auto = true;
+    else if (args[0] && !args[0].startsWith('-')) payload.squad = args[0];
+  } else if (command === 'wake') {
+    if (args[0] && !args[0].startsWith('-')) payload.squad = args[0];
+  }
+
+  const conn = net.createConnection(socketPath);
+  let out = '';
+  conn.setTimeout(10000);
+  conn.on('connect', () => {
+    conn.write(JSON.stringify(payload) + '\n');
+  });
+  conn.on('data', chunk => { out += chunk.toString('utf8'); });
+  conn.on('end', () => {
+    try {
+      const parsed = JSON.parse(out.trim());
+      console.log(JSON.stringify(parsed, null, 2));
+      process.exit(parsed.ok ? 0 : 1);
+    } catch {
+      console.error(out || 'Invalid supervisor response');
+      process.exit(2);
+    }
+  });
+  conn.on('timeout', () => {
+    console.error(`Timed out waiting for supervisor at ${socketPath}`);
+    conn.destroy();
+    process.exit(2);
+  });
+  conn.on('error', err => {
+    console.error(`Cannot connect to supervisor at ${socketPath}: ${err.message}`);
+    process.exit(2);
+  });
+}

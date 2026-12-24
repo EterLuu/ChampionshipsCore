@@ -30,17 +30,36 @@ function connect(settings, index, result, state) {
   if (state.attempts > 0) result.reconnects += 1;
   state.attempts += 1;
   result.attempted += 1;
+  const competition = settings.mode === 'competition' || settings.competitionMode === true;
+  let stableTimer = null;
   client.on('connect', () => { result.connected += 1; });
+  client.on('login', () => {
+    if (!competition) return;
+    if (stableTimer) clearTimeout(stableTimer);
+    stableTimer = setTimeout(() => {
+      stableTimer = null;
+      if (state.active && !state.stopRequested) state.consecutiveDisconnects = 0;
+    }, 30000);
+  });
   state.cleanup = attachClient(client, clientSettings, settings.startIndex + index, result, state);
   client.on('error', error => {
     state.lastError = error.message;
     result.errors.push({ name, message: error.message, attempt: state.attempts });
   });
   client.once('end', () => {
+    if (stableTimer) { clearTimeout(stableTimer); stableTimer = null; }
     result.ended += 1;
     state.client = null;
     state.cleanup = null;
     if (state.stopRequested) return;
+    if (competition) {
+      state.consecutiveDisconnects = (state.consecutiveDisconnects || 0) + 1;
+      const base = settings.reconnectDelayMs ?? 3000;
+      const backoff = Math.min(30000, base * (2 ** Math.min(5, state.consecutiveDisconnects - 1)));
+      const jitter = Math.floor(Math.random() * 1000);
+      state.connectTimer = setTimeout(connect, backoff + jitter, settings, index, result, state);
+      return;
+    }
     if (state.attempts <= (settings.reconnectAttempts ?? 0) + (state.injectedDisconnects ?? 0)) {
       state.connectTimer = setTimeout(connect, settings.reconnectDelayMs, settings, index, result, state);
     } else {

@@ -1,4 +1,5 @@
 const { Vec3 } = require('vec3');
+const packets = require('./packets');
 const { GroundNavigator } = require('./navigation');
 const { getAttributeValue } = require('@wp2508/prismarine-physics/lib/attribute');
 const { Physics, PlayerState } = require('@wp2508/prismarine-physics');
@@ -20,13 +21,104 @@ function rayHit(origin, direction, lower, upper, limit) {
   return near;
 }
 
+// Traverse just the voxels crossed by the ray, including partial collision shapes.
+const sightCache = new WeakMap();
+function hasLineOfSight(world, eye, targetPt, maxDist, tick = world.tickNumber ?? world.tick) {
+  const start = new Vec3(eye.x, eye.y, eye.z);
+  const target = new Vec3(targetPt.x, targetPt.y, targetPt.z);
+  const ray = target.minus(start);
+  const length = ray.norm();
+  if (!Number.isFinite(length) || length > maxDist) return false;
+  if (!length) return true;
+  const cell = start.floored(), end = target.floored();
+  const cached = sightCache.get(world);
+  if (cached && tick >= cached.tick && tick - cached.tick < 2 &&
+      cached.start.distanceSquared(start) < 0.04 && cached.target.distanceSquared(target) < 0.04
+      && cached.cell.equals(cell) && cached.end.equals(end)) return cached.clear;
+  const remember = clear => {
+    if (Number.isFinite(tick)) sightCache.set(world, { tick, start, target, cell: start.floored(), end, clear });
+    return clear;
+  };
+  const direction = ray.scaled(1 / length);
+  const step = {}, next = {}, stride = {};
+  for (const k of ['x', 'y', 'z']) {
+    step[k] = Math.sign(direction[k]);
+    stride[k] = Math.abs(1 / direction[k]);
+    next[k] = step[k] ? (cell[k] + Number(step[k] > 0) - start[k]) / direction[k] : Infinity;
+  }
+  while (true) {
+    const block = world.getBlock(cell);
+    if (!block || block.shapes.some(([x0, y0, z0, x1, y1, z1]) =>
+      rayHit(start, direction, cell.offset(x0, y0, z0), cell.offset(x1, y1, z1), length) < length))
+      return remember(false);
+    const t = Math.min(next.x, next.y, next.z);
+    if (t >= length || cell.equals(end)) return remember(true);
+    for (const k of ['x', 'y', 'z']) {
+      if (next[k] > t + 1e-10) continue;
+      cell[k] += step[k];
+      next[k] += stride[k];
+    }
+  }
+}
+
+// Graceful mouse-like camera turn clamping + sensitivity-GCD quantization.
+// Ensures human-like smooth turning (<= 32 deg/tick) instead of instant 180-deg snaps.
+const DEFAULT_MOUSE_GCD = 0.15; // Vanilla ~50% sensitivity step (0.6*0.5+0.2)^3 * 1.2
+const TIER_TURN_LIMITS = Object.freeze({
+  CASUAL: 18,
+  STANDARD: 24,
+  COMPETITIVE: 28,
+  PRO: 32,
+});
+
+function smoothAngleStep(currentYaw, currentPitch, targetYaw, targetPitch, opts = {}) {
+  const maxTurn = Number.isFinite(opts.maxTurnDeg)
+    ? opts.maxTurnDeg
+    : (TIER_TURN_LIMITS[String(opts.skillTier || 'STANDARD').toUpperCase()] ?? 24);
+  const gcd = Number.isFinite(opts.gcd) ? opts.gcd : DEFAULT_MOUSE_GCD;
+  let dYaw = ((targetYaw - currentYaw) % 360 + 540) % 360 - 180;
+  let dPitch = Math.max(-90, Math.min(90, targetPitch)) - currentPitch;
+  const mag = Math.hypot(dYaw, dPitch);
+  if (mag > maxTurn && mag > 1e-6) {
+    const scale = maxTurn / mag;
+    dYaw *= scale;
+    dPitch *= scale;
+  }
+  if (gcd > 0) {
+    dYaw = Math.round(dYaw / gcd) * gcd;
+    dPitch = Math.round(dPitch / gcd) * gcd;
+  }
+  const yaw = Math.fround(currentYaw + dYaw);
+  const pitch = Math.fround(Math.max(-90, Math.min(90, currentPitch + dPitch)));
+  const aligned = Math.abs(((targetYaw - yaw) % 360 + 540) % 360 - 180) <= Math.max(3, gcd * 4)
+    && Math.abs(Math.max(-90, Math.min(90, targetPitch)) - pitch) <= Math.max(3, gcd * 4);
+  return { yaw, pitch, aligned };
+}
+
+// Copy sliced chunk payloads out of oversized zlib/Splitter ArrayBuffers so the
+// 80-130 KiB parent buffer becomes immediately eligible for GC.
+function detachChunkBytes(buf) {
+  if (!(buf instanceof Uint8Array)) return buf;
+  if (buf.buffer && buf.buffer.byteLength > buf.byteLength + 1024) {
+    const detached = Buffer.allocUnsafeSlow(buf.byteLength);
+    detached.set(buf);
+    return detached;
+  }
+  return buf;
+}
+
 // Profiles choose actions at game-specific intervals. The wire client resolves their
 // movement against the current dimension once per Minecraft tick, including idle ticks.
 class ClientMovement {
-  constructor(client, version) {
+  constructor(client, version, options = {}) {
     this.client = client;
     this.version = version;
+    this.viewDistance = Number(options.viewDistance) || 4;
+    this.chunkPool = options.chunkPool || null;
+    this.smoothTurnLimit = Number.isFinite(options.maxTurnDeg) ? options.maxTurnDeg : null;
+    this.mouseGcd = Number.isFinite(options.mouseGcd) ? options.mouseGcd : 0;
     const data = require('minecraft-data')(version);
+    this.Block = require('prismarine-block')(version);
     this.effectFields = new Map(['JumpBoost', 'SlowFalling', 'Levitation', 'DolphinsGrace', 'Speed', 'Slowness']
       .map(name => [data.effectsByName[name].id, name[0].toLowerCase() + name.slice(1)]));
     this.Chunk = require('@wp2508/prismarine-chunk')(version);
@@ -36,7 +128,10 @@ class ClientMovement {
     this.physics.playerHalfWidth = Math.fround(data.entitiesByName.player.width) / 2;
     this.physics.playerHeight = Math.fround(data.entitiesByName.player.height);
     this.columns = new Map();
-    this.navigator = new GroundNavigator(this);
+    this.receivedChunks = new Set();
+    this.overlayBlocks = new Map(); // per-bot sparse COW overlay: "x,y,z" -> stateId
+    this.overlayByChunk = new Map(); // chunkKey -> Set<"x,y,z">
+    this.navigator = new GroundNavigator(this, options.budgetScheduler || null);
     const defaults = data.loginPacket.dimensionCodec['minecraft:dimension_type'].entries;
     this.dimensions = defaults;
     client.on('registry_data', packet => {
@@ -54,6 +149,8 @@ class ClientMovement {
         this.changeWorld(packet?.worldState);
       else {
         this.player = null;
+        this.serverGliding = false;
+        this.setVehicle(null);
         this.useHand = null;
         this.pendingAction = null;
         this.navigator.reset();
@@ -62,9 +159,22 @@ class ClientMovement {
     });
     client.on('start_configuration', () => { this.changeWorld(); this.dimensions = defaults; });
     client.on('end', () => this.changeWorld());
-    client.on('map_chunk', p => this.columns.set(this.key(p.x, p.z), { bytes: p.chunkData }));
+    client.on('map_chunk', p => {
+      const ck = this.key(p.x, p.z);
+      this.releaseColumn(ck);
+      this.clearChunkOverlay(ck);
+      this.columns.set(ck, { bytes: detachChunkBytes(p.chunkData), cx: p.x, cz: p.z });
+      this.receivedChunks.add(ck);
+      this.enforceClientChunkCap();
+    });
     client.on('chunk_batch_finished', () => client.write('chunk_batch_received', { chunksPerTick: 2 }));
-    client.on('unload_chunk', p => this.columns.delete(this.key(p.chunkX, p.chunkZ)));
+    client.on('unload_chunk', p => {
+      const ck = this.key(p.chunkX, p.chunkZ);
+      this.releaseColumn(ck);
+      this.clearChunkOverlay(ck);
+      this.columns.delete(ck);
+      this.receivedChunks.delete(ck);
+    });
     client.on('block_change', p => this.updateBlock(p.location, p.type));
     client.on('multi_block_change', ({ chunkCoordinates: c, records }) => {
       if (!c) return;
@@ -83,6 +193,8 @@ class ClientMovement {
     });
     client.on('entity_metadata', p => {
       if (p.entityId !== this.entityId) return;
+      const entityFlags = p.metadata.find(entry => entry.key === 0);
+      if (entityFlags) this.serverGliding = !!(entityFlags.value & 0x80);
       const flags = p.metadata.find(entry => entry.key === 8 && entry.type === 'byte');
       if (flags) this.useHand = (flags.value & 1) ? (flags.value & 2 ? 'off' : 'main') : null;
     });
@@ -92,6 +204,11 @@ class ClientMovement {
     });
     client.on('remove_entity_effect', p => {
       if (p.entityId === this.entityId) delete this.effects[p.effectId];
+    });
+    client.on('vehicle_move', ({ movingTo }) => {
+      if (this.vehicleId != null && movingTo) {
+        this.boat = { ...movingTo.position, yaw: movingTo.yaw, vx: 0, vz: 0 };
+      }
     });
     client.on('entity_velocity', p => {
       if (this.player && p.entityId === this.entityId && p.velocity)
@@ -109,10 +226,57 @@ class ClientMovement {
     });
   }
 
+  releaseColumn(ck) {
+    const existing = this.columns.get(ck);
+    if (existing?.poolKey && this.chunkPool) this.chunkPool.release(existing.poolKey);
+  }
+
+  enforceClientChunkCap(maxClientChunks = (2 * ((this.viewDistance || 4) + 1) + 1) ** 2) {
+    while (this.columns.size > maxClientChunks) {
+      const px = this.player ? (this.player.pos.x >> 4) : 0;
+      const pz = this.player ? (this.player.pos.z >> 4) : 0;
+      let worstKey = null;
+      let worstDist = -1;
+      for (const [ck, col] of this.columns) {
+        const dx = (col.cx ?? 0) - px;
+        const dz = (col.cz ?? 0) - pz;
+        const dist = dx * dx + dz * dz;
+        if (dist > worstDist) {
+          worstDist = dist;
+          worstKey = ck;
+        }
+      }
+      if (worstKey === null) break;
+      this.releaseColumn(worstKey);
+      this.clearChunkOverlay(worstKey);
+      this.columns.delete(worstKey);
+      this.receivedChunks.delete(worstKey);
+    }
+  }
+
+  clearChunkOverlay(ck) {
+    const keys = this.overlayByChunk.get(ck);
+    if (!keys) return;
+    for (const bk of keys) this.overlayBlocks.delete(bk);
+    this.overlayByChunk.delete(ck);
+  }
+
   changeWorld(world) {
     this.navigator.reset();
+    sightCache.delete(this);
+    this.tickNumber = 0;
+    if (this.chunkPool && this.columns) {
+      for (const ck of this.columns.keys()) this.releaseColumn(ck);
+    }
     this.columns.clear();
+    this.receivedChunks.clear();
+    this.overlayBlocks.clear();
+    this.overlayByChunk.clear();
+    this.chunkPool?.purgeUnreferenced(32);
     this.player = null;
+    this.serverGliding = false;
+    this.inventory = { slots: [] };
+    this.setVehicle(null);
     this.attributes = {};
     this.effects = {};
     this.physics.gravity = 0.08;
@@ -125,6 +289,7 @@ class ClientMovement {
     this.pendingAction = null;
     this.flying = false;
     this.flySpeed = 0.05;
+    this.settledTicks = 0;
     this.worldName = world?.name;
     this.dimension = world?.dimension;
     const type = this.dimensions[this.dimension ?? 0]?.value?.value;
@@ -134,11 +299,19 @@ class ClientMovement {
   key(x, z) { return x + ',' + z; }
 
   column(x, z) {
-    const entry = this.columns.get(this.key(Math.floor(x / 16), Math.floor(z / 16)));
+    const ck = this.key(Math.floor(x / 16), Math.floor(z / 16));
+    if (!this.receivedChunks.has(ck)) return null;
+    const entry = this.columns.get(ck);
     if (!entry || !this.bounds) return null;
     if (!entry.chunk) {
-      entry.chunk = new this.Chunk(this.bounds);
-      entry.chunk.load(entry.bytes);
+      if (this.chunkPool) {
+        const pooled = this.chunkPool.acquire(entry.bytes, this.bounds);
+        entry.chunk = pooled.chunk;
+        entry.poolKey = pooled.key;
+      } else {
+        entry.chunk = new this.Chunk(this.bounds);
+        entry.chunk.load(entry.bytes);
+      }
       delete entry.bytes;
     }
     return entry.chunk;
@@ -146,17 +319,45 @@ class ClientMovement {
 
   getBlock(point) {
     const pos = point.floored();
-    const block = this.column(pos.x, pos.z)?.getBlock(new Vec3(pos.x & 15, pos.y, pos.z & 15));
+    const ck = this.key(Math.floor(pos.x / 16), Math.floor(pos.z / 16));
+    if (!this.receivedChunks.has(ck)) return null;
+    let block;
+    const bk = `${pos.x},${pos.y},${pos.z}`;
+    const overlayState = this.overlayBlocks.get(bk);
+    if (overlayState !== undefined) {
+      block = this.Block.fromStateId(overlayState, 0);
+    } else {
+      block = this.column(pos.x, pos.z)?.getBlock(new Vec3(pos.x & 15, pos.y, pos.z & 15));
+    }
     if (block) {
       block.position = pos;
-      // PowderSnowBlock's collision shape depends on the entity and the direction of entry.
+      // PowderSnowBlock's collision shape depends on the entity and direction of entry.
+      // Always assign a fresh array so shared Chunk base blocks are never mutated.
       if (block.name === 'powder_snow' && this.player) {
         if (this.fallDistance > 2.5) block.shapes = [[0, 0, 0, 1, 0.9, 1]];
         else if (this.leatherBoots && !this.keys.shift && this.player.pos.y >= pos.y + 1 - 1e-5)
           block.shapes = [[0, 0, 0, 1, 1, 1]];
+        else block.shapes = [];
       }
     }
     return block;
+  }
+
+  // Stop directional movement and sprinting before clicking an inventory/GUI window.
+  prepareWindowClick() {
+    this.destination = null;
+    this.wantsSprint = false;
+    this.intent.forward = false;
+    this.intent.backward = false;
+    this.intent.left = false;
+    this.intent.right = false;
+    this.intent.jump = false;
+  }
+
+  isSettledForWindow() {
+    if (!this.player) return true;
+    return !this.sprinting && !this.keys.forward && !this.keys.backward
+      && !this.keys.left && !this.keys.right && this.settledTicks >= 1;
   }
 
   // Check the next couple of steps for a solid floor and headroom. Try a
@@ -183,16 +384,18 @@ class ClientMovement {
     return null;
   }
 
-  crosshairIntersection(target, entities) {
+  crosshairIntersection(target, entities, maxReach = 3) {
     if (entities.get(target.entityId) !== target || !this.player) return null;
     const eye = this.player.pos.offset(0, this.keys.shift ? 1.27 : 1.62, 0);
     const yaw = this.lastYaw * Math.PI / 180, pitch = this.lastPitch * Math.PI / 180;
     const dir = new Vec3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const distance = e => {
       const hitbox = e.type === 'interaction';
-      const r = hitbox ? 0.5 : 0.3;
+      const chicken = e.type === 'chicken';
+      const r = chicken ? 0.25 : hitbox ? 0.5 : 0.3;
+      const h = chicken ? 0.7 : hitbox ? 1 : 1.8;
       return rayHit(eye, dir, new Vec3(e.x - r, e.y, e.z - r),
-        new Vec3(e.x + r, e.y + (hitbox ? 1 : 1.8), e.z + r), 3);
+        new Vec3(e.x + r, e.y + h, e.z + r), maxReach);
     };
     const reach = distance(target);
     if (!Number.isFinite(reach)) return null;
@@ -213,15 +416,25 @@ class ClientMovement {
   }
 
   updateBlock(pos, type) {
-    if (pos && Number.isInteger(type))
-      this.column(pos.x, pos.z)?.setBlockStateId(new Vec3(pos.x & 15, pos.y, pos.z & 15), type);
+    if (!pos || !Number.isInteger(type)) return;
+    const ck = this.key(Math.floor(pos.x / 16), Math.floor(pos.z / 16));
+    if (!this.receivedChunks.has(ck)) return;
+    if (this.chunkPool) {
+      // Never mutate pooled shared chunks: write into this bot's sparse COW overlay.
+      const bk = `${Math.floor(pos.x)},${Math.floor(pos.y)},${Math.floor(pos.z)}`;
+      this.overlayBlocks.set(bk, type);
+      let set = this.overlayByChunk.get(ck);
+      if (!set) this.overlayByChunk.set(ck, set = new Set());
+      set.add(bk);
+      return;
+    }
+    this.column(pos.x, pos.z)?.setBlockStateId(new Vec3(pos.x & 15, pos.y, pos.z & 15), type);
   }
 
   teleport(pos, packet) {
     this.navigator.reposition(this.player?.pos, pos);
     let previous = this.player?.vel;
     if (previous && packet.flags?.yawDelta) {
-      // PositionMoveRotation.calculateAbsolute rotates retained velocity into the new view.
       const pitch = (this.lastPitch - pos.pitch) * Math.PI / 180;
       const yaw = (this.lastYaw - pos.yaw) * Math.PI / 180;
       const y = previous.y * Math.cos(pitch) + previous.z * Math.sin(pitch);
@@ -232,14 +445,12 @@ class ClientMovement {
     const velocity = new Vec3(...['x', 'y', 'z'].map(k =>
       (packet['d' + k] || 0) + (packet.flags?.['d' + k] ? previous?.[k] || 0 : 0)));
     if (this.player) {
-      // Vanilla corrects the existing LocalPlayer. Starting a fresh physics body here
-      // drops ground contact and the jump timer, even for a position-only correction.
       this.player.pos.set(pos.x, pos.y, pos.z);
       this.player.vel = velocity;
     } else {
       this.fallDistance = 0;
       this.player = new PlayerState({
-        version: this.version, inventory: { slots: [] }, jumpTicks: 0, fireworkRocketDuration: 0,
+        version: this.version, inventory: this.inventory, jumpTicks: 0, fireworkRocketDuration: 0,
         entity: { position: new Vec3(pos.x, pos.y, pos.z), velocity, effects: this.effects,
           attributes: this.attributes, onGround: false },
       }, { forward: false, back: false, left: false, right: false, jump: false, sprint: false, sneak: false });
@@ -254,6 +465,7 @@ class ClientMovement {
     this.heldSneak = false;
     this.pendingAction = null;
     this.silentTicks = 0;
+    this.settledTicks = 0;
     this.intent = {};
   }
 
@@ -294,15 +506,72 @@ class ClientMovement {
     this.client.write(name, data);
   }
 
+  setVehicle(id, entity) {
+    if (id != null && id === this.vehicleId) return;
+    this.vehicleId = id;
+    this.boat = id != null && entity ? { x: entity.x, y: entity.y, z: entity.z,
+      yaw: this.lastYaw ?? 0, vx: 0, vz: 0 } : null;
+    if (this.player) this.player.vel.set(0, 0, 0);
+    this.destination = this.pendingAction = null;
+    this.boatHeading = null;
+  }
+
+  tickBoat(position, shift) {
+    const boat = this.boat ??= { ...position, vx: 0, vz: 0 };
+    const moving = this.boatHeading != null && !shift;
+    const turn = moving ? ((this.boatHeading - boat.yaw) % 360 + 540) % 360 - 180 : 0;
+    boat.yaw += Math.max(-9, Math.min(9, turn));
+    const rad = boat.yaw * Math.PI / 180;
+    const floor = this.getBlock(new Vec3(boat.x, boat.y - 0.1, boat.z));
+    const ice = /^(blue_ice|packed_ice|ice|frosted_ice)$/.test(floor?.name);
+    const drag = ice ? 0.98 : 0.65;
+    const thrust = moving && Math.abs(turn) < 55 && Math.hypot(boat.vx, boat.vz) < 1.55 ? 0.04 : 0;
+    boat.vx = boat.vx * drag - Math.sin(rad) * thrust;
+    boat.vz = boat.vz * drag + Math.cos(rad) * thrust;
+    // Sweep the hull in short increments, sliding along corridor walls.
+    const steps = Math.ceil(Math.hypot(boat.vx, boat.vz) * 3);
+    const blocked = (x, z) => {
+      const b = this.getBlock(new Vec3(x, boat.y + 0.1, z));
+      return !b || b.shapes.length > 0;
+    };
+    for (let i = 0; i < steps; i++) {
+      const x = boat.x + boat.vx / steps + Math.sign(boat.vx) * 0.68;
+      if (blocked(x, boat.z - 0.6) || blocked(x, boat.z + 0.6)) boat.vx = 0;
+      boat.x += boat.vx / steps;
+      const z = boat.z + boat.vz / steps + Math.sign(boat.vz) * 0.68;
+      if (blocked(boat.x - 0.6, z) || blocked(boat.x + 0.6, z)) boat.vz = 0;
+      boat.z += boat.vz / steps;
+    }
+    const keys = { shift: !!shift, forward: !!thrust, left: turn < -3, right: turn > 3 };
+    packets.input(this.client, keys);
+    packets.steerBoat(this.client, keys.forward || keys.right, keys.forward || keys.left);
+    packets.vehicleMove(this.client, boat, boat.yaw, 0, !!floor?.shapes.length);
+    this.keys = keys;
+    this.player.pos.set(boat.x, boat.y, boat.z);
+    this.player.vel.set(boat.vx, 0, boat.vz);
+    Object.assign(position, { x: boat.x, y: boat.y, z: boat.z, yaw: boat.yaw, pitch: 0 });
+  }
+
   tick(position, mainHand, offHand) {
+    this.tickNumber++;
     const { look, jump, afterMove } = this.intent;
     const shift = this.heldSneak || this.intent.shift;
     this.intent = {};
     const player = this.player;
+    if (this.vehicleId != null) return this.tickBoat(position, shift);
     if (look) {
-      const turn = ((look.yaw - position.yaw) % 360 + 540) % 360 - 180;
-      position.yaw = Math.fround(position.yaw + turn);
-      position.pitch = Math.fround(Math.max(-90, Math.min(90, look.pitch)));
+      if (this.smoothTurnLimit != null) {
+        const stepped = smoothAngleStep(position.yaw, position.pitch, look.yaw, look.pitch, {
+          maxTurnDeg: this.smoothTurnLimit,
+          gcd: this.mouseGcd,
+        });
+        position.yaw = stepped.yaw;
+        position.pitch = stepped.pitch;
+      } else {
+        const turn = ((look.yaw - position.yaw) % 360 + 540) % 360 - 180;
+        position.yaw = Math.fround(position.yaw + turn);
+        position.pitch = Math.fround(Math.max(-90, Math.min(90, look.pitch)));
+      }
     }
     const yaw = position.yaw * Math.PI / 180;
     const point = this.destination;
@@ -326,6 +595,10 @@ class ClientMovement {
         actionId: keys.sprint ? 'start_sprinting' : 'stop_sprinting', jumpBoost: 0 });
       this.sprinting = keys.sprint;
     }
+    if (!keys.forward && !keys.backward && !keys.left && !keys.right && !keys.sprint)
+      this.settledTicks += 1;
+    else
+      this.settledTicks = 0;
     player.yaw = Math.PI - yaw;
     player.pitch = -position.pitch * Math.PI / 180;
     Object.assign(player.control, { forward: Number(keys.forward) * inputScale, back: Number(keys.backward) * inputScale,
@@ -339,10 +612,10 @@ class ClientMovement {
     const dest = player.pos.plus(player.vel);
     const available = [-0.3, 0.3].every(x => [-0.3, 0.3].every(z =>
       this.column(player.pos.x + x, player.pos.z + z) && this.column(dest.x + x, dest.z + z)));
+    player.elytraEquipped = this.inventory.slots[6]?.name === 'elytra';
+    player.elytraFlying = this.serverGliding && player.elytraEquipped;
     if (available) {
       if (this.flying) {
-        // Flight authorized by the server uses the same terrain collision step.
-        // Vanilla preserves the incoming vertical velocity with 0.6 drag after travel.
         player.vel.y += (Number(keys.jump) - Number(keys.shift)) * this.flySpeed * 3;
         const vertical = player.vel.y, acceleration = this.physics.airborneAcceleration;
         player.control.jump = false;
@@ -369,7 +642,12 @@ class ClientMovement {
       this.lastYaw = position.yaw;
       this.lastPitch = position.pitch;
     }
-    this.pendingAction = afterMove;
+    if (afterMove?.immediate) {
+      this.pendingAction = null;
+      afterMove();
+    } else {
+      this.pendingAction = afterMove;
+    }
   }
 }
 
@@ -431,4 +709,4 @@ class TickLoop {
   }
 }
 
-module.exports = { ClientMovement, rayHit, TickLoop };
+module.exports = { ClientMovement, hasLineOfSight, detachChunkBytes, rayHit, TickLoop, smoothAngleStep, TIER_TURN_LIMITS, DEFAULT_MOUSE_GCD };

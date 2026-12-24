@@ -2,11 +2,19 @@ const { registerTelemetry, swing } = require('./packets');
 const { Probes, append, trackViewerPackets } = require('./probes');
 const { spectatorProbe } = require('./profiles/spectator-probe');
 const { beginFault, expectCommands, disconnectAt, trigger } = require('./chaos');
-const { ClientMovement, TickLoop } = require('./movement');
+const { ClientMovement, TickLoop, TIER_TURN_LIMITS, DEFAULT_MOUSE_GCD } = require('./movement');
 const { VerificationPickaxe } = require('./profiles/verification-pickaxe');
 const { actionProfile, announcedGame, runProfileTick } = require('./profiles');
 const { packetText, PhaseTracker } = require('./phase');
 const { RecipeBook } = require('./profiles/feast-recipes');
+const { TeamTracker } = require('./squad/blackboard');
+const { MatchSubStateMachine } = require('./competition/state-machine');
+
+const RING_CAP = 256;
+function pushBounded(list, item, cap = RING_CAP) {
+  list.push(item);
+  if (list.length > cap) list.shift();
+}
 
 function dyedColor(item) {
   return item?.components?.find(component => component.type === 'dyed_color')?.data;
@@ -34,14 +42,28 @@ function compactPacketValue(value, depth = 0) {
 function attachClient(client, settings, index, result, state, timers = globalThis) {
   const version = settings.version || '26.3';
   const data = require('minecraft-data')(version);
-  const movement = new ClientMovement(client, version);
+  const competitionMode = settings.mode === 'competition' || settings.competitionMode === true;
+  const collectDiagnostics = !competitionMode || settings.collectDiagnostics === true;
+  const skillTier = String(settings.skillTier || 'STANDARD').toUpperCase();
+  const movement = new ClientMovement(client, version, {
+    viewDistance: settings.viewDistance,
+    chunkPool: settings.chunkPool || null,
+    budgetScheduler: settings.budgetScheduler || null,
+    maxTurnDeg: competitionMode ? (TIER_TURN_LIMITS[skillTier] ?? 24) : null,
+    mouseGcd: competitionMode ? DEFAULT_MOUSE_GCD : 0,
+  });
+  const teamTracker = new TeamTracker(state.name || settings.username || null, state.serverUuid || null);
+  const matchFsm = new MatchSubStateMachine();
+  const squad = settings.squad || null;
+  const botId = state.name || `bot-${index}`;
+  if (squad) squad.registerMember(botId, { name: state.name, seat: settings.seat ?? (index % 4), alive: true });
   const automatic = settings.action === 'game' && !settings.game;
-  const recipeBook = settings.feast && new RecipeBook(client, data);
+  const recipeBook = settings.recipeBook || ((settings.feast || competitionMode) ? new RecipeBook(client, data) : null);
   if (settings.feast) state.feastLog ??= [];
   let profile = actionProfile(settings);
   let memory = {};
   let tick = state.clientTick ?? 0;
-  const probes = new Probes(state);
+  const probes = collectDiagnostics ? new Probes(state) : null;
   let lastWorld, lastPosition, displaced = false;
   let cadenceLeft = 0;
   const itemName = item => item && item.itemCount !== 0
@@ -54,12 +76,29 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   let probeStart = null;
   let refereePaused = false;
   let origin = null;
+  let teleportSerial = 0;
+  const toasts = new Map();
+  state.vehicleId = null;
+  const setVehicle = id => {
+    state.vehicleId = id;
+    movement.setVehicle(id, state.entities.get(id));
+  };
   let loadingAcknowledged = false;
   let step = 0;
   let sequence = 0;
   const initialPhase = state.phase || 'WAITING';
   let phaseTracker = new PhaseTracker(profile.markers, initialPhase);
   state.phase = phaseTracker.phase;
+  state.matchState = matchFsm.state;
+  state.health = 20;
+  state.food = 20;
+  state.xpLevel = 100;
+  state.xpBar = 1;
+  state.lastTitle = '';
+  state.lastSubtitle = '';
+  state.lastActionBar = '';
+  state.recentChat = [];
+  state.lastDustBorder = null;
   state.phaseTransitions = state.phaseTransitions || [];
   state.mechanismPackets = state.mechanismPackets || {};
   state.actionTypes = state.actionTypes || {};
@@ -96,30 +135,37 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   const record = (key, value) => {
     if (key === 'mechanismPackets') {
       state.mechanismPackets[value] = (state.mechanismPackets[value] || 0) + 1;
-      const phases = state.mechanismPhases[value] || (state.mechanismPhases[value] = {});
-      const phase = state.phase || 'WAITING';
-      phases[phase] = (phases[phase] || 0) + 1;
+      if (collectDiagnostics) {
+        const phases = state.mechanismPhases[value] || (state.mechanismPhases[value] = {});
+        const phase = state.phase || 'WAITING';
+        phases[phase] = (phases[phase] || 0) + 1;
+      }
       return;
     }
     if (key === 'actionTypes') {
       if (state.stage === 'PROGRESS' && state.role === 'PLAYER' && value !== 'look') state.playActions = (state.playActions || 0) + 1;
       state.actionTypes[value] = (state.actionTypes[value] || 0) + 1;
-      const phases = state.actionPhases[value] || (state.actionPhases[value] = {});
-      const phase = state.phase || 'WAITING';
-      phases[phase] = (phases[phase] || 0) + 1;
+      if (collectDiagnostics) {
+        const phases = state.actionPhases[value] || (state.actionPhases[value] = {});
+        const phase = state.phase || 'WAITING';
+        phases[phase] = (phases[phase] || 0) + 1;
+      }
       return;
     }
     state[key] = (state[key] || 0) + 1;
   };
   const evidence = (key, value) => {
+    if (!collectDiagnostics) return;
     const list = state.evidence[key] || (state.evidence[key] = []);
     if (list.length < 32) list.push(compactPacketValue(value));
   };
   const serverEvidence = key => {
     state.serverEvidence[key] = (state.serverEvidence[key] || 0) + 1;
-    const phases = state.serverEvidencePhases[key] || (state.serverEvidencePhases[key] = {});
-    const phase = state.phase || 'WAITING';
-    phases[phase] = (phases[phase] || 0) + 1;
+    if (collectDiagnostics) {
+      const phases = state.serverEvidencePhases[key] || (state.serverEvidencePhases[key] = {});
+      const phase = state.phase || 'WAITING';
+      phases[phase] = (phases[phase] || 0) + 1;
+    }
   };
   const nextSequence = () => ++sequence;
   const entityLocation = entityId => {
@@ -127,11 +173,51 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (!entity || ![entity.x, entity.y, entity.z].every(Number.isFinite)) return { x: 0, y: 0, z: 0 };
     return { x: entity.x, y: entity.y, z: entity.z };
   };
+  const selfFilterState = () => ({
+    entityId: state.entityId,
+    legColor: dyedColor(state.inventorySlots[7]),
+    helmetColor: dyedColor(state.inventorySlots[5]),
+    squadMembers: squad ? squad.memberNames() : null,
+  });
+  const classifyEntity = entity => teamTracker.classifyEntity(selfFilterState(), entity);
+  const isAttackable = (entity, game = state.game || state.detectedGame || profile.game) =>
+    teamTracker.isAttackable(selfFilterState(), entity, game);
+  const enemies = (maxDistance = 32, game = state.game || state.detectedGame || profile.game) => {
+    const self = selfFilterState();
+    const list = [];
+    for (const entity of state.entities.values()) {
+      if (!teamTracker.isAttackable(self, entity, game)) continue;
+      if (![entity.x, entity.y, entity.z].every(Number.isFinite)) continue;
+      const dist = position ? Math.hypot(entity.x - position.x, entity.y - position.y, entity.z - position.z) : 0;
+      if (dist <= maxDistance) list.push(entity);
+    }
+    list.sort((a, b) => (position
+      ? Math.hypot(a.x - position.x, a.y - position.y, a.z - position.z)
+        - Math.hypot(b.x - position.x, b.y - position.y, b.z - position.z)
+      : 0));
+    return list;
+  };
+  const teammates = (maxDistance = 64) => {
+    const self = selfFilterState();
+    const list = [];
+    for (const entity of state.entities.values()) {
+      if (teamTracker.classifyEntity(self, entity) !== 'ALLY') continue;
+      if (![entity.x, entity.y, entity.z].every(Number.isFinite)) continue;
+      const dist = position ? Math.hypot(entity.x - position.x, entity.y - position.y, entity.z - position.z) : 0;
+      if (dist <= maxDistance) list.push(entity);
+    }
+    return list;
+  };
   const nearestEntity = (maxDistance = Infinity, allowedTypes = null) => {
+    const self = selfFilterState();
+    const filteringPlayersOnly = Array.isArray(allowedTypes) && allowedTypes.length === 1
+      && allowedTypes[0] === 'player';
+    const currentGame = state.game || state.detectedGame || profile.game;
     const candidates = [...state.entities.entries()]
       .filter(([entityId, entity]) => entityId !== state.entityId && !entity.dead)
       .filter(([, entity]) => !Array.isArray(allowedTypes) || allowedTypes.length === 0
         || allowedTypes.includes(String(entity.type ?? entity.entityType ?? '').toLowerCase()))
+      .filter(([, entity]) => !filteringPlayersOnly || teamTracker.isAttackable(self, entity, currentGame))
       .map(([entityId, entity]) => {
         const hasPosition = [entity.x, entity.y, entity.z].every(Number.isFinite);
         const distance = hasPosition && position
@@ -139,8 +225,6 @@ function attachClient(client, settings, index, result, state, timers = globalThi
           : 0;
         return { entityId, distance, hasPosition };
       })
-      // Once we know our own position, ignore entities the server has not
-      // positioned yet: an unpositioned target cannot be aimed or reached.
       .filter(candidate => position == null || candidate.hasPosition)
       .filter(candidate => candidate.distance <= maxDistance)
       .sort((a, b) => a.distance - b.distance);
@@ -172,6 +256,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     stopActions();
     position = null;
     origin = null;
+    setVehicle(null);
+    state.lastToast = null;
+    toasts.clear();
+    state.lastTitle = state.lastSubtitle = state.lastActionBar = '';
     loadingAcknowledged = false;
     step = 0;
     state.worldReady = false;
@@ -179,6 +267,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     state.targetBlock = null;
     state.recentBlocks = [];
     state.entities.clear();
+    state.window = null;
+    state.scores = {};
+    state.scoreObjectives = {};
+    state.lastDustBorder = null;
     // A dimension respawn doesn't necessarily send a full inventory snapshot.
     if (!preservePhase || disconnecting) {
       state.hotbar = new Array(9).fill(null);
@@ -198,7 +290,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (!preservePhase) {
       phaseTracker.reset();
       Object.assign(state, { stage: null, role: null, round: null, serverTick: null, movementFrozen: null,
-        timerRemaining: null, totalRounds: null, ruleIntroduction: false });
+        timerRemaining: null, totalRounds: null, ruleIntroduction: false, finale: null, participant: null });
     }
     state.phase = phaseTracker.phase;
   };
@@ -229,18 +321,68 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     state.clientTick = ++tick;
     const spectator = state.role === 'SPECTATOR';
     const probing = spectator && (settings.spectatorProbe || settings.action === 'spectator-probe');
+    if (squad) {
+      squad.updateMember(botId, {
+        alive: !state.dead && state.active,
+        spectator,
+        position: position ? { x: position.x, y: position.y, z: position.z } : null,
+        hp: state.health ?? 20,
+        tick,
+      });
+    }
+    state.matchState = matchFsm.sync({
+      phase: state.phase,
+      stage: state.stage,
+      role: state.role,
+      dead: state.dead,
+      worldReady: state.worldReady,
+      ruleIntroduction: state.ruleIntroduction,
+      movementFrozen: state.movementFrozen,
+    });
     if (--cadenceLeft <= 0) {
-      cadenceLeft = probing ? 1 : Math.max(1, Math.round((profile.cadenceMs || 50) / 50));
+      const hibernating = competitionMode && !probing
+        && (spectator || state.phase === 'WAITING' || state.phase === 'END');
+      const baseCadence = probing ? 1 : hibernating ? 10 : Math.max(1, Math.round((profile.cadenceMs || 50) / 50));
+      const lagScale = !probing && settings.budgetScheduler?.cadenceMultiplier
+        ? settings.budgetScheduler.cadenceMultiplier : 1;
+      cadenceLeft = baseCadence * lagScale;
       movement.beginDecision();
       step += 1;
       if (probing || (!refereePaused && !spectator && settings.action === 'game')) {
         const actionContext = {
           client: movement,
+          botId,
+          squad,
+          competitionMode,
+          skillTier,
+          game: state.game || state.detectedGame || profile.game,
+          detectedGame: state.detectedGame,
+          teamName: teamTracker.ownTeam(),
+          voteAbstain: settings.voteAbstain === true,
+          preferredVoteGame: settings.preferredVoteGame || null,
+          timerRemaining: state.timerRemaining,
+          movementFrozen: state.movementFrozen,
+          health: state.health,
+          food: state.food,
+          xpLevel: state.xpLevel,
+          xpBar: state.xpBar,
+          lastTitle: state.lastTitle,
+          lastSubtitle: state.lastSubtitle,
+          lastActionBar: state.lastActionBar,
+          recentChat: state.recentChat,
+          lastDustBorder: state.lastDustBorder,
+          enemies,
+          teammates,
+          classifyEntity,
+          isAttackable,
           index,
           step,
           phase: state.phase,
           position: { ...position },
           origin,
+          teleportSerial,
+          vehicleId: state.vehicleId,
+          lastToast: state.lastToast,
           entityId: state.entityId,
           window: state.window,
           voteSent: state.voteSent,
@@ -261,12 +403,14 @@ function attachClient(client, settings, index, result, state, timers = globalThi
           closeWindow: () => { state.window = null; },
           afterMove: (fn, target) => {
             const decision = memory, slot = state.heldSlot, item = state.hotbar[slot], role = state.hotbar[4];
-            movement.intent.afterMove = () => {
+            const callback = () => {
               if (decision !== memory || role !== state.hotbar[4] || slot !== state.heldSlot
                 || state.hotbar[slot] !== item) return;
               const hit = target && movement.crosshairIntersection(target, state.entities);
               if (!target || hit) fn(hit);
             };
+            if (!target) callback.immediate = true;
+            movement.intent.afterMove = callback;
           },
           hotbar: state.hotbar,
           inventory: state.inventorySlots,
@@ -311,7 +455,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (recovering && !refereePaused && !spectator && !probeStart) probeStart = { tick, ...position };
     // HELD_INTERMISSION and the incoming schedule countdown can arrive in one
     // network batch. A surviving runner may also be airborne over a broken floor.
-    const handoff = settings.verifyUxProbes && probes.handoff?.game === state.game &&
+    const handoff = settings.verifyUxProbes && probes?.handoff?.game === state.game &&
       ['HELD_INTERMISSION','SCHEDULE_COUNTDOWN'].includes(state.stage);
     // A reserved survivor is a managed spectator during the hold. Test flight
     // there while keeping all gameplay input disabled for spectator roles.
@@ -344,9 +488,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         }
       }
     }
-    probes.recovery(tick, position, movement.worldName, movement.bounds?.minY);
-    probes.movement(tick, position, movement.keys.forward, movement.unobstructed);
+    probes?.recovery(tick, position, movement.worldName, movement.bounds?.minY);
+    probes?.movement(tick, position, movement.keys.forward, movement.unobstructed);
     const { x, z } = position;
+    movement.inventory.slots = state.inventorySlots;
     movement.tick(position, state.hotbar[state.heldSlot], state.inventorySlots[45]);
     displaced = Math.hypot(position.x - x, position.z - z) >= 0.02;
     // Since 26.3 the server rejects a second position before a client tick-end boundary.
@@ -355,7 +500,24 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   client.on('success', packet => {
     connectionUuid = packet.uuid || null;
     state.serverUuid = connectionUuid;
-    if (connectionUuid && !state.uuidHistory.includes(connectionUuid)) state.uuidHistory.push(connectionUuid);
+    teamTracker.setSelf(state.name || packet.username || null, connectionUuid);
+    if (connectionUuid && !state.uuidHistory.includes(connectionUuid)) {
+      if (competitionMode) pushBounded(state.uuidHistory, connectionUuid, 16);
+      else state.uuidHistory.push(connectionUuid);
+    }
+  });
+  client.on('player_info', packet => teamTracker.onPlayerInfo(packet));
+  client.on('player_remove', packet => teamTracker.onPlayerRemove(packet));
+  client.on('experience', packet => {
+    if (Number.isFinite(packet.level)) state.xpLevel = packet.level;
+    if (Number.isFinite(packet.experienceBar)) state.xpBar = packet.experienceBar;
+  });
+  client.on('world_particles', packet => {
+    // SkyWars / SkyBlockle draw their custom cylindrical/vertical border via red dust particles.
+    const kind = String(packet?.particle?.type ?? packet?.particle?.name ?? '').toLowerCase();
+    if (kind.includes('dust') && [packet.x, packet.y, packet.z].every(Number.isFinite)) {
+      state.lastDustBorder = { x: packet.x, y: packet.y, z: packet.z, tick };
+    }
   });
   function spawnEntity(packet, type) {
     if (!Number.isInteger(packet.entityId)) return;
@@ -375,7 +537,12 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (entity?.type !== 'player' && entity?.type !== 'mannequin') return;
     for (const { slot, item } of p.equipments) {
       if (slot === 3 && itemName(item) !== 'ice') entity.legColor = dyedColor(item);
-      if (slot === 5) entity.helmet = itemName(item);
+      if (slot === 4) entity.chestplate = itemName(item);
+      if (slot === 5) {
+        entity.helmet = itemName(item);
+        const hc = dyedColor(item);
+        if (hc != null) entity.helmetColor = hc;
+      }
       if (slot === 0) entity.hand = itemName(item);
     }
   });
@@ -394,11 +561,18 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     const entity = state.entities.get(packet.entityId);
     if (entity && packet.entityStatus === 3) entity.dead = true;
   });
+  client.on('set_passengers', p => {
+    const entity = state.entities.get(p.entityId);
+    if (entity) entity.occupied = p.passengers.length > 0;
+    if (p.passengers.includes(state.entityId)) setVehicle(p.entityId);
+    else if (state.vehicleId === p.entityId) setVehicle(null);
+  });
   client.on('entity_destroy', packet => {
     const entities = packet.entityIds || packet.entities || [];
     if (entities.length) serverEvidence('entity-destroy');
     state.observations.entityDestroys += entities.length;
     evidence('entities', { event: 'destroy', entityIds: entities.slice(0, 16) });
+    if (entities.includes(state.vehicleId)) setVehicle(null);
     for (const entityId of entities) state.entities.delete(entityId);
   });
   // Keep tracked entity positions current for aim/reach decisions.  These are
@@ -465,6 +639,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (slot >= 36 && slot <= 44) state.hotbar[slot - 36] = stack;
   };
   client.on('set_player_inventory', ({ slotId, contents }) => {
+    if (slotId === 40) updateInventory(45, contents);
     if (slotId >= 36 && slotId <= 39) updateInventory(44 - slotId, contents);
     if (slotId >= 0 && slotId < 36) {
       serverEvidence('item');
@@ -504,15 +679,19 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     const objective = state.scores[packet.scoreName] || (state.scores[packet.scoreName] = {});
     serverEvidence('scoreboard');
     objective[packet.itemName] = packet.value;
-    state.scoreHistory.push({
-      game: state.game, spectatorActions: state.spectatorActions ?? 0,
-      objective: packet.scoreName,
-      entry: packet.itemName,
-      value: packet.value,
-      phase: state.phase,
-      stage: state.stage, round: state.round, role: state.role, serverTick: state.serverTick,
-      at: new Date().toISOString(),
-    });
+    if (collectDiagnostics) {
+      const recordEntry = {
+        game: state.game, spectatorActions: state.spectatorActions ?? 0,
+        objective: packet.scoreName,
+        entry: packet.itemName,
+        value: packet.value,
+        phase: state.phase,
+        stage: state.stage, round: state.round, role: state.role, serverTick: state.serverTick,
+        at: new Date().toISOString(),
+      };
+      if (competitionMode) pushBounded(state.scoreHistory, recordEntry);
+      else state.scoreHistory.push(recordEntry);
+    }
     increment('scorePackets');
   });
   client.on('scoreboard_objective', packet => {
@@ -525,20 +704,24 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     }
   });
   client.on('teams', packet => {
+    teamTracker.onTeamPacket(packet);
+    state.teamName = teamTracker.ownTeam();
     state.observations.teamPackets += 1;
-    if (state.teamHistory.length < 256) {
-      state.teamHistory.push({
-        name: packet.name || null,
+    if (collectDiagnostics) {
+      const entry = {
+        name: packet.team ?? packet.name ?? null,
         mode: packet.mode ?? packet.action ?? null,
         players: Array.isArray(packet.players) ? packet.players.slice(0, 64) : [],
-      });
+      };
+      if (competitionMode) pushBounded(state.teamHistory, entry);
+      else if (state.teamHistory.length < 256) state.teamHistory.push(entry);
     }
     if (currentReconnect) {
       currentReconnect.teamPacketsAfter = Math.max(0,
         state.observations.teamPackets - currentReconnect.teamPacketsBefore);
     }
   });
-  trackViewerPackets(client, state, data);
+  trackViewerPackets(client, state, data, { collectDiagnostics });
   client.on('game_state_change', packet => {
     if (packet.reason != null && ![3, 'change_game_mode'].includes(packet.reason)) return;
     const mode = packet.gameMode ?? packet.gamemode ?? packet.mode;
@@ -549,10 +732,29 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         state.gameModeHistory.length - currentReconnect.gameModePacketsBefore);
     }
   });
+  client.on('advancements', packet => {
+    if (packet.reset) toasts.clear();
+    for (const key of packet.identifiers || []) toasts.delete(key);
+    for (const entry of packet.advancementMapping || []) {
+      const display = entry.value?.displayData;
+      if (display?.flags?.show_toast) toasts.set(entry.key, packetText(display.title));
+    }
+    if (packet.reset) return;
+    for (const { key, value } of packet.progressMapping || []) {
+      if (toasts.has(key) && value.some(c => c.criterionProgress != null)) state.lastToast = toasts.get(key);
+    }
+  });
+  client.on('clear_titles', () => { state.lastTitle = state.lastSubtitle = ''; });
   for (const packetName of ['system_chat', 'action_bar', 'set_title_text', 'set_title_subtitle', 'scoreboard_objective', 'scoreboard_score', 'teams']) {
     client.on(packetName, packet => {
-      if (['system_chat', 'action_bar', 'set_title_text', 'set_title_subtitle'].includes(packetName))
+      if (['system_chat', 'action_bar', 'set_title_text', 'set_title_subtitle'].includes(packetName)) {
         evidence('messages', { packet: packetName, text: packet.content ?? packet.text ?? packet.title ?? packet });
+        const rendered = packetText(packet.content ?? packet.text ?? packet.title ?? packet);
+        if (packetName === 'set_title_text') state.lastTitle = rendered;
+        else if (packetName === 'set_title_subtitle') state.lastSubtitle = rendered;
+        else if (packetName === 'action_bar') state.lastActionBar = rendered;
+        else if (packetName === 'system_chat' && rendered) pushBounded(state.recentChat, rendered, 24);
+      }
       if (packetName === 'set_title_text' && state.game === 'dodgebolt' && state.stage === 'PROGRESS') {
         const title = packetText(packet).replace(/§./g, '');
         if (title.includes('比赛暂停')) {
@@ -564,10 +766,12 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       observe(packetName, packet);
     });
   }
-  client.on('boss_bar', packet => probes.boss(packet, tick));
+  client.on('boss_bar', packet => probes?.boss(packet, tick));
   client.on('custom_payload', packet => observe('custom_payload', packet));
   client.on('login', packet => {
-    registerTelemetry(client);
+    registerTelemetry(client, competitionMode || settings.subscribeBotState === true);
+    teamTracker.reset();
+    teamTracker.setSelf(state.name || settings.username || null, connectionUuid);
     if (state.loggedIn && state.pendingReconnect) {
       currentReconnect = {
         ...state.pendingReconnect,
@@ -577,7 +781,8 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         gameModePacketsAfter: 0,
         worldReadyAfter: false,
       };
-      state.reconnectHistory.push(currentReconnect);
+      if (competitionMode) pushBounded(state.reconnectHistory, currentReconnect, 64);
+      else state.reconnectHistory.push(currentReconnect);
       awaitingReconnectTimer = true;
       state.pendingReconnect = null;
     }
@@ -592,7 +797,11 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       result.loggedIn += 1;
     }
   });
-  client.on('update_health', packet => { if (packet.health <= 0) died(); });
+  client.on('update_health', packet => {
+    if (Number.isFinite(packet.health)) state.health = packet.health;
+    if (Number.isFinite(packet.food)) state.food = packet.food;
+    if (packet.health <= 0) died();
+  });
   client.on('death_combat_event', packet => {
     if (state.entityId != null && packet.playerId === state.entityId) died();
   });
@@ -603,7 +812,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     state.respawnRequested = false;
     resetWorld(true);
   });
-  client.on('start_configuration', () => resetWorld(false));
+  client.on('start_configuration', () => {
+    if (!settings.recipeBook) recipeBook?.clear();
+    resetWorld(false);
+  });
   const readyWhenTerrainArrives = () => {
     if (state.worldReady || state.dead || !position || !movement.column(position.x, position.z)) return;
     if (!loadingAcknowledged) {
@@ -629,12 +841,13 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (!Object.values(next).every(Number.isFinite)) throw new Error('invalid server position');
     const keys = movement.keys;
     const from = position || lastPosition;
-    probes.teleport(tick, from, next, lastWorld, movement.worldName,
+    probes?.teleport(tick, from, next, lastWorld, movement.worldName,
       displaced || keys.forward || keys.backward || keys.left || keys.right || movement.destination != null);
     displaced = false;
     position = lastPosition = next;
     lastWorld = movement.worldName;
     movement.teleport(next, packet);
+    teleportSerial++;
     if (state.stage === 'PROGRESS') probeStart = null;
     if (profile.game !== 'hotycodydusky' || !origin || Math.hypot(previous.x - next.x, previous.z - next.z) > 8) {
       origin = { ...next };
@@ -701,19 +914,24 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         memory = {};
       }
     }
+    const prevGame = state.game || state.detectedGame || null;
     const transition = phaseTracker.observe(packetName, packet);
     state.phase = phaseTracker.phase;
     if (packetName === 'custom_payload' && phaseTracker.source === 'telemetry') {
-      const { stage, ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen } = phaseTracker;
-      Object.assign(state, { stage: stage || phaseTracker.phase, ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen });
+      const { stage, ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen, finale, participant } = phaseTracker;
+      Object.assign(state, {
+        stage: stage || phaseTracker.phase,
+        ruleIntroduction, totalRounds, timerRemaining, serverTick, movementFrozen,
+        finale, participant,
+      });
       const sample = phaseTracker.timerSamples.at(-1);
-      if (sample && sample !== state.timerSamples.at(-1)) {
+      if (sample && sample !== state.timerSamples?.at(-1)) {
         // A role-only frame often precedes the first remaining-time sample.
         if (awaitingReconnectTimer) {
           sample.reconnected = true;
           awaitingReconnectTimer = false;
         }
-        probes.timer(sample);
+        probes?.timer(sample);
         settings.onSample?.({ server: phaseTracker.server, serverTick, ts: sample.ts });
       }
     }
@@ -721,7 +939,14 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       const { game, map, role, round } = transition;
       if (currentReconnect && !currentReconnect.roleAfter)
         Object.assign(currentReconnect, { roleAfter: role, roundAfter: round });
-      Object.assign(state, { game, map, role, round, server: transition.server, frameTime: Date.now(), stage: transition.stage || transition.to, phaseSource: 'telemetry' });
+      Object.assign(state, {
+        game, map, role, round, server: transition.server, frameTime: Date.now(),
+        stage: transition.stage || transition.to, phaseSource: 'telemetry',
+        finale: transition.finale ?? null, participant: transition.participant ?? null,
+      });
+      if (prevGame === 'craftingfeast' && game !== 'craftingfeast' && !settings.recipeBook) {
+        recipeBook?.clear();
+      }
       if (automatic) {
         profile = actionProfile({ ...settings, game });
         state.detectedGame = game;
@@ -731,7 +956,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (transition) {
       probeStart = null;
       if (state.stage !== 'PROGRESS') refereePaused = false;
-      probes.phaseChanged();
+      probes?.phaseChanged();
       expectCommands(settings, index, transition, state, refereePaused);
       settings.onTransition?.({ name: state.name, transition });
       cadenceLeft = 0;
@@ -739,9 +964,27 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       pickaxe.cancel();
       movement.navigator.reset();
       memory = {};
-      state.phaseTransitions.push(transition);
+      if (competitionMode) pushBounded(state.phaseTransitions, transition, 32);
+      else state.phaseTransitions.push(transition);
+      if (transition.to === 'WAITING') {
+        state.recentChat = [];
+        if (Array.isArray(state.timerSamples)) state.timerSamples = [];
+        if (prevGame === 'craftingfeast' && !settings.recipeBook) recipeBook?.clear();
+      }
       if (transition.to === 'VOTING') state.voteSent = false;
-      if (transition.to === 'PREPARATION') state.menuSent = false;
+      if (transition.to === 'PREPARATION') {
+        state.menuSent = false;
+        squad?.resetMatchState();
+      }
+      state.matchState = matchFsm.sync({
+        phase: state.phase,
+        stage: state.stage,
+        role: state.role,
+        dead: state.dead,
+        worldReady: state.worldReady,
+        ruleIntroduction: state.ruleIntroduction,
+        movementFrozen: state.movementFrozen,
+      });
       cancelInjection();
       const phase = disconnectAt(settings, index, transition, state);
       if (phase) {

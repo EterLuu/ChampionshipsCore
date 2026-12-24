@@ -1,0 +1,41 @@
+services:
+  cc-bot-fleet:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cc-bot-fleet
+    restart: unless-stopped
+    entrypoint: ["node", "src/competition/fleet-supervisor.js"]
+    environment:
+      NODE_ENV: production
+      MALLOC_ARENA_MAX: "2"
+      UV_THREADPOOL_SIZE: "2"
+      CC_BOT_MAX_CACHED_CHUNKS: ${CC_BOT_MAX_CACHED_CHUNKS:-256}
+      CC_BOT_WEB_BASE_URL: ${CC_BOT_WEB_BASE_URL:-http://cc-web:3000}
+      CC_BOT_WEB_ALLOW_INSECURE_HTTP: ${CC_BOT_WEB_ALLOW_INSECURE_HTTP:-true}
+      CC_BOT_WEB_KEY_ID: ${CC_BOT_WEB_KEY_ID:?CC_BOT_WEB_KEY_ID is required}
+      CC_BOT_WEB_HMAC_SECRET: ${CC_BOT_WEB_HMAC_SECRET:?CC_BOT_WEB_HMAC_SECRET is required}
+      CC_BOT_ALLOWED_CIDRS: ${CC_BOT_ALLOWED_CIDRS:-}
+      CC_BOT_MC_HOST: ${CC_BOT_MC_HOST:-cc-bungeecord}
+      CC_BOT_MC_PORT: ${CC_BOT_MC_PORT:-25566}
+      CC_BOT_VERSION: ${CC_BOT_VERSION:-26.3}
+      CC_BOT_VIEW_DISTANCE: ${CC_BOT_VIEW_DISTANCE:-4}
+      CC_BOT_POLL_INTERVAL_MS: ${CC_BOT_POLL_INTERVAL_MS:-15000}
+      CC_BOT_HEARTBEAT_INTERVAL_MS: ${CC_BOT_HEARTBEAT_INTERVAL_MS:-10000}
+      CC_BOT_CONTROL_SOCK: /tmp/cc-bot/cc-bot.sock
+    cpus: 4.0
+    mem_limit: 3584m
+    memswap_limit: 3584m
+    oom_score_adj: 300
+    healthcheck:
+      test: ["CMD", "node", "bin/cc-botctl", "status"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - mc_mc-bridge-net
+
+networks:
+  mc_mc-bridge-net:
+    external: true

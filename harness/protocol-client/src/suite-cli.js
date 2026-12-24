@@ -33,8 +33,14 @@ function options(args, base = config()) {
   if (plan.some(m => m.game === 'craftingfeast') && !settings.feast) {
     const kitchen = path.resolve(__dirname,'../../../core/core-games/src/main/resources/craftingfeast');
     const files = process.env.CC_TEST_FEAST_MENU?.split(',').map(file=>file.trim()).filter(Boolean);
-    settings.feast = require('./feast-menu').loadFeast(files?.length ? files :
-      ['map.yml','order-pool.yml'].map(file=>path.join(kitchen,file)));
+    const defaultFiles = ['map.yml','order-pool.yml'].map(file=>path.join(kitchen,file));
+    if (files?.length) {
+      settings.feast = require('./feast-menu').loadFeast(files);
+    } else if (defaultFiles.every(file => fs.existsSync(file))) {
+      settings.feast = require('./feast-menu').loadFeast(defaultFiles);
+    } else {
+      settings.feast = { dishes: { ...require('./profiles/feast-zh-dictionary').ZH_DISH_DICTIONARY }, practice: [] };
+    }
   }
   return { settings, plan, dir, dry: v['dry-run'], suite: v.suite, db: v['sqlite-db'], exports: v['export-dir'] };
 }
