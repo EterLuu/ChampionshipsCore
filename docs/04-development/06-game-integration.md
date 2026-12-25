@@ -31,7 +31,7 @@
 | `IAmNotARobot` | `iamnotarobot` | 多队 | 是 | 按序 | 无 | `RobotManager`、`RobotSession`。每队四席，按队序独占赛道 |
 | `MineHunt` | `minehunt` | 多队 | 否 | 仅日常 | 有 | `MineHuntManager` 按阵营冻结名册和运行参数，两个阵营使用本场独立的三维度 |
 
-“按序”使用本次选中的完整地图序列，每张图开一轮。“首图三轮”只用第一张。“循环三轮”按顺序重复至三轮，超出的地图不参与本次赛程。指定单图会相应地重复该图。配对使用首张满足容量的候选地图，偶数队轮数为 `min(9, 队数 - 1)`，奇数队轮数为 `min(9, 队数)`，每轮空出一队，前半段向上取整用预排轮转，随后按成绩与交手记录排对阵。决赛由 `FinaleStart` 单独启动，局内分局按对应玩法处理。
+按序项目每图一轮。首图三轮只用第一张。循环三轮按顺序取满三轮。配对项目的对阵轮数为偶数队 `min(9, 队数 - 1)`、奇数队 `min(9, 队数)`。奇数队每轮一队轮空。前半程向上取整预排轮转，随后按成绩与交手记录排对阵。管理员点名容量不足的副本时，计划还要展开实际批次。决赛由 `FinaleStart` 单独启动。
 
 表内的 DAILY 表示已有程序入口。实际开放还要满足游戏开关、`daily.enabled`、模式、排队条件和可用场地，见[自由游玩](../02-games/04-daily-mode.md)。`FormalEventMapResolverTest` 对照枚举、命令、启动类型、分区、两图轮换和日常适配器检查此表。
 
@@ -67,6 +67,19 @@
 速通猎人从 `DailyStarts` 进入阵营偏好阶段，`MineHuntFactionPlanner` 结合小队分配两支临时队伍，确定名册后才冻结开局清单。`MineHuntSession` 和 `RemoteMineHuntSlot` 共用 `MineHuntResult`，由 `DailyMatchProgress` 收集战绩。速通猎人使用 `ManagedWorldService` 维护同种子的主世界、下界和末地。仅在当前场次开放传送门。轮换时先创建并预热新代，整组切换后再等待旧代排空。计时从开赛起累计，胜负与个人击杀通过 `MineHuntReplayEngine` 统一计算。详见[速通猎人参数](../03-operations/01-configuration-reference.md#速通猎人参数)。
 
 `BingoSlot` 在 LOCAL 模式运行 `BingoSession`。REMOTE 使用一次性的 `RemoteBingoSlot` 和 `MatchDriver.Remote`，Core 只跟踪名册、执行与结算，不创建本地会话、事件或赛制。远端由 `WorkerMatchSession` 协调场次，`BingoWorkerRuntime` 执行玩法，`WorkerListener` 订阅事件，`WorkerEvents` 分配消息序号，`WorkerSidebar` 生成侧栏，见[资源交还](10-bingo-development.md#远端提交与资源交还)。两种空岛共用一套类，按枚举分别实例化。双队多分局仍保留 `PairedDuelBoutFlow` 的对手快照。
+
+## 容量与恢复接口
+
+新增游戏要同时定义配置容量、场地安全性、恢复策略和测试名册。`FormalCapacityCheck` 比较队数、最大队伍人数和总人数。`FormalMapAudit` 为加载期诊断，实际自动准入必须拒绝不足。只有管理员显式传入地图注册名才允许覆盖容量警告。
+
+| 场地 | 满编测试 | 不能省略的反例 |
+| --- | --- | --- |
+| 配对 | 16 队、8 个物理副本，同批预热后共同放行 | 少一副本、同 tick 抢占、部分启动失败 |
+| 独占位置 | 十六道或十六间，按队序匹配四人席位 | 空道、重复编号、选区数量不足 |
+| 网格 | 四区对应 64 席，逐区查可用出生点和观战目标 | 禁用区仍被扫描、缩区后容量误报 |
+| 单图 | 64 个实际安全席位，决赛按双方上限 | 净空不足、落地无支撑、重复使用同格 |
+
+校验方法见[场地几何验收](../02-games/03-map-editing.md#场地几何验收)。同步更新[逐游戏重连表](11-engineering-constraints-and-standards.md#逐游戏重连表)，包括死亡同刻离线、隐藏离线、重新入场、释放与跨轮失效。
 
 ## 从注册到首局
 
@@ -170,8 +183,8 @@ public final class ExampleSession extends MultiTeamMatchSession<ExampleConfig> {
     }
 
     @Override protected void onOpen() { events.listen(new ExampleEvents(this)); }
-    @Override protected void onWorldsReady() { /* 此时才可读取已挂载的世界 */ }
-    @Override public void prepareArena() { /* 介绍前布置场地 */ }
+    @Override protected void onWorldsReady() { /* Read mounted worlds here. */ }
+    @Override public void prepareArena() { /* Set up the venue before the introduction. */ }
     @Override public void prepareBout(int index) { countdownToBout(index, 5); }
 
     @Override
@@ -179,9 +192,9 @@ public final class ExampleSession extends MultiTeamMatchSession<ExampleConfig> {
         laterInGame(1200L, this::finishBout);
     }
 
-    @Override protected void beforeSettlement() { /* 补记本局得分 */ }
-    @Override public void onSettlementStarted() { /* 恢复参赛者状态 */ }
-    @Override protected void onClose() { /* 释放本局自有资源 */ }
+    @Override protected void beforeSettlement() { /* Finalize outstanding scores. */ }
+    @Override public void onSettlementStarted() { /* Restore participant state. */ }
+    @Override protected void onClose() { /* Release session resources. */ }
 
     @Override
     public void contributeSidebar(SidebarContribution sidebar) {
@@ -194,7 +207,7 @@ record ExampleEvents(ExampleSession session) {
     public void onInteract(PlayerInteractEvent event) {
         if (session.stage() != GameStageEnum.PROGRESS
                 || !session.isGameplayParticipant(event.getPlayer())) return;
-        // 校验本局交互目标后再更新进度。
+        // Check that the target belongs to this session before updating progress.
     }
 }
 
@@ -205,7 +218,11 @@ public final class ExampleSidebar {
 }
 ```
 
+### 位移和反作弊边界
+
 物理位移统一经平台 `MovementAuthority` 执行。按动作选择 `setVelocity`、`launch`、`knockback` 或激流入口，速度、跳跃、传送及临时飞行按类型授予有限 tick 的豁免。`VulcanExemptionBridge` 只在软依赖 Vulcan 启用时接入事件。豁免只覆盖对应动作，发起动作前仍要核对原连接和游戏资格。
+
+`VulcanBotExemptionBridge` 的正式 Bot 资格由服务端验证。跨仓库的 CCAntiCheat 也要核验当前身份，禁止只凭账号名称或队伍标签绕过。客户端仍需遵守登录、传送确认与载具所有权。详见[正式 Bot 预算](11-engineering-constraints-and-standards.md#七正式-bot-与运行预算)。
 
 ## 地图、副本与动态分区缩放
 
@@ -215,9 +232,11 @@ public final class ExampleSidebar {
 | --- | --- | --- |
 | `AUTO` | 省略或 `--arena auto` | 网格按可用顺序取前 K 区，队道按队序分配 |
 | `ALL` | `--arena all` | 选择并校验全部物理区，任何空区都会使请求失败 |
-| `EXPLICIT` | `--arena 2,4` | 从 1 起，转成索引 1、3。保留输入顺序，拒绝空项、重复、越界、不可用区和容量不足 |
+| `EXPLICIT` | `--arena 2,4` | 从 1 起，转成索引 1、3。保留输入顺序，拒绝空项、重复、越界和不可用区。容量覆盖须由点名地图的启动路径传入 |
 
-`SubArenaSupport.resolve` 调用 `SubArenaScalingPolicy`，随后由场地的 `validateSubArenas` 核实选择。`NONE` 按一个区解析。`TEAM_LANE` 自动取 `0..teams-1`，实际生成不超过物理容量，少于队数时拒绝。显式列表按顺序一队一条。`PARTITIONED_GRID` 以可用区数 `playable` 计算 `K = clamp(ceilDiv(teams * playable, 16), 1, playable)`，零个可用区拒绝。稀疏布局保留原编号。
+`SubArenaSupport.resolve` 调用 `SubArenaScalingPolicy`，再由场地的 `validateSubArenas` 校验。`NONE` 按一个区解析。`PARTITIONED_GRID` 取 `K = clamp(ceilDiv(teams * playable, 16), 1, playable)`。零个可用区直接拒绝，稀疏布局保留物理编号。
+
+`TEAM_LANE` 默认按队序一队一条。若管理员点名超额图，`GameStartService` 将 `capacityOverride` 传给分区选择，`TeamLaneVenue` 可按 `active[i % active.size()]` 循环分配。不得由游戏自行提升权限。
 
 | 本轮队数（四区可用） | K | 每队四人的分席示例 |
 | --- | --- | --- |
@@ -254,6 +273,12 @@ public final class ExampleSidebar {
 /cc event start acerace trial Red --arena 2
 /cc game start acerace auto Blue
 ```
+
+## 交互教学的并发准入
+
+`GamePreparation.startIntroduction()` 和重连路径先把当前连接传到教学落点，再设置模式和装备。`FeastLesson` 使用本队餐厅，`RiptideIntroductionRun` 使用独立教学模板，`LaserBoxIntroductionRun` 通过 `LaserBoxIntroductionSession` 共享四道。未成功进入目标世界时不能在大厅进入教学状态。
+
+激光方盒按 `ArenaSlot` 登记各对的教学准入。四道均衡分配，按其他准入的实际占位选择出生点。事件按 `participants()` 校验攻击者和目标，冷却、弹药、提示和关闭只作用本对。验证八对同时进入、单对提前退出、同一副本再次准入及其余七对继续练习。
 
 ## 游戏介绍的统一格式
 

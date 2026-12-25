@@ -4,6 +4,19 @@
 
 工作室的操作提示集中在 `config/message.yml` 的 `studio` 下。采点栏使用 `studio.template.brush` 和 `<prefix:studio>`。各游戏的专用提示按配置名放在 `studio.games.<PascalCase>`。入口图标和游戏名颜色来自 `catalog.games.<PascalCase>`。专用编辑界面与步骤分别使用 `config/gui.yml` 的 `map-editor.games.<PascalCase>` 和 `map-editor.menus.step-list.games.<PascalCase>`。
 
+## 发布边界
+
+`PrepareSessionManager` 锁定编辑对象，`TemplateEditorTarget` 在独立沙盒中修改内容。`templates/<game>/<map>/revisions/rev_<N>/` 包括 `map.yml`、区域文件和同版资产均为只读。禁止直接编辑、替换或通过硬链接改写已发布的 `.mca` 和 `.schem`。
+
+| 目的 | 入口 | 提交前检查 |
+| --- | --- | --- |
+| 调整现有地图 | `/cc map edit <游戏> <地图>` | 草稿基准修订、新旧边界和点位 |
+| 创建变体 | `/cc map create <游戏> <新图> --clone <源地图>` | 新名称未占用，确认来源是草稿还是当前版 |
+| 批量扩容 | 本服控制台 `cc admin map-upgrade <目标> --audit` | 仅专用目标，磁盘复验后才去掉演练标志 |
+| 迁移世界格式 | `/cc map upgrade-world --all --dry-run` | DataVersion、布局、占用和独立复制空间 |
+
+发布前完成生成与保存，检查修改过的区块及 `world/entities/*.mca` 已刷盘。工作室 `--stay` 保留挂载，不能只凭当前画面判定落盘成功。验收时另从磁盘挂载独立副本，复查地形、关键实体和乘客层级。专用扩容任务在提交前自动卸载重验。失败停止切版，必要时执行受管回滚。详见[模板契约](../04-development/05-world-templates-and-virtualization.md#编辑沙盒与发布)。
+
 ## 从新图到首次发布
 
 以激光方盒为例，先退出比赛、旁观和日常队列，确认没有赛程预留。每张图同时只允许一名编辑者。
@@ -122,9 +135,13 @@ Bingo 在 `games.Bingo.presets` 下以预设名登记。正式赛将需要的预
 | `tier3` | `tsf1`、`skywars_16` | 鞘翅平台保留前缘和下方消失门，发布第 2 版。克隆 area1 到 area2_16teams，发布第 1 版 |
 | `all` | 全部九图 | 按以上顺序逐图校验、独立提交 |
 
-跟踪 `[MapUpgrade]` 的 `START`、`VERIFY`、`DISK VERIFIED`、`PUBLISHED rev_N` 和 `DONE`。已到目标版本只复验。出现 `FAILED` 后批次停止，已提交的地图仍然生效。拒绝非预期版本和草稿。Manor 首次发布曾出现磁盘缺块，专用恢复路径只接受已回滚且时间戳匹配的失败快照。以第 4 版地形和失败快照中完整保留的草稿配置重建，原失败目录原样隔离保存。原图可按[回滚流程](#导入回滚和改名)恢复。SkyWars 保留 area1，验收新图后单独将 `games.SkyWars.formal-maps` 切换到 `[area2_16teams]`，再按运维流程重载并复核正式池。
+逐图跟踪 `START`、`VERIFY`、`DISK VERIFIED`、`PUBLISHED rev_N` 和 `DONE`。目标版本已存在时只复验。`FAILED` 后停止批次，核对已提交修订和未处理目标。遇到意外基准或草稿，先查来源，禁止伪造版本或套用特定失败快照的恢复流程。回退见[回滚流程](#导入回滚和改名)。验收新空岛乱斗图后，单独切换 `games.SkyWars.formal-maps`，重载并复检。
 
-TGTTOS 发布逐格校验支撑和两格净空，运行时每轮打乱安全格，人数超出后才循环。烫手鳕鱼未设 `ceiling-offset` 时按各盆相对出生点、道具和陨石最高点向上留 16 格，最低 12 格。显式限高始终优先。生成副本只同步持久的地图机制、生成标记和装饰实体，排除预览标签和比赛临时实体。
+## 场地几何验收
+
+- **烫手鳕鱼**。`ceiling-offset` 显式值优先。未设置时取各盆出生、道具、陨石最高相对 Y，正值向上取整再加 16，否则为 12。`HotyCodyDuskyPrepareFlow` 检查出生点低于上限、严格高于已配置的 `safe-floor-offset`。`BasinMechanisms` 按[机制白名单](../04-development/11-engineering-constraints-and-standards.md#三满编容量与几何验收)复制实体。连续同步两次，逐盆查数量、独立 UUID 和乘客树，确认没有临时实体或预览标签。
+- **去到另一边**。`StartCells` 的 Y 指地板层，不能向下搜替代层。工作室检查脚底实心安全支撑、脚和头两格可通行且无危险。正式服按至少 64 个安全格验收，每分局洗牌，一人一格。超额时实现会循环分配，禁止以此充当正式容量。
+- **空岛乱斗和空岛纷争**。标准四人笼只用 `Material.GLASS`。脚下 3×3 玻璃，下方 3×3 实心落地面，5×5 外圈围墙高三格。`clearGlassCage()` 在中心各轴 ±5 范围清理，区内不能混入装饰玻璃。半径 90 的图把可走外缘控制在 R ≤ 87，逐岛试落并检查边界。
 
 ## 人机验证地图版本
 
@@ -137,6 +154,8 @@ TGTTOS 发布逐格校验支撑和两格净空，运行时每轮打乱安全格�
 首次建场中断时，地图会保留为草稿。若配置里仍有 `prepare.master-initializing: true`，请先核查世界和建场记录。重启不会重新粘贴模板。
 
 ## 赛前规则介绍
+
+介绍落点应位于目标世界的安全区域。先传送、后设模式。在带 WorldGuard 模式区域的大厅分别试首次入场与重连。激光方盒同时开放八对时，检查四道出生负载与跨场命中隔离。
 
 正式赛程可以在比赛准备前安排介绍，手动 `game start` 跳过该阶段。`config/rules.yml` v2 按 `games.<PascalCase>` 组织，所有地图共用本游戏的介绍。编辑文案请遵循[游戏介绍的统一格式](../04-development/06-game-integration.md#游戏介绍的统一格式)。地图只配置参观点 `spawns.introduction`、参观模式 `spawns.introduction-game-mode` 及玩法专属的交互教学选项。参观点留空时使用观战出生点。交互教学启用后沿用玩法的教学流程。
 

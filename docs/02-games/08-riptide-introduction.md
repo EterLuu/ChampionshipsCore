@@ -1,6 +1,12 @@
 # Riptide 规则体验场地
 
-正式赛事第一轮使用共享教学模板 `riptiderush/_introduction`，全部 Riptide 地图共用。规则介绍仍为 90 秒，完整规则与积分说明在进入教学世界前播报。练习不计分、不淘汰，失误救回当前木筏；正式比赛的关卡组合、数量与难度仍由所选地图决定。
+正式首轮从共享的 `riptiderush/_introduction` 教学模板取得租约。默认 90 秒，练习失误回当前木筏，不扣分、不淘汰。正式关卡组合和难度取本轮比赛地图。
+
+## 入场与中断
+
+1. `RiptideIntroductionRun` 等待教学世界和落点就绪。先将当前连接传至教学区，再应用冒险模式和教学状态，避免大厅区域退出规则覆盖目标模式。
+2. 中途重连先原生复活，再按当前教学进度回到木筏。旁观者使用统一观赛身份，不能触发关卡或救回计时。
+3. 跳过、结束和中止均取消旧任务，释放本次租约。正式比赛中断线按[淘汰规则](01-games.md#激流勇进)处理。
 
 ## 教学航线
 
@@ -33,7 +39,11 @@
 
 ## 编辑与版本迁移
 
-教学场地按[非消耗型模板](../04-development/05-world-templates-and-virtualization.md#消耗模式与世界租约)挂载，取得租约后预热区块并按需生成。教学在正式首轮介绍期间运行。Map Studio 仅编辑比赛地图，检查教学场地请在隔离环境运行正式首轮介绍。教学配置为 `plugins/ChampionshipsCore/games/riptiderush/introduction.yml`（v2），`enabled: false` 使用原规则介绍，原地图的 `spawns.introduction` 继续作为教学不可用及正式赛道生成期间的等待点。
+| 场景 | 操作 |
+| --- | --- |
+| 启用教学 | 读取 `plugins/ChampionshipsCore/games/riptiderush/introduction.yml` v2，按[非消耗型模板](../04-development/05-world-templates-and-virtualization.md#消耗模式与世界租约)取得租约，预热后生成 |
+| 禁用或暂不可用 | `enabled: false` 使用普通介绍。`spawns.introduction` 同时作为教学不可用或正式赛道生成时的等待点 |
+| 检查航线 | 在隔离环境启动正式首轮。工作室编辑比赛地图，不提供跳转教学世界的步骤 |
 
 教学世界空闲时固定为晴天正午（6000 tick），每次开始介绍时同步所选正式地图的时间并关闭时间流逝。调整光照不触发建筑重建。
 

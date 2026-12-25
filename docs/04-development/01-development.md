@@ -1,6 +1,12 @@
 # 架构总览与开发指南
 
-CC 2.0 以 Java 25 构建。根 `pom.xml` 聚合 13 个子模块，连同根项目组成 14 个 Maven reactor 项目。模块路径按职责分两级。Node 24 客户端独立安装与测试。
+开发前查[工程约束、红线限制与开发规范](11-engineering-constraints-and-standards.md)。JDK 25 构建根项目与 13 个子模块，共 14 项 Maven reactor。Node 24 的协议客户端在 `harness/protocol-client` 单独安装和测试。
+
+## 如何确定改动范围
+
+1. 先确认谁拥有状态。通用运行时定义能力，游戏实现能力，插件负责装配。`core-games → core-runtime → core-spi` 只向下依赖。禁止以具体游戏的 `instanceof`、模式匹配或静态导入绕过 SPI。
+2. 跨端功能分别核对 Core 与 Worker 的实现、默认值、配置迁移和测试。保持 ABI，尤其是外部插件依赖的静态入口和返回类型。内部服务只能注入依赖。
+3. 按 `scripts/check-source-layout.py` 的 `DOMAIN_ROOTS` 确认包归属。生产 Java 零汉字，包含注释。移动类时迁移同模块同包测试，并用 clean 构建核实最终路径。
 
 ## 模块与依赖方向
 
@@ -20,7 +26,7 @@ CC 2.0 以 Java 25 构建。根 `pom.xml` 聚合 13 个子模块，连同根项�
 | 可丢弃环境的压力插件 | `world/world-loadtest` |
 | 协议客户端、resident 和测试驱动 | `harness/protocol-client`，独立运行 Node 测试 |
 
-`core-games` 依赖 `core-runtime`，两者共用 `core-spi`。运行时只调用 SPI 和能力接口，禁止反向依赖 `core-games` 或用 `instanceof` 转为具体游戏。`core-plugin` 通过 `GameRegistry`、`CommandContributor` 和 `PlaceholderContributor` 组装实现。游戏内用 `manager(GameModule.ACE_RACE)` 查询已知类型，动态查询用 `getAreaManager(game)`。
+`core-plugin` 通过 `GameRegistry`、`CommandContributor` 和 `PlaceholderContributor` 组装实现。游戏内用 `manager(GameModule.ACE_RACE)` 查询已知类型，动态查询用 `getAreaManager(game)`。
 
 CC 2.0 将 22 个游戏的注册、运行和展示分开。按[场地与会话矩阵](06-game-integration.md#二十二项游戏场地与会话架构矩阵)定位具体实现。
 
@@ -28,7 +34,7 @@ CC 2.0 将 22 个游戏的注册、运行和展示分开。按[场地与会话�
 - 每次本地准入通过 `SessionFactory` 创建 `MatchSession<C>`。`<Game>Session` 保存玩法进度，`BoutFlow` 驱动局内分局。`RemoteBingoSlot` 和 `RemoteMineHuntSlot` 都继承 `RemoteWorldSlot`，各自只代表一次远端执行，实际会话归 Worker。
 - 会话通过 `EventScope` 将 `<Game>Events` 注册到 `ScopedEventRouter`，`MatchProtectionTrait` 接入被动保护。`<Game>Sidebar` 按查看者读取会话。释放顺序见[比赛生命周期](07-match-lifecycle.md#展示结束与会话释放)。
 
-`scripts/check-source-layout.py` 检查生产 Java 汉字、模块反向依赖、退役基类与旧玩法文件名。游戏会话和场地不得直接调用 Bukkit 的 `runTask*`。局内任务交给 `PhaseGraph`、`RoundTasks`，场地与地图恢复归 `SlotLifecycle`、`GameMapLifecycle`。`scripts/check-docs.py` 核对索引、标题、路径、表格和配置，按源码检查行内类型（含 `*Slot`、`*Sidebar`、`*Scope`、`*Events`），无条件拒绝七个退役标识符。具体范围见[脚本检查](../../scripts/README.md#开发检查)。
+局内任务由 `PhaseGraph`、`RoundTasks` 管理，场地与地图恢复归 `SlotLifecycle`、`GameMapLifecycle`。游戏会话和场地禁止直接调用 Bukkit 的 `runTask*`。格式与静态边界见[开发检查](../../scripts/README.md#开发检查)。
 
 生产包只有一个所属模块，`api.team` 归 `core-runtime`。`games/<game>/` 根包保留注册 Manager，按需拆分配置、运行、模型、几何、机制和展示。JUnit 与夹具放所属模块的 `src/test/java`，测试跟随生产包，跨模块装配测试归 `core/core-plugin` 的根包或 `integration` 包。移动包同步调整导入、反射、资源、脚本和测试，执行干净构建，防止遗留 class 或漏跑用例。
 
@@ -147,7 +153,7 @@ var point = view.runtimePoint(raw);
 从仓库根目录执行。Java 采用脚本固定版本的 Google Java Format，AOSP 四空格。Python 3.11+ 脚本放 `scripts/`，按 `pyproject.toml` 使用 Ruff。首次运行按[开发检查](../../scripts/README.md#开发检查)安装 PyYAML 与 Ruff。
 
 ```bash
-scripts/format-java.sh --check
+bash scripts/format-java.sh --check
 python3 scripts/check-source-layout.py
 python3 scripts/check-spectator-contract.py --strict
 python3 scripts/check-docs.py

@@ -1,8 +1,13 @@
-# Championships Test Harness
+# Championships 协议客户端
 
-Harness 是 ChampionshipsCore 的通用真实协议客户端工具。它连接 Paper、Folia 或 BungeeCord 测试环境，也可以连接已明确开启调试入口的生产链路，完成 AuthMe 登录、跨服、传送确认、重生和 keep-alive，并输出每个 Bot 的连接状态。Core 继续负责队伍、玩法、计分和结算；Harness 不复制任何游戏规则。
+Node 24 客户端使用支持 Minecraft 26.3 的 `@wp2508/minecraft-protocol`，独立于 Bukkit 插件运行。先按目标选入口。所有示例从 `harness/protocol-client` 执行，连接参数由环境注入。
 
-Harness 使用支持 Minecraft 26.3 的 `@wp2508/minecraft-protocol` 1.69.5，不依赖 Bukkit、BungeeCord、AuthMe 或 Core API，也不会打包进生产插件。它适合 1 个或 64 个测试身份，身份来源由认证链路决定。
+| 环境 | 入口 | 范围 |
+| --- | --- | --- |
+| 离线 | `npm test`、`npm run test:scenarios` | 阶段、物理、包构造、报告和监督进程回归 |
+| 隔离单局 | [固定窗口](#固定窗口连接)或[受管运行](#core-受管运行) | 从一个连接扩至 64 席，验证登录、参赛、恢复和退出 |
+| 隔离多场 | [回归套件](#多场回归套件) | 64 参赛席位加 4 名外部观众，按套件配置实际名册 |
+| 正式队伍 | [监督进程](#正式赛纯-bot-参赛守护进程competition-supervisor) | 仅使用 cc-web 确认的队伍。禁止测试名册导入、故障注入和成绩重置 |
 
 ## 结构化遥测
 
@@ -44,7 +49,7 @@ CC_TEST_REPORT=/tmp/cc-game-test-harness/reports/bots.json \
 npm run connect
 ```
 
-`CC_TEST_HOST` 应指向测试或受控生产 BungeeCord。`CC_TEST_MODE=window` 会在固定窗口结束；`idle` 只验证连接和基础状态，`look`、`walk` 是协议动作 profile，`bingo-walk` 保留给旧脚本。`game` 通过矩阵 profile 按服务端阶段发送客户端动作。
+`CC_TEST_HOST` 应指向隔离测试代理。`CC_TEST_MODE=window` 会在固定窗口结束；`idle` 只验证连接和基础状态，`look`、`walk` 是协议动作 profile，`bingo-walk` 保留给旧脚本。`game` 通过矩阵 profile 按服务端阶段发送客户端动作。
 
 `CC_TEST_HOST` 与 `CC_TEST_PORT` 指向代理提供给 Harness 的测试监听。应选择能接受普通客户端登录、并把真实来源地址传给后端的监听；如果某个监听要求 PROXY protocol，必须由可信代理补齐来源信息，不能用等价端口直接替代。
 
@@ -78,7 +83,6 @@ npm run connect
 CC_TEST_IDENTITY_MODE=cc-web \
 CC_TEST_WEB_BASE_URL=https://<cc-web-host> \
 CC_TEST_WEB_KEY_ID=test-harness \
-CC_TEST_WEB_HMAC_SECRET=<独立的至少32字节密钥> \
 CC_TEST_BOT_ALLOWED_CIDRS=10.20.0.0/16 \
 CC_TEST_BOT_PERSISTENT=true \
 npm run connect
@@ -149,7 +153,7 @@ Bot 的 UUID 由 AuthProxy、BungeeCord、Paper 和身份平台提供。Core lea
 在安全环境注入 `CC_TEST_CORE_RCON_HOST`、`CC_TEST_CORE_RCON_PASSWORD` 和上面的 Web 参数。按需更改 `CC_TEST_CORE_RCON_PORT`，默认 25575。下例假设代理监听本机 25565，使用 50 秒短回合。运行目录应只对本次操作者开放。不要把凭据放入仓库、示例命令或报告。
 
 ```bash
-run_dir="$(mktemp -d /tmp/cc-bingo-run.XXXXXXXX)" || exit 1
+run_dir="$(mktemp -d /tmp/cc-world-run.XXXXXXXX)" || exit 1
 CC_TEST_HOST=127.0.0.1 \
 CC_TEST_PORT=25565 \
 CC_TEST_MODE=resident \
@@ -227,7 +231,7 @@ npm run observer -- /tmp/SuiteObserver.jar
 从 `harness/protocol-client` 执行。去掉可选的数据库参数即可针对无本地数据库访问权的预发布服运行。
 
 ```bash
-npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127.0.0.1 --rcon-port=35575 --report-dir="$(mktemp -d /tmp/cc-spec.XXXXXXXX)" --sqlite-db=/workspace/tmp/cc-eval-sandbox/core/plugins/ChampionshipsCore/state/championships.db
+npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127.0.0.1 --rcon-port=35575 --report-dir="$(mktemp -d /tmp/cc-spec.XXXXXXXX)" --sqlite-db=/tmp/cc-eval-sandbox/core/plugins/ChampionshipsCore/state/championships.db
 ```
 
 | 快捷命令 | 内容 |
@@ -266,9 +270,27 @@ npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127
 
 ## 正式赛纯 Bot 参赛守护进程（Competition Supervisor）
 
-正式锦标赛中，64 个持久 Bot 账号（`autobot00` 至 `autobot63`）在 cc-web 的报名与纯 Bot 分队由赛事管理员完成。生产运行端使用 `npm run bot:supervisor`（`harness/protocol-client/src/competition/fleet-supervisor.js`）按两级确定性状态机拉取已确认名单并组队参赛：
+### 报名与职责
 
-- **队伍级状态机**（`harness/protocol-client/src/competition/state-machine.js`）：`IDLE -> POLLING_ROSTER -> PROVISIONING_CREDENTIALS -> CONNECTING -> LOBBY_READY -> IN_MATCH <-> TRANSFERRING_WORKER -> INTERMISSION -> DRAINING -> STOPPED`（含 `DEGRADED` 与 `RECONNECTING` 故障自愈分支）。
-- **单局子状态机**：`LOBBY_STANDBY -> VOTING -> MATCH_LOADING -> RULE_INTRO -> PREPARATION -> COUNTDOWN -> ACTIVE_PLAY -> RESPAWNING / ELIMINATED_SPECTATING -> ROUND_END`。当赛事存在人类队伍时，正式赛 Bot 在 `VOTING` 阶段自动弃权；全 Bot 赛事则正常投票。
-- **控制面与本地运维**：守护进程通过 `BOT_RUNNER` HMAC 凭证访问 cc-web `/api/internal/bots/runtime/manifest`、`/credentials`、`/outbox-status`、`/deactivate` 与 `/heartbeat`，仅在内存中保存当次参赛 Bot 密码；运维可通过 `bin/cc-botctl status|reconcile|drain|stop` 查询双层状态机快照或平滑排空，通过 `harness/protocol-client/compose.yml` 接入 `cc-bungeecord:25566`。
-- **正式赛 HUD 通道**：`test.enabled=false` 时，Core 与 Worker 通过 `TestTelemetryChannel` 的 `cc:bot_state` 通道向已核验 Bot 身份推送公平 HUD 阶段帧，并通过 `VulcanBotExemptionBridge` 对已认证正式 Bot 应用服务端豁免，同时客户端保持 20Hz 物理步进、平顺转向与合法交互节流。
+赛事管理员在 cc-web 完成报名、席位确认和纯 Bot 分队。`/servers/cc-bot` 上通过 `npm run bot:supervisor` 启动 `fleet-supervisor`，按已确认分队创建工作进程。满编 16 支四人队共 64 席。正式进程不能代替管理员增删报名，也不使用测试 lease 或测试控制命令。
+
+### 本地操作
+
+从部署的客户端目录运行 `bin/cc-botctl`。除预检外，命令通过本机控制套接字作用于监督进程。
+
+| 命令 | 何时使用 | 核对结果 |
+| --- | --- | --- |
+| `bin/cc-botctl preflight --strict` | 启动前核对配置，可选 `--network` 与 `--squads=16` | 预检通过，分队规模符合计划 |
+| `bin/cc-botctl status` | 只读查看 | 队伍状态、当前比赛、连接与休眠情况 |
+| `bin/cc-botctl reconcile` | 名单发生变化 | 拉取确认结果，按队核对差异 |
+| `bin/cc-botctl hibernate --auto` | 评估决赛闲置队伍 | 仅符合条件的队伍进入 `HIBERNATED` |
+| `bin/cc-botctl hibernate <队伍键>` / `bin/cc-botctl wake <队伍键>` | 明确队伍的局间资源调度 | 检查队伍键，保护活动比赛。手工命令省略目标会扩大范围 |
+| `bin/cc-botctl drain` / `bin/cc-botctl stop` | 排空或停止 | 核对分批离服、工作进程退出、临时凭据停用和最后心跳 |
+
+### 运行和回收
+
+- 监督进程拉取名单、申请临时凭据、检查同步进度，再经代理连接。凭据仅保存在内存。按队跟踪大厅、比赛、转服、重连和退场。`HIBERNATED` 释放闲置队伍的工作进程。决赛非参赛队可自动休眠，其他队伍进入非决赛活动或明确唤醒时恢复。逐队核对状态，不能假定所有轮间都会自动休眠。
+- 正式 HUD 通过 `cc:bot_state` 发送给已核验身份。`VulcanBotExemptionBridge` 和外部 `CCAntiCheat` 只信任服务端验证的 Bot。旁观冲刺兼容性单独联调，禁止按用户名或客户端宣称授予豁免。
+- 20 Hz 确定性物理。登录完成且服务端传送已确认才能移动，换世界或重连重新等待。双座载具仅驾驶席拥有控制权。选票按窗口 ID 和 `window.revision` 去重。有真人队时正式 Bot 弃权，全 Bot 赛事按策略投票。禁止靠堆包提高交互频率。
+- `detachChunkBytes` 将区块切片从超大父缓冲区分离。`WorkerChunkPool` 共享不可变底图，客户端的改动隔离。换世界释放列并收缩未引用缓存，回厅和退出清空无引用块。与 Folia 的票据和代次指标分开采样。
+- 验收逐轮检查过快移动 `moved too quickly` 为零、载具控制重置为零、无重复投票和凭据遗留。多轮回厅对比 RSS、堆外内存、共享块引用与工作进程数。断线时核对[重连裁定](../../docs/04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)及[原生显隐](../../docs/05-validation/02-spectator-visibility-validation.md)。

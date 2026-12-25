@@ -1,13 +1,18 @@
 # Action profiles
 
-Profile 只描述协议客户端发送的动作，不复制 Core 或 Worker 的游戏规则。动作经过 `src/packets.js` 的统一 helper 发出，阶段由 `src/phase.js` 根据服务端标题、ActionBar、系统消息和窗口包推断。
+Profile 根据当前连接的阶段和可见状态选择动作。游戏规则、判定和计分归服务端。`src/packets.js` 统一生成动作包。有效遥测优先，缺少遥测时 `src/phase.js` 使用标题、ActionBar、系统消息和窗口包判断阶段。
 
 - `idle`：完成连接、AuthMe 对话和保持在线，适合 resident 基线；
 - `look`：周期发送视角包，检查动作包和实体线程，不改变位置；
 - `bingo-walk`：兼容旧脚本，在受限路径发送带 `onGround` 标志的移动包；
 - `game`：根据游戏标题和开赛提示选择玩法。也可以通过 `CC_TEST_GAME` 固定玩法。profile 可组合移动、跳跃、冲刺、投票窗口点击、物品使用、实体交互、攻击、视角和机制记录。
 
-游戏 profile 的游戏机制动作只在 `PROGRESS` 阶段执行；`WAITING`、`VOTING`、`PREPARATION`、`COUNTDOWN` 会保持客户端 tick 和低风险观察输入，`END` 停止游戏动作。服务端没有发出可识别阶段信号时，Bot 保持等待状态，避免在错误阶段破坏地图或库存。
+## 输入与资源边界
+
+- 物理步进 20 Hz。登录未完成、传送未确认、换服或旧连接退休时禁止发移动包。双座载具仅由驾驶者控制。
+- 只在矩阵允许的阶段执行动作。投票使用窗口 ID 与 `window.revision` 去重。死亡、冷却和淘汰旁观立即停止战斗与世界修改，等待角色和落点重新确认。
+- 服务端 Blink-Cut 会先销毁旧实体，再从新位置重建。清理过期目标、重新读取元数据和装备，不能把实体移除当作玩家离线。
+- 释放旧世界的区块引用。回厅核对无引用缓存，结束时错峰退出。正式 Bot 的监督与排空见[客户端指南](../../README.md#正式赛纯-bot-参赛守护进程competition-supervisor)。
 
 每个 profile 都与 `src/matrix.js` 中的可执行契约合并，契约声明各阶段 `actions`、`signatureActions`（用于证明机制确实跑通的动作用子集）、掉线阶段、重连保留项、机制标签、服务端证据、积分信号和生命周期检查项。`actions` 是合法动作词汇，`signatureActions` 是该游戏必须在 `PROGRESS` 中实际触发的机制动作，`validateReport` 默认按 signature 断言而不是要求每个动作每 tick 都出现。
 
@@ -15,7 +20,7 @@ Profile 只描述协议客户端发送的动作，不复制 Core 或 Worker 的�
 
 ## 游戏行为脚本
 
-`PROGRESS` 阶段不再按 20 tick 机械地把全部动作发一遍，而是按游戏读取服务端已经给出的状态再决定动作：
+`PROGRESS` 阶段根据已收到的方块、实体、装备与冷却决定下一步动作。
 
 - 目标来自服务端：实体位置取自 `spawn_entity`/`sync_entity_position`/`rel_entity_move`/`entity_move_look`/`entity_teleport`，方块取自 `block_change`，物品取自玩家背包 `window_items`/`set_slot`/`set_player_inventory`；Harness 从不凭空编造坐标或目标。
 - 攻击/交互先做**距离判定**：超出 4.5 格不挥空，改为转向并朝目标移动；进入范围才 `attack`/`use_entity`。

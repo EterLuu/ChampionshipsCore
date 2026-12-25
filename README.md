@@ -1,30 +1,20 @@
 # ChampionshipsCore
 
-ChampionshipsCore 是用于 Minecraft 团队锦标赛的 Paper 插件，统一管理队伍、地图、赛程、计分和观战。它支持管理员手动开局、正式多轮赛事与自助自由游玩，可将 Bingo 和速通猎人交给独立 Folia Worker 并发执行。
+ChampionshipsCore 为 Minecraft 团队锦标赛提供 22 个游戏项目。Paper 上的 Core 管理报名名册、排程、地图、计分和旁观。20 项游戏使用版本化模板。宾果飞速与速通猎人可在本机运行，也可各占 `cc-world` 上的一个 Folia 槽并发运行。速通猎人只开放 DAILY。
 
-开发者可从[世界游戏包结构](docs/04-development/01-development.md#世界游戏包结构)定位跨服协议、DAILY、Worker 与共享玩法实现。
-
-## 目录
-
-- [主要功能](#主要功能)
-- [运行要求](#运行要求)
-- [快速开始](#快速开始)
-- [构建与安装](#构建与安装)
-- [配置](#配置)
-- [文档](#文档)
-- [参与开发与许可证](#参与开发与许可证)
+| 我要做什么 | 从这里开始 | 完成条件 |
+| --- | --- | --- |
+| 搭建单服 | [快速开始](#快速开始) | 插件启用、数据库可写、已发布地图可启动 |
+| 举办正式赛 | [比赛启动](docs/02-games/02-game-start.md) · [命令](docs/03-reference/01-commands.md) | 名册与地图容量通过校验，正式计分可核对 |
+| 制作场地 | [Map Studio](docs/02-games/03-map-editing.md) | 沙盒校验通过，新修订从磁盘复验成功 |
+| 接入认证和远端世界 | [认证部署](docs/01-getting-started/01-auth-deployment.md) · [跨服架构](docs/01-getting-started/02-world-remote-architecture.md) | UUID 一致，双槽可交还，回程可用 |
+| 维护代码或协议客户端 | [工程约束、红线限制与开发规范](docs/04-development/11-engineering-constraints-and-standards.md) · [文档索引](docs/README.md) | 按影响面提交测试与兼容证据 |
 
 ## 主要功能
 
-- 22 个游戏项目，包含速通猎人、Bingo、BuildMart、Crafting Feast、跑酷、团队对抗和最终决赛；完整列表见 [游戏指南](docs/02-games/01-games.md)。
-- CC 2.0 将常驻 `ArenaSlot` 与每局新建的 `MatchSession` 组合，`EventScope` 随阶段或会话退出清理订阅。详见[游戏架构矩阵](docs/04-development/06-game-integration.md#二十二项游戏场地与会话架构矩阵)。
-- 队伍少于 16 支时，四种网格玩法默认按本轮队数和可用区数[自动缩放分区](docs/02-games/02-game-start.md#选图与场地编号)。四区可用时，8 队开两区，12 队开三区。
-- 20 个游戏使用[版本化地图模板](docs/04-development/05-world-templates-and-virtualization.md)，编辑、发布与比赛世界隔离，多轮地图可在同一世界切换。
-- 队伍管理、投票、多轮赛程与排行榜。四种数据库共用积分预写日志和幂等重放机制。
-- 统一观战保护、玩家实体显隐、完整 Tab 列表和可配置侧栏。
-- `DAILY` 自由游玩：匹配队列、同行小队和独立战绩。
-- 可选的 Redis 跨服同步、远程世界游戏与身份认证连接器。
-- 独立测试会话、64 Bot Harness、resident 长驻和多轮 Test Event，详见 [无人测试设计](docs/06-unattended-testing/01-game-test-research.md)。
+- 手动局用于试赛，正式赛按登记名册选图、投票、配对与结算，DAILY 独立匹配和记录战绩。常规正式地图按 16 队、每队 4 人验收。
+- 规则介绍先抵达目标世界再设模式。观战保留完整 Tab，同世界远距离瞬移使用 Blink-Cut。死亡重连沿用本轮淘汰或冷却状态。
+- 正式 Bot 在 cc-web 分队，由 `/servers/cc-bot` 运行。隔离 [Harness](harness/protocol-client/README.md) 可用 64 个参赛席位及外部观众验证多轮行为。
 
 ## 运行要求
 
@@ -42,68 +32,11 @@ FAWE 的 Bukkit 与 Core API 使用同一版本。Core 的插件描述未声明 
 
 ## 快速开始
 
-以下步骤从单服 Core 开始。仓库提供配置模板，需要自行准备游戏地图并通过编辑器发布。
-
-1. 准备符合上述要求的 Paper 服务端和数据库。以数据库管理员身份执行以下 SQL，将示例密码替换为实际密码；示例适用于数据库与 Core 在同一主机的部署：
-
-   ```sql
-   CREATE DATABASE championships CHARACTER SET utf8mb4;
-   CREATE USER 'championships'@'localhost' IDENTIFIED BY 'CHANGE_ME';
-   GRANT ALL PRIVILEGES ON championships.* TO 'championships'@'localhost';
-   ```
-
-2. 从仓库根目录构建 Core 及依赖：
-
-   ```bash
-   mvn -B -ntp -pl core/core-plugin -am clean package
-   ```
-
-3. 首次安装时，将 `core/core-plugin/target/ChampionshipsCore-2.0.0-SNAPSHOT.jar` 与上表列出的三个必需插件放入服务端 `plugins/`，启动一次生成配置，再停止服务端。
-4. 编辑 `plugins/ChampionshipsCore/config.yml`，填写数据库凭据、身份模式和大厅位置。下方配置是需要合并到生成文件中的示例，保留其他生成项：
-
-   ```yaml
-   database:
-     type: MARIADB
-     address: 127.0.0.1
-     port: 3306
-     name: championships
-     username: championships
-     password: CHANGE_ME
-   identity:
-     mode: OFFLINE
-   world-games:
-     worker-id: world-1
-     worker-server: world
-     bingo:
-       execution-mode: LOCAL
-     minehunt:
-       execution-mode: LOCAL
-   lobby:
-     location:
-       world: world
-       x: 0.5
-       y: 80.0
-       z: 0.5
-       yaw: 0.0
-       pitch: 0.0
-   ```
-
-   `database.type` 可填 `MARIADB`、`MYSQL`、`POSTGRESQL`（别名 `POSTGRES`）或 `SQLITE`。切换数据库前另行迁移历史数据，修改数据库配置后重启 Core。
-
-   - PostgreSQL 通常使用 `port: 5432`。预先创建 `schema`（默认 `public`），名称仅含 ASCII 字母、数字和下划线，以字母或下划线开头，最多 63 个字符。
-   - SQLite 使用 `sqlite-file: state/championships.db`，相对路径从插件数据目录开始，也支持绝对路径。父目录自动创建。SQLite 使用单连接和 WAL，适合单个 Core 实例的本地磁盘。多节点共享数据请使用数据库服务器。
-   - 网络数据库的 `connect-timeout-seconds` 和 `socket-timeout-seconds` 默认分别为 20 和 30，最小为 1。`ssl-mode` 的可选值 为 `disable`、`prefer`、`require`、`verify-ca`、`verify-full`。默认值为 `disable`，请明确指定模式。远程连接建议使用 `verify-full`。可用 `ssl-root-cert` 指定 PostgreSQL 或 MariaDB 的 CA 文件路径，MySQL 使用 PKCS12 信任库路径。
-
-   Core 的数据库独立于 cc-web。跨主机部署只配置 [赛事同步](docs/03-reference/01-commands.md#正式赛事建议流程)的 HTTPS 地址和 HMAC 凭据，不需要访问网页端数据库。
-
-   大厅世界必须已加载，坐标应是实际安全落点。`OFFLINE` 仅用于离线登录链路；正版服应使用 `PROFILE_UUID` 并设置 `identity.profile-api-base-url: https://api.mojang.com`。代理或自建档案服务须遵守 [UUID 契约](docs/04-development/04-player-uuid-contract.md)。
-
-5. 再次启动，核对 `[Bootstrap] 启动 | 加载完成` 及依赖、数据库和跨服服务状态。数据库连接成功后插件自动创建表。拥有 `cc.admin` 权限的玩家执行 `/cc team`，能打开队伍管理菜单即可检查基础加载；普通玩家需授予 `cc.player`。
-6. 创建队伍并添加已上线的玩家，执行 `/cc map` 打开 [CC 2.0 Map Studio](docs/02-games/03-map-editing.md)。选择 20 项可编辑游戏之一，也可用 `/cc map create <游戏> <地图>` 新建或 `/cc map edit <游戏> <地图>` 直达。设置点位，核对参数和副本，校验后用 `/cc map publish` 发布。
-7. 退出编辑后，用 `/cc game start <游戏> <地图> <队伍...>` 测试一局。核对局内结果、退场和场地恢复，正式榜应保持不变。
-8. 需要验证正式积分时，在隔离环境选用普通计分项目，执行 `/cc event start <游戏> <地图> <队伍...>`。等待赛程结束与写入完成，用 `/cc rank playerboard` 和 `/cc rank teamboard` 核对增量。选择语义见[比赛启动指南](docs/02-games/02-game-start.md)。
-
-若只想运行速通猎人，可跳过手动建队与发布地图，执行 `/cc switch daily` 后由至少两名玩家通过 `/cc play` 排队。详见[自由游玩](docs/02-games/04-daily-mode.md#速通猎人日常局)。
+1. 准备上表的 Paper、依赖插件与独立数据库。从仓库根运行 `mvn -B -ntp -pl core/core-plugin -am clean package`。首次安装将下表的 Core 产物放入 `plugins/`。
+2. 启动生成 `plugins/ChampionshipsCore/` 后停服。按[配置参考](docs/03-operations/01-configuration-reference.md)配置服务器身份、大厅、数据库类型与连接。单机试用可选择 SQLite。网络数据库需先建库并授予迁移权限，连接信息由部署环境提供。
+3. 启动后检查插件依赖、数据库迁移和加载日志。管理员需 `cc.admin`，普通玩家需 `cc.player`。运行 `/cc team` 核对队伍服务，再用 `/cc map` 选择游戏。仓库提供配置模板，运营方需准备场地。
+4. 在工作室建图、校验并发布。登记队伍后用 `/cc game start <游戏> <地图> all` 试赛，核对出生、介绍、回厅和场地释放。正式接入前另做[满编检查](docs/05-validation/01-game-start-validation.md)。
+5. 按需接入 cc-web、Redis、代理和 Worker。Core 与 cc-web 各自拥有数据库，跨主机赛事同步通过认证接口完成。
 
 ## 构建与安装
 
@@ -126,17 +59,15 @@ mvn -B clean package
 
 ### 插件升级
 
-构建并测试受影响的模块。共享协议或玩家可见行为改变时，Core 与 Worker 使用配套构建。配置按模板增量调整，保留自定义值。
+先暂停准入，确认比赛与交还已排空。每次生产重启前都要确认两服 `list` 和代理 `glist` 同时为零。按 `cc-bungeecord → cc-world → cc-core` 逐台更新受影响节点。
 
-| 平台 | 插件 | 更新方式 |
+| 节点 | 升级目标 | 验收依据 |
 | --- | --- | --- |
-| Paper | Core、AuthBridge | 将同名 JAR 放入 `plugins/update/` |
-| Folia | World Worker | 将同名 JAR 放入 `plugins/update/` |
-| BungeeCord | AuthProxy | 直接替换 `plugins/` 根目录中已安装的 AuthProxy JAR |
+| BungeeCord | `/servers/cc-bungeecord/plugins/` 直接替换同名 AuthProxy | `proxy.log.0` 中本次启用和监听成功 |
+| Folia | `/servers/cc-world/plugins/update/` 放同名 Worker | 双槽各自就绪，旧局已交还 |
+| Paper | `/servers/cc-core/plugins/update/` 放同名 Core、AuthBridge | 配置、数据库、地图与回程检查通过 |
 
-Paper 和 Folia 的 `bukkit.yml` 应设置 `settings.update-folder: update`。保留这两类实例的运行 JAR 和其他插件的待更新文件。BungeeCord 不会自动应用更新目录中的插件，AuthProxy 无需暂存。
-
-全套升级按 `cc-bingo` → `cc-core` → `cc-bungeecord` 进行，每次先核实在线人数、比赛与交还状态。详见[三服滚动升级](docs/03-operations/01-deployment-and-migration.md#三服滚动升级)。在空闲时重启受影响的实例。通过本次启动日志确认插件加载成功、服务就绪。Paper 和 Folia 还要核对暂存包是否已处理，BungeeCord 则要核对 `proxy.log.0` 中的 AuthProxy 启用记录和代理监听状态。
+文件名逐一比对已安装 JAR，保留无关待更新文件。禁止覆盖、移动或删除 Paper/Folia 运行包，不备份 JAR。共享行为同步验证两端。详见[三服滚动升级](docs/03-operations/01-deployment-and-migration.md#三服滚动升级)。仅文档和静态检查变更无需打包或重启。
 
 ## 配置
 
@@ -154,34 +85,22 @@ Core 的配置位于 `plugins/ChampionshipsCore/`。完整字段和升级核对�
 | `templates/` | 20 个本地游戏的地图定义、资产、草稿和发布版 |
 | `state/` / `logs/` | 持久状态、按需导出和运行日志，详见[资源目录](docs/02-games/03-map-editing.md#资源目录) |
 
-游戏配置键取[游戏指南](docs/02-games/01-games.md)第三列的 PascalCase 名称。`config/message.yml` 的 `catalog.games.<PascalCase>` 统一名称、图标与简介。MiniMessage 使用 `ThemePalette` 的语义色、`<brand>` 和 `<prefix:cc>` 等前缀。消息按用途命名，`%...%` 只展开一次。`config/gui.yml` 通过 `use:` 复用 `buttons.*`，单项覆盖只写差异。详见[展示资源](docs/04-development/09-presentation-resources.md)。
+### 修改与生效
 
-速通猎人仅在[自由游玩](docs/02-games/04-daily-mode.md#速通猎人日常局)开放。它自动生成主世界、下界和末地，无须发布地图。管理员可用 `/cc admin world border minehunt 6000 2000 4000 384 192 0` 为后续场次设置边界与预生成半径。
+| 变更 | 操作 |
+| --- | --- |
+| 游戏规则与展示 | 按[游戏指南](docs/02-games/01-games.md)第三列选择 PascalCase 键。名称、颜色与图标取 `catalog.games.<PascalCase>`，菜单复用 `buttons.*`。详见[展示资源](docs/04-development/09-presentation-resources.md) |
+| 本地图 | 潜行 + F 打开工作室检查器，`/cc map save` 保存草稿，`/cc map publish` 发布新修订。`--stay` 可继续编辑。已发布内容只读 |
+| 坐标 | 仅 `config.yml` 的 `lobby.location` 带世界名。模板点位为 `{x, y, z, yaw, pitch}`，向量为 `{x, y, z}`。位置最多四位小数，角度两位 |
+| 世界游戏 | Bingo 读取 `games.Bingo.presets`，速通猎人仅 DAILY。两者按代创建三维度，均不进入工作室 |
+| 远端执行 | 配好 Redis、代理与[Worker](world/world-worker/README.md)，再按游戏设置 `world-games.bingo.execution-mode` 或 `world-games.minehunt.execution-mode` 并重启 |
+| 版本升级 | YAML v2 由 `ConfigUpgrade` 顺序转换。数据库独立迁移至 v23。升级 Paper 前用 `/cc map upgrade-world --all --dry-run` 核对世界格式，执行[独立副本升级](docs/03-operations/01-deployment-and-migration.md#升级-paper-世界) |
 
-在 Map Studio 中，20 项本地游戏自动进入独立沙盒，直接使用局部坐标。潜行 + F 打开四页检查器，`/cc map save` 保存留场，`/cc map publish` 发布退出，追加 `--stay` 发布后继续编辑。Bingo 和速通猎人从游戏目录读取世界参数，Bingo 使用具名预设。详见[工作室命令](docs/03-reference/01-commands.md#map-studio)。
-
-大厅和 Bingo 的位置按 `{world, x, y, z, yaw, pitch}` 顺序填写，`world` 使用 Bukkit 世界名。本地点位按 `{x, y, z, yaw, pitch}` 写入，位置与角度分别四舍五入至最多四位和两位小数。方块向量只写 `{x, y, z}`。
-
-内置地图均使用 `<game_slug>/map.yml` v2。BuildMart 的源蓝图在 `games/buildmart/blueprints/`，编译缓存位于 `state/cache/buildmart-blueprints/`。AuthBridge、AuthProxy 和 World Worker 在各自插件目录读取 `config.yml` v2，认证插件共用五个准入消息键。
-
-所有版本化配置、模板清单和材料清单统一使用 `dont-edit-this.version: 2`。结构变更由 `ConfigUpgrade` 按文件逐版转换并原子替换。模板的 `current-revision` 选择内容修订 `rev_<N>`，`world` 记录世界布局、区块 DataVersion 范围及 Paper 配置版本。升级 Paper 后先用 `/cc map upgrade-world --all --dry-run` 检查。世界落后时自动禁用区域硬链接，按[世界升级流程](docs/03-operations/01-deployment-and-migration.md#升级-paper-世界)发布新版。
-
-配置变更可在空闲时执行 `/cc admin reload --confirm`；数据库连接等需要重启的变更由命令提示。JAR 更新必须重启。游戏世界、选区和地图资源配置见 [地图编辑指南](docs/02-games/03-map-editing.md)。
-
-远程世界游戏还需 Redis、代理路由、Folia 双槽世界与双槽空闲时的监督重启流程。先阅读 [跨服架构](docs/01-getting-started/02-world-remote-architecture.md) 和 [Worker 安装说明](world/world-worker/README.md)，再按游戏切换 `world-games.bingo.execution-mode` 或 `world-games.minehunt.execution-mode` 并重启。升级旧服前按[升级与回退](docs/01-getting-started/02-world-remote-architecture.md#升级与回退)排空旧局，核对数据库迁移至 v21、语言 v2 和世界监督流程。
+空闲时使用 `/cc admin reload --confirm` 重载可热更新的配置，复核正式池容量告警。数据库连接、远端执行方式和 JAR 变动须按[升级流程](#插件升级)处理。
 
 ## 文档
 
-[文档索引](docs/README.md) 按安装与运行、游戏与地图、参考手册、开发与契约、检查与验证、无人测试分类组织完整说明。常用入口：
-
-- [游戏与玩法](docs/02-games/01-games.md)、[命令参考](docs/03-reference/01-commands.md)、[比赛启动](docs/02-games/02-game-start.md)
-- [Map Studio 地图编辑与发布](docs/02-games/03-map-editing.md)、[自由游玩](docs/02-games/04-daily-mode.md)
-- [积分、观战与展示](docs/02-games/05-presentation.md)
-- [无人测试设计](docs/06-unattended-testing/01-game-test-research.md)、[测试矩阵](docs/06-unattended-testing/02-game-test-matrix.md)
-- [cc-world 跨服架构](docs/01-getting-started/02-world-remote-architecture.md)、[Bingo 开发准则](docs/04-development/10-bingo-development.md)、[回归与排障](docs/05-validation/07-bingo-regression.md)、[容量验证](docs/05-validation/03-bingo-performance-validation.md)
-- [开发指南](docs/04-development/01-development.md)、[游戏接入表](docs/04-development/06-game-integration.md#游戏接入表)、[比赛生命周期](docs/04-development/07-match-lifecycle.md)
-- [数据一致性与交付](docs/04-development/08-data-and-delivery.md)、[界面与资源](docs/04-development/09-presentation-resources.md)、[旁观契约](docs/04-development/03-spectator-visibility-contract.md)
-- [测试组织](docs/04-development/02-testing.md)、[多场并发与计分回归](docs/05-validation/06-lifecycle-regression.md)
+[完整索引](docs/README.md)按角色和任务组织指南。开发时先读[工程规范](docs/04-development/11-engineering-constraints-and-standards.md)，再查[游戏接入表](docs/04-development/06-game-integration.md#游戏接入表)和[验证层次](docs/04-development/02-testing.md)。
 
 ## 参与开发与许可证
 

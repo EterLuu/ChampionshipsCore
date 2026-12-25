@@ -29,7 +29,7 @@ dont-edit-this:
 api:
   base-url: https://identity.example.com
   key-id: example-client
-  hmac-secret: REPLACE_WITH_A_RANDOM_SECRET_OF_AT_LEAST_32_BYTES
+  hmac-secret: ""  # 部署时单独注入
   allow-insecure-private-http: false
   poll-seconds: 10
   long-poll-seconds: 20
@@ -64,6 +64,10 @@ AuthProxy 使用 `offline-cache.enabled` 和 `offline-cache.max-stale-hours` 控
 4. 测试未绑定、撤销、封禁、维护、网络中断、密钥错误及重连行为。
 5. 已有身份发生 UUID 变化时执行 [UUID 迁移流程](../04-development/04-player-uuid-contract.md#5-uuid-迁移规范)，只改配置不会迁移数据库。
 
+## 正式 Bot 与测试席位
+
+正式赛事只接收 cc-web 已确认分队。`/servers/cc-bot` 由监督进程按队管理登录和退出。核对代理签发的身份、后端验证结果和当前 UUID，禁止用名字前缀授予豁免。每次重连重新验证。赛事结束核对临时凭据停用。操作见[正式 Bot](../../harness/protocol-client/README.md#正式赛纯-bot-参赛守护进程competition-supervisor)。
+
 ## 测试 Bot 的身份链
 
 测试 Bot 使用 Core 的测试 lease。cc-web 模式下，Harness 通过 `TEST_HARNESS` 客户端取得账号密码，Core 的 `test.identity` 配置取得 profile UUID 和签名 lease；AuthProxy 与 AuthBridge 再用 Bot 的 CIDR、账号状态和服务器实际 UUID 完成准入。Harness 不发送 UUID。`TEST_HARNESS` 是同一把 Web API 客户端密钥，同时配置在 Web `BRIDGE_CLIENT_KEYS`、Core `test.identity.hmac-secret` 和 Harness；Core `test.auth.hmac-secret` 使用另一把仅签发/验证 lease 的密钥，不能合并。生产与调试共用时，Bot 账号仍必须是专用的 cc-web Bot 记录，不能复用普通玩家账号。
@@ -73,11 +77,11 @@ test:
   enabled: true
   auth:
     server-id: <this-core-instance>
-    hmac-secret: <Core 与签发端共享的随机密钥>
+    hmac-secret: ""  # 部署时单独注入
   identity:
     base-url: https://<cc-web-host>
     key-id: <TEST_HARNESS keyId>
-    hmac-secret: <TEST_HARNESS 专用密钥>
+    hmac-secret: ""  # 部署时单独注入
     allow-insecure-private-http: false
 ```
 
@@ -87,20 +91,18 @@ Core 与 Worker 的 `test.enabled` 可在生产与调试共用部署中显式打
 
 ### 测试登录联调
 
-Core 与 AuthBridge 使用同一版本的确认入口。更新时从同一份源码构建两个模块，按现用文件名投放到同一台 Paper 的 `plugins/update/`，在同一空闲窗口重启。此次回调改动不改变 AuthProxy 的协议。Worker 只负责验证比赛名册与退场。
+Core 与 AuthBridge 共享登录确认接口。从同一提交构建两个模块，沿用各自已安装文件名，在同一维护窗口通过 Paper 更新目录生效。Worker 核对比赛名册、到场与离服，代理负责转发身份。
 
 在隔离环境让一个已占席 Bot 重新进入 Core。每次连接都要先看到加入、再看到 AuthMe 确认、最后才可能离开 Core 前往 Worker。客户端提交登录对话并不能证明服务端已通过。等待期间退出、租约撤销、超时或旧连接的回调均不得触发转服。普通身份按原登录策略处理。具体步骤见 [Bingo 三阶段重连](../05-validation/07-bingo-regression.md#三阶段重连)。
 
 ## 持久状态与兼容文件
 
-Proxy 持久状态位于其数据目录的 `state.properties`，Bridge 位于 `state.yml`。保留这些文件以支持重启后的游标、准入和封禁恢复。
-
-Proxy 使用 `state.properties` 保存本地状态。更新插件时保留该文件，UUID 数据迁移按身份协议单独执行。
+AuthProxy 持久化到 `state.properties`，AuthBridge 持久化到 `state.yml`。更新插件保留这两份文件，以恢复游标、准入和封禁。UUID 迁移按[身份协议](../03-reference/03-auth-bridge-protocol.md)单独执行。
 
 ## 代理转发凭据
 
 `ProxyForwardingTicket` 由 AuthProxy 签发，AuthBridge 和 World Worker 验证。三个插件的 `forwarding-ticket.hmac-secret` 使用同一份独立随机密钥，至少 32 个 UTF-8 字节，勿复用身份平台的 API 密钥。默认后端模式为 `DISABLED`，代理密钥为空或 `change-me` 时不签发。无论是否签发，代理都会移除客户端传入的 `;cct=` 标记。
 
-滚动升级时先在 cc-core 的 AuthBridge 和 cc-bingo 的 Worker 上配置密钥，将 `forwarding-ticket.mode` 设为 `OPTIONAL`。此时无凭据仍可登录，携带凭据则必须通过校验。随后在 cc-bungeecord 的 AuthProxy 上启用签发，验证首次进入、切换到 Bingo 和返回大厅，最后将两个后端改为 `REQUIRED`。保留后端网络访问限制。Worker 的凭据校验与比赛运行开关独立。
+将凭据模式切换与二进制升级分开安排。按[三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级)执行零在线检查和逐台重启。过渡期 `cc-world` 与 `cc-core` 可先配置 `OPTIONAL`，缺凭据仍允许连接，携带凭据必须验证。确认代理签发正常后，在隔离环境覆盖首次进入、转到两种世界游戏、返回 Core 和断线重连，再收紧为 `REQUIRED`。全程限制后端直连，Worker 独立执行凭据检查。
 
 代理每次连接后端都重新签发凭据，签名绑定 UUID、用户名、客户端 IP 和 Bot 标志。两端需保持时钟同步，默认 `forwarding-ticket.ttl-seconds` 为 60，最多允许签发时间超前 30 秒。各后端独立在内存中记录已用随机数，重启会清空记录。`REQUIRED` 模式下密钥不合规会拒绝登录。

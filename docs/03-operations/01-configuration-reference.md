@@ -32,7 +32,7 @@ dont-edit-this:
 | cc-world · Worker | `ChampionshipsWorldWorker/config.yml` | 执行端身份、Redis、返回路由、世界槽、筛种和转发验证 |
 | cc-bungeecord · AuthProxy | `ChampionshipsAuthProxy/config.yml` | 前端准入、缓存、路由和转发签发 |
 
-JAR 中的 22 份 `<game_slug>/map.yml` 和 `riptiderush/introduction.yml` 同样使用 v2。插件描述、测试场景、卡池、标签、难度表和蓝图源文件按各自格式读取。不要给这些文件批量加版本头。
+JAR 中的 20 份 `<game_slug>/map.yml` 和 `riptiderush/introduction.yml` 同样使用 v2。插件描述、测试场景、卡池、标签、难度表和蓝图源文件按各自格式读取。不要给这些文件批量加版本头。
 
 ## 服务器和游戏
 
@@ -51,9 +51,20 @@ JAR 中的 22 份 `<game_slug>/map.yml` 和 `riptiderush/introduction.yml` 同�
 
 `games.Bingo.rules` 选择卡池、难度、筛选、投票和奇遇。`cards.selected` 取 `default` 时读取 `games/bingo/cards/default.yml`。名次与连线奖励归 `games.Bingo.scoring`。题库文件、预设和文案均由 Core 管理。
 
+### 正式池变更流程
+
+1. 在 `config/games.yml` 的 `games.<PascalCase>.formal-maps` 写注册名。先确认本地 `current-revision` 可读，Bingo 改查具名预设。严禁修改发布目录来补足容量。
+2. 常规满编目标是 16 支四人队。按副本数、独占道数或实际启用区的安全点计数。最大队伍人数和总人数分别核对。最终对决按两队，速通猎人不进池。
+3. 空闲时 `/cc admin reload --confirm`。与启动装载队伍一样，`FormalMapAudit` 按登记名册诊断，无名册才模拟 16×4。记录每个缺失、未发布及容量告警。小名册另跑[满编验证](../05-validation/01-game-start-validation.md)。自动选图拒绝不足，管理员点名例外见[比赛启动](../02-games/02-game-start.md)。
+
 ## 世界游戏执行与调参
 
-`config.yml` 的 `world-games.bingo.execution-mode` 与 `world-games.minehunt.execution-mode` 均默认 `LOCAL`。设为 `REMOTE` 时启用 Redis，检查 `world-games.worker-id`（新装 `world-1`）、`world-games.worker-server`（新装 `world`）和 `world-games.proxy-channel`（默认 `BungeeCord`）。Worker ID 必须与执行端一致，后端名以代理注册为准。切换执行模式或路由前排空两个槽并重启 Core。旧版根节点 `bingo` 自动迁移到 `world-games`，保留已有的 Bingo 执行模式、目标 Worker、代理通道和各项超时。旧的 `games.MineHunt.rules.execution-mode` 同步迁入主配置。新路径已有显式设置时优先保留新值。参见[跨服配置](../01-getting-started/02-world-remote-architecture.md#部署配置)。
+| 项目 | 配置与生效条件 |
+| --- | --- |
+| 执行端 | `config.yml` 中 `world-games.bingo.execution-mode` 和 `world-games.minehunt.execution-mode` 独立选择，默认 `LOCAL` |
+| 路由 | `REMOTE` 需要 Redis。`world-games.worker-id` 默认 `world-1`，与执行端一致。`world-games.worker-server` 默认 `world`，按代理注册名填写。`world-games.proxy-channel` 默认 `BungeeCord` |
+| 变更 | 先排空两槽，按[重启流程](01-deployment-and-migration.md#三服滚动升级)更新 Core。目录和 MCSM 昵称使用 `cc-world`，不要自动改写已有的代理后端名 |
+| 迁移 | 旧根节点 `bingo` 和 `games.MineHunt.rules.execution-mode` 的值迁至 `world-games`。保留 Worker、代理通道、超时与已显式配置的新值。详见[跨服配置](../01-getting-started/02-world-remote-architecture.md#部署配置) |
 
 管理员可从 Core 保存参数，下一局采用更新后的边界，新建代使用对应预生成半径。数字按主世界、下界、末地顺序，前三个为直径，后三个为半径，单位均为格。省略的尾部参数保持原设置。
 

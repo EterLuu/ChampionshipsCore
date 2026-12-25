@@ -4,7 +4,9 @@
 import os
 import re
 import sys
+import xml.etree.ElementTree as ET
 from collections import defaultdict
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 import yaml
@@ -71,7 +73,7 @@ RETIRED_GAME_TYPES = re.compile(
     r"|GameInstanceHandler|PrepareModeInventory|ConfirmWorldStep|RiptideIntroductionArenaStep)\b"
 )
 RETIRED_GAME_SUFFIXES = ("Area.java", "Handler.java", "IntroductionArena.java")
-DIRECT_TASK = re.compile(r"\.\s*runTask\w*\s*\(")
+DIRECT_TASK = re.compile(r"(?:\.\s*runTask\w*\s*\(|::\s*runTask\w*\b)")
 
 TEST_ANNOTATION = re.compile(
     r"^\s*@(?:org\.junit\.jupiter\.(?:api|params)\.)?"
@@ -336,6 +338,36 @@ def java_files(module: Path):
                 yield Path(directory) / name
 
 
+def reactor_errors(root: Path, modules: list[Path]) -> list[str]:
+    """Check declared internal edges, including unused reverse dependencies."""
+    parent = ET.parse(root / "pom.xml")
+    declared = {root / node.text.strip() for node in parent.findall("./{*}modules/{*}module")}
+    errors = [
+        f"{module.relative_to(root)}: reactor and module directories disagree"
+        for module in sorted(declared ^ set(modules))
+    ]
+    projects = {module: ET.parse(module / "pom.xml") for module in modules}
+    artifacts = {pom.findtext("./{*}artifactId"): module for module, pom in projects.items()}
+    layers = ["core-spi", "core-runtime", "core-games", "core-plugin"]
+    graph = TopologicalSorter()
+    for module, pom in projects.items():
+        for dependency in pom.findall("./{*}dependencies/{*}dependency"):
+            target = artifacts.get(dependency.findtext("./{*}artifactId"))
+            if target is None:
+                continue
+            graph.add(module, target)
+            if target.name in layers and (
+                (module.name in layers and layers.index(target.name) >= layers.index(module.name))
+                or module.parent.name in {"shared", "world"}
+            ):
+                errors.append(f"{module.name}: forbidden dependency on {target.name}")
+    try:
+        graph.prepare()
+    except CycleError as cycle:
+        errors.append("reactor cycle: " + " -> ".join(p.name for p in cycle.args[1]))
+    return errors
+
+
 def check(root: Path) -> tuple[int, list[str]]:
     errors = []
     count = 0
@@ -360,6 +392,7 @@ def check(root: Path) -> tuple[int, list[str]]:
         for pom in sorted(root.glob("*/*/pom.xml"))
         if not IGNORED.intersection(pom.relative_to(root).parts)
     ]
+    errors.extend(reactor_errors(root, modules))
     for module in modules:
         name = module.relative_to(root).as_posix()
         for kind in ("main", "test"):
@@ -399,10 +432,6 @@ def check(root: Path) -> tuple[int, list[str]]:
                 errors.append(f"{relative}: use game sessions, scoped events and slots")
             if (
                 kind == "main"
-                and (
-                    name == "core/core-games"
-                    or (name == "core/core-runtime" and "/core/game/" in relative.as_posix())
-                )
                 and file.name.endswith(("Session.java", "Slot.java"))
                 and DIRECT_TASK.search(text)
             ):

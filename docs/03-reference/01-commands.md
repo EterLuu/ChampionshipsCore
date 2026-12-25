@@ -27,9 +27,18 @@
 
 建议使用权限插件分组：普通选手授予 `cc.player`，赛事管理员授予 `cc.admin`；裁判或替补按需增加 `cc.refuge`。
 
-无人测试默认关闭。需要时可在生产 Core/Worker 同时承载正常比赛和调试会话的部署中显式设置 `test.enabled: true`，Core 与远程 World Worker 必须分别开启，缺省均为 false。`cc.test`、`cc.admin` 和 OP 均不能覆盖开关。测试会话中的写入是正常产物，会进入当前部署使用的数据库、Redis、世界、Rank 和事件日志；开关不会自动隔离资源或身份服务。没有活动测试会话时，开启开关也不改变现有正式入口。
+Core 与 Worker 的 `test.enabled` 分别默认关闭。`cc.test`、`cc.admin` 和 OP 均不能越过开关。测试写入使用当前部署的数据库、Redis、世界和事件日志。涉及重置、名册导入或故障注入的套件只在隔离环境执行。正式 Bot 无需开启测试模式。
 
 ## 命令约定
+
+| 任务 | 命令与操作边界 |
+| --- | --- |
+| 改地图内容 | `/cc map edit` 进入沙盒，保存草稿后再发布。禁止原地修改修订 |
+| 扩容专用图 | 控制台先执行 `cc admin map-upgrade --status` 和 `cc admin map-upgrade <目标> --audit`，确认后按目标发布 |
+| 升级世界格式 | `/cc map upgrade-world --all --dry-run` 预检，按地图升级独立副本 |
+| 刷新正式池 | `/cc admin reload --confirm` 会影响活动赛程。在空闲窗口检查 `FormalMapAudit` 告警 |
+| 试赛或正式开赛 | 自动选择要求容量足够。只有管理员显式指定地图可覆盖容量警告，`--force` 仅处理躲避箭到场例外 |
+| 管理正式 Bot | 登录 `/servers/cc-bot` 使用 [cc-botctl](../../harness/protocol-client/README.md#正式赛纯-bot-参赛守护进程competition-supervisor)，不得在正式赛执行测试名册重置 |
 
 - `<参数>` 表示必填参数，`[参数]` 表示可选参数。
 - `<队伍>` 使用创建队伍时的内部名称。
@@ -138,7 +147,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 /cc event start <游戏> [地图|auto] [all|队伍...] [--arena auto|all|编号]
 ```
 
-手动局可以指定地图和参赛队伍，包括躲避箭、龙蛋狂欢及硫方足球。只有这三项最终对决要求双方成员实际在线；普通游戏按名册开局，不要求队员到齐。详细规则见 [名册和到场规则](../02-games/02-game-start.md#名册和到场规则)。斗战方框、跑酷追击和激光方盒的手动局要求偶数支队伍，按列表相邻配对。正式赛允许奇数队，每轮一队轮空。副本不足或队伍不可用时整次请求失败。
+手动局与正式赛都可指定地图和参赛队伍。普通游戏按登记名册开局。躲避箭、龙蛋狂欢和硫方足球按[决赛到场规则](../02-games/02-game-start.md#最终对决)执行。手动双队局按相邻顺序配对，要求偶数队。正式赛允许奇数队轮空。自动选图须满足容量，管理员点名超额图可分批，已占用副本不能抢用。
 
 `--arena auto|all|编号` 的编号从 1 起。王牌竞速等选独立运行副本，预留不会改变编号。TNT 飞跃、烫手鳕鱼、霜冻决斗和激光乱斗选局内分区，整局共用时钟和结算。下表按四区可用、每队四人举例，仍须满足各游戏准入条件。
 
@@ -151,7 +160,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `--arena all` | 8 | 强制选择全部物理区，逐区校验 |
 | `--arena 2,4` | 8 | 只选第 2、4 区，按输入顺序分配 |
 
-`all` 放在队伍位置表示全选队伍。`--arena all` 选中空区会报错。烫手鳕鱼按每盆至少两人收缩追逐范围。`SpectateMenu` 只提供活动分区的传送入口。合成盛宴和人机验证按队序各占一间餐厅或一条赛道。
+`all` 放在队伍位置表示全选队伍。`--arena all` 选中空区会报错。烫手鳕鱼按每盆至少两人收缩追逐范围。`SpectateMenu` 只提供活动分区的传送入口。合成盛宴和人机验证默认按队序各用一间餐厅或一条赛道。点名超额时见[容量例外](../02-games/02-game-start.md#容量告警与点名例外)。
 
 普通正式赛按实际轮次预检并保留名册与运行副本，省略参数时使用 `games.<PascalCase>.formal-maps` 的地图安排和注册队伍。正式决赛默认选总榜前二。管理员不会仅因发出指令就加入参赛名册，观众自行选择比赛。完整示例与分区语义见 [比赛启动指南](../02-games/02-game-start.md)。
 
@@ -174,7 +183,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc admin world border <bingo\|minehunt> <主世界直径> [下界直径] [末地直径] [主世界预生成半径] [下界预生成半径] [末地预生成半径]` | 按格设置后续比赛的边界和预热范围，支持补全。参见[例子与校验](../03-operations/01-configuration-reference.md#世界游戏执行与调参) |
 | `/cc admin reload minehunt` | 只重载速通猎人三维度边界和预生成半径，对新比赛与新建世界生效，已开局的比赛继续运行 |
 | `/cc admin reload --confirm` | 在空闲时增量重载。活动赛程会停止，数据库、Redis、远程执行及部分并发副本数变化需重启，详见[热重载](../04-development/07-match-lifecycle.md#热重载与卸载) |
-| `/cc admin map-upgrade <目标> [--status\|--audit]` | 仅本服管理控制台。查询或演练[正式赛九图扩容](../02-games/03-map-editing.md#正式赛九图扩容)，省略选项时逐图发布。仅给选项时目标为 `all` |
+| `/cc admin map-upgrade <目标> [--status\|--audit]` | 仅本服管理控制台。`--status` 查状态，`--audit` 在独立世界改建、刷盘和复验，省略标志即发布。单独传标志等于检查全部目标。见[正式赛九图扩容](../02-games/03-map-editing.md#正式赛九图扩容) |
 | `/cc admin set-max-player <数量>` | 修改最大玩家数 |
 | `/cc admin mute <玩家> [原因...]` | 永久禁言玩家的公共聊天 |
 | `/cc admin tempmute <玩家> <时长> [原因...]` | 限时禁言公共聊天，例如 `30m`、`2h`、`1d`、`1h30m` |
@@ -183,7 +192,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc admin sudo all <命令...>` | 让所有在线参赛者执行命令 |
 | `/cc admin teleport gameplayers` | 将正在比赛的玩家传送到管理员位置 |
 | `/cc admin teleport spectators` | 将观众传送到管理员位置 |
-| `/cc admin vote start` | 开始 90 秒投票 |
+| `/cc admin vote start` | 按 `voting.duration-seconds` 开始投票，默认 90 秒 |
 | `/cc admin vote end` | 提前结束投票并公布结果 |
 | `/cc admin world list` | 查看已加载及磁盘上尚未加载的世界 |
 | `/cc admin world create <世界> [normal\|nether\|the_end]` | 创建世界，或加载已有世界 |
@@ -308,4 +317,4 @@ World Worker 管理员可执行 `/cc game stop bingo --confirm` 或 `/cc game st
 | `/cc event reset --confirm` | 空闲时重置正式比赛轮次和游戏顺序。旧登记的积分保留在数据库，不再进入新榜或归档 |
 | `/cc event undo --confirm` | 停止最近登记的正式比赛并撤销该次登记下全部轮次成绩，等待场地释放和数据库提交后反馈结果 |
 
-速通猎人仅参加自由游玩。斗战方框、跑酷追击和激光方盒的正式赛至少两队，每轮需要 ⌊队数 / 2⌋ 个空闲副本，最多九轮。详见[双队副本比赛](../02-games/02-game-start.md#双队副本比赛)。三种 1v1 匹配项目的前半程使用随机后的循环赛抽签，轮数为总轮数向上取整的一半；从下一轮开始，每轮结束后按截至上一轮的累计胜负（胜 1 分、平 0.5 分）重新生成强强、弱弱配对，并通过历史对手记录避免重复交手。去到另一边按选定的地图序列开赛。其他规则见[逐游戏轮次表](../04-development/06-game-integration.md#游戏接入表)。
+速通猎人仅参加自由游玩。斗战方框、跑酷追击和激光方盒的正式赛至少两队，正常并发每轮需要 ⌊队数 / 2⌋ 个空闲副本，最多九轮对阵。管理员明确点名容量不足的图时可分批执行。详见[双队副本比赛](../02-games/02-game-start.md#双队副本比赛)。三种 1v1 匹配项目的前半程使用随机后的循环赛抽签，轮数为总轮数向上取整的一半；从下一轮开始，每轮结束后按截至上一轮的累计胜负（胜 1 分、平 0.5 分）重新生成强强、弱弱配对，并通过历史对手记录避免重复交手。去到另一边按选定的地图序列开赛。其他规则见[逐游戏轮次表](../04-development/06-game-integration.md#游戏接入表)。
