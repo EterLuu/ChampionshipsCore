@@ -64,9 +64,28 @@ class LaserShowdownRecoveryTest {
             set(f.area, "laserTick", 180);
             f.area.respawnPlayer(f.player);
             assertEquals(GameMode.ADVENTURE, f.mode);
+            assertEquals(GameMode.SPECTATOR, f.area.modeWhenMoved);
             assertNull(f.state.respawnAt());
             assertEquals(1, f.area.teleports);
             assertEquals(1, f.area.presentations);
+            f.area.respawnPlayer(f.player);
+            assertEquals(1, f.area.presentations);
+        }
+    }
+
+    @Test
+    void rejectedRespawnKeepsTheDeadlineAndDoesNotPresentALife() throws Exception {
+        try (Fixture f = new Fixture()) {
+            f.state.die(100);
+            f.mode = GameMode.SPECTATOR;
+            set(f.area, "laserTick", 180);
+            f.area.rejectMove = true;
+            f.area.respawnPlayer(f.player);
+            assertEquals(GameMode.SPECTATOR, f.area.modeWhenMoved);
+            assertEquals(GameMode.SPECTATOR, f.mode);
+            assertEquals(180, f.state.respawnAt());
+            assertEquals(0, f.area.presentations);
+            f.area.rejectMove = false;
             f.area.respawnPlayer(f.player);
             assertEquals(1, f.area.presentations);
         }
@@ -194,6 +213,8 @@ class LaserShowdownRecoveryTest {
 
     private static class Area extends LaserShowdownSession {
         int teleports, presentations;
+        GameMode modeWhenMoved;
+        boolean rejectMove;
 
         @Override
         void presentRespawn(Player player) {
@@ -205,8 +226,10 @@ class LaserShowdownRecoveryTest {
         }
 
         @Override
-        public synchronized void teleportPlayerToSpawnLocation(Player player) {
+        synchronized boolean moveToSpawn(Player player) {
+            modeWhenMoved = player.getGameMode();
             teleports++;
+            return !rejectMove;
         }
     }
 

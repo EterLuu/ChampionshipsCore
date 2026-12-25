@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.platform.bukkit.minehunt;
 
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.minehunt.MineHuntManifestPayload;
 import ink.ziip.championshipscore.protocol.minehunt.MineHuntSettings;
@@ -198,7 +199,8 @@ public final class MineHuntScatter {
                                             player.setCollidable(true);
                                             PlayerStateService.resetVitals(player);
                                             PlayerStateService.resetExperience(player);
-                                            return player.teleportAsync(at.clone());
+                                            return SpectatorProtocolGateway.teleportAsync(
+                                                    plugin, player, at.clone());
                                         }))
                 .thenCompose(
                         future ->

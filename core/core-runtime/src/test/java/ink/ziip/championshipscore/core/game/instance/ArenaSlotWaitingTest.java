@@ -154,6 +154,28 @@ class ArenaSlotWaitingTest {
     }
 
     @Test
+    void rejoinLeavesLobbyBeforeSettingIntroductionModeAndRechecksConnection() throws Exception {
+        for (boolean disconnect : List.of(false, true)) {
+            try (var f = new Fixture()) {
+                set(f.area, "gameStageEnum", GameStageEnum.PREPARATION);
+                f.area.introducing = true;
+                f.playerWorld = world("lobby");
+                f.onTeleport =
+                        () -> {
+                            assertEquals(0, f.modeChanges);
+                            f.lastMode = GameMode.SURVIVAL;
+                            if (disconnect) f.connected = false;
+                        };
+                assertTrue(f.area.recovery().rejoin(f.player));
+                assertSame(f.arena, f.playerWorld);
+                assertEquals(1, f.teleports);
+                assertEquals(disconnect ? GameMode.SURVIVAL : GameMode.ADVENTURE, f.lastMode);
+                assertEquals(disconnect ? 0 : 1, f.modeChanges);
+            }
+        }
+    }
+
+    @Test
     void introductionAppliesTheArenaModeOnlyToOnlineParticipants() throws Exception {
         try (var f = new Fixture()) {
             f.area.recovery().introduce();
@@ -207,6 +229,7 @@ class ArenaSlotWaitingTest {
         boolean managed, flying, allowFlight;
         World playerWorld = arena;
         int teleports, modeChanges;
+        Runnable onTeleport = () -> {};
         boolean connected = true;
         org.bukkit.GameMode lastMode;
         final Player player =
@@ -236,6 +259,7 @@ class ArenaSlotWaitingTest {
                                     case "teleport" -> {
                                         playerWorld = ((Location) a[0]).getWorld();
                                         teleports++;
+                                        onTeleport.run();
                                         yield true;
                                     }
                                     default -> null;
@@ -307,7 +331,18 @@ class ArenaSlotWaitingTest {
     private static final class Area extends TestArena {
         List<UUID> ids;
         Location destination;
-        boolean lobbyTeleport;
+        boolean lobbyTeleport, introducing;
+
+        @Override
+        public boolean isIntroductionPhase() {
+            return introducing;
+        }
+
+        @Override
+        protected Location resolveParticipantIntroductionSpawn(Player player) {
+            return destination;
+        }
+
         int resets, spectatorReleases, sanitizations;
 
         @Override

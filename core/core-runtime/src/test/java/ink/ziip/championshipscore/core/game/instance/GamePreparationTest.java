@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -309,10 +310,58 @@ class GamePreparationTest {
     }
 
     @Test
+    void leaveLobbyBeforeApplyingIntroductionModesAndStopIfTeleportCancelledRun() throws Exception {
+        for (boolean cancel : List.of(false, true)) {
+            try (var f = new Fixture(directory)) {
+                var events = new ArrayList<String>();
+                f.area.startHook = () -> events.add("start");
+                f.area.teleportHook =
+                        () -> {
+                            events.add("teleport");
+                            if (cancel) f.area.cancelIntroduction();
+                        };
+                set(
+                        f.area,
+                        "recovery",
+                        new ParticipantRecovery(f.area) {
+                            @Override
+                            void introduce() {
+                                events.add("mode");
+                            }
+                        });
+                f.introduction(() -> fail("unexpected completion"));
+                assertEquals(
+                        cancel
+                                ? List.of("start", "teleport")
+                                : List.of("start", "teleport", "mode"),
+                        events);
+                assertEquals(!cancel, f.area.isIntroductionPhase());
+            }
+        }
+    }
+
+    @Test
+    void onlyAnActiveStaticSpectatorIntroductionRequiresProtection() throws Exception {
+        try (var f = new Fixture(directory)) {
+            f.config.setIntroductionGameMode(SpectatorStateService.introductionMode(true));
+            assertFalse(f.area.requiresIntroductionSpectator());
+            f.introduction(() -> {});
+            assertTrue(f.area.requiresIntroductionSpectator());
+            f.area.cancelIntroduction();
+            assertFalse(f.area.requiresIntroductionSpectator());
+            f.area.interactive = true;
+            f.introduction(() -> {});
+            assertFalse(f.area.requiresIntroductionSpectator());
+            assertEquals(GameMode.ADVENTURE, f.area.participantIntroductionMode());
+        }
+    }
+
+    @Test
     void interactiveLessonRunsWithoutChatRulesAndReceivesOneStopHook() throws Exception {
         try (var f = new Fixture(directory)) {
             f.area.interactive = true;
             f.area.rules.clear();
+            assertEquals(GameMode.ADVENTURE, f.area.participantIntroductionMode());
             f.introduction(() -> {});
             f.ticks(f.last(), 91);
             f.area.cancelIntroduction();
@@ -759,7 +808,10 @@ class GamePreparationTest {
         int starts, stops, teleports, titleStay, startAnnouncements, notes, aborts, barClears;
         boolean interactive, blocks;
         int duration = 90;
-        Runnable startHook = () -> {}, stopHook = () -> {}, ruleHook = () -> {};
+        Runnable teleportHook = () -> {},
+                startHook = () -> {},
+                stopHook = () -> {},
+                ruleHook = () -> {};
 
         Area(TestPlugin plugin, Config config) {
             super(plugin, GameTypeEnum.ParkourTag, config);
@@ -876,6 +928,7 @@ class GamePreparationTest {
         @Override
         public void teleportAllPlayers(Location location) {
             teleports++;
+            teleportHook.run();
         }
     }
 

@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntPredicate;
 
 /** One row per viewing connection. Entity IDs are replaced on respawn and reconnect. */
 final class VisibilityMatrix {
@@ -40,9 +41,12 @@ final class VisibilityMatrix {
         return Set.copyOf(hidden.getOrDefault(viewer, Set.of()));
     }
 
-    boolean suppress(UUID viewer, Server type, PacketSendEvent event) {
+    boolean filtering(UUID viewer) {
         var row = hidden.get(viewer);
-        if (row == null || row.isEmpty()) return false;
+        return row != null && !row.isEmpty();
+    }
+
+    static boolean suppress(Server type, PacketSendEvent event, IntPredicate blocked) {
         int id =
                 switch (type) {
                     case SPAWN_ENTITY -> new WrapperPlayServerSpawnEntity(event).getEntityId();
@@ -83,13 +87,13 @@ final class VisibilityMatrix {
                         int[] passengers = packet.getPassengers();
                         int[] visible =
                                 Arrays.stream(passengers)
-                                        .filter(passenger -> !row.contains(passenger))
+                                        .filter(passenger -> !blocked.test(passenger))
                                         .toArray();
                         if (visible.length != passengers.length) packet.setPassengers(visible);
                         yield packet.getEntityId();
                     }
                     default -> -1;
                 };
-        return id != -1 && row.contains(id);
+        return id != -1 && blocked.test(id);
     }
 }

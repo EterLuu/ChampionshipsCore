@@ -208,7 +208,8 @@ public final class PlayerRespawnRecovery implements AutoCloseable {
                                                     queue(this::poll);
                                                     return;
                                                 }
-                                                player.teleportAsync(location)
+                                                SpectatorProtocolGateway.teleportAsync(
+                                                                plugin, player, location)
                                                         .whenComplete(
                                                                 (success, failure) -> {
                                                                     if (failure != null)

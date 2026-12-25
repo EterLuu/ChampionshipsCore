@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.worker.preparation;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoWorldRules;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.MatchState;
@@ -74,16 +75,46 @@ public final class WorkerPreparationEffects implements WorkerPreparation.Host {
         scheduler.runGlobal(action);
     }
 
-    @Override
-    public void introduction(BooleanSupplier current) {
+    private void placeWaitingPlayers(
+            BooleanSupplier current,
+            Location destination,
+            java.util.function.BiConsumer<Player, PlayerSnapshot> action) {
         forEachPreparationPlayer(
                 current,
+                (player, snapshot) -> {
+                    var placement =
+                            destination == null
+                                    ? CompletableFuture.completedFuture(true)
+                                    : SpectatorProtocolGateway.teleportAsync(
+                                            plugin, player, destination);
+                    session.recovery()
+                            .afterPlacement(
+                                    player,
+                                    snapshot,
+                                    placement,
+                                    current,
+                                    () -> action.accept(player, snapshot))
+                            .exceptionally(
+                                    error -> {
+                                        plugin.getLogger()
+                                                .log(
+                                                        Level.WARNING,
+                                                        "Bingo waiting placement failed",
+                                                        error);
+                                        return false;
+                                    });
+                });
+    }
+
+    @Override
+    public void introduction(BooleanSupplier current) {
+        placeWaitingPlayers(
+                current,
+                session.introductionLocation(),
                 (player, snapshot) -> {
                     if (snapshot.role() == ParticipantRole.PLAYER)
                         session.recovery().waitingMode(player, true);
                     else session.spectators().applySpectatorState(player);
-                    Location destination = session.introductionLocation();
-                    if (destination != null) player.teleportAsync(destination);
                     var presentationMessages = manifest.runtimeRules().presentation().messages();
                     Component introSubtitle =
                             presentationMessages.containsKey("game.introduction-subtitle")
@@ -144,8 +175,9 @@ public final class WorkerPreparationEffects implements WorkerPreparation.Host {
         Component preparationTitle = message("bingo.start-preparation-title");
         Component preparationSubtitle = message("bingo.start-preparation-subtitle");
         Location destination = session.spectatorLocation();
-        forEachPreparationPlayer(
+        placeWaitingPlayers(
                 current,
+                destination,
                 (player, snapshot) -> {
                     if (snapshot.role() == ParticipantRole.SPECTATOR) {
                         session.spectators().applySpectatorState(player);
@@ -160,7 +192,6 @@ public final class WorkerPreparationEffects implements WorkerPreparation.Host {
                         PlayerStateService.resetVitals(player);
                         PlayerStateService.resetExperience(player);
                     }
-                    if (destination != null) player.teleportAsync(destination);
                     player.sendMessage(preparationMessage);
                     WorkerSessionAudience.showTitle(
                             player, preparationTitle, preparationSubtitle, 1, 20, 1);
@@ -233,8 +264,16 @@ public final class WorkerPreparationEffects implements WorkerPreparation.Host {
             session.spectators().applySpectatorState(player);
             return CompletableFuture.completedFuture(null);
         }
-        session.recovery().prepareOnce(player, snapshot);
-        return scatter.teleportAsync(player, snapshot.teamId(), connected);
+        return session.recovery()
+                .afterPlacement(
+                        player,
+                        snapshot,
+                        scatter.teleportAsync(player, snapshot.teamId(), connected)
+                                .thenApply(unused -> true),
+                        connected,
+                        () -> session.recovery().prepareOnce(player, snapshot))
+                .thenApply(ignored -> (Void) null)
+                .toCompletableFuture();
     }
 
     @Override

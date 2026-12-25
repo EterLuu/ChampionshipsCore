@@ -26,6 +26,7 @@ import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.template.MatchWorld;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.CustomAdmissionRules;
@@ -1161,7 +1162,15 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     protected GameMode participantIntroductionMode() {
-        return gameConfig.getIntroductionGameMode();
+        return isInteractiveIntroduction()
+                ? GameMode.ADVENTURE
+                : gameConfig.getIntroductionGameMode();
+    }
+
+    public final boolean requiresIntroductionSpectator() {
+        return isIntroductionPhase()
+                && !isInteractiveIntroduction()
+                && SpectatorStateService.isSpectatorMode(participantIntroductionMode());
     }
 
     protected void broadcastRuleSection(@NotNull List<String> lines) {

@@ -170,7 +170,7 @@ public final class PlayerTargetTeleports implements AutoCloseable {
                 return;
             }
             try {
-                viewer.teleportAsync(location)
+                SpectatorProtocolGateway.teleportAsync(plugin, viewer, location)
                         .whenComplete(
                                 (success, failure) -> {
                                     if (failure != null) result.completeExceptionally(failure);

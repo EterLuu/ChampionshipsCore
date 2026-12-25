@@ -43,7 +43,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 
 /** Dedicated Folia execution plugin. ChampionshipsCore remains the authoritative control plane. */
-public final class WorldWorkerPlugin extends JavaPlugin {
+public final class WorldWorkerPlugin extends JavaPlugin
+        implements SpectatorProtocolGateway.AsyncTeleportHost {
     private ServerTickClock gameTime;
     private WorkerConfig workerConfig;
     private MovementAuthority movementAuthority;
@@ -326,6 +327,7 @@ public final class WorldWorkerPlugin extends JavaPlugin {
                 });
     }
 
+    @Override
     public SpectatorProtocolGateway playerPackets() {
         return playerPackets;
     }

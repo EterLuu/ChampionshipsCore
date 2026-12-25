@@ -6,9 +6,14 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.game.framework.RespawnAndSpectateTrait;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
+import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.Bukkit;
@@ -32,6 +37,12 @@ class RiptideSpawnTest {
         var plugin = allocate(TestPlugin.class);
         set(plugin, "movementAuthority", new MovementAuthority());
         InstanceFixture.plugin(area, plugin);
+        set(plugin, "loaded", true);
+        var games = allocate(GameManager.class);
+        set(plugin, "gameManager", games);
+        set(games, "spectatorManager", new SpectatorManager(plugin, games));
+        set(area, "respawns", new RespawnAndSpectateTrait(area.slot(), plugin));
+        InstanceFixture.stage(area.slot(), GameStageEnum.PREPARATION);
         var config = RiptideTestFixtures.config();
         var g = config.resolveGeometry();
         var players = new LinkedHashMap<UUID, Player>();
@@ -61,6 +72,13 @@ class RiptideSpawnTest {
                                             switch (method.getName()) {
                                                 case "getUniqueId" -> id;
                                                 case "getName" -> id.toString();
+                                                case "getGameMode" -> org.bukkit.GameMode.ADVENTURE;
+                                                case "setGameMode" -> {
+                                                    assertTrue(targets.containsKey(id));
+                                                    assertEquals(
+                                                            org.bukkit.GameMode.ADVENTURE, args[0]);
+                                                    yield null;
+                                                }
                                                 case "getScoreboard" -> scoreboard;
                                                 case "isCollidable" -> collision.get(id);
                                                 case "setCollidable" -> {
@@ -104,6 +122,7 @@ class RiptideSpawnTest {
             teams.add(team);
         }
         InstanceFixture.roster(area, roster);
+        new ParticipantFixture(games).claim(area.slot(), roster.toArray(UUID[]::new));
         set(area, "teams", teams);
         InstanceFixture.configure(area, config);
         set(area, "geometry", g);

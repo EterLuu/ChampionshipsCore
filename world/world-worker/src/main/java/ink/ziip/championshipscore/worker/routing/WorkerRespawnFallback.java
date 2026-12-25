@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.worker.routing;
 
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.model.ParticipantRole;
 import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
@@ -98,7 +99,7 @@ public final class WorkerRespawnFallback {
             return;
         }
         try {
-            player.teleportAsync(destination)
+            SpectatorProtocolGateway.teleportAsync(session.plugin(), player, destination)
                     .whenComplete(
                             (ok, error) -> {
                                 if (!session.isCurrentRound()) {

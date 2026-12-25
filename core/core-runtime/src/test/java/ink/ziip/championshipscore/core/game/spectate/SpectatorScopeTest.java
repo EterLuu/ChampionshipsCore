@@ -9,6 +9,11 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
+import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestArena;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -23,6 +28,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -80,6 +87,183 @@ class SpectatorScopeTest {
                             .isEmpty());
         } finally {
             server.set(null, previous);
+        }
+    }
+
+    @Test
+    void staticIntroductionRejectsRegionModeChangesUntilTheLessonEnds() throws Exception {
+        var f = new Participant(false);
+        when(f.area.getGameStageEnum()).thenReturn(GameStageEnum.PREPARATION);
+        when(f.area.requiresIntroductionSpectator()).thenReturn(true, false);
+        var clobber = new PlayerGameModeChangeEvent(f.player, GameMode.ADVENTURE);
+        f.manager.protectViewerMode(clobber);
+        assertTrue(clobber.isCancelled());
+        var exit = new PlayerGameModeChangeEvent(f.player, GameMode.SURVIVAL);
+        f.manager.protectViewerMode(exit);
+        assertFalse(exit.isCancelled());
+    }
+
+    @Test
+    void moveWhileHiddenThenRestoreModeAndKitBeforeReconciliation() throws Exception {
+        var f = new Participant(false);
+        var calls = new ArrayList<String>();
+        var packets = mock(SpectatorProtocolGateway.class);
+        set(f.plugin, "playerPackets", packets);
+        var viewer = mock(Player.class);
+        UUID other = UUID.randomUUID();
+        when(viewer.getUniqueId()).thenReturn(other);
+        set(f.plugin, "teamManager", mock(ink.ziip.championshipscore.api.team.TeamManager.class));
+        set(f.plugin, "isEnabled", true);
+        set(f.visibility, "loaded", true);
+        doAnswer(
+                        call -> {
+                            assertFalse(f.manager.isGameSpectator(f.id));
+                            var event = new PlayerGameModeChangeEvent(f.player, GameMode.ADVENTURE);
+                            f.manager.protectViewerMode(event);
+                            assertFalse(event.isCancelled());
+                            f.visibility.onPlayerGameModeChange(event);
+                            calls.add("mode");
+                            return null;
+                        })
+                .when(f.player)
+                .setGameMode(GameMode.ADVENTURE);
+        when(f.player.getGameMode()).thenReturn(GameMode.ADVENTURE);
+        doAnswer(
+                        call -> {
+                            calls.add("visible");
+                            return null;
+                        })
+                .when(packets)
+                .setVisible(other, f.id, true);
+        doAnswer(
+                        call -> {
+                            calls.add("projection");
+                            return null;
+                        })
+                .when(packets)
+                .refreshSpectatorScope(f.player);
+        try (var bukkit = mockStatic(Bukkit.class);
+                var flags = mockStatic(SpectatorStateService.class)) {
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
+            bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(f.player, viewer));
+            f.manager.respawnParticipant(
+                    f.player,
+                    f.area,
+                    7,
+                    () -> {
+                        assertTrue(f.manager.isGameSpectator(f.id));
+                        calls.add("teleport");
+                        return true;
+                    },
+                    GameMode.ADVENTURE,
+                    () -> calls.add("equip"));
+            flags.verify(() -> SpectatorStateService.clear(f.player));
+            assertEquals(List.of("teleport", "mode", "equip", "projection", "visible"), calls);
+            assertFalse(f.manager.isGameSpectator(f.id));
+        }
+    }
+
+    @Test
+    void roundReturnCanLeaveDodgeboltStandsButDoesNotPermitUnrelatedTeleports() throws Exception {
+        var f = new Participant(false);
+        when(f.area.getGameStageEnum()).thenReturn(GameStageEnum.PREPARATION);
+        when(f.area.getGameTypeEnum()).thenReturn(GameTypeEnum.Dodgebolt);
+        when(f.area.eventWorlds()).thenReturn(java.util.Set.of("arena"));
+        var world = mock(org.bukkit.World.class);
+        when(world.getName()).thenReturn("arena");
+        var pad = new org.bukkit.Location(world, 10, 40, 50);
+        var move = new org.bukkit.event.player.PlayerTeleportEvent(f.player, pad.clone(), pad);
+        f.manager.respawnParticipant(
+                f.player,
+                f.area,
+                7,
+                () -> {
+                    f.manager.guardTeleport(move);
+                    assertFalse(move.isCancelled());
+                    assertSame(pad, move.getTo());
+                    var clobber = new PlayerGameModeChangeEvent(f.player, GameMode.ADVENTURE);
+                    f.manager.protectViewerMode(clobber);
+                    assertTrue(clobber.isCancelled());
+                    return false;
+                },
+                GameMode.SURVIVAL,
+                () -> fail("cancelled movement"));
+        f.manager.guardTeleport(move);
+        assertTrue(move.isCancelled());
+    }
+
+    @Test
+    void cancelledMovementOrReplacedConnectionCannotReleaseTheSpectator() throws Exception {
+        for (boolean moved : List.of(false, true)) {
+            var f = new Participant(false);
+            f.manager.respawnParticipant(
+                    f.player,
+                    f.area,
+                    7,
+                    () -> {
+                        if (moved)
+                            when(f.area.isCurrentParticipantConnection(7, f.player))
+                                    .thenReturn(false);
+                        return moved;
+                    },
+                    GameMode.SURVIVAL,
+                    () -> fail("equipped stale connection"));
+            assertTrue(f.manager.isGameSpectator(f.id));
+            verify(f.player, never()).setGameMode(any());
+        }
+    }
+
+    @Test
+    void externalOrForeignSessionCannotBeMovedOrReleased() throws Exception {
+        for (boolean external : List.of(true, false)) {
+            var f = new Participant(external);
+            var area = external ? f.area : mock(TestArena.class);
+            when(area.isCurrentParticipantConnection(7, f.player)).thenReturn(true);
+            f.manager.respawnParticipant(
+                    f.player,
+                    area,
+                    7,
+                    () -> fail("moved spectator"),
+                    GameMode.SURVIVAL,
+                    () -> fail("equipped spectator"));
+            verify(f.player, never()).setGameMode(any());
+        }
+    }
+
+    private static final class Participant {
+        final UUID id = UUID.randomUUID();
+        final Player player = mock(Player.class);
+        final TestArena area = mock(TestArena.class);
+        final TestPlugin plugin = allocate(TestPlugin.class);
+        final GameManager games = allocate(GameManager.class);
+        final SpectatorManager manager = new SpectatorManager(plugin, games);
+        final PlayerVisibilityManager visibility = new PlayerVisibilityManager(plugin);
+
+        @SuppressWarnings("unchecked")
+        Participant(boolean external) throws Exception {
+            set(plugin, "gameManager", games);
+            set(plugin, "visibilityManager", visibility);
+            set(
+                    plugin,
+                    "movementAuthority",
+                    new ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority());
+            set(games, "spectatorManager", manager);
+            set(manager, "loaded", true);
+            when(player.getUniqueId()).thenReturn(id);
+            when(player.getInventory())
+                    .thenReturn(mock(org.bukkit.inventory.PlayerInventory.class));
+            when(area.getGameStageEnum()).thenReturn(GameStageEnum.PROGRESS);
+            when(area.isCurrentParticipantConnection(7, player)).thenReturn(true);
+            var participants = new ParticipantFixture(games);
+            participants.claim(area, id);
+            participants.spectating(id, area, true);
+            var constructor =
+                    Class.forName(SpectatorManager.class.getName() + "$SpectatorSession")
+                            .getDeclaredConstructor(UUID.class, ArenaSlot.class, boolean.class);
+            constructor.setAccessible(true);
+            var sessions =
+                    (Map<UUID, Object>) field(SpectatorManager.class, "sessions").get(manager);
+            sessions.put(id, constructor.newInstance(id, area, external));
         }
     }
 

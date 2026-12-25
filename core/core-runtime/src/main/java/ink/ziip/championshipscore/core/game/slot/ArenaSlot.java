@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.*;
 
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -109,13 +108,6 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
     protected Location resolveIntroductionSpawnPoint() {
         var spawn = activeSession == null ? null : activeSession.lessonSpawn();
         return spawn != null ? spawn : super.resolveIntroductionSpawnPoint();
-    }
-
-    @Override
-    protected GameMode participantIntroductionMode() {
-        return activeSession != null && activeSession.interactiveIntroduction()
-                ? GameMode.ADVENTURE
-                : super.participantIntroductionMode();
     }
 
     @Override

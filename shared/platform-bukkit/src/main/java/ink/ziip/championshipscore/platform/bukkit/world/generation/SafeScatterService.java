@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.platform.bukkit.world.generation;
 
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 
 import org.bukkit.Chunk;
@@ -359,7 +360,8 @@ public final class SafeScatterService {
                                         player,
                                         () ->
                                                 admitted(player)
-                                                        ? player.teleportAsync(location)
+                                                        ? SpectatorProtocolGateway.teleportAsync(
+                                                                plugin, player, location)
                                                         : CompletableFuture.completedFuture(false)))
                 .thenCompose(
                         teleport ->

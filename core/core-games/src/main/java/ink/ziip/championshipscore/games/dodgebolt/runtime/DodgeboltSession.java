@@ -139,14 +139,8 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         platform.startRound();
         shotsThisRound = 0;
         seats.startRound();
-        for (Player player : onlineParticipants())
-            plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
-
-        restoreParticipantCollisions();
         recovery.resetParticipants();
-        recovery.setMode(GameMode.SURVIVAL);
         teleportTeamsToRoundSpawns();
-        arrows.giveBowsToAlivePlayers();
         startFinalCountdown(
                 countdownSeconds,
                 DodgeboltMessages.DODGEBOLT_GAME_START_SOON_TITLE,
@@ -709,9 +703,17 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
             if (sideOf(player) != side) continue;
             int spawnIndex = index++;
             Location spawn = config.runtimePoint(spawns.get(spawnIndex % spawns.size()));
-            player.teleport(
+            Location destination =
                     TeleportPositions.getCollisionSafeTeleportLocation(
-                            spawn, spawnIndex / spawns.size()));
+                            spawn, spawnIndex / spawns.size());
+            respawns.restore(
+                    player,
+                    () -> player.teleport(destination),
+                    GameMode.SURVIVAL,
+                    () -> {
+                        player.setCollidable(true);
+                        if (isAlive(player)) arrows.giveBow(player);
+                    });
         }
     }
 

@@ -35,12 +35,27 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
                     DEFAULT_OWNER, MessageConfig.codeText("admin.visibility.unrestricted"));
 
     private volatile boolean loaded;
+    private final Set<UUID> deferred = new HashSet<>();
+
     private long generation;
     private final Map<UUID, PlayerVisibilityState> states = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> sessionByPlayer = new ConcurrentHashMap<>();
 
     public PlayerVisibilityManager(RuntimePlugin plugin) {
         super(plugin);
+    }
+
+    /** Mode and inventory events can reconcile synchronously inside a participant restore. */
+    public void deferReconciliation(UUID id, Runnable restore) {
+        boolean outer = deferred.add(id);
+        try {
+            restore.run();
+        } finally {
+            if (outer) {
+                deferred.remove(id);
+                reconcilePlayer(id);
+            }
+        }
     }
 
     @Override
@@ -333,6 +348,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
     }
 
     private void apply(UUID viewerId, UUID targetId, boolean visible) {
+        if (deferred.contains(viewerId) || deferred.contains(targetId)) return;
         var packets = plugin.getPlayerPackets();
         if (packets != null) packets.setVisible(viewerId, targetId, visible);
     }

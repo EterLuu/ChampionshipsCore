@@ -536,9 +536,16 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       state.lastDustBorder = { x: packet.x, y: packet.y, z: packet.z, tick };
     }
   });
+  // Optional packet-level evidence uses the same decoded positions as aiming and navigation.
+  function playerPacket(kind, entity, distance = 0) {
+    if (entity?.type !== 'player' || !settings.onPlayerPacket) return;
+    const { entityId, x, y, z } = entity;
+    settings.onPlayerPacket(state, { kind, entityId, x, y, z, distance });
+  }
   function spawnEntity(packet, type) {
     if (!Number.isInteger(packet.entityId)) return;
     state.entities.set(packet.entityId, { ...packet, type });
+    playerPacket('spawn_entity', state.entities.get(packet.entityId));
     serverEvidence('entity-spawn');
     state.observations.entitySpawns += 1;
     evidence('entities', { event: 'spawn', entityId: packet.entityId, type });
@@ -595,14 +602,18 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     state.observations.entityDestroys += entities.length;
     evidence('entities', { event: 'destroy', entityIds: entities.slice(0, 16) });
     if (entities.includes(state.vehicleId)) setVehicle(null);
-    for (const entityId of entities) state.entities.delete(entityId);
+    for (const entityId of entities) {
+      playerPacket('entity_destroy', state.entities.get(entityId));
+      state.entities.delete(entityId);
+    }
   });
   // Keep tracked entity positions current for aim/reach decisions.  These are
   // pure observation packets; the harness never derives a target of its own.
-  const moveEntity = (packet, absolute) => {
+  const moveEntity = (packet, absolute, kind) => {
     if (!Number.isInteger(packet.entityId)) return;
     const entity = state.entities.get(packet.entityId);
     if (!entity) return;
+    const { x, y, z } = entity;
     const delta = packet.delta || packet;
     for (const [i, key] of ['x', 'y', 'z'].entries()) {
       if (absolute && Number.isFinite(packet[key])) {
@@ -611,6 +622,8 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         entity[key] += delta['d' + key.toUpperCase()];
       }
     }
+    if (settings.onPlayerPacket)
+      playerPacket(kind, entity, Math.hypot(entity.x - x, entity.y - y, entity.z - z));
     if (entity.type === 'block_display' && entity.entityId === state.vehicleId && position) {
       for (const key of ['x', 'y', 'z']) position[key] = entity[key];
       movement.player?.pos.set(entity.x, entity.y, entity.z);
@@ -618,13 +631,13 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     if (Number.isFinite(packet.yaw)) entity.yaw = packet.yaw;
     if (Number.isFinite(packet.pitch)) entity.pitch = packet.pitch;
   };
-  client.on('rel_entity_move', packet => moveEntity(packet, false));
-  client.on('entity_move_look', packet => moveEntity(packet, false));
-  client.on('entity_teleport', packet => moveEntity(packet, true));
+  client.on('rel_entity_move', packet => moveEntity(packet, false, 'rel_entity_move'));
+  client.on('entity_move_look', packet => moveEntity(packet, false, 'entity_move_look'));
+  client.on('entity_teleport', packet => moveEntity(packet, true, 'entity_teleport'));
   client.on('sync_entity_position', packet => {
     const path = packet.position.path;
     const end = path.endPosition || path.steps?.at(-1)?.position;
-    if (end) moveEntity({ ...end, entityId: packet.entityId }, true);
+    if (end) moveEntity({ ...end, entityId: packet.entityId }, true, 'sync_entity_position');
   });
   client.on('block_change', packet => {
     const location = packet.location || packet.position;

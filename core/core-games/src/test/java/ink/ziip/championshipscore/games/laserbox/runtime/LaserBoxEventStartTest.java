@@ -34,6 +34,7 @@ import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.*;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
@@ -52,24 +53,26 @@ class LaserBoxEventStartTest {
         return (LaserChoices) field(LaserBoxLoadout.class, "choices").get(area.loadout());
     }
 
+    private static LaserBoxIntroductionSession lesson(Fixture fixture) throws Exception {
+        var lesson = new LaserBoxIntroductionSession(fixture.plugin);
+        var source = new YamlConfiguration();
+        for (int lane = 0; lane < 4; lane++) {
+            var pads = new ArrayList<Map<String, Integer>>();
+            for (int pad = 0; pad < 16; pad++)
+                pads.add(Map.of("x", pad * 6, "y", 2, "z", lane * 50, "yaw", 0, "pitch", 0));
+            source.set("player-spawn-points.lane" + lane, pads);
+        }
+        source.set("spawns.spectator", Map.of("x", 3, "y", 2, "z", -50, "yaw", 0, "pitch", 0));
+        set(lesson, "definitions", Map.of("lesson", source));
+        lesson.bind(Bukkit.getWorld("laserbox"));
+        return lesson;
+    }
+
     @Test
-    void interactiveLessonOwnsOnlyOnePreparationScopeAcrossCopies() throws Exception {
+    void phaseExitAndReleaseAffectOnlyTheOwningPair() throws Exception {
         withFixture(
                 fixture -> {
-                    var lesson = new LaserBoxIntroductionSession(fixture.plugin);
-                    var source = new YamlConfiguration();
-                    for (int lane = 0; lane < 4; lane++)
-                        source.set(
-                                "player-spawn-points.lane" + lane,
-                                List.of(
-                                        java.util.Map.of(
-                                                "x", 4, "y", 2, "z", 4, "yaw", 0, "pitch", 0)));
-                    source.set(
-                            "spawns.spectator",
-                            java.util.Map.of("x", 3, "y", 2, "z", 3, "yaw", 0, "pitch", 0));
-                    set(lesson, "definitions", Map.of("lesson", source));
-                    lesson.bind(Bukkit.getWorld("laserbox"));
-
+                    var lesson = lesson(fixture);
                     var first =
                             session(fixture.copies.getFirst(), new TestTeam(1), new TestTeam(2));
                     var second =
@@ -77,19 +80,76 @@ class LaserBoxEventStartTest {
                     InstanceFixture.bind(first, GameStageEnum.PREPARATION);
                     InstanceFixture.bind(second, GameStageEnum.PREPARATION);
                     var run = lesson.begin(first, new LaserBoxEvents(first));
-                    assertNotNull(run);
+                    var next = lesson.begin(second, new LaserBoxEvents(second));
+                    assertSame(next, lesson.begin(second, new LaserBoxEvents(second)));
+                    assertNotEquals(run.lane(), next.lane());
                     assertTrue(lesson.ownedBy(first));
-                    assertNull(lesson.begin(second, new LaserBoxEvents(second)));
+                    assertTrue(lesson.ownedBy(second));
                     InstanceFixture.stage(first.slot(), GameStageEnum.PROGRESS);
                     assertFalse(lesson.ownedBy(first));
                     assertTrue(first.events().active());
+                    lesson.release(first);
                     run.close();
-                    try (var next = lesson.begin(second, new LaserBoxEvents(second))) {
-                        assertNotNull(next);
-                        lesson.release(first);
-                        assertTrue(lesson.ownedBy(second));
-                    }
+                    assertTrue(lesson.ownedBy(second));
+                    assertTrue(lesson.busy());
+                    next.close();
                     assertFalse(lesson.busy());
+                });
+    }
+
+    @Test
+    void eightPairsShareFourLanesWithOpponentsTogetherAndNoDuplicatePads() throws Exception {
+        withFixture(
+                8,
+                fixture -> {
+                    var lesson = lesson(fixture);
+                    var sessions = new ArrayList<LaserBoxSession>();
+                    var counts = new int[4];
+                    var occupied = new HashSet<Location>();
+                    for (int i = 0; i < 8; i++) {
+                        var session =
+                                session(
+                                        fixture.copies.get(i),
+                                        new TestTeam(2 * i + 1, 4),
+                                        new TestTeam(2 * i + 2, 4));
+                        set(session, "lesson", lesson);
+                        sessions.add(session);
+                        InstanceFixture.bind(session, GameStageEnum.PREPARATION);
+                        assertTrue(session.interactiveIntroduction());
+                        var run = lesson.begin(session, new LaserBoxEvents(session));
+                        assertTrue(lesson.ownedBy(session));
+                        assertEquals(i % 4, run.lane());
+                        for (var id : session.participants()) {
+                            var pad = run.respawn(id);
+                            for (var other : sessions)
+                                assertEquals(session == other, other.contains(id));
+                            assertTrue(occupied.add(pad), "Two players spawned on the same pad");
+                            assertTrue(lesson.contains(run.lane(), pad));
+                            counts[run.lane()]++;
+                            fixture.online.put(
+                                    id,
+                                    proxy(
+                                            Player.class,
+                                            (p, m, a) ->
+                                                    switch (m.getName()) {
+                                                        case "getUniqueId" -> id;
+                                                        case "getLocation" -> pad.clone();
+                                                        default ->
+                                                                throw new AssertionError(
+                                                                        m.getName());
+                                                    }));
+                        }
+                        if (i == 3) assertArrayEquals(new int[] {8, 8, 8, 8}, counts);
+                    }
+                    assertEquals(64, occupied.size());
+                    assertArrayEquals(new int[] {16, 16, 16, 16}, counts);
+                    lesson.close();
+                    assertFalse(lesson.busy());
+                    for (var session : sessions) {
+                        assertFalse(lesson.ownedBy(session));
+                        assertFalse(lesson.availableTo(session));
+                        assertNull(lesson.begin(session, new LaserBoxEvents(session)));
+                    }
                 });
     }
 
@@ -315,9 +375,15 @@ class LaserBoxEventStartTest {
             List<ArenaSlot<LaserBoxConfig>> copies,
             List<TwoVTwoVector> pairs,
             List<CompletableFuture<Chunk>> preloads,
-            List<Runnable> queued) {}
+            List<Runnable> queued,
+            Map<UUID, Player> online) {}
 
     private static void withFixture(CheckedConsumer action) throws Exception {
+        withFixture(2, action);
+    }
+
+    private static void withFixture(int count, CheckedConsumer action) throws Exception {
+        Map<UUID, Player> online = new HashMap<>();
         Field serverField = field(Bukkit.class, "server");
         Object previousServer = serverField.get(null);
         try {
@@ -364,7 +430,7 @@ class LaserBoxEventStartTest {
                             (p, m, a) ->
                                     switch (m.getName()) {
                                         case "getWorld" -> world;
-                                        case "getPlayer" -> null;
+                                        case "getPlayer" -> online.get(a[0]);
                                         case "isPrimaryThread" -> false;
                                         case "getScheduler" -> scheduler;
                                         case "getPluginManager" ->
@@ -394,7 +460,7 @@ class LaserBoxEventStartTest {
             set(config, "configuration", new YamlConfiguration());
             config.bindActiveRuntimeWorld("laserbox");
             config.setAreaName("laserbox");
-            config.setCopyCount(2);
+            config.setCopyCount(count);
             config.setAreaPos1(new Vector(0, 0, 0));
             config.setAreaPos2(new Vector(31, 20, 31));
             config.setRightSpawnPoint(new Location(world, 1, 2, 1));
@@ -404,7 +470,7 @@ class LaserBoxEventStartTest {
             set(config, "preparePublished", true);
             set(config, "prepareDirty", false);
             List<ArenaSlot<LaserBoxConfig>> copies = new ArrayList<>();
-            for (int index = 0; index < 2; index++) {
+            for (int index = 0; index < count; index++) {
                 int copy = index;
                 var area =
                         new ArenaSlot<>(
@@ -428,7 +494,8 @@ class LaserBoxEventStartTest {
                     List.of(
                             new TwoVTwoVector(new TestTeam(1), new TestTeam(2)),
                             new TwoVTwoVector(new TestTeam(3), new TestTeam(4)));
-            action.accept(new Fixture(plugin, manager, config, copies, pairs, preloads, queued));
+            action.accept(
+                    new Fixture(plugin, manager, config, copies, pairs, preloads, queued, online));
         } finally {
             serverField.set(null, previousServer);
         }
@@ -440,7 +507,19 @@ class LaserBoxEventStartTest {
 
     private static final class TestTeam extends ChampionshipTeam {
         TestTeam(int id) {
-            super(id, "team-" + id, "red", "#FFFFFF", Set.of(new UUID(id, 1)), null);
+            this(id, 1);
+        }
+
+        TestTeam(int id, int size) {
+            super(
+                    id,
+                    "team-" + id,
+                    "red",
+                    "#FFFFFF",
+                    java.util.stream.IntStream.rangeClosed(1, size)
+                            .mapToObj(i -> new UUID(id, i))
+                            .collect(java.util.stream.Collectors.toSet()),
+                    null);
         }
     }
 

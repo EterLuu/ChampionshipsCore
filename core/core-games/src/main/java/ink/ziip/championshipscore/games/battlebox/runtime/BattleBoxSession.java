@@ -188,7 +188,6 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
     public void prepareBout(int index) {
         resetCombat();
         bindings.preparation(phaseEvents(GameStageEnum.PREPARATION));
-        recovery.setMode(GameMode.ADVENTURE);
         if (match != null) {
             match.resetCenterWool();
         }
@@ -196,8 +195,8 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
         if (match != null
                 && match.getRightPrepareSpot() != null
                 && match.getLeftPrepareSpot() != null) {
-            teleportTeamToSpawn(match.getRight(), match.getRightPrepareSpot());
-            teleportTeamToSpawn(match.getLeft(), match.getLeftPrepareSpot());
+            teleportTeamToSpawn(match.getRight(), match.getRightPrepareSpot(), GameMode.ADVENTURE);
+            teleportTeamToSpawn(match.getLeft(), match.getLeftPrepareSpot(), GameMode.ADVENTURE);
             audience.preparation(
                     BattleBoxMessages.BATTLE_BOX_START_PREPARATION,
                     BattleBoxMessages.BATTLE_BOX_START_PREPARATION_TITLE,
@@ -212,14 +211,11 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
     protected void startGameProgress() {
         summonPotions();
 
-        recovery.setMode(GameMode.SURVIVAL);
-        if (match != null) {
-            teleportTeamToSpawn(match.getRight(), match.getRightSpawn());
-            teleportTeamToSpawn(match.getLeft(), match.getLeftSpawn());
-        }
         recovery.resetParticipants();
-
-        giveItemToAllGamePlayers();
+        if (match != null) {
+            teleportTeamToSpawn(match.getRight(), match.getRightSpawn(), GameMode.SURVIVAL);
+            teleportTeamToSpawn(match.getLeft(), match.getLeftSpawn(), GameMode.SURVIVAL);
+        }
 
         startFinalCountdown(
                 5,
@@ -229,12 +225,21 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 this::beginGameProgress);
     }
 
-    private void teleportTeamToSpawn(@Nullable ChampionshipTeam team, @Nullable Location spawn) {
+    private void teleportTeamToSpawn(
+            @Nullable ChampionshipTeam team, @Nullable Location spawn, GameMode mode) {
         if (team == null || spawn == null) return;
         List<Player> players = team.getOnlinePlayers();
-        for (int index = 0; index < players.size(); index++)
-            players.get(index)
-                    .teleport(TeleportPositions.getCollisionSafeTeleportLocation(spawn, index));
+        for (int index = 0; index < players.size(); index++) {
+            Player player = players.get(index);
+            Location destination = TeleportPositions.getCollisionSafeTeleportLocation(spawn, index);
+            respawns.restore(
+                    player,
+                    () -> player.teleport(destination),
+                    mode,
+                    () -> {
+                        if (mode == GameMode.SURVIVAL) setWeaponKit(player);
+                    });
+        }
     }
 
     private void beginGameProgress() {
@@ -460,16 +465,6 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
         plugin.getGameManager()
                 .getSpectatorManager()
                 .enterParticipantSpectator(player, slot, spectatorSpawn());
-    }
-
-    private void giveItemToAllGamePlayers() {
-        if (match == null) return;
-        for (ChampionshipTeam team : List.of(match.getRight(), match.getLeft())) {
-            for (UUID uuid : team.getMembers()) {
-                Player player = Bukkit.getPlayer(uuid);
-                if (player != null) setWeaponKit(player);
-            }
-        }
     }
 
     void woolPlaced(Player player, Block block) {

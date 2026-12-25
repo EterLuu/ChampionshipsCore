@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.worker.world;
 
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.world.generation.SafeScatterService;
 
@@ -50,10 +51,12 @@ public final class WorkerTeamScatterService {
                         safeLocations.findSafeLocationInChunk(
                                 world, chunk.minX() >> 4, chunk.minZ() >> 4);
         cancelSearch = safeLocations::cancelPending;
-        teleport = (player, location, current) -> move(scheduler, player, location, current);
+        teleport =
+                (player, location, current) -> move(plugin, scheduler, player, location, current);
     }
 
     private static CompletableFuture<Boolean> move(
+            Plugin plugin,
             PlatformScheduler scheduler,
             Player player,
             Location location,
@@ -61,7 +64,11 @@ public final class WorkerTeamScatterService {
         return scheduler
                 .supplyEntity(
                         player,
-                        () -> current.getAsBoolean() ? player.teleportAsync(location) : null)
+                        () ->
+                                current.getAsBoolean()
+                                        ? SpectatorProtocolGateway.teleportAsync(
+                                                plugin, player, location)
+                                        : null)
                 .thenCompose(
                         result ->
                                 result == null ? CompletableFuture.completedFuture(false) : result)

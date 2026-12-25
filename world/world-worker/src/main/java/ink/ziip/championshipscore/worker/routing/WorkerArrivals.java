@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.worker.routing;
 
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchEventType;
@@ -219,27 +220,29 @@ public final class WorkerArrivals {
             return session.recovery().restore(player, snapshot);
 
         boolean introducing = session.state() == MatchState.COUNTDOWN && session.introducing();
-        if (spectator) session.spectators().applySpectatorState(player);
-        else {
+        if (spectator && !introducing) session.spectators().applySpectatorState(player);
+        if (!spectator) {
             // Native respawn consults this saved pointer before choosing the primary world.
             // A new survival admission never inherits a previous generation's bed or anchor.
             session.runtime().firstArrival(player);
             PlayerStateService.resetVitals(player);
             session.audience().showSidebar(player, snapshot);
             player.getInventory().clear();
-            session.recovery().waitingMode(player, introducing);
         }
         var destination =
                 introducing ? session.introductionLocation() : session.spectatorLocation();
         if (destination == null) return CompletableFuture.completedFuture(false);
-        if (!spectator
-                && !introducing
-                && (session.runtime().survivalRecovery()
-                        || session.manifest().runtimeRules().spectatorSpawn() == null))
-            return stageOnSurface(player, snapshot, destination);
-        return spectator
-                ? session.travel().teleportSpectator(player, destination, null)
-                : player.teleportAsync(destination);
+        if (spectator && !introducing)
+            return session.travel().teleportSpectator(player, destination, null);
+        var placement =
+                !spectator
+                                && !introducing
+                                && (session.runtime().survivalRecovery()
+                                        || session.manifest().runtimeRules().spectatorSpawn()
+                                                == null)
+                        ? stageOnSurface(player, snapshot, destination)
+                        : SpectatorProtocolGateway.teleportAsync(plugin, player, destination);
+        return session.recovery().afterWaitingPlacement(player, snapshot, introducing, placement);
     }
 
     // The generated world's nominal spawn may be in midair. Holding players there
@@ -283,7 +286,8 @@ public final class WorkerArrivals {
                                                         || session.roundPrepared())
                                                     return CompletableFuture.completedFuture(false);
                                             }
-                                            return player.teleportAsync(target);
+                                            return SpectatorProtocolGateway.teleportAsync(
+                                                    plugin, player, target);
                                         }))
                 .thenCompose(
                         result ->
