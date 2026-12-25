@@ -57,6 +57,8 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   const squad = settings.squad || null;
   const botId = state.name || `bot-${index}`;
   if (squad) squad.registerMember(botId, { name: state.name, seat: settings.seat ?? (index % 4), alive: true });
+  const feastOnly = settings.feastOnly ??
+    (settings.mode === 'resident' && !settings.coreAutoSession && !settings.suite);
   const automatic = settings.action === 'game' && !settings.game;
   const recipeBook = settings.recipeBook || ((settings.feast || competitionMode) ? new RecipeBook(client, data) : null);
   if (settings.feast) state.feastLog ??= [];
@@ -77,6 +79,8 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   let refereePaused = false;
   let origin = null;
   let teleportSerial = 0;
+  let pendingConfirm = null, settleTicks = 0;
+  let loginSync = false;
   const toasts = new Map();
   state.vehicleId = null;
   const setVehicle = (id, passenger = false) => {
@@ -243,7 +247,11 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     state.recentBlocks.push({ x: location.x, y: location.y, z: location.z });
     if (state.recentBlocks.length > 16) state.recentBlocks.shift();
   };
-  const stopActions = () => loop.stop();
+  const stopActions = () => {
+    loop.stop();
+    if (pendingConfirm != null) timers.clearTimeout(pendingConfirm);
+    pendingConfirm = null;
+  };
   const cancelInjection = () => {
     if (disconnectTimer != null) timers.clearTimeout(disconnectTimer);
     disconnectTimer = null;
@@ -315,6 +323,12 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   };
   const loop = new TickLoop(client, state, timers, () => {
     if (client.state !== 'play' || position == null || state.dead || state.stopRequested) return;
+    if (pendingConfirm != null || !state.worldReady || !movement.column(position.x, position.z)) return;
+    if (settleTicks > 0) {
+      settleTicks--;
+      client.write('tick_end', {});
+      return;
+    }
     const pending = movement.pendingAction;
     movement.pendingAction = null;
     pending?.();
@@ -417,7 +431,8 @@ function attachClient(client, settings, index, result, state, timers = globalThi
           heldSlot: state.heldSlot,
           gameMode: state.projectedMode,
           selectHeldSlot,
-          allowWorldMutation: settings.allowWorldMutation === true,
+          allowWorldMutation: settings.allowWorldMutation === true &&
+            (!feastOnly || (!!settings.feast && profile.game === 'craftingfeast')),
           nextSequence,
           nearestEntity,
           entityLocation,
@@ -492,7 +507,9 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     probes?.movement(tick, position, movement.keys.forward, movement.unobstructed);
     const { x, z } = position;
     movement.inventory.slots = state.inventorySlots;
-    movement.tick(position, state.hotbar[state.heldSlot], state.inventorySlots[45]);
+    // No stale steering while the result screen holds riders in place.
+    if (state.phase !== 'END' || !movement.boat)
+      movement.tick(position, state.hotbar[state.heldSlot], state.inventorySlots[45]);
     displaced = Math.hypot(position.x - x, position.z - z) >= 0.02;
     // Since 26.3 the server rejects a second position before a client tick-end boundary.
     client.write('tick_end', {});
@@ -553,6 +570,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       if ((automatic || profile.game === 'craftingfeast') && entry.key === 2) entity.customName = packetText(entry.value);
       if (entity.type === 'text_display' && entry.type === 'component') entity.text = packetText(entry.value);
       if (entry.key === 0) entity.flags = entry.value;
+      if (entity.type === 'interaction') {
+        if (entry.key === 8) entity.width = entry.value;
+        if (entry.key === 9) entity.height = entry.value;
+      }
       if ((entity.type === 'item_display' || entity.type === 'item') && entry.type === 'item_stack')
         entity.displayItem = itemName(entry.value);
     }
@@ -589,6 +610,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       } else if (!absolute && Number.isFinite(delta['d' + key.toUpperCase()])) {
         entity[key] += delta['d' + key.toUpperCase()];
       }
+    }
+    if (entity.type === 'block_display' && entity.entityId === state.vehicleId && position) {
+      for (const key of ['x', 'y', 'z']) position[key] = entity[key];
+      movement.player?.pos.set(entity.x, entity.y, entity.z);
     }
     if (Number.isFinite(packet.yaw)) entity.yaw = packet.yaw;
     if (Number.isFinite(packet.pitch)) entity.pitch = packet.pitch;
@@ -788,6 +813,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       state.pendingReconnect = null;
     }
     resetWorld(state.loggedIn === true);
+    loginSync = !!packet?.worldState || settings.identityMode === 'cc-web';
     state.dead = false;
     state.respawnRequested = false;
     state.entityId = packet?.entityId ?? null;
@@ -818,7 +844,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     resetWorld(false);
   });
   const readyWhenTerrainArrives = () => {
-    if (state.worldReady || state.dead || !position || !movement.column(position.x, position.z)) return;
+    if (pendingConfirm != null || state.worldReady || state.dead || !position || !movement.column(position.x, position.z)) return;
     if (!loadingAcknowledged) {
       client.write('player_loaded', {});
       loadingAcknowledged = true;
@@ -854,19 +880,32 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       origin = { ...next };
       step = 0;
     }
-    // Protocol 777 includes the resolved position/rotation in the confirmation itself.
-    client.write('teleport_confirm', { teleportId: packet.teleportId, ...next });
-    client.write('tick_end', {});
-    result.teleportConfirmations += 1;
-    state.teleportConfirmations = (state.teleportConfirmations || 0) + 1;
+    // Paper 26.3 runs the confirmation itself through the movement check. Give
+    // login a server tick boundary before acknowledging the newest spawn.
     state.worldReady = false;
-    if (!movement.column(next.x, next.z)) stopActions();
-    readyWhenTerrainArrives();
+    if (!movement.column(next.x, next.z) || loginSync) stopActions();
+    const confirm = () => {
+      if (position !== next || state.stopRequested || client.state !== 'play') return;
+      pendingConfirm = null;
+      loginSync = false;
+      client.write('teleport_confirm', { teleportId: packet.teleportId, ...next });
+      client.write('tick_end', {});
+      result.teleportConfirmations += 1;
+      state.teleportConfirmations = (state.teleportConfirmations || 0) + 1;
+      settleTicks = loop.ready ? 2 : 0;
+      readyWhenTerrainArrives();
+    };
+    if (loginSync) pendingConfirm = timers.setTimeout(confirm, 500);
+    else confirm();
   });
   client.on('show_dialog', packet => {
     const text = JSON.stringify(packet.dialog || packet);
     const register = text.includes('prejoin-register/submit');
     if (!register && !text.includes('prejoin-login/submit')) return;
+    if (client.state === 'play' && !pendingConfirm) {
+      loginSync = true;
+      settleTicks = 20;
+    }
     client.write('custom_click_action', {
       id: register ? 'authme:prejoin-register/submit' : 'authme:prejoin-login/submit',
       nbt: dialogNbt(register

@@ -1,3 +1,4 @@
+const { Vec3 } = require('vec3');
 const packets = require('../packets');
 
 // These are the visible item materials, including the horn's custom item model.
@@ -150,6 +151,58 @@ function tryTool(ctx, holder, target) {
   return false;
 }
 
+// PurpleRope spawns a tall narrow Interaction above a web over soul sand.
+// Loot and lift controls are Interactions too. Never click them for a rescue.
+function rescue(ctx) {
+  const { memory, tick, position: pos, lastActionBar: bar = '' } = ctx;
+  if (/爬出了流沙/.test(bar)) {
+    delete memory.rescue;
+    return false;
+  }
+  const prompt = /脚陷进沙里|键抓绳|键拉绳/.test(bar);
+  if (!memory.rescue && !prompt && !ctx.client.player?.isInWeb) {
+    if (!ctx.client.getBlock) return false;
+    const feet = new Vec3(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z));
+    if (ctx.client.getBlock(feet)?.name !== 'cobweb' ||
+        ctx.client.getBlock(feet.offset(0, -1, 0))?.name !== 'soul_sand') return false;
+  }
+  const rope = [...ctx.entities.values()].find(e => e.type === 'interaction' &&
+    Math.abs(e.width - 0.85) < 0.01 && e.height >= 3.59 &&
+    Math.hypot(e.x - pos.x, e.y - pos.y - 1.62, e.z - pos.z) < 6);
+  if (!rope || tick > memory.rescue?.until || memory.rescue && memory.rescue.id !== rope.entityId) {
+    delete memory.rescue;
+    return false;
+  }
+  const state = memory.rescue ??= { id: rope.entityId, until: tick + 60, next: tick, left: false };
+  if (bar !== state.bar) {
+    state.bar = bar;
+    if (prompt) state.left = bar.includes('左键');
+  }
+  const height = Math.max(0.25, Math.min(rope.height - 0.2, pos.y + 1.62 - rope.y));
+  aim(ctx, rope, height);
+  if (tick < state.next) return true;
+  // Only advance after a successful ray hit. An out-of-reach player can
+  // also grab the rope by clicking air, as supported by the basin listener.
+  if (Math.hypot(rope.x - pos.x, rope.z - pos.z, rope.y + height - pos.y - 1.62) > 3.3 && prompt) {
+    ctx.afterMove(() => {
+      if (state.left) packets.swing(ctx.client);
+      else packets.useItem(ctx.client, ctx.nextSequence(), 0, { x: pos.yaw, y: pos.pitch });
+      state.left = !state.left;
+      ctx.record('mechanismPackets', 'fish-quicksand-pull');
+    });
+  } else {
+    ctx.afterMove(hit => {
+      if (state.left) packets.attack(ctx.client, rope.entityId);
+      else packets.useEntity(ctx.client, rope.entityId, hit);
+      ctx.record('actionTypes', state.left ? 'attack' : 'entity-interact');
+      ctx.record('mechanismPackets', 'fish-quicksand-rope');
+      state.left = !state.left;
+    }, rope);
+  }
+  state.next = tick + 3;
+  return true;
+}
+
 function playHotyCodyDusky(ctx) {
   const { hotbar, memory, tick } = ctx;
   const skill = hotbar[4]?.name;
@@ -159,23 +212,7 @@ function playHotyCodyDusky(ctx) {
     memory.charging = null;
     return 0;
   }
-  // Quicksand rescue: when standing on SOUL_SAND and an escape rope Interaction
-  // hitbox is within reach, alternate right-click / left-click 5 times to break free!
-  if (ctx.client?.player && typeof ctx.client.getBlock === 'function') {
-    const feet = ctx.client.player.pos;
-    const under = ctx.client.getBlock({ floored: () => ({ x: Math.floor(feet.x), y: Math.floor(feet.y) - 1, z: Math.floor(feet.z) }) });
-    if (under?.name === 'soul_sand') {
-      for (const e of ctx.entities.values()) {
-        if (e.type === 'interaction' && Math.hypot(e.x - feet.x, e.y - feet.y, e.z - feet.z) <= 3.5) {
-          aim(ctx, e, 0.5);
-          const left = ((memory.ropeClicks ?? 0) % 2) === 1;
-          click(ctx, e, left, 'fish-quicksand-rope');
-          memory.ropeClicks = (memory.ropeClicks ?? 0) + 1;
-          return 1;
-        }
-      }
-    }
-  }
+  if (rescue(ctx)) return 1;
   if (memory.role !== holder) {
     memory.role = holder;
     memory.skillReady ??= tick;

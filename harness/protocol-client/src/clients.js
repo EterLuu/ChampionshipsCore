@@ -195,9 +195,10 @@ async function runClients(settings, signal) {
   // spacing its own quits so the workers don't all disconnect a player together.
   const resident = settings.mode === 'resident' && result.windowEndReason === 'control-file';
   const offset = settings.startIndex - (settings.rosterStartIndex ?? settings.startIndex);
-  if (resident && offset > 0) await new Promise(resolve => setTimeout(resolve, offset * 100));
+  const quitSpacingMs = 300;
+  if (resident && offset > 0) await new Promise(resolve => setTimeout(resolve, offset * quitSpacingMs));
   for (const state of states) {
-    if (resident) await new Promise(resolve => setTimeout(resolve, 100));
+    if (resident) await new Promise(resolve => setTimeout(resolve, quitSpacingMs));
     else if (settings.suite && state.active) await new Promise(resolve => setTimeout(resolve, 65));
     state.client?.end();
   }

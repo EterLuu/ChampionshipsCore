@@ -66,6 +66,7 @@ function shardSettings(settings, plan, report, processes) {
     'reconnectAttempts', 'reconnectDelayMs', 'holdMs', 'stopFile', 'action', 'game', 'voteSlot', 'submitSlot',
     'menuSlot', 'disconnectPhases', 'disconnectDelayMs', 'allowWorldMutation', 'disconnectBotLimit',
     'feast', 'spectatorProbe', 'verifyUxProbes', 'chaosBotLimit', 'voidPhases', 'deathPhases']) client[key] = settings[key];
+  client.feastOnly = settings.mode === 'resident' && !settings.coreAutoSession;
   return { ...client, ...plan, shard: true, report, rosterStartIndex: settings.startIndex,
     forwardTransitions: !!settings.onTransition, forwardSamples: !!settings.onSample,
     intervalMs: settings.intervalMs * processes,

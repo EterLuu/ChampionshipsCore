@@ -92,7 +92,7 @@ Provision 接口成功后默认等待 `CC_TEST_WEB_PROVISION_SETTLE_MS=15000` �
 
 `CC_TEST_WEB_DISABLE_ON_FINISH` 默认关闭，持久账号保留到下一次测试。显式启用时由协调进程统一调用 `/api/internal/test/bots/disable`。受管运行仅在已创建本次会话、能确认当前仍是原会话或已无会话时执行。该选项也会停用预置账号，使用前核对账号归属。
 
-方块挖掘/放置动作默认关闭；`CC_TEST_ALLOW_WORLD_MUTATION=true` 只允许固定窗口或 Core 自动会话，resident 管理员手动测试不能打开它。
+方块挖掘/放置动作默认关闭；`CC_TEST_ALLOW_WORLD_MUTATION=true` 允许固定窗口或 Core 自动会话。手动 resident 仅在同时配置 `CC_TEST_FEAST_MENU` 和 `CC_TEST_ACTION=game` 时可开启，权限仅限合成盛宴进行阶段。
 
 `npm run lease` 只用于没有 cc-web 的离线隔离夹具：它按 `OfflinePlayer:<用户名>` 计算签名 UUID。生产或 cc-web 集成测试使用 `lease web`，由身份服务提供当前 UUID。
 

@@ -126,7 +126,9 @@ class ClientMovement {
     // EntityDimensions stores floats. A decimal 0.3 half-width lets the player's
     // box overlap a wall when the server rebuilds it from a reported foot position.
     this.physics.playerHalfWidth = Math.fround(data.entitiesByName.player.width) / 2;
-    this.physics.playerHeight = Math.fround(data.entitiesByName.player.height);
+    this.standingHeight = Math.fround(data.entitiesByName.player.height);
+    this.physics.playerHeight = this.standingHeight;
+    this.blockStates = data.blocksByStateId;
     this.columns = new Map();
     this.receivedChunks = new Set();
     this.overlayBlocks = new Map(); // per-bot sparse COW overlay: "x,y,z" -> stateId
@@ -206,8 +208,13 @@ class ClientMovement {
       if (p.entityId === this.entityId) delete this.effects[p.effectId];
     });
     client.on('vehicle_move', ({ movingTo }) => {
-      if (this.vehicleId != null && !this.dismounting && movingTo) {
+      if (this.boat && !this.dismounting && movingTo) {
         this.boat = { ...movingTo.position, yaw: movingTo.yaw, vx: 0, vz: 0 };
+        const { x, y, z } = movingTo.position;
+        this.player?.pos.set(x, y, z);
+        this.player?.vel.set(0, 0, 0);
+        this.boatHeading = null;
+        this.boatCorrection = (this.boatCorrection ?? 0) + 1;
       }
     });
     client.on('entity_velocity', p => {
@@ -317,6 +324,16 @@ class ClientMovement {
     return entry.chunk;
   }
 
+  // Flight probes only need passability. Avoid constructing thousands of
+  // prismarine blocks per decision, while still honoring per-client edits.
+  openAir(x, y, z) {
+    const column = this.column(x, z);
+    if (!column || y < this.bounds.minY || y >= this.bounds.minY + this.bounds.worldHeight) return false;
+    const state = (this.overlayBlocks.size ? this.overlayBlocks.get(`${x},${y},${z}`) : undefined)
+      ?? column.getBlockStateId({ x: x & 15, y, z: z & 15 });
+    return this.blockStates[state]?.boundingBox === 'empty' && this.blockStates[state].name !== 'water';
+  }
+
   getBlock(point) {
     const pos = point.floored();
     const ck = this.key(Math.floor(pos.x / 16), Math.floor(pos.z / 16));
@@ -392,8 +409,8 @@ class ClientMovement {
     const distance = e => {
       const hitbox = e.type === 'interaction';
       const chicken = e.type === 'chicken';
-      const r = chicken ? 0.25 : hitbox ? 0.5 : 0.3;
-      const h = chicken ? 0.7 : hitbox ? 1 : 1.8;
+      const r = chicken ? 0.25 : hitbox ? (e.width ?? 1) / 2 : 0.3;
+      const h = chicken ? 0.7 : hitbox ? (e.height ?? 1) : 1.8;
       return rayHit(eye, dir, new Vec3(e.x - r, e.y, e.z - r),
         new Vec3(e.x + r, e.y + h, e.z + r), maxReach);
     };
@@ -447,6 +464,9 @@ class ClientMovement {
     if (this.player) {
       this.player.pos.set(pos.x, pos.y, pos.z);
       this.player.vel = velocity;
+      // Drag belongs to the old block. In particular the escape impulse
+      // must survive a server teleport from a web to clear air.
+      this.player.isInWeb = false;
     } else {
       this.fallDistance = 0;
       this.player = new PlayerState({
@@ -510,8 +530,9 @@ class ClientMovement {
     if (id != null && id === this.vehicleId && this.passenger === passenger) return;
     this.vehicleId = id;
     this.passenger = passenger;
+    this.anchored = id != null && entity?.type === 'block_display';
     this.dismounting = false;
-    this.boat = id != null && !passenger && entity ? { x: entity.x, y: entity.y, z: entity.z,
+    this.boat = id != null && !passenger && !this.anchored && entity ? { x: entity.x, y: entity.y, z: entity.z,
       yaw: this.lastYaw ?? 0, vx: 0, vz: 0 } : null;
     if (this.player) this.player.vel.set(0, 0, 0);
     this.destination = this.pendingAction = null;
@@ -537,22 +558,36 @@ class ClientMovement {
     const rad = boat.yaw * Math.PI / 180;
     const floor = this.getBlock(new Vec3(boat.x, boat.y - 0.1, boat.z));
     const ice = /^(blue_ice|packed_ice|ice|frosted_ice)$/.test(floor?.name);
+    if (ice) boat.iceTrack = true;
     const drag = ice ? 0.98 : 0.65;
-    const thrust = moving && Math.abs(turn) < 55 && Math.hypot(boat.vx, boat.vz) < 1.55 ? 0.04 : 0;
+    const thrust = moving && Math.abs(turn) < 55 && Math.hypot(boat.vx, boat.vz) < 0.55 ? 0.04 : 0;
     boat.vx = boat.vx * drag - Math.sin(rad) * thrust;
     boat.vz = boat.vz * drag + Math.cos(rad) * thrust;
-    // Sweep the hull in short increments, sliding along corridor walls.
-    const steps = Math.ceil(Math.hypot(boat.vx, boat.vz) * 3);
+    const scale = Math.max(1, Math.hypot(boat.vx, boat.vz) / 0.55);
+    boat.vx /= scale;
+    boat.vz /= scale;
+    // Sweep the full 1.375-wide hull, including the middle of each edge
+    // and fence shapes extending above the block below the boat.
     const blocked = (x, z) => {
-      const b = this.getBlock(new Vec3(x, boat.y + 0.1, z));
-      return !b || b.shapes.length > 0;
+      const r = 0.6875;
+      let support = false;
+      for (let bx = Math.floor(x - r); bx <= x + r; bx++)
+        for (let bz = Math.floor(z - r); bz <= z + r; bz++)
+          for (let by = Math.floor(boat.y) - 1; by < boat.y + 0.5625; by++) {
+            const block = this.getBlock(new Vec3(bx, by, bz));
+            if (by < boat.y && block?.shapes?.length) support = true;
+            if (!block || block.shapes.some(([x0, y0, z0, x1, y1, z1]) =>
+              bx + x1 > x - r && bx + x0 < x + r && bz + z1 > z - r && bz + z0 < z + r &&
+              by + y1 > boat.y && by + y0 < boat.y + 0.5625)) return true;
+          }
+      // Do not drive a horizontal ice simulation over unsupported air.
+      return boat.iceTrack && !support;
     };
+    const steps = Math.ceil(Math.hypot(boat.vx, boat.vz) * 5);
     for (let i = 0; i < steps; i++) {
-      const x = boat.x + boat.vx / steps + Math.sign(boat.vx) * 0.68;
-      if (blocked(x, boat.z - 0.6) || blocked(x, boat.z + 0.6)) boat.vx = 0;
+      if (blocked(boat.x + boat.vx / steps, boat.z)) boat.vx = 0;
       boat.x += boat.vx / steps;
-      const z = boat.z + boat.vz / steps + Math.sign(boat.vz) * 0.68;
-      if (blocked(boat.x - 0.6, z) || blocked(boat.x + 0.6, z)) boat.vz = 0;
+      if (blocked(boat.x, boat.z + boat.vz / steps)) boat.vz = 0;
       boat.z += boat.vz / steps;
     }
     const keys = { shift: false, forward: !!thrust, left: turn < -3, right: turn > 3 };
@@ -571,7 +606,7 @@ class ClientMovement {
     const shift = this.heldSneak || this.intent.shift;
     this.intent = {};
     const player = this.player;
-    if (this.vehicleId != null) return this.tickBoat(position, shift);
+    if (this.vehicleId != null && !this.anchored) return this.tickBoat(position, shift);
     if (look) {
       if (this.smoothTurnLimit != null) {
         const stepped = smoothAngleStep(position.yaw, position.pitch, look.yaw, look.pitch, {
@@ -585,6 +620,16 @@ class ClientMovement {
         position.yaw = Math.fround(position.yaw + turn);
         position.pitch = Math.fround(Math.max(-90, Math.min(90, look.pitch)));
       }
+    }
+    if (this.anchored) {
+      // BlockDisplay mounts (rope/lift) are server driven. Only aim and interact.
+      if (look) {
+        this.lastYaw = position.yaw;
+        this.lastPitch = position.pitch;
+        packets.look(this.client, position.yaw, position.pitch);
+      }
+      this.pendingAction = afterMove;
+      return;
     }
     const yaw = position.yaw * Math.PI / 180;
     const point = this.destination;
@@ -627,6 +672,7 @@ class ClientMovement {
       this.column(player.pos.x + x, player.pos.z + z) && this.column(dest.x + x, dest.z + z)));
     player.elytraEquipped = this.inventory.slots[6]?.name === 'elytra';
     player.elytraFlying = this.serverGliding && player.elytraEquipped;
+    this.physics.playerHeight = player.elytraFlying ? Math.fround(0.6) : this.standingHeight;
     if (available) {
       if (this.flying) {
         player.vel.y += (Number(keys.jump) - Number(keys.shift)) * this.flySpeed * 3;

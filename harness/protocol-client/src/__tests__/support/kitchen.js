@@ -186,7 +186,7 @@ function kitchen(feast, guests) {
     value: { type: 'string', value: { ordering: `点餐 ${guest.dish} ×${guest.amount} 8s`,
       waiting: `#${guest.ticket} ${guest.dish} ×${guest.amount} ▮▮▮▮▮`, happy: '满意' }[guest.phase] } }] });
   const label = (entityId, x, text) => {
-    client.emit('spawn_entity', { entityId, type: data.entitiesByName.text_display.id, x, y: 65.1, z: 4.9, yaw: 0, pitch: 0 });
+    client.emit('spawn_entity', { entityId, type: data.entitiesByName.text_display.id, x, y: 66.1, z: 4.9, yaw: 0, pitch: 0 });
     client.emit('entity_metadata', { entityId, metadata: [{ key: 23, type: 'component', value: { type: 'string', value: text } }] });
   };
   world.shelfTaken = () => client.emit('entity_destroy', { entityIds: [900] });

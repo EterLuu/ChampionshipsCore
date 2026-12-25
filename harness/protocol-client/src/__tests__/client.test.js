@@ -440,3 +440,26 @@ test('client routes telemetry to action state and ignores later text guesses', (
   assert.equal(f.state.round, 3);
   assert.equal(f.state.phaseTransitions.at(-1).source, 'telemetry');
 });
+
+test('login waits across superseding AuthMe positions before acknowledging or running physics', () => {
+  const f = fixture('walk', { identityMode: 'cc-web' });
+  f.client.emit('login', { entityId: 1 });
+  f.position({ x: 0 });
+  const stale = [...f.delayed][0];
+  f.position({ x: 29.5, teleportId: 8 });
+  stale();
+  assert.equal(f.state.worldReady, false);
+  assert.equal(f.callbacks.size, 0);
+  assert.ok(!f.writes.some(w => w.name === 'teleport_confirm'));
+  f.settle();
+  assert.deepEqual(f.writes.filter(w => w.name === 'teleport_confirm').map(w => w.data.x), [29.5]);
+  f.settle();
+  const tick = [...f.callbacks][0];
+  f.position({ x: 30, teleportId: 9 });
+  f.writes.length = 0;
+  tick(); tick();
+  assert.deepEqual(f.writes.map(w => w.name), ['tick_end', 'tick_end']);
+  f.client.emit('respawn', {});
+  tick();
+  assert.equal(f.writes.length, 2);
+});

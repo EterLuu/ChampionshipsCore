@@ -311,3 +311,14 @@ test('a rescue can hold crouch across client ticks until the next movement decis
   movement.tick(pos);
   assert.equal(movement.keys.shift, false);
 });
+
+test('flight probes reject unloaded columns and follow current block edits', () => {
+  const { movement } = fixture();
+  assert.equal(movement.openAir(8, 64, 8), true);
+  assert.equal(movement.openAir(8, 63, 8), false);
+  assert.equal(movement.openAir(16, 64, 8), false);
+  movement.updateBlock({ x: 8, y: 64, z: 8 }, 1);
+  assert.equal(movement.openAir(8, 64, 8), false);
+  movement.updateBlock({ x: 8, y: 64, z: 8 }, 0);
+  assert.equal(movement.openAir(8, 64, 8), true);
+});

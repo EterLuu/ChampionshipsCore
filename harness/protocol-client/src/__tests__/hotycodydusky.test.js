@@ -96,3 +96,21 @@ test('a holder keeps chasing the same runner across small distance changes', () 
   ctx.entities.get(3).x = 10;
   step(ctx); assert.equal(ctx.memory.pursued, 3);
 });
+
+test('web over soul sand selects the tall rope, alternates five pulls and releases in each copy', () => {
+  for (const x of [16.5, 432.5, 848.5, 1264.5]) {
+    const ctx = ctxFor();
+    ctx.position.x = x - 1;
+    ctx.client.getBlock = p => ({ name: p.y === 64 ? 'cobweb' : 'soul_sand' });
+    entity(ctx, 8, 'interaction', x - 1);
+    entity(ctx, 9, 'interaction', x, { width: 0.85, height: 4.1, y: 65 });
+    for (let i = 0; i < 5; i++) {
+      const click = step(ctx, 4).find(p => p.name === (i % 2 ? 'attack' : 'use_entity'));
+      assert.equal(click.data.target ?? click.data.entityId, 9);
+      ctx.client.getBlock = () => ({ name: 'air' });
+    }
+    ctx.lastActionBar = '你拽着绳子爬出了流沙！';
+    step(ctx);
+    assert.equal(ctx.memory.rescue, undefined);
+  }
+});
