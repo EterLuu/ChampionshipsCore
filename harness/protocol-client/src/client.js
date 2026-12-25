@@ -302,6 +302,29 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     }
     state.phase = phaseTracker.phase;
   };
+  // Packet-edge injection runs before acknowledging death or a large correction.
+  // A duplicate health/death packet cannot issue a respawn on a closing connection.
+  let cutting = false;
+  const cutConnection = edge => {
+    if (cutting) return true;
+    if (!settings.disconnectEdge || state.stopRequested || !state.active || state.client && state.client !== client
+        || state.stage !== 'PROGRESS' || state.phaseSource !== 'telemetry') return false;
+    const target = settings.disconnectEdge(index, state.game);
+    if (target !== edge) return false;
+    const key = [state.game, state.round, edge].join('/');
+    if (state.injectedDisconnectPhases.has(key)) return false;
+    state.injectedDisconnectPhases.add(key);
+    cutting = true;
+    cancelInjection();
+    stopActions();
+    beginFault(state, 'disconnect', state, { edge, paused: refereePaused });
+    state.injectedPhase = state.stage;
+    state.chaosEvents.push({ action: 'disconnect', edge, game: state.game, phase: state.stage,
+      round: state.round, role: state.role, tick, at: Date.now() });
+    increment('injectedDisconnects');
+    client.end('harness transition disconnect');
+    return true;
+  };
   const died = () => {
     if (!state.active || client.state !== 'play' || state.stopRequested) return;
     if (!state.dead) {
@@ -312,6 +335,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     state.dead = true;
     state.worldReady = false;
     stopActions();
+    if (cutConnection('death')) return;
     // Health and combat-death packets can describe the same death. Request exactly once until
     // the server confirms respawn, and keep the old position only to resolve relative teleports.
     if (!state.respawnRequested) {
@@ -879,6 +903,9 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       next[key] = packet[key] + (packet.flags?.[key] ? previous[key] : 0);
     }
     if (!Object.values(next).every(Number.isFinite)) throw new Error('invalid server position');
+    if (position && state.role === 'SPECTATOR'
+        && Math.hypot(next.x - previous.x, next.y - previous.y, next.z - previous.z) >= 3
+        && cutConnection('blink')) return;
     const keys = movement.keys;
     const from = position || lastPosition;
     probes?.teleport(tick, from, next, lastWorld, movement.worldName,
@@ -997,6 +1024,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         stage: transition.stage || transition.to, phaseSource: 'telemetry',
         finale: transition.finale ?? null, participant: transition.participant ?? null,
       });
+      if (role === 'SPECTATOR' && cutConnection('spectator')) return;
       if (prevGame === 'craftingfeast' && game !== 'craftingfeast' && !settings.recipeBook) {
         recipeBook?.clear();
       }

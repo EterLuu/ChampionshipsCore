@@ -746,13 +746,14 @@ public final class ConquestRound {
             s.waveRespawnAt = nextWaveBoundary(earliest);
             return;
         }
+        if (s.state == State.OUT) return;
         if (tick == 0) {
             s.state = State.ACTIVE;
             s.crawlAtTick = 0;
             s.coldDeadline = 0;
             s.waveRespawnAt = 0;
         } else if (s.state == State.QUEUED && s.waveRespawnAt <= tick) {
-            s.waveRespawnAt = nextWaveBoundary(tick);
+            completeWaveRespawn(s, tick);
         }
     }
 

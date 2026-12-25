@@ -9,6 +9,8 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoBlockActions;
 import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoRidingTravel;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
+import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel;
 import ink.ziip.championshipscore.platform.bukkit.text.ChatMessageText;
@@ -88,11 +90,15 @@ import java.util.UUID;
 
 public final class WorkerListener implements BingoObjectiveListener {
 
+    private final Plugin plugin;
+    private final java.util.concurrent.ConcurrentMap<UUID, Player> reviving =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private final NamespacedKey cardKey;
     private final WorkerMatchRegistry registry;
     private final PlatformScheduler scheduler;
 
     public WorkerListener(Plugin plugin, WorkerMatchRegistry registry) {
+        this.plugin = plugin;
         this.registry = registry;
         this.cardKey = new NamespacedKey(plugin, "bingo_card");
         this.scheduler = new PlatformScheduler(plugin);
@@ -100,9 +106,7 @@ public final class WorkerListener implements BingoObjectiveListener {
 
     // Folia persists inventory across logins. Purge expired virtual map bindings before
     // the first inventory sync, without disturbing a reconnect to the current match.
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void removeExpiredCards(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
+    private void removeExpiredCards(Player player) {
         var session = registry.session(player.getUniqueId());
         String current = session == null ? null : session.manifest().matchId() + ":";
         var inventory = player.getInventory();
@@ -117,10 +121,47 @@ public final class WorkerListener implements BingoObjectiveListener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.LOW)
     public void onJoin(PlayerJoinEvent event) {
         event.joinMessage(null);
-        registry.onJoin(event.getPlayer());
+        var player = event.getPlayer();
+        UUID id = player.getUniqueId();
+        reviving.remove(id);
+        if (PlayerStateService.needsRespawn(player)) {
+            reviving.put(id, player);
+            var owner = registry.session(id);
+            if (owner != null
+                    && owner.runtime().survivalRecovery()
+                    && owner.state() == MatchState.RUNNING) owner.runtime().death(id);
+            PlayerStateService.revive(player, null);
+            finishRevival(player);
+        } else admit(player);
+    }
+
+    private void finishRevival(Player player) {
+        UUID id = player.getUniqueId();
+        if (reviving.get(id) != player) return;
+        if (!plugin.isEnabled() || !PlayerStateService.connected(player)) {
+            reviving.remove(id, player);
+            return;
+        }
+        if (PlayerStateService.needsRespawn(player)) {
+            Runnable retired = () -> reviving.remove(id, player);
+            if (!scheduler.runEntity(player, () -> finishRevival(player), retired)) retired.run();
+            return;
+        }
+        if (!reviving.remove(id, player)) return;
+        if (plugin instanceof SpectatorProtocolGateway.AsyncTeleportHost host
+                && host.playerPackets() != null) host.playerPackets().recache(player);
+        admit(player);
+    }
+
+    private void admit(Player player) {
+        removeExpiredCards(player);
+        var session = registry.session(player.getUniqueId());
+        if (session != null && session.isSpectator(player.getUniqueId()))
+            session.spectators().applySpectatorState(player);
+        registry.onJoin(player);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -141,8 +182,9 @@ public final class WorkerListener implements BingoObjectiveListener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuit(PlayerQuitEvent event) {
+        reviving.remove(event.getPlayer().getUniqueId(), event.getPlayer());
         event.quitMessage(null);
         registry.onQuit(event.getPlayer());
     }
@@ -565,6 +607,11 @@ public final class WorkerListener implements BingoObjectiveListener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onRespawn(PlayerRespawnEvent event) {
         var player = event.getPlayer();
+        if (reviving.get(player.getUniqueId()) == player) {
+            var landing = registry.respawnLocation(event);
+            if (landing != null) event.setRespawnLocation(landing);
+            return;
+        }
         var owner = registry.session(player.getUniqueId());
         if (owner != null
                 && owner.runtime().survivalRecovery()

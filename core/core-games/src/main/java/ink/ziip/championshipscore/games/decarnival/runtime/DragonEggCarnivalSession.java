@@ -538,6 +538,10 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             return;
         }
 
+        if (dragonRespawns.pending(player.getUniqueId()) != null) {
+            slot.scheduleParticipantRespawn(player, () -> handlePlayerJoin(player));
+            return;
+        }
         var cooldown = dragonRespawns.begin(player.getUniqueId(), ServerTickClock.currentTick());
         scheduleRelease(cooldown);
         slot.scheduleParticipantRespawn(
@@ -565,7 +569,8 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     private void refreshCooldownActionBar(Player player, DragonRespawns.Cooldown cooldown) {
         if (stage() != GameStageEnum.PROGRESS
                 || dragonRespawns.pending(player.getUniqueId()) != cooldown
-                || !player.isOnline()) return;
+                || !player.isOnline()
+                || Bukkit.getPlayer(cooldown.player()) != player) return;
         int delaySeconds = cooldown.secondsLeft(ServerTickClock.currentTick());
         if (delaySeconds <= 0) return;
         CoreMessages.sendActionBar(
@@ -595,6 +600,9 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                 || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player))
             return;
         returnToPlatform(player, cooldown);
+        // A cancelled teleport leaves the original deadline intact.
+        if (dragonRespawns.pending(cooldown.player()) == cooldown)
+            laterInGame(10L, () -> releaseRespawn(cooldown));
     }
 
     void returnToPlatform(Player player, DragonRespawns.Cooldown cooldown) {
@@ -668,7 +676,12 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         if (stage() == GameStageEnum.PROGRESS) {
             var cooldown = dragonRespawns.pending(player.getUniqueId());
             if (cooldown != null) {
-                showCooldown(player, cooldown);
+                if (cooldown.ticksLeft(ServerTickClock.currentTick()) == 0) {
+                    respawns.eliminate(player, null);
+                    releaseRespawn(cooldown);
+                } else {
+                    showCooldown(player, cooldown);
+                }
             } else {
                 returnToPlatform(player, null);
             }
@@ -782,7 +795,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                 world, platformCenterX(vanillaSide), PLATFORM_FLOOR_Y + 1D, 0D, yaw, 0F);
     }
 
-    private Location getCentralCooldownLocation() {
+    Location getCentralCooldownLocation() {
         World world = fightWorld();
         if (world == null) return spectatorSpawn();
         Location spectator = spectatorSpawn();

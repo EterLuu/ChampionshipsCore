@@ -65,33 +65,6 @@ public class SkyIslandEvents {
                 event.setCancelled(true);
                 return;
             }
-
-            if (event.getDamager() instanceof Creeper creeper) {
-                Player spawner = Bukkit.getPlayer(creeper.getName());
-                if (spawner == null) return;
-                if (!session.isGameplayParticipant(spawner)) return;
-                if (player.getHealth() <= event.getDamage()
-                        && !session.eliminated(player.getUniqueId())) {
-                    session.addDeathPlayer(player);
-                    String message = session.message(SkyIslandMessages.KILL_PLAYER_BY_CREEPER);
-                    ChampionshipTeam playerTeam = plugin.getTeamManager().getTeamByPlayer(player);
-                    ChampionshipTeam assailantTeam =
-                            plugin.getTeamManager().getTeamByPlayer(spawner);
-                    if (playerTeam == null || assailantTeam == null) return;
-                    message =
-                            message.replace(
-                                            "%player%",
-                                            CoreMessages.formatPlayerName(plugin, player))
-                                    .replace(
-                                            "%killer%",
-                                            CoreMessages.formatPlayerName(plugin, spawner));
-                    session.slot().audience().message(message);
-
-                    if (!playerTeam.equals(assailantTeam)) {
-                        session.addPlayerPoints(spawner.getUniqueId(), session.getKillPoints());
-                    }
-                }
-            }
         }
     }
 
@@ -326,6 +299,12 @@ public class SkyIslandEvents {
                         assailantUuid = happyGhastKiller;
                     }
 
+                    // Commit the loss and queue landing even for a team kill or a
+                    // missing attacker team. Only the scoring path depends on attribution.
+                    session.addDeathPlayer(player);
+                    session.slot()
+                            .scheduleParticipantRecovery(
+                                    player, () -> session.landEliminated(player), 1L);
                     if (assailantUuid != null && session.isGameplayParticipant(assailantUuid)) {
                         ChampionshipTeam playerTeam =
                                 plugin.getTeamManager().getTeamByPlayer(player);
@@ -334,10 +313,7 @@ public class SkyIslandEvents {
 
                         if (playerTeam == null || assailantTeam == null) return;
 
-                        if (playerTeam.equals(assailantTeam)) {
-                            session.addDeathPlayer(player);
-                            return;
-                        }
+                        if (playerTeam.equals(assailantTeam)) return;
 
                         String message = session.message(SkyIslandMessages.KILL_PLAYER_BY_VOID);
 
@@ -361,7 +337,6 @@ public class SkyIslandEvents {
                                     1.3F);
                         }
 
-                        session.addDeathPlayer(player);
                     } else {
 
                         String message = session.message(SkyIslandMessages.PLAYER_DEATH_BY_VOID);
@@ -370,13 +345,7 @@ public class SkyIslandEvents {
                                 message.replace(
                                         "%player%", CoreMessages.formatPlayerName(plugin, player));
                         session.slot().audience().message(message);
-                        session.addDeathPlayer(player);
                     }
-
-                    plugin.getGameManager()
-                            .getSpectatorManager()
-                            .scheduleParticipantSpectator(
-                                    player, session.slot(), session.spectatorSpawn(), false);
                 }
             }
         }

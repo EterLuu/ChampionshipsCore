@@ -329,8 +329,36 @@ public final class TestTelemetryChannel {
                             ruleIntroduction,
                             finale,
                             participant);
+            var payload = JSON.toJsonTree(frame).getAsJsonObject();
+            // Report only the recipient's own server state. Managed spectators see
+            // Adventure on the wire, so the client cannot infer these flags itself.
+            if (BOT_STATE_CHANNEL.equals(channel)) {
+                var state = new com.google.gson.JsonObject();
+                state.addProperty("mode", player.getGameMode().name());
+                state.addProperty("dead", player.isDead());
+                state.addProperty(
+                        "invulnerable",
+                        ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService
+                                .markedInvulnerable(player));
+                state.addProperty("genericProtection", player.isInvulnerable());
+                state.addProperty("flight", player.getAllowFlight());
+                state.addProperty("noPhysics", player.hasNoPhysics());
+                state.addProperty("collidable", player.isCollidable());
+                state.addProperty(
+                        "nightVision",
+                        player.getActivePotionEffects().stream()
+                                .anyMatch(
+                                        effect ->
+                                                effect.getType()
+                                                        .equals(
+                                                                org.bukkit.potion.PotionEffectType
+                                                                        .NIGHT_VISION)));
+                state.addProperty("empty", player.getInventory().isEmpty());
+                state.addProperty("invisible", player.isInvisible());
+                payload.add("playerState", state);
+            }
             player.sendPluginMessage(
-                    plugin, channel, JSON.toJson(frame).getBytes(StandardCharsets.UTF_8));
+                    plugin, channel, JSON.toJson(payload).getBytes(StandardCharsets.UTF_8));
         } catch (RuntimeException failure) {
             plugin.getLogger()
                     .log(Level.WARNING, "Telemetry delivery failed on " + channel, failure);

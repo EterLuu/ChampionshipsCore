@@ -231,7 +231,7 @@ public class PlayerListener extends BaseListener {
                         LegacyText.translateColorCodes(AdminMessages.IDENTITY_VERIFICATION_FAILED));
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.LOW)
     public void onPlayerJoin(PlayerJoinEvent event) {
         onlinePlayerCount.incrementAndGet();
         Player player = event.getPlayer();

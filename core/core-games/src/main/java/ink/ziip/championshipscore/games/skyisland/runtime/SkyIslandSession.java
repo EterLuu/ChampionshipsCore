@@ -473,13 +473,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
             return;
         }
 
-        slot.scheduleParticipantRespawn(
-                player,
-                () -> {
-                    plugin.getGameManager()
-                            .getSpectatorManager()
-                            .enterParticipantSpectator(event.getEntity(), slot, spectatorSpawn());
-                });
+        slot.scheduleParticipantRespawn(player, () -> landEliminated(player));
 
         if (stage() != GameStageEnum.PROGRESS) {
             return;
@@ -487,6 +481,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
 
         if (eliminated(player.getUniqueId())) return;
 
+        addDeathPlayer(player);
         spawnTomb(player, event.getDrops());
 
         Player assailant = player.getKiller();
@@ -501,15 +496,28 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
             }
         }
 
-        addDeathPlayer(player);
-
+        // Armor, cancellation and later damage modifiers can all prevent an
+        // apparently lethal explosion. Credit it only on a confirmed death.
+        boolean creeperKill = false;
+        if (entityDamageEvent instanceof org.bukkit.event.entity.EntityDamageByEntityEvent hit
+                && hit.getDamager() instanceof org.bukkit.entity.Creeper creeper) {
+            Player owner = Bukkit.getPlayer(creeper.getName());
+            if (owner != null && isGameplayParticipant(owner)) {
+                assailantUuid = owner.getUniqueId();
+                creeperKill = true;
+            }
+        }
         if (assailantUuid != null && isGameplayParticipant(assailantUuid)) {
             ChampionshipTeam playerTeam = plugin.getTeamManager().getTeamByPlayer(player);
             ChampionshipTeam assailantTeam = plugin.getTeamManager().getTeamByPlayer(assailantUuid);
 
             if (playerTeam == null || assailantTeam == null) return;
 
-            String message = message(SkyIslandMessages.KILL_PLAYER);
+            String message =
+                    message(
+                            creeperKill
+                                    ? SkyIslandMessages.KILL_PLAYER_BY_CREEPER
+                                    : SkyIslandMessages.KILL_PLAYER);
 
             if (entityDamageEvent != null) {
                 EntityDamageEvent.DamageCause damageCause = entityDamageEvent.getCause();
@@ -611,6 +619,16 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
+        landEliminated(player);
+    }
+
+    void landEliminated(Player player) {
+        if (stage() != GameStageEnum.PROGRESS
+                || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player))
+            return;
+        // A boundary elimination or combat logout need not trigger vanilla drops.
+        // Remove the old kit before the spectator manager takes its snapshot.
+        player.getInventory().clear();
         plugin.getGameManager()
                 .getSpectatorManager()
                 .enterParticipantSpectator(player, slot, spectatorSpawn());

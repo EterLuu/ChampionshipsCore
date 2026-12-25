@@ -54,6 +54,25 @@ class SkyIslandFaultRecoveryTest {
     }
 
     @Test
+    void eliminationReconnectDropsSurvivalGearBeforeBindingControls() throws Exception {
+        doReturn(GameStageEnum.PROGRESS).when(session).stage();
+        set(session, "eliminatedPlayers", Set.of(id));
+        var location = new Location(null, 0, 80, 0);
+        doReturn(location).when(session).spectatorSpawn();
+        var inventory = mock(org.bukkit.inventory.PlayerInventory.class);
+        when(player.getInventory()).thenReturn(inventory);
+        var spectators = plugin.getGameManager().getSpectatorManager();
+        when(slot.isCurrentParticipantConnection(0L, player)).thenReturn(true, false);
+        session.handlePlayerJoin(player);
+        var order = inOrder(inventory, spectators);
+        order.verify(inventory).clear();
+        order.verify(spectators).enterParticipantSpectator(player, slot, location);
+        session.landEliminated(player);
+        verify(inventory, times(1)).clear();
+        verify(session, never()).addDeathPlayer(player);
+    }
+
+    @Test
     void unsupportedCornersUseDistinctSupportedSidesWithoutMovingTheTeamAnchor() {
         World world = mock(World.class);
         Location center = new Location(world, 157.5, 76, -31.5);

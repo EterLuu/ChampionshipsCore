@@ -1088,8 +1088,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         boolean live = inProgress();
         if (live) {
             UUID id = p.getUniqueId();
-            capturedRound.queueWaveRespawn(id, tick);
-            pendingRespawns.put(id, capturedRound.seat(id).waveRespawnAt());
+            if (capturedRound.queueWaveRespawn(id, tick))
+                pendingRespawns.put(id, capturedRound.seat(id).waveRespawnAt());
         }
         slot.scheduleParticipantRespawn(
                 p,
@@ -1140,9 +1140,14 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         if (round == null
                 || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), p)
                 || stage() == GameStageEnum.END) return;
+        var seat = round.seat(id);
+        if (seat == null) return;
+        boolean waiting = seat.state() == State.QUEUED;
         round.connect(id, true, tick);
-        if (round.seat(id).state() == State.ACTIVE) spawn(p);
-        else spectate(p);
+        if (seat.state() == State.ACTIVE) {
+            if (waiting && inProgress()) respawns.eliminate(p, null);
+            spawn(p);
+        } else spectate(p);
     }
 
     @Override

@@ -120,6 +120,9 @@ class SkyIslandCountdownTest {
         for (UUID id : List.of(red, blue)) connect(id);
     }
 
+    private final org.bukkit.inventory.PlayerInventory inventory =
+            org.mockito.Mockito.mock(org.bukkit.inventory.PlayerInventory.class);
+
     private Player connect(UUID id) {
         var player =
                 proxy(
@@ -128,6 +131,7 @@ class SkyIslandCountdownTest {
                                 switch (m.getName()) {
                                     case "getUniqueId" -> id;
                                     case "getGameMode" -> GameMode.SURVIVAL;
+                                    case "getInventory" -> inventory;
                                     case "teleport" -> {
                                         teleports.add((Location) a[0]);
                                         yield true;
@@ -214,7 +218,12 @@ class SkyIslandCountdownTest {
         assertEquals(1, arena.countSurvivingTeams());
         assertEquals(1, arena.getSurvivedPlayerNums());
         assertEquals(Map.of(blue, 8D), arena.slot().getPlayerPointsSnapshot());
+        set(plugin, "loaded", true);
+        new ParticipantFixture(plugin.getGameManager()).claim(arena.slot(), red, blue);
+        var spectators = org.mockito.Mockito.mock(SpectatorManager.class);
+        set(plugin.getGameManager(), "spectatorManager", spectators);
         arena.handlePlayerJoin(connect(red));
+        org.mockito.Mockito.verify(inventory).clear();
         assertTrue(teleports.isEmpty());
         assertEquals(1, arena.spectatorRequests);
         arena.atZero.run();

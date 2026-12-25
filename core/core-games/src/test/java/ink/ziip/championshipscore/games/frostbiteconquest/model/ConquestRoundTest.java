@@ -23,6 +23,30 @@ class ConquestRoundTest {
                     .mapToObj(i -> List.of(UUID.randomUUID(), UUID.randomUUID()))
                     .toList();
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void deathQuitResumesExactlyOneWave(boolean early) {
+        var round = game(2, 0);
+        var id = teams.getFirst().getFirst();
+        assertTrue(round.queueWaveRespawn(id, 211));
+        int due = round.seat(id).waveRespawnAt();
+        round.connect(id, false, 211);
+        assertFalse(round.queueWaveRespawn(id, 212));
+        round.advance(due - 1);
+        if (early) {
+            round.connect(id, true, due - 1);
+            assertEquals(State.QUEUED, round.seat(id).state());
+        }
+        round.advance(due);
+        if (!early) round.connect(id, true, due + 1);
+        round.advance(due + 2);
+        assertEquals(State.ACTIVE, round.seat(id).state());
+        assertEquals(1, round.seat(id).returns());
+        round.forfeit(id);
+        round.connect(id, true, 0);
+        assertEquals(State.OUT, round.seat(id).state());
+    }
+
     private List<Integer> ids(int n) {
         return IntStream.rangeClosed(1, n).boxed().toList();
     }

@@ -823,7 +823,9 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         if (match != null) glows().clearGlowTarget(player, glows().allGlowViewers(match));
 
         if (stage() != GameStageEnum.PROGRESS) return;
-        if (!isChaser(player)) {
+        if (!isChaser(player)
+                && match != null
+                && !match.getPlayerSurviveTimes().containsKey(player.getUniqueId())) {
             audience.message(
                     ParkourTagMessages.PARKOUR_TAG_PLAYER_LEAVE.replace(
                             "%player%", CoreMessages.formatPlayerName(plugin, player)));
@@ -867,7 +869,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        respawns.deferElimination(player, spectatorSpawn(), false);
+        respawns.eliminate(player, spectatorSpawn());
     }
 
     @Override

@@ -25,6 +25,35 @@ class WorkerCountdownRecoveryTest {
         return plugin;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void asynchronousRevivalAdmitsOnlyTheOriginalLiveConnection(boolean replaced) {
+        var registry = mock(WorkerMatchRegistry.class);
+        var plugin = plugin();
+        when(plugin.isEnabled()).thenReturn(true);
+        var listener = new WorkerListener(plugin, registry);
+        var player = mock(Player.class, RETURNS_DEEP_STUBS);
+        var id = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(id);
+        when(player.getServer().getPlayer(id)).thenReturn(player);
+        when(player.isOnline()).thenReturn(true);
+        when(player.isDead()).thenReturn(true);
+        var callback = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        when(player.getScheduler().execute(eq(plugin), callback.capture(), any(), eq(1L)))
+                .thenReturn(true);
+        listener.onJoin(
+                new org.bukkit.event.player.PlayerJoinEvent(
+                        player, (net.kyori.adventure.text.Component) null));
+        verify(player.spigot()).respawn();
+        verify(registry, never()).onJoin(any());
+        verify(player, never()).getInventory();
+        if (replaced) when(player.getServer().getPlayer(id)).thenReturn(mock(Player.class));
+        when(player.isDead()).thenReturn(false);
+        when(player.getHealth()).thenReturn(20D);
+        callback.getValue().run();
+        verify(registry, times(replaced ? 0 : 1)).onJoin(player);
+    }
+
     @Test
     void lateChannelRegistrationRefreshesOnlyTheTestConnection() {
         var registry = mock(WorkerMatchRegistry.class);

@@ -342,7 +342,8 @@ public final class WorkerMatchRegistry {
             return;
         }
         var current = plugin.getServer().getPlayer(player.getUniqueId());
-        if (current == null || current == player) returnRouter.cancel(player.getUniqueId());
+        if (current != null && current != player) return;
+        returnRouter.cancel(player.getUniqueId());
         progressChecks.cancel(player);
         WorkerMatchSession session;
         synchronized (this) {

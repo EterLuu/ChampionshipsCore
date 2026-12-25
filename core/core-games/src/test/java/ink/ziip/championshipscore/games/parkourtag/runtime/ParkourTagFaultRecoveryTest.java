@@ -59,7 +59,7 @@ class ParkourTagFaultRecoveryTest {
     }
 
     @Test
-    void escapeeDeathRecordsLossBeforeSchedulingSpectatorLanding() throws Exception {
+    void escapeeDeathRecordsLossBeforeImmediateSpectatorLanding() throws Exception {
         doReturn(GameStageEnum.PROGRESS).when(session).stage();
         doReturn(false).when(session).isChaser(player);
         doNothing().when(session).handleEscapeeQuit(player);
@@ -71,7 +71,8 @@ class ParkourTagFaultRecoveryTest {
         respawn();
         var order = inOrder(session, respawns);
         order.verify(session).handleEscapeeQuit(player);
-        order.verify(respawns).deferElimination(player, spot, false);
+        order.verify(respawns).eliminate(player, spot);
+        verify(respawns, never()).deferElimination(any(), any(), anyBoolean());
         verify(session, never()).giveItemToPlayer(player);
     }
 }

@@ -116,6 +116,7 @@ class SpectatorProtocolGatewayTest {
     }
 
     private static final class Api extends PacketEventsAPI<Object> {
+        final Map<UUID, User> users = new HashMap<>();
         final List<Object> packets = new ArrayList<>();
 
         @Override
@@ -123,6 +124,8 @@ class SpectatorProtocolGatewayTest {
             return proxy(
                     PlayerManager.class,
                     (self, method, args) -> {
+                        if (method.getName().equals("getUser"))
+                            return users.get(((Player) args[0]).getUniqueId());
                         packets.add(args[1]);
                         return null;
                     });
@@ -255,11 +258,27 @@ class SpectatorProtocolGatewayTest {
     void start() {
         PacketEvents.setAPI(api);
         var manager = proxy(org.bukkit.plugin.PluginManager.class, (self, method, args) -> null);
+        var global = mock(io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler.class);
+        doAnswer(
+                        call -> {
+                            java.util.function.Consumer<
+                                            io.papermc.paper.threadedregions.scheduler
+                                                    .ScheduledTask>
+                                    run = call.getArgument(1);
+                            tasks.add(() -> run.accept(null));
+                            return null;
+                        })
+                .when(global)
+                .runDelayed(any(), any(), anyLong());
         var server =
                 proxy(
                         org.bukkit.Server.class,
                         (self, method, args) ->
-                                method.getName().equals("getPluginManager") ? manager : List.of());
+                                switch (method.getName()) {
+                                    case "getPluginManager" -> manager;
+                                    case "getGlobalRegionScheduler" -> global;
+                                    default -> List.of();
+                                });
         var plugin =
                 proxy(
                         org.bukkit.plugin.Plugin.class,
@@ -277,6 +296,7 @@ class SpectatorProtocolGatewayTest {
                         api.packets.add(packet);
                     }
                 };
+        api.users.put(viewerId, viewer);
         player = player(viewerId, 1, org.bukkit.GameMode.SPECTATOR);
         gateway.onJoin(new PlayerJoinEvent(player, (Component) null));
         target = player(targetId, 2, org.bukkit.GameMode.ADVENTURE);
@@ -718,6 +738,107 @@ class SpectatorProtocolGatewayTest {
             snapshots.verifyNoInteractions();
             tasks.removeFirst().run();
             snapshots.verify(() -> PlayerTrackingSnapshot.capture(target, player));
+            assertSuppressed(false);
+        }
+    }
+
+    private void quit(Player player) {
+        gateway.onQuit(
+                new org.bukkit.event.player.PlayerQuitEvent(
+                        player,
+                        (Component) null,
+                        org.bukkit.event.player.PlayerQuitEvent.QuitReason.DISCONNECTED));
+    }
+
+    @Test
+    void quitDuringBlinkCannotBlackHoleRecycledEntityOrNewConnection() {
+        try (var bukkit = mockStatic(Bukkit.class);
+                var snapshots = mockStatic(PlayerTrackingSnapshot.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+            teleport(5);
+            assertSuppressed(true);
+            var old = target;
+            quit(old);
+            target = player(targetId, 3, org.bukkit.GameMode.ADVENTURE);
+            gateway.onJoin(new PlayerJoinEvent(target, (Component) null));
+            gateway.onJoin(
+                    new PlayerJoinEvent(
+                            player(UUID.randomUUID(), 2, org.bukkit.GameMode.ADVENTURE),
+                            (Component) null));
+            quit(old);
+            tasks.removeFirst().run();
+            snapshots.verifyNoInteractions();
+            assertSuppressed(false);
+            var move =
+                    new Sent(
+                            Server.ENTITY_RELATIVE_MOVE,
+                            viewer,
+                            new WrapperPlayServerEntityRelativeMove(3, .25, 0, 0, true));
+            gateway.onPacketSend(move);
+            assertFalse(move.isCancelled());
+        }
+    }
+
+    @Test
+    void viewerReplacedDuringBlinkDropsOldRowAndLateDisconnect() {
+        try (var bukkit = mockStatic(Bukkit.class);
+                var snapshots = mockStatic(PlayerTrackingSnapshot.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+            teleport(5);
+            assertSuppressed(true);
+            var old = player;
+            quit(old);
+            player = player(viewerId, 4, org.bukkit.GameMode.ADVENTURE);
+            var oldUser = viewer;
+            viewer =
+                    new User(
+                            null,
+                            ConnectionState.PLAY,
+                            ClientVersion.V_26_3,
+                            new UserProfile(viewerId, "viewer"));
+            api.users.put(viewerId, viewer);
+            gateway.onJoin(new PlayerJoinEvent(player, (Component) null));
+            gateway.onUserDisconnect(
+                    new com.github.retrooper.packetevents.event.UserDisconnectEvent(oldUser));
+            quit(old);
+            tasks.removeFirst().run();
+            assertSuppressed(false);
+            gateway.setVisible(viewerId, targetId, false);
+            assertSuppressed(true);
+            snapshots.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void abruptChannelClosePurgesViewerWithoutBukkitQuit() {
+        gateway.setVisible(viewerId, targetId, false);
+        assertSuppressed(true);
+        gateway.onUserDisconnect(
+                new com.github.retrooper.packetevents.event.UserDisconnectEvent(viewer));
+        tasks.removeFirst().run();
+        assertSuppressed(false);
+    }
+
+    @Test
+    void concurrentHideAndRetireLeaveNoSuppression() throws Exception {
+        for (int i = 0; i < 40; i++) {
+            var old = target;
+            var ready = new java.util.concurrent.CyclicBarrier(2);
+            var thread =
+                    java.util.concurrent.CompletableFuture.runAsync(
+                            () -> {
+                                try {
+                                    ready.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                                } catch (Exception e) {
+                                    throw new AssertionError(e);
+                                }
+                                gateway.setVisible(viewerId, targetId, false);
+                            });
+            ready.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            quit(old);
+            thread.join();
+            target = player(targetId, 2, org.bukkit.GameMode.ADVENTURE);
+            gateway.onJoin(new PlayerJoinEvent(target, (Component) null));
             assertSuppressed(false);
         }
     }

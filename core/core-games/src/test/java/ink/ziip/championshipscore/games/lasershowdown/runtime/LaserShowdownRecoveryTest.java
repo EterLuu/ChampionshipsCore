@@ -5,6 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.field;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
@@ -31,6 +32,46 @@ import java.lang.reflect.*;
 import java.util.*;
 
 class LaserShowdownRecoveryTest {
+    @Test
+    void rejoinWaitsHiddenThenMovesBeforeEquippingExactlyOnce() throws Exception {
+        try (Fixture f = new Fixture();
+                var messages =
+                        mockStatic(
+                                ink.ziip.championshipscore.games.laser.presentation
+                                        .LaserCombatMessages.class)) {
+            var respawns =
+                    mock(
+                            ink.ziip.championshipscore.core.game.framework.RespawnAndSpectateTrait
+                                    .class);
+            set(
+                    f.area,
+                    "kits",
+                    mock(
+                            ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait
+                                    .class));
+            set(f.area, "respawns", respawns);
+            doAnswer(
+                            invocation -> {
+                                f.mode = GameMode.SPECTATOR;
+                                return null;
+                            })
+                    .when(respawns)
+                    .eliminate(f.player, null);
+            f.state.die(100);
+            set(f.area, "laserTick", 179);
+            f.area.handlePlayerJoin(f.player);
+            assertEquals(GameMode.SPECTATOR, f.mode);
+            assertEquals(0, f.area.presentations);
+            f.mode = GameMode.ADVENTURE;
+            set(f.area, "laserTick", 181);
+            f.area.handlePlayerJoin(f.player);
+            assertEquals(GameMode.SPECTATOR, f.area.modeWhenMoved);
+            assertEquals(GameMode.ADVENTURE, f.mode);
+            assertEquals(1, f.area.presentations);
+            assertNull(f.state.respawnAt());
+        }
+    }
+
     @Test
     void boundaryReturnPreservesHealthAmmoProtectionAndLife() throws Exception {
         try (Fixture f = new Fixture()) {
@@ -217,6 +258,11 @@ class LaserShowdownRecoveryTest {
         boolean rejectMove;
 
         @Override
+        public boolean notInPlayerArena(Player player, Location location) {
+            return false;
+        }
+
+        @Override
         void presentRespawn(Player player) {
             presentations++;
         }
@@ -264,7 +310,11 @@ class LaserShowdownRecoveryTest {
                                                     mode = (GameMode) a[0];
                                                     yield null;
                                                 }
-                                                case "setVelocity", "setFallDistance" -> null;
+                                                case "setVelocity",
+                                                        "setFallDistance",
+                                                        "setLevel",
+                                                        "getLocation" ->
+                                                        null;
                                                 default ->
                                                         throw new AssertionError(
                                                                 "Unexpected recovery mutation: "

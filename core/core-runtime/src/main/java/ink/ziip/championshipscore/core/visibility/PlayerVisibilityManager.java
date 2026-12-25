@@ -366,8 +366,19 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
-        UUID playerId = event.getPlayer().getUniqueId();
+        Player player = event.getPlayer();
+        UUID playerId = player.getUniqueId();
         reconcilePlayer(playerId);
+        long expected = generation;
+        Bukkit.getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (loaded
+                                    && expected == generation
+                                    && Bukkit.getPlayer(playerId) == player
+                                    && player.isOnline()) reconcilePlayer(playerId);
+                        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

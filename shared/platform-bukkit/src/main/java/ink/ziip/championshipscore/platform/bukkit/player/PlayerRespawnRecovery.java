@@ -64,6 +64,10 @@ public final class PlayerRespawnRecovery implements AutoCloseable {
                 pending.compute(
                         id,
                         (key, previous) -> {
+                            // A late event from a previous connection must not replace
+                            // a pending request already owned by the new body.
+                            if (closed || plugin.getServer().getPlayer(id) != player)
+                                return previous;
                             if (!replace
                                     && previous != null
                                     && previous.player == player
@@ -71,6 +75,8 @@ public final class PlayerRespawnRecovery implements AutoCloseable {
                             old[0] = previous;
                             return next;
                         });
+        if (selected == null || selected.player != player || closed && selected != next)
+            return CompletableFuture.completedFuture(false);
         if (selected != next) return selected.result;
         if (old[0] != null) old[0].result.complete(false);
         next.result.whenComplete(

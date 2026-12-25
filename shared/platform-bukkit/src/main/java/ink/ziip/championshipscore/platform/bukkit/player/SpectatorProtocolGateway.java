@@ -42,8 +42,10 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     // Identity is the request token. A later teleport supersedes any pending snapshot.
     private static final class Reveal {
         final boolean blink;
+        final Connection target;
 
-        Reveal(boolean blink) {
+        Reveal(Connection target, boolean blink) {
+            this.target = target;
             this.blink = blink;
         }
     }
@@ -57,6 +59,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     private static final class Connection {
         final UUID id;
         final Player player;
+        final com.github.retrooper.packetevents.protocol.player.User user;
         final Map<Integer, Reveal> reveals = new ConcurrentHashMap<>();
         volatile int entityId;
         volatile Mode mode = new Mode(false, false);
@@ -69,6 +72,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
 
         Connection(Player player) {
             this.player = player;
+            user = PacketEvents.getAPI().getPlayerManager().getUser(player);
             id = player.getUniqueId();
             entityId = player.getEntityId();
         }
@@ -81,6 +85,9 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     private final Map<UUID, Connection> connections = new ConcurrentHashMap<>();
     private final Map<Integer, Connection> entities = new ConcurrentHashMap<>();
     private final Map<UUID, Object> joining = new ConcurrentHashMap<>();
+    // Serialize changes spanning both indexes, matrix rows and pending snapshots.
+    // Never wait for a region or call packet/Bukkit code while holding this lock.
+    private final Object lifecycle = new Object();
     private final VisibilityMatrix visibility = new VisibilityMatrix();
     private final Set<Connection> changed = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean queued = new AtomicBoolean();
@@ -190,6 +197,10 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
 
     private boolean blocked(UUID viewer, Connection connection, int id) {
         var pending = connection == null ? null : connection.reveals.get(id);
+        if (pending != null && entities.get(id) != pending.target) {
+            connection.reveals.remove(id, pending);
+            pending = null;
+        }
         return pending != null && pending.blink || visibility.hidden(viewer, id);
     }
 
@@ -309,25 +320,62 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
 
     private void connect(Player player) {
         var connection = new Connection(player);
-        var previous = connections.put(connection.id, connection);
-        if (previous != null) retire(previous);
-        entities.put(connection.entityId, connection);
         connection.menu = readOnlyMenu.test(player.getOpenInventory().getTopInventory());
+        boolean spectator = gameSpectatorScope.test(connection.id);
+        synchronized (lifecycle) {
+            if (closed) return;
+            var previous = connections.get(connection.id);
+            if (previous != null && previous.player == player) return;
+            if (previous != null) retire(previous);
+            var recycled = entities.get(connection.entityId);
+            if (recycled != null) retire(recycled);
+            // Seed privacy before the first tracking packet. On Folia the complete
+            // policy pass runs later, on each viewer's own entity scheduler.
+            for (var other : connections.values()) {
+                if (spectator && !other.mode.scope())
+                    visibility.change(other.id, connection.entityId, false);
+                if (!spectator && other.mode.scope())
+                    visibility.change(connection.id, other.entityId, false);
+            }
+            connection.mode = new Mode(spectator, false);
+            entities.put(connection.entityId, connection);
+            connections.put(connection.id, connection);
+        }
         refreshSpectatorScope(player);
         joining.remove(connection.id);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         var connection = connection(event.getPlayer());
-        if (connection != null && connections.remove(connection.id, connection)) retire(connection);
+        if (connection != null) retire(connection);
+    }
+
+    @Override
+    public void onUserDisconnect(UserDisconnectEvent event) {
+        var user = event.getUser();
+        UUID id = user.getUUID();
+        if (closed || id == null) return;
+        var leaving = connections.get(id);
+        if (leaving == null || leaving.user != user) return;
+        // A channel can close before the region runs its quit listeners. Give Bukkit
+        // the first chance to finish, and never retire a replacement by UUID alone.
+        try {
+            scheduler.runGlobalLater(() -> retire(leaving), 1L);
+        } catch (org.bukkit.plugin.IllegalPluginAccessException stopped) {
+            retire(leaving);
+        }
     }
 
     private void retire(Connection connection) {
-        entities.remove(connection.entityId, connection);
-        visibility.disconnect(connection.id, connection.entityId);
-        changed.remove(connection);
-        invalidateReveals(connection);
+        synchronized (lifecycle) {
+            if (!connections.remove(connection.id, connection)) return;
+            entities.remove(connection.entityId, connection);
+            visibility.disconnect(connection.id, connection.entityId);
+            changed.remove(connection);
+            connection.controls = null;
+            invalidateReveals(connection);
+        }
     }
 
     private void invalidateReveals(Connection connection) {
@@ -384,17 +432,22 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         recache(event.getPlayer());
     }
 
-    private void recache(Player player) {
+    public void recache(Player player) {
         var connection = connection(player);
         if (connection == null) return;
-        invalidateReveals(connection);
-        int previous = connection.entityId;
         int next = player.getEntityId();
-        if (previous != next) {
-            entities.remove(previous, connection);
-            connection.entityId = next;
-            entities.put(next, connection);
-            visibility.replace(previous, next);
+        synchronized (lifecycle) {
+            if (!current(connection)) return;
+            int previous = connection.entityId;
+            if (previous != next) {
+                invalidateReveals(connection);
+                var recycled = entities.get(next);
+                if (recycled != null) retire(recycled);
+                entities.remove(previous, connection);
+                connection.entityId = next;
+                visibility.replace(previous, next);
+                entities.put(next, connection);
+            }
         }
         refreshSpectatorScope(player);
         if (isProjectedSpectator(connection.id)) refresh(connection);
@@ -402,8 +455,10 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
 
     /** Coalesce simultaneous role changes. Native metadata packets carry later potion changes. */
     private void refresh(Connection connection) {
-        if (closed) return;
-        changed.add(connection);
+        synchronized (lifecycle) {
+            if (!current(connection)) return;
+            changed.add(connection);
+        }
         if (!plugin.isEnabled()) return;
         if (queued.compareAndSet(false, true)) scheduler.runGlobal(this::flush);
     }
@@ -478,20 +533,25 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         var viewer = connections.get(viewerId);
         var target = connections.get(targetId);
         if (closed || viewer == null || target == null || viewer == target) return;
-        int id = target.entityId;
-        if (!visibility.change(viewerId, id, visible)) return;
-        if (visible) reveal(viewer, target, scheduler, false);
-        else {
-            viewer.reveals.remove(id);
-            send(viewer.player, new WrapperPlayServerDestroyEntities(id));
+        int id;
+        synchronized (lifecycle) {
+            if (!current(viewer) || !current(target)) return;
+            id = target.entityId;
+            if (!visibility.change(viewerId, id, visible)) return;
+            if (!visible) viewer.reveals.remove(id);
         }
+        if (visible) reveal(viewer, target, scheduler, false);
+        else if (current(viewer) && entities.get(id) == target)
+            send(viewer.player, new WrapperPlayServerDestroyEntities(id));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onUntrack(PlayerUntrackEntityEvent event) {
         var viewer = connection(event.getPlayer());
         if (viewer != null && event.getEntity() instanceof Player target)
-            viewer.reveals.remove(target.getEntityId());
+            viewer.reveals.computeIfPresent(
+                    target.getEntityId(),
+                    (id, reveal) -> reveal.target.player == target ? null : reveal);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -530,12 +590,19 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         var target = connection(player);
         if (target == null) return NO_BLINK;
         int id = target.entityId;
-        var request = new Reveal(true);
+        var request = new Reveal(target, true);
         var viewers = new ArrayList<Connection>();
         for (Player tracked : target.player.getTrackedBy()) {
             var viewer = connection(tracked);
-            if (viewer == null || viewer == target || visibility.hidden(viewer.id, id)) continue;
-            var previous = viewer.reveals.put(id, request);
+            if (viewer == null || viewer == target) continue;
+            Reveal previous;
+            synchronized (lifecycle) {
+                if (!current(viewer)
+                        || !current(target)
+                        || target.entityId != id
+                        || visibility.hidden(viewer.id, id)) continue;
+                previous = viewer.reveals.put(id, request);
+            }
             viewers.add(viewer);
             if (previous == null || !previous.blink)
                 owned(
@@ -581,8 +648,15 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     private void reveal(
             Connection viewer, Connection target, PlatformScheduler owner, boolean cleanup) {
         int id = target.entityId;
-        var request = new Reveal(false);
-        viewer.reveals.put(id, request);
+        var request = new Reveal(target, false);
+        synchronized (lifecycle) {
+            if (!cleanup
+                    && (!current(viewer)
+                            || !current(target)
+                            || target.entityId != id
+                            || visibility.hidden(viewer.id, id))) return;
+            if (viewer.reveals.putIfAbsent(id, request) != null) return;
+        }
         owned(
                 owner,
                 target.player,
@@ -700,8 +774,10 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     }
 
     public void close(PlatformScheduler cleanup) {
-        if (closed) return;
-        closed = true;
+        synchronized (lifecycle) {
+            if (closed) return;
+            closed = true;
+        }
         PacketEvents.getAPI().getEventManager().unregisterListener(this);
         HandlerList.unregisterAll(this);
         // A role may have been released during disable, after the last scheduled flush.

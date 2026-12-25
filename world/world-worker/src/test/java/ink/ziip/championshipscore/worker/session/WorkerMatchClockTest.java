@@ -85,6 +85,8 @@ class WorkerMatchClockTest {
                                     case "getGameMode" -> mode;
                                     case "getLocation" -> new org.bukkit.Location(null, 0, 64, 0);
                                     case "isOnline" -> true;
+                                    case "isDead" -> false;
+                                    case "getHealth" -> 20D;
                                     case "getScheduler" -> entity;
                                     default -> throw new AssertionError(m.getName());
                                 });

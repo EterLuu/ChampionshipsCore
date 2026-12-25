@@ -173,6 +173,8 @@ class TestTelemetryPublisherTest {
         Player human = mock(Player.class);
         when(bot.getUniqueId()).thenReturn(botId);
         when(bot.isOnline()).thenReturn(true);
+        when(bot.getGameMode()).thenReturn(org.bukkit.GameMode.ADVENTURE);
+        when(bot.getInventory()).thenReturn(mock(org.bukkit.inventory.PlayerInventory.class));
         when(bot.getName()).thenReturn("autobot00");
         when(human.getUniqueId()).thenReturn(humanId);
         when(human.isOnline()).thenReturn(true);
@@ -201,6 +203,7 @@ class TestTelemetryPublisherTest {
             String lobbyJson = new String(payload.getAllValues().get(0), StandardCharsets.UTF_8);
             assertTrue(lobbyJson.contains("\"game\":\"event\""));
             assertTrue(lobbyJson.contains("\"phase\":\"VOTING\""));
+            assertTrue(lobbyJson.contains("\"mode\":\"ADVENTURE\""));
             String matchJson = new String(payload.getAllValues().get(1), StandardCharsets.UTF_8);
             assertTrue(matchJson.contains("\"game\":\"battlebox\""));
             assertTrue(matchJson.contains("\"phase\":\"PROGRESS\""));
@@ -234,6 +237,8 @@ class TestTelemetryPublisherTest {
             sides.add(team);
             when(bot.getUniqueId()).thenReturn(id);
             when(bot.isOnline()).thenReturn(true);
+            when(bot.getGameMode()).thenReturn(org.bukkit.GameMode.ADVENTURE);
+            when(bot.getInventory()).thenReturn(mock(org.bukkit.inventory.PlayerInventory.class));
             when(team.isBotTeam()).thenReturn(true);
             when(team.getMembers()).thenReturn(java.util.Set.of(id));
             when(teams.getTeamByPlayer(id)).thenReturn(team);

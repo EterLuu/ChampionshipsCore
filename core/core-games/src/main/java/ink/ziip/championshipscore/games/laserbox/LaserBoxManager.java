@@ -115,6 +115,15 @@ public final class LaserBoxManager
                 c -> LaserBoxSession.venue(c, index),
                 LaserBoxSession::new) {
             @Override
+            protected boolean restoreIntroductionParticipant(Player player) {
+                if (!(activeSession() instanceof LaserBoxSession session)
+                        || !session.isIntroductionCombat()) return false;
+                session.handlePlayerJoin(player);
+                replayIntroductionTo(player);
+                return true;
+            }
+
+            @Override
             protected Location resolveParticipantIntroductionSpawn(Player player) {
                 if (activeSession() instanceof LaserBoxSession session
                         && session.isIntroductionCombat())
