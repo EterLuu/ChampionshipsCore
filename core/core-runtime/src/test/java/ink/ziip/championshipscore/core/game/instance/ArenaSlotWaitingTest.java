@@ -278,6 +278,7 @@ class ArenaSlotWaitingTest {
             set(plugin, "loaded", true);
             set(plugin, "isEnabled", true);
             set(manager, "spectatorManager", spectators);
+            state.when(() -> PlayerStateService.revive(player, null)).thenReturn(true);
             state.when(() -> PlayerStateService.disableFlight(player)).thenCallRealMethod();
             when(spectators.isGameSpectator(id)).thenAnswer(ignored -> managed);
             doReturn(area).when(spectators).areaOf(id);

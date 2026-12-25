@@ -48,6 +48,7 @@ public class ParticipantRecovery {
     /** Only the shared phases intercept joins. Active game mechanics own all other restores. */
     public boolean rejoin(Player player) {
         if (!current(player, area.captureGameGeneration(), false)) return false;
+        if (!PlayerStateService.revive(player, area.plugin.getPlayerPackets())) return true;
         if (results()) {
             waitAtArena(player);
             CoreMessages.sendActionBar(
@@ -167,6 +168,7 @@ public class ParticipantRecovery {
         }
         forRoster(
                 player -> {
+                    PlayerStateService.markMatchState(player);
                     area.plugin
                             .getGameManager()
                             .getSpectatorManager()
@@ -288,16 +290,16 @@ public class ParticipantRecovery {
 
     void clear(Player player, boolean teleport) {
         releaseMatchState(player);
+        if (!PlayerStateService.revive(player, area.plugin.getPlayerPackets())) return;
         area.plugin.getGameManager().getSpectatorManager().resumeParticipant(player, area.slot());
         player.getInventory().clear();
         PlayerStateService.clearEffects(player);
-        PlayerStateService.disableFlight(player);
-        PlayerStateService.clearHazards(player);
-        player.setLevel(0);
-        player.setInvulnerable(false);
-        player.setCollidable(true);
-        if (teleport) teleportToLobby(player);
+        player.setInvisible(false);
         player.setGameMode(GameMode.ADVENTURE);
+        PlayerStateService.resetMovement(player);
+        PlayerStateService.resetExperience(player);
+        if (teleport) teleportToLobby(player);
+        if (player.getGameMode() == GameMode.ADVENTURE) PlayerStateService.restored(player);
         area.onParticipantCleared(player);
         var teams = area.plugin.getTeamManager();
         if (teams != null) teams.restoreLobbyCollision(player);

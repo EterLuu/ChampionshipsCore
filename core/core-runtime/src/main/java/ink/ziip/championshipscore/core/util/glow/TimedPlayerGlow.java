@@ -18,9 +18,10 @@ public final class TimedPlayerGlow {
     }
 
     public void show(Player viewer, Collection<Player> targets, long ticks) {
-        clearViewer(viewer.getUniqueId());
+        UUID viewerId = viewer.getUniqueId();
+        clearViewer(viewerId);
         Reveal reveal = new Reveal(viewer);
-        reveals.put(viewer.getUniqueId(), reveal);
+        reveals.put(viewerId, reveal);
         for (Player target : targets) {
             if (target == viewer) continue;
             reveal.targets.add(target.getUniqueId());
@@ -31,8 +32,7 @@ public final class TimedPlayerGlow {
                         .runTaskLater(
                                 plugin,
                                 () -> {
-                                    if (reveals.get(viewer.getUniqueId()) == reveal)
-                                        clearViewer(viewer.getUniqueId());
+                                    if (reveals.get(viewerId) == reveal) clearViewer(viewerId);
                                 },
                                 ticks);
     }
@@ -41,8 +41,9 @@ public final class TimedPlayerGlow {
         clearViewer(player);
         Player target = Bukkit.getPlayer(player);
         for (Reveal reveal : reveals.values()) {
-            if (reveal.targets.remove(player) && target != null && reveal.connected())
-                plugin.getGlowingEntities().unsetGlowing(target, reveal.viewer);
+            Player viewer = reveal.connectedViewer();
+            if (reveal.targets.remove(player) && target != null && viewer != null)
+                plugin.getGlowingEntities().unsetGlowing(target, viewer);
         }
     }
 
@@ -54,24 +55,28 @@ public final class TimedPlayerGlow {
         Reveal reveal = reveals.remove(id);
         if (reveal == null) return;
         if (reveal.task != null) reveal.task.cancel();
-        if (!reveal.connected()) return;
+        Player viewer = reveal.connectedViewer();
+        if (viewer == null) return;
         for (UUID targetId : reveal.targets) {
             Player target = Bukkit.getPlayer(targetId);
-            if (target != null) plugin.getGlowingEntities().unsetGlowing(target, reveal.viewer);
+            if (target != null) plugin.getGlowingEntities().unsetGlowing(target, viewer);
         }
     }
 
     private static final class Reveal {
-        final Player viewer;
+        final java.lang.ref.WeakReference<Player> viewer;
         final Set<UUID> targets = new HashSet<>();
         BukkitTask task;
 
         Reveal(Player viewer) {
-            this.viewer = viewer;
+            this.viewer = new java.lang.ref.WeakReference<>(viewer);
         }
 
-        boolean connected() {
-            return Bukkit.getPlayer(viewer.getUniqueId()) == viewer;
+        Player connectedViewer() {
+            Player player = viewer.get();
+            return player != null && Bukkit.getPlayer(player.getUniqueId()) == player
+                    ? player
+                    : null;
         }
     }
 }

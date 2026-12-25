@@ -44,6 +44,7 @@ public final class SpectatorStateService {
     }
 
     public static void apply(Player player, boolean nightVision) {
+        PlayerStateService.markMatchState(player);
         if (player.isInsideVehicle()) player.leaveVehicle();
         if (player.getGameMode() != GameMode.SPECTATOR) player.setGameMode(GameMode.SPECTATOR);
         if (player.getSpectatorTarget() != null) player.setSpectatorTarget(null);
@@ -67,6 +68,10 @@ public final class SpectatorStateService {
 
     public static void clear(Player player) {
         player.removePotionEffect(PotionEffectType.NIGHT_VISION);
+        resetFlags(player);
+    }
+
+    static void resetFlags(Player player) {
         player.setFlying(false);
         player.setAllowFlight(false);
         player.setCollidable(true);

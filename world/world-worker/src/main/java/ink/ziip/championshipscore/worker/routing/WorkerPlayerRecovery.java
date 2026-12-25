@@ -75,6 +75,12 @@ public final class WorkerPlayerRecovery implements AutoCloseable {
     public void left(Player player) {
         respawns.cancel(player);
         UUID id = player.getUniqueId();
+        // Native revival chooses the current bed, anchor or world spawn. Never
+        // undo that placement by restoring coordinates from a previous body.
+        if (PlayerStateService.needsRespawn(player)) {
+            saved.remove(id);
+            return;
+        }
         var location = player.getLocation().clone();
         var world = location.getWorld();
         if (world == null || !session.worlds().ownsWorldName(world.getName())) return;
@@ -195,7 +201,10 @@ public final class WorkerPlayerRecovery implements AutoCloseable {
         if (session.runtime().survivalRecovery()) {
             // Survival state and inventory are still their own. In particular, reconnects
             // must not reset health, consume a second anchor charge or release a frozen hunter.
-            if (player.isDead()) return CompletableFuture.completedFuture(true);
+            if (PlayerStateService.needsRespawn(player))
+                return CompletableFuture.completedFuture(false);
+            if (last == null && session.worlds().triad().contains(player.getWorld()))
+                return CompletableFuture.completedFuture(true);
             if (last == null
                     || last.getWorld() == null
                     || !session.worlds().triad().contains(last.getWorld()))

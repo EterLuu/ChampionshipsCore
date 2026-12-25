@@ -85,6 +85,19 @@ class DailyTestOwnershipTest {
     }
 
     @Test
+    void formalBotDoesNotAcquireDailyCompassWhileAuthenticationSettles() throws Exception {
+        try (var f = new Fixture()) {
+            var item = DailyManager.class.getDeclaredMethod("canReceiveLobbyItem", Player.class);
+            item.setAccessible(true);
+            assertEquals(true, item.invoke(f.daily, f.ordinary));
+            f.plugin.onFormalBotPreJoin(f.ordinaryId, "autobot00");
+            assertEquals(false, item.invoke(f.daily, f.ordinary));
+            f.plugin.onFormalBotLoginConfirmed(f.ordinary);
+            assertEquals(false, item.invoke(f.daily, f.ordinary));
+        }
+    }
+
+    @Test
     void preparingTestMemberKeepsItsTeamAndCannotReceiveDailyItemOrPartyInvites() throws Exception {
         try (var f = new Fixture()) {
             var sync = DailyManager.class.getDeclaredMethod("syncLobbyIdentity", Player.class);

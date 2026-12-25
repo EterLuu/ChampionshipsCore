@@ -596,7 +596,9 @@ public final class DailyManager extends BaseManager {
     }
 
     private boolean canReceiveLobbyItem(@NotNull Player player) {
-        return availableInLobby(player.getUniqueId());
+        // AuthBridge can confirm a formal bot after the first lobby item pass.
+        return !plugin.isPreJoinedOrConfirmedBot(player.getUniqueId())
+                && availableInLobby(player.getUniqueId());
     }
 
     /** Reconciles lobby-owned presentation after another lifecycle takes or releases a player. */

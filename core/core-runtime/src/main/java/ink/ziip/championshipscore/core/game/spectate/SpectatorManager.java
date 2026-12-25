@@ -15,6 +15,7 @@ import ink.ziip.championshipscore.core.gui.PlayerListMenuConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
+import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorSnapshot;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
@@ -415,9 +416,9 @@ public final class SpectatorManager extends BaseManager implements Listener {
                         plugin,
                         () -> {
                             UUID uuid = player.getUniqueId();
-                            if (player.isOnline()
-                                    && Bukkit.getPlayer(uuid) == player
-                                    && currentSession(uuid, expected)) {
+                            if (!player.isOnline() || Bukkit.getPlayer(uuid) != player || !loaded)
+                                return;
+                            if (currentSession(uuid, expected)) {
                                 applyPresentation(player);
                                 // Vanilla respawn can put an eliminated spectator in the lobby.
                                 // Reuse the guarded spectator route, including formal round holds.
@@ -542,19 +543,24 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(@NotNull PlayerJoinEvent event) {
-        UUID uuid = event.getPlayer().getUniqueId();
+        Player player = event.getPlayer();
+        UUID uuid = player.getUniqueId();
+        var expected = sessions.get(uuid);
+        if (!currentSession(uuid, expected)
+                || !PlayerStateService.revive(player, plugin.getPlayerPackets())) return;
+        applyPresentation(player);
         Bukkit.getScheduler()
                 .runTask(
                         plugin,
                         () -> {
-                            if (!event.getPlayer().isOnline()
-                                    || Bukkit.getPlayer(uuid) != event.getPlayer()) return;
-                            if (currentSession(uuid, sessions.get(uuid)))
-                                applyPresentation(event.getPlayer());
+                            if (PlayerStateService.connected(player)
+                                    && currentSession(uuid, expected)
+                                    && !PlayerStateService.needsRespawn(player))
+                                applyPresentation(player);
                         });
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuit(@NotNull PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         inventoryRefresh.forget(uuid);
@@ -992,6 +998,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         clearPassiveState(player);
         if (restoreSnapshot && snapshot != null) {
             snapshot.restore(player);
+            PlayerStateService.restored(player);
             return;
         }
         // A damage or world transfer grace period must not become permanent lobby protection.
@@ -1000,6 +1007,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         player.setGameMode(GameMode.ADVENTURE);
         if (snapshot != null) snapshot.restoreFlags(player);
         clearLobbyFlags(player);
+        if (player.getGameMode() == GameMode.ADVENTURE) PlayerStateService.restored(player);
         Boolean previousNoPhysics = participantNoPhysics.remove(player.getUniqueId());
         if (previousNoPhysics != null) player.setNoPhysics(previousNoPhysics);
     }

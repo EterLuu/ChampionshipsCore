@@ -197,11 +197,21 @@ async function runClients(settings, signal) {
   const offset = settings.startIndex - (settings.rosterStartIndex ?? settings.startIndex);
   const quitSpacingMs = 300;
   if (resident && offset > 0) await new Promise(resolve => setTimeout(resolve, offset * quitSpacingMs));
+  const draining = [];
   for (const state of states) {
     if (resident) await new Promise(resolve => setTimeout(resolve, quitSpacingMs));
     else if (settings.suite && state.active) await new Promise(resolve => setTimeout(resolve, 65));
-    state.client?.end();
+    const client = state.client;
+    if (resident && client?.socket && !client.socket.destroyed) {
+      // Let the proxy finish its half of the TCP close before a shard exits.
+      draining.push(new Promise(resolve => {
+        const timeout = setTimeout(resolve, 3000);
+        client.socket.once('close', () => { clearTimeout(timeout); resolve(); });
+      }));
+    }
+    client?.end();
   }
+  await Promise.all(draining);
   result.finishedAt = new Date().toISOString();
   eventLoop.disable();
   result.eventLoop = { meanMs: Number(eventLoop.mean) / 1e6, maxMs: Number(eventLoop.max) / 1e6,

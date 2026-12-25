@@ -427,34 +427,30 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         if (arrivedPlayers.contains(player.getUniqueId())) {
             plugin.getGameManager()
                     .getSpectatorManager()
-                    .scheduleParticipantSpectator(player, slot, spectatorSpawn(), false);
+                    .enterParticipantSpectator(player, slot, spectatorSpawn());
             return;
         }
-        player.teleport(startFor(player.getUniqueId()));
-        slot.scheduleParticipantRecovery(
-                player,
-                () -> {
-                    if (arrivedPlayers.contains(player.getUniqueId())) return;
-                    switch (config.getAreaType()) {
-                        case "BOAT" -> {
-                            player.setGameMode(GameMode.SURVIVAL);
-                            giveBoatToPlayer(player);
-                        }
-                        case "ROAD" -> {
-                            player.setGameMode(GameMode.SURVIVAL);
-                            giveRoadToolToPlayer(player);
-                        }
-                        case "ELYTRA" -> {
-                            player.setGameMode(GameMode.ADVENTURE);
-                            giveElytraToPlayer(player);
-                        }
-                        default -> {
-                            player.setGameMode(GameMode.ADVENTURE);
-                            giveTeamArmorToPlayer(player);
-                        }
-                    }
-                },
-                1L);
+        if (!player.teleport(startFor(player.getUniqueId()))
+                || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player)
+                || arrivedPlayers.contains(player.getUniqueId())) return;
+        switch (config.getAreaType()) {
+            case "BOAT" -> {
+                player.setGameMode(GameMode.SURVIVAL);
+                giveBoatToPlayer(player);
+            }
+            case "ROAD" -> {
+                player.setGameMode(GameMode.SURVIVAL);
+                giveRoadToolToPlayer(player);
+            }
+            case "ELYTRA" -> {
+                player.setGameMode(GameMode.ADVENTURE);
+                giveElytraToPlayer(player);
+            }
+            default -> {
+                player.setGameMode(GameMode.ADVENTURE);
+                giveTeamArmorToPlayer(player);
+            }
+        }
     }
 
     private void giveRoadToolsToAllPlayers() {

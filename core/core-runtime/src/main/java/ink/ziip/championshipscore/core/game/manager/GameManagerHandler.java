@@ -76,8 +76,9 @@ public class GameManagerHandler extends BaseListener {
                 .runTask(
                         plugin,
                         () -> {
-                            if (!inLobby(player)) return;
-                            player.spigot().respawn();
+                            if (!inLobby(player)
+                                    || !PlayerStateService.revive(
+                                            player, plugin.getPlayerPackets())) return;
                             if (!inLobby(player)) return;
                             if (!lobbyAvailable()) {
                                 warnLobbyUnavailable();
@@ -108,6 +109,28 @@ public class GameManagerHandler extends BaseListener {
     }
 
     void initializeOnlinePlayer(Player player) {
+        if (!PlayerStateService.revive(player, plugin.getPlayerPackets())) {
+            if (PlayerStateService.connected(player)) {
+                plugin.getServer()
+                        .getScheduler()
+                        .runTask(
+                                plugin,
+                                () -> {
+                                    if (plugin.isLoaded()
+                                            && PlayerStateService.connected(player)
+                                            && !PlayerStateService.needsRespawn(player)) {
+                                        initializeOnlinePlayer(player);
+                                    }
+                                });
+            }
+            return;
+        }
+        var visibility = plugin.getVisibilityManager();
+        if (visibility == null) admit(player);
+        else visibility.deferReconciliation(player.getUniqueId(), () -> admit(player));
+    }
+
+    private void admit(Player player) {
         UUID uuid = player.getUniqueId();
         if (plugin.getGameManager().restoreNextRoundHold(player)) {
             return;
@@ -122,6 +145,10 @@ public class GameManagerHandler extends BaseListener {
         ArenaSlot<?> baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
         if (baseArea != null) {
             plugin.getGameManager().getSpectatorManager().beforeParticipantJoin(player, baseArea);
+            PlayerStateService.markMatchState(player);
+            PlayerStateService.resetMovement(player);
+            if (SpectatorStateService.isSpectatorMode(player.getGameMode()))
+                player.setGameMode(GameMode.ADVENTURE);
             if (!baseArea.recovery().rejoin(player)) baseArea.handlePlayerJoin(player);
             // Rejoin may restore an elimination or an outstanding respawn cooldown.
             if (plugin.getGameManager().getBasePlayerArea(uuid) == baseArea) {
@@ -129,22 +156,24 @@ public class GameManagerHandler extends BaseListener {
             }
             return;
         }
-        // Native /gamemode spectator is not a match admission or a normal lobby return.
-        if (SpectatorStateService.isSpectatorMode(player.getGameMode())) return;
+        if (plugin.getPrepareSessionManager().isEditing(uuid)) return;
+        if (SpectatorStateService.isSpectatorMode(player.getGameMode())
+                && !PlayerStateService.hasMatchState(player)
+                && player.hasPermission("cc.admin")
+                && !plugin.isFormalBot(uuid)
+                && !plugin.isPreJoinedOrConfirmedBot(uuid)) return;
+        player.setGameMode(GameMode.ADVENTURE);
 
         // No current match owns the player. Drop stale items and effects from a previous run.
         player.getInventory().clear();
         PlayerStateService.clearEffects(player);
+        player.setInvisible(false);
         // A world worker may have routed the player before its entity-scheduled spectator cleanup
         // ran.  The lobby is the authoritative fallback, so never carry flight permission across
         // a server transfer even when the remote side lost that race.
-        PlayerStateService.disableFlight(player);
-        player.setInvulnerable(false);
-        player.setCollidable(true);
-        player.setNoPhysics(false);
-        player.setAffectsSpawning(true);
-        player.setCanPickupItems(true);
-        player.setSleepingIgnored(false);
+        PlayerStateService.resetMovement(player);
+        PlayerStateService.resetExperience(player);
+        if (player.getGameMode() == GameMode.ADVENTURE) PlayerStateService.restored(player);
 
         if (!lobbyAvailable()) {
             warnLobbyUnavailable();
@@ -160,8 +189,6 @@ public class GameManagerHandler extends BaseListener {
                                                 player, CCConfig.lobbyLocation()));
                             });
         }
-        // The lobby is always adventure, including reconnects that already spawned in its world.
-        player.setGameMode(GameMode.ADVENTURE);
     }
 
     /**

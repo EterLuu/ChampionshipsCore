@@ -92,7 +92,10 @@ class WorkerSpectatorCleanupTest {
                                             "getAffectsSpawning",
                                             "getCanPickupItems" ->
                                             true;
-                                    case "isInvulnerable", "hasNoPhysics", "isSleepingIgnored" ->
+                                    case "isInvulnerable",
+                                            "isMarkedInvulnerable",
+                                            "hasNoPhysics",
+                                            "isSleepingIgnored" ->
                                             false;
                                     case "isOnline" -> true;
                                     case "getAllowFlight", "isFlying" ->

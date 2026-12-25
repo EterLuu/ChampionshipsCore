@@ -815,7 +815,9 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
         retireParticipant(player.getUniqueId(), player);
         if (slot.notAreaPlayer(player)) return;
         // Before live play, a new connection joins the placement batch instead.
-        if (stage() == GameStageEnum.PROGRESS && containsWorld(player.getWorld())) {
+        if (stage() == GameStageEnum.PROGRESS
+                && !PlayerStateService.needsRespawn(player)
+                && containsWorld(player.getWorld())) {
             lastQuitLocations.put(player.getUniqueId(), player.getLocation());
         }
     }

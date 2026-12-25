@@ -201,8 +201,11 @@ public final class WorkerArrivals {
                 return CompletableFuture.completedFuture(false);
             teams.connected(player, snapshot);
         }
+        if (PlayerStateService.needsRespawn(player))
+            return CompletableFuture.completedFuture(false);
+        PlayerStateService.markMatchState(player);
         session.runtime().ready(player, snapshot);
-        player.setCanPickupItems(true);
+        if (snapshot.role() != ParticipantRole.SPECTATOR) player.setCanPickupItems(true);
         if (session.showingResults()) {
             session.recovery().waiting(player, snapshot);
             return CompletableFuture.completedFuture(session.showingResults());

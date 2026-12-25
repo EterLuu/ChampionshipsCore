@@ -811,7 +811,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         if (nameTags != null) nameTags.remove(id);
         if (introductionRun != null) introductionRun.disconnected(id);
         loadout.endAiming(event.getPlayer());
-        round.disconnect(id);
+        if (combatLive()) round.disconnect(id);
         LaserGunMenu.closeOpen(this, event.getPlayer());
         grenades.values()
                 .removeIf(
@@ -828,17 +828,19 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     public void handlePlayerJoin(Player p) {
         if (slot.notAreaPlayer(p)) return;
         loadout.clearMovementSpeed(p);
-        if (slot.isIntroductionPhase()) {
-            if (introductionRun != null) {
-                introductionRun.disconnected(p.getUniqueId());
-                p.teleport(introductionRun.respawn(p.getUniqueId()));
-            } else p.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
-            return;
-        }
-        if (live()) {
-            round.disconnect(p.getUniqueId());
+        if (combatLive()) {
+            UUID id = p.getUniqueId();
+            if (introductionRun != null) introductionRun.disconnected(id);
+            if (!round.respawning(id)) {
+                spawnPlayer(p, false);
+                return;
+            }
             kits.clear(p);
-            respawns.eliminate(p, spectatorSpawn());
+            respawns.eliminate(
+                    p, introductionRun == null ? spectatorSpawn() : introductionRespawn(p));
+            if (round.respawning(id) && round.respawnRemaining(id) == 0) spawnPlayer(p, true);
+        } else if (slot.isIntroductionPhase()) {
+            p.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
         } else if (stage() == GameStageEnum.COUNTDOWN || stage() == GameStageEnum.PREPARATION)
             spawnPlayer(p, false);
     }

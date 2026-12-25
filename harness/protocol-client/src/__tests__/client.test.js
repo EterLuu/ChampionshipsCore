@@ -490,3 +490,29 @@ test('player tracking restarts at the new spawn and only applies movement to a l
     ['sync_entity_position', 52.75, 3], ['entity_teleport', 53.75, 1],
   ]);
 });
+
+for (const edge of ['death', 'spectator', 'blink']) {
+  test('disconnects once at the ' + edge + ' packet boundary before confirming', () => {
+    const f = fixture('idle', { disconnectEdge: () => edge });
+    let closes = 0;
+    f.client.end = () => closes++;
+    f.client.emit('login', { entityId: 7 });
+    const role = role => f.client.emit('custom_payload', { channel: 'cc:bot_state', data: Buffer.from(JSON.stringify({
+      v: 1, source: 'core', game: 'lasershowdown', map: 'area1', phase: 'PROGRESS', round: 1, role, ts: 1,
+    })) });
+    role('PLAYER');
+    f.position();
+    f.writes.length = 0;
+    if (edge === 'death') {
+      f.client.emit('update_health', { health: 0 });
+      f.client.emit('death_combat_event', { playerId: 7 });
+    } else {
+      role('SPECTATOR');
+      if (edge === 'blink') f.position({ x: 22 });
+    }
+    assert.equal(closes, 1);
+    assert.equal(f.state.chaosEvents[0].edge, edge);
+    assert.equal(f.state.faultRecoveries[0].edge, edge);
+    assert.equal(f.writes.some(w => ['client_command', 'teleport_confirm'].includes(w.name)), false);
+  });
+}

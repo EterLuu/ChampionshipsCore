@@ -112,6 +112,15 @@ class PlayerRespawnRecoveryTest {
         f.online = f.player;
         var next = f.death();
         f.service.cancel(previous);
+        assertFalse(
+                f.service
+                        .death(
+                                previous,
+                                f.owner,
+                                () -> true,
+                                () -> null,
+                                () -> fail("stale death stole replacement request"))
+                        .join());
         f.run(0);
         f.retired.get(0).run();
         assertFalse(old.join());

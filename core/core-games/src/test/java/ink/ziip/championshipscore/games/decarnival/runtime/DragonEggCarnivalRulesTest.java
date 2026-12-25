@@ -60,6 +60,54 @@ class DragonEggCarnivalRulesTest {
     }
 
     @Test
+    void rejoinSelectsCentralWaitThenImmediateOfflineRelease() throws Exception {
+        var player = mock(Player.class);
+        var id = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(id);
+        var area = mock(DragonEggCarnivalSession.class, CALLS_REAL_METHODS);
+        var slot = mock(ink.ziip.championshipscore.core.game.slot.ArenaSlot.class);
+        var plugin = mock(ink.ziip.championshipscore.core.RuntimePlugin.class, RETURNS_DEEP_STUBS);
+        var respawns = mock(RespawnAndSpectateTrait.class);
+        var deaths = new DragonRespawns();
+        set(area, "plugin", plugin);
+        set(area, "slot", slot);
+        set(area, "respawns", respawns);
+        set(area, "dragonRespawns", deaths);
+        doReturn(ink.ziip.championshipscore.spi.game.GameStageEnum.PROGRESS).when(area).stage();
+        var destination = new org.bukkit.Location(null, 0, 80, 0);
+        doReturn(destination).when(area).getCentralCooldownLocation();
+        when(slot.isCurrentParticipantConnection(0L, player)).thenReturn(true);
+        var cooldown = deaths.begin(id, 100);
+        doNothing().when(area).returnToPlatform(player, cooldown);
+        try (var bukkit = mockStatic(org.bukkit.Bukkit.class);
+                var clock =
+                        mockStatic(
+                                ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock
+                                        .class)) {
+            bukkit.when(() -> org.bukkit.Bukkit.getPlayer(id)).thenReturn(player);
+            clock.when(
+                            ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock
+                                    ::currentTick)
+                    .thenReturn(199L);
+            area.handlePlayerJoin(player);
+            verify(plugin.getGameManager().getSpectatorManager())
+                    .enterParticipantSpectator(player, slot, destination);
+            verify(area, never()).returnToPlatform(player, cooldown);
+            clock.when(
+                            ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock
+                                    ::currentTick)
+                    .thenReturn(201L);
+            doAnswer(call -> deaths.consume(cooldown, 201))
+                    .when(area)
+                    .returnToPlatform(player, cooldown);
+            area.handlePlayerJoin(player);
+            verify(respawns).eliminate(player, null);
+            verify(area).returnToPlatform(player, cooldown);
+            assertNull(deaths.pending(id));
+        }
+    }
+
+    @Test
     void reconnectUsesTheSameDeadlineAndCannotReleaseTwice() {
         var respawns = new DragonRespawns();
         var player = UUID.randomUUID();

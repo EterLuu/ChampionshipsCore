@@ -30,7 +30,9 @@ public record SpectatorSnapshot(
                 player.getGameMode(),
                 player.getAllowFlight(),
                 player.isFlying(),
-                player.isInvulnerable(),
+                // Generic damage immunity also includes the short dimension-transfer
+                // grace period. Only the explicit flag may be written back permanently.
+                PlayerStateService.markedInvulnerable(player),
                 player.isCollidable(),
                 player.hasNoPhysics(),
                 player.getAffectsSpawning(),

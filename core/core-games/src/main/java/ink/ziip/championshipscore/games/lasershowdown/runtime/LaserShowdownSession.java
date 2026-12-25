@@ -274,6 +274,11 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         event.setDroppedExp(0);
         if (stage() == GameStageEnum.PROGRESS) {
             event.deathMessage(null);
+            var current = assignments.player(player.getUniqueId());
+            if (current != null && current.respawnAt() != null) {
+                slot.scheduleParticipantRespawn(player, () -> restoreConnection(player));
+                return;
+            }
             ChampionshipTeam playerChampionshipTeam =
                     plugin.getTeamManager().getTeamByPlayer(player);
             if (playerChampionshipTeam != null) {
@@ -384,6 +389,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
             return;
         }
 
+        if (respawnGlow != null) respawnGlow.clearPlayer(player.getUniqueId());
         if (stage() == GameStageEnum.PREPARATION) {
             respawns.restore(player, () -> moveToSpawn(player), GameMode.ADVENTURE, () -> {});
             return;
@@ -441,11 +447,15 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (state == null) return;
         Integer deadline = state.respawnAt();
         if (deadline != null) {
-            if (deadline > laserTick) {
-                kits.clear(player);
-                player.setLevel(0);
-                respawns.eliminate(player, null);
-            } else respawnPlayer(player);
+            kits.clear(player);
+            player.setLevel(0);
+            respawns.eliminate(
+                    player,
+                    deadline > laserTick && notInPlayerArena(player, player.getLocation())
+                            ? spectatorSpawn()
+                            : null);
+            if (deadline > laserTick) LaserCombatMessages.showRespawn(player, deadline - laserTick);
+            else respawnPlayer(player);
             return;
         }
         if (!state.alive()) return;

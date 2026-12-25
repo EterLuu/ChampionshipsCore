@@ -1087,7 +1087,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         return INTRODUCTION_DURATION;
     }
 
-    void replayIntroductionTo(@NotNull Player player) {
+    protected final void replayIntroductionTo(@NotNull Player player) {
         run.preparation.replayIntroductionTo(player);
     }
 

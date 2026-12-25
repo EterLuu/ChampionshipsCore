@@ -54,6 +54,39 @@ class LaserBoxFaultRecoveryTest {
         verify(player, never()).setRespawnLocation(any(), anyBoolean());
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void lessonAndBoutReconnectRespectOriginalDeadline(boolean lesson) throws Exception {
+        var round = new LaserBoxRound(20);
+        var kits = mock(ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait.class);
+        var respawns =
+                mock(ink.ziip.championshipscore.core.game.framework.RespawnAndSpectateTrait.class);
+        var spot = new Location(null, 1, 2, 3);
+        set(session, "round", round);
+        set(session, "loadout", mock(LaserBoxLoadout.class));
+        set(session, "kits", kits);
+        set(session, "respawns", respawns);
+        when(slot.isIntroductionPhase()).thenReturn(lesson);
+        doReturn(spot).when(session).spectatorSpawn();
+        doReturn(lesson ? GameStageEnum.PREPARATION : GameStageEnum.PROGRESS).when(session).stage();
+        if (lesson) {
+            var run = mock(LaserBoxIntroductionRun.class);
+            when(run.respawn(id)).thenReturn(spot);
+            set(session, "introductionRun", run);
+        }
+        round.disconnect(id);
+        for (int i = 0; i < 79; i++) round.advance();
+        session.handlePlayerJoin(player);
+        verify(respawns).eliminate(player, spot);
+        verify(respawns, never()).restore(any(), any(), any(), any());
+        round.disconnect(id);
+        round.advance();
+        session.handlePlayerJoin(player);
+        verify(respawns).restore(eq(player), any(), eq(GameMode.ADVENTURE), any());
+        assertTrue(round.respawn(id));
+        assertFalse(round.respawn(id));
+    }
+
     @Test
     void liveDeathWaitsExactlyEightyTicksEvenWhenReconnecting() throws Exception {
         var round = new LaserBoxRound(20);
