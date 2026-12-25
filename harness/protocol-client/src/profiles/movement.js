@@ -76,14 +76,24 @@ function playTGTTOS(ctx, profile) {
   const a = bearing(ctx.origin?.yaw ?? pos.yaw);
   const goal = finish ?? { x: pos.x + Math.cos(a) * 16, y: pos.y, z: pos.z + Math.sin(a) * 16 };
   if (mem.tgTeleport !== ctx.teleportSerial) {
+    const dismounted = mem.boatPhase === 'DISMOUNT' && finish && planarDistance(pos, finish) < 24;
     mem.tgTeleport = ctx.teleportSerial;
-    mem.boatPhase = mem.iceAngle = mem.boatSample = mem.bridgeSupport = mem.bridgeSample = null;
-    mem.boatTick = mem.bridgeRecoverUntil = 0;
+    mem.boatPhase = mem.route = mem.boatSample = mem.bridgeSupport = mem.bridgeSample = null;
+    mem.placeAttempts = mem.boatTick = mem.bridgeRecoverUntil = 0;
+    if (dismounted) mem.boatPhase = 'DISMOUNT';
   }
   const boatSlot = findHotbar(ctx, i => i.name?.endsWith('_boat'));
   if (world?.player && world.getBlock && iceBoat(ctx, profile, goal, finish, boatSlot)) return 1;
   if (chicken && distanceTo(ctx, chicken) <= 3) {
     safeMeleeAttack(ctx, chicken, profile.mechanism, { reach: 3, height: 0.35, cooldownTicks: 6 });
+    return 1;
+  }
+  if (finish && (mem.boatPhase === 'DISMOUNT' || (ctx.inventory?.[6]?.name === 'elytra' && world?.player?.onGround))) {
+    // The last ice lip drops to a lower platform. Ground A* cannot walk
+    // across that edge, so keep running toward the visible birds.
+    const yaw = Math.atan2(pos.x - finish.x, finish.z - pos.z) * 180 / Math.PI;
+    packets.positionLook(world, { ...pos, x: finish.x, z: finish.z, yaw, pitch: 0 }, world.player.onGround);
+    packets.sprint(world, ctx.entityId, true);
     return 1;
   }
   if (ctx.inventory?.[6]?.name === 'elytra' && world?.player && world.getBlock)

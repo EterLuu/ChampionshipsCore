@@ -122,3 +122,11 @@ test('the feast menu keeps the case of its paths and reaches client workers', t 
   });
   assert.deepEqual(require('../cli').config().feast, { dishes: { 蓝冰: ['blue_ice'] }, practice: ['blue_ice', 'bread'] });
 });
+
+test('only explicit cooking opts a manual resident into kitchen block actions', () => {
+  const s = settings({ mode: 'resident', action: 'game', stopFile: '/tmp/stop', allowWorldMutation: true });
+  assert.throws(() => validateSettings(s, () => false), /explicit Feast menu/);
+  s.feast = { dishes: { 面包: ['bread'] } };
+  assert.doesNotThrow(() => validateSettings(s, () => false));
+  assert.throws(() => validateSettings({ ...s, game: 'tgttos' }, () => false), /explicit Feast menu/);
+});

@@ -68,7 +68,10 @@ test('resident control-file shutdown spaces quits across shard boundaries', asyn
   t.mock.timers.tick(99);
   await Promise.resolve();
   for (let i = 0; i < 4; i++) {
-    t.mock.timers.tick(100);
+    t.mock.timers.tick(299);
+    await Promise.resolve();
+    assert.equal(quits.length, i);
+    t.mock.timers.tick(1);
     await Promise.resolve();
     assert.equal(quits.length, i + 1);
   }

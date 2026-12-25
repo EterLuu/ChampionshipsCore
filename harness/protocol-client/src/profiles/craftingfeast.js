@@ -8,10 +8,11 @@ const { ZH_DISH_DICTIONARY } = require('./feast-zh-dictionary');
 
 const TOOLS = ['netherite_pickaxe', 'netherite_axe', 'netherite_shovel'];
 const STATIONS = new Set(['crafting_table', 'furnace', 'blast_furnace', 'smoker', 'stonecutter', 'chest']);
-const WAITING = /#(\d+)([★✦]?)(.+?)×(\d+)▮/;
+// Preserve the ticket separator: "#1 7根木棍合成" must not become ticket 17.
+const WAITING = /#\s*(\d+)\s*([★✦]?)\s*(.+?)\s*×\s*(\d+)\s*▮/;
 const SHELF = /外卖W(\d+)·(.+)×(\d+)$/;
-const PATIENCE_TICKS = 50 * 20;
-const VIP_PATIENCE_TICKS = 35 * 20;
+const PATIENCE_TICKS = 75 * 20;
+const VIP_PATIENCE_TICKS = Math.floor(PATIENCE_TICKS * 0.7);
 const DEFAULT_FEAST = Object.freeze({ dishes: ZH_DISH_DICTIONARY, practice: [] });
 // Each connection counts its own ticks, so the crew shares a wall clock instead.
 const clock = () => Math.floor(performance.now() / 50);
@@ -30,6 +31,7 @@ class Crew {
     this.version = 0;
     this.practice = [...practice];
     this.tickets = new Map();
+    this.served = new Set();
     this.shelves = new Map();
     this.busy = new Map();
     this.unread = new Set(this.barrels);
@@ -78,7 +80,7 @@ function surveyKitchen(world, origin, entities) {
   const middle = unique[Math.floor(unique.length / 2)] ?? x0;
   const texts = [...entities.values()].filter(e => e.type === 'text_display' && e.text);
   const near = pos => texts.some(e => Math.hypot(e.x - pos.x - 0.5, e.z - pos.z - 0.5) < 0.9
-    && Math.abs(e.y - pos.y - 0.5) < 1.2 && /^(空|W\d+)/.test(plain(e.text)));
+    && e.y >= pos.y && e.y <= pos.y + 2.5 && /^(空|W\d+)/.test(plain(e.text)));
   return {
     stations, z,
     wall: [...wall].map(([name, list]) => {
@@ -223,24 +225,34 @@ class Cook {
 
   eye(feet = this.ctx.client.player.pos) { return new Vec3(feet.x, feet.y + EYE, feet.z); }
 
-  * goTo(target, near, label) {
+  * goTo(target, near, label, canHandOff = false) {
     const { client } = this.ctx;
     const approach = { canStand: () => true, canMine: (terrain, node) => near(node) };
     let lost = 0, sprinting = null;
     for (let ticks = 0; ticks < 500; ticks++) {
-      if (near(client.player.pos)) return;
-      const way = this.ctx.navigate(target, 'feast-' + label, approach);
+      if (near(client.player.pos)) return true;
+      let way = this.ctx.navigate(target, 'feast-' + label, approach);
+      if (way) lost = 0;
+      else if (++lost > (canHandOff ? 16 : 60)) break;
+      else if (lost >= 8 && client.player.onGround && this.ctx.walkingHeading) {
+        // A partial block or the edge of a chair can leave no supported
+        // starting cell for A*. Step back onto visible floor and replan.
+        const { x, z } = client.player.pos;
+        const side = this.seat % 2 ? 1 : -1;
+        const angle = Math.atan2(target.z - z, target.x - x) + side * Math.floor(lost / 16) * Math.PI / 2;
+        way = this.ctx.walkingHeading(angle, side);
+      }
       if (way) {
-        lost = 0;
         const { x, z } = this.ctx.position;
         packets.positionLook(client, { x: x + Math.cos(way.angle), y: this.ctx.position.y, z: z + Math.sin(way.angle),
           yaw: way.angle * 180 / Math.PI - 90, pitch: 0 }, true);
         if (sprinting !== !!way.sprint) packets.sprint(client, this.ctx.entityId, sprinting = !!way.sprint);
         if (way.jump) packets.input(client, { jump: true });
         this.act('move');
-      } else if (++lost > 60) break;
+      }
       yield;
     }
+    if (canHandOff) return false;
     throw new Setback('cannot reach ' + label);
   }
 
@@ -487,13 +499,14 @@ class Cook {
       if (job.recipe && now + (job.recipe.seconds + 5) * 20 <= job.deadline) jobs.push(job);
     };
     for (const guest of entities.values()) {
-      const match = guest.type !== 'player' && plain(guest.customName).match(WAITING);
-      if (!match) continue;
+      const match = guest.type !== 'player' && guest.customName?.match(WAITING);
+      if (!match || Math.abs(guest.x - this.ctx.origin.x) > 24) continue;
       const key = '#' + match[1];
+      if (this.crew.served.has(key)) continue;
       const vip = Boolean(match[2]);
       if (!this.crew.tickets.has(key)) this.crew.tickets.set(key, now);
-      add({ key, label: key + match[3], guest, vip, name: match[3], amount: Number(match[4]),
-        deadline: this.crew.tickets.get(key) + PATIENCE_TICKS });
+      add({ key, label: key + match[3], guest, vip, name: plain(match[3]), amount: Number(match[4]),
+        deadline: this.crew.tickets.get(key) + (vip ? VIP_PATIENCE_TICKS : PATIENCE_TICKS) });
     }
     for (const [key, order] of this.crew.shelves) if (!order.done) add({ key, label: key + order.name, ...order });
     return jobs.sort((a, b) => (a.recipe.seconds - (a.vip ? 2 : 0)) - (b.recipe.seconds - (b.vip ? 2 : 0)));
@@ -501,6 +514,7 @@ class Cook {
 
   waitingGuest() {
     for (const guest of this.ctx.entities.values()) {
+      if (this.deferredGuest === guest && clock() < this.retryCounterAt) continue;
       if (guest.type !== 'player' && /点餐/.test(guest.customName ?? '')
         && Math.abs(guest.x - this.ctx.origin.x) < 24 && !this.crew.busy.has('counter' + guest.entityId)) return guest;
     }
@@ -535,9 +549,22 @@ class Cook {
   * greet(guest) {
     const key = 'counter' + guest.entityId;
     this.crew.claim(key, this);
-    yield* this.goTo(guest, this.beside(guest), 'counter');
+    const near = this.beside(guest);
+    const ordering = () => this.ctx.entities.get(guest.entityId) === guest && /点餐/.test(guest.customName ?? '');
+    // The cook leaving a table may have no path back to the counter. Let
+    // another crew member take the order before the guest leaves the queue.
+    const reached = yield* this.goTo(guest, p => near(p) || !ordering(), 'counter', true);
+    if (!reached || !ordering()) {
+      this.crew.busy.delete(key);
+      if (!reached) {
+        this.deferredGuest = guest;
+        this.retryCounterAt = clock() + 60;
+        this.log('counter-handoff', { guest: guest.entityId });
+      }
+      return;
+    }
     yield* this.aim(new Vec3(guest.x, guest.y + 1, guest.z));
-    if (/点餐/.test(guest.customName ?? '')) {
+    if (ordering()) {
       packets.useEntity(this.ctx.client, guest.entityId, { x: 0, y: 1, z: 0 });
       this.act('entity-interact', 'take-order');
       const taken = yield* this.until(() => !/点餐/.test(guest.customName ?? ''), 15);
@@ -548,7 +575,7 @@ class Cook {
 
   * serve({ key, guest, name, amount, recipe }) {
     const { entities } = this.ctx;
-    const waiting = () => entities.get(guest.entityId) === guest && plain(guest.customName).match(WAITING)?.[1] === key.slice(1);
+    const waiting = () => entities.get(guest.entityId) === guest && guest.customName?.match(WAITING)?.[1] === key.slice(1);
     yield* this.prepare(recipe, waiting);
     yield* this.hold(recipe.dish, amount);
     yield* this.goTo(guest, this.beside(guest), 'guest');
@@ -558,6 +585,9 @@ class Cook {
     packets.useEntity(this.ctx.client, guest.entityId, { x: 0, y: 1, z: 0 });
     this.act('entity-interact', 'serve-order');
     yield* this.expect(() => this.count(recipe.dish) < before && !waiting(), 30, 'guest refused ' + recipe.dish);
+    // Other connections can still see the waiting label when this cook
+    // receives the inventory and guest confirmations. Do not reassign it.
+    this.crew.served.add(key);
     this.log('served', { ticket: key, name, item: recipe.dish, amount });
   }
 

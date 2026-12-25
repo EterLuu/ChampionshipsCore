@@ -103,3 +103,71 @@ test('without a menu the profile only takes orders and never digs', () => {
   assert.equal(guests[0].phase, 'waiting');
   assert.equal(f.state.actionTypes['block-dig'], undefined);
 });
+
+test('standalone menu resolves edited clues, including multi-answer puzzles', () => {
+  const { ZH_DISH_DICTIONARY: menu } = require('../profiles/feast-zh-dictionary');
+  assert.deepEqual(menu['会掉燧石的方块'], ['gravel']);
+  assert.deepEqual(menu['7根木棍合成'], ['ladder']);
+  const best = methods([], new Map([['iron_block', { cost: 1 }]]));
+  assert.ok(menu['能搭信标底座的方块'].some(item => plan(best, new Map(), item, 1)));
+});
+
+test('headed ticket numbers stay separate from digit-leading clues', () => {
+  const { WAITING } = require('../profiles/craftingfeast');
+  assert.deepEqual('#12 7根木棍合成 ×1 ▮▮'.match(WAITING).slice(1), ['12', '', '7根木棍合成', '1']);
+});
+
+test('an unreachable counter is handed off to a teammate in the same kitchen', () => {
+  const { Cook, Crew } = require('../profiles/craftingfeast');
+  const guest = { entityId: 42, x: 6, y: 64, z: 2, customName: '点餐 面包 ×1 8s' };
+  const ctx = { origin: { x: 0 }, client: { player: { pos: { x: 0, y: 64, z: 0 } } },
+    navigate: () => null, entities: new Map([[42, guest]]), feast: { log: [] } };
+  const a = new Cook(null, 1), b = new Cook(null, 2);
+  a.crew = b.crew = new Crew({ wall: [], barrels: [] }, []);
+  a.ctx = b.ctx = ctx;
+  const trip = a.greet(guest);
+  trip.next();
+  assert.equal(b.waitingGuest(), null);
+  for (let i = 0; i < 20; i++) trip.next();
+  assert.equal(a.waitingGuest(), null);
+  assert.equal(b.waitingGuest(), guest);
+  assert.equal(ctx.feast.log[0].event, 'counter-handoff');
+});
+
+test('a confirmed order cannot be reassigned by a teammate with stale guest metadata', () => {
+  const { Cook, Crew } = require('../profiles/craftingfeast');
+  const crew = new Crew({ wall: [], barrels: [] }, []);
+  const guest = { type: 'villager', entityId: 42, x: 1, customName: '#12 面包 ×1 ▮' };
+  const cook = new Cook(null, 1), other = new Cook(null, 2);
+  const ctx = { origin: { x: 0 }, entities: new Map([[42, guest]]), record() {},
+    client: { write() {} } };
+  cook.crew = other.crew = crew;
+  cook.ctx = ctx;
+  other.ctx = { ...ctx, entities: new Map([[42, { ...guest }]]) };
+  other.recipeFor = () => ({ dish: 'bread', seconds: 1 });
+  const [order] = other.jobs();
+  assert.equal(order.key, '#12');
+  cook.prepare = cook.hold = cook.goTo = cook.aim = function* () {};
+  cook.count = () => 1;
+  const serving = cook.serve({ ...order, guest });
+  serving.next();
+  guest.customName = '满意';
+  cook.count = () => 0;
+  assert.ok(serving.next().done);
+  assert.deepEqual(other.jobs(), []);
+});
+
+test('a cook stranded off the navigation grid steps toward supported floor and replans', () => {
+  const { Cook } = require('../profiles/craftingfeast');
+  const cook = new Cook(null, 1), writes = [];
+  const pos = { x: 0, y: 64, z: 0 };
+  cook.ctx = { position: pos, record() {}, navigate: () => null,
+    walkingHeading: angle => ({ angle, jump: true }),
+    client: { player: { pos, onGround: true }, write: (name, data) => writes.push({ name, data }) } };
+  const path = cook.goTo({ x: 2, z: 0 }, p => p.x >= 1, 'wall');
+  for (let i = 0; i < 8; i++) path.next();
+  assert.ok(writes.some(w => w.name === 'position_look' && w.data.x === 1));
+  assert.ok(writes.some(w => w.name === 'player_input' && w.data.inputs.jump));
+  pos.x++;
+  assert.equal(path.next().value, true);
+});

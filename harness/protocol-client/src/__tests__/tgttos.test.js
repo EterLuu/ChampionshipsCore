@@ -253,3 +253,95 @@ test('mount attempts recheck occupancy after aiming', () => {
   ctx.flush();
   assert.ok(!ctx.writes.some(w => w.name === 'use_entity'));
 });
+
+test('driver caps drift, sweeps the hull and immediately snaps to a correction', t => {
+  const ctx = physics(t), world = ctx.client;
+  world.setVehicle(9, { x: 8.5, y: 64, z: 8.5 });
+  world.boat.vx = 2;
+  ctx.advance(() => {});
+  assert.ok(world.boat.x - 8.5 <= 0.551);
+  world.updateBlock({ x: 10, y: 64, z: 8 }, 1);
+  for (let i = 0; i < 5; i++) ctx.advance(() => { world.boat.vx = 1; });
+  assert.ok(world.boat.x + 0.6875 <= 10);
+  world.client.emit('vehicle_move', { movingTo: { position: { x: 7, y: 64, z: 8 }, yaw: 20 } });
+  assert.equal(world.player.pos.x, 7);
+  assert.equal(world.boat.vx, 0);
+  world.setVehicle(4, { type: 'block_display' });
+  ctx.writes.length = 0;
+  ctx.advance(() => world.write('look', { yaw: 30, pitch: -12 }));
+  assert.deepEqual(ctx.writes.map(w => w.name), ['look']);
+});
+
+test('cave flight turns around an obstruction and flares above visible chickens', () => {
+  const ctx = runner(p => p.y >= 72 || p.y < 48 || (p.x >= 13 && p.z < 2) ? solid() : air);
+  ctx.client.player.onGround = false;
+  ctx.client.serverGliding = true;
+  ctx.client.player.vel.set(1.35, -0.18, 0);
+  ctx.inventory[6] = { name: 'elytra' };
+  ctx.origin.yaw = -90;
+  playTGTTOS(ctx, profile);
+  assert.equal(ctx.memory.track.tunnel, true);
+  assert.ok(ctx.writes.find(w => w.name === 'position_look').data.yaw > -90);
+  ctx.entities.set(3, { entityId: 3, type: 'chicken', x: 6, y: 62, z: 0 });
+  ctx.client.player.vel.y = -0.7;
+  ctx.tick++;
+  playTGTTOS(ctx, profile);
+  assert.ok(ctx.writes.at(-1).data.pitch < 0);
+});
+
+test('a rope release loses the old web drag before applying the escape impulse', t => {
+  const ctx = physics(t), w = ctx.client;
+  w.player.isInWeb = true;
+  w.teleport(ctx.position, { dx: -0.55, dy: 0.38 });
+  ctx.advance(() => {});
+  assert.ok(ctx.position.x < 7.1 && ctx.position.y > 64.3);
+});
+
+test('the server dismount teleport keeps the runner on foot for the drop to the birds', () => {
+  const ctx = runner();
+  ctx.teleportSerial = 2;
+  ctx.memory.tgTeleport = 1;
+  ctx.memory.boatPhase = 'DISMOUNT';
+  ctx.entities.set(3, { type: 'oak_boat', x: 1, y: 64, z: 1, entityId: 3 });
+  ctx.entities.set(4, { type: 'chicken', x: 1, y: 59, z: 12, entityId: 4 });
+  playTGTTOS(ctx, profile);
+  ctx.flush();
+  assert.equal(ctx.memory.boatPhase, 'DISMOUNT');
+  assert.ok(ctx.writes.some(w => w.name === 'position_look' && w.data.z > ctx.position.z));
+  assert.ok(!ctx.writes.some(w => w.name === 'use_entity'));
+});
+
+test('a failed launch in a crowd changes position before retrying the placement', () => {
+  const ctx = runner(p => p.y === 63 ? solid('blue_ice') : air);
+  ctx.hotbar[0] = { name: 'oak_boat' };
+  ctx.memory.placeAttempts = 3;
+  playTGTTOS(ctx, profile);
+  ctx.flush();
+  assert.ok(ctx.writes.some(w => w.name === 'position_look'));
+  assert.ok(!ctx.writes.some(w => w.name === 'use_item'));
+  ctx.tick = 3;
+  playTGTTOS(ctx, profile);
+  ctx.flush();
+  assert.ok(ctx.writes.some(w => w.name === 'use_item'));
+});
+
+test('the ice hull stops at a void even after its center passes the lip', t => {
+  const ctx = physics(t), w = ctx.client;
+  const ice = require('minecraft-data')('26.3').blocksByName.blue_ice.defaultState;
+  for (let z = 0; z < 16; z++) for (let x = 7; x < 16; x++)
+    w.updateBlock({ x, y: 63, z }, x < 9 ? ice : 0);
+  w.setVehicle(9, { x: 8.5, y: 64, z: 8.5 });
+  for (let i = 0; i < 12; i++) ctx.advance(() => { w.boat.vx = 0.5; });
+  assert.ok(w.boat.x > 9 && w.boat.x < 9.6875);
+});
+
+test('the ice route follows a hairpin across one missing tile but never a wider gap', () => {
+  for (const gap of [1, 2]) {
+    const ctx = runner(p => p.y === 63 && (p.x === 0 && p.z >= 0 && p.z < 6 ||
+      p.z === 5 && p.x >= 1 && p.x <= 7 || p.x === 7 && p.z > 5 + gap && p.z <= 20)
+      ? solid('blue_ice') : air);
+    ctx.vehicleId = 1;
+    playTGTTOS(ctx, profile);
+    assert.equal(ctx.memory.route.at(-1).z, gap === 1 ? 20.5 : 5.5);
+  }
+});
