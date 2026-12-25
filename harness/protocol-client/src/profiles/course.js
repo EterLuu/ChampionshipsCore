@@ -24,8 +24,23 @@ function surfaceScore(block, wet) {
   }
 }
 
+// Only commit to a drop when the runway, headroom and open shaft are loaded.
+function launchLedge(world, pos, angle) {
+  let gap = 0;
+  for (let d = 1; d <= 11; d++) {
+    const at = new Vec3(Math.floor(pos.x + d * Math.cos(angle)), Math.floor(pos.y),
+      Math.floor(pos.z + d * Math.sin(angle)));
+    const air = dy => world.getBlock(at.offset(0, dy, 0))?.name === 'air';
+    if (!air(0) || !air(1)) return false;
+    if (!gap && world.getBlock(at.offset(0, -1, 0))?.shapes?.length) continue;
+    if (![-1, -2, -3, -4].every(air)) return false;
+    if (++gap === 3) return true;
+  }
+  return false;
+}
+
 // Follow the local tangent instead of continually steering back to the spawn yaw.
-function trackSector(ctx, glide, wet, finish) {
+function trackSector(ctx, glide, wet, finish, launchCourse) {
   const { memory: mem, position: pos, client: world, tick = 0 } = ctx;
   const spawnYaw = ctx.origin?.yaw ?? mem.track?.spawnYaw ?? pos.yaw ?? 0;
   let track = mem.track;
@@ -34,6 +49,16 @@ function trackSector(ctx, glide, wet, finish) {
     mem.tridentDrawnAt = null;
     track = mem.track = { serial: ctx.teleportSerial, spawnYaw, angle: bearing(spawnYaw), review: tick };
   }
+  // On a flight start, scoring solid ground would turn the runner back onto the deck.
+  if (launchCourse && !finish && !wet) {
+    if (track.deckY == null && world.player.onGround && launchLedge(world, pos, bearing(spawnYaw))) {
+      track.deckY = pos.y;
+      track.angle = bearing(spawnYaw);
+    }
+    if (track.deckY != null && (glide || pos.y === track.deckY)
+      && planarDistance(pos, ctx.origin ?? pos) < 48) return track;
+  }
+  delete track.deckY;
   if (tick < track.review) return track;
   track.review = tick + 3;
   let best = -Infinity, angle = track.angle, targetY = pos.y;
@@ -73,7 +98,7 @@ function glidePitch(vel, y, targetY) {
   return clamp(3 * (y - targetY) + 9 * vel.y, -12, 18);
 }
 
-function runRace(ctx, profile, finish = null) {
+function runRace(ctx, profile, finish = null, launchCourse = false) {
   const { client: world, position: pos, memory: mem, tick = 0 } = ctx;
   const player = world.player;
   const at = new Vec3(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z));
@@ -82,7 +107,7 @@ function runRace(ctx, profile, finish = null) {
   const trident = findHotbar(ctx, i => i.name === 'trident');
   const equipped = ctx.inventory?.[6]?.name === 'elytra';
   const glide = equipped && !player.onGround && !player.isInWater;
-  const track = trackSector(ctx, glide, trident >= 0 || player.dolphinsGrace > 0, finish);
+  const track = trackSector(ctx, glide, trident >= 0 || player.dolphinsGrace > 0, finish, launchCourse && equipped);
   let pitch = 0, jump = false;
   if (launch(under) || launch(world.getBlock(at.offset(0, -2, 0))?.name)) mem.launchUntil = tick + 3;
   if (tick < mem.launchUntil) {
@@ -95,8 +120,11 @@ function runRace(ctx, profile, finish = null) {
       packets.startElytraFlying(world, ctx.entityId);
       mem.elytraTick = tick + 8;
     }
-    pitch = glidePitch(player.vel, pos.y, track.targetY);
-  } else {
+    // Dive below the lip before levelling out. The tunnel roof is not a landing surface.
+    if (track.deckY != null) {
+      pitch = pos.y > track.deckY - 10 ? 55 : player.vel.y < -0.35 ? -12 : -3;
+    } else pitch = glidePitch(player.vel, pos.y, track.targetY);
+  } else if (track.deckY == null) {
     const ahead = at.offset(Math.floor(pos.x + Math.cos(track.angle) * 1.1) - at.x, 0,
       Math.floor(pos.z + Math.sin(track.angle) * 1.1) - at.z);
     const floor = world.getBlock(ahead.offset(0, -1, 0));
@@ -179,7 +207,7 @@ function steerIce(ctx, finish) {
 function iceBoat(ctx, profile, goal, finish, boatSlot) {
   const { memory: mem, position: pos, client: world, tick = 0 } = ctx;
   if ((ctx.vehicleId ?? world.vehicleId) != null) {
-    steerIce(ctx, finish);
+    if (!world.dismounting) steerIce(ctx, finish);
     ctx.record('mechanismPackets', profile.mechanism);
     return true;
   }
@@ -193,7 +221,10 @@ function iceBoat(ctx, profile, goal, finish, boatSlot) {
   if (boat) {
     mem.boatPhase = 'MOUNT';
     if (aimAt(ctx, boat, 0.4) && tick >= (mem.mountAt ?? 0)) {
-      afterMove(ctx, () => packets.useEntity(world, boat.entityId, { x: 0, y: 0.4, z: 0 }));
+      afterMove(ctx, () => {
+        if (!boat.occupied && !boat.dead && ctx.entities.get(boat.entityId) === boat && world.vehicleId == null)
+          packets.useEntity(world, boat.entityId, { x: 0, y: 0.4, z: 0 });
+      });
       mem.mountAt = tick + 6;
     }
     return true;

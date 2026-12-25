@@ -191,8 +191,14 @@ async function runClients(settings, signal) {
   }
   // Give Paper time to process disconnects before broadcasting the next quit.
   // Closing every socket in one tick can send quit messages to closed channels.
+  // One control file wakes every resident shard. Offset the whole shard before
+  // spacing its own quits so the workers don't all disconnect a player together.
+  const resident = settings.mode === 'resident' && result.windowEndReason === 'control-file';
+  const offset = settings.startIndex - (settings.rosterStartIndex ?? settings.startIndex);
+  if (resident && offset > 0) await new Promise(resolve => setTimeout(resolve, offset * 100));
   for (const state of states) {
-    if (settings.suite && state.active) await new Promise(resolve => setTimeout(resolve, 65));
+    if (resident) await new Promise(resolve => setTimeout(resolve, 100));
+    else if (settings.suite && state.active) await new Promise(resolve => setTimeout(resolve, 65));
     state.client?.end();
   }
   result.finishedAt = new Date().toISOString();

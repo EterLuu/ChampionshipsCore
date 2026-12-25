@@ -151,3 +151,105 @@ test('a stalled boat dismounts at the finish fence without a visible chicken', (
   playTGTTOS(ctx, profile);
   assert.equal(ctx.writes.at(-1).data.inputs.shift, true);
 });
+
+test('Elytra runners keep spawn bearing from every deck row, then dive and level out', () => {
+  for (let x = 0; x < 8; x++) {
+    const ctx = runner(p => p.x < 8 && p.y === 63 ? solid() : air);
+    ctx.inventory[6] = { name: 'elytra' };
+    ctx.origin.yaw = -89.7;
+    ctx.position.x = x + 0.5;
+    for (ctx.tick = 0; ctx.tick < 10; ctx.tick++) playTGTTOS(ctx, profile);
+    assert.ok(ctx.writes.filter(w => w.name === 'position_look').every(w =>
+      w.data.x > ctx.position.x && Math.abs(w.data.yaw + 89.7) < 0.01));
+    assert.ok(!ctx.writes.some(w => w.data.inputs?.jump));
+    ctx.client.player.onGround = false;
+    ctx.client.player.vel.y = -0.2;
+    ctx.position.x = 8.5;
+    ctx.position.y = 63;
+    playTGTTOS(ctx, profile);
+    assert.ok(ctx.writes.some(w => w.data.actionId === 'start_elytra_flying'));
+    assert.ok(ctx.writes.at(-1).data.pitch > 30);
+    ctx.position.y = 53;
+    playTGTTOS(ctx, profile);
+    assert.ok(ctx.writes.at(-1).data.pitch <= 0);
+    ctx.teleportSerial = 2;
+    ctx.client.player.onGround = true;
+    ctx.client.getBlock = () => null;
+    playTGTTOS(ctx, profile);
+    assert.equal(ctx.memory.track.deckY, undefined);
+  }
+});
+
+test('a short gap, bridge, low ceiling or missing chunks cannot arm a dive', () => {
+  for (const get of [
+    p => p.y === 63 && p.z !== 2 ? solid() : air,
+    p => p.y === 63 ? solid() : air,
+    p => p.y === 65 ? solid() : air,
+    () => null,
+  ]) {
+    const ctx = runner(get);
+    ctx.inventory[6] = { name: 'elytra' };
+    playTGTTOS(ctx, profile);
+    assert.equal(ctx.memory.track.deckY, undefined);
+  }
+});
+
+test('passenger list marks occupied boats and ejects only the rear rider', t => {
+  const wire = new EventEmitter(), state = {}, sent = [];
+  wire.state = 'play';
+  wire.write = (name, data) => sent.push({ name, data });
+  const close = attachClient(wire, { action: 'game', game: 'tgttos' }, 0,
+    { count: 1, loggedIn: 0, actionPackets: 0, fatalErrors: [] }, state);
+  t.after(() => { close(); wire.emit('end'); });
+  wire.emit('login', { entityId: 4 });
+  const boat = { entityId: 8, type: 'oak_boat', x: 1, y: 64, z: 1 };
+  state.entities.set(8, boat);
+  const seats = passengers => wire.emit('set_passengers', { entityId: 8, passengers });
+  seats([5]);
+  assert.equal(boat.occupied, true);
+  seats([4, 5]);
+  assert.equal(state.vehicleId, 8);
+  assert.ok(!sent.some(w => w.data.inputs?.shift));
+  seats([5, 4]);
+  seats([5, 4]);
+  assert.equal(sent.filter(w => w.data.inputs?.shift).length, 1);
+  seats([5]);
+  assert.equal(state.vehicleId, null);
+  assert.equal(boat.occupied, true);
+  seats([]);
+  assert.equal(boat.occupied, false);
+});
+
+test('driver honors server corrections and stops sending movement on seat change or shift', t => {
+  const ctx = physics(t), world = ctx.client;
+  const boat = { x: 9, y: 64, z: 8 };
+  world.setVehicle(3, boat);
+  world.client.emit('vehicle_move', { movingTo: { position: { ...boat, x: 10 }, yaw: 20 } });
+  world.setVehicle(3, boat);
+  const tick = () => ctx.advance(() => {});
+  tick();
+  assert.equal(ctx.writes.at(-1).data.movingTo.position.x, 10);
+  world.setVehicle(3, boat, true);
+  ctx.writes.length = 0;
+  world.client.emit('vehicle_move', { movingTo: { position: boat, yaw: 0 } });
+  tick();
+  assert.equal(world.boat, null);
+  assert.equal(ctx.writes.length, 0);
+  world.setVehicle(3, boat);
+  tick();
+  ctx.advance(() => world.holdSneak());
+  tick();
+  assert.equal(ctx.writes.filter(w => w.name === 'vehicle_move').length, 1);
+  assert.equal(ctx.writes.at(-1).data.inputs.shift, true);
+});
+
+test('mount attempts recheck occupancy after aiming', () => {
+  const ctx = runner();
+  const boat = { entityId: 3, type: 'oak_boat', x: 0.5, y: 64, z: 2 };
+  ctx.entities.set(3, boat);
+  playTGTTOS(ctx, profile);
+  assert.equal(ctx.memory.boatPhase, 'MOUNT');
+  boat.occupied = true;
+  ctx.flush();
+  assert.ok(!ctx.writes.some(w => w.name === 'use_entity'));
+});
