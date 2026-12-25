@@ -240,6 +240,47 @@ class WorkerArrivalsTest {
     }
 
     @Test
+    void waitingModeRunsOnlyAfterPlacementOnTheCurrentEntityAndPhase() {
+        var recovery =
+                new WorkerPlayerRecovery(
+                        session,
+                        plugin,
+                        new PlatformScheduler(plugin),
+                        session.manifest(),
+                        null,
+                        null);
+        for (var outcome : java.util.List.of("success", "cancelled", "new-phase", "reconnected")) {
+            var tasks = new java.util.ArrayDeque<Runnable>();
+            var player =
+                    connect(
+                            proxy(
+                                    EntityScheduler.class,
+                                    (p, m, a) -> {
+                                        tasks.add((Runnable) a[1]);
+                                        return true;
+                                    }));
+            var moved = new CompletableFuture<Boolean>();
+            var applied = new java.util.concurrent.atomic.AtomicBoolean();
+            var complete =
+                    recovery.afterPlacement(
+                            player,
+                            role,
+                            moved,
+                            () -> !outcome.equals("new-phase"),
+                            () -> applied.set(true));
+            assertTrue(tasks.isEmpty());
+            moved.complete(!outcome.equals("cancelled"));
+            assertFalse(applied.get());
+            if (outcome.equals("reconnected")) connect();
+            if (!outcome.equals("cancelled")) tasks.remove().run();
+            assertEquals(outcome.equals("success"), applied.get());
+            assertEquals(
+                    outcome.equals("success") || outcome.equals("new-phase"),
+                    complete.toCompletableFuture().join());
+        }
+    }
+
+    @Test
     void reconnectWaitsForSuccessfulPlacementBeforePublishing() {
         var placement = arrivals.begin(connect(), role, router);
         assertFalse(placement.isDone());

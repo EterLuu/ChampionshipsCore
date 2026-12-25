@@ -4,9 +4,12 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
+
+import java.util.function.BooleanSupplier;
 
 /**
  * Delegates connection lifetimes to participant recovery and all role changes to SpectatorManager.
@@ -29,6 +32,12 @@ public final class RespawnAndSpectateTrait implements MechanicTrait<GameStageEnu
                     if (area.isCurrentParticipantConnection(generation, player)) after.run();
                 },
                 delay);
+    }
+
+    public void restore(Player player, BooleanSupplier move, GameMode mode, Runnable equip) {
+        plugin.getGameManager()
+                .getSpectatorManager()
+                .respawnParticipant(player, area, area.captureGameGeneration(), move, mode, equip);
     }
 
     public void eliminate(Player player, Location destination) {

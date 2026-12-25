@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.CCConfig;
@@ -98,6 +99,21 @@ class ParkourTagPreparationTest {
         Fixture fixture = fixture();
         loadMessages();
         var arrivals = new java.util.HashMap<UUID, Location>();
+        var spectators = fixture.spectators;
+        doAnswer(
+                        call -> {
+                            Player p = call.getArgument(0);
+                            assertTrue(
+                                    call.<java.util.function.BooleanSupplier>getArgument(3)
+                                            .getAsBoolean());
+                            assertTrue(arrivals.containsKey(p.getUniqueId()));
+                            p.setGameMode(call.getArgument(4));
+                            call.<Runnable>getArgument(5).run();
+                            return null;
+                        })
+                .when(spectators)
+                .respawnParticipant(
+                        any(), eq(fixture.area), anyLong(), any(), eq(GameMode.ADVENTURE), any());
         for (TestTeam team : List.of(fixture.right, fixture.left)) {
             team.onlinePlayers =
                     team.getMembers().stream()
@@ -239,6 +255,7 @@ class ParkourTagPreparationTest {
 
     private record Fixture(
             TestArea area,
+            ink.ziip.championshipscore.core.game.spectate.SpectatorManager spectators,
             TestTeam right,
             TestTeam left,
             ParkourTagMatch match,
@@ -343,7 +360,8 @@ class ParkourTagPreparationTest {
                 };
         session.match = match;
         InstanceFixture.bind(session, GameStageEnum.PREPARATION);
-        return new Fixture(area, right, left, match, tick, cancelled);
+        return new Fixture(
+                area, gameManager.getSpectatorManager(), right, left, match, tick, cancelled);
     }
 
     private static final class TestArea extends ArenaSlot<ParkourTagConfig> {

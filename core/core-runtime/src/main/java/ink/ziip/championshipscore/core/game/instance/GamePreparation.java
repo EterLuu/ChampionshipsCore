@@ -132,10 +132,12 @@ final class GamePreparation {
         try {
             instance.onIntroductionStarted();
             if (!currentIntroduction(run)) return;
+            // Leaving a lobby region may itself change the player's native mode.
+            instance.teleportIntroductionParticipants(spawn);
+            if (!currentIntroduction(run)) return;
             instance.recovery().introduce();
             if (!currentIntroduction(run)) return;
             instance.publishTestState();
-            instance.teleportIntroductionParticipants(spawn);
             if (!currentIntroduction(run)) return;
             if (!interactive) {
                 String introSubtitleTemplate =

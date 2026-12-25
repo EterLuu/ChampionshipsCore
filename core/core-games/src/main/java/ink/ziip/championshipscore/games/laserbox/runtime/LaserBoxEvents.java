@@ -55,7 +55,7 @@ record LaserBoxEvents(LaserBoxSession session) {
     }
 
     private boolean participant(Player p) {
-        return !session.slot().notAreaPlayer(p);
+        return session.current() && session.contains(p.getUniqueId());
     }
 
     private void interact(PlayerInteractEvent event) {
@@ -161,7 +161,7 @@ record LaserBoxEvents(LaserBoxSession session) {
     private void pickup(EntityPickupItemEvent event) {
         if (session.owns(event.getItem())) {
             event.setCancelled(true);
-            if (event.getEntity() instanceof Player p)
+            if (event.getEntity() instanceof Player p && participant(p))
                 session.pickup(p, event.getItem(), event.getRemaining());
         } else if (event.getEntity() instanceof Player p && participant(p))
             event.setCancelled(true);
@@ -241,6 +241,6 @@ record LaserBoxEvents(LaserBoxSession session) {
     }
 
     private void move(PlayerMoveEvent event) {
-        session.boundary(event.getPlayer());
+        if (participant(event.getPlayer())) session.boundary(event.getPlayer());
     }
 }

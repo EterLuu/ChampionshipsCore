@@ -297,12 +297,6 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
 
     private void finishFormalPreparation() {
         resolveGeneratedLevels();
-        for (UUID uuid : participants()) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null)
-                plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
-        }
-        recovery.setMode(GameMode.ADVENTURE);
         recovery.resetParticipants();
         for (UUID uuid : participants())
             plugin.getVisibilityManager()
@@ -552,10 +546,16 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
             var location = entry.getValue().clone();
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
-                disableSpawnCollision(player);
-                plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
-                player.setFallDistance(0F);
-                player.teleport(location);
+                respawns.restore(
+                        player,
+                        () -> {
+                            // Spectators already have collision disabled. Capture their original
+                            // state only after the spectator snapshot has been restored.
+                            if (!slot.isManagedSpectator(player)) disableSpawnCollision(player);
+                            return player.teleport(location);
+                        },
+                        GameMode.ADVENTURE,
+                        () -> disableSpawnCollision(player));
             }
         }
     }

@@ -92,6 +92,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
     /** Original physics flag for internally eliminated participants. */
     private final Map<UUID, Boolean> participantNoPhysics = new ConcurrentHashMap<>();
 
+    // Only the synchronous game-owned return may cross the Dodgebolt stands boundary.
+    private SpectatorSession respawnMove;
     private volatile boolean loaded;
     private final Map<UUID, UUID> teleportRequests = new ConcurrentHashMap<>();
     private final SpectatorInventoryRefresh inventoryRefresh;
@@ -382,8 +384,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
         // Preparation can end an introduction. Live respawns and new bouts must release
         // their previous identity explicitly before changing the native mode.
         if (current.external()
+                || current == respawnMove
                 || gameManager.presence().presenceOf(current.uuid()).held()
                 || switch (current.area().getGameStageEnum()) {
+                    case PREPARATION -> current.area().requiresIntroductionSpectator();
                     case PROGRESS, STOPPING, END -> true;
                     default -> false;
                 }) event.setCancelled(true);
@@ -653,7 +657,62 @@ public final class SpectatorManager extends BaseManager implements Listener {
         UUID uuid = player.getUniqueId();
         SpectatorSession session = sessions.get(uuid);
         if (session == null || session.external() || session.area() != area) return;
-        if (!sessions.remove(uuid, session)) return;
+        if (!releaseParticipant(player, session, publish)) return;
+        projectionChanged(player);
+        plugin.getVisibilityManager().clearManualOverrides(uuid);
+        plugin.getVisibilityManager().reconcilePlayer(uuid);
+    }
+
+    /** Move before releasing the managed spectator. A cancelled teleport keeps the role intact. */
+    public void respawnParticipant(
+            Player player,
+            ArenaSlot<?> area,
+            long generation,
+            BooleanSupplier moveWhileHidden,
+            GameMode targetMode,
+            Runnable equipAtDestination) {
+        UUID uuid = player.getUniqueId();
+        if (!area.isCurrentParticipantConnection(generation, player)) return;
+        var expected = sessions.get(uuid);
+        if (expected != null && (expected.external() || expected.area() != area)) return;
+        if (expected == null && isGameSpectator(uuid)) return;
+        var stage = area.getGameStageEnum();
+        BooleanSupplier valid =
+                () ->
+                        area.isCurrentParticipantConnection(generation, player)
+                                && area.getGameStageEnum() == stage;
+        var previousMove = respawnMove;
+        respawnMove = expected;
+        try {
+            player.setFallDistance(0F);
+            plugin.getMovementAuthority().setVelocity(player, new org.bukkit.util.Vector(), 5);
+            if (!moveWhileHidden.getAsBoolean()) return;
+        } finally {
+            respawnMove = previousMove;
+        }
+        if (!valid.getAsBoolean() || sessions.get(uuid) != expected) return;
+        Runnable restore =
+                () -> {
+                    if (expected != null && !releaseParticipant(player, expected, true)) return;
+                    if (!valid.getAsBoolean() || isGameSpectator(uuid)) return;
+                    if (targetMode != null) player.setGameMode(targetMode);
+                    if (!valid.getAsBoolean()
+                            || isGameSpectator(uuid)
+                            || targetMode != null && player.getGameMode() != targetMode) return;
+                    equipAtDestination.run();
+                    if (expected != null && valid.getAsBoolean() && !isGameSpectator(uuid)) {
+                        projectionChanged(player);
+                        plugin.getVisibilityManager().clearManualOverrides(uuid);
+                    }
+                };
+        if (expected == null) restore.run();
+        else plugin.getVisibilityManager().deferReconciliation(uuid, restore);
+    }
+
+    private boolean releaseParticipant(Player player, SpectatorSession session, boolean publish) {
+        UUID uuid = player.getUniqueId();
+        var area = session.area();
+        if (!sessions.remove(uuid, session)) return false;
         gameManager.presence().participantSpectating(uuid, area, false);
         if (publish) area.publishTestState(player);
         clearOverlay(player, session);
@@ -671,9 +730,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                         hotbarSlot("participant-controls", 8),
                         participantControlItems.remove(uuid));
         snapshots.remove(uuid);
-        projectionChanged(player);
-        plugin.getVisibilityManager().clearManualOverrides(uuid);
-        plugin.getVisibilityManager().reconcilePlayer(uuid);
+        return true;
     }
 
     /** A transfer can only route the external admission that requested it. */
@@ -744,6 +801,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
         var player = event.getPlayer();
         var actor = gameManager.presence().presenceOf(player.getUniqueId());
         if (actor.held() || actor.competitor() && !actor.spectating()) return;
+        if (actor.competitor()
+                && respawnMove != null
+                && sessions.get(player.getUniqueId()) == respawnMove
+                && respawnMove.area() == actor.area()) return;
         var target =
                 actor.competitor() ? actor.area() : destinationArea(event.getTo(), actor.area());
         if (target == null) return;

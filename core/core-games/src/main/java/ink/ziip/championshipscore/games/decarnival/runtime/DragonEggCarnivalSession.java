@@ -173,7 +173,6 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         prepareBothSpawnPlatforms();
         ensureVanillaDragon();
         recovery.resetParticipants();
-        recovery.setMode(GameMode.ADVENTURE);
         teleportTeamsToPlatforms();
         audience.preparation(DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_START_PREPARATION);
         waitForDragonThenStartCountdown();
@@ -593,16 +592,30 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         }
         Player player = Bukkit.getPlayer(cooldown.player());
         if (player == null
-                || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player)
-                || !dragonRespawns.consume(cooldown, now)) return;
-        plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
-        ensureStartingKit(player);
-        teleportPlayerToTeamPlatform(player);
-        player.setGameMode(GameMode.SURVIVAL);
-        player.setFallDistance(0F);
-        applyRespawnBuffs(player);
-        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.3F);
-        CoreMessages.sendActionBar(player, DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_RESPAWNED);
+                || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player))
+            return;
+        returnToPlatform(player, cooldown);
+    }
+
+    void returnToPlatform(Player player, DragonRespawns.Cooldown cooldown) {
+        respawns.restore(
+                player,
+                () -> {
+                    if (!teleportPlayerToTeamPlatform(player)) return false;
+                    return dragonRespawns.pending(player.getUniqueId()) == cooldown;
+                },
+                GameMode.SURVIVAL,
+                () -> {
+                    if (cooldown != null
+                            && !dragonRespawns.consume(cooldown, ServerTickClock.currentTick()))
+                        return;
+                    ensureStartingKit(player);
+                    if (cooldown == null) return;
+                    applyRespawnBuffs(player);
+                    player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.3F);
+                    CoreMessages.sendActionBar(
+                            player, DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_RESPAWNED);
+                });
     }
 
     private void applyRespawnBuffs(@NotNull Player player) {
@@ -657,10 +670,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             if (cooldown != null) {
                 showCooldown(player, cooldown);
             } else {
-                plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
-                ensureStartingKit(player);
-                teleportPlayerToTeamPlatform(player);
-                player.setGameMode(GameMode.SURVIVAL);
+                returnToPlatform(player, null);
             }
             return;
         }
@@ -725,19 +735,22 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         prepareSpawnPlatform(team.equals(rightTeam()));
         Location spawn = platformSpawn(team.equals(rightTeam()));
         List<Player> players = team.getOnlinePlayers();
-        for (int index = 0; index < players.size(); index++)
-            players.get(index)
-                    .teleport(
-                            TeleportPositions.getCollisionSafeTeleportLocation(
-                                    spawn, index % DragonEggCarnivalConfig.PLATFORM_SPAWNS));
+        for (int index = 0; index < players.size(); index++) {
+            var player = players.get(index);
+            var destination =
+                    TeleportPositions.getCollisionSafeTeleportLocation(
+                            spawn, index % DragonEggCarnivalConfig.PLATFORM_SPAWNS);
+            respawns.restore(
+                    player, () -> player.teleport(destination), GameMode.ADVENTURE, () -> {});
+        }
     }
 
-    private void teleportPlayerToTeamPlatform(@NotNull Player player) {
+    boolean teleportPlayerToTeamPlatform(@NotNull Player player) {
         ChampionshipTeam team = teamOf(player);
-        if (team == null) return;
+        if (team == null) return false;
         boolean vanillaSide = team.equals(rightTeam());
         prepareSpawnPlatform(vanillaSide);
-        player.teleport(platformSpawn(vanillaSide));
+        return player.teleport(platformSpawn(vanillaSide));
     }
 
     private void prepareBothSpawnPlatforms() {
@@ -777,7 +790,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         return new Location(world, 0.5D, y, 0.5D, 0F, 35F);
     }
 
-    private void ensureStartingKit(Player player) {
+    void ensureStartingKit(Player player) {
         var team = teamOf(player);
         if (team == null) return;
         if (!kitIssued.contains(player.getUniqueId())) {

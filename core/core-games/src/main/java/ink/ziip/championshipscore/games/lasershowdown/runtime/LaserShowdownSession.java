@@ -185,10 +185,9 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     }
 
     public void startGameProgress() {
-        recovery.setMode(GameMode.ADVENTURE);
         recovery.resetParticipants();
 
-        giveItemToAllGamePlayersAndTeleport();
+        spawnParticipants();
         if (firstRoundGunSelectionWindow) {
             for (Player player : players()) openGunMenu(player);
         }
@@ -386,8 +385,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         }
 
         if (stage() == GameStageEnum.PREPARATION) {
-            player.setGameMode(GameMode.ADVENTURE);
-            teleportPlayerToSpawnLocation(player);
+            respawns.restore(player, () -> moveToSpawn(player), GameMode.ADVENTURE, () -> {});
             return;
         }
 
@@ -432,9 +430,11 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (!slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player)) return;
         UUID id = player.getUniqueId();
         if (stage() != GameStageEnum.PROGRESS) {
-            player.setGameMode(GameMode.ADVENTURE);
-            givePlayerItem(player);
-            teleportPlayerToSpawnLocation(player);
+            respawns.restore(
+                    player,
+                    () -> moveToSpawn(player),
+                    GameMode.ADVENTURE,
+                    () -> givePlayerItem(player));
             return;
         }
         var state = assignments.player(id);
@@ -481,22 +481,21 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         Integer deadline = state.respawnAt();
         if (deadline == null || deadline > laserTick) return;
         var spectators = plugin.getGameManager().getSpectatorManager();
-        spectators.resumeParticipant(player, slot);
-        if (!slot.isCurrentParticipantConnection(generation, player)
-                || assignments.player(id) != state
-                || spectators.isGameSpectator(id)) return;
-        // Resuming releases the managed identity, but the native spectator mode also
-        // excludes the player from gameplay until we explicitly end the death wait.
-        player.setGameMode(GameMode.ADVENTURE);
-        if (!slot.isCurrentParticipantConnection(generation, player)
-                || stage() != GameStageEnum.PROGRESS
-                || assignments.player(id) != state
-                || !isGameplayParticipant(player)) return;
-        weapons.forget(id);
-        finishLife(id);
-        state.beginLife(laserTick);
-        teleportPlayerToSpawnLocation(player);
-        presentRespawn(player);
+        spectators.respawnParticipant(
+                player,
+                slot,
+                generation,
+                () -> {
+                    return moveToSpawn(player) && assignments.player(id) == state;
+                },
+                GameMode.ADVENTURE,
+                () -> {
+                    if (assignments.player(id) != state || !isGameplayParticipant(player)) return;
+                    weapons.forget(id);
+                    finishLife(id);
+                    state.beginLife(laserTick);
+                    presentRespawn(player);
+                });
     }
 
     void presentRespawn(Player player) {
@@ -524,11 +523,13 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     }
 
     public synchronized void teleportPlayerToSpawnLocation(Player player) {
-        if (!isGameplayParticipant(player)) return;
+        if (isGameplayParticipant(player)) moveToSpawn(player);
+    }
+
+    synchronized boolean moveToSpawn(Player player) {
         // During the rule-introduction phase everyone roams from the introduction spawn point.
         if (slot.isIntroductionPhase()) {
-            player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
-            return;
+            return player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
         }
         var seat = assignments.seat(player.getUniqueId());
         List<Location> locations = seat == null ? randomArenaLocations() : seat.respawns();
@@ -548,29 +549,24 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
                                                     plugin.getTeamManager().getTeamByPlayer(other)))
                             .map(Player::getEyeLocation)
                             .toList();
-            player.teleport(
+            return player.teleport(
                     spawnSelector.select(player.getUniqueId(), locations, enemies, laserTick));
         } else
-            player.teleport(locations.get(ThreadLocalRandom.current().nextInt(locations.size())));
+            return player.teleport(
+                    locations.get(ThreadLocalRandom.current().nextInt(locations.size())));
     }
 
-    private void teleportPlayersToSpawnLocation() {
+    private void spawnParticipants() {
         for (UUID uuid : List.copyOf(participants())) {
             Player player = Bukkit.getPlayer(uuid);
             var seat = assignments.seat(uuid);
-            if (seat != null && player != null && isGameplayParticipant(player))
-                player.teleport(seat.initial());
+            if (seat != null && player != null)
+                respawns.restore(
+                        player,
+                        () -> player.teleport(seat.initial()),
+                        GameMode.ADVENTURE,
+                        () -> givePlayerItem(player));
         }
-    }
-
-    private void giveItemToAllGamePlayersAndTeleport() {
-        for (UUID uuid : participants()) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null && isGameplayParticipant(player)) {
-                givePlayerItem(player);
-            }
-        }
-        teleportPlayersToSpawnLocation();
     }
 
     private void givePlayerItem(Player player) {

@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.worker.session;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoRidingTravel;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
@@ -326,7 +327,8 @@ public final class WorkerMatchRegistry {
                     player.setCanPickupItems(false);
                     var holding = plugin.getServer().getWorlds().getFirst();
                     if (player.getWorld() != holding)
-                        player.teleportAsync(holding.getSpawnLocation());
+                        SpectatorProtocolGateway.teleportAsync(
+                                plugin, player, holding.getSpawnLocation());
                 });
         // A proxy may reconnect a player to their last server. The worker is never a lobby: anyone
         // without live match ownership is immediately returned to Core, including after settlement.

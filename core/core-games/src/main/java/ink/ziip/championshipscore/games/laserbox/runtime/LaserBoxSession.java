@@ -36,7 +36,6 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.util.Vector;
 
 import java.util.*;
 import java.util.Objects;
@@ -130,7 +129,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
             plugin.getGameManager().manager(GameModule.LASER_BOX).releaseIntroduction(previous);
     }
 
-    boolean isIntroductionCombat() {
+    public boolean isIntroductionCombat() {
         return slot.isIntroductionPhase() && introductionRun != null && round != null;
     }
 
@@ -147,7 +146,15 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                 || round != null && round.respawning(player.getUniqueId());
     }
 
-    Location introductionRespawn(Player player) {
+    public void teleportLessonParticipants() {
+        for (Player player : players()) {
+            if (introductionRun == null || !introductionRun.current()) return;
+            if (slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player))
+                player.teleport(introductionRespawn(player));
+        }
+    }
+
+    public Location introductionRespawn(Player player) {
         return introductionRun == null
                 ? spectatorSpawn()
                 : introductionRun.respawn(player.getUniqueId());
@@ -155,14 +162,10 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
 
     @Override
     public Location lessonSpawn() {
-        if (introductionRun != null) {
-            Location spawn =
-                    introductionRun.respawn(participants().stream().findFirst().orElse(null));
-            if (spawn != null) return spawn;
-        }
+        if (introductionRun != null && !participants().isEmpty())
+            return introductionRun.respawn(participants().iterator().next());
         LaserBoxIntroductionSession arena = lesson;
-        if (slot.isEventRun() && arena != null && arena.availableTo(this))
-            return arena.spectatorSpawn();
+        if (arena != null && arena.availableTo(this)) return arena.spectatorSpawn();
         return null;
     }
 
@@ -367,19 +370,39 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     }
 
     private void spawnPlayer(Player player, boolean protect) {
+        var life = round;
+        var lessonRun = introductionRun;
+        respawns.restore(
+                player,
+                () -> {
+                    // Initial admission and rejoin already teleported directly onto a lesson pad.
+                    if (!protect && lessonRun != null && lessonRun.contains(player)) return true;
+                    Location destination =
+                            lessonRun == null
+                                    ? spawn(right(player.getUniqueId()))
+                                    : lessonRun.respawn(player.getUniqueId());
+                    return destination != null
+                            && player.teleport(destination)
+                            && round == life
+                            && introductionRun == lessonRun;
+                },
+                GameMode.ADVENTURE,
+                () -> {
+                    if (round != life || introductionRun != lessonRun) return;
+                    if (protect && !life.respawn(player.getUniqueId())) return;
+                    equipSpawn(player, protect);
+                    if (lessonRun != null) lessonRun.markSpawned(player);
+                });
+    }
+
+    private void equipSpawn(Player player, boolean protect) {
         UUID id = player.getUniqueId();
         kits.clear(player);
         player.getActivePotionEffects()
                 .forEach(effect -> player.removePotionEffect(effect.getType()));
-        player.setGameMode(GameMode.ADVENTURE);
         player.setHealth(20);
         player.setFoodLevel(20);
         player.setFireTicks(0);
-        player.setFallDistance(0);
-        plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
-        Location destination =
-                isIntroductionCombat() ? introductionRun.respawn(id) : spawn(right(id));
-        if (destination != null) player.teleport(destination);
         player.getInventory().setHeldItemSlot(0);
         loadout.spawn(player, isIntroductionCombat());
         if (!isIntroductionCombat()) {
@@ -393,9 +416,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         player.setExp(1.0F);
         loadout.syncMovementSpeed(player);
         if (protect && round != null) {
-            round.protect(id);
             if (!isIntroductionCombat()) syncChestplate(player);
-            plugin.getGameManager().getSpectatorManager().resumeParticipant(player, slot);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.35F);
             LaserCombatMessages.showRespawned(player);
         }
@@ -606,17 +627,14 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
 
     private boolean tickPlayer(Player player, boolean teaching) {
         UUID id = player.getUniqueId();
-        if (round.respawn(id)) spawnPlayer(player, true);
-        else if (teaching && introductionRun.needsSpawn(player)) {
-            spawnPlayer(player, false);
-            introductionRun.markSpawned(player);
-        } else if (round.respawning(id)) {
+        if (round.respawning(id) && round.respawnRemaining(id) == 0) spawnPlayer(player, true);
+        else if (round.respawning(id)) {
             int remaining = round.respawnRemaining(id);
             if (remaining > 0 && remaining % 20 == 0 && remaining <= 60) {
                 LaserCombatMessages.showRespawn(player, remaining);
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.20F, 1.2F);
             }
-        }
+        } else if (teaching && introductionRun.needsSpawn(player)) spawnPlayer(player, false);
         if (!isGameplayParticipant(player)) return true;
         loadout.syncGunSelection(player);
         combat.cancelReloadIfNotHolding(player);

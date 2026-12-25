@@ -105,13 +105,6 @@ final class DodgeboltArrows {
         for (int i = 0; i < count; i++) spawnArrowToken(side);
     }
 
-    void giveBowsToAlivePlayers() {
-        for (UUID uuid : area.seats.alive()) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) giveBow(player);
-        }
-    }
-
     void giveBow(Player player) {
         ItemStack bow = new ItemStack(Material.BOW);
         ItemMeta meta = bow.getItemMeta();

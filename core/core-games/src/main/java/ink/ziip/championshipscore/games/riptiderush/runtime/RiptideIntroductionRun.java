@@ -162,6 +162,8 @@ final class RiptideIntroductionRun implements AutoCloseable {
                 continue;
             }
             if (!Integer.valueOf(player.getEntityId()).equals(connections.get(uuid))) {
+                area.prepareIntroductionParticipant(player);
+                if (!teleport(player, respawn()) || !admitted(player)) continue;
                 connections.put(uuid, player.getEntityId());
                 player.setGameMode(GameMode.ADVENTURE);
                 player.setFlying(false);
@@ -171,8 +173,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                 player.getInventory().clear();
                 for (var effect : player.getActivePotionEffects())
                     player.removePotionEffect(effect.getType());
-                area.prepareIntroductionParticipant(player);
-                teleport(player, respawn());
+
                 var run = new RiptideMathRun(geometry, mathGates, player.getLocation());
                 run.followCourse(player.getLocation());
                 mathRuns.put(uuid, run);
@@ -448,11 +449,11 @@ final class RiptideIntroductionRun implements AutoCloseable {
         return best == null ? center : best;
     }
 
-    private void teleport(Player player, Location location) {
-        if (!admitted(player)) return;
+    private boolean teleport(Player player, Location location) {
+        if (!admitted(player)) return false;
         plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
         player.setFallDistance(0F);
-        player.teleport(location);
+        return player.teleport(location);
     }
 
     void disconnected(UUID uuid) {

@@ -76,7 +76,9 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         prepareSpawns.putAll(positions);
         for (Player player : team.getOnlinePlayers()) {
             var at = positions.get(player.getUniqueId());
-            if (at != null && isGameplayParticipant(player)) player.teleport(at.clone());
+            if (at != null)
+                respawns.restore(
+                        player, () -> player.teleport(at.clone()), GameMode.ADVENTURE, () -> {});
         }
     }
 
@@ -209,14 +211,12 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
     public void prepareBout(int index) {
         bindings.preparation(phaseEvents(GameStageEnum.PREPARATION));
 
-        recovery.setMode(GameMode.ADVENTURE);
+        recovery.resetParticipants();
         if (match != null) {
             prepareSpawns.clear();
             prepareTeam(match.getRight(), match.getRightPrepareSpot());
             prepareTeam(match.getLeft(), match.getLeftPrepareSpot());
         }
-
-        recovery.resetParticipants();
 
         audience.preparation(
                 ParkourTagMessages.PARKOUR_TAG_START_PREPARATION,

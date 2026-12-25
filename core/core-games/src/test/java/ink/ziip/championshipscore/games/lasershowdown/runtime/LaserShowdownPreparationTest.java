@@ -63,7 +63,7 @@ class LaserShowdownPreparationTest {
         assertEquals(GameStageEnum.COUNTDOWN, area.stage());
         assertTrue(field(area.getClass(), "firstRoundGunSelectionWindow").getBoolean(area));
         assertEquals(1, area.equipmentResets);
-        assertEquals(1, area.modeChanges);
+        assertEquals(0, area.modeChanges, "No roster-wide reveal before per-seat placement");
 
         choices(area).select(id, LaserGun.SMG);
         for (var mode :

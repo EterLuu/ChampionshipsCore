@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.worker.spectator;
 
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.MatchState;
@@ -191,7 +192,8 @@ public final class WorkerSpectatorTeleports {
                                         || viewer.isDead()
                                         || !allowed(destination.location())
                                         || !destination.current(session)) return null;
-                                return viewer.teleportAsync(destination.location());
+                                return SpectatorProtocolGateway.teleportAsync(
+                                        plugin, viewer, destination.location());
                             })
                     .thenCompose(
                             move -> move == null ? CompletableFuture.completedFuture(false) : move);

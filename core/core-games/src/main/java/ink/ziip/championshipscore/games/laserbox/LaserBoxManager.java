@@ -8,6 +8,8 @@ import ink.ziip.championshipscore.games.laserbox.runtime.LaserBoxIntroductionSes
 import ink.ziip.championshipscore.games.laserbox.runtime.LaserBoxSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -112,6 +114,21 @@ public final class LaserBoxManager
                 index,
                 c -> LaserBoxSession.venue(c, index),
                 LaserBoxSession::new) {
+            @Override
+            protected Location resolveParticipantIntroductionSpawn(Player player) {
+                if (activeSession() instanceof LaserBoxSession session
+                        && session.isIntroductionCombat())
+                    return session.introductionRespawn(player);
+                return super.resolveParticipantIntroductionSpawn(player);
+            }
+
+            @Override
+            protected void teleportIntroductionParticipants(Location spawn) {
+                if (activeSession() instanceof LaserBoxSession session
+                        && session.isIntroductionCombat()) session.teleportLessonParticipants();
+                else super.teleportIntroductionParticipants(spawn);
+            }
+
             @Override
             public void validateStartTarget() {
                 getGameConfig().validate();

@@ -166,7 +166,6 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             tick = 0;
             ending = false;
             recovery.resetParticipants();
-            recovery.setMode(GameMode.ADVENTURE);
             for (UUID id : round.seats().keySet()) {
                 Player player = Bukkit.getPlayer(id);
                 if (player == null) {
@@ -457,11 +456,11 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
     private void respawn(UUID id) {
         Player p = Bukkit.getPlayer(id);
         if (p == null) return;
-        plugin.getGameManager().getSpectatorManager().resumeParticipant(p, slot);
-        clearCombat(p);
-        abilities().removeOwnedProps(id);
         spawn(p, true);
-        showRespawnGlow(id);
+    }
+
+    private void announceRespawn(Player p) {
+        showRespawnGlow(p.getUniqueId());
         p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.55f, 1.35f);
         p.sendTitle(
                 LegacyText.translateColorCodes(FrostbiteMessages.FROSTBITE_RESPAWN_TITLE),
@@ -524,18 +523,31 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         if (selected == null)
             throw new IllegalStateException(
                     MessageConfig.codeText("games.FrostbiteFrenzy.no-safe-spawn"));
-        teleport(p, selected.clone());
-        plugin.getMovementAuthority().setVelocity(p, new Vector(), 5);
-        p.setFallDistance(0);
+        Location destination = selected.clone();
+        respawns.restore(
+                p,
+                () -> {
+                    return teleport(p, destination);
+                },
+                GameMode.ADVENTURE,
+                () -> equipSpawn(p, heat));
+    }
+
+    private void equipSpawn(Player p, boolean heat) {
+        if (heat) {
+            clearCombat(p);
+            abilities().removeOwnedProps(p.getUniqueId());
+        }
+        p.setCollidable(false);
         p.setHealth(20);
         p.setFoodLevel(20);
-        p.setGameMode(GameMode.ADVENTURE);
         if (heat)
             round.heat(
                     p.getUniqueId(),
                     tick + config.games().frostbiteFrenzy().rules().heatSeconds() * 20);
         equipTeamArmor(p);
         updateHeatState(p);
+        if (heat) announceRespawn(p);
     }
 
     private boolean safe(Location l) {
@@ -545,10 +557,10 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                 && !l.getBlock().isLiquid();
     }
 
-    void teleport(Player p, Location l) {
+    boolean teleport(Player p, Location l) {
         ownTeleport = true;
         try {
-            p.teleport(l);
+            return p.teleport(l);
         } finally {
             ownTeleport = false;
         }
@@ -770,7 +782,6 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         if (!slot.isCurrentParticipantConnection(slot.captureGameGeneration(), p)) return;
         if (hasPreparedRound()) {
             var spectators = plugin.getGameManager().getSpectatorManager();
-            spectators.resumeParticipant(p, slot);
             if (round.reconnect(p.getUniqueId())) {
                 collisionBefore.putIfAbsent(p.getUniqueId(), p.isCollidable());
                 p.setCollidable(false);

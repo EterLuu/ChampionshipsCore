@@ -463,3 +463,30 @@ test('login waits across superseding AuthMe positions before acknowledging or ru
   tick();
   assert.equal(f.writes.length, 2);
 });
+
+test('player tracking restarts at the new spawn and only applies movement to a live entity', () => {
+  const packets = [];
+  const { client, state } = fixture('idle', {
+    onPlayerPacket: (_, packet) => packets.push(packet),
+  });
+  const type = require('minecraft-data')('26.3').entitiesByName.player.id;
+  const spawn = { entityId: 42, type, x: 1, y: 60, z: 10 };
+  client.emit('spawn_entity', spawn);
+  client.emit('entity_status', { entityId: 42, entityStatus: 3 });
+  client.emit('entity_destroy', { entityIds: [42] });
+  client.emit('entity_teleport', { ...spawn, x: 500 });
+  assert.equal(state.entities.has(42), false);
+  client.emit('spawn_entity', { ...spawn, x: 50 });
+  client.emit('rel_entity_move', { entityId: 42, delta: { dX: 0.25 } });
+  client.emit('entity_move_look', { entityId: 42, delta: { dX: -0.5 }, yaw: 5 });
+  client.emit('sync_entity_position', { entityId: 42, position: { path: {
+    endPosition: { x: 52.75, y: 60, z: 10 },
+  } } });
+  client.emit('entity_teleport', { ...spawn, x: 1, flags: 1 });
+  assert.equal(state.entities.get(42).dead, undefined);
+  assert.deepEqual(packets.map(p => [p.kind, p.x, p.distance]), [
+    ['spawn_entity', 1, 0], ['entity_destroy', 1, 0], ['spawn_entity', 50, 0],
+    ['rel_entity_move', 50.25, 0.25], ['entity_move_look', 49.75, 0.5],
+    ['sync_entity_position', 52.75, 3], ['entity_teleport', 53.75, 1],
+  ]);
+});

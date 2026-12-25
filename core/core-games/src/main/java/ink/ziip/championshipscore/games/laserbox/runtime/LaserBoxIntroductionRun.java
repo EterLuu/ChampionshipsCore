@@ -8,7 +8,6 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -17,25 +16,25 @@ final class LaserBoxIntroductionRun implements AutoCloseable {
     private final RuntimePlugin plugin;
     private final LaserBoxSession area;
     private final LaserBoxIntroductionSession arena;
-    private final Map<UUID, Integer> laneByPlayer = new LinkedHashMap<>();
+    private final int lane;
     private final Map<UUID, Integer> connections = new HashMap<>();
 
     private boolean closed;
 
     LaserBoxIntroductionRun(
-            RuntimePlugin plugin, LaserBoxSession area, LaserBoxIntroductionSession arena) {
+            RuntimePlugin plugin,
+            LaserBoxSession area,
+            LaserBoxIntroductionSession arena,
+            int lane) {
         this.plugin = plugin;
 
         this.area = area;
         this.arena = arena;
-        int rightIndex = 0;
-        for (UUID uuid : area.rightTeam().getMembers())
-            laneByPlayer.put(uuid, rightIndex++ % arena.laneCount());
-        int leftIndex = 0;
-        for (UUID uuid : area.leftTeam().getMembers())
-            laneByPlayer.put(uuid, leftIndex++ % arena.laneCount());
-        for (UUID uuid : area.participants())
-            laneByPlayer.putIfAbsent(uuid, laneByPlayer.size() % arena.laneCount());
+        this.lane = lane;
+    }
+
+    int lane() {
+        return lane;
     }
 
     boolean current() {
@@ -50,13 +49,13 @@ final class LaserBoxIntroductionRun implements AutoCloseable {
         return current()
                 && player.isOnline()
                 && Bukkit.getPlayer(player.getUniqueId()) == player
-                && laneByPlayer.containsKey(player.getUniqueId())
+                && area.contains(player.getUniqueId())
                 && area.isIntroductionRosterParticipant(player);
     }
 
     ArrayList<Player> participants() {
         ArrayList<Player> result = new ArrayList<>();
-        for (UUID uuid : new ArrayList<>(laneByPlayer.keySet())) {
+        for (UUID uuid : area.participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null || !admitted(player)) {
                 connections.remove(uuid);
@@ -76,14 +75,15 @@ final class LaserBoxIntroductionRun implements AutoCloseable {
     }
 
     Location respawn(UUID uuid) {
-        Integer lane = laneByPlayer.get(uuid);
-        if (lane == null) return arena.spectatorSpawn();
-        return arena.leastPopulatedSpawn(lane, area, laneByPlayer.keySet(), uuid);
+        return !closed && area.contains(uuid)
+                ? arena.leastPopulatedSpawn(lane, uuid)
+                : arena.spectatorSpawn();
     }
 
     boolean contains(Player player) {
-        Integer lane = laneByPlayer.get(player.getUniqueId());
-        return lane != null && arena.contains(lane, player.getLocation());
+        return !closed
+                && area.contains(player.getUniqueId())
+                && arena.contains(lane, player.getLocation());
     }
 
     void disconnected(UUID uuid) {
@@ -92,11 +92,11 @@ final class LaserBoxIntroductionRun implements AutoCloseable {
 
     @Override
     public void close() {
-        if (closed) return;
-        closed = true;
+        if (!closed) arena.release(area);
+    }
 
+    void retire() {
+        closed = true;
         connections.clear();
-        laneByPlayer.clear();
-        arena.release(area);
     }
 }

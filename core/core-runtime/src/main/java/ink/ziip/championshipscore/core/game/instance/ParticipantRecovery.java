@@ -65,11 +65,11 @@ public class ParticipantRecovery {
         boolean loading = area.getGameStageEnum() == GameStageEnum.LOADING;
         Location spawn = loading ? null : area.resolveParticipantIntroductionSpawn(player);
         if (!loading && spawn == null) return false;
-        applyMode(player);
-        if (!current(player, generation, false) || !preGame()) return true;
         player.setFallDistance(0f);
         player.setFireTicks(0);
         if (spawn != null) player.teleport(spawn);
+        if (!current(player, generation, false) || !preGame()) return true;
+        applyMode(player);
         if (current(player, generation, false) && preGame()) {
             area.afterPreGameRestore(player);
             if (area.isIntroductionPhase()) area.replayIntroductionTo(player);

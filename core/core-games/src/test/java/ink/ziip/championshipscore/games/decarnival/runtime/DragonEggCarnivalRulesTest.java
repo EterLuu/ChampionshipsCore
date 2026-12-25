@@ -1,14 +1,21 @@
 package ink.ziip.championshipscore.games.decarnival.runtime;
 
+import static ink.ziip.championshipscore.support.TestObjects.set;
+
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.config.GamesConfig;
+import ink.ziip.championshipscore.core.game.framework.RespawnAndSpectateTrait;
 
+import org.bukkit.GameMode;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 class DragonEggCarnivalRulesTest {
     @ParameterizedTest(name = "death {0} -> {1}s")
@@ -19,6 +26,37 @@ class DragonEggCarnivalRulesTest {
         for (int i = 0; i < deaths; i++) respawns.begin(id, 1000);
         assertEquals(seconds, respawns.pending(id).secondsLeft(1000));
         assertEquals(seconds * 20L, respawns.pending(id).ticksLeft(1000));
+    }
+
+    @Test
+    void platformMovePrecedesKitAndRejectedMoveDoesNotConsumeDeath() throws Exception {
+        var player = mock(Player.class);
+        var id = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(id);
+        var area = mock(DragonEggCarnivalSession.class, CALLS_REAL_METHODS);
+        var recovery = mock(RespawnAndSpectateTrait.class);
+        var deaths = new DragonRespawns();
+        set(area, "dragonRespawns", deaths);
+        set(area, "respawns", recovery);
+        doReturn(false, true).when(area).teleportPlayerToTeamPlatform(player);
+        doNothing().when(area).ensureStartingKit(player);
+        doAnswer(
+                        call -> {
+                            BooleanSupplier move = call.getArgument(1);
+                            if (move.getAsBoolean()) call.<Runnable>getArgument(3).run();
+                            return null;
+                        })
+                .when(recovery)
+                .restore(eq(player), any(), eq(GameMode.SURVIVAL), any());
+        var cooldown = deaths.begin(id, 0);
+        area.returnToPlatform(player, cooldown);
+        assertSame(cooldown, deaths.pending(id));
+        verify(area, never()).ensureStartingKit(player);
+        deaths.clear();
+        area.returnToPlatform(player, null);
+        var order = inOrder(area);
+        order.verify(area, times(2)).teleportPlayerToTeamPlatform(player);
+        order.verify(area).ensureStartingKit(player);
     }
 
     @Test

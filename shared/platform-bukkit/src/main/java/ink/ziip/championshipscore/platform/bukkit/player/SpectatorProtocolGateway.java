@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import io.papermc.paper.event.player.PlayerUntrackEntityEvent;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -26,6 +27,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.plugin.Plugin;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -35,6 +37,17 @@ import java.util.logging.Level;
 /** The wire boundary for managed spectators. Only owner threads consult Bukkit and role owners. */
 public final class SpectatorProtocolGateway extends PacketListenerAbstract
         implements Listener, AutoCloseable {
+    private static final double BLINK_DISTANCE_SQUARED = 9.0D;
+
+    // Identity is the request token. A later teleport supersedes any pending snapshot.
+    private static final class Reveal {
+        final boolean blink;
+
+        Reveal(boolean blink) {
+            this.blink = blink;
+        }
+    }
+
     private record Mode(boolean scope, boolean spectator) {
         boolean projected() {
             return scope && spectator;
@@ -44,7 +57,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     private static final class Connection {
         final UUID id;
         final Player player;
-        final Map<UUID, Object> reveals = new ConcurrentHashMap<>();
+        final Map<Integer, Reveal> reveals = new ConcurrentHashMap<>();
         volatile int entityId;
         volatile Mode mode = new Mode(false, false);
         volatile boolean menu;
@@ -165,14 +178,24 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             }
             case ENTITY_METADATA -> metadata(viewer, event);
             default -> {
-                if (visibility.suppress(viewer, type, event)) event.setCancelled(true);
+                var connection = connections.get(viewer);
+                if ((visibility.filtering(viewer)
+                                || connection != null && !connection.reveals.isEmpty())
+                        && VisibilityMatrix.suppress(
+                                type, event, id -> blocked(viewer, connection, id)))
+                    event.setCancelled(true);
             }
         }
     }
 
+    private boolean blocked(UUID viewer, Connection connection, int id) {
+        var pending = connection == null ? null : connection.reveals.get(id);
+        return pending != null && pending.blink || visibility.hidden(viewer, id);
+    }
+
     private void metadata(UUID viewer, PacketSendEvent event) {
         var packet = new WrapperPlayServerEntityMetadata(event);
-        if (visibility.hidden(viewer, packet.getEntityId())) {
+        if (blocked(viewer, connections.get(viewer), packet.getEntityId())) {
             event.setCancelled(true);
             return;
         }
@@ -304,7 +327,12 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         entities.remove(connection.entityId, connection);
         visibility.disconnect(connection.id, connection.entityId);
         changed.remove(connection);
-        for (var other : connections.values()) other.reveals.remove(connection.id);
+        invalidateReveals(connection);
+    }
+
+    private void invalidateReveals(Connection connection) {
+        connection.reveals.clear();
+        for (var other : connections.values()) other.reveals.remove(connection.entityId);
     }
 
     private Connection connection(Player player) {
@@ -359,6 +387,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     private void recache(Player player) {
         var connection = connection(player);
         if (connection == null) return;
+        invalidateReveals(connection);
         int previous = connection.entityId;
         int next = player.getEntityId();
         if (previous != next) {
@@ -367,7 +396,6 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             entities.put(next, connection);
             visibility.replace(previous, next);
         }
-        connection.reveals.clear();
         refreshSpectatorScope(player);
         if (isProjectedSpectator(connection.id)) refresh(connection);
     }
@@ -454,7 +482,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         if (!visibility.change(viewerId, id, visible)) return;
         if (visible) reveal(viewer, target, scheduler, false);
         else {
-            viewer.reveals.remove(targetId);
+            viewer.reveals.remove(id);
             send(viewer.player, new WrapperPlayServerDestroyEntities(id));
         }
     }
@@ -463,42 +491,144 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     public void onUntrack(PlayerUntrackEntityEvent event) {
         var viewer = connection(event.getPlayer());
         if (viewer != null && event.getEntity() instanceof Player target)
-            viewer.reveals.remove(target.getUniqueId());
+            viewer.reveals.remove(target.getEntityId());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        beginBlink(event.getPlayer(), event.getFrom(), event.getTo()).run();
+    }
+
+    public interface AsyncTeleportHost {
+        SpectatorProtocolGateway playerPackets();
+    }
+
+    /** Folia can place a player asynchronously without firing PlayerTeleportEvent. */
+    public static CompletableFuture<Boolean> teleportAsync(
+            Plugin plugin, Player player, Location to) {
+        var gateway = plugin instanceof AsyncTeleportHost host ? host.playerPackets() : null;
+        if (gateway == null) return player.teleportAsync(to);
+        Runnable finish = gateway.beginBlink(player, player.getLocation(), to);
+        try {
+            var result = player.teleportAsync(to);
+            result.whenComplete((ok, error) -> finish.run());
+            return result;
+        } catch (RuntimeException failure) {
+            finish.run();
+            throw failure;
+        }
+    }
+
+    private static final Runnable NO_BLINK = () -> {};
+
+    private Runnable beginBlink(Player player, Location from, Location to) {
+        if (closed
+                || to == null
+                || from.getWorld() == null
+                || !from.getWorld().equals(to.getWorld())
+                || from.distanceSquared(to) < BLINK_DISTANCE_SQUARED) return NO_BLINK;
+        var target = connection(player);
+        if (target == null) return NO_BLINK;
+        int id = target.entityId;
+        var request = new Reveal(true);
+        var viewers = new ArrayList<Connection>();
+        for (Player tracked : target.player.getTrackedBy()) {
+            var viewer = connection(tracked);
+            if (viewer == null || viewer == target || visibility.hidden(viewer.id, id)) continue;
+            var previous = viewer.reveals.put(id, request);
+            viewers.add(viewer);
+            if (previous == null || !previous.blink)
+                owned(
+                        scheduler,
+                        viewer.player,
+                        () -> {
+                            var pending = viewer.reveals.get(id);
+                            if (pending != null
+                                    && pending.blink
+                                    && current(viewer)
+                                    && current(target)
+                                    && target.entityId == id
+                                    && !visibility.hidden(viewer.id, id))
+                                send(viewer.player, new WrapperPlayServerDestroyEntities(id));
+                        });
+        }
+        if (viewers.isEmpty()) return NO_BLINK;
+        return () -> finishBlink(target, id, request, viewers);
+    }
+
+    private void finishBlink(Connection target, int id, Reveal request, List<Connection> viewers) {
+        if (!current(target) || target.entityId != id) {
+            viewers.forEach(viewer -> viewer.reveals.remove(id, request));
+            return;
+        }
+        // EntityScheduler.execute always waits one tick, including on the owning region.
+        Runnable retired = () -> viewers.forEach(viewer -> viewer.reveals.remove(id, request));
+        boolean scheduled = false;
+        try {
+            scheduled =
+                    scheduler.runEntity(
+                            target.player,
+                            () -> {
+                                for (var viewer : viewers)
+                                    captureReveal(viewer, target, id, request, scheduler, false);
+                            },
+                            retired);
+        } finally {
+            if (!scheduled) retired.run();
+        }
     }
 
     private void reveal(
             Connection viewer, Connection target, PlatformScheduler owner, boolean cleanup) {
-        Object request = new Object();
-        viewer.reveals.put(target.id, request);
+        int id = target.entityId;
+        var request = new Reveal(false);
+        viewer.reveals.put(id, request);
         owned(
                 owner,
                 target.player,
+                () -> captureReveal(viewer, target, id, request, owner, cleanup),
+                () -> viewer.reveals.remove(id, request));
+    }
+
+    private void captureReveal(
+            Connection viewer,
+            Connection target,
+            int id,
+            Reveal request,
+            PlatformScheduler owner,
+            boolean cleanup) {
+        if (viewer.reveals.get(id) != request) return;
+        Runnable discard = () -> viewer.reveals.remove(id, request);
+        if (!available(target, cleanup)
+                || target.entityId != id
+                || !cleanup && (!current(viewer) || visibility.hidden(viewer.id, id))) {
+            discard.run();
+            return;
+        }
+        PlayerTrackingSnapshot snapshot;
+        try {
+            snapshot = PlayerTrackingSnapshot.capture(target.player, viewer.player);
+        } catch (RuntimeException failure) {
+            discard.run();
+            plugin.getLogger().log(Level.WARNING, "Player tracking snapshot failed", failure);
+            return;
+        }
+        if (snapshot == null || snapshot.entityId() != id) {
+            discard.run();
+            return;
+        }
+        owned(
+                owner,
+                viewer.player,
                 () -> {
-                    if (viewer.reveals.get(target.id) != request || !available(target, cleanup))
-                        return;
-                    var snapshot = PlayerTrackingSnapshot.capture(target.player, viewer.player);
-                    if (snapshot == null) {
-                        viewer.reveals.remove(target.id, request);
-                        return;
-                    }
-                    owned(
-                            owner,
-                            viewer.player,
-                            () -> {
-                                if (!viewer.reveals.remove(target.id, request)
-                                        || !available(viewer, cleanup)
-                                        || (!cleanup
-                                                && (!current(target)
-                                                        || visibility.hidden(
-                                                                viewer.id, snapshot.entityId())))
-                                        || target.entityId != snapshot.entityId()
-                                        || !viewer.player
-                                                .getWorld()
-                                                .getUID()
-                                                .equals(snapshot.world())) return;
-                                for (var packet : snapshot.packets()) send(viewer.player, packet);
-                            });
-                });
+                    if (!viewer.reveals.remove(id, request)
+                            || !available(viewer, cleanup)
+                            || !cleanup && (!current(target) || visibility.hidden(viewer.id, id))
+                            || target.entityId != id
+                            || !viewer.player.getWorld().getUID().equals(snapshot.world())) return;
+                    for (var packet : snapshot.packets()) send(viewer.player, packet);
+                },
+                discard);
     }
 
     private boolean available(Connection connection, boolean cleanup) {
@@ -515,11 +645,25 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     }
 
     private void owned(PlatformScheduler owner, Player player, Runnable work) {
+        owned(owner, player, work, () -> {});
+    }
+
+    private void owned(PlatformScheduler owner, Player player, Runnable work, Runnable retired) {
         if (Bukkit.isOwnedByCurrentRegion(player)) work.run();
         else
-            owner.runEntityFuture(player, work)
+            owner.supplyEntity(
+                            player,
+                            () -> {
+                                work.run();
+                                return true;
+                            })
+                    .thenAccept(
+                            done -> {
+                                if (done == null) retired.run();
+                            })
                     .exceptionally(
                             failure -> {
+                                retired.run();
                                 if (!closed)
                                     plugin.getLogger()
                                             .log(
@@ -566,7 +710,10 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             if (connection.mode.projected()) restore.add(connection);
         publish(restore, cleanup, true);
         for (var viewer : connections.values()) {
-            for (int id : visibility.targets(viewer.id)) {
+            var restoreIds = new HashSet<>(visibility.targets(viewer.id));
+            restoreIds.addAll(viewer.reveals.keySet());
+            viewer.reveals.clear();
+            for (int id : restoreIds) {
                 var target = entities.get(id);
                 if (target != null) reveal(viewer, target, cleanup, true);
             }

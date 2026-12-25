@@ -21,8 +21,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Owns the fixed LaserBox rule-lesson copy of the four Laser Showdown sub-arenas.
@@ -57,14 +59,10 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
     private List<Lane> lanes = List.of();
     private Location spectatorSpawn;
 
-    /** Only one copy may teach in this world at a time. A reused slot has a different run. */
-    private record Admission(ArenaSlot<LaserBoxConfig> slot, EventScope events) {
-        boolean matches(LaserBoxSession session) {
-            return slot == session.slot() && events.run() == session.run();
-        }
-    }
+    private record Admission(
+            LaserBoxSession session, EventScope events, LaserBoxIntroductionRun run) {}
 
-    private Admission owner;
+    private final Map<ArenaSlot<LaserBoxConfig>, Admission> admissions = new LinkedHashMap<>();
     private boolean closed;
     private final int[] spawnCursors = new int[REQUIRED_LANES];
 
@@ -206,40 +204,60 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
     }
 
     public boolean busy() {
-        return owner != null;
+        return !admissions.isEmpty();
     }
 
     boolean availableTo(LaserBoxSession session) {
         return !closed
                 && spectatorSpawn != null
                 && lanes.size() == REQUIRED_LANES
-                && session.current()
-                && (owner == null || owner.matches(session));
+                && session.current();
+    }
+
+    private int nextLane(int copyIndex) {
+        int[] counts = new int[REQUIRED_LANES];
+        for (var admission : admissions.values())
+            if (admission.events().active()) counts[admission.run().lane()]++;
+        int lane = Math.floorMod(copyIndex, REQUIRED_LANES);
+        for (int i = 0; i < REQUIRED_LANES; i++) if (counts[i] < counts[lane]) lane = i;
+        return lane;
     }
 
     LaserBoxIntroductionRun begin(LaserBoxSession session, LaserBoxEvents bindings) {
-        if (!availableTo(session) || owner != null) return null;
+        if (!availableTo(session)) return null;
+        var previous = admissions.get(session.slot());
+        if (previous != null) {
+            if (ownedBy(session)) return previous.run();
+            previous.run().close();
+        }
         var scope = session.phaseEvents(GameStageEnum.PREPARATION);
-        owner = new Admission(session.slot(), scope);
+        var run =
+                new LaserBoxIntroductionRun(
+                        plugin, session, this, nextLane(session.slot().getCopyIndex()));
+        admissions.put(session.slot(), new Admission(session, scope, run));
         try {
-            java.util.Arrays.fill(spawnCursors, 0);
             bindings.combat(scope);
-            return new LaserBoxIntroductionRun(plugin, session, this);
+            return run;
         } catch (RuntimeException | Error failure) {
-            release(session);
+            run.close();
             throw failure;
         }
     }
 
     boolean ownedBy(LaserBoxSession session) {
-        return !closed && owner != null && owner.matches(session) && owner.events().active();
+        var admission = admissions.get(session.slot());
+        return !closed
+                && admission != null
+                && admission.session() == session
+                && admission.events().active();
     }
 
     void release(LaserBoxSession session) {
-        if (owner == null || !owner.matches(session)) return;
-        var previous = owner;
-        owner = null;
-        previous.events().close();
+        var admission = admissions.get(session.slot());
+        if (admission == null || admission.session() != session) return;
+        admissions.remove(session.slot());
+        admission.events().close();
+        admission.run().retire();
     }
 
     Location spectatorSpawn() {
@@ -255,27 +273,28 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
                 && lanes.get(lane).bounds().contains(location.toVector());
     }
 
-    Location leastPopulatedSpawn(
-            int lane,
-            LaserBoxSession area,
-            Set<java.util.UUID> assignedPlayers,
-            java.util.UUID excluded) {
-        if (lane < 0 || lane >= lanes.size()) return spectatorSpawn();
+    Location leastPopulatedSpawn(int lane, UUID excluded) {
         List<Location> spawns = lanes.get(lane).spawns();
-        List<Player> players = new ArrayList<>();
-        for (java.util.UUID uuid : assignedPlayers) {
-            if (uuid.equals(excluded)) continue;
-            Player player = org.bukkit.Bukkit.getPlayer(uuid);
-            if (player != null && area.isIntroductionParticipant(player)) players.add(player);
+        List<Location> occupied = new ArrayList<>();
+        for (var admission : admissions.values()) {
+            if (admission.run().lane() != lane || !admission.events().active()) continue;
+            for (Player player : admission.session().players()) {
+                if (player.getUniqueId().equals(excluded)) continue;
+                Location at = player.getLocation();
+                if (at.getWorld() == spawns.getFirst().getWorld()) occupied.add(at);
+            }
         }
         int minimum = Integer.MAX_VALUE;
         List<Integer> candidates = new ArrayList<>();
         for (int index = 0; index < spawns.size(); index++) {
             Location spawn = spawns.get(index);
             int nearby = 0;
-            for (Player player : players)
-                if (player.getLocation().distanceSquared(spawn) <= SPAWN_OCCUPANCY_RADIUS_SQUARED)
-                    nearby++;
+            for (Location at : occupied) {
+                double distance = at.distanceSquared(spawn);
+                // Prefer an empty pad even when several pads are inside the same radius.
+                if (distance < 1.0D) nearby += occupied.size() + 1;
+                else if (distance <= SPAWN_OCCUPANCY_RADIUS_SQUARED) nearby++;
+            }
             if (nearby < minimum) {
                 minimum = nearby;
                 candidates.clear();
@@ -283,7 +302,7 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
             if (nearby == minimum) candidates.add(index);
         }
         if (candidates.isEmpty()) return spawns.getFirst().clone();
-        int selected = candidates.get(spawnCursors[lane]++ % candidates.size());
+        int selected = candidates.get(Math.floorMod(spawnCursors[lane]++, candidates.size()));
         return spawns.get(selected).clone();
     }
 
@@ -298,11 +317,11 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
-        var previous = owner;
-        owner = null;
-        if (previous != null) {
-            previous.events().close();
-            if (previous.events().run().isCurrent()) previous.slot().cancelIntroduction();
+        for (var admission : List.copyOf(admissions.values())) {
+            var session = admission.session();
+            boolean current = admission.events().active() && session.current();
+            release(session);
+            if (current) session.slot().cancelIntroduction();
         }
         lanes = List.of();
         spectatorSpawn = null;

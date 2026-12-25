@@ -10,6 +10,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.*;
 import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -54,7 +55,20 @@ record PlayerTrackingSnapshot(UUID world, int entityId, List<PacketWrapper<?>> p
         add(equipment, EquipmentSlot.BOOTS, inventory.getBoots());
         if (!equipment.isEmpty()) packets.add(new WrapperPlayServerEntityEquipment(id, equipment));
         packets.add(new WrapperPlayServerEntityHeadLook(id, location.getYaw()));
+        // Destroying a rider also drops its client-side mount relationship.
+        Entity vehicle = target.getVehicle();
+        if (vehicle != null) passengers(packets, vehicle);
+        passengers(packets, target);
         return new PlayerTrackingSnapshot(location.getWorld().getUID(), id, List.copyOf(packets));
+    }
+
+    private static void passengers(List<PacketWrapper<?>> packets, Entity vehicle) {
+        var riders = vehicle.getPassengers();
+        if (!riders.isEmpty())
+            packets.add(
+                    new WrapperPlayServerSetPassengers(
+                            vehicle.getEntityId(),
+                            riders.stream().mapToInt(Entity::getEntityId).toArray()));
     }
 
     private static void add(List<Equipment> list, EquipmentSlot slot, ItemStack item) {

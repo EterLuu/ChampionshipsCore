@@ -188,7 +188,6 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             objectivesFlow.initializeMap();
             for (var spectator : slot.getOnlineSpectators()) showSpectatorOverlay(spectator);
             recovery.resetParticipants();
-            recovery.setMode(GameMode.ADVENTURE);
             for (UUID id : participants()) {
                 Player p = Bukkit.getPlayer(id);
                 round.connect(id, p != null, 0);
@@ -260,12 +259,10 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     }
 
     private void spawn(Player p) {
-        pendingRespawns.remove(p.getUniqueId());
-        frozenStash.remove(p.getUniqueId());
-        objectivesFlow.clearPlayerDwell(p.getUniqueId());
-        plugin.getGameManager().getSpectatorManager().resumeParticipant(p, slot);
-        p.setGameMode(GameMode.ADVENTURE);
-        if (!isGameplayParticipant(p)) return;
+        respawns.restore(p, () -> moveToTeamPad(p), GameMode.ADVENTURE, () -> equipSpawn(p));
+    }
+
+    private boolean moveToTeamPad(Player p) {
         var team = round.seat(p.getUniqueId()).team;
         Location dest = spawns.get(round.start(team));
         int member = members.get(team).indexOf(p.getUniqueId());
@@ -275,8 +272,14 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 || !pad.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) {
             pad = dest;
         }
-        p.teleport(pad);
-        p.setFallDistance(0);
+        return p.teleport(pad);
+    }
+
+    private void equipSpawn(Player p) {
+        if (!isGameplayParticipant(p)) return;
+        pendingRespawns.remove(p.getUniqueId());
+        frozenStash.remove(p.getUniqueId());
+        objectivesFlow.clearPlayerDwell(p.getUniqueId());
         clearIce(p);
         clearSpeed(p);
         equipment(p, null);

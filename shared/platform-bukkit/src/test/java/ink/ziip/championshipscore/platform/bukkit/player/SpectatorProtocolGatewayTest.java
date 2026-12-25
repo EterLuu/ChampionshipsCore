@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.platform.bukkit.player;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import com.github.retrooper.packetevents.*;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
@@ -11,6 +12,7 @@ import com.github.retrooper.packetevents.manager.protocol.ProtocolManager;
 import com.github.retrooper.packetevents.manager.server.*;
 import com.github.retrooper.packetevents.netty.NettyManager;
 import com.github.retrooper.packetevents.protocol.ConnectionState;
+import com.github.retrooper.packetevents.protocol.entity.EntityPositionData;
 import com.github.retrooper.packetevents.protocol.entity.data.*;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.*;
@@ -27,8 +29,12 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPl
 
 import net.kyori.adventure.text.Component;
 
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.junit.jupiter.api.*;
 
 import java.util.*;
@@ -194,6 +200,19 @@ class SpectatorProtocolGatewayTest {
     private final PacketEventsAPI<?> previous = PacketEvents.getAPI();
     private User viewer;
     private Player player;
+    private Player target;
+    private final java.util.concurrent.CompletableFuture<Boolean> placement =
+            new java.util.concurrent.CompletableFuture<>();
+    private final UUID worldId = UUID.randomUUID();
+    private final World world =
+            proxy(
+                    World.class,
+                    (self, method, args) ->
+                            switch (method.getName()) {
+                                case "getUID" -> worldId;
+                                case "equals" -> self == args[0];
+                                default -> null;
+                            });
     private SpectatorProtocolGateway gateway;
     private final List<SpectatorControlAction> dispatched = new ArrayList<>();
 
@@ -214,6 +233,11 @@ class SpectatorProtocolGatewayTest {
                         switch (method.getName()) {
                             case "getUniqueId" -> id;
                             case "getEntityId" -> entity;
+                            case "getWorld" -> world;
+                            case "getLocation" -> new Location(world, 0, 64, 0);
+                            case "teleportAsync" -> placement;
+                            case "getTrackedBy" ->
+                                    Collections.singleton(id.equals(targetId) ? player : target);
                             case "getTicksLived" -> 30;
                             case "getGameMode" -> mode;
                             case "getScheduler" -> scheduler;
@@ -255,9 +279,8 @@ class SpectatorProtocolGatewayTest {
                 };
         player = player(viewerId, 1, org.bukkit.GameMode.SPECTATOR);
         gateway.onJoin(new PlayerJoinEvent(player, (Component) null));
-        gateway.onJoin(
-                new PlayerJoinEvent(
-                        player(targetId, 2, org.bukkit.GameMode.ADVENTURE), (Component) null));
+        target = player(targetId, 2, org.bukkit.GameMode.ADVENTURE);
+        gateway.onJoin(new PlayerJoinEvent(target, (Component) null));
         gateway.bindControls(player, Set.of(2), dispatched::add);
         api.packets.clear();
     }
@@ -542,6 +565,227 @@ class SpectatorProtocolGatewayTest {
                         (Component) null,
                         org.bukkit.event.player.PlayerQuitEvent.QuitReason.DISCONNECTED));
         assertFalse(gateway.isProjectedSpectator(viewerId));
+    }
+
+    private void teleport(double distance) {
+        gateway.onTeleport(
+                new PlayerTeleportEvent(
+                        target,
+                        new Location(world, 0, 64, 0),
+                        new Location(world, distance, 64, 0)));
+    }
+
+    private void assertSuppressed(boolean expected) {
+        var point = new Vector3d(3, 64, 0);
+        var zero = new Vector3d(0, 0, 0);
+        for (var event :
+                List.of(
+                        new Sent(
+                                Server.ENTITY_RELATIVE_MOVE,
+                                viewer,
+                                new WrapperPlayServerEntityRelativeMove(2, .1, 0, 0, true)),
+                        new Sent(
+                                Server.ENTITY_RELATIVE_MOVE_AND_ROTATION,
+                                viewer,
+                                new WrapperPlayServerEntityRelativeMoveAndRotation(
+                                        2, .1, 0, 0, 0, 0, true)),
+                        new Sent(
+                                Server.ENTITY_TELEPORT,
+                                viewer,
+                                new WrapperPlayServerEntityTeleport(2, point, 0, 0, true)),
+                        new Sent(
+                                Server.ENTITY_POSITION_SYNC,
+                                viewer,
+                                new WrapperPlayServerEntityPositionSync(
+                                        2, new EntityPositionData(point, zero, 0, 0), true)),
+                        new Sent(
+                                Server.ENTITY_VELOCITY,
+                                viewer,
+                                new WrapperPlayServerEntityVelocity(2, zero)),
+                        new Sent(
+                                Server.ENTITY_METADATA,
+                                viewer,
+                                new WrapperPlayServerEntityMetadata(2, List.of())),
+                        new Sent(
+                                Server.ENTITY_HEAD_LOOK,
+                                viewer,
+                                new WrapperPlayServerEntityHeadLook(2, 0)))) {
+            gateway.onPacketSend(event);
+            assertEquals(expected, event.isCancelled(), event.getPacketType().toString());
+        }
+        var destroy =
+                new Sent(Server.DESTROY_ENTITIES, viewer, new WrapperPlayServerDestroyEntities(2));
+        gateway.onPacketSend(destroy);
+        assertFalse(destroy.isCancelled());
+        var other =
+                new Sent(
+                        Server.ENTITY_VELOCITY,
+                        viewer,
+                        new WrapperPlayServerEntityVelocity(3, zero));
+        gateway.onPacketSend(other);
+        assertFalse(other.isCancelled());
+    }
+
+    @Test
+    void teleportDestroysImmediatelyAndOnlyLatestDestinationSpawnsNextTick() {
+        try (var bukkit = mockStatic(Bukkit.class);
+                var snapshots = mockStatic(PlayerTrackingSnapshot.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+            teleport(3);
+            assertArrayEquals(
+                    new int[] {2},
+                    assertInstanceOf(WrapperPlayServerDestroyEntities.class, api.packets.getFirst())
+                            .getEntityIds());
+            teleport(9);
+            assertEquals(1, api.packets.size());
+            assertSuppressed(true);
+            tasks.removeFirst().run();
+            snapshots.verifyNoInteractions();
+            assertSuppressed(true);
+            var position = new Vector3d(9, 64, 0);
+            var snapshot =
+                    new PlayerTrackingSnapshot(
+                            worldId,
+                            2,
+                            List.of(
+                                    new WrapperPlayServerSpawnEntity(
+                                            2,
+                                            Optional.of(targetId),
+                                            EntityTypes.PLAYER,
+                                            position,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            Optional.empty()),
+                                    new WrapperPlayServerEntityMetadata(
+                                            2,
+                                            List.of(
+                                                    new EntityData<>(
+                                                            0, EntityDataTypes.BYTE, (byte) 0x62))),
+                                    new WrapperPlayServerEntityEquipment(
+                                            2,
+                                            List.of(
+                                                    new Equipment(
+                                                            EquipmentSlot.HELMET,
+                                                            com.github.retrooper.packetevents
+                                                                    .protocol.item.ItemStack
+                                                                    .EMPTY))),
+                                    new WrapperPlayServerEntityHeadLook(2, 0)));
+            snapshots
+                    .when(() -> PlayerTrackingSnapshot.capture(target, player))
+                    .thenReturn(snapshot);
+            tasks.removeFirst().run();
+            assertEquals(snapshot.packets(), api.packets.subList(1, api.packets.size()));
+            assertEquals(
+                    position,
+                    assertInstanceOf(WrapperPlayServerSpawnEntity.class, api.packets.get(1))
+                            .getPosition());
+            var data =
+                    new Sent(Server.ENTITY_METADATA, viewer, (PacketWrapper<?>) api.packets.get(2));
+            gateway.onPacketSend(data);
+            assertFalse(data.isCancelled());
+            assertEquals(
+                    (byte) 0x42,
+                    ((WrapperPlayServerEntityMetadata) data.getLastUsedWrapper())
+                            .getEntityMetadata()
+                            .getFirst()
+                            .getValue());
+            assertSuppressed(false);
+        }
+    }
+
+    @Test
+    void foliaWithoutTeleportEventWaitsForPlacementBeforeSchedulingTheSnapshot() {
+        var host =
+                mock(
+                        org.bukkit.plugin.Plugin.class,
+                        withSettings()
+                                .extraInterfaces(SpectatorProtocolGateway.AsyncTeleportHost.class));
+        when(((SpectatorProtocolGateway.AsyncTeleportHost) host).playerPackets())
+                .thenReturn(gateway);
+        try (var bukkit = mockStatic(Bukkit.class);
+                var snapshots = mockStatic(PlayerTrackingSnapshot.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+            assertSame(
+                    placement,
+                    SpectatorProtocolGateway.teleportAsync(
+                            host, target, new Location(world, 6, 64, 0)));
+            assertTrue(tasks.isEmpty());
+            assertInstanceOf(WrapperPlayServerDestroyEntities.class, api.packets.getFirst());
+            assertSuppressed(true);
+            placement.complete(true);
+            snapshots.verifyNoInteractions();
+            tasks.removeFirst().run();
+            snapshots.verify(() -> PlayerTrackingSnapshot.capture(target, player));
+            assertSuppressed(false);
+        }
+    }
+
+    @Test
+    void untrackAndTargetReplacementRetirePendingBlinkTokens() {
+        try (var bukkit = mockStatic(Bukkit.class);
+                var snapshots = mockStatic(PlayerTrackingSnapshot.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+            teleport(4);
+            var untrack = mock(io.papermc.paper.event.player.PlayerUntrackEntityEvent.class);
+            when(untrack.getPlayer()).thenReturn(player);
+            when(untrack.getEntity()).thenReturn(target);
+            gateway.onUntrack(untrack);
+            assertSuppressed(false);
+            tasks.removeFirst().run();
+            teleport(4);
+            gateway.onJoin(
+                    new PlayerJoinEvent(
+                            player(targetId, 3, org.bukkit.GameMode.ADVENTURE), (Component) null));
+            assertSuppressed(false);
+            tasks.removeFirst().run();
+            snapshots.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void microTeleportsAndDimensionChangesKeepNativeTracking() {
+        teleport(2.999);
+        gateway.onTeleport(
+                new PlayerTeleportEvent(
+                        target,
+                        new Location(world, 0, 0, 0),
+                        new Location(mock(World.class), 9, 0, 0)));
+        assertTrue(tasks.isEmpty());
+        assertTrue(api.packets.isEmpty());
+        assertSuppressed(false);
+    }
+
+    @Test
+    void hiddenSpectatorDoesNotBlinkToNormalViewer() {
+        gateway.setVisible(targetId, viewerId, false);
+        api.packets.clear();
+        gateway.onTeleport(
+                new PlayerTeleportEvent(
+                        player, new Location(world, 0, 0, 0), new Location(world, 4, 0, 0)));
+        assertTrue(tasks.isEmpty());
+        assertTrue(api.packets.isEmpty());
+    }
+
+    @Test
+    void hidingOrLosingTrackingDuringBlinkCannotLeaveAReveal() {
+        try (var bukkit = mockStatic(Bukkit.class);
+                var snapshots = mockStatic(PlayerTrackingSnapshot.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+            teleport(5);
+            tasks.removeFirst().run();
+            assertSuppressed(false);
+            snapshots.verify(() -> PlayerTrackingSnapshot.capture(target, player));
+            teleport(6);
+            gateway.setVisible(viewerId, targetId, false);
+            tasks.removeFirst().run();
+            snapshots.verifyNoMoreInteractions();
+            assertTrue(
+                    api.packets.stream()
+                            .allMatch(WrapperPlayServerDestroyEntities.class::isInstance));
+            assertSuppressed(true);
+        }
     }
 
     @Test

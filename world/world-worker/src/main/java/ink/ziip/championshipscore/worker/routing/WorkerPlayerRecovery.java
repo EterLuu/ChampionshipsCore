@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.worker.routing;
 import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoRespawnLocations;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerRespawnRecovery;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.MatchManifest;
@@ -182,20 +183,15 @@ public final class WorkerPlayerRecovery implements AutoCloseable {
             last = respawnLocation(snapshot.uuid());
         session.audience().showSidebar(player, snapshot);
         session.clock().restore(player);
-        if (session.introducing()) {
-            if (snapshot.role() == ParticipantRole.SPECTATOR)
-                session.spectators().applySpectatorState(player);
-            else waitingMode(player, true);
-            return restoreQuitLocation(player, last);
-        }
+        if (session.introducing())
+            return afterWaitingPlacement(player, snapshot, true, restoreQuitLocation(player, last));
         if (snapshot.role() == ParticipantRole.SPECTATOR) {
             session.spectators().applySpectatorState(player);
             return session.travel().teleportSpectator(player, session.spectatorLocation(), null);
         }
-        if (!session.roundPrepared()) {
-            waitingMode(player, false);
-            return restoreQuitLocation(player, last);
-        }
+        if (!session.roundPrepared())
+            return afterWaitingPlacement(
+                    player, snapshot, false, restoreQuitLocation(player, last));
         if (session.runtime().survivalRecovery()) {
             // Survival state and inventory are still their own. In particular, reconnects
             // must not reset health, consume a second anchor charge or release a frozen hunter.
@@ -207,10 +203,16 @@ public final class WorkerPlayerRecovery implements AutoCloseable {
             return restoreQuitLocation(player, last);
         }
         // Saving a waiting-room position is not evidence of having received a kit.
-        boolean preserve = prepared.contains(snapshot.uuid());
-        session.seats().prepareParticipantForRound(player, snapshot, preserve);
-        prepared.add(snapshot.uuid());
-        return restoreRoundLocation(player, snapshot, last);
+        return afterPlacement(
+                player,
+                snapshot,
+                restoreRoundLocation(player, snapshot, last),
+                session::roundPrepared,
+                () -> {
+                    boolean preserve = prepared.contains(snapshot.uuid());
+                    session.seats().prepareParticipantForRound(player, snapshot, preserve);
+                    prepared.add(snapshot.uuid());
+                });
     }
 
     public void waiting(Player player, PlayerSnapshot snapshot) {
@@ -266,7 +268,50 @@ public final class WorkerPlayerRecovery implements AutoCloseable {
                 || location.getWorld() == null
                 || !session.worlds().ownsWorldName(location.getWorld().getName()))
             return CompletableFuture.completedFuture(false);
-        return player.teleportAsync(location);
+        return SpectatorProtocolGateway.teleportAsync(plugin, player, location);
+    }
+
+    CompletionStage<Boolean> afterWaitingPlacement(
+            Player player,
+            PlayerSnapshot snapshot,
+            boolean introduction,
+            CompletionStage<Boolean> placement) {
+        return afterPlacement(
+                player,
+                snapshot,
+                placement,
+                () -> !session.roundPrepared() && session.introducing() == introduction,
+                () -> {
+                    if (snapshot.role() == ParticipantRole.SPECTATOR)
+                        session.spectators().applySpectatorState(player);
+                    else waitingMode(player, introduction);
+                });
+    }
+
+    /** Folia may complete placement on a different region, after the original phase has ended. */
+    public CompletionStage<Boolean> afterPlacement(
+            Player player,
+            PlayerSnapshot snapshot,
+            CompletionStage<Boolean> placement,
+            BooleanSupplier current,
+            Runnable restore) {
+        return placement.thenCompose(
+                moved -> {
+                    if (!Boolean.TRUE.equals(moved))
+                        return CompletableFuture.completedFuture(false);
+                    return scheduler
+                            .supplyEntity(
+                                    player,
+                                    () -> {
+                                        if (!plugin.isEnabled()
+                                                || session.state().terminal()
+                                                || !session.connected(player, snapshot))
+                                            return false;
+                                        if (current.getAsBoolean()) restore.run();
+                                        return true;
+                                    })
+                            .thenApply(Boolean.TRUE::equals);
+                });
     }
 
     public void waitingMode(Player player, boolean introduction) {
