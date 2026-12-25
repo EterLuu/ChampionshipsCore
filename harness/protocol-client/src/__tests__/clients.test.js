@@ -46,3 +46,32 @@ test('the end of the window cancels pending reconnects without counting them as 
   assert.equal(attempts.length, 1);
   assert.equal(attempts[0].end.mock.callCount(), 1);
 });
+
+test('resident control-file shutdown spaces quits across shard boundaries', async t => {
+  const fs = require('node:fs');
+  let finished = false;
+  const quits = [];
+  t.mock.method(fs, 'existsSync', () => finished);
+  t.mock.method(protocol, 'createClient', ({ username }) => {
+    const connection = new EventEmitter();
+    connection.state = 'play';
+    connection.end = () => { quits.push(username); connection.emit('end', 'closed'); };
+    return connection;
+  });
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const runs = [0, 2].map(startIndex => runClients({
+    version: '26.3', action: 'idle', mode: 'resident', count: 2, startIndex,
+    rosterStartIndex: 0, prefix: 'autobot', intervalMs: 0, stopFile: '/tmp/finish',
+  }));
+  t.mock.timers.tick(1);
+  finished = true;
+  t.mock.timers.tick(99);
+  await Promise.resolve();
+  for (let i = 0; i < 4; i++) {
+    t.mock.timers.tick(100);
+    await Promise.resolve();
+    assert.equal(quits.length, i + 1);
+  }
+  assert.deepEqual(quits, ['autobot00', 'autobot01', 'autobot02', 'autobot03']);
+  for (const report of await Promise.all(runs)) assert.equal(report.windowEndReason, 'control-file');
+});

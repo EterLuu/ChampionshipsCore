@@ -206,7 +206,7 @@ class ClientMovement {
       if (p.entityId === this.entityId) delete this.effects[p.effectId];
     });
     client.on('vehicle_move', ({ movingTo }) => {
-      if (this.vehicleId != null && movingTo) {
+      if (this.vehicleId != null && !this.dismounting && movingTo) {
         this.boat = { ...movingTo.position, yaw: movingTo.yaw, vx: 0, vz: 0 };
       }
     });
@@ -506,19 +506,32 @@ class ClientMovement {
     this.client.write(name, data);
   }
 
-  setVehicle(id, entity) {
-    if (id != null && id === this.vehicleId) return;
+  setVehicle(id, entity, passenger = false) {
+    if (id != null && id === this.vehicleId && this.passenger === passenger) return;
     this.vehicleId = id;
-    this.boat = id != null && entity ? { x: entity.x, y: entity.y, z: entity.z,
+    this.passenger = passenger;
+    this.dismounting = false;
+    this.boat = id != null && !passenger && entity ? { x: entity.x, y: entity.y, z: entity.z,
       yaw: this.lastYaw ?? 0, vx: 0, vz: 0 } : null;
     if (this.player) this.player.vel.set(0, 0, 0);
     this.destination = this.pendingAction = null;
     this.boatHeading = null;
+    if (passenger) this.requestDismount();
+  }
+
+  requestDismount() {
+    if (this.dismounting) return;
+    this.dismounting = true;
+    this.keys = { shift: true };
+    packets.input(this.client, this.keys);
   }
 
   tickBoat(position, shift) {
-    const boat = this.boat ??= { ...position, vx: 0, vz: 0 };
-    const moving = this.boatHeading != null && !shift;
+    // Wait for the server's passenger update. Sending movement after shift races the dismount.
+    if (shift || this.dismounting) return this.requestDismount();
+    const boat = this.boat;
+    if (!boat) return;
+    const moving = this.boatHeading != null;
     const turn = moving ? ((this.boatHeading - boat.yaw) % 360 + 540) % 360 - 180 : 0;
     boat.yaw += Math.max(-9, Math.min(9, turn));
     const rad = boat.yaw * Math.PI / 180;
@@ -542,7 +555,7 @@ class ClientMovement {
       if (blocked(boat.x - 0.6, z) || blocked(boat.x + 0.6, z)) boat.vz = 0;
       boat.z += boat.vz / steps;
     }
-    const keys = { shift: !!shift, forward: !!thrust, left: turn < -3, right: turn > 3 };
+    const keys = { shift: false, forward: !!thrust, left: turn < -3, right: turn > 3 };
     packets.input(this.client, keys);
     packets.steerBoat(this.client, keys.forward || keys.right, keys.forward || keys.left);
     packets.vehicleMove(this.client, boat, boat.yaw, 0, !!floor?.shapes.length);

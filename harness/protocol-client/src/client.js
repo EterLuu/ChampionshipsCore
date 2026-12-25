@@ -79,9 +79,9 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   let teleportSerial = 0;
   const toasts = new Map();
   state.vehicleId = null;
-  const setVehicle = id => {
+  const setVehicle = (id, passenger = false) => {
     state.vehicleId = id;
-    movement.setVehicle(id, state.entities.get(id));
+    movement.setVehicle(id, state.entities.get(id), passenger);
   };
   let loadingAcknowledged = false;
   let step = 0;
@@ -564,7 +564,8 @@ function attachClient(client, settings, index, result, state, timers = globalThi
   client.on('set_passengers', p => {
     const entity = state.entities.get(p.entityId);
     if (entity) entity.occupied = p.passengers.length > 0;
-    if (p.passengers.includes(state.entityId)) setVehicle(p.entityId);
+    const seat = p.passengers.indexOf(state.entityId);
+    if (seat >= 0) setVehicle(p.entityId, seat > 0);
     else if (state.vehicleId === p.entityId) setVehicle(null);
   });
   client.on('entity_destroy', packet => {

@@ -87,7 +87,7 @@ function playTGTTOS(ctx, profile) {
     return 1;
   }
   if (ctx.inventory?.[6]?.name === 'elytra' && world?.player && world.getBlock)
-    return runRace(ctx, profile, finish);
+    return runRace(ctx, profile, finish, true);
   const blocks = item => /(_concrete|^cobblestone)$/.test(item?.name);
   const offhand = blocks(ctx.inventory?.[45]);
   const slot = findHotbar(ctx, blocks);
