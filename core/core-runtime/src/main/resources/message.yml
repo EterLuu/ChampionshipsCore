@@ -551,6 +551,9 @@ admin:
     stopped: "测试会话已停止并清理。"
   command:
     description: "系统、投票与裁判管理"
+    map-upgrade:
+      description: "从控制台检查或扩建正式赛地图"
+      usage: "/cc admin map-upgrade <目标> [--status|--audit]"
     mute:
       description: "永久禁言玩家的公共聊天"
       usage: "/cc admin mute <玩家> [原因...]"
@@ -1278,6 +1281,7 @@ studio:
       border-center-set: "已设置边界中心点。"
     TGTTOS:
       area-type-set: "已设置地图装备类型：%value% <subtle>• <primary>%description%"
+      unsafe-start: "出生区安全格 %arg1%/%arg2%。请检查地板支撑及上方两格净空。%arg3%"
       spawn-area-flat: "生成区域必须是恰好一格高的WorldEdit选区。"
       chicken-spawn-set: "已设置鸡生成区域；鸡会随机生成在选区上方一格。"
       player-spawn-set: "已设置玩家生成区域与统一朝向；玩家会随机生成在选区上方一格。"
@@ -1525,6 +1529,9 @@ studio:
       count: "按顺序记录 %arg1% 个点位"
     HotyCodyDusky:
       validation:
+        spawn-height: "场地 %arg1% 出生高度 %arg2% 无效。原点 %arg3%，安全层偏移 %arg4%，限高偏移 %arg5%，出生点必须严格位于两者之间。"
+        point-height: "%arg1% 第 %arg2% 个点的相对高度 %arg3% 必须低于限高偏移 %arg4%。"
+        spawn-surface: "场地 %arg1% 出生点附近安全站位不足。%arg2%"
         boundary-count-mismatch: "子场地边界数量与 copies 不一致"
         copy-out-of-range: "子场地编号超出范围"
         spawn-count-mismatch: "出生点数量与 copies 不一致"

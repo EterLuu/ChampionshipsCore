@@ -49,6 +49,51 @@ class MapTemplateStoreTest {
     }
 
     @Test
+    void recoveryRequiresExactRollbackAndPreservesRejectedWorld() throws Exception {
+        publish(1);
+        var rejected = publish(2);
+        assertThrows(
+                IOException.class,
+                () -> store.retryRolledBackPublication(id, 2, rejected.publishedAt(), () -> 0));
+        var before = store.rollbackRevision(id).orElseThrow();
+        assertThrows(IOException.class, () -> store.retryRolledBackPublication(id, 2, -1, () -> 0));
+        assertThrows(
+                IOException.class,
+                () ->
+                        store.retryRolledBackPublication(
+                                id,
+                                2,
+                                rejected.publishedAt(),
+                                () -> {
+                                    throw new IOException("Rejected");
+                                }));
+        assertEquals(before, store.readManifest(id).orElseThrow());
+        Files.writeString(source.resolve("region/file"), "complete");
+        assertEquals(
+                2,
+                store.retryRolledBackPublication(
+                        id,
+                        2,
+                        rejected.publishedAt(),
+                        () -> {
+                            try {
+                                return publish(3).currentRevision();
+                            } catch (Exception ex) {
+                                throw new IOException(ex);
+                            }
+                        }));
+        assertEquals(
+                "complete", Files.readString(store.currentWorldDir(id).resolve("region/file")));
+        assertEquals(
+                "original",
+                Files.readString(
+                        store.revisionDir(id, 2)
+                                .resolveSibling(".rejected-rev_2-" + rejected.publishedAt())
+                                .resolve("world/region/file")));
+        assertEquals(1, store.readManifest(id).orElseThrow().previousRevision());
+    }
+
+    @Test
     void failedActivationPreservesDraftAndPublishedPointer() throws Exception {
         var original = publish(1);
         store.saveDraft(id, source, config, assets, 1);

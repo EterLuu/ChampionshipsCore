@@ -92,6 +92,39 @@ class HotyCodyDuskyConfigTest {
         assertThrows(IllegalArgumentException.class, config::getCopyBoxes);
     }
 
+    @Test
+    void heightCoversEveryOriginItemAndMeteorUntilExplicitlyOverridden() throws Exception {
+        var c = new HotyCodyDuskyConfig(allocate(TestPlugin.class), "basin");
+        c.setCopies(2);
+        c.setCopyLayoutOrigin(new Vector(0, 48, 0));
+        c.setCopySize(new Vector(50, 96, 50));
+        c.setCopyLayoutStep(new Vector(128, 3, 0));
+        c.setSpawnPoints(
+                List.of(
+                        new ConfiguredLocation(null, 1, 70, 1, 0, 0),
+                        new ConfiguredLocation(null, 129, 83, 1, 0, 0)));
+        assertEquals(48, c.maxPlayableHeightAboveOrigin());
+        c.setItemSpawns(List.of(new Vector(1, 35, 1)));
+        assertEquals(51, c.maxPlayableHeightAboveOrigin());
+        c.setMeteorSpawns(List.of(new Vector(1, 37.2, 1)));
+        assertEquals(54, c.maxPlayableHeightAboveOrigin());
+        c.setSafeFloorOffset(21);
+        assertDoesNotThrow(c::validateLayout);
+        c.setCeilingOffset(38);
+        assertDoesNotThrow(c::validateLayout);
+        c.setSafeFloorOffset(22);
+        assertThrows(IllegalArgumentException.class, c::validateLayout);
+        c.setSafeFloorOffset(14);
+        c.setCeilingOffset(35);
+        assertThrows(IllegalArgumentException.class, c::validateLayout);
+        c.setItemSpawns(List.of());
+        assertThrows(IllegalArgumentException.class, c::validateLayout);
+        c.setMeteorSpawns(List.of());
+        c.setCeilingOffset(32);
+        assertFalse(c.belowCeiling(51, 83));
+        assertThrows(IllegalArgumentException.class, c::validateLayout);
+    }
+
     private static Map<String, Object> bounds(int x, int z, int y) {
         return Map.of(
                 "pos1",

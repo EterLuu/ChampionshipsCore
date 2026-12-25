@@ -52,6 +52,8 @@ public interface MapPreparation<P extends CorePlugin, T> {
 
     void discardDraft(org.bukkit.command.CommandSender sender, GameTypeEnum game, String map);
 
+    void upgradeMaps(org.bukkit.command.CommandSender sender, String target, String mode);
+
     void upgradeWorlds(
             org.bukkit.command.CommandSender sender,
             java.util.List<ink.ziip.championshipscore.spi.world.MapTemplateId> ids,

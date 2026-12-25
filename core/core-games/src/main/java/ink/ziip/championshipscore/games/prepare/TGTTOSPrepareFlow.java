@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
@@ -13,6 +14,7 @@ import ink.ziip.championshipscore.games.prepare.step.WeSelectionStep;
 import ink.ziip.championshipscore.games.prepare.tgttos.TGTTOSAreaTypeStep;
 import ink.ziip.championshipscore.games.prepare.tgttos.TGTTOSSpawnAreaStep;
 import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
+import ink.ziip.championshipscore.games.tgttos.geometry.StartCells;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.Bukkit;
@@ -104,6 +106,36 @@ public final class TGTTOSPrepareFlow extends PrepareFlowDefinition {
                         Material.PLAYER_HEAD,
                         TGTTOSSpawnAreaStep.SpawnType.PLAYER));
         return steps;
+    }
+
+    @Override
+    public List<String> validateForDisplay(PrepareSession session) {
+        return super.validate(session);
+    }
+
+    @Override
+    public List<String> validate(PrepareSession session) {
+        var errors = super.validate(session);
+        var config = cfg(session.getTarget());
+        try {
+            var cells =
+                    StartCells.scan(
+                            Bukkit.getWorld(session.getTarget().worldName()),
+                            config.getPlayerSpawnAreaPos1(),
+                            config.getPlayerSpawnAreaPos2());
+            if (cells.safe().isEmpty() || cells.safe().size() != cells.total())
+                errors.add(
+                        MessageConfig.codeText(
+                                "studio.games.TGTTOS.unsafe-start",
+                                cells.safe().size(),
+                                cells.total(),
+                                cells.firstUnsafe() == null
+                                        ? "player-spawn-area-pos1/2"
+                                        : cells.firstUnsafe()));
+        } catch (IllegalArgumentException invalid) {
+            errors.add(invalid.getMessage());
+        }
+        return errors;
     }
 
     private static TGTTOSConfig cfg(SetupTarget target) {

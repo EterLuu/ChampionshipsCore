@@ -8,9 +8,11 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.TGTTOSMessages;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
+import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
+import ink.ziip.championshipscore.games.tgttos.geometry.StartCells;
 import ink.ziip.championshipscore.games.tgttos.presentation.TGTTOSSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -43,6 +45,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
     private final Set<UUID> elytraAirbornePlayers = ConcurrentHashMap.newKeySet();
 
     private final Map<ChampionshipTeam, Integer> teamArrivedPlayers = new ConcurrentHashMap<>();
+    private Map<UUID, StartCells.Cell> starts = Map.of();
     private int arrivedTeamNumbers = 0;
 
     public TGTTOSSession(SessionContext<TGTTOSConfig> request) {
@@ -60,6 +63,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
     public void resetArena() {
         slot.cleanDroppedItems();
 
+        starts = Map.of();
         arrivedPlayers.clear();
         elytraAirbornePlayers.clear();
         teamArrivedPlayers.clear();
@@ -303,13 +307,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         player.setFallDistance(0F);
         player.setGameMode(GameMode.ADVENTURE);
         giveElytraToPlayer(player);
-        Location spawn =
-                randomSpawnLocation(
-                        config.getPlayerSpawnAreaPos1(),
-                        config.getPlayerSpawnAreaPos2(),
-                        config.getPlayerSpawnYaw(),
-                        config.getPlayerSpawnPitch());
-        if (spawn != null) player.teleport(spawn);
+        player.teleport(startFor(player.getUniqueId()));
         Location after = player.getLocation();
         if (after != null && after.getWorld() != null) {
             after.getWorld()
@@ -417,7 +415,10 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         player.setFallDistance(0);
         plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
         if (stage == GameStageEnum.PREPARATION) {
-            player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
+            player.teleport(
+                    starts.containsKey(player.getUniqueId())
+                            ? startFor(player.getUniqueId())
+                            : slot.getPreparationTeleportLocation(spectatorSpawn()));
             slot.scheduleParticipantRecovery(
                     player, () -> player.setGameMode(GameMode.ADVENTURE), 1L);
             return;
@@ -429,13 +430,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
                     .scheduleParticipantSpectator(player, slot, spectatorSpawn(), false);
             return;
         }
-        Location rejoinSpawn =
-                randomSpawnLocation(
-                        config.getPlayerSpawnAreaPos1(),
-                        config.getPlayerSpawnAreaPos2(),
-                        config.getPlayerSpawnYaw(),
-                        config.getPlayerSpawnPitch());
-        player.teleport(rejoinSpawn != null ? rejoinSpawn : spectatorSpawn());
+        player.teleport(startFor(player.getUniqueId()));
         slot.scheduleParticipantRecovery(
                 player,
                 () -> {
@@ -570,18 +565,39 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         inventory.setBoots(championshipTeam.getBoots());
     }
 
+    private StartCells scanStarts(World world) {
+        return StartCells.scan(
+                world, config.getPlayerSpawnAreaPos1(), config.getPlayerSpawnAreaPos2());
+    }
+
+    private Location startFor(UUID id) {
+        World world = spectatorSpawn().getWorld();
+        var assigned = starts.get(id);
+        if (assigned != null && assigned.valid(world)) return assigned.location(world, config);
+        var cells = scanStarts(world).safe();
+        if (cells.isEmpty()) {
+            // A damaged start must never silently reuse a blocked cell.
+            return SpawnScatterUtil.compact(
+                            spectatorSpawn(), List.of(id), 0, at -> !slot.notInArea(at))
+                    .get(id);
+        }
+        var cell =
+                cells.stream()
+                        .filter(c -> !starts.containsValue(c))
+                        .findFirst()
+                        .orElseGet(
+                                () -> cells.get(ThreadLocalRandom.current().nextInt(cells.size())));
+        if (!starts.isEmpty()) starts.put(id, cell);
+        return cell.location(world, config);
+    }
+
     private void teleportAllPlayerToSpawnPoints() {
+        var world = spectatorSpawn().getWorld();
+        starts = scanStarts(world).assign(participants(), ThreadLocalRandom.current());
         for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player != null) {
-                Location spawn =
-                        randomSpawnLocation(
-                                config.getPlayerSpawnAreaPos1(),
-                                config.getPlayerSpawnAreaPos2(),
-                                config.getPlayerSpawnYaw(),
-                                config.getPlayerSpawnPitch());
-                if (spawn != null) player.teleport(spawn);
-            }
+            if (player != null && isGameplayParticipant(player))
+                player.teleport(starts.get(uuid).location(world, config));
         }
     }
 
@@ -605,7 +621,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
 
         for (UUID uuid : participants()) {
             Location spawn =
-                    randomSpawnLocation(
+                    randomChickenLocation(
                             config.getChickenSpawnAreaPos1(),
                             config.getChickenSpawnAreaPos2(),
                             0F,
@@ -616,7 +632,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         }
     }
 
-    private Location randomSpawnLocation(Vector pos1, Vector pos2, Float yaw, Float pitch) {
+    private Location randomChickenLocation(Vector pos1, Vector pos2, Float yaw, Float pitch) {
         if (pos1 == null || pos2 == null) return null;
         if (pos1.getBlockY() != pos2.getBlockY()) return null;
         Location spectatorSpawn = spectatorSpawn();

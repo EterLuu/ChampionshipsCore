@@ -310,10 +310,21 @@ public final class StudioReplication {
         var target = session.getTarget();
         if (!target.canSaveMap() || !session.correctWorld(player))
             throw new IOException(MessageConfig.codeText("studio.template.failure"));
-        replication.sync(player);
+        replication.sync(player.getWorld(), player);
     }
 
-    private void sync(Player player) throws IOException {
+    void syncInEditor(org.bukkit.World world) throws IOException {
+        if (!(session.getTarget() instanceof TemplateEditorTarget target)
+                || !target.owns(world)
+                || !target.canSaveMap()
+                || !generated()
+                || !(config instanceof CraftingFeastConfig
+                        || config instanceof HotyCodyDuskyConfig))
+            throw new IOException("Invalid editor for headless replication");
+        sync(world, null);
+    }
+
+    private void sync(org.bukkit.World world, Player player) throws IOException {
         var region = source();
         if (region == null)
             throw new IOException(MessageConfig.codeText("studio.four-arenas.boundary-missing"));
@@ -332,7 +343,7 @@ public final class StudioReplication {
                     };
             Files.createDirectories(file.toPath().getParent());
             var edits = session.getPlugin().getWorldEditManager();
-            var world = player.getWorld();
+
             var old = previousLayout();
             if (old != null && old.size() != null && previousCount() > 1) {
                 var sourceBox =
@@ -355,7 +366,12 @@ public final class StudioReplication {
                 c.setCopyOrigin(region.min());
             }
         }
-        String feedback = session.step("stamp").stamp(session, player, count());
+        var step = session.step("stamp");
+        String feedback =
+                player == null
+                        ? ((ink.ziip.championshipscore.games.prepare.step.StampStep) step)
+                                .stampInWorld(session, count())
+                        : step.stamp(session, player, count());
         if (!session.isStamped()) throw new IOException(feedback);
         clearPending();
         if (!config.markPrepareDirty())

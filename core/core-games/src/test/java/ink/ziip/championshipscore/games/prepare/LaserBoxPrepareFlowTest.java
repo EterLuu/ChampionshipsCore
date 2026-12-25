@@ -79,6 +79,14 @@ class LaserBoxPrepareFlowTest {
                                 switch (m.getName()) {
                                     case "getName" -> "shared-world";
                                     case "getNearbyEntities" -> List.of();
+                                    case "getChunkAt" ->
+                                            proxy(
+                                                    org.bukkit.Chunk.class,
+                                                    (chunk, method, args) -> {
+                                                        if (method.getName().equals("getEntities"))
+                                                            return new org.bukkit.entity.Entity[0];
+                                                        throw new AssertionError(method.getName());
+                                                    });
                                     case "save" -> {
                                         worldSaves++;
                                         yield null;

@@ -135,7 +135,18 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
     }
 
     public int maxPlayableHeightAboveOrigin() {
-        return ceilingOffset == null ? 12 : ceilingOffset;
+        if (ceilingOffset != null) return ceilingOffset;
+        double highest = 0;
+        if (copySpawn != null || !spawnPoints.isEmpty()) {
+            var grid = getCopyGrid();
+            if (spawnPoints.isEmpty()) highest = copySpawn.y() - grid.origin(0).getY();
+            else
+                for (int i = 0; i < spawnPoints.size(); i++)
+                    highest = Math.max(highest, spawnPoints.get(i).y() - grid.origin(i).getY());
+        }
+        for (var point : itemSpawns) highest = Math.max(highest, point.getY());
+        for (var point : meteorSpawns) highest = Math.max(highest, point.getY());
+        return highest > 0 ? (int) (Math.ceil(highest) + 16) : 12;
     }
 
     public boolean belowCeiling(double originY, double feetY) {
@@ -235,6 +246,20 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
         return copySpawn == null ? null : getCopySpawn().add(getCopyGrid().delta(arena));
     }
 
+    private static void checkRelativeHeights(List<Vector> points, String key, int ceiling) {
+        for (int i = 0; i < points.size(); i++) {
+            double y = points.get(i).getY();
+            if (!Double.isFinite(y) || y >= ceiling)
+                throw new IllegalArgumentException(
+                        MessageConfig.codeText(
+                                "studio.games.HotyCodyDusky.validation.point-height",
+                                key,
+                                i + 1,
+                                y,
+                                ceiling));
+        }
+    }
+
     public void validateLayout() {
         if (copies < 1
                 || copies > 64
@@ -270,7 +295,26 @@ public class HotyCodyDuskyConfig extends BaseGameConfig {
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
                             "studio.games.HotyCodyDusky.validation.invalid-copy-dimensions"));
+        int ceiling = maxPlayableHeightAboveOrigin();
+        checkRelativeHeights(itemSpawns, "item-spawns", ceiling);
+        checkRelativeHeights(meteorSpawns, "meteor-spawns", ceiling);
+        var grid = getCopyGrid();
         for (int i = 0; i < boxes.size(); i++) {
+            double originY = grid.origin(i).getY();
+            double spawnY =
+                    spawnPoints.isEmpty()
+                            ? copySpawn.y() + grid.delta(i).getY()
+                            : spawnPoints.get(i).y();
+            if (!(spawnY < originY + ceiling)
+                    || safeFloorOffset != null && !(originY + safeFloorOffset < spawnY))
+                throw new IllegalArgumentException(
+                        MessageConfig.codeText(
+                                "studio.games.HotyCodyDusky.validation.spawn-height",
+                                i + 1,
+                                spawnY,
+                                originY,
+                                safeFloorOffset,
+                                ceiling));
             var box = boxes.get(i);
             for (int j = 0; j < i; j++)
                 if (box.overlaps(boxes.get(j)))

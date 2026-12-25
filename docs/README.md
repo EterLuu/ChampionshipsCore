@@ -30,7 +30,7 @@ docs/
 | --- | --- | --- |
 | 2.1 | [游戏指南](02-games/01-games.md) | 游戏标识、玩法、虚拟地图与决赛规则 |
 | 2.2 | [比赛启动](02-games/02-game-start.md) | 选图、选队、按队数自动分区与指定编号 |
-| 2.3 | [CC 2.0 Map Studio](02-games/03-map-editing.md) | 20 游戏入口、四页检查器、复制同步、草稿与发布、Bingo 预设和 BuildMart 蓝图 |
+| 2.3 | [CC 2.0 Map Studio](02-games/03-map-editing.md) | 20 游戏入口、四页检查器、复制同步、[正式赛九图扩容](02-games/03-map-editing.md#正式赛九图扩容)、草稿与发布、Bingo 预设和 BuildMart 蓝图 |
 | 2.4 | [自由游玩](02-games/04-daily-mode.md) | DAILY 队列、同行小队、战绩和占位符 |
 | 2.5 | [积分与展示](02-games/05-presentation.md) | 权重、投票、观战、聊天、PAPI 与侧栏 |
 | 2.6 | [Riptide 编排](02-games/06-riptide-stage-mechanics.md) | 关卡池、木筏、淘汰和地图试玩 |

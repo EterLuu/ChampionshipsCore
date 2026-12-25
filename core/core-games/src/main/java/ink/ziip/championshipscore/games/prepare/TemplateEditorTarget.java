@@ -71,6 +71,15 @@ final class TemplateEditorTarget implements StudioTarget {
 
     static TemplateEditorTarget open(RuntimePlugin plugin, MapTemplateId id, BaseGameConfig live)
             throws IOException {
+        return open(plugin, id, live, null);
+    }
+
+    static TemplateEditorTarget open(
+            RuntimePlugin plugin,
+            MapTemplateId id,
+            BaseGameConfig live,
+            YamlConfiguration recoveredDocument)
+            throws IOException {
         var worlds = plugin.getWorldManager();
         var store = worlds.templates();
         var manifest = store.readManifest(id).orElse(null);
@@ -94,7 +103,9 @@ final class TemplateEditorTarget implements StudioTarget {
             }
             var config = fresh(plugin, id);
             Path working = root.resolve("map.yml");
-            var yaml = read(document);
+            if (draft && recoveredDocument != null)
+                throw new IOException("Cannot override a saved draft");
+            var yaml = recoveredDocument == null ? read(document) : recoveredDocument;
             TemplateConfigNormalizer.normalizeMapYaml(id.game(), yaml, null);
             yaml.set("name", live.getAreaName());
             yaml.set("prepare.published", false);
@@ -278,7 +289,49 @@ final class TemplateEditorTarget implements StudioTarget {
         if (!canSaveMap() || !config.saveOptions())
             throw new IOException("Stale editor or invalid config");
         world.save();
-        Path source = world.getWorldFolder().toPath();
+        return snapshot(publish, world.getWorldFolder().toPath(), world.getEnvironment());
+    }
+
+    @FunctionalInterface
+    interface DiskCheck {
+        void verify(World reopened) throws IOException;
+    }
+
+    /** Headless jobs own the whole mount. Drain chunk IO, then check the actual saved world. */
+    Path sealUpgrade(DiskCheck check) throws IOException {
+        if (!canSaveMap() || !config.saveOptions()) throw new IOException("Stale upgrade editor");
+        var clones = plugin.getWorldManager().clones();
+        var environment = world.getEnvironment();
+        Path folder = clones.flushEditor(worldName(), world);
+        var reopened = clones.mount(worldName(), environment);
+        try {
+            check.verify(reopened);
+        } finally {
+            if (!plugin.getWorldManager().unloadWorld(worldName(), false))
+                throw new IOException("Cannot close verification world");
+        }
+        sealed = folder;
+        sealedEnvironment = environment;
+        return folder;
+    }
+
+    private Path sealed;
+    private World.Environment sealedEnvironment;
+
+    int publishSealed() throws IOException {
+        if (closed
+                || sealed == null
+                || plugin.getServer().getWorld(worldName()) != null
+                || plugin.getGameManager().getAreaManager(id.game()).getMapConfig(name()) != live
+                || store.readManifest(id).map(MapTemplateManifest::currentRevision).orElse(0)
+                        != base) throw new IOException("Stale sealed upgrade");
+        var folder = sealed;
+        sealed = null;
+        return snapshot(true, folder, sealedEnvironment);
+    }
+
+    private int snapshot(boolean publish, Path source, World.Environment environment)
+            throws IOException {
         Path file = config.configFile();
         Path stage = Files.createTempDirectory(root, "snapshot-");
         try {
@@ -309,7 +362,7 @@ final class TemplateEditorTarget implements StudioTarget {
                             output,
                             Files.isDirectory(assets) ? assets : null,
                             TemplateConsumptionMode.defaultFor(id.game()),
-                            world.getEnvironment(),
+                            environment,
                             regions.baseX(),
                             regions.baseZ(),
                             TemplateGeometry.bounds(id.game(), yaml),

@@ -205,6 +205,10 @@ public class StampStep extends PrepareStep {
 
     @Override
     public String stamp(@NotNull PrepareSession session, @NotNull Player player, int count) {
+        return stampInWorld(session, count);
+    }
+
+    public final String stampInWorld(PrepareSession session, int count) {
         if (count < 1) {
             return CoreMessages.formatAdminError(
                     MapEditorMessages.MAP_EDITOR_STEP_ARENA_COUNT_POSITIVE);
@@ -236,6 +240,7 @@ public class StampStep extends PrepareStep {
             if (preStampCleaner != null) preStampCleaner.accept(session, world);
             resolvedGrid = gridResolver.apply(session.getTarget(), size);
             stampCopies(session.getPlugin(), world, file, resolvedGrid, count);
+            session.getFlow().afterStamp(session, world);
             if (sizeWriter != null) sizeWriter.accept(session.getTarget(), size);
         } catch (Exception e) {
             return CoreMessages.formatAdminError(

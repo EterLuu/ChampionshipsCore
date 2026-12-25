@@ -163,6 +163,21 @@ public final class EphemeralWorldClone {
         return worlds.loaded(name);
     }
 
+    /** A manual save can return while Paper still has region and entity writes queued. */
+    public Path flushEditor(String name, World world) throws IOException {
+        Path root = verified(name);
+        if (!edit(name)
+                || worlds.loaded(name) != world
+                || !world.getPlayers().isEmpty()
+                || !root.toRealPath().equals(world.getWorldFolder().toPath().toRealPath()))
+            throw new IOException("Not an idle owned editor");
+        world.setAutoSave(true);
+        world.save();
+        if (!worlds.saveAndCloseEditor(world) || worlds.loaded(name) != null)
+            throw new IOException("Editor did not finish saving");
+        return verified(name);
+    }
+
     public CompletableFuture<Void> disposeEphemeralWorld(String name) throws IOException {
         Path root = verified(name);
         World world = worlds.loaded(name);
