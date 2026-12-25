@@ -75,7 +75,7 @@
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
 | 6.1 | [无人测试设计](06-unattended-testing/01-game-test-research.md) | 身份、结构化遥测、客户端显示验证、观察会话与自动开赛 |
-| 6.2 | [无人测试游戏矩阵](06-unattended-testing/02-game-test-matrix.md) | 八组多场套件、[奇数队与非满员队伍](06-unattended-testing/02-game-test-matrix.md#队伍规模与轮空回归)、旁观矩阵与 22 项重连与故障恢复矩阵 |
+| 6.2 | [无人测试游戏矩阵](06-unattended-testing/02-game-test-matrix.md) | 九组多场套件（含十六队满编）、[奇数队与非满员队伍](06-unattended-testing/02-game-test-matrix.md#队伍规模与轮空回归)、旁观矩阵与 22 项重连与故障恢复矩阵 |
 | 6.3 | [无人测试支持范围](06-unattended-testing/03-game-test-progress.md) | 按证据层次验收旁观、重连、非满编阵容与正式 Bot |
 
 ## 相关入口

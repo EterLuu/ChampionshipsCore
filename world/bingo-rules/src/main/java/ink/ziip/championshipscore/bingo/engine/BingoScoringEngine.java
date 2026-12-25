@@ -74,7 +74,15 @@ public final class BingoScoringEngine {
         var byId = new LinkedHashMap<Integer, TeamSnapshot>();
         var members = new HashMap<UUID, Integer>();
         for (TeamSnapshot team : teams) {
-            if (byId.putIfAbsent(team.id(), team) != null)
+            var canonical =
+                    new TeamSnapshot(
+                            team.id(),
+                            team.name(),
+                            team.colorName(),
+                            team.colorCode(),
+                            team.members().stream().sorted().toList(),
+                            team.points());
+            if (byId.putIfAbsent(team.id(), canonical) != null)
                 throw new IllegalArgumentException("Duplicate scoring team: " + team.id());
             for (UUID member : team.members())
                 if (members.putIfAbsent(member, team.id()) != null)

@@ -16,6 +16,52 @@ import java.util.logging.Logger;
 
 class WorldManagerTest {
     @Test
+    void deletesOnlyTheUnlinkedWorldAndNeverTraversesLinks(@TempDir Path root) throws Exception {
+        var plugin = allocate(TestPlugin.class);
+        Path data = Files.createDirectory(root.resolve("data"));
+        set(plugin, "dataFolder", data.toFile());
+        var worlds = new WorldManager(plugin);
+        Path main = Files.createDirectory(root.resolve("main"));
+        set(worlds, "dimensions", root.toFile());
+        set(worlds, "mainFolder", main.toFile());
+        Path external = Files.createDirectory(root.resolve("external"));
+        Path protectedFile = Files.writeString(external.resolve("keep"), "unchanged");
+        Path world = Files.createDirectory(root.resolve("arena"));
+        Files.createSymbolicLink(world.resolve("link"), external);
+        Path alias = Files.createSymbolicLink(root.resolve("alias"), external);
+        assertFalse(worlds.deleteWorldFiles(alias.toFile()));
+        assertTrue(Files.isSymbolicLink(alias));
+        assertFalse(worlds.deleteWorldFiles(main.toFile()));
+        assertFalse(worlds.deleteWorldFiles(data.toFile()));
+        Files.createSymbolicLink(data.resolve("templates"), external);
+        assertFalse(worlds.deleteWorldFiles(external.toFile()));
+        assertFalse(worlds.deleteWorldFiles(world.resolve("../external").toFile()));
+        assertFalse(
+                worlds.deleteWorldFiles(
+                        Files.createDirectory(external.resolve("nested")).toFile()));
+        assertTrue(worlds.deleteWorldFiles(world.toFile()));
+        assertFalse(Files.exists(world));
+        assertEquals("unchanged", Files.readString(protectedFile));
+    }
+
+    @Test
+    void rejectsTraversalAndProtectsOfflineClonesAndRegisteredWorlds(@TempDir Path root)
+            throws Exception {
+        var worlds = new WorldManager(allocate(TestPlugin.class));
+        set(worlds, "dimensions", root.toFile());
+        for (String name : java.util.List.of("..", "../data", "a/b", "a\\b", "a b", "bingo_g4")) {
+            assertFalse(WorldManager.isValidWorldName(name));
+            assertThrows(IllegalArgumentException.class, () -> worlds.getWorldFolder(name));
+        }
+        for (String name :
+                java.util.List.of("edit_a", "RT_b", "inst_c", "draft_d", "run_e", "standby_f"))
+            assertTrue(worlds.isVirtualizationOwned(name));
+        assertFalse(worlds.isVirtualizationOwned("Arena"));
+        worlds.virtualization().register("arena", () -> true);
+        assertTrue(worlds.isVirtualizationOwned("Arena"));
+    }
+
+    @Test
     void legacyAnvilStoresMountAtTheCustomDimensionRootOnlyInTheClone(@TempDir Path root)
             throws Exception {
         for (String dim : java.util.List.of("DIM1", "DIM-1")) {

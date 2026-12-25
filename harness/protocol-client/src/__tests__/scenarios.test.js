@@ -14,6 +14,16 @@ for (const game of supportedGameProfiles()) {
     assert.ok(report.writes.some(packet => packet.name === 'window_click'), game);
     assert.equal(report.hud.maxLines, 1);
     assert.equal(report.hud.dual, 1);
+    for (const [observed, allowed] of [
+      [report.actionPhases, report.matrix.phaseActions],
+      [report.mechanismPhases, report.matrix.phaseMechanisms],
+    ]) {
+      assert.ok(Object.keys(observed).length > 0, game);
+      for (const [type, counts] of Object.entries(observed)) {
+        for (const phase of Object.keys(counts))
+          assert.ok(allowed[phase].includes(type), `${game} emitted undeclared ${type} in ${phase}`);
+      }
+    }
     const validation = validateReport({
       matrix: report.matrix,
       players: [{ phase: report.phase, phaseTransitions: report.transitions,

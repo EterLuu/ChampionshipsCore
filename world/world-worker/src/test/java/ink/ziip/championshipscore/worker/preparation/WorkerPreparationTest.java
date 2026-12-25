@@ -190,6 +190,9 @@ class WorkerPreparationTest {
                 f.flow.start(false);
                 f.reject = true;
                 f.prepared.complete(null);
+                assertTrue(f.failures.isEmpty(), "no off-thread world cleanup");
+                f.reject = false;
+                f.deadline.action.run();
             } else {
                 f.reject = true;
                 f.flow.start(true);

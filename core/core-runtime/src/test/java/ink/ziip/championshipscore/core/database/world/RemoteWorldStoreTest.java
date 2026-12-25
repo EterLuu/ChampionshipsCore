@@ -479,4 +479,18 @@ class RemoteWorldStoreTest {
                 List.of(),
                 participants);
     }
+
+    @Test
+    void failedObservationCanOnlyReconcileThroughAnOwnedTerminalReceipt() throws Exception {
+        store.create(manifest(1, "worker"));
+        assertFalse(store.reconcileTerminal(event(2, MatchEventType.STARTED)));
+        var abort = event(3, MatchEventType.ABORTED);
+        assertTrue(store.reconcileTerminal(abort));
+        assertFalse(store.recordProcessed(abort, MatchState.ABORTED));
+        assertRow(1, MatchState.ABORTED, 3, false);
+        var release = event(5, MatchEventType.RELEASED);
+        assertTrue(store.reconcileTerminal(release));
+        assertFalse(store.recordProcessed(release, MatchState.ABORTED));
+        assertRow(1, MatchState.ABORTED, 5, true);
+    }
 }

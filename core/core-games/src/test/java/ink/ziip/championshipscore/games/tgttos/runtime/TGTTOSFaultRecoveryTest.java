@@ -41,6 +41,21 @@ class TGTTOSFaultRecoveryTest {
     }
 
     @Test
+    void finishRequiresLiveOwnedChickenAndConsumesItOnce() throws Exception {
+        var session = ink.ziip.championshipscore.support.TestObjects.allocate(TGTTOSSession.class);
+        var chicken = org.mockito.Mockito.mock(org.bukkit.entity.Chicken.class);
+        var id = java.util.UUID.randomUUID();
+        org.mockito.Mockito.when(chicken.getUniqueId()).thenReturn(id);
+        var owned = new java.util.HashSet<java.util.UUID>();
+        ink.ziip.championshipscore.support.TestObjects.set(session, "finishChickens", owned);
+        owned.add(id);
+        org.junit.jupiter.api.Assertions.assertFalse(session.claimFinish(chicken));
+        org.mockito.Mockito.when(chicken.isValid()).thenReturn(true);
+        org.junit.jupiter.api.Assertions.assertTrue(session.claimFinish(chicken));
+        org.junit.jupiter.api.Assertions.assertFalse(session.claimFinish(chicken));
+    }
+
+    @Test
     void unfinishedDeathReusesTheJoinLoadoutExceptDuringFlight() throws Exception {
         var cfg = mock(ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig.class);
         set(session, "config", cfg);

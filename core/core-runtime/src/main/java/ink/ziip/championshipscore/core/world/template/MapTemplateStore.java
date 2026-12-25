@@ -339,7 +339,15 @@ public final class MapTemplateStore {
             deleteTree(destination);
             throw failure;
         }
-        discardDraft(id);
+        try {
+            discardDraft(id);
+        } catch (IOException failure) {
+            java.util.logging.Logger.getLogger(MapTemplateStore.class.getName())
+                    .log(
+                            java.util.logging.Level.WARNING,
+                            "Revision activated, draft cleanup deferred for " + id,
+                            failure);
+        }
         return manifest;
     }
 
@@ -504,7 +512,16 @@ public final class MapTemplateStore {
                 }
             } else replace(pointer, draft);
             installed = true;
-            if (!old.equals(draft) && Files.exists(old, NOFOLLOW_LINKS)) deleteTree(old);
+            if (!old.equals(draft))
+                try {
+                    if (Files.exists(old, NOFOLLOW_LINKS)) deleteTree(old);
+                } catch (IOException failure) {
+                    java.util.logging.Logger.getLogger(MapTemplateStore.class.getName())
+                            .log(
+                                    java.util.logging.Level.WARNING,
+                                    "Draft activated, old generation cleanup deferred for " + id,
+                                    failure);
+                }
         } finally {
             Files.deleteIfExists(pointer);
             if (!installed) deleteTree(stage);

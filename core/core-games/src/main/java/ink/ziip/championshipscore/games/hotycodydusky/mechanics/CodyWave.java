@@ -44,6 +44,10 @@ public final class CodyWave {
     private final Map<UUID, Integer> drawCounts = new HashMap<>();
     private Set<UUID> lastDraw = Set.of();
     private Phase phase = Phase.INTERMISSION;
+
+    private record Basin(int index, int capacity) {}
+
+    private final Map<UUID, Basin> basins = new HashMap<>();
     private int maxActiveHolders;
 
     public int maxActiveHolders() {
@@ -70,6 +74,7 @@ public final class CodyWave {
 
     private void clearWaveState() {
         holders.clear();
+        basins.clear();
         maxActiveHolders = 0;
         waveTouched.clear();
         frenzyPassers.clear();
@@ -91,6 +96,7 @@ public final class CodyWave {
         elapsed = 0;
         remaining = duration(number);
         clearWaveState();
+        int index = 0;
         for (var arena : arenas) {
             var candidates = new ArrayList<>(arena);
             Collections.shuffle(candidates);
@@ -102,6 +108,8 @@ public final class CodyWave {
                 if (candidates.size() < threshold) break;
                 count++;
             }
+            var basin = new Basin(index++, count);
+            for (UUID id : arena) basins.put(id, basin);
             List<UUID> picked = candidates.subList(0, count);
             holders.addAll(picked);
             waveTouched.addAll(picked);
@@ -136,14 +144,21 @@ public final class CodyWave {
     }
 
     public boolean infect(UUID target) {
-        if (phase != Phase.ACTIVE || holders.size() >= maxActiveHolders || !holders.add(target))
-            return false;
+        Basin basin = basins.get(target);
+        if (!active()
+                || basin == null
+                || holders.stream().filter(id -> basin.equals(basins.get(id))).count()
+                        >= basin.capacity()
+                || !holders.add(target)) return false;
         waveTouched.add(target);
         return true;
     }
 
     public boolean transferInfection(UUID source, UUID target) {
-        if (!active() || holders.contains(target) || !holders.contains(source)) return false;
+        if (!active()
+                || holders.contains(target)
+                || !holders.contains(source)
+                || !basins.get(source).equals(basins.get(target))) return false;
         remove(source);
         return infect(target);
     }
@@ -170,6 +185,7 @@ public final class CodyWave {
                 && elapsed >= IMMUNITY
                 && !holders.contains(to)
                 && holders.contains(from)
+                && basins.get(from).equals(basins.get(to))
                 && tagBackRemainingTicks(from, to) == 0;
     }
 

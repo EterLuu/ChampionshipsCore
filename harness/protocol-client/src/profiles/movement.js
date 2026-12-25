@@ -32,24 +32,28 @@ function baseRunner(ctx, profile, opts = {}) {
     ctx.record('actionTypes', 'move');
     ctx.record('mechanismPackets', profile.mechanism);
   }
+  let emitted = !!way;
   if (profile.actions.includes('sprint') && !ctx.memory.sprinting && ctx.entityId != null) {
     packets.sprint(ctx.client, ctx.entityId, true);
     ctx.record('actionTypes', 'sprint');
     ctx.memory.sprinting = true;
+    emitted = true;
   }
   const allowJump = opts.suppressJump !== true;
   if (allowJump && profile.actions.includes('jump')
       && (opts.forceJump || way?.jump || !profile.jumpEvery || (ctx.step || 0) % profile.jumpEvery === 0)) {
     packets.input(ctx.client, { forward: true, sprint: true, jump: true });
     ctx.record('actionTypes', 'jump');
+    emitted = true;
   }
   if (way && profile.actions.includes('look')) ctx.record('actionTypes', 'look');
   if (profile.actions.includes('swing') && (ctx.step || 0) % (profile.jumpEvery || 20) === 0) {
     packets.swing(ctx.client, ctx.nextSequence());
     ctx.record('actionTypes', 'swing');
+    emitted = true;
     ctx.record('mechanismPackets', profile.mechanism);
   }
-  return 1;
+  return Number(emitted);
 }
 
 // ---------------------------------------------------------------------------
@@ -83,10 +87,12 @@ function playTGTTOS(ctx, profile) {
     if (dismounted) mem.boatPhase = 'DISMOUNT';
   }
   const boatSlot = findHotbar(ctx, i => i.name?.endsWith('_boat'));
-  if (world?.player && world.getBlock && iceBoat(ctx, profile, goal, finish, boatSlot)) return 1;
+  if (world?.player && world.getBlock) {
+    const boatAction = iceBoat(ctx, profile, goal, finish, boatSlot);
+    if (boatAction != null) return boatAction;
+  }
   if (chicken && distanceTo(ctx, chicken) <= 3) {
-    safeMeleeAttack(ctx, chicken, profile.mechanism, { reach: 3, height: 0.35, cooldownTicks: 6 });
-    return 1;
+    return Number(safeMeleeAttack(ctx, chicken, profile.mechanism, { reach: 3, height: 0.35, cooldownTicks: 6 }));
   }
   if (finish && (mem.boatPhase === 'DISMOUNT' || (ctx.inventory?.[6]?.name === 'elytra' && world?.player?.onGround))) {
     // The last ice lip drops to a lower platform. Ground A* cannot walk
@@ -104,11 +110,10 @@ function playTGTTOS(ctx, profile) {
   if ((offhand || slot >= 0) && hasCapability(ctx, CAPABILITIES.PLACE_BLOCK) && world?.player) {
     if (!offhand && !(tick < mem.bridgeRecoverUntil)) selectSlot(ctx, slot);
     if (bridgeStep(ctx, goal, offhand ? 1 : 0, profile.mechanism)) return 1;
-    if (tick < mem.bridgeRecoverUntil) return 1;
+    if (tick < mem.bridgeRecoverUntil) return 0;
   }
   if (finish || ctx.navigate) {
-    moveToward(ctx, goal, 'tgttos-finish', profile.mechanism, { parkour: true });
-    return 1;
+    return Number(moveToward(ctx, goal, 'tgttos-finish', profile.mechanism, { parkour: true }));
   }
   return baseRunner(ctx, profile);
 }
@@ -167,8 +172,9 @@ function playParkourWarrior(ctx, profile) {
       ctx.record('mechanismPackets', profile.mechanism);
       if (course.backAt != null) { course.since = tick; course.backAt = null; }
       else course.backAt = tick + 8;
+      return 1;
     }
-    return 1;
+    return 0;
   }
   if (!ctx.client?.getBlock || !ctx.navigate) return baseRunner(ctx, profile);
   if (!course.goal || (ctx.client.player?.onGround && (tick >= course.review ||
@@ -177,8 +183,7 @@ function playParkourWarrior(ctx, profile) {
     course.goal = forwardPlatform(ctx, course, stalled);
     course.review = tick + 16;
   }
-  moveToward(ctx, course.goal, 'parkour-course', profile.mechanism, { parkour: true, strictNav: true });
-  return 1;
+  return Number(moveToward(ctx, course.goal, 'parkour-course', profile.mechanism, { parkour: true, strictNav: true }));
 }
 
 // ---------------------------------------------------------------------------
@@ -190,20 +195,21 @@ function playTNTRun(ctx, profile) {
   const tick = ctx.tick ?? 0;
   const world = ctx.client;
 
-  // Equip Elytra from inventory/hotbar into chestplate slot (slot 6) for emergency glide!
-  if (ctx.inventory?.[6]?.name !== 'elytra' && !ctx.memory.elytraEquipped && world?.player) {
-    const elytraHotbar = findHotbar(ctx, i => i.name === 'elytra');
-    if (elytraHotbar >= 0) {
-      selectSlot(ctx, elytraHotbar);
+  // Only the server's armor slot confirms a successful right-click equip.
+  const mem = ctx.memory;
+  mem.elytraEquipped = ctx.inventory?.[6]?.name === 'elytra';
+  if (!mem.elytraEquipped && world?.player && tick >= (mem.equipReady ?? 0)) {
+    const slot = findHotbar(ctx, i => i.name === 'elytra');
+    if (slot >= 0 && selectSlot(ctx, slot)) {
       packets.useItem(ctx.client, ctx.nextSequence(), 0, { x: ctx.position.yaw, y: ctx.position.pitch });
-      ctx.memory.elytraEquipped = true;
+      ctx.record('actionTypes', 'use-item');
+      mem.equipReady = tick + 12;
       return 1;
     }
   }
-  // Activate emergency Elytra glide when falling with Elytra equipped.
-  if (ctx.inventory?.[6]?.name === 'elytra' && world?.player && !world.player.onGround && world.player.vel.y < -0.25) {
-    packets.startElytraFlying(ctx.client, ctx.entityId);
-  }
+  if (mem.elytraEquipped && world?.player && !world.serverGliding && !world.player.onGround
+      && world.player.vel?.y < -0.25 && tick >= (mem.glideReady ?? 0)
+      && packets.startElytraFlying(world, ctx.entityId)) mem.glideReady = tick + 10;
 
   // Score candidate headings on live floor blocks: avoid holes, decaying tiles, and falling TNTPrimed!
   if (world?.player && typeof world.getBlock === 'function') {
@@ -373,12 +379,12 @@ function followCue(ctx, profile, block, math) {
       .map(([x, z]) => world.getBlock(anchor.offset(x, 0, z))?.name)];
   const key = [block, ...signature].join('|');
   if (cue?.key !== key) cue = memory.cue = planCue(ctx, key, block, math, anchor);
-  if (tick === cue.start || tick < cue.ready) return true;
-  if (!cue.goal) return false;
+  if (tick === cue.start || tick < cue.ready) return 0;
+  if (!cue.goal) return null;
   if (tick < cue.ready + cue.hesitate) {
     const dx = cue.goal.x - ctx.position.x, dz = cue.goal.z - ctx.position.z;
     aimAt(ctx, { x: ctx.position.x - dz, z: ctx.position.z + dx }, 1.62);
-    return true;
+    return 1;
   }
   // Math gates cross a moving raft. Preserve the chosen lateral lane as
   // the raft advances instead of running back to the original world cell.
@@ -389,9 +395,8 @@ function followCue(ctx, profile, block, math) {
     goal.translate(fx * advance, 0, fz * advance);
   }
   const d = planarDistance(ctx.position, goal);
-  if (d > 0.14) moveToward(ctx, goal, math ? 'riptide-math' : 'riptide-color', profile.mechanism,
-    { sprint: d > 1.2, sneak: d < 0.7, direct: d < 1.2 });
-  return true;
+  return Number(d > 0.14 && moveToward(ctx, goal, math ? 'riptide-math' : 'riptide-color', profile.mechanism,
+    { sprint: d > 1.2, sneak: d < 0.7, direct: d < 1.2 }));
 }
 
 function playRiptide(ctx, profile) {
@@ -416,8 +421,7 @@ function playRiptide(ctx, profile) {
         }
       }
       if (best) {
-        moveToward(ctx, best, 'riptide-dodge', profile.mechanism, { stride: 0.28, sprint: true });
-        return 1;
+        return Number(moveToward(ctx, best, 'riptide-dodge', profile.mechanism, { stride: 0.28, sprint: true }));
       }
     }
 
@@ -425,7 +429,8 @@ function playRiptide(ctx, profile) {
     const color = held?.itemCount >= 32 && held.name === ctx.hotbar?.[1]?.name && held.name;
     const math = !color && parseMathAnswerSide(ctx.lastTitle, ctx.lastSubtitle);
     if (color || math) {
-      if (followCue(ctx, profile, color || math, !!math)) return 1;
+      const emitted = followCue(ctx, profile, color || math, !!math);
+      if (emitted != null) return emitted;
     } else ctx.memory.cue = null;
 
     // 4. PASS / RHYTHM / SIDE_SWEEP: find nearest open passable column on the raft deck ahead.
@@ -510,13 +515,15 @@ function playParkourTag(ctx, profile) {
     if (d < closest) { closest = d; opponent = e; }
   }
 
+  let acted = false;
   if (opponent && chaser && closest <= 2.9 && tick >= (ctx.memory.tagReady ?? 0)) {
     if (safeMeleeAttack(ctx, opponent, 'tag-chase', { reach: 2.9, cooldownTicks: 8 })) {
       ctx.memory.tagReady = tick + 8;
+      acted = true;
     }
   } else if (opponent) {
     if (chaser) {
-      moveToward(ctx, opponent, `pt-chase-${opponent.entityId}`, 'tag-chase', { stride: 0.33, sprint: true });
+      acted = moveToward(ctx, opponent, `pt-chase-${opponent.entityId}`, 'tag-chase', { stride: 0.33, sprint: true });
     } else if (typeof ctx.fleeFrom === 'function' && ctx.client?.player) {
       const bearing = Math.atan2(ctx.position.z - opponent.z, ctx.position.x - opponent.x)
         + ((ctx.index ?? 0) % 3 - 1) * 0.45;
@@ -531,6 +538,7 @@ function playParkourTag(ctx, profile) {
           yaw,
         }, true);
         ctx.record('actionTypes', 'move');
+        acted = true;
         if (way.jump) {
           packets.input(ctx.client, { forward: true, sprint: true, jump: true });
           ctx.record('actionTypes', 'jump');
@@ -538,14 +546,14 @@ function playParkourTag(ctx, profile) {
         ctx.record('mechanismPackets', 'tag-chase');
       } else {
         const dest = { x: 2 * ctx.position.x - opponent.x, y: ctx.position.y, z: 2 * ctx.position.z - opponent.z };
-        moveToward(ctx, dest, 'pt-flee', 'tag-chase', { stride: 0.26, sprint: true });
+        acted = moveToward(ctx, dest, 'pt-flee', 'tag-chase', { stride: 0.26, sprint: true });
       }
     } else {
       const dest = { x: 2 * ctx.position.x - opponent.x, y: ctx.position.y, z: 2 * ctx.position.z - opponent.z };
-      moveToward(ctx, dest, 'pt-flee', 'tag-chase', { stride: 0.25, sprint: true });
+      acted = moveToward(ctx, dest, 'pt-flee', 'tag-chase', { stride: 0.25, sprint: true });
     }
   } else {
-    baseRunner(ctx, profile);
+    acted = baseRunner(ctx, profile);
   }
 
   // Smart tool usage: Escapees coordinate shared 200t ENDER_EYE cooldown across squad.
@@ -556,8 +564,9 @@ function playParkourTag(ctx, profile) {
     ctx.record('actionTypes', 'use-item');
     ctx.record('mechanismPackets', profile.mechanism);
     ctx.memory.toolReady = tick + 200;
+    return 1;
   }
-  return 1;
+  return Number(acted);
 }
 
 module.exports = {

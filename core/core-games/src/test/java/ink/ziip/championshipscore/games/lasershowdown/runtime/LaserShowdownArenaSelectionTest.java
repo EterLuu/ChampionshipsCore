@@ -35,12 +35,17 @@ class LaserShowdownArenaSelectionTest {
         var second = UUID.randomUUID();
         var one = new Location(null, 5, 64, 5);
         var retired = UUID.randomUUID();
+        var rival1 = UUID.randomUUID();
+        var rival2 = UUID.randomUUID();
+        var another = new Location(null, 6, 64, 5);
         var assignments =
                 LaserArenaAssignments.assign(
-                        List.of(List.of(one), List.of(one.clone())),
+                        List.of(List.of(one, another), List.of(one.clone(), another.clone())),
                         List.of(0, 1),
-                        List.of(new SpawnTeam(1, Set.of(first, second, retired))),
-                        Set.of(first, second));
+                        List.of(
+                                new SpawnTeam(1, Set.of(first, second, retired)),
+                                new SpawnTeam(2, Set.of(rival1, rival2))),
+                        Set.of(first, second, rival1, rival2));
         assertFalse(assignments.together(first, second));
         assertNotEquals(assignments.seat(first).arena(), assignments.seat(second).arena());
         assertNull(assignments.seat(retired));
@@ -152,7 +157,12 @@ class LaserShowdownArenaSelectionTest {
                     teleports.stream().allMatch(l -> dailyArena.contains(l.getBlockX() / 100)),
                     "unassigned/reconnecting DAILY players stay in the same arena");
             teleports.clear();
-            set(area, "teams", List.of(new SpawnTeam(1, Set.of(id))));
+            var rival = UUID.randomUUID();
+            InstanceFixture.roster(area, List.of(id, rival));
+            set(
+                    area,
+                    "teams",
+                    List.of(new SpawnTeam(1, Set.of(id)), new SpawnTeam(2, Set.of(rival))));
             area.assignSpawnLocations();
             for (int i = 0; i < 50; i++) area.teleportPlayerToSpawnLocation(player);
             assertTrue(
@@ -326,5 +336,35 @@ class LaserShowdownArenaSelectionTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> LaserArenaAssignments.assign(List.of(points), List.of(0), teams, roster));
+    }
+
+    @Test
+    void skewedShuffleAlwaysLeavesOpponentsAndDistinctPhysicalSeats() {
+        var a = Set.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var b = Set.of(UUID.randomUUID());
+        var c = Set.of(UUID.randomUUID());
+        var teams =
+                List.<ChampionshipTeam>of(
+                        new SpawnTeam(1, a), new SpawnTeam(2, b), new SpawnTeam(3, c));
+        var all = new ArrayList<>(a);
+        all.addAll(b);
+        all.addAll(c);
+        var seats =
+                List.of(
+                        new Location(null, 1, 0, 0),
+                        new Location(null, 1, 0, 0, 90, 0),
+                        new Location(null, 2, 0, 0),
+                        new Location(null, 3, 0, 0));
+        for (int i = 0; i < 100; i++) {
+            var assignment =
+                    LaserArenaAssignments.assign(List.of(seats, seats), List.of(0, 1), teams, all);
+            assertFalse(assignment.together(b.iterator().next(), c.iterator().next()));
+            for (var id : all) assertEquals(3, assignment.seat(id).respawns().size());
+        }
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        LaserArenaAssignments.assign(
+                                List.of(seats), List.of(0), List.of(teams.getFirst()), a, true));
     }
 }

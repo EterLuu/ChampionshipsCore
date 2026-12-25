@@ -94,6 +94,22 @@ test('enforceClientChunkCap tightens default cap to (2*(viewDistance+1)+1)^2 and
   assert.equal(m2.columns.size, 49);
 });
 
+test('teleport terrain survives a full cache when the view moves before the player', () => {
+  const client = new EventEmitter();
+  const movement = new ClientMovement(client, '26.3', { viewDistance: 2 });
+  client.emit('login', { entityId: 1 });
+  movement.teleport({ x: 0, y: 64, z: 0, yaw: 0, pitch: 0 }, {});
+  const chunkData = makeChunkPayload(0);
+  for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++)
+    client.emit('map_chunk', { x, z, chunkData });
+  client.emit('update_view_position', { chunkX: -10, chunkZ: -7 });
+  client.emit('map_chunk', { x:-10, z:-7, chunkData });
+  assert.equal(movement.columns.size, 49);
+  assert.ok(movement.column(-146.7, -104.1414));
+  movement.changeWorld({ name: 'lobby', dimension: 0 });
+  assert.equal(movement.viewCenter, null);
+});
+
 test('competitionMode gates diagnostic probes/histories while preserving tab, projectedMode, scores and resetWorld cleanup', () => {
   const client = new EventEmitter();
   client.state = 'play';

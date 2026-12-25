@@ -36,6 +36,27 @@ import java.util.UUID;
 
 class BinaryProtocolCodecTest {
     @Test
+    void eventAttributeLimitMatchesTheWireFormat() {
+        var attributes = new java.util.HashMap<String, String>();
+        for (int i = 0; i < 16_384; i++) attributes.put("key" + i, "value");
+        var codec = new BinaryProtocolCodec();
+        var match = UUID.randomUUID();
+        var clock = java.time.Clock.systemUTC();
+        var event = MatchMessages.event(match, 1, 1, MatchEventType.FINISHED, attributes, clock);
+        assertEquals(event, codec.decodeEvent(codec.encodeEvent(event)));
+        attributes.put("overflow", "value");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> MatchMessages.event(match, 1, 1, MatchEventType.FINISHED, attributes, clock));
+        var bytes = new java.io.ByteArrayOutputStream();
+        var writer = new java.io.DataOutputStream(bytes);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> BinaryProtocolCodec.writeSize(writer, 16_385));
+        assertEquals(0, bytes.size());
+    }
+
+    @Test
     void mineHuntSettlementEventRetainsLongDurationsAndPlayerStats() {
         var codec = new BinaryProtocolCodec();
         var attrs =

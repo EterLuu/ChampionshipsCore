@@ -83,6 +83,7 @@ function travel(ctx, goal, flee, holder, threats) {
     packets.input(ctx.client, { forward: true, sprint, jump: true });
     ctx.record('actionTypes', 'jump');
   }
+  return true;
 }
 
 function aim(ctx, e, height) {
@@ -187,6 +188,7 @@ function rescue(ctx) {
     ctx.afterMove(() => {
       if (state.left) packets.swing(ctx.client);
       else packets.useItem(ctx.client, ctx.nextSequence(), 0, { x: pos.yaw, y: pos.pitch });
+      ctx.record('actionTypes', state.left ? 'swing' : 'use-item');
       state.left = !state.left;
       ctx.record('mechanismPackets', 'fish-quicksand-pull');
     });
@@ -239,21 +241,23 @@ function playHotyCodyDusky(ctx) {
   const collect = pickup && (!flee || pickup.distance <= 2.7 || safeLoot)
     && (!holder || !opponent || pickup.distance < Math.min(6, opponent.distance));
   const goal = collect ? pickup.e : holder || flee ? opponent?.e : null;
-  travel(ctx, goal, flee && !collect, holder, threats);
-  ctx.record('mechanismPackets', collect ? 'fish-seek-loot' : flee ? 'fish-flee'
+  const moved = travel(ctx, goal, flee && !collect, holder, threats);
+  if (moved) ctx.record('mechanismPackets', collect ? 'fish-seek-loot' : flee ? 'fish-flee'
     : holder && opponent ? 'fish-chase' : 'fish-roam');
 
   if (tick < (memory.busyUntil ?? 0)) {
-    if (memory.charging != null && opponent) aim(ctx, opponent.e, 1.2);
-    return 1;
+    const aiming = memory.charging != null && opponent != null;
+    if (aiming) aim(ctx, opponent.e, 1.2);
+    return Number(!!moved || aiming);
   }
   if (memory.charging != null) {
-    if (ctx.heldSlot === memory.charging && hotbar[ctx.heldSlot]?.name === 'trident') {
+    const release = ctx.heldSlot === memory.charging && hotbar[ctx.heldSlot]?.name === 'trident';
+    if (release) {
       if (opponent) aim(ctx, opponent.e, 1.2);
       ctx.afterMove(() => packets.releaseItem(ctx.client, ctx.nextSequence()));
     }
     memory.charging = null;
-    return 1;
+    return Number(!!moved || release);
   }
   if (collect && pickup.distance <= 2.8 && tick >= (memory.pickupReady ?? 0)) {
     aim(ctx, pickup.e, 0.5);
@@ -276,8 +280,7 @@ function playHotyCodyDusky(ctx) {
     if (!cycle) memory.casts = (memory.casts || 0) + 1;
     return 1;
   }
-  tryTool(ctx, holder, opponent);
-  return 1;
+  return Number(tryTool(ctx, holder, opponent) || !!moved);
 }
 
 module.exports = { playHotyCodyDusky };

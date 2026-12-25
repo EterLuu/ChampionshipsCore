@@ -29,6 +29,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
@@ -50,6 +51,7 @@ class PlayerListenerTest {
     private final TestSessionManager tests = new TestSessionManager(null);
     private final PendingLogins logins = new PendingLogins();
     private Object previousServer;
+    private TestPlugin plugin;
     private Player current;
     private ListenerManager listeners;
     private PlayerListener listener;
@@ -61,7 +63,7 @@ class PlayerListenerTest {
         CCConfig.TEST_ENABLED = true;
         ScoreMessages.PLACEHOLDER_SPECTATOR = "spectator";
         AdminMessages.IDENTITY_VERIFICATION_FAILED = "rejected";
-        var plugin = allocate(TestPlugin.class);
+        plugin = allocate(TestPlugin.class);
         var scheduler =
                 proxy(
                         BukkitScheduler.class,
@@ -112,6 +114,82 @@ class PlayerListenerTest {
     @AfterEach
     void restore() throws Exception {
         field(Bukkit.class, "server").set(null, previousServer);
+    }
+
+    private Player joinFormalBot(boolean stamped) throws Exception {
+        if (stamped) {
+            plugin.onFormalBotPreJoin(id, name);
+            assertTrue(plugin.bindFormalBotPreJoin(id, name, peer));
+        }
+        var joined = player(name);
+        logins.accept(
+                id,
+                peer,
+                new PendingLogins.Formal(
+                        new PlayerIdentityMigrationResult(
+                                name, id, Set.of(), null, 0, false, true, null)),
+                System.nanoTime());
+        listener.onPlayerJoin(new PlayerJoinEvent(joined, Component.empty()));
+        return joined;
+    }
+
+    @Test
+    void preJoinStampIsConsumedOnceAndQuitInvalidatesPendingAuth() throws Exception {
+        var bot = joinFormalBot(true);
+        assertTrue(plugin.ownsBotSession(bot));
+        assertFalse(plugin.isFormalBot(id));
+        assertFalse(plugin.bindFormalBotPreJoin(id, name, peer));
+        listener.onPlayerQuit(
+                new PlayerQuitEvent(
+                        bot, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
+        assertFalse(plugin.isPreJoinedOrConfirmedBot(id));
+        var ordinary = joinFormalBot(false);
+        plugin.onFormalBotLoginConfirmed(bot);
+        plugin.onFormalBotLoginConfirmed(ordinary);
+        assertFalse(plugin.ownsBotSession(ordinary));
+        assertFalse(plugin.isFormalBot(id));
+    }
+
+    @Test
+    void lateAuthAndQuitCannotAffectReplacementBot() throws Exception {
+        var old = joinFormalBot(true);
+        var next = joinFormalBot(true);
+        plugin.onFormalBotLoginConfirmed(old);
+        assertFalse(plugin.isFormalBot(id));
+        assertFalse(plugin.ownsBotSession(old));
+        plugin.onFormalBotLoginConfirmed(next);
+        plugin.clearFormalBotSession(old);
+        assertTrue(plugin.isFormalBot(id));
+        assertTrue(plugin.ownsBotSession(next));
+        plugin.clearFormalBotSession(next);
+        assertFalse(plugin.isPreJoinedOrConfirmedBot(id));
+    }
+
+    @Test
+    void replacingAPreLoginCannotReuseThePreviousStampEvenOnTheSameSocket() throws Exception {
+        plugin.onFormalBotPreJoin(id, name);
+        assertTrue(plugin.bindFormalBotPreJoin(id, name, peer));
+        assertFalse(plugin.bindFormalBotPreJoin(id, name, peer));
+        var replacement = joinFormalBot(false);
+        assertFalse(plugin.ownsBotSession(replacement));
+        assertFalse(plugin.isPreJoinedOrConfirmedBot(id));
+    }
+
+    @Test
+    void deniedLoginReleasesItsSeatAndBotStamp() throws Exception {
+        var rejected = player(name);
+        plugin.onFormalBotPreJoin(id, name);
+        assertTrue(plugin.bindFormalBotPreJoin(id, name, peer));
+        var login =
+                new PendingLogins.Formal(
+                        new PlayerIdentityMigrationResult(
+                                name, id, Set.of(), null, 0, false, true, null));
+        assertTrue(logins.reserve(id, peer, login, System.nanoTime(), 1, false));
+        var event = new PlayerLoginEvent(rejected, "localhost", peer.getAddress());
+        event.setResult(PlayerLoginEvent.Result.KICK_OTHER);
+        listener.releaseRejectedLogin(event);
+        assertFalse(plugin.isPreJoinedOrConfirmedBot(id));
+        assertNull(logins.consume(id, peer, name, System.nanoTime()));
     }
 
     @Test

@@ -117,7 +117,7 @@ class SpectatorScopeTest {
         set(f.visibility, "loaded", true);
         doAnswer(
                         call -> {
-                            assertFalse(f.manager.isGameSpectator(f.id));
+                            assertTrue(f.manager.isGameSpectator(f.id));
                             var event = new PlayerGameModeChangeEvent(f.player, GameMode.ADVENTURE);
                             f.manager.protectViewerMode(event);
                             assertFalse(event.isCancelled());
@@ -280,5 +280,49 @@ class SpectatorScopeTest {
                                 return System.identityHashCode(self);
                             throw new AssertionError(method.getName());
                         }));
+    }
+
+    @Test
+    void refusedModeAndFailedEquipmentRetainSpectatorOwnership() throws Exception {
+        for (boolean refused : List.of(true, false)) {
+            var f = new Participant(false);
+            when(f.player.getGameMode())
+                    .thenReturn(
+                            refused ? GameMode.SPECTATOR : GameMode.SURVIVAL, GameMode.SPECTATOR);
+            try (var bukkit = mockStatic(Bukkit.class);
+                    var state = mockStatic(SpectatorStateService.class)) {
+                bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
+                Runnable restore =
+                        () ->
+                                f.manager.respawnParticipant(
+                                        f.player,
+                                        f.area,
+                                        7,
+                                        () -> true,
+                                        GameMode.SURVIVAL,
+                                        () -> {
+                                            assertTrue(f.manager.isGameSpectator(f.id));
+                                            throw new IllegalStateException("equip");
+                                        });
+                if (refused) restore.run();
+                else assertThrows(IllegalStateException.class, restore::run);
+                assertTrue(f.manager.isGameSpectator(f.id));
+            }
+        }
+    }
+
+    @Test
+    void replacedConnectionQuitCannotDropCurrentRole() throws Exception {
+        var f = new Participant(false);
+        var quit = mock(org.bukkit.event.player.PlayerQuitEvent.class);
+        var old = mock(Player.class);
+        when(old.getUniqueId()).thenReturn(f.id);
+        when(quit.getPlayer()).thenReturn(old);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getPlayer(f.id)).thenReturn(f.player);
+            f.manager.onQuit(quit);
+            assertTrue(f.manager.isGameSpectator(f.id));
+            verify(old, never()).getInventory();
+        }
     }
 }

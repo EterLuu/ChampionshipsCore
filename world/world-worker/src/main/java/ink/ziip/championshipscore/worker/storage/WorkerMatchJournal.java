@@ -25,6 +25,37 @@ public final class WorkerMatchJournal {
     private final String slotId;
     private final Path directory;
     private final Path receipts;
+    private int untilPrune;
+
+    private void pruneReceipts() {
+        if (--untilPrune > 0) return;
+        untilPrune = 128;
+        try (var paths = Files.list(receipts)) {
+            var files =
+                    paths.filter(
+                                    p ->
+                                            p.getFileName()
+                                                            .toString()
+                                                            .matches(
+                                                                    "[a-f0-9-]{36}[-_][0-9]+[.]receipt")
+                                                    && Files.isRegularFile(
+                                                            p, LinkOption.NOFOLLOW_LINKS))
+                            .sorted(
+                                    Comparator.comparingLong((Path p) -> p.toFile().lastModified())
+                                            .reversed())
+                            .skip(2048)
+                            .limit(256)
+                            .toList();
+            long cutoff = System.currentTimeMillis() - java.time.Duration.ofDays(30).toMillis();
+            for (var path : files)
+                if (Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS).toMillis() < cutoff)
+                    Files.deleteIfExists(path);
+        } catch (IOException | UncheckedIOException failure) {
+            java.util.logging.Logger.getLogger(WorkerMatchJournal.class.getName())
+                    .log(java.util.logging.Level.WARNING, "Receipt cleanup deferred", failure);
+        }
+    }
+
     private final BinaryProtocolCodec codec = new BinaryProtocolCodec();
 
     public record Key(UUID matchId, long epoch) {
@@ -190,6 +221,7 @@ public final class WorkerMatchJournal {
                 throw new IOException("Bingo release conflicts with durable state");
             atomicWrite(receipt(key), codec.encodeEvent(event));
             Files.delete(file);
+            pruneReceipts();
             return;
         }
         if (entry.reserved() != null) throw new IOException("Bingo release was already reserved");

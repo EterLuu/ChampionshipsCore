@@ -68,6 +68,13 @@ public record StartCells(List<Cell> safe, int total, Cell firstUnsafe) {
     }
 
     public Map<UUID, Cell> assign(Collection<UUID> roster, Random random) {
+        return assign(roster, random, false);
+    }
+
+    public Map<UUID, Cell> assign(Collection<UUID> roster, Random random, boolean override) {
+        if (!override && !safe.isEmpty() && safe.size() < roster.size())
+            throw new IllegalStateException(
+                    "TGTTOS safe start capacity " + safe.size() + " below roster " + roster.size());
         if (safe.isEmpty()) throw new IllegalStateException("No safe TGTTOS start cells");
         var shuffled = new ArrayList<>(safe);
         Collections.shuffle(shuffled, random);

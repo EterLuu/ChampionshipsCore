@@ -102,9 +102,16 @@ public final class SkyIslandPrepareFlow extends SnapshotMapPrepareFlow {
     @Override
     public List<String> validate(PrepareSession session) {
         var errors = super.validate(session);
+        var c = cfg(session.getTarget());
         try {
-            ink.ziip.championshipscore.games.skyisland.model.SkyIslandSettings.from(
-                    cfg(session.getTarget()));
+            ink.ziip.championshipscore.games.skyisland.model.SkyIslandSettings.from(c);
+            for (var point : list(session.getTarget())) {
+                var at = c.runtimePoint(point);
+                if (at == null || at.getWorld() == null)
+                    throw new IllegalArgumentException("team-spawn-points");
+                ink.ziip.championshipscore.games.skyisland.runtime.IslandSeats.seats(
+                        at, c.isGlassCage());
+            }
         } catch (IllegalArgumentException e) {
             errors.add(e.getMessage());
         }
@@ -118,5 +125,10 @@ public final class SkyIslandPrepareFlow extends SnapshotMapPrepareFlow {
     private static List<ConfiguredLocation> list(SetupTarget target) {
         List<ConfiguredLocation> list = cfg(target).templateTeamSpawnPoints();
         return list == null ? new ArrayList<>() : new ArrayList<>(list);
+    }
+
+    @Override
+    public List<String> validateForDisplay(PrepareSession session) {
+        return super.validate(session);
     }
 }

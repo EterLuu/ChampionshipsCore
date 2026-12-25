@@ -48,7 +48,8 @@ public final class AceRaceProgress {
     }
 
     public void reachPoint(UUID player, int nextPoint) {
-        Racer racer = racers.computeIfAbsent(player, ignored -> new Racer());
+        Racer racer = racers.get(player);
+        if (racer == null || racer.lapStart == null) return;
         if (racer.nextPoint == nextPoint) return;
         racer.nextPoint = nextPoint;
         cachedPlacements = null;
@@ -74,6 +75,7 @@ public final class AceRaceProgress {
             throw new IllegalStateException("No active lap for " + player);
         long lapMillis = elapsedMillis(racer.lapStart, nowNanos);
         racer.lapStart = null;
+        racer.nextPoint = 0;
         racer.laps.add(lapMillis);
         cachedPlacements = null;
         return new Lap(racer.laps.size(), lapMillis, elapsedMillis(racer.raceStart, nowNanos));

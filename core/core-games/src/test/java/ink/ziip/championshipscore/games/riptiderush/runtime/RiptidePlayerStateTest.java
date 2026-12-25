@@ -186,23 +186,12 @@ class RiptidePlayerStateTest {
             RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED_MATH = "math-a\nmath-b";
             RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED_DISCONNECTED = "disconnect-a\ndisconnect-b";
 
-            assertVariants(
-                    RiptideRushMessages.RIPTIDE_RUSH_REASON_FELL, Set.of("fall-a", "fall-b"));
-            assertVariants(
-                    RiptideRushMessages.RIPTIDE_RUSH_REASON_LEFT_BEHIND,
-                    Set.of("fall-a", "fall-b"));
-            assertVariants(
-                    RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_FLOOR,
-                    Set.of("floor-a", "floor-b"));
-            assertVariants(
-                    RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_ANSWER,
-                    Set.of("math-a", "math-b"));
-            assertVariants(
-                    RiptideRushMessages.RIPTIDE_RUSH_REASON_MISSED_GATE,
-                    Set.of("math-a", "math-b"));
-            assertVariants(
-                    RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED,
-                    Set.of("disconnect-a", "disconnect-b"));
+            assertVariants(EliminationCause.FELL_IN_WATER, Set.of("fall-a", "fall-b"));
+            assertVariants(EliminationCause.LEFT_BEHIND, Set.of("fall-a", "fall-b"));
+            assertVariants(EliminationCause.WRONG_FLOOR, Set.of("floor-a", "floor-b"));
+            assertVariants(EliminationCause.WRONG_ANSWER, Set.of("math-a", "math-b"));
+            assertVariants(EliminationCause.MISSED_GATE, Set.of("math-a", "math-b"));
+            assertVariants(EliminationCause.DISCONNECTED, Set.of("disconnect-a", "disconnect-b"));
         }
 
         @Test
@@ -214,10 +203,10 @@ class RiptidePlayerStateTest {
             assertEquals(
                     "fallback",
                     RiptideEliminationMessages.choose(
-                            RiptideRushMessages.RIPTIDE_RUSH_REASON_FELL, new Random(1)));
+                            EliminationCause.FELL_IN_WATER, new Random(1)));
         }
 
-        private static void assertVariants(String reason, Set<String> expected) {
+        private static void assertVariants(EliminationCause reason, Set<String> expected) {
             Set<String> actual = new HashSet<>();
             Random random = new Random(7);
             for (int attempt = 0; attempt < 100 && !actual.equals(expected); attempt++)

@@ -110,24 +110,30 @@ public class GameManagerHandler extends BaseListener {
 
     void initializeOnlinePlayer(Player player) {
         if (!PlayerStateService.revive(player, plugin.getPlayerPackets())) {
-            if (PlayerStateService.connected(player)) {
-                plugin.getServer()
-                        .getScheduler()
-                        .runTask(
-                                plugin,
-                                () -> {
-                                    if (plugin.isLoaded()
-                                            && PlayerStateService.connected(player)
-                                            && !PlayerStateService.needsRespawn(player)) {
-                                        initializeOnlinePlayer(player);
-                                    }
-                                });
-            }
+            awaitRespawn(player, 40);
             return;
         }
         var visibility = plugin.getVisibilityManager();
         if (visibility == null) admit(player);
         else visibility.deferReconciliation(player.getUniqueId(), () -> admit(player));
+    }
+
+    private void awaitRespawn(Player player, int remaining) {
+        if (remaining <= 0 || !PlayerStateService.connected(player)) return;
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (!plugin.isLoaded() || !PlayerStateService.connected(player)) return;
+                            if (PlayerStateService.needsRespawn(player)) {
+                                awaitRespawn(player, remaining - 1);
+                                return;
+                            }
+                            var packets = plugin.getPlayerPackets();
+                            if (packets != null) packets.recache(player);
+                            initializeOnlinePlayer(player);
+                        });
     }
 
     private void admit(Player player) {
@@ -139,7 +145,9 @@ public class GameManagerHandler extends BaseListener {
         if (external != null) {
             var spectators = plugin.getGameManager().getSpectatorManager();
             spectators.prepareExternal(player);
-            if (!spectators.routes().held(uuid, external)) external.handleSpectatorJoin(player);
+            if (spectators.routes().area(uuid) == external
+                    && !spectators.routes().held(uuid, external))
+                external.handleSpectatorJoin(player);
             return;
         }
         ArenaSlot<?> baseArea = plugin.getGameManager().getBasePlayerArea(uuid);
@@ -245,8 +253,10 @@ public class GameManagerHandler extends BaseListener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerQuit(PlayerQuitEvent event) {
-        CoreMessages.clearFeedback(event.getPlayer().getUniqueId());
         Player player = event.getPlayer();
+        var connected = plugin.getServer().getPlayer(player.getUniqueId());
+        if (connected != null && connected != player) return;
+        CoreMessages.clearFeedback(player.getUniqueId());
         // A proxy transfer has no world teleport event on Core. Capture before spectator cleanup
         // can move the departing player, and let the server persist the record with player data.
         LobbyReturnLocations.remember(player, player.getLocation(), CCConfig.lobbyLocation());

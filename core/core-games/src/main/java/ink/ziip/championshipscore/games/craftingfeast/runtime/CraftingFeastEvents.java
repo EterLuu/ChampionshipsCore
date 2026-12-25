@@ -148,7 +148,6 @@ public final class CraftingFeastEvents {
             event.setCancelled(true);
             return;
         }
-        if (topSlot || crossing) session.recordDeliverySlotTouch(player, top);
     }
 
     public void inventoryDrag(InventoryDragEvent event) {
@@ -164,7 +163,11 @@ public final class CraftingFeastEvents {
             event.setCancelled(true);
             return;
         }
-        if (touchesTop) session.recordDeliverySlotTouch(player, top);
+    }
+
+    private void observeShelf(org.bukkit.event.inventory.InventoryInteractEvent event) {
+        if (event.getWhoClicked() instanceof Player player && !session.slot().notAreaPlayer(player))
+            session.recordDeliverySlotTouch(player, event.getView().getTopInventory());
     }
 
     private static boolean movesIssuedToolToTop(
@@ -238,6 +241,8 @@ public final class CraftingFeastEvents {
         events.on(InventoryOpenEvent.class, EventPriority.NORMAL, false, this::inventoryOpen);
         events.on(InventoryClickEvent.class, EventPriority.NORMAL, false, this::inventoryClick);
         events.on(InventoryDragEvent.class, EventPriority.NORMAL, false, this::inventoryDrag);
+        events.on(InventoryClickEvent.class, EventPriority.MONITOR, true, this::observeShelf);
+        events.on(InventoryDragEvent.class, EventPriority.MONITOR, true, this::observeShelf);
         events.on(PlayerDropItemEvent.class, EventPriority.NORMAL, false, this::drop);
         events.on(EntityPickupItemEvent.class, EventPriority.NORMAL, false, this::pickup);
         events.on(PlayerBucketEmptyEvent.class, EventPriority.NORMAL, false, this::bucket);

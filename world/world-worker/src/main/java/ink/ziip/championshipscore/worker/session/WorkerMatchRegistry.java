@@ -165,7 +165,8 @@ public final class WorkerMatchRegistry {
 
     private boolean disconnectOnReturn(UUID id) {
         var session = active;
-        return session != null && session.disconnectOnReturn(id);
+        return session != null && session.disconnectOnReturn(id)
+                || index != null && index.player(id) == null && index.revoked(id);
     }
 
     public CompletionStage<DeliveryDisposition> handle(

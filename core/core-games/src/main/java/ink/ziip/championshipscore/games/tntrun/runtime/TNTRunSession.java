@@ -51,6 +51,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     @Getter private final List<UUID> deathPlayer = new CopyOnWriteArrayList<>();
     private TNTRunFloorTracker floorTracker;
     private TNTRunRain rain;
+    private final Set<UUID> nonStarters = new HashSet<>();
     private int terrainGeneration;
 
     private List<ConfiguredLocation> selectedSpawnPoints() {
@@ -94,6 +95,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         cancelTerrainTasks();
         playerSpawnLocations.clear();
         deathPlayer.clear();
+        nonStarters.clear();
 
         if (slot.usesConsumableWorld()) return;
         // Only unmigrated arenas need an in-place reset.
@@ -190,6 +192,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null) {
                 deathPlayer.add(uuid);
+                nonStarters.add(uuid);
                 offlinePlayers++;
                 slot.log(
                         Level.INFO,
@@ -337,7 +340,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     private void startTntRain() {
         String worldName = slot.getWorldName();
         List<TNTRunRainPattern.Point> origins =
-                selectedSpawnPoints().stream()
+                rainOrigins().stream()
                         .map(LocationConfig::readLocation)
                         .filter(
                                 location ->
@@ -493,6 +496,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
 
     protected void calculatePoints() {
         var bonuses = config.games().tntRun().scoring().placementBonuses();
+        if (bonuses.isEmpty()) return;
         int survivedPlayerNum = 0;
 
         for (UUID uuid : participants()) {
@@ -502,10 +506,11 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
             }
         }
 
-        if (survivedPlayerNum > bonuses.size()) return;
-        int rank = survivedPlayerNum == 0 ? 0 : 1;
+        if (survivedPlayerNum >= bonuses.size()) return;
+        int rank = survivedPlayerNum;
         for (int i = deathPlayer.size() - 1; i >= 0 && rank < bonuses.size(); i--)
-            addPlayerPoints(deathPlayer.get(i), bonuses.get(rank++));
+            if (!nonStarters.contains(deathPlayer.get(i)))
+                addPlayerPoints(deathPlayer.get(i), bonuses.get(rank++));
     }
 
     public void addDeathPlayer(Player player) {
@@ -715,5 +720,15 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
 
     public TNTRunSession(SessionContext<TNTRunConfig> request) {
         super(request);
+    }
+
+    private List<ConfiguredLocation> rainOrigins() {
+        var points = config.getPlayerSpawnPoints();
+        if (points == null || points.isEmpty()) return List.of();
+        var groups = activeSubArenas.stream().map(config::spawnAnchors).toList();
+        var result = new ArrayList<ConfiguredLocation>();
+        for (int i = 0; i < groups.stream().mapToInt(List::size).max().orElse(0); i++)
+            for (var group : groups) if (i < group.size()) result.add(group.get(i));
+        return result;
     }
 }

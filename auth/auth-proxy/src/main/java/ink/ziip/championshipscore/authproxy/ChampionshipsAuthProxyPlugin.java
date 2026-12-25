@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.authproxy;
 
+import ink.ziip.championshipscore.auth.AuthIdentity;
 import ink.ziip.championshipscore.auth.BanPresentation;
 import ink.ziip.championshipscore.auth.BotLoginPolicy;
 
@@ -74,7 +75,8 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
                             accessState,
                             config.getBoolean("offline-cache.enabled", true),
                             maxStaleHours == 0 ? Duration.ZERO : Duration.ofHours(maxStaleHours),
-                            getLogger());
+                            getLogger(),
+                            botLoginPolicy);
             var banSynchronizer =
                     new ProxyBanSynchronizer(
                             identities,
@@ -143,18 +145,7 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
                 return;
             }
             switch (profile.status) {
-                case "ALLOWED" -> {
-                    event.getConnection().setOnlineMode(false);
-                    UUID uuid = UUID.fromString(profile.uuid);
-                    event.getConnection().setUniqueId(uuid);
-                    if (!event.isCancelled())
-                        forwarding.allowed(
-                                event.getConnection(),
-                                uuid,
-                                profile.bot != null
-                                        ? profile.bot
-                                        : botLoginPolicy.isBot(event.getConnection().getName()));
-                }
+                case "ALLOWED" -> forwardAllowed(event, profile, forwarding);
                 case "UNBOUND" ->
                         reject(event, "UNBOUND", "Minecraft account is not bound", notBoundMessage);
                 case "BANNED" ->
@@ -188,6 +179,17 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
             forwarding.discardCancelled(event);
             event.completeIntent(this);
         }
+    }
+
+    static void forwardAllowed(
+            PreLoginEvent event,
+            ProxyIdentityClient.LoginProfile profile,
+            ProxyForwardingListener forwarding) {
+        UUID uuid = AuthIdentity.parseUuid(profile.uuid, "login profile UUID");
+        event.getConnection().setOnlineMode(false);
+        event.getConnection().setUniqueId(uuid);
+        if (!event.isCancelled())
+            forwarding.allowed(event.getConnection(), uuid, Boolean.TRUE.equals(profile.bot));
     }
 
     private Configuration loadConfiguration() throws Exception {

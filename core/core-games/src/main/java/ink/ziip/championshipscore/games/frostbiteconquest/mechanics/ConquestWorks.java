@@ -57,6 +57,31 @@ public final class ConquestWorks {
     }
 
     private final World world;
+    private final int dx, dz;
+    private final List<PlanarSpan> bridges, gangways;
+
+    public boolean engineeringColumn(int x, int z) {
+        return dualHarbor && isEngineeringColumn(x - dx, z - dz);
+    }
+
+    public boolean sameHalf(double a, double b) {
+        return (a < dx) == (b < dx);
+    }
+
+    List<PlanarSpan> translated(List<PlanarSpan> spans) {
+        return spans.stream()
+                .map(
+                        s ->
+                                new PlanarSpan(
+                                        s.minX + dx,
+                                        s.maxX + dx,
+                                        s.minZ + dz,
+                                        s.maxZ + dz,
+                                        s.deckY,
+                                        s.alongZ))
+                .toList();
+    }
+
     private final boolean dualHarbor;
 
     private final Map<Block, BlockState> bridgeOriginal = new LinkedHashMap<>();
@@ -78,7 +103,15 @@ public final class ConquestWorks {
     private final Map<Integer, SiteBeacon> beacons = new HashMap<>();
 
     public ConquestWorks(Location reference, boolean dualHarbor) {
+        this(reference, dualHarbor, new org.bukkit.util.Vector());
+    }
+
+    public ConquestWorks(Location reference, boolean dualHarbor, org.bukkit.util.Vector offset) {
         this.world = reference.getWorld();
+        dx = offset.getBlockX();
+        dz = offset.getBlockZ();
+        bridges = translated(HARBOR_CANAL_BRIDGES);
+        gangways = translated(HARBOR_DECK_GANGWAYS);
         this.dualHarbor = dualHarbor;
     }
 
@@ -134,24 +167,24 @@ public final class ConquestWorks {
     public void syncHarborGates(boolean openBridges, boolean openGangways, boolean playEffects) {
         if (!dualHarbor) return;
         if (!openBridges && !bridgesClosed) {
-            closeSpans(HARBOR_CANAL_BRIDGES, bridgeOriginal);
+            closeSpans(bridges, bridgeOriginal);
             bridgesClosed = true;
         } else if (openBridges && bridgesClosed) {
             restoreMap(bridgeOriginal);
             bridgesClosed = false;
             if (playEffects) {
-                playSpanDropEffects(HARBOR_CANAL_BRIDGES);
+                playSpanDropEffects(bridges);
             }
         }
 
         if (!openGangways && !gangwaysClosed) {
-            closeSpans(HARBOR_DECK_GANGWAYS, gangwayOriginal);
+            closeSpans(gangways, gangwayOriginal);
             gangwaysClosed = true;
         } else if (openGangways && gangwaysClosed) {
             restoreMap(gangwayOriginal);
             gangwaysClosed = false;
             if (playEffects) {
-                playSpanDropEffects(HARBOR_DECK_GANGWAYS);
+                playSpanDropEffects(gangways);
             }
         }
     }

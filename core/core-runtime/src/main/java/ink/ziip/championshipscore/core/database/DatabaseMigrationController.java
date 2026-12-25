@@ -53,26 +53,14 @@ public final class DatabaseMigrationController {
                             3,
                             "identity-unique-indexes",
                             connection -> {
-                                ensureUniqueIndex(
-                                        connection, "players", "uuid", "uq_players_uuid", true);
-                                ensureUniqueIndex(
-                                        connection,
-                                        "players",
-                                        "username",
-                                        "uq_players_username",
-                                        true);
-                                ensureUniqueIndex(
-                                        connection,
-                                        "team_members",
-                                        "uuid",
-                                        "uq_team_members_uuid",
-                                        true);
-                                ensureUniqueIndex(
-                                        connection,
-                                        "team_members",
-                                        "username",
-                                        "uq_team_members_username",
-                                        true);
+                                for (String table : List.of("players", "team_members"))
+                                    for (String column : List.of("uuid", "username"))
+                                        ensureUniqueIndex(
+                                                connection,
+                                                table,
+                                                column,
+                                                "uq_" + table + "_" + column,
+                                                true);
                             }),
                     new DatabaseMigration(
                             4,
@@ -96,32 +84,15 @@ public final class DatabaseMigrationController {
                     new DatabaseMigration(
                             5,
                             "daily-stats-columns",
-                            connection -> {
-                                ensureColumn(
-                                        connection,
+                            db -> {
+                                ensureCounters(
+                                        db,
                                         "daily_player_stats",
                                         "lineCount",
-                                        "BIGINT NOT NULL DEFAULT 0");
-                                ensureColumn(
-                                        connection,
-                                        "daily_player_stats",
                                         "completedTasks",
-                                        "BIGINT NOT NULL DEFAULT 0");
-                                ensureColumn(
-                                        connection,
-                                        "daily_player_stats",
-                                        "maxCompletedTasks",
-                                        "BIGINT NOT NULL DEFAULT 0");
-                                ensureColumn(
-                                        connection,
-                                        "daily_match_results",
-                                        "lineCount",
-                                        "BIGINT NOT NULL DEFAULT 0");
-                                ensureColumn(
-                                        connection,
-                                        "daily_match_results",
-                                        "completedTasks",
-                                        "BIGINT NOT NULL DEFAULT 0");
+                                        "maxCompletedTasks");
+                                ensureCounters(
+                                        db, "daily_match_results", "lineCount", "completedTasks");
                             }),
                     new DatabaseMigration(
                             6,
@@ -139,18 +110,9 @@ public final class DatabaseMigrationController {
                     new DatabaseMigration(
                             8,
                             "daily-parkour-warrior-columns",
-                            connection -> {
-                                ensureColumn(
-                                        connection,
-                                        "daily_map_player_stats",
-                                        "maxStars",
-                                        "BIGINT NOT NULL DEFAULT 0");
-                                ensureColumn(
-                                        connection,
-                                        "daily_map_player_stats",
-                                        "finishes",
-                                        "BIGINT NOT NULL DEFAULT 0");
-                            }),
+                            db ->
+                                    ensureCounters(
+                                            db, "daily_map_player_stats", "maxStars", "finishes")),
                     new DatabaseMigration(
                             9,
                             "daily-parkour-warrior-composite-records",
@@ -214,24 +176,19 @@ public final class DatabaseMigrationController {
                     new DatabaseMigration(
                             14,
                             "laser-showdown-daily-combat-stats",
-                            connection -> {
-                                for (String column :
-                                        List.of(
-                                                "laserGames",
-                                                "laserKills",
-                                                "laserEnemyHits",
-                                                "laserHeadHits",
-                                                "laserSniperLives",
-                                                "laserRifleLives",
-                                                "laserSmgLives",
-                                                "laserMachineLives",
-                                                "laserShotgunLives"))
-                                    ensureColumn(
-                                            connection,
+                            db ->
+                                    ensureCounters(
+                                            db,
                                             "daily_map_player_stats",
-                                            column,
-                                            "BIGINT NOT NULL DEFAULT 0");
-                            }),
+                                            "laserGames",
+                                            "laserKills",
+                                            "laserEnemyHits",
+                                            "laserHeadHits",
+                                            "laserSniperLives",
+                                            "laserRifleLives",
+                                            "laserSmgLives",
+                                            "laserMachineLives",
+                                            "laserShotgunLives")),
                     new DatabaseMigration(
                             15,
                             "event-substitute-members",
@@ -252,17 +209,12 @@ public final class DatabaseMigrationController {
                     new DatabaseMigration(
                             18,
                             "team-roster-index",
-                            connection -> {
-                                if (!hasIndex(
-                                        connection,
-                                        "team_members",
-                                        "idx_team_members_team_id",
-                                        false))
-                                    execute(
+                            connection ->
+                                    ensureIndex(
                                             connection,
-                                            "CREATE INDEX idx_team_members_team_id ON team_members"
-                                                    + " (teamId)");
-                            }),
+                                            "team_members",
+                                            "idx_team_members_team_id",
+                                            "teamId")),
                     new DatabaseMigration(
                             19, "map-registry", connection -> installSchema(connection, "cc_maps")),
                     new DatabaseMigration(
@@ -343,10 +295,11 @@ public final class DatabaseMigrationController {
                         rebuildSQLite(connection, table);
                 }
             }
-            if (!hasIndex(connection, table, "idx_remote_bingo_outstanding", false))
-                statement.execute(
-                        "CREATE INDEX idx_remote_bingo_outstanding ON remote_bingo_matches"
-                                + " (ownerInstance, workerReleased)");
+            ensureIndex(
+                    connection,
+                    table,
+                    "idx_remote_bingo_outstanding",
+                    "ownerInstance, workerReleased");
         }
     }
 
@@ -356,8 +309,7 @@ public final class DatabaseMigrationController {
         ensureColumn(connection, "player_points", "testRun", "BOOLEAN NOT NULL DEFAULT FALSE");
         ensureUniqueIndex(connection, "game_status", "runId", "uq_game_status_run", false);
         try (var statement = connection.createStatement()) {
-            if (!hasIndex(connection, "player_points", "idx_player_points_run", false))
-                statement.execute("CREATE INDEX idx_player_points_run ON player_points (runId)");
+            ensureIndex(connection, "player_points", "idx_player_points_run", "runId");
             try (var rows =
                             statement.executeQuery(
                                     "SELECT game FROM game_status WHERE runId IS NULL");
@@ -420,6 +372,9 @@ public final class DatabaseMigrationController {
         boolean previousAutoCommit = connection.getAutoCommit();
         connection.setAutoCommit(false);
         try {
+            // Acquire SQLite's writer lock before taking a schema read snapshot.
+            if (SqlDialect.detect(connection) == SqlDialect.SQLITE)
+                execute(connection, "UPDATE " + VERSION_TABLE + " SET version=version WHERE 0");
             migration.body().apply(connection);
             boolean mysql = SqlDialect.detect(connection).isMySqlFamily();
             String insert =
@@ -569,25 +524,63 @@ public final class DatabaseMigrationController {
         installSchema(connection, table);
     }
 
+    private static void ensureCounters(Connection db, String table, String... columns)
+            throws SQLException {
+        for (String column : columns) ensureColumn(db, table, column, "BIGINT NOT NULL DEFAULT 0");
+    }
+
     private static void ensureColumn(
             @NotNull Connection connection,
             @NotNull String table,
             @NotNull String column,
             @NotNull String definition)
             throws SQLException {
-        try (ResultSet columns = columns(connection, table, column)) {
-            if (columns.next()) return;
-        }
+        if (hasColumn(connection, table, column)) return;
         var dialect = SqlDialect.detect(connection);
         if (!dialect.isMySqlFamily()) definition = definition.replace("TINYINT", "SMALLINT");
-        execute(
+        create(
                 connection,
-                "ALTER TABLE "
-                        + dialect.quote(table)
-                        + " ADD COLUMN "
-                        + dialect.quote(column)
-                        + " "
-                        + definition);
+                "ALTER TABLE %s ADD COLUMN %s %s"
+                        .formatted(dialect.quote(table), dialect.quote(column), definition),
+                () -> hasColumn(connection, table, column));
+    }
+
+    private static boolean hasColumn(Connection connection, String table, String column)
+            throws SQLException {
+        try (var rows = columns(connection, table, column)) {
+            while (rows.next())
+                if (table.equalsIgnoreCase(rows.getString("TABLE_NAME"))
+                        && column.equalsIgnoreCase(rows.getString("COLUMN_NAME"))) return true;
+            return false;
+        }
+    }
+
+    private static void ensureIndex(Connection db, String table, String name, String columns)
+            throws SQLException {
+        if (hasIndex(db, table, name, false)) return;
+        create(
+                db,
+                "CREATE INDEX " + name + " ON " + table + " (" + columns + ")",
+                () -> hasIndex(db, table, name, false));
+    }
+
+    private interface SchemaCheck {
+        boolean present() throws SQLException;
+    }
+
+    private static void create(Connection db, String sql, SchemaCheck check) throws SQLException {
+        // PostgreSQL aborts the transaction on a duplicate DDL statement. MySQL implicitly commits.
+        var point =
+                SqlDialect.detect(db) == SqlDialect.POSTGRESQL && !db.getAutoCommit()
+                        ? db.setSavepoint()
+                        : null;
+        try {
+            execute(db, sql);
+        } catch (SQLException failure) {
+            if (point != null) db.rollback(point);
+            if (!check.present()) throw failure;
+        }
+        if (point != null) db.releaseSavepoint(point);
     }
 
     private static void ensureUniqueIndex(
@@ -632,15 +625,11 @@ public final class DatabaseMigrationController {
                 return;
             }
         }
-        execute(
+        create(
                 connection,
-                "CREATE UNIQUE INDEX "
-                        + dialect.quote(indexName)
-                        + " ON "
-                        + dialect.quote(table)
-                        + " ("
-                        + key
-                        + ")");
+                "CREATE UNIQUE INDEX %s ON %s (%s)"
+                        .formatted(dialect.quote(indexName), dialect.quote(table), key),
+                () -> hasIndex(connection, table, indexName));
     }
 
     // Migration 3 deliberately leaves a legacy index absent when historical duplicates exist.

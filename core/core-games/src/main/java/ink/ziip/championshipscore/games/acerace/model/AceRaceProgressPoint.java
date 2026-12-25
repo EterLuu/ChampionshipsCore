@@ -33,7 +33,11 @@ public record AceRaceProgressPoint(
     }
 
     public boolean crossed(@NotNull Location from, @NotNull Location to) {
-        return new AceRaceLine(pos1, pos2).crossedAtOrAbove(from, to, BELOW_GATE_TOLERANCE_BLOCKS);
+        return crossingProgress(from, to) >= 0;
+    }
+
+    public double crossingProgress(Location from, Location to) {
+        return new AceRaceLine(pos1, pos2).crossingProgress(from, to, BELOW_GATE_TOLERANCE_BLOCKS);
     }
 
     /** Keeps the configured centre while widening short horizontal gates on both ends. */

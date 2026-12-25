@@ -207,4 +207,9 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
                         .child(RiptideEditorPage.Screen.WORKSHOP, building.origin().id(), null));
         return true;
     }
+
+    boolean generating(PrepareSession session) {
+        return RiptideCourseGenerator.isGenerating(
+                org.bukkit.Bukkit.getWorld(session.getTarget().worldName()));
+    }
 }

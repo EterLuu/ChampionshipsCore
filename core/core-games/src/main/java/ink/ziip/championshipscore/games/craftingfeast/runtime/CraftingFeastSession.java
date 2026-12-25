@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaReci
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastOrderSequence;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastPace;
 import ink.ziip.championshipscore.games.craftingfeast.presentation.CraftingFeastSidebar;
+import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -126,11 +127,13 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
 
     @Override
     public void prepareBout(int bout) {
-        recovery.resetParticipants();
         for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
-            if (player != null) {
-                spawn(player);
+            if (player != null && isGameplayParticipant(player) && spawn(player)) {
+                PlayerStateService.clearEffects(player);
+                player.getInventory().clear();
+                PlayerStateService.resetExperience(player);
+                PlayerStateService.resetVitals(player);
                 // After the teleport: leaving a world can restore the game mode its protection
                 // imposed, and an adventure-mode cook cannot mine the resource wall.
                 player.setGameMode(GameMode.SURVIVAL);
@@ -213,8 +216,7 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
     public boolean restoreIntroductionParticipant(Player player) {
         if (managesRecipeBook(player)) recipeBook.enter(player);
         if (!lessonRunning() || !isGameplayParticipant(player)) return false;
-        lesson.admit(player);
-        return true;
+        return lesson.admit(player);
     }
 
     public void afterPreGameRestore(Player player) {
@@ -232,7 +234,6 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
     }
 
     private void begin() {
-        recovery.setMode(GameMode.SURVIVAL);
         timer = config.getTimer();
         ticks = 0;
         rush = false;
@@ -448,19 +449,29 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
                 .contains(location.toVector());
     }
 
-    void spawn(Player player) {
+    boolean sharedKitchen(int index) {
+        return java.util.Collections.frequency(assignedLanes, index) > 1;
+    }
+
+    boolean spawn(Player player) {
         FeastRestaurant r = restaurant(player.getUniqueId());
         if (r != null && !slot.isManagedSpectator(player)) {
             Location kitchen = r.playerSpawn(player.getUniqueId());
-            if (kitchen == null) return;
-            player.teleport(
-                    lessonRunning() ? kitchen : slot.getPreparationTeleportLocation(kitchen));
+            if (kitchen == null) return false;
+            var target = lessonRunning() ? kitchen : slot.getPreparationTeleportLocation(kitchen);
+            long generation = slot.captureGameGeneration();
+            if (target == null
+                    || !player.teleport(target)
+                    || !slot.isCurrentParticipantConnection(generation, player)
+                    || !isGameplayParticipant(player)) return false;
             player.setFallDistance(0);
             player.setFoodLevel(20);
+            return true;
         }
+        return false;
     }
 
-    private void restoreKitchenSpawn(Player player) {
+    void restoreKitchenSpawn(Player player) {
         if (slot.isDisposed() || !isGameplayParticipant(player)) return;
         if (lessonRunning()) {
             lesson.admit(player);
@@ -470,7 +481,7 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
                 && (stage() == GameStageEnum.PREPARATION
                         || stage() == GameStageEnum.COUNTDOWN
                         || stage() == GameStageEnum.PROGRESS)) {
-            spawn(player);
+            if (!spawn(player)) return;
             player.setGameMode(GameMode.SURVIVAL);
             equip(player);
         }

@@ -44,9 +44,10 @@ public final class SpectatorStateService {
     }
 
     public static void apply(Player player, boolean nightVision) {
+        if (player.getGameMode() != GameMode.SPECTATOR) player.setGameMode(GameMode.SPECTATOR);
+        if (player.getGameMode() != GameMode.SPECTATOR) return;
         PlayerStateService.markMatchState(player);
         if (player.isInsideVehicle()) player.leaveVehicle();
-        if (player.getGameMode() != GameMode.SPECTATOR) player.setGameMode(GameMode.SPECTATOR);
         if (player.getSpectatorTarget() != null) player.setSpectatorTarget(null);
         player.setAllowFlight(true);
         player.setFlying(true);

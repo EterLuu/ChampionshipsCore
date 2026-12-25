@@ -66,6 +66,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         eliminatedPlayers.clear();
         startersConfirmed = false;
         teamSpawnLocations.clear();
+        initialSeats.clear();
         mounts.clear();
 
         border = null;
@@ -150,10 +151,11 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
     @Override
     public void prepareBout(int index) {
 
-        recovery.setMode(GameMode.ADVENTURE);
-
         assignTeamSpawnPoints();
-        teleportAllPlayersToAssignedTeamSpawns();
+        if (!teleportAllPlayersToAssignedTeamSpawns()) {
+            abortAndReset();
+            return;
+        }
 
         recovery.resetParticipants();
 
@@ -178,6 +180,11 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
      */
     private void beginGameProgress() {
         if (startersConfirmed || stage() != GameStageEnum.PROGRESS) return;
+        if (settings().rules().glassCage()
+                && teamSpawnLocations.values().stream().anyMatch(at -> !clearGlassCage(at))) {
+            abortAndReset();
+            return;
+        }
         startersConfirmed = true;
         for (UUID uuid : participants()) {
             if (isGameplayParticipant(uuid)) continue;
@@ -198,8 +205,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
                     checkTeamElimination(team, false);
             }
         }
-        if (settings().rules().glassCage())
-            teamSpawnLocations.values().forEach(this::clearGlassCage);
+
         scheduleEndIfOneTeamRemains();
         if (!lastTeamEndCheckScheduled) startLiveRound();
     }
@@ -361,6 +367,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
 
         mounts.clear();
         teamSpawnLocations.clear();
+        initialSeats.clear();
 
         calculatePoints();
     }
@@ -501,9 +508,9 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         boolean creeperKill = false;
         if (entityDamageEvent instanceof org.bukkit.event.entity.EntityDamageByEntityEvent hit
                 && hit.getDamager() instanceof org.bukkit.entity.Creeper creeper) {
-            Player owner = Bukkit.getPlayer(creeper.getName());
+            UUID owner = SkyIslandEvents.owner(creeper, plugin);
             if (owner != null && isGameplayParticipant(owner)) {
-                assailantUuid = owner.getUniqueId();
+                assailantUuid = owner;
                 creeperKill = true;
             }
         }
@@ -609,7 +616,10 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
             ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
             Location spawn = team == null ? null : teamSpawnLocations.get(team);
             if (spawn != null) {
-                player.teleport(spawn);
+                if (!player.teleport(initialSeats.getOrDefault(player.getUniqueId(), spawn))) {
+                    abortAndReset();
+                    return;
+                }
                 player.setGameMode(GameMode.SURVIVAL);
                 return;
             }
@@ -724,37 +734,28 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         }
     }
 
-    private void teleportAllPlayersToAssignedTeamSpawns() {
-        for (ChampionshipTeam team : teams()) {
-            Location location = teamSpawnLocations.get(team);
-            if (location == null) continue;
-            List<Player> onlinePlayers =
-                    team.getOnlinePlayers().stream()
-                            .filter(p -> contains(p.getUniqueId()))
-                            .toList();
-            for (int i = 0; i < onlinePlayers.size(); i++) {
-                Player player = onlinePlayers.get(i);
-                player.teleport(teamSpawn(location, i));
+    private final Map<UUID, Location> initialSeats = new HashMap<>();
+
+    private boolean teleportAllPlayersToAssignedTeamSpawns() {
+        initialSeats.clear();
+        for (var team : teams()) {
+            var center = teamSpawnLocations.get(team);
+            if (center == null) return false;
+            var seats = IslandSeats.seats(center, settings().rules().glassCage());
+            int index = 0;
+            for (var id : team.getMembers()) {
+                if (!contains(id)) continue;
+                var at = seats.get(index++ % seats.size());
+                initialSeats.put(id, at);
+                var player = Bukkit.getPlayer(id);
+                if (player != null && !player.teleport(at)) return false;
             }
         }
+        return true;
     }
 
     static Location teamSpawn(Location center, int index) {
-        int dx = index % 2 == 0 ? -1 : 1;
-        int dz = index < 2 ? -1 : 1;
-        Location diagonal = center.clone().add(dx, 0, dz);
-        // Some islands have a cross-shaped canopy. An unsupported corner drops
-        // the player into a fenced recess before the countdown has finished.
-        if (supportedSpawn(diagonal)) return diagonal;
-        Location side = dx == dz ? center.clone().add(dx, 0, 0) : center.clone().add(0, 0, dz);
-        return supportedSpawn(side) ? side : center.clone();
-    }
-
-    private static boolean supportedSpawn(Location point) {
-        var feet = point.getBlock();
-        return !feet.getRelative(0, -1, 0).isPassable()
-                && feet.isPassable()
-                && feet.getRelative(0, 1, 0).isPassable();
+        return IslandSeats.seats(center, false).get(index % 4);
     }
 
     public void teleportPlayerToAssignedTeamSpawn(@NotNull Player player) {
@@ -861,27 +862,30 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         }
     }
 
-    void clearGlassCage(Location spawn) {
-        com.sk89q.worldedit.world.World world = BukkitAdapter.adapt(spawn.getWorld());
+    boolean clearGlassCage(Location spawn) {
+        try {
+            try (EditSession editSession =
+                    WorldEdit.getInstance().newEditSession(BukkitAdapter.adapt(spawn.getWorld()))) {
+                int radius = 5;
+                BlockVector3 pos1 =
+                        BukkitAdapter.asBlockVector(spawn.clone().add(-radius, -radius, -radius));
+                BlockVector3 pos2 =
+                        BukkitAdapter.asBlockVector(spawn.clone().add(radius, radius, radius));
 
-        try (EditSession editSession = WorldEdit.getInstance().newEditSession(world)) {
-            int radius = 5;
-            BlockVector3 pos1 =
-                    BukkitAdapter.asBlockVector(spawn.clone().add(-radius, -radius, -radius));
-            BlockVector3 pos2 =
-                    BukkitAdapter.asBlockVector(spawn.clone().add(radius, radius, radius));
-
-            Region region = new CuboidRegion(pos1, pos2);
-            Set<BaseBlock> baseBlocks = new HashSet<>();
-            baseBlocks.add(
-                    new BaseBlock(BukkitAdapter.asBlockState(new ItemStack(Material.GLASS))));
-            editSession.replaceBlocks(region, baseBlocks, BlockTypes.AIR);
+                Region region = new CuboidRegion(pos1, pos2);
+                Set<BaseBlock> baseBlocks = new HashSet<>();
+                baseBlocks.add(
+                        new BaseBlock(BukkitAdapter.asBlockState(new ItemStack(Material.GLASS))));
+                editSession.replaceBlocks(region, baseBlocks, BlockTypes.AIR);
+            }
+            return IslandSeats.open(spawn);
         } catch (Exception failure) {
             plugin.getLogger()
                     .log(
                             java.util.logging.Level.WARNING,
                             "Unable to clear sky island cage at " + spawn,
                             failure);
+            return false;
         }
     }
 

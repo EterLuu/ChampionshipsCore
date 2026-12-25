@@ -68,7 +68,9 @@ public final class StudioReplication {
 
     public ReplicationMode mode() {
         return config instanceof FourArenaConfig four && four.isPrebuilt()
-                        || config instanceof HotyCodyDuskyConfig hot && hot.isPrebuilt()
+                        || config instanceof HotyCodyDuskyConfig hot
+                                && hot.isPrebuilt()
+                                && !pendingSweep(hot)
                 ? ReplicationMode.PREBUILT
                 : ReplicationMode.GENERATED;
     }
@@ -121,8 +123,10 @@ public final class StudioReplication {
             case ParkourTagConfig c -> c.setCopyCount(value);
             case TNTRunConfig c -> c.setCopies(value);
             case HotyCodyDuskyConfig c -> {
+                if (value == 1 && c.getCopySpawn() == null && !c.getSpawnPoints().isEmpty())
+                    c.setCopySpawn(c.runtimePoint(c.getSpawnPoints().getFirst()));
                 c.setCopies(value);
-                if (value == 1) useSingleArena(c);
+                if (value == 1 && !pendingSweep(c)) useSingleArena(c);
             }
             case BuildMartConfig c -> c.setBaseCount(value);
             case CraftingFeastConfig c -> c.setRestaurants(value);
@@ -167,8 +171,8 @@ public final class StudioReplication {
                 // Never clear a hand-built row on conversion.
                 config.getConfiguration().set(EXTENT, 1);
             } else {
-                hot.setCopies(1);
-                useSingleArena(hot);
+                changeCount(1);
+                return;
             }
         } else return;
         if (enable) invalidate();
@@ -242,7 +246,7 @@ public final class StudioReplication {
                                     "pos2",
                                     VectorConfig.toMap(max)));
                     c.setCopyBounds(boxes);
-                } else if (c.getCopies() == 1) useSingleArena(c);
+                } else if (c.getCopies() == 1 && !pendingSweep(c)) useSingleArena(c);
             }
             case BuildMartConfig c -> stageSource(region);
             case CraftingFeastConfig c -> stageSource(region);
@@ -376,5 +380,17 @@ public final class StudioReplication {
         clearPending();
         if (!config.markPrepareDirty())
             throw new IOException(MessageConfig.codeText("studio.template.failure"));
+    }
+
+    private boolean pendingSweep(HotyCodyDuskyConfig hot) {
+        return hot.getCopies() == 1 && hot.getCopyBounds().isEmpty() && previousCount() > 1;
+    }
+
+    static void invalidateImport(
+            GameTypeEnum game, org.bukkit.configuration.file.YamlConfiguration yaml) {
+        if (!supports(game)) return;
+        yaml.set("prepare.world-built", false);
+        yaml.set(EXTENT, null);
+        yaml.set(SOURCE, null);
     }
 }

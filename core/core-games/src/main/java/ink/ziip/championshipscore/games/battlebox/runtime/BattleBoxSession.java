@@ -18,7 +18,6 @@ import ink.ziip.championshipscore.games.battlebox.geometry.BattleBoxGeometry;
 import ink.ziip.championshipscore.games.battlebox.model.BBWeaponKitEnum;
 import ink.ziip.championshipscore.games.battlebox.presentation.BattleBoxSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
-import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import net.kyori.adventure.text.format.TextDecoration;
@@ -260,7 +259,7 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 0,
                 () -> {
                     if (match == null || match.isFinished()) return;
-                    if (match.countWool().complete()) {
+                    if (match.latch(match.countWool())) {
                         finishMatch();
                         finishBout();
                     }
@@ -314,7 +313,7 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
      * announcement lines to broadcast after WAL acknowledgement.
      */
     private List<String> calculatePoints(BattleBoxMatch match) {
-        BattleBoxMatch.WoolCount blockCount = match.countWool();
+        BattleBoxMatch.WoolCount blockCount = match.settlementFloor();
         ChampionshipTeam right = match.getRight();
         ChampionshipTeam left = match.getLeft();
         int rightWool = blockCount.right();
@@ -476,6 +475,20 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
         var team = plugin.getTeamManager().getTeamByPlayer(player);
         if (team == null || block.getType() != team.coloredMaterial("WOOL")) return;
         var count = match.countWool();
+        if (!match.latch(count)) {
+            showWoolProgress(team, count);
+            return;
+        }
+        matchWinner = count.right() == 9 ? match.getRight() : match.getLeft();
+        try {
+            showWoolProgress(team, count);
+        } finally {
+            finishMatch();
+            finishBout();
+        }
+    }
+
+    private void showWoolProgress(ChampionshipTeam team, BattleBoxMatch.WoolCount count) {
         int own = team.equals(match.getRight()) ? count.right() : count.left();
         var pill =
                 CoreMessages.pill(
@@ -504,17 +517,6 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                                 || match.getRight().equals(focus.team())
                                 || match.getLeft().equals(focus.team()),
                 send);
-        if (count.complete()) {
-            var geometry = match.getGeometry();
-            var center =
-                    geometry.getWoolMin()
-                            .clone()
-                            .add(geometry.getWoolMax())
-                            .multiply(.5)
-                            .toLocation(block.getWorld())
-                            .add(.5, 0, .5);
-            new NearbyParticles(center).emit(Particle.HAPPY_VILLAGER, 1.1, 10, .6, .25, .6, .02);
-        }
     }
 
     public boolean setPlayerWeaponKit(@NotNull Player player, @NotNull BBWeaponKitEnum type) {

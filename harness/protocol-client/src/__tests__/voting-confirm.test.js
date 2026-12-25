@@ -128,6 +128,7 @@ test('5-state vote FSM performs at most 1 bounded retry after 30 ticks using lat
     handleVotingTick(ctx, {}, () => true);
   }
   assert.equal(writes.filter(w => w.name === 'window_click').length, 2, 'never exceeds 2 clicks');
+  assert.equal(memory.voteState, VOTE_STATES.TIMED_OUT);
   assert.equal(writes.filter(w => w.name === 'close_window').length, 1);
   assert.equal(ctx.voteSent, true);
   assert.equal(win, null);
@@ -209,4 +210,29 @@ test('PhaseTracker emits fresh VOTING transitions on new voteGeneration or serve
   client.emit('custom_payload', mkFrame({ serverTick: 1500, timerRemaining: 30 }));
   assert.equal(state.voteSent, false, 'consecutive VOTING with >400 tick delta resets voteSent');
   stop();
+});
+
+test('M18 daily votes ignore inventory changes, equal top-slot refreshes and unrelated stateIds', () => {
+  const items = new Array(63).fill(null);
+  items[11] = { name: 'stone' };
+  const clicks = [];
+  const ctx = {
+    window: { windowId: 5, stateId: 10, revision: 1, items },
+    memory: {}, tick: 10, record() {},
+    client: { write: (name, data) => clicks.push(data) },
+  };
+  const vote = () => handleVotingTick(ctx, {}, () => true);
+  assert.equal(vote(), 1);
+  items[32] = { name: 'paper' };
+  ctx.window.stateId++;
+  ctx.window.revision++;
+  assert.equal(vote(), 0);
+  ctx.window.items = structuredClone(items);
+  ctx.window.revision++;
+  assert.equal(vote(), 0);
+  ctx.window.items[11] = { name: 'tnt' };
+  ctx.window.stateId++;
+  ctx.window.revision++;
+  assert.equal(vote(), 1);
+  assert.deepEqual(clicks.map(c => c.stateId), [10, 12]);
 });

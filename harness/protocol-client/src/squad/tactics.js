@@ -1,3 +1,4 @@
+const { isDeepStrictEqual } = require('node:util');
 const { Vec3 } = require('vec3');
 const packets = require('../packets');
 const { visibleFace, visibleSpecificFace, BlockMining } = require('../mining');
@@ -337,6 +338,7 @@ const VOTE_STATES = Object.freeze({
   WINDOW_OPEN: 'WINDOW_OPEN',
   CLICKED_WAIT_CONFIRM: 'CLICKED_WAIT_CONFIRM',
   CONFIRMED: 'CONFIRMED',
+  TIMED_OUT: 'TIMED_OUT',
 });
 
 function isBallotConfirmed(window) {
@@ -405,6 +407,7 @@ function handleVotingTick(ctx, profile, phaseAllows) {
   const tick = ctx.tick ?? 0;
   const mem = ctx.memory || (ctx.memory = {});
 
+  if (mem.voteState === VOTE_STATES.TIMED_OUT || ctx.window?.awaitingItems) return 0;
   if (ctx.window) {
     const items = Array.isArray(ctx.window.items) ? ctx.window.items : null;
     if (!items) {
@@ -460,7 +463,8 @@ function handleVotingTick(ctx, profile, phaseAllows) {
         }
         // Already spent our 1 bounded retry (<= 2 clicks max) or no candidates left: close cleanly.
         ctx.voteSent = true;
-        mem.voteState = VOTE_STATES.CONFIRMED;
+        mem.voteState = VOTE_STATES.TIMED_OUT;
+        ctx.record('mechanismPackets', 'vote-timeout');
         packets.write(ctx.client, 'close_window', { windowId: ctx.window.windowId });
         ctx.closeWindow?.();
         return 1;
@@ -491,13 +495,18 @@ function handleVotingTick(ctx, profile, phaseAllows) {
       return 0;
     }
 
-    // 27-slot DailyBingoVoteMenu / DailyMineHuntMenu path (backward compatible).
+    // A player's inventory shares the container stateId and revision.
+    // Only a change to the ballot itself creates a new daily page.
+    if (topSize !== 27) return 0;
     const candidates = pickVoteSlot(ctx.window, ctx.voteSlot);
-    const pageKey = `vote:${ctx.window.windowId}:${ctx.window.revision ?? 0}`;
-    if (candidates && candidates.length && mem.lastVotePage !== pageKey) {
+    const ballot = items.slice(0, topSize);
+    const changed = mem.dailyWindow !== ctx.window.windowId || !isDeepStrictEqual(mem.dailyBallot, ballot);
+    if (changed) mem.advanceVoteNextAt = null;
+    if (candidates && candidates.length && changed) {
       const chosen = chooseBallotSlot(ctx, candidates);
       if (safeWindowClick(ctx, chosen)) {
-        mem.lastVotePage = pageKey;
+        mem.dailyWindow = ctx.window.windowId;
+        mem.dailyBallot = ballot;
         ctx.voteSent = true;
         ctx.record('mechanismPackets', 'vote-click');
         if (topSize === 27 && items[26]?.name === 'arrow') {

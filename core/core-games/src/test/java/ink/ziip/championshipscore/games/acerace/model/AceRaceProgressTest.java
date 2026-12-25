@@ -8,6 +8,20 @@ import java.util.*;
 
 class AceRaceProgressTest {
     @Test
+    void gateCreditRequiresAnActiveLap() {
+        var race = new AceRaceProgress();
+        var player = UUID.randomUUID();
+        race.reachPoint(player, 1);
+        assertEquals(0, race.nextPoint(player));
+        race.startLap(player, 0);
+        race.reachPoint(player, 1);
+        assertEquals(1, race.nextPoint(player));
+        race.completeLap(player, 1);
+        race.reachPoint(player, 2);
+        assertEquals(0, race.nextPoint(player));
+    }
+
+    @Test
     void acceleratedLapAndHudShareTheRoundTick() {
         var tick = new java.util.concurrent.atomic.AtomicLong(500);
         var clock =
@@ -28,6 +42,7 @@ class AceRaceProgressTest {
         UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
         List<UUID> roster = List.of(a, b, c);
         assertEquals(new AceRaceProgress.PlacementRange(1, 3), progress.placement(a, roster, 4));
+        progress.startLap(b, 0);
         progress.reachPoint(b, 4);
         progress.startLap(a, 0);
         progress.completeLap(a, 1);
@@ -48,6 +63,7 @@ class AceRaceProgressTest {
         var first = progress.placements(roster, 4);
         assertSame(first, progress.placements(List.copyOf(roster), 4));
         assertThrows(UnsupportedOperationException.class, () -> first.clear());
+        progress.startLap(a, 0);
         progress.reachPoint(a, 1);
         var advanced = progress.placements(roster, 4);
         assertNotSame(first, advanced);

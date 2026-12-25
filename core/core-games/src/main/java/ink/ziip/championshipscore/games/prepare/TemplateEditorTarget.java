@@ -44,12 +44,15 @@ final class TemplateEditorTarget implements StudioTarget {
     private final MapTemplateStore store;
     private final BaseGameConfig live, config;
     private final Path root;
-    private final World world;
+    private World world;
+    private boolean disposed;
     private final boolean starter;
     private int base;
     private boolean closed;
 
-    private TemplateEditorTarget(
+    private final String mountName;
+
+    TemplateEditorTarget(
             RuntimePlugin plugin,
             MapTemplateId id,
             BaseGameConfig live,
@@ -57,7 +60,9 @@ final class TemplateEditorTarget implements StudioTarget {
             Path root,
             World world,
             int base,
-            boolean starter) {
+            boolean starter,
+            String mountName) {
+        this.mountName = mountName;
         this.starter = starter;
         this.plugin = plugin;
         this.id = id;
@@ -131,7 +136,15 @@ final class TemplateEditorTarget implements StudioTarget {
             if (blank) buildPlatform(world, config);
             var result =
                     new TemplateEditorTarget(
-                            plugin, id, live, config, root, world, revision, blank);
+                            plugin,
+                            id,
+                            live,
+                            config,
+                            root,
+                            world,
+                            revision,
+                            blank,
+                            id.editWorldName());
             success = true;
             return result;
         } finally {
@@ -232,7 +245,7 @@ final class TemplateEditorTarget implements StudioTarget {
 
     @Override
     public String worldName() {
-        return id.editWorldName();
+        return mountName;
     }
 
     boolean hasStarterPlatform() {
@@ -288,8 +301,24 @@ final class TemplateEditorTarget implements StudioTarget {
     public int persist(boolean publish) throws IOException {
         if (!canSaveMap() || !config.saveOptions())
             throw new IOException("Stale editor or invalid config");
-        world.save();
-        return snapshot(publish, world.getWorldFolder().toPath(), world.getEnvironment());
+        if (publish) {
+            var environment = world.getEnvironment();
+            try {
+                sealUpgrade(
+                        reopened -> {
+                            if (!hasTerrain(reopened.getWorldFolder().toPath()))
+                                throw new IOException("Missing terrain");
+                        });
+                return publishSealed();
+            } finally {
+                if (plugin.getServer().getWorld(worldName()) == null) {
+                    world = plugin.getWorldManager().clones().mount(worldName(), environment);
+                    world.setAutoSave(false);
+                }
+            }
+        }
+        world.save(true);
+        return snapshot(false, world.getWorldFolder().toPath(), world.getEnvironment());
     }
 
     @FunctionalInterface
@@ -332,6 +361,15 @@ final class TemplateEditorTarget implements StudioTarget {
 
     private int snapshot(boolean publish, Path source, World.Environment environment)
             throws IOException {
+        return snapshot(publish, source, environment, null);
+    }
+
+    private int snapshot(
+            boolean publish,
+            Path source,
+            World.Environment environment,
+            StudioVerification verification)
+            throws IOException {
         Path file = config.configFile();
         Path stage = Files.createTempDirectory(root, "snapshot-");
         try {
@@ -354,6 +392,12 @@ final class TemplateEditorTarget implements StudioTarget {
             var check = fresh(plugin, id);
             if (!check.initializeTemplateConfiguration(output, assets))
                 throw new IOException("Invalid published document");
+            if (verification != null) verification.verify(plugin, id, source, environment, check);
+            if (closed
+                    || plugin.getGameManager().getAreaManager(id.game()).getMapConfig(name())
+                            != live
+                    || store.readManifest(id).map(MapTemplateManifest::currentRevision).orElse(0)
+                            != base) throw new IOException("Superseded editor");
             var regions = TemplateGeometry.regions(source);
             var manifest =
                     store.publishRevision(
@@ -436,11 +480,59 @@ final class TemplateEditorTarget implements StudioTarget {
     @Override
     public void close() throws IOException {
         if (closed) return;
-        closed = true;
-        try {
+        if (!disposed) {
+            evacuate();
             plugin.getWorldManager().clones().disposeEphemeralWorld(worldName());
+            disposed = true;
+        }
+        EphemeralWorldClone.deleteTree(root);
+        closed = true;
+    }
+
+    private void evacuate() throws IOException {
+        var current = plugin.getServer().getWorld(worldName());
+        if (current == null) return;
+        boolean vetoed = false;
+        for (var player : java.util.List.copyOf(current.getPlayers())) {
+            var lobby = ink.ziip.championshipscore.core.config.CCConfig.lobbyLocation();
+            if (lobby == null || lobby.getWorld() == current || !player.teleport(lobby))
+                vetoed = true;
+        }
+        if (vetoed || !current.getPlayers().isEmpty())
+            throw new IOException("Cannot evacuate sandbox");
+    }
+
+    int publish(PrepareSession session, boolean stay, java.util.function.BooleanSupplier current)
+            throws IOException {
+        if (!canSaveMap() || !config.saveOptions()) throw new IOException("Stale editor");
+        var clones = plugin.getWorldManager().clones();
+        var environment = world.getEnvironment();
+        var digest = StudioVerification.mechanisms(world, config);
+        boolean success = false;
+        try {
+            evacuate();
+            var source = clones.flushEditor(worldName(), world);
+            var candidate = root.resolve("candidate-" + java.util.UUID.randomUUID());
+            try {
+                EphemeralWorldClone.copyTemplate(source, candidate, false);
+                TemplateWorldInspector.normalize(candidate);
+                int revision =
+                        snapshot(
+                                true,
+                                candidate,
+                                environment,
+                                new StudioVerification(session, digest, current));
+                success = true;
+                return revision;
+            } finally {
+                EphemeralWorldClone.deleteTree(candidate);
+            }
         } finally {
-            EphemeralWorldClone.deleteTree(root);
+            if (!closed && (stay || !success)) {
+                if (plugin.getServer().getWorld(worldName()) == null)
+                    world = clones.mount(worldName(), environment);
+                world.setAutoSave(false);
+            }
         }
     }
 

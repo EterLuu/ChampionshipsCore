@@ -28,6 +28,7 @@ public class ListenerManager extends BaseManager {
                         (entity, from, to) ->
                                 plugin.getWorldManager().portalDeparture(entity, from, to));
         playerListener.register();
+        playerListener.startChatSnapshots();
         protectionListener.register();
 
         publicChatMuteListener = new PublicChatMuteListener(plugin);

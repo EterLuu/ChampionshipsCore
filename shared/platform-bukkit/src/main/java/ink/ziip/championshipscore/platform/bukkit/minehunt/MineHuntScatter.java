@@ -26,6 +26,7 @@ public final class MineHuntScatter {
     private final MineHuntManifestPayload rules;
     private final Predicate<UUID> active;
     private final Map<UUID, Location> spawns = new ConcurrentHashMap<>();
+    private final Set<UUID> placed = ConcurrentHashMap.newKeySet();
     private final Set<Point> occupied = new HashSet<>();
     private final int limit;
     private volatile Location center;
@@ -38,6 +39,10 @@ public final class MineHuntScatter {
         this.rules = rules;
         this.active = active;
         limit = (int) Math.floor(world.getWorldBorder().getSize() / 2) - 1;
+    }
+
+    Location placedSpawn(UUID id) {
+        return placed.contains(id) ? spawns.get(id).clone() : null;
     }
 
     Location spawn(UUID id) {
@@ -171,7 +176,7 @@ public final class MineHuntScatter {
         return active.test(id)
                 && player.isOnline()
                 && plugin.getServer().getPlayer(id) == player
-                && !player.isDead();
+                && !PlayerStateService.needsRespawn(player);
     }
 
     private CompletableFuture<Void> place(UUID id) {
@@ -188,17 +193,6 @@ public final class MineHuntScatter {
                                         () -> {
                                             if (!connected(id, player))
                                                 throw new CancellationException();
-                                            player.leaveVehicle();
-                                            player.closeInventory();
-                                            player.getInventory().clear();
-                                            player.setItemOnCursor(null);
-                                            PlayerStateService.clearEffects(player);
-                                            player.setGameMode(GameMode.SURVIVAL);
-                                            PlayerStateService.disableFlight(player);
-                                            player.setInvulnerable(false);
-                                            player.setCollidable(true);
-                                            PlayerStateService.resetVitals(player);
-                                            PlayerStateService.resetExperience(player);
                                             return SpectatorProtocolGateway.teleportAsync(
                                                     plugin, player, at.clone());
                                         }))
@@ -209,14 +203,32 @@ public final class MineHuntScatter {
                         ok ->
                                 scheduler.supplyEntity(
                                         player,
-                                        () ->
-                                                Boolean.TRUE.equals(ok)
-                                                        && connected(id, player)
-                                                        && player.getWorld() == world))
+                                        () -> finishPlacement(id, player, Boolean.TRUE.equals(ok))))
                 .thenAccept(
                         placed -> {
                             if (!Boolean.TRUE.equals(placed))
                                 throw new IllegalStateException("MineHunt teleport failed");
                         });
+    }
+
+    boolean finishPlacement(UUID id, Player player, boolean moved) {
+        if (!moved || !connected(id, player) || player.getWorld() != world) return false;
+        player.setGameMode(GameMode.SURVIVAL);
+        if (player.getGameMode() != GameMode.SURVIVAL
+                || !connected(id, player)
+                || player.getWorld() != world) return false;
+        player.leaveVehicle();
+        player.closeInventory();
+        player.getInventory().clear();
+        player.setItemOnCursor(null);
+        PlayerStateService.clearEffects(player);
+        PlayerStateService.disableFlight(player);
+        player.setInvulnerable(false);
+        player.setCollidable(true);
+        PlayerStateService.resetVitals(player);
+        PlayerStateService.resetExperience(player);
+        if (player.getGameMode() != GameMode.SURVIVAL) return false;
+        placed.add(id);
+        return true;
     }
 }

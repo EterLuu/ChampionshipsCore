@@ -36,11 +36,12 @@ class StartCellsTest {
         var cells = StartCells.scan(world, new Vector(7, 218, 7), new Vector(0, 218, 0));
         assertEquals(64, cells.total());
         var ids = IntStream.range(0, 65).mapToObj(i -> new UUID(0, i)).toList();
-        var assigned = cells.assign(ids, new Random(42));
+        assertThrows(IllegalStateException.class, () -> cells.assign(ids, new Random(42)));
+        var assigned = cells.assign(ids, new Random(42), true);
         assertEquals(
                 64, new HashSet<>(ids.subList(0, 64).stream().map(assigned::get).toList()).size());
         assertEquals(assigned.get(ids.getFirst()), assigned.get(ids.getLast()));
-        assertNotEquals(assigned, cells.assign(ids, new Random(43)));
+        assertNotEquals(assigned, cells.assign(ids, new Random(43), true));
         var config = mock(TGTTOSConfig.class);
         when(config.getPlayerSpawnYaw()).thenReturn(-89.7f);
         when(config.getPlayerSpawnPitch()).thenReturn(1.8f);
@@ -61,7 +62,11 @@ class StartCellsTest {
         assertEquals(5, cells.total());
         assertEquals(new StartCells.Cell(0, 218, 0), cells.firstUnsafe());
         assertEquals(List.of(new StartCells.Cell(4, 218, 0)), cells.safe());
+        var roster = List.of(UUID.randomUUID(), UUID.randomUUID());
+        assertThrows(IllegalStateException.class, () -> cells.assign(roster, new Random(), false));
+        assertEquals(2, cells.assign(roster, new Random(), true).size());
         var empty = StartCells.scan(world, new Vector(0, 218, 0), new Vector(3, 218, 0));
+        assertThrows(IllegalStateException.class, () -> empty.assign(roster, new Random(), true));
         assertThrows(
                 IllegalStateException.class,
                 () -> empty.assign(List.of(UUID.randomUUID()), new Random()));

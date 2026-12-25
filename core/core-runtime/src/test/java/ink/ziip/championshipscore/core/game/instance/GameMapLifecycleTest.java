@@ -312,7 +312,7 @@ class GameMapLifecycleTest {
         boolean rejectScheduling;
 
         Fixture(Path root) throws Exception {
-            template = root.resolve("maps/arena");
+            template = root.resolve("data/maps/arena");
             world = root.resolve("worlds/arena");
             var scheduler =
                     proxy(
@@ -335,6 +335,11 @@ class GameMapLifecycleTest {
                                         "Map operations must not register listeners: " + m);
                             });
             worlds = new Worlds(plugin, world);
+            set(worlds, "dimensions", world.getParent().toFile());
+            set(
+                    worlds,
+                    "mainFolder",
+                    Files.createDirectories(root.resolve("worlds/main")).toFile());
             var server =
                     proxy(
                             Server.class,
@@ -347,7 +352,7 @@ class GameMapLifecycleTest {
                                         default -> throw new AssertionError(m.getName());
                                     });
             set(plugin, "server", server);
-            set(plugin, "dataFolder", root.toFile());
+            set(plugin, "dataFolder", root.resolve("data").toFile());
             set(plugin, "isEnabled", true);
             set(plugin, "loaded", true);
             set(plugin, "worldManager", worlds);

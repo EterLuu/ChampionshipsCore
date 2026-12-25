@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.command.BaseSubCommand;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.world.WorldManager;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -36,7 +37,13 @@ public class WorldUnloadSubCommand extends BaseSubCommand {
             return true;
         }
 
-        World world = Bukkit.getWorld(args[0]);
+        String worldName = args[0];
+        if (!WorldManager.isValidWorldName(worldName)
+                || plugin.getWorldManager().isVirtualizationOwned(worldName)) {
+            CoreMessages.sendAdminError(sender, AdminMessages.ADMIN_WORLD_INVALID_NAME);
+            return true;
+        }
+        World world = Bukkit.getWorld(worldName);
         if (world == null) {
             CoreMessages.sendAdminError(
                     sender, AdminMessages.ADMIN_WORLD_NOT_LOADED.replace("%world%", args[0]));
@@ -78,11 +85,11 @@ public class WorldUnloadSubCommand extends BaseSubCommand {
             List<String> worlds = plugin.getWorldManager().getLoadedWorldNames();
             worlds.removeIf(
                     name -> {
+                        if (!WorldManager.isValidWorldName(name)
+                                || plugin.getWorldManager().isVirtualizationOwned(name))
+                            return true;
                         World world = Bukkit.getWorld(name);
-                        return world == null
-                                || plugin.getWorldManager().isMainWorld(world)
-                                || ink.ziip.championshipscore.core.world.WorldManager
-                                        .isManagedWorldName(name);
+                        return world == null || plugin.getWorldManager().isMainWorld(world);
                     });
             return filterStartsWith(worlds, args[0]);
         }

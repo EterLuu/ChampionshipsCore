@@ -45,6 +45,8 @@ class SkyIslandFaultRecoveryTest {
         var team = mock(ink.ziip.championshipscore.api.team.ChampionshipTeam.class);
         var point = new Location(null, 4, 18, 6);
         when(plugin.getTeamManager().getTeamByPlayer(player)).thenReturn(team);
+        set(session, "initialSeats", Map.of(id, point));
+        when(player.teleport(point)).thenReturn(true);
         set(session, "teamSpawnLocations", Map.of(team, point));
         set(session, "eliminatedPlayers", Set.of());
         respawn();
@@ -79,12 +81,16 @@ class SkyIslandFaultRecoveryTest {
         var air = mock(org.bukkit.block.Block.class);
         var leaves = mock(org.bukkit.block.Block.class);
         when(air.isPassable()).thenReturn(true);
+        when(air.getType()).thenReturn(org.bukkit.Material.AIR);
+        when(leaves.getType()).thenReturn(org.bukkit.Material.OAK_LEAVES);
+        when(leaves.isSolid()).thenReturn(true);
         when(world.getBlockAt(any(Location.class)))
                 .thenAnswer(
                         call -> {
                             Location p = call.getArgument(0);
                             var feet = mock(org.bukkit.block.Block.class);
                             when(feet.isPassable()).thenReturn(true);
+                            when(feet.getType()).thenReturn(org.bukkit.Material.AIR);
                             when(feet.getRelative(0, 1, 0)).thenReturn(air);
                             when(feet.getRelative(0, -1, 0))
                                     .thenReturn(

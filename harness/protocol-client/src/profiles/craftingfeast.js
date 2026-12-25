@@ -1,5 +1,6 @@
 const { Vec3 } = require('vec3');
 const packets = require('../packets');
+const { cursorItem, matchesStack } = require('./container');
 const { BlockMining, visibleFace } = require('../mining');
 const { packetText } = require('../phase');
 const { plain } = require('../feast-menu');
@@ -37,7 +38,6 @@ class Crew {
     this.unread = new Set(this.barrels);
     this.readAttempts = new Map();
     this.unknown = new Set();
-    this.opened = clock();
     for (const { item, pos, each } of this.wall) this.sources.set(item, { block: pos, each, cost: 1 / each });
     // About one gravel block in ten drops flint instead of itself.
     const gravel = this.sources.get('gravel');
@@ -56,7 +56,29 @@ class Crew {
   }
 }
 
-const crews = new WeakMap();
+// Squad callouts are cleared by resetMatchState, including same-map restarts.
+// Standalone harness clients share the menu object for the duration of a run.
+const standalone = new WeakMap();
+const CHANNEL = 'feast:kitchens';
+
+function kitchensFor(ctx) {
+  const { squad } = ctx;
+  const epoch = ctx.matchEpoch ?? squad?.matchEpoch ?? squad?.preparation;
+  const owner = squad ?? ctx.feast?.dishes ?? ctx.client;
+  let match = squad?.getCallout ? squad.getCallout(CHANNEL, 'match', ctx.tick) : standalone.get(owner);
+  if (!match || match.epoch !== epoch) {
+    match = { epoch, kitchens: new Map() };
+    if (squad?.publishCallout) squad.publishCallout(CHANNEL, 'match', match, ctx.botId, ctx.tick, Infinity);
+    else standalone.set(owner, match);
+  }
+  return match.kitchens;
+}
+
+function endKitchen(ctx) {
+  if (ctx.squad?.clearCallouts) ctx.squad.clearCallouts(CHANNEL);
+  else standalone.delete(ctx.squad ?? ctx.feast?.dishes ?? ctx.client);
+  if (ctx.memory) delete ctx.memory.cook;
+}
 
 // The resource wall is the vertical layer holding the widest choice of minable
 // blocks. Supply barrels stand in the same row; shelves carry a W-number or 空.
@@ -101,27 +123,38 @@ class Cook {
     this.mining = mining;
     this.seat = seat;
     this.failed = new Map();
+    this.emitted = 0;
   }
 
   tick(ctx) {
     this.ctx = ctx;
+    this.emitted = 0;
+    if (this.awaitInventory) {
+      if (ctx.inventoryStateId === this.awaitInventory.stateId && !ctx.window) return 0;
+      this.awaitInventory = null;
+    }
     this.script ??= this.work();
     try {
       if (this.script.next().done) this.script = null;
     } catch (error) {
       this.drop(error);
     }
-    return 1;
+    return this.emitted;
   }
 
   drop(error) {
-    this.mining.cancel();
+    if (this.mining?.active) this.emitted++;
+    this.mining?.cancel();
     if (this.ctx.window) this.shut();
+    else if (this.awaitInventory) {
+      packets.write(this.ctx.client, 'close_window', { windowId: 0 });
+      this.emitted++;
+    }
     this.crew?.release(this);
     this.log('setback', { job: this.job?.label, step: this.step, reason: error.message,
       ...(error instanceof Setback ? {} : { bug: error.stack.split('\n').slice(0, 4) }) });
     if (this.job) this.failed.set(this.job.key, (this.failed.get(this.job.key) ?? 0) + 1);
-    this.job = this.step = this.script = null;
+    this.predictedCursor = this.job = this.step = this.script = null;
   }
 
   log(event, detail) {
@@ -130,6 +163,7 @@ class Cook {
   }
 
   act(action, mechanism) {
+    this.emitted++;
     this.ctx.record('actionTypes', action);
     if (mechanism) this.ctx.record('mechanismPackets', mechanism);
   }
@@ -179,13 +213,57 @@ class Cook {
     return free;
   }
 
-  * click(slot, button = 0, mode = 0) {
-    const window = this.ctx.window ?? { windowId: 0, stateId: this.ctx.inventoryStateId, revision: -1 };
-    const { revision } = window;
-    packets.clickWindow(this.ctx.client, window, slot, button, mode);
+  * click(slot, button = 0, mode = 0, supplyItem = null) {
+    const window = this.ctx.window;
+    const id = window?.windowId ?? 0;
+    const stateId = window?.stateId ?? this.ctx.inventoryStateId;
+    const revision = window?.revision;
+    const read = () => id ? this.ctx.window?.items?.[slot] : this.ctx.inventory[slot];
+    const stack = read(), carried = cursorItem(this.ctx);
+    let confirmed;
+    if (mode === 2) {
+      const other = this.ctx.inventory[36 + button];
+      if (!stack) throw new Setback('empty swap source');
+      confirmed = () => matchesStack(read(), other, other?.itemCount)
+        && matchesStack(this.ctx.inventory[36 + button], stack, stack.itemCount);
+    } else if (supplyItem || mode === 1) {
+      const item = supplyItem ?? stack?.name;
+      if (!item || stack?.name !== item) throw new Setback('unexpected transfer source');
+      const before = this.count(item);
+      const incoming = slot < this.top();
+      const reduced = () => !read() || (read().name === item && read().itemCount < stack.itemCount);
+      confirmed = () => incoming ? this.count(item) > before && (supplyItem || reduced())
+        : this.count(item) < before && reduced();
+    } else {
+      // insert() only picks up whole stacks, then places all or one at a time.
+      const held = carried === undefined ? this.predictedCursor : carried;
+      const amount = held ? (button === 1 ? 1 : held.itemCount) : 0;
+      const item = held ?? stack;
+      if (!item) throw new Setback('empty transfer');
+      const left = held ? held.itemCount - amount : stack.itemCount;
+      const placed = held ? (stack?.itemCount ?? 0) + amount : 0;
+      confirmed = () => {
+        const cursor = cursorItem(this.ctx);
+        const observed = cursor !== undefined || this.ctx.client.client?.on;
+        return matchesStack(read(), item, placed) && (!observed || matchesStack(cursor, item, left));
+      };
+      this.predictedCursor = left ? { ...item, itemCount: left } : null;
+    }
+    if (!packets.clickWindow(this.ctx.client, window ?? { windowId: 0, stateId }, slot, button, mode))
+      throw new Setback('invalid window click');
     this.act('submit');
-    yield* this.until(() => window.revision !== revision && window.revision >= 0, 6);
     yield;
+    const accepted = yield* this.until(() => {
+      const current = this.ctx.window;
+      if ((current?.windowId ?? 0) !== id || (id && current !== window)) throw new Setback('station closed');
+      const updated = id ? current.revision !== revision || current.stateId !== stateId
+        : this.ctx.inventoryStateId !== stateId;
+      return (updated || stateId == null || supplyItem) && confirmed();
+    }, 20);
+    if (!accepted) {
+      if (!id) this.awaitInventory = { stateId: this.ctx.inventoryStateId };
+      throw new Setback('unconfirmed slot transfer');
+    }
   }
 
   top() { return this.ctx.window.items.length - 36; }
@@ -217,7 +295,7 @@ class Cook {
       slot = 36 + free;
       yield* this.expect(() => this.ctx.hotbar[slot - 36]?.name === item, 10, 'swap refused');
     }
-    this.ctx.selectHeldSlot(slot - 36);
+    if (this.ctx.heldSlot !== slot - 36 && this.ctx.selectHeldSlot(slot - 36)) this.emitted++;
     yield;
   }
 
@@ -246,8 +324,14 @@ class Cook {
         const { x, z } = this.ctx.position;
         packets.positionLook(client, { x: x + Math.cos(way.angle), y: this.ctx.position.y, z: z + Math.sin(way.angle),
           yaw: way.angle * 180 / Math.PI - 90, pitch: 0 }, true);
-        if (sprinting !== !!way.sprint) packets.sprint(client, this.ctx.entityId, sprinting = !!way.sprint);
-        if (way.jump) packets.input(client, { jump: true });
+        if (sprinting !== !!way.sprint) {
+          packets.sprint(client, this.ctx.entityId, sprinting = !!way.sprint);
+          if (sprinting) this.act('sprint');
+        }
+        if (way.jump) {
+          packets.input(client, { jump: true });
+          this.act('jump');
+        }
         this.act('move');
       }
       yield;
@@ -281,6 +365,7 @@ class Cook {
     if (!hit) throw new Setback('no view of ' + label);
     yield* this.aim(hit.point);
     packets.swing(this.ctx.client);
+    this.act('swing');
     packets.interactBlock(this.ctx.client, pos, this.ctx.nextSequence(), hit.face);
     this.act('block-interact');
     yield* this.expect(() => this.ctx.window?.items, 30, 'did not open: ' + label);
@@ -289,7 +374,8 @@ class Cook {
 
   shut() {
     packets.write(this.ctx.client, 'close_window', { windowId: this.ctx.window.windowId });
-    this.ctx.closeWindow();
+    this.emitted++;
+    this.ctx.closeWindow?.();
   }
 
   * station(name) {
@@ -331,12 +417,10 @@ class Cook {
       const before = this.count(item), size = this.ctx.window.items[slot]?.itemCount ?? 1;
       for (let i = 0; i < 24 && this.count(item) < before + amount; i++) {
         const batches = (before + amount - this.count(item)) / size;
-        const had = this.count(item);
-        yield* (batches >= 16 ? this.click(slot, 0, 1) : this.click(slot, batches >= 4 ? 1 : 0));
-        yield* this.until(() => this.count(item) > had, 8);
+        yield* this.click(slot, batches >= 4 && batches < 16 ? 1 : 0, batches >= 16 ? 1 : 0, item);
       }
       if (this.count(item) < before + amount) throw new Setback('barrel gave no ' + item);
-      this.act('submit', 'take-supply');
+      this.ctx.record('mechanismPackets', 'take-supply');
       this.log('supply', { item, amount: this.count(item) - before });
     }
     this.shut();
@@ -362,7 +446,10 @@ class Cook {
     let broken = 0;
     for (let idle = 0; this.count(item) < before + amount;) {
       const had = this.count(item);
-      while (!this.mining.tick(pos, hit.face, duration, tool, block.stateId)) yield;
+      while (!this.mining.tick(pos, hit.face, duration, tool, block.stateId)) {
+        if (this.mining.active) this.act('swing');
+        yield;
+      }
       this.act('block-dig', 'harvest');
       broken++;
       yield* this.pause(6);
@@ -382,15 +469,20 @@ class Cook {
       const had = this.count(recipe.makes);
       const rounds = Math.min(16, Math.ceil((target - had) / recipe.count));
       for (let i = 0; i < rounds; i++) {
+        const station = this.ctx.window;
+        const ingredients = () => station.items.slice(1, 10).reduce((sum, s) => sum + (s?.itemCount ?? 0), 0);
+        const before = ingredients();
         packets.write(this.ctx.client, 'craft_recipe_request',
-          { windowId: this.ctx.window.windowId, recipeId: recipe.id, makeAll: false });
-        yield* this.pause(2);
+          { windowId: station.windowId, recipeId: recipe.id, makeAll: false });
+        this.act('submit');
+        yield;
+        yield* this.expect(() => this.ctx.window === station && station.items[0]?.name === recipe.makes
+          && ingredients() > before, 30, 'recipe did not fill');
       }
-      yield* this.expect(() => this.ctx.window?.items[0]?.name === recipe.makes, 30, 'recipe did not fill');
       yield* this.click(0, 0, 1);
       yield* this.expect(() => this.count(recipe.makes) > had, 20, 'result not taken');
     }
-    this.act('submit', 'craft');
+    this.ctx.record('mechanismPackets', 'craft');
     leave();
     yield;
   }
@@ -404,7 +496,7 @@ class Cook {
       batches * recipe.ticks + 160, 'not cooked in time');
     yield* this.click(2, 0, 1);
     yield* this.expect(() => this.count(recipe.makes) >= target, 20, 'result not taken');
-    this.act('submit', 'smelt');
+    this.ctx.record('mechanismPackets', 'smelt');
     leave();
     yield;
   }
@@ -416,10 +508,11 @@ class Cook {
     const button = this.ctx.recipeBook.cutButton(input, recipe.makes);
     if (button < 0) throw new Setback('stonecutter does not list ' + recipe.makes);
     packets.write(this.ctx.client, 'enchant_item', { windowId: this.ctx.window.windowId, enchantment: button });
+    this.act('submit');
     yield* this.expect(() => this.ctx.window?.items[1]?.name === recipe.makes, 20, 'no stonecutter result');
     yield* this.click(1, 0, 1);
     yield* this.expect(() => this.count(recipe.makes) >= target, 20, 'result not taken');
-    this.act('submit', 'stonecut');
+    this.ctx.record('mechanismPackets', 'stonecut');
     leave();
     yield;
   }
@@ -626,7 +719,7 @@ class Cook {
     const before = this.count(recipe.dish);
     yield* this.click(this.top() + wide(this.find(recipe.dish)), 0, 1);
     yield* this.expect(() => before - this.count(recipe.dish) >= amount, 10, 'shelf refused ' + recipe.dish);
-    this.act('submit', 'fill-delivery');
+    this.ctx.record('mechanismPackets', 'fill-delivery');
     this.crew.shelves.get(key).done = true;
     this.log('shelved', { ticket: key, name, item: recipe.dish, amount });
     this.shut();
@@ -636,20 +729,19 @@ class Cook {
   // ----------------------------------------------------------------- script
 
   * open() {
-    const { ctx } = this;
-    yield* this.expect(() => TOOLS.every(tool => ctx.inventory && this.ctx.hotbar.some(i => i?.name === tool)), 1200, 'no kitchen tools');
+    yield* this.expect(() => TOOLS.every(tool => this.ctx.hotbar?.some(i => i?.name === tool)), 1200, 'no kitchen tools');
     let kitchen = null;
     for (let i = 0; i < 20 && !kitchen; i++) {
       kitchen = surveyKitchen(this.ctx.client, this.ctx.origin, this.ctx.entities);
       if (!kitchen) yield* this.pause(20);
     }
     if (!kitchen) throw new Setback('no resource wall in sight');
+    const { ctx } = this;
     const feast = ctx.feast || DEFAULT_FEAST;
-    if (!crews.has(feast.dishes)) crews.set(feast.dishes, new Map());
-    const kitchens = crews.get(feast.dishes);
-    const key = ctx.client.worldName + '/' + kitchen.wall[0].pos;
-    // A crew forms at the opening bell; a later survey belongs to another match.
-    if (!(clock() - kitchens.get(key)?.opened < 1200)) {
+    const kitchens = kitchensFor(ctx);
+    const arena = ctx.arena ?? kitchen.wall[0].pos.toString();
+    const key = JSON.stringify([ctx.client.worldName, arena, ctx.squad?.scopeKey ?? ctx.teamName]);
+    if (!kitchens.has(key)) {
       kitchens.set(key, new Crew(kitchen, feast.practice || []));
       this.log('kitchen', { wall: kitchen.wall.map(w => w.block), barrels: kitchen.barrels.length, stations: kitchen.stations.length });
     }
@@ -709,8 +801,14 @@ class Cook {
 }
 
 function cookOrders(ctx) {
-  ctx.memory.cook ??= new Cook(new BlockMining(ctx.client.client, ctx.nextSequence), ctx.index);
+  const kitchens = kitchensFor(ctx);
+  const cook = ctx.memory.cook;
+  if (cook?.kitchens !== kitchens || cook.world !== ctx.client.worldName || cook.arena !== ctx.arena) {
+    cook?.crew?.release(cook);
+    ctx.memory.cook = new Cook(new BlockMining(ctx.client.client, ctx.nextSequence), ctx.index);
+    Object.assign(ctx.memory.cook, { kitchens, world: ctx.client.worldName, arena: ctx.arena });
+  }
   return ctx.memory.cook.tick(ctx);
 }
 
-module.exports = { cookOrders, surveyKitchen, Cook, Crew, WAITING, SHELF };
+module.exports = { cookOrders, endKitchen, surveyKitchen, Cook, Crew, WAITING, SHELF };

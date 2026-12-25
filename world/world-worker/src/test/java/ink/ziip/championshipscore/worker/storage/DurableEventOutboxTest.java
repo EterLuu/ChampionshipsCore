@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.worker.storage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.protocol.MatchEvent;
@@ -269,8 +268,8 @@ class DurableEventOutboxTest {
     }
 
     @Test
-    void unrecoverableWriteStopsOnlyThatEpochAndReportsTheFirstMissingEvent(@TempDir Path directory)
-            throws Exception {
+    void exhaustedWriteStopsOnlyThatEpochAndDrainsThroughReleaseAfterRecovery(
+            @TempDir Path directory) throws Exception {
         var first = MatchMessages.event(MATCH_ID, 1, 1, MatchEventType.READY, Map.of(), CLOCK);
         var second = MatchMessages.event(MATCH_ID, 1, 2, MatchEventType.STARTED, Map.of(), CLOCK);
         var third = MatchMessages.event(MATCH_ID, 1, 3, MatchEventType.HEARTBEAT, Map.of(), CLOCK);
@@ -298,17 +297,34 @@ class DurableEventOutboxTest {
             assertEquals(
                     receipt(newer),
                     outbox.publishEvent(newer).toCompletableFuture().get(2, TimeUnit.SECONDS));
-            assertThrows(
-                    java.util.concurrent.ExecutionException.class,
-                    () -> blocked.get(5, TimeUnit.SECONDS));
-            assertThrows(
-                    java.util.concurrent.ExecutionException.class,
-                    () -> following.get(2, TimeUnit.SECONDS));
-            Files.delete(block);
-            assertTrue(outbox.publishEvent(third).toCompletableFuture().isCompletedExceptionally());
-            assertTrue(outbox.staged(MATCH_ID, 1).toCompletableFuture().isCompletedExceptionally());
+            await(() -> !stopped.isEmpty());
             assertEquals(List.of(second), stopped);
             assertEquals(List.of(first, other, newer), sent);
+            assertTrue(!blocked.isDone() && !following.isDone());
+            var abort =
+                    MatchMessages.event(
+                            MATCH_ID,
+                            1,
+                            4,
+                            MatchEventType.ABORTED,
+                            Map.of("reason", "disk"),
+                            CLOCK);
+            var release =
+                    MatchMessages.event(
+                            MATCH_ID,
+                            1,
+                            5,
+                            MatchEventType.RELEASED,
+                            Map.of("worlds", "reset"),
+                            CLOCK);
+            outbox.publishEvent(abort);
+            var staged = outbox.staged(MATCH_ID, 1).toCompletableFuture();
+            assertFalse(staged.isDone());
+            Files.delete(block);
+            staged.get(8, TimeUnit.SECONDS);
+            outbox.publishEvent(release).toCompletableFuture().get(2, TimeUnit.SECONDS);
+            assertEquals(List.of(first, other, newer, second, third, abort, release), sent);
+            assertEquals(List.of(second), stopped);
             assertEquals(0, eventFileCount(directory));
         }
     }

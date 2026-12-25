@@ -115,4 +115,45 @@ class RedisStreamConsumerTest {
         return new RedisConsumerConfig(
                 "group", "reader", 10, Duration.ofMillis(30), Duration.ofMillis(30), 2);
     }
+
+    @Test
+    void retryAndThrowFenceTheTailOfTheSameBatch() throws Exception {
+        for (boolean throwsFirst : List.of(false, true)) {
+            var probe = RedisClient.create(URI);
+            String stream = "cc-test:" + UUID.randomUUID();
+            var observed = new CopyOnWriteArrayList<String>();
+            var done = new CompletableFuture<Void>();
+            try (var connection = probe.connect();
+                    var consumer =
+                            new RedisStreamConsumer(
+                                    new RedisConnectionConfig(
+                                            URI, "test", "test", 100, Duration.ofSeconds(5)),
+                                    settings(),
+                                    stream,
+                                    "0-0",
+                                    delivery -> {
+                                        var value = delivery.payload().get("value");
+                                        observed.add(value);
+                                        if (observed.size() == 1) {
+                                            if (throwsFirst)
+                                                throw new IllegalStateException("retry");
+                                            return CompletableFuture.completedFuture(
+                                                    DeliveryDisposition.RETRY);
+                                        }
+                                        if (value.equals("B")) done.complete(null);
+                                        return CompletableFuture.completedFuture(
+                                                DeliveryDisposition.ACK);
+                                    },
+                                    ignored -> {})) {
+                for (var value : List.of("A", "B"))
+                    connection.sync().xadd(stream, Map.of("value", value));
+                consumer.start().toCompletableFuture().join();
+                done.get(5, TimeUnit.SECONDS);
+                assertEquals(List.of("A", "A", "B"), observed);
+                connection.sync().del(stream);
+            } finally {
+                probe.shutdown();
+            }
+        }
+    }
 }

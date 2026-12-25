@@ -123,4 +123,23 @@ class SulfurSoccerMatchTest {
         assertThrows(IllegalArgumentException.class, () -> new SulfurSoccerMatch(0));
         assertThrows(IllegalArgumentException.class, () -> new SulfurSoccerMatch(-1));
     }
+
+    @Test
+    void lastTickSweptCrossingDecidesRegulation() {
+        var match = new SulfurSoccerMatch(3, 1);
+        match.kickOff();
+        for (int i = 0; i < 19; i++) assertFalse(match.tickRegulation());
+        var right = new org.bukkit.util.BoundingBox(8, 0, -2, 9, 4, 2);
+        var left = new org.bukkit.util.BoundingBox(-9, 0, -2, -8, 4, 2);
+        assertEquals(
+                RIGHT,
+                match.finalCrossing(
+                        right,
+                        left,
+                        new org.bukkit.util.Vector(7, 1, 0),
+                        new org.bukkit.util.Vector(10, 1, 0)));
+        assertTrue(match.tickRegulation());
+        assertEquals(LEFT, match.winner());
+        assertFalse(match.shootout());
+    }
 }

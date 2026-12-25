@@ -87,7 +87,15 @@ final class RemoteWorldSpectators {
     CompletionStage<Boolean> remove(UUID id) {
         Change change;
         synchronized (this) {
-            if (closed || !spectator(id)) return CompletableFuture.completedFuture(true);
+            if (closed) return CompletableFuture.completedFuture(true);
+            if (!spectator(id)) {
+                var previous = latest.get(id);
+                if (previous == null) return CompletableFuture.completedFuture(true);
+                // Keep the local tombstone while a failed delivery gets a fresh revision.
+                var ack = previous.ack();
+                if (!ack.isCompletedExceptionally() && (previous.leaveId() == null || ack.isDone()))
+                    return ack.copy();
+            }
             change = replace(id, MatchCommandType.REMOVE_SPECTATOR, null, Map.of());
         }
         return send(id, change);

@@ -24,6 +24,7 @@ class ProxyForwardingListenerTest {
     private static final String SECRET = "a".repeat(32);
     private final UUID id = UUID.randomUUID();
     private final InetSocketAddress address = new InetSocketAddress("127.0.0.1", 1234);
+    private String username = "Player";
     private final PendingConnection connection =
             (PendingConnection)
                     Proxy.newProxyInstance(
@@ -31,7 +32,12 @@ class ProxyForwardingListenerTest {
                             new Class<?>[] {PendingConnection.class},
                             (proxy, method, args) ->
                                     switch (method.getName()) {
-                                        case "getName" -> "Player";
+                                        case "getName" -> username;
+                                        case "setOnlineMode" -> null;
+                                        case "setUniqueId" -> {
+                                            assertEquals(id, args[0]);
+                                            yield null;
+                                        }
                                         case "getAddress" -> address;
                                         case "hashCode" -> System.identityHashCode(proxy);
                                         case "equals" -> proxy == args[0];
@@ -49,6 +55,24 @@ class ProxyForwardingListenerTest {
                                         default -> throw new AssertionError(method);
                                     });
     private final Handshake handshake = new Handshake(1, "host;cct=bad;cct=again\0FML\0", 25565, 2);
+
+    @Test
+    void legacyPrefixDoesNotGrantSignedBotIdentity() {
+        username = "autobot_01";
+        var listener = new ProxyForwardingListener(SECRET);
+        listener.onHandshake(new PlayerHandshakeEvent(connection, handshake));
+        var profile = new ProxyIdentityClient.LoginProfile();
+        profile.uuid = id.toString().replace("-", "");
+        var event = new PreLoginEvent(connection, (ignored, failure) -> {});
+        ChampionshipsAuthProxyPlugin.forwardAllowed(event, profile, listener);
+        var verifier =
+                new ProxyForwardingTicket.Verifier(
+                        ForwardingTicketMode.REQUIRED, SECRET, Duration.ofSeconds(60));
+        assertTrue(verifier.verify(handshake.getHost(), username, id, address.getAddress()));
+        String token = ProxyForwardingTicket.extractToken(handshake.getHost());
+        byte[] signed = java.util.Base64.getUrlDecoder().decode(token);
+        assertEquals(0, signed[1 + Long.BYTES + 12]);
+    }
 
     @Test
     void stripsUntrustedMarkersEvenWithoutMinting() {

@@ -29,6 +29,8 @@ public final class RemoteBingoScoring {
     private final Map<Integer, ChampionshipTeam> teams;
     private final List<PointSubmission> awards = new ArrayList<>();
     private List<PointSubmission> sealed;
+    // The engine validates the match, epoch and replay payload before we resume a partial batch.
+    private final Map<Long, Integer> projected = new java.util.HashMap<>();
 
     public RemoteBingoScoring(
             RuntimePlugin plugin, RemoteBingoSlot instance, MatchManifest manifest) {
@@ -41,7 +43,7 @@ public final class RemoteBingoScoring {
             throw new IllegalArgumentException("Bingo match and manifest have different teams");
     }
 
-    public void complete(MatchEvent event) {
+    public synchronized void complete(MatchEvent event) {
         if (sealed != null) throw new IllegalStateException("Bingo scoring already sealed");
         var observation = MatchMessages.completionObservation(event);
         if (observation.observedGameTick() >= manifest.durationSeconds() * 20L)
@@ -50,8 +52,9 @@ public final class RemoteBingoScoring {
         if (!decision.accepted())
             throw new IllegalStateException(
                     "Worker and Core disagree on accepted Bingo observation " + observation.seq());
-        for (var award : decision.awards()) {
-            instance.applyAward(award.playerId(), award.points());
+        var seq = observation.seq();
+        for (int i = projected.getOrDefault(seq, 0); i < decision.awards().size(); i++) {
+            var award = decision.awards().get(i);
             if (manifest.runMode().formalEvent() || manifest.runMode().test())
                 awards.add(
                         new PointSubmission(
@@ -67,6 +70,9 @@ public final class RemoteBingoScoring {
                                 instance.getGameConfig().getAreaName(),
                                 manifest.matchId() + ":" + manifest.epoch(),
                                 award.points()));
+            // SlotLifecycle credits RunScores before dispatching fallible presentation callbacks.
+            projected.put(seq, i + 1);
+            instance.applyAward(award.playerId(), award.points());
         }
         if (manifest.runMode() != MatchRunMode.DAILY) return;
         boolean cooperative = manifest.scoring().variant().remix() == BingoRemix.COOP;

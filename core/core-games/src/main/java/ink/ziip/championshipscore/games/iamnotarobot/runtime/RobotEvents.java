@@ -76,6 +76,11 @@ final class RobotEvents {
         if (event.getHand() == EquipmentSlot.HAND
                 && event.getAction() == Action.RIGHT_CLICK_BLOCK) {
             if (session.openWarehouse(event.getPlayer(), event.getClickedBlock())) {
+                var warehouse = session.lane(event.getPlayer().getUniqueId()).warehouse();
+                if (warehouse.openPrivateBarrel(event.getPlayer(), event.getClickedBlock())) {
+                    event.setCancelled(true);
+                    return;
+                }
                 event.setUseInteractedBlock(Event.Result.ALLOW);
                 event.setUseItemInHand(Event.Result.DENY);
                 return;

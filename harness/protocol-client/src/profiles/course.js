@@ -363,11 +363,12 @@ function steerIce(ctx, finish) {
 function iceBoat(ctx, profile, goal, finish, boatSlot) {
   const { memory: mem, position: pos, client: world, tick = 0 } = ctx;
   if ((ctx.vehicleId ?? world.vehicleId) != null) {
-    if (!world.dismounting) steerIce(ctx, finish);
+    if (world.dismounting) return 0;
+    steerIce(ctx, finish);
     ctx.record('mechanismPackets', profile.mechanism);
-    return true;
+    return 1;
   }
-  if (mem.boatPhase === 'DISMOUNT' || (finish && planarDistance(pos, finish) <= 10)) return false;
+  if (mem.boatPhase === 'DISMOUNT' || (finish && planarDistance(pos, finish) <= 10)) return null;
   let boat = null, nearest = 3.5;
   for (const e of ctx.entities?.values() || []) {
     if (e.dead || e.occupied || typeof e.type !== 'string' || !e.type.endsWith('_boat')) continue;
@@ -378,15 +379,17 @@ function iceBoat(ctx, profile, goal, finish, boatSlot) {
     mem.boatPhase = 'MOUNT';
     if (aimAt(ctx, boat, 0.4) && tick >= (mem.mountAt ?? 0)) {
       afterMove(ctx, () => {
-        if (!boat.occupied && !boat.dead && ctx.entities.get(boat.entityId) === boat && world.vehicleId == null)
+        if (!boat.occupied && !boat.dead && ctx.entities.get(boat.entityId) === boat && world.vehicleId == null) {
           packets.useEntity(world, boat.entityId, { x: 0, y: 0.4, z: 0 });
+          ctx.record('actionTypes', 'entity-interact');
+        }
       });
       mem.mountAt = tick + 6;
     }
-    return true;
+    return 1;
   }
-  if (tick < mem.boatTick) return true;
-  if (boatSlot < 0) return false;
+  if (tick < mem.boatTick) return 0;
+  if (boatSlot < 0) return null;
   // A crowded start can block the BoatItem raycast. Vary the launch
   // distance and aim across adjacent lanes on subsequent attempts.
   const attempt = mem.placeAttempts ?? 0;
@@ -400,7 +403,7 @@ function iceBoat(ctx, profile, goal, finish, boatSlot) {
       moveToward(ctx, step.offset(0.5, 1, 0.5), 'ice-launch', profile.mechanism, { direct: true });
       mem.retryFromIce = tick + 10;
       mem.boatTick = tick + 3;
-      return true;
+      return 1;
     }
   }
   const reach = attempt ? 2.9 : 1.8;
@@ -408,19 +411,21 @@ function iceBoat(ctx, profile, goal, finish, boatSlot) {
     Math.floor(pos.z + Math.sin(a) * reach));
   if (!isIce(world.getBlock(ice)?.name)) {
     moveToward(ctx, goal, 'ice-approach', profile.mechanism);
-    return true;
+    return 1;
   }
   mem.boatPhase = 'PLACE';
   selectSlot(ctx, boatSlot);
-  if (!aimAt(ctx, ice.offset(0.5, 1, 0.5), 0)) return true;
+  if (!aimAt(ctx, ice.offset(0.5, 1, 0.5), 0)) return 1;
   afterMove(ctx, () => {
     packets.place(world, ice, ctx.nextSequence(), 1, 0, { x: 0.5, y: 1, z: 0.5 });
     // BoatItem performs its own block raycast on use.
     packets.useItem(world, ctx.nextSequence(), 0, { x: pos.yaw, y: pos.pitch });
+    ctx.record('actionTypes', 'block-place');
+    ctx.record('actionTypes', 'use-item');
     mem.placeAttempts = attempt + 1;
     mem.boatTick = tick + 10 + ctx.index % 7;
   });
-  return true;
+  return 1;
 }
 
 module.exports = { runRace, iceBoat, glidePitch, surfaceScore, bearing };

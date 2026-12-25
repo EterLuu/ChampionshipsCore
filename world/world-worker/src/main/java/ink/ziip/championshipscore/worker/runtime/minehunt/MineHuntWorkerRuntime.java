@@ -64,7 +64,13 @@ public final class MineHuntWorkerRuntime implements WorkerGameRuntime, MineHuntM
 
     public boolean prepare(WorkerMatchSession host) {
         session = host;
-        return host.manifest().runMode() == MatchRunMode.DAILY;
+        var manifest = host.manifest();
+        String expected =
+                UUID.nameUUIDFromBytes(
+                                (payload.settings().toString() + manifest.worldBorder())
+                                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                        .toString();
+        return manifest.runMode() == MatchRunMode.DAILY && expected.equals(manifest.configHash());
     }
 
     public void start(WorkerMatchSession host) {
@@ -145,6 +151,22 @@ public final class MineHuntWorkerRuntime implements WorkerGameRuntime, MineHuntM
 
     public void eliminated(UUID id) {
         if (current()) session.seats().eliminate(id);
+    }
+
+    @Override
+    public Settlement decide(String reason) {
+        var game = match;
+        return game == null
+                ? null
+                : game.stopDecision()
+                        .map(value -> new Settlement(value.attributes(), () -> result(value)))
+                        .orElse(null);
+    }
+
+    @Override
+    public Location placedSpawn(UUID id) {
+        var game = match;
+        return game == null ? null : game.placedSpawn(id);
     }
 
     public void settled(MineHuntSettlement result) {

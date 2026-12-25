@@ -24,6 +24,7 @@ final class FeastKitchen {
     private final Map<Block, Material> resources = new LinkedHashMap<>();
     private final Map<Block, Material> workstations = new LinkedHashMap<>();
     private final Map<Block, SupplyInventory> supplies = new LinkedHashMap<>();
+    private final Map<Block, FeastStation> privateStations = new HashMap<>();
     private final Set<Block> activeFurnaces = new HashSet<>();
     private final Set<UUID> equipped = new HashSet<>();
     private boolean open;
@@ -78,6 +79,13 @@ final class FeastKitchen {
         resources.forEach(FeastKitchen::requireBlock);
         workstations.forEach(FeastKitchen::requireBlock);
         supplies.keySet().forEach(block -> requireBlock(block, Material.BARREL));
+        if (area.sharedKitchen(restaurant)) {
+            workstations.forEach(
+                    (block, type) -> {
+                        if (FeastStation.storesItems(type))
+                            privateStations.put(block, new FeastStation(type));
+                    });
+        }
         clearStations();
         open = true;
     }
@@ -95,16 +103,23 @@ final class FeastKitchen {
             player.openInventory(supply.getInventory());
             return false;
         }
-        return workstations.containsKey(block) && workstations.get(block) == block.getType();
+        if (workstations.get(block) != block.getType()) return false;
+        var station = privateStations.get(block);
+        if (station == null) return true;
+        player.openInventory(station.getInventory());
+        return false;
     }
 
     boolean canUse(Player player, Inventory inventory) {
         if (!open || !area.canPlay(player)) return false;
         if (inventory.getHolder() instanceof SupplyInventory supply)
             return supplies.containsValue(supply);
+        if (inventory.getHolder() instanceof FeastStation station)
+            return privateStations.containsValue(station);
         if (inventory.getType() == InventoryType.CRAFTING) return true;
         Location location = inventory.getLocation();
         return location != null
+                && !privateStations.containsKey(location.getBlock())
                 && workstations.containsKey(location.getBlock())
                 && location.distanceSquared(player.getLocation()) <= 64;
     }
@@ -182,6 +197,11 @@ final class FeastKitchen {
         // Let vanilla ignite real fuel: current servers establish the smoker/blast furnace's
         // speed when fuel ignites. Writing burn time directly bypasses that initialization.
         for (Block block : workstations.keySet()) {
+            var station = privateStations.get(block);
+            if (station != null) {
+                station.tick();
+                continue;
+            }
             if (!(block.getState(false) instanceof Furnace furnace)) continue;
             var inv = furnace.getInventory();
             ItemStack fuel = inv.getFuel();
@@ -234,7 +254,8 @@ final class FeastKitchen {
     private void clearStations() {
         activeFurnaces.clear();
         for (Block block : workstations.keySet()) {
-            if (!(block.getState() instanceof Container container)) continue;
+            if (privateStations.containsKey(block)
+                    || !(block.getState() instanceof Container container)) continue;
             for (var viewer : List.copyOf(container.getInventory().getViewers()))
                 viewer.closeInventory();
             container.getInventory().clear();
@@ -256,6 +277,8 @@ final class FeastKitchen {
             for (var viewer : List.copyOf(supply.getInventory().getViewers()))
                 viewer.closeInventory();
         clearStations();
+        privateStations.values().forEach(FeastStation::close);
+        privateStations.clear();
         supplies.clear();
         resources.clear();
         workstations.clear();

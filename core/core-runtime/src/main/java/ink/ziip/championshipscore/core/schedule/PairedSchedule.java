@@ -38,12 +38,11 @@ final class PairedSchedule extends RoundSchedule {
         failure = null;
         List<ChampionshipTeam> draw = new ArrayList<>(plan.roster().teams());
         Collections.shuffle(draw);
-        var seeded =
-                FormalPairingScheduler.roundRobin(
-                        draw, FormalPairingScheduler.seededRounds(draw.size()));
+        simultaneous = plan.rounds().getFirst().copies().indices().size();
+        int batches = Math.ceilDiv(draw.size() / 2, simultaneous);
+        var seeded = FormalPairingScheduler.openingDraw(draw, plan.rounds().size() / batches);
         if (seeded.isEmpty()) return reject("Invalid paired roster: " + gameTypeEnum.name());
         teams = List.copyOf(draw);
-        simultaneous = plan.rounds().getFirst().copies().indices().size();
         seeded.forEach(this::appendDraw);
         rounds.forEach(pairs -> FormalPairingScheduler.rememberOpponents(pairs, opponents));
         return true;

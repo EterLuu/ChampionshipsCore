@@ -22,16 +22,26 @@ public final class FormalPairingScheduler {
     }
 
     public static List<List<TwoVTwoVector>> roundRobin(List<ChampionshipTeam> teams, int count) {
+        return cycle(teams, teams == null ? 0 : Math.min(count, totalRounds(teams.size())));
+    }
+
+    static List<List<TwoVTwoVector>> openingDraw(List<ChampionshipTeam> teams, int plannedDraws) {
+        int count = teams.size();
+        if (plannedDraws > totalRounds(count) && plannedDraws == count - 1 && count % 2 == 0)
+            return cycle(teams, plannedDraws);
+        return roundRobin(teams, seededRounds(count));
+    }
+
+    private static List<List<TwoVTwoVector>> cycle(List<ChampionshipTeam> teams, int count) {
         if (teams == null
                 || teams.size() < 2
                 || teams.stream().anyMatch(Objects::isNull)
                 || new HashSet<>(teams).size() != teams.size()
                 || count <= 0) return List.of();
-        int roundsToMake = Math.min(count, totalRounds(teams.size()));
         List<ChampionshipTeam> ring = new ArrayList<>(teams);
         if (ring.size() % 2 != 0) ring.add(null);
         List<List<TwoVTwoVector>> rounds = new ArrayList<>();
-        for (int round = 0; round < roundsToMake; round++) {
+        for (int round = 0; round < count; round++) {
             List<TwoVTwoVector> pairs = new ArrayList<>();
             for (int pair = 0; pair < ring.size() / 2; pair++) {
                 var first = ring.get(pair);

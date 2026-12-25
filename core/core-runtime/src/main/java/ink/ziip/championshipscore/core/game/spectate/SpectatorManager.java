@@ -5,7 +5,6 @@ import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.command.MainCommand;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
@@ -17,7 +16,6 @@ import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
-import ink.ziip.championshipscore.platform.bukkit.player.SpectatorSnapshot;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -85,7 +83,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     private final Map<UUID, SpectatorSession> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, InventorySnapshot> snapshots = new ConcurrentHashMap<>();
-    private final Map<UUID, ItemStack> participantControlItems = new ConcurrentHashMap<>();
+    private final Map<UUID, java.util.Optional<ItemStack>> participantControlItems =
+            new ConcurrentHashMap<>();
 
     /** Original helmet for internally eliminated participants (AIR means there was no helmet). */
     private final Map<UUID, ItemStack> participantHelmets = new ConcurrentHashMap<>();
@@ -95,8 +94,9 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     // Only the synchronous game-owned return may cross the Dodgebolt stands boundary.
     private SpectatorSession respawnMove;
+    private SpectatorSession restoring;
     private volatile boolean loaded;
-    private final Map<UUID, UUID> teleportRequests = new ConcurrentHashMap<>();
+    private final SpectatorMoves teleportRequests = new SpectatorMoves();
     private final SpectatorInventoryRefresh inventoryRefresh;
 
     public SpectatorManager(@NotNull RuntimePlugin plugin, @NotNull GameManager gameManager) {
@@ -220,7 +220,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                 current == null || current.nightVision(),
                                 UUID.randomUUID()));
         player.closeInventory();
-        applyPresentation(player);
+        if (!applyPresentation(player)) return;
         plugin.getVisibilityManager().clearManualOverrides(uuid);
         CoreMessages.sendActionBar(player, MessageConfig.codeText("spectator.onboard-external"));
     }
@@ -231,7 +231,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
         snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
         ItemStack controlSlot =
                 player.getInventory().getItem(hotbarSlot("participant-controls", 8));
-        if (controlSlot != null) participantControlItems.putIfAbsent(uuid, controlSlot.clone());
+        participantControlItems.putIfAbsent(
+                uuid, java.util.Optional.ofNullable(controlSlot).map(ItemStack::clone));
         ItemStack helmet = player.getInventory().getHelmet();
         participantHelmets.putIfAbsent(
                 uuid, helmet == null ? new ItemStack(Material.AIR) : helmet.clone());
@@ -263,7 +264,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (current != null && (current.external() || current.area() != area)) return;
         boolean newlyEntered = current == null;
         prepareParticipant(player, area);
-        applyPresentation(player);
+        if (!applyPresentation(player)) return;
         if (newlyEntered) {
             var points = area.getPlayerPointsSnapshot().getOrDefault(uuid, 0d);
             player.showTitle(
@@ -381,7 +382,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
     public void protectViewerMode(@NotNull PlayerGameModeChangeEvent event) {
         var current = sessions.get(event.getPlayer().getUniqueId());
         // Release removes the session before restoring the lobby snapshot.
-        if (current == null || event.getNewGameMode() == GameMode.SPECTATOR) return;
+        if (current == restoring || current == null || event.getNewGameMode() == GameMode.SPECTATOR)
+            return;
         // Preparation can end an introduction. Live respawns and new bouts must release
         // their previous identity explicitly before changing the native mode.
         if (current.external()
@@ -398,7 +400,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
     public void onGameModeChange(@NotNull PlayerGameModeChangeEvent event) {
         Player player = event.getPlayer();
         var current = sessions.get(player.getUniqueId());
-        if (current != null && !current.external() && event.getNewGameMode() != GameMode.SPECTATOR)
+        if (current != restoring
+                && current != null
+                && !current.external()
+                && event.getNewGameMode() != GameMode.SPECTATOR)
             resumeParticipant(player, current.area());
     }
 
@@ -546,6 +551,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
         var expected = sessions.get(uuid);
+        if (teleportRequests.replaced(player)) teleportRequests.remove(uuid);
         if (!currentSession(uuid, expected)
                 || !PlayerStateService.revive(player, plugin.getPlayerPackets())) return;
         applyPresentation(player);
@@ -563,6 +569,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuit(@NotNull PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
+        var connected = Bukkit.getPlayer(uuid);
+        if (connected != null
+                ? connected != event.getPlayer()
+                : teleportRequests.replaced(event.getPlayer())) return;
         inventoryRefresh.forget(uuid);
         teleportRequests.remove(uuid);
         SpectatorSession session = sessions.get(uuid);
@@ -582,12 +592,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                     helmet == null || helmet.getType().isAir()
                                             ? null
                                             : helmet.clone());
-                    ItemStack control = participantControlItems.get(uuid);
+                    ItemStack control = originalControl(uuid);
                     event.getPlayer()
                             .getInventory()
-                            .setItem(
-                                    hotbarSlot("participant-controls", 8),
-                                    control == null ? null : control.clone());
+                            .setItem(hotbarSlot("participant-controls", 8), control);
                     event.getPlayer()
                             .setGameMode(
                                     snapshot.state().mode() == GameMode.SPECTATOR
@@ -699,20 +707,74 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (!valid.getAsBoolean() || sessions.get(uuid) != expected) return;
         Runnable restore =
                 () -> {
-                    if (expected != null && !releaseParticipant(player, expected, true)) return;
-                    if (!valid.getAsBoolean() || isGameSpectator(uuid)) return;
-                    if (targetMode != null) player.setGameMode(targetMode);
                     if (!valid.getAsBoolean()
-                            || isGameSpectator(uuid)
-                            || targetMode != null && player.getGameMode() != targetMode) return;
-                    equipAtDestination.run();
-                    if (expected != null && valid.getAsBoolean() && !isGameSpectator(uuid)) {
-                        projectionChanged(player);
-                        plugin.getVisibilityManager().clearManualOverrides(uuid);
+                            || sessions.get(uuid) != expected
+                            || expected != null && expected == restoring) return;
+                    var rollback =
+                            expected != null && snapshots.containsKey(uuid)
+                                    ? InventorySnapshot.capture(player)
+                                    : null;
+                    var previous = restoring;
+                    restoring = expected;
+                    boolean committed = false;
+                    try {
+                        if (expected != null) restoreParticipantState(player);
+                        if (targetMode != null) player.setGameMode(targetMode);
+                        if (!valid.getAsBoolean()
+                                || sessions.get(uuid) != expected
+                                || targetMode != null && player.getGameMode() != targetMode) return;
+                        equipAtDestination.run();
+                        if (!valid.getAsBoolean()
+                                || sessions.get(uuid) != expected
+                                || targetMode != null && player.getGameMode() != targetMode) return;
+                        if (expected != null && !releaseParticipant(player, expected, true)) return;
+                        committed = true;
+                        if (expected != null) {
+                            projectionChanged(player);
+                            plugin.getVisibilityManager().clearManualOverrides(uuid);
+                        }
+                    } finally {
+                        restoring = previous;
+                        if (!committed
+                                && expected != null
+                                && valid.getAsBoolean()
+                                && sessions.get(uuid) == expected) {
+                            if (rollback != null) {
+                                rollback.restoreInventory(player);
+                                rollback.restoreFlags(player);
+                            }
+                            enforcePassiveState(player, expected);
+                            if (player.getGameMode() != GameMode.SPECTATOR)
+                                resumeParticipant(player, area);
+                            projectionChanged(player);
+                        }
                     }
                 };
         if (expected == null) restore.run();
         else plugin.getVisibilityManager().deferReconciliation(uuid, restore);
+    }
+
+    private ItemStack originalControl(UUID id) {
+        return participantControlItems
+                .getOrDefault(id, java.util.Optional.empty())
+                .map(ItemStack::clone)
+                .orElse(null);
+    }
+
+    private static ItemStack originalItem(ItemStack original) {
+        return original == null || original.getType().isAir() ? null : original.clone();
+    }
+
+    private void restoreParticipantState(Player player) {
+        UUID uuid = player.getUniqueId();
+        clearPassiveState(player);
+        var snapshot = snapshots.get(uuid);
+        if (snapshot != null) snapshot.restoreFlags(player);
+        if (participantHelmets.containsKey(uuid))
+            player.getInventory().setHelmet(originalItem(participantHelmets.get(uuid)));
+        Boolean previousNoPhysics = participantNoPhysics.get(uuid);
+        if (previousNoPhysics != null) player.setNoPhysics(previousNoPhysics);
+        player.getInventory().setItem(hotbarSlot("participant-controls", 8), originalControl(uuid));
     }
 
     private boolean releaseParticipant(Player player, SpectatorSession session, boolean publish) {
@@ -725,16 +787,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
         inventoryRefresh.forget(uuid);
         teleportRequests.remove(uuid);
         player.closeInventory();
-        clearPassiveState(player);
-        InventorySnapshot snapshot = snapshots.get(uuid);
-        if (snapshot != null) snapshot.restoreFlags(player);
-        restoreParticipantHelmet(player);
-        Boolean previousNoPhysics = participantNoPhysics.remove(uuid);
-        if (previousNoPhysics != null) player.setNoPhysics(previousNoPhysics);
-        player.getInventory()
-                .setItem(
-                        hotbarSlot("participant-controls", 8),
-                        participantControlItems.remove(uuid));
+        if (restoring != session) restoreParticipantState(player);
+        participantHelmets.remove(uuid);
+        participantControlItems.remove(uuid);
+        participantNoPhysics.remove(uuid);
         snapshots.remove(uuid);
         return true;
     }
@@ -921,41 +977,21 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 || expected == null
                 || expected.area() != expectedArea
                 || routes.held(uuid, expectedArea)) return;
-        BooleanSupplier scope = teleportScope(expected);
-        UUID request = UUID.randomUUID();
-        teleportRequests.put(uuid, request);
-        org.bukkit.Location location = destination.clone();
-        if (location.getWorld() == null) {
-            teleportRequests.remove(uuid, request);
-            completion.accept(false);
-            return;
-        }
-        location.getWorld()
-                .getChunkAtAsync(location)
-                .whenComplete(
-                        (chunk, failure) -> {
-                            if (!loaded || !plugin.isEnabled()) return;
-                            try {
-                                Bukkit.getScheduler()
-                                        .runTask(
-                                                plugin,
-                                                () -> {
-                                                    if (!teleportRequests.remove(uuid, request)
-                                                            || !scope.getAsBoolean()
-                                                            || !currentConnectionSession(
-                                                                    player, expected)) return;
-                                                    boolean success =
-                                                            failure == null
-                                                                    && validTarget.getAsBoolean()
-                                                                    && player.teleport(location);
-                                                    if (success) applyPresentation(player);
-                                                    completion.accept(success);
-                                                });
-                            } catch (org.bukkit.plugin.IllegalPluginAccessException stopped) {
-                                // Plugin shutdown won the race with completion of the chunk
-                                // preload.
-                            }
-                        });
+        var generation = teleportScope(expected);
+        BooleanSupplier admission =
+                expected.external() ? captureExternalAdmission(uuid, expectedArea) : () -> true;
+        teleportRequests.start(
+                plugin,
+                player,
+                destination.clone(),
+                () ->
+                        loaded
+                                && generation.getAsBoolean()
+                                && admission.getAsBoolean()
+                                && currentConnectionSession(player, expected),
+                validTarget,
+                () -> applyPresentation(player),
+                completion);
     }
 
     private BooleanSupplier teleportScope(SpectatorSession session) {
@@ -972,10 +1008,20 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (isGameSpectator(player.getUniqueId())) applyPresentation(player);
     }
 
-    private void applyPresentation(@NotNull Player player) {
+    private boolean applyPresentation(@NotNull Player player) {
         SpectatorSession session = sessions.get(player.getUniqueId());
-        if (!currentSession(player.getUniqueId(), session)) return;
-        enforcePassiveState(player, session);
+        if (!currentSession(player.getUniqueId(), session)) return false;
+        try {
+            enforcePassiveState(player, session);
+        } catch (RuntimeException failure) {
+            if (sessions.get(session.uuid()) == session) rollbackEntry(player, session);
+            throw failure;
+        }
+        if (sessions.get(session.uuid()) != session) return false;
+        if (player.getGameMode() != GameMode.SPECTATOR) {
+            rollbackEntry(player, session);
+            return false;
+        }
         if (session.area() != null) session.area().publishTestState(player);
         // External spectators have no game-owned inventory. Internal eliminated participants
         // such as Bingo players retain their read-only cards and receive the control compass.
@@ -991,6 +1037,19 @@ public final class SpectatorManager extends BaseManager implements Listener {
         refreshTool(player, session);
         bindControls(player, session);
         plugin.getVisibilityManager().reconcilePlayer(player.getUniqueId());
+        return true;
+    }
+
+    private void rollbackEntry(Player player, SpectatorSession session) {
+        var snapshot = snapshots.get(session.uuid());
+        forget(session.uuid());
+        if (session.external()) routes.clear(session.uuid(), session.area());
+        if (snapshot != null) {
+            snapshot.restoreInventory(player);
+            snapshot.restoreFlags(player);
+        }
+        projectionChanged(player);
+        plugin.getVisibilityManager().reconcilePlayer(session.uuid());
     }
 
     private void clearPresentation(@NotNull Player player, boolean restoreSnapshot) {
@@ -1552,41 +1611,6 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
         private SpectatorSession withNightVision(boolean value) {
             return new SpectatorSession(uuid, area, external, value, token);
-        }
-    }
-
-    private record InventorySnapshot(
-            ItemStack[] contents, ItemStack[] armor, ItemStack[] extra, SpectatorSnapshot state) {
-        private static InventorySnapshot capture(Player player) {
-            PlayerInventory inventory = player.getInventory();
-            return new InventorySnapshot(
-                    cloneItems(inventory.getContents()),
-                    cloneItems(inventory.getArmorContents()),
-                    cloneItems(inventory.getExtraContents()),
-                    SpectatorSnapshot.capture(player));
-        }
-
-        private void restore(Player player) {
-            PlayerInventory inventory = player.getInventory();
-            inventory.setContents(cloneItems(contents));
-            inventory.setArmorContents(cloneItems(armor));
-            inventory.setExtraContents(cloneItems(extra));
-            boolean admin = player.hasPermission(MainCommand.ADMIN_PERMISSION);
-            player.setGameMode(admin ? state.mode() : GameMode.ADVENTURE);
-            restoreFlags(player);
-            if (!admin) clearLobbyFlags(player);
-        }
-
-        private void restoreFlags(Player player) {
-            state.restoreFlags(player);
-            state.effects().restore(player);
-        }
-
-        private static ItemStack[] cloneItems(ItemStack[] source) {
-            ItemStack[] copy = new ItemStack[source.length];
-            for (int i = 0; i < source.length; i++)
-                copy[i] = source[i] == null ? null : source[i].clone();
-            return copy;
         }
     }
 }

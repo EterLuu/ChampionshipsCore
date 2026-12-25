@@ -137,11 +137,23 @@ function topology(ctx) {
           // Remote copies use match tokens. Select the live preset by name and
           // verify the proxy transfer independently of the participant leases.
           chat(viewers,'cc spectate ' + m.game + ' ' + m.map);
+          let lastSample;
           const transferred = await ctx.until(async () => {
             const roles = await probe('roster');
-            return viewers.every(i => !Object.hasOwn(roles,bot(i)) &&
-              client(i)?.active && client(i).worldReady && client(i).projectedMode === 2);
-          }, 'remote spectator transfers', 15000);
+            const samples = viewers.map(i => {
+              const { active, worldReady, world, projectedMode } = client(i) || {};
+              return { name:bot(i), onCore:Object.hasOwn(roles,bot(i)), active, worldReady, world, projectedMode };
+            });
+            const key = JSON.stringify(samples);
+            if (key !== lastSample) ctx.log?.({ remoteViewers:samples });
+            lastSample = key;
+            // Wait for terrain in the same generation as the competitors. A stale lobby
+            // sample can still be active and in Adventure when Core drops a connection.
+            const worlds = new Set(competitors.map(i => client(i)?.world)
+              .filter(world => /^(?:minecraft:)?bingo_g[0-9]+$/.test(world)));
+            return samples.every(p => !p.onCore && p.active && p.worldReady &&
+              p.projectedMode === 2 && worlds.has(p.world));
+          }, 'remote spectator transfers', 45000);
           check('worker external viewers',transferred,viewers.map(bot));
           joined = true;
         }

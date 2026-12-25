@@ -752,8 +752,6 @@ public final class ConquestRound {
             s.crawlAtTick = 0;
             s.coldDeadline = 0;
             s.waveRespawnAt = 0;
-        } else if (s.state == State.QUEUED && s.waveRespawnAt <= tick) {
-            completeWaveRespawn(s, tick);
         }
     }
 
@@ -857,7 +855,6 @@ public final class ConquestRound {
                 queueWaveRespawn(id, tick);
                 if (s.connected) onDownedToWave.accept(id);
             } else if (s.state == State.QUEUED && s.connected && tick >= s.waveRespawnAt) {
-                completeWaveRespawn(s, tick);
                 onWaveRespawn.accept(id);
             }
             if (s.connected && s.state != State.OUT) {
@@ -874,7 +871,10 @@ public final class ConquestRound {
         }
     }
 
-    private void completeWaveRespawn(Seat s, int tick) {
+    public boolean completeWaveRespawn(UUID id, int tick) {
+        Seat s = seat(id);
+        if (s == null || s.state != State.QUEUED || !s.connected || tick < s.waveRespawnAt)
+            return false;
         s.state = State.ACTIVE;
         s.crawlAtTick = 0;
         s.coldDeadline = 0;
@@ -882,6 +882,7 @@ public final class ConquestRound {
         s.returns++;
         s.thawHeatUntil = 0;
         s.spawnProtectUntil = tick + SPAWN_PROTECT_TICKS;
+        return true;
     }
 
     public int recordHighlight(UUID actor, UUID target, HighlightKind kind, int tick) {

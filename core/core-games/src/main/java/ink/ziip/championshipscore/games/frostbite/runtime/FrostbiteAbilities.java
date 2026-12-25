@@ -238,7 +238,7 @@ final class FrostbiteAbilities {
         Location l = e.getEntity().getLocation();
         e.getEntity().remove();
         if (area.stage() != GameStageEnum.PROGRESS
-                || !area.round.active(shot.owner())
+                || !area.ownerActive(shot.owner())
                 || !area.isGameplayParticipant(shot.owner())
                 || !area.slot().getGameConfig().contains(l, shot.arena())) return;
         switch (shot.item()) {
@@ -320,6 +320,12 @@ final class FrostbiteAbilities {
     }
 
     void removeOwnedProps(UUID id) {
+        for (var zone : List.copyOf(area.zones)) if (zone.owner().equals(id)) removeZone(zone);
+        for (var cloud : List.copyOf(area.avalancheClouds.values()))
+            if (cloud.owner().equals(id)) {
+                cloud.entity().remove();
+                area.avalancheClouds.remove(cloud.entity().getUniqueId());
+            }
         for (FrostbiteSession.Prop p : List.copyOf(area.props)) if (p.owner.equals(id)) remove(p);
     }
 
@@ -377,7 +383,12 @@ final class FrostbiteAbilities {
     void areaEffectCloud(AreaEffectCloudApplyEvent event) {
         FrostbiteSession.AvalancheCloud cloud =
                 area.avalancheClouds.get(event.getEntity().getUniqueId());
-        if (cloud == null || area.round == null) return;
+        if (cloud == null) return;
+        if (!area.ownerActive(cloud.owner())) {
+            event.getAffectedEntities().clear();
+            removeOwnedProps(cloud.owner());
+            return;
+        }
         event.getAffectedEntities()
                 .removeIf(
                         entity ->

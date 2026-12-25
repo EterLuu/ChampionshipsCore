@@ -27,6 +27,7 @@ final class BuildMartResources {
         this.world = world;
         zones = List.copyOf(config.getMaterialZones());
         refills = new BuildMartMaterialRefillScheduler(refill);
+        for (var zone : zones) refills.restore(zone, Bukkit.getCurrentTick());
         var layout = config.getJumpPads();
         pads = layout.isEmpty() ? null : new BuildMartJumpPads(movement, world, layout);
     }

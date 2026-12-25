@@ -325,6 +325,8 @@ class SulfurSoccerSessionTest {
             InstanceFixture.configure(area, TestObjects.allocate(SulfurSoccerConfig.class));
             InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
             TestObjects.set(area, "pearls", new HashMap<>());
+            TestObjects.set(area, "spawns", new HashMap<>());
+            TestObjects.set(area, "pendingPlacement", new java.util.HashSet<>());
             Team right = new Team(1), left = new Team(2);
             TestObjects.set(area, "teams", List.of(right, left));
             TestObjects.set(area, "match", new SulfurSoccerMatch(3));

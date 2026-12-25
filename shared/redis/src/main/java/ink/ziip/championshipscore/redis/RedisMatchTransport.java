@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.protocol.transport.MatchCommandPublisher;
 import ink.ziip.championshipscore.protocol.transport.MatchEventPublisher;
 
 import io.lettuce.core.RedisURI;
-import io.lettuce.core.XAddArgs;
 import io.lettuce.core.api.async.RedisAsyncCommands;
 
 import java.time.Instant;
@@ -177,11 +176,29 @@ public final class RedisMatchTransport implements MatchCommandPublisher, MatchEv
         return append(config.withSlot(event.slotId()).eventStream(), fields, event.messageId());
     }
 
+    static final String TRIM_ACKNOWLEDGED =
+            """
+            if redis.call('XLEN', KEYS[1]) <= tonumber(ARGV[1]) then return 0 end
+            local groups = redis.call('XINFO', 'GROUPS', KEYS[1])
+            if #groups ~= 1 then return 0 end
+            local group = {}
+            for i=1,#groups[1],2 do group[groups[1][i]] = groups[1][i+1] end
+            local pending = redis.call('XPENDING', KEYS[1], group.name)
+            local floor = pending[2] or group['last-delivered-id']
+            return redis.call('XTRIM', KEYS[1], 'MINID', '~', floor)
+            """;
+
     private CompletionStage<DeliveryReceipt> append(
             String stream, Map<String, String> fields, UUID messageId) {
-        XAddArgs args =
-                new XAddArgs().maxlen(config.approximateMaxStreamLength()).approximateTrimming();
-        return commands.xadd(stream, args, fields)
+        // MAXLEN on XADD can delete both unread and pending receipts. Trim only the
+        // acknowledged prefix, atomically with the group inspection, on occasional appends.
+        if (java.util.concurrent.ThreadLocalRandom.current().nextInt(128) == 0)
+            commands.eval(
+                    TRIM_ACKNOWLEDGED,
+                    io.lettuce.core.ScriptOutputType.INTEGER,
+                    new String[] {stream},
+                    Long.toString(config.approximateMaxStreamLength()));
+        return commands.xadd(stream, fields)
                 .thenApply(
                         position ->
                                 new DeliveryReceipt(

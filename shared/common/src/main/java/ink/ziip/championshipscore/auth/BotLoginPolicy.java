@@ -1,8 +1,7 @@
 package ink.ziip.championshipscore.auth;
 
 import java.net.InetAddress;
-import java.net.UnknownHostException;
-import java.util.ArrayList;
+import java.util.AbstractList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -10,11 +9,12 @@ import java.util.Objects;
 /** Shared fixed-source policy for long-lived test Bot accounts. */
 public final class BotLoginPolicy {
     private final String usernamePrefix;
-    private final List<Network> networks;
+    private final CompiledCidrs networks;
+    private volatile CompiledCidrs lastLegacyPolicy;
 
-    private BotLoginPolicy(String usernamePrefix, List<Network> networks) {
+    private BotLoginPolicy(String usernamePrefix, CompiledCidrs networks) {
         this.usernamePrefix = usernamePrefix.toLowerCase(Locale.ROOT);
-        this.networks = List.copyOf(networks);
+        this.networks = networks;
     }
 
     public static BotLoginPolicy of(String usernamePrefix, List<String> cidrs) {
@@ -24,9 +24,7 @@ public final class BotLoginPolicy {
         if (!usernamePrefix.matches("[A-Za-z0-9_]{1,12}"))
             throw new IllegalArgumentException("Invalid Bot username prefix");
         Objects.requireNonNull(cidrs, "cidrs");
-        List<Network> networks = new ArrayList<>();
-        for (String cidr : cidrs) networks.add(Network.parse(cidr));
-        return new BotLoginPolicy(usernamePrefix, networks);
+        return new BotLoginPolicy(usernamePrefix, compile(cidrs));
     }
 
     public boolean isBot(String username) {
@@ -51,14 +49,21 @@ public final class BotLoginPolicy {
         if (authoritativeBot == null) return allows(username, address);
         if (!authoritativeBot) return true;
         if (authoritativeCidrs == null) return false;
-        List<Network> authoritative = new ArrayList<>();
-        for (String cidr : authoritativeCidrs) authoritative.add(Network.parse(cidr));
-        return allowsBotAddress(address, authoritative);
+        if (authoritativeCidrs instanceof CompiledCidrs compiled)
+            return allowsBotAddress(address, compiled);
+        // Existing callers can still supply raw lists. Never cache a mutable caller-owned list.
+        if (networks.equals(authoritativeCidrs)) return allowsBotAddress(address, networks);
+        CompiledCidrs previous = lastLegacyPolicy;
+        if (previous == null || !previous.equals(authoritativeCidrs)) {
+            previous = compile(authoritativeCidrs);
+            lastLegacyPolicy = previous;
+        }
+        return allowsBotAddress(address, previous);
     }
 
-    private static boolean allowsBotAddress(InetAddress address, List<Network> networks) {
+    private static boolean allowsBotAddress(InetAddress address, CompiledCidrs networks) {
         if (address == null || networks.isEmpty()) return false;
-        return networks.stream().anyMatch(network -> network.contains(address));
+        return networks.matchers.stream().anyMatch(network -> network.contains(address));
     }
 
     public String usernamePrefix() {
@@ -66,7 +71,34 @@ public final class BotLoginPolicy {
     }
 
     public List<String> cidrs() {
-        return networks.stream().map(Network::text).toList();
+        return networks;
+    }
+
+    /** Retain the immutable matchers alongside the list used by existing wire and config APIs. */
+    public static List<String> compiledCidrs(List<String> cidrs) {
+        return compile(cidrs);
+    }
+
+    private static CompiledCidrs compile(List<String> cidrs) {
+        return cidrs instanceof CompiledCidrs compiled ? compiled : new CompiledCidrs(cidrs);
+    }
+
+    private static final class CompiledCidrs extends AbstractList<String> {
+        private final List<Network> matchers;
+
+        CompiledCidrs(List<String> cidrs) {
+            matchers = cidrs.stream().map(Network::parse).toList();
+        }
+
+        @Override
+        public String get(int index) {
+            return matchers.get(index).text();
+        }
+
+        @Override
+        public int size() {
+            return matchers.size();
+        }
     }
 
     private record Network(byte[] address, int prefix, String text) {
@@ -76,20 +108,17 @@ public final class BotLoginPolicy {
             if (slash <= 0 || slash == value.length() - 1)
                 throw new IllegalArgumentException("Invalid Bot CIDR: " + value);
             String addressText = value.substring(0, slash);
-            int prefix;
-            try {
-                prefix = Integer.parseInt(value.substring(slash + 1));
-            } catch (NumberFormatException failure) {
-                throw new IllegalArgumentException("Invalid Bot CIDR: " + value, failure);
-            }
-            try {
-                byte[] address = InetAddress.getByName(addressText).getAddress();
-                if (prefix < 0 || prefix > address.length * 8)
-                    throw new IllegalArgumentException("Invalid Bot CIDR prefix: " + value);
-                return new Network(address, prefix, value);
-            } catch (UnknownHostException failure) {
-                throw new IllegalArgumentException("Invalid Bot CIDR address: " + value, failure);
-            }
+            String bits = value.substring(slash + 1);
+            if (!bits.matches("[0-9]{1,3}")
+                    || !(addressText.matches("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}")
+                            || (addressText.contains(":")
+                                    && addressText.matches("[0-9a-fA-F:.]+"))))
+                throw new IllegalArgumentException("Invalid Bot CIDR: " + value);
+            byte[] address = InetAddress.ofLiteral(addressText).getAddress();
+            int prefix = Integer.parseInt(bits);
+            if (prefix > address.length * 8)
+                throw new IllegalArgumentException("Invalid Bot CIDR prefix: " + value);
+            return new Network(address, prefix, value);
         }
 
         boolean contains(InetAddress candidate) {

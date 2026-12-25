@@ -156,3 +156,37 @@ test('client scales AI decision cadence by budgetScheduler.cadenceMultiplier whi
   assert.ok(writes.some(w => w.name === 'pong' && w.params.id === 777), 'pong unaffected by backpressure');
   stop();
 });
+
+test('M22 staggered local ticks cannot refill worker budget or steal a claim', () => {
+  const { SquadBlackboard } = require('../squad/blackboard');
+  let bucket = 100;
+  const clock = () => bucket;
+  const budget = new PathBudgetScheduler(32, clock);
+  const board = new SquadBlackboard('team', clock);
+  const client = new EventEmitter();
+  client.write = () => {};
+  const world = new ClientMovement(client, '26.3');
+  client.emit('login', { entityId: 1 });
+  loadGround(client, 8, 8);
+  const pos = { x: 8.5, y: 64, z: 8.5, yaw: 0, pitch: 0 };
+  world.teleport(pos, {});
+  world.tick(pos);
+  world.tick(pos);
+  function search(localTick) {
+    const nav = new GroundNavigator(world, budget);
+    nav.heading(world.player, { x: 14, y: 64, z: 8 }, 'mine', localTick,
+      { canStand: () => true, canMine: () => false });
+  }
+  search(15000);
+  assert.equal(budget.remaining, 0);
+  search(5);
+  assert.equal(budget.tick, 100);
+  assert.equal(budget.remaining, 0);
+  assert.ok(board.claim('loot', 'a', 2, 5));
+  assert.equal(board.claim('loot', 'b', 2, 15000), false);
+  bucket++;
+  assert.equal(board.ownerOf('loot', 18000), 'a');
+  assert.equal(budget.request(undefined, 20), 20);
+  bucket++;
+  assert.equal(board.ownerOf('loot', 0), null);
+});

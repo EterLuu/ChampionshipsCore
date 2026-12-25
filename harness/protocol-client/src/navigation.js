@@ -98,10 +98,16 @@ function targetLevelForLag(p99Ms) {
   return 3; // CRITICAL (>50ms)
 }
 
+// All seats in a worker share this monotonic 20 Hz clock, even after reconnect.
+function workerTick() {
+  return Math.floor(performance.now() / 50);
+}
+
 // Per-worker shared A* expansion budget with 4-level lag hysteresis so a 4-bot
 // squad stays well under CPU guardrails on a 12-thread shared host.
 class PathBudgetScheduler {
-  constructor(budgetPerTick = 512) {
+  constructor(budgetPerTick = 512, clock = workerTick) {
+    this.clock = clock;
     this.baseBudget = budgetPerTick;
     this.levelIndex = 0;
     this.level = BACKPRESSURE_LEVELS[0].name;
@@ -146,8 +152,8 @@ class PathBudgetScheduler {
     return this.level;
   }
 
-  request(tick, desired = 144) {
-    if (tick !== this.tick) {
+  request(tick = this.clock(), desired = 144) {
+    if (tick > this.tick) {
       this.tick = tick;
       this.remaining = this.budgetPerTick;
     }
@@ -437,7 +443,7 @@ class GroundNavigator {
     for (const [id, expiry] of this.avoid) if (expiry <= tick) this.avoid.delete(id);
     let best = -Infinity;
     for (const candidate of candidates.length ? candidates.slice(0, 3) : [fallback]) {
-      const budget = this.budget ? this.budget.request(tick, 144) : 144;
+      const budget = this.budget ? this.budget.request(undefined, 144) : 144;
       if (this.budget && budget <= 0) break;
       const path = route(terrain, pos, candidate, this.avoid, true, null, budget);
       if (this.budget) this.budget.refund(budget - (route.lastExpanded || 0));
@@ -605,7 +611,7 @@ class GroundNavigator {
       const negKey = !approach ? `${mode}:${Math.floor(goal.x)},${Math.floor(goal.y)},${Math.floor(goal.z)}` : null;
       if (negKey && this.unreachable.has(negKey)) return null;
       const desired = approach ? (this.budget ? this.budget.maxApproach : 4096) : 144;
-      const granted = this.budget ? this.budget.request(tick, desired) : desired;
+      const granted = this.budget ? this.budget.request(undefined, desired) : desired;
       if (granted > 0) {
         this.path = route(new Terrain(this.world), pos, goal, this.avoid, mode === 'escape' || mode === 'roam', approach, granted, parkour);
         if (this.budget) this.budget.refund(granted - (route.lastExpanded || 0));
@@ -656,4 +662,4 @@ class GroundNavigator {
   }
 }
 
-module.exports = { Terrain, PARKOUR_JUMP_OFFSETS, GroundNavigator, MinHeap, PathBudgetScheduler, BACKPRESSURE_LEVELS, localKey };
+module.exports = { workerTick, Terrain, PARKOUR_JUMP_OFFSETS, GroundNavigator, MinHeap, PathBudgetScheduler, BACKPRESSURE_LEVELS, localKey };

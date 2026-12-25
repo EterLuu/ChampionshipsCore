@@ -279,6 +279,11 @@ public class RankManager extends BaseManager {
         }
     }
 
+    /** Completes only after the ranking writer has acknowledged all earlier scores in SQL. */
+    public CompletionStage<Void> flush() {
+        return rankTasks.submit(journal::flush);
+    }
+
     /** Queues a full cache refresh after all score writes submitted before this call. */
     public void refreshAfterPendingPointWrites() {
         enqueueRankTask(

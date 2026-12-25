@@ -48,7 +48,8 @@ final class BasinMechanisms {
                 for (Entity e : world.getChunkAt(x, z).getEntities())
                     if (box.contains(e.getLocation().toVector())
                             && allowed(e.getType(), e.isPersistent(), e.getScoreboardTags()))
-                        entities.put(e.getUniqueId(), e);
+                        if (entities.putIfAbsent(e.getUniqueId(), e) != null)
+                            throw new IllegalArgumentException("Duplicate mechanism UUID");
         return List.copyOf(entities.values());
     }
 
@@ -87,34 +88,53 @@ final class BasinMechanisms {
         }
     }
 
-    private record Signature(EntityType type, Set<String> tags, List<EntityType> passengers) {}
+    private record Signature(
+            EntityType type,
+            Set<String> tags,
+            long x,
+            long y,
+            long z,
+            List<Signature> passengers) {}
 
-    private static Map<Signature, Integer> inventory(World world, BoundingBox box) {
+    private static Signature signature(Entity e, BoundingBox box) {
+        var pos = e.getLocation().toVector().subtract(box.getMin());
+        return new Signature(
+                e.getType(),
+                new TreeSet<>(e.getScoreboardTags()),
+                Math.round(pos.getX() * 10000),
+                Math.round(pos.getY() * 10000),
+                Math.round(pos.getZ() * 10000),
+                e.getPassengers().stream()
+                        .filter(p -> allowed(p.getType(), p.isPersistent(), p.getScoreboardTags()))
+                        .map(p -> signature(p, box))
+                        .toList());
+    }
+
+    private static Map<Signature, Integer> inventory(World world, BoundingBox box, Set<UUID> seen) {
         Map<Signature, Integer> result = new HashMap<>();
         for (var e : entities(world, box)) {
-            var passengers =
-                    e.getPassengers().stream()
-                            .filter(
-                                    p ->
-                                            allowed(
-                                                    p.getType(),
-                                                    p.isPersistent(),
-                                                    p.getScoreboardTags()))
-                            .map(Entity::getType)
-                            .toList();
-            result.merge(
-                    new Signature(e.getType(), Set.copyOf(e.getScoreboardTags()), passengers),
-                    1,
-                    Integer::sum);
+            if (!seen.add(e.getUniqueId()))
+                throw new IllegalArgumentException("Repeated mechanism UUID");
+            result.merge(signature(e, box), 1, Integer::sum);
         }
         return result;
     }
 
+    static String digest(World world, HotyCodyDuskyConfig config) {
+        var hash = com.google.common.hash.Hashing.sha256().newHasher();
+        inventory(world, config.getCopyBoxes().getFirst(), new HashSet<>()).entrySet().stream()
+                .map(Object::toString)
+                .sorted()
+                .forEach(row -> hash.putInt(row.length()).putUnencodedChars(row));
+        return hash.hash().toString();
+    }
+
     static int verify(World world, HotyCodyDuskyConfig config) {
         var boxes = config.getCopyBoxes();
-        var source = inventory(world, boxes.getFirst());
+        var seen = new java.util.HashSet<UUID>();
+        var source = inventory(world, boxes.getFirst(), seen);
         for (int i = 1; i < boxes.size(); i++)
-            if (!source.equals(inventory(world, boxes.get(i))))
+            if (!source.equals(inventory(world, boxes.get(i), seen)))
                 throw new IllegalArgumentException("HCD mechanism mismatch in arena " + (i + 1));
         return source.values().stream().mapToInt(Integer::intValue).sum();
     }

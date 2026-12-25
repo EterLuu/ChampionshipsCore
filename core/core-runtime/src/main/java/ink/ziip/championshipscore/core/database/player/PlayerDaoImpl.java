@@ -156,11 +156,13 @@ public class PlayerDaoImpl implements PlayerDao {
             try {
                 Set<UUID> examinedUuids = new LinkedHashSet<>();
                 Set<UUID> unknownUuids = new LinkedHashSet<>();
+                Set<String> storedKeys = new LinkedHashSet<>();
                 for (String table : PlayerIdentityRows.TABLES)
-                    collectUuids(connection, table, allowed, examinedUuids, unknownUuids);
+                    collectUuids(
+                            connection, table, allowed, examinedUuids, unknownUuids, storedKeys);
 
                 Map<String, Integer> removedRowsByTable = new LinkedHashMap<>();
-                List<UUID> removals = List.copyOf(unknownUuids);
+                List<String> removals = List.copyOf(storedKeys);
                 for (String table : PlayerIdentityRows.TABLES)
                     removedRowsByTable.put(table, deleteUuids(connection, table, removals));
 
@@ -186,7 +188,7 @@ public class PlayerDaoImpl implements PlayerDao {
         }
     }
 
-    private static int deleteUuids(Connection connection, String table, List<UUID> uuids)
+    private static int deleteUuids(Connection connection, String table, List<String> uuids)
             throws SQLException {
         int removed = 0;
         for (int offset = 0; offset < uuids.size(); offset += 256) {
@@ -196,8 +198,7 @@ public class PlayerDaoImpl implements PlayerDao {
             try (var delete =
                     connection.prepareStatement(
                             "DELETE FROM " + table + " WHERE uuid IN (" + placeholders + ")")) {
-                for (int i = 0; i < batch.size(); i++)
-                    delete.setString(i + 1, batch.get(i).toString());
+                for (int i = 0; i < batch.size(); i++) delete.setString(i + 1, batch.get(i));
                 removed += delete.executeUpdate();
             }
         }
@@ -209,7 +210,8 @@ public class PlayerDaoImpl implements PlayerDao {
             @NotNull String table,
             @NotNull Set<UUID> allowedUuids,
             @NotNull Set<UUID> examinedUuids,
-            @NotNull Set<UUID> unknownUuids)
+            @NotNull Set<UUID> unknownUuids,
+            @NotNull Set<String> storedKeys)
             throws SQLException {
         try (PreparedStatement statement =
                         connection.prepareStatement(
@@ -219,15 +221,20 @@ public class PlayerDaoImpl implements PlayerDao {
                                         + SqlDialect.detect(connection).forUpdate());
                 ResultSet resultSet = statement.executeQuery()) {
             while (resultSet.next()) {
+                String raw = resultSet.getString(1);
                 UUID uuid;
                 try {
-                    uuid = UUID.fromString(resultSet.getString(1));
+                    uuid = UUID.fromString(raw);
                 } catch (IllegalArgumentException exception) {
                     throw new IllegalStateException(
                             "Core table " + table + " contains an invalid player UUID", exception);
                 }
-                if (!examinedUuids.add(uuid)) continue;
-                if (!allowedUuids.contains(uuid)) unknownUuids.add(uuid);
+                examinedUuids.add(uuid);
+                if (!allowedUuids.contains(uuid)) {
+                    unknownUuids.add(uuid);
+                    storedKeys.add(raw);
+                    storedKeys.add(uuid.toString());
+                }
             }
         }
     }
@@ -352,6 +359,7 @@ public class PlayerDaoImpl implements PlayerDao {
             }
         } catch (SQLException | RuntimeException failure) {
             logFailure(MessageConfig.logText("logs.database.player.batch-migration"), failure);
+            if (failure instanceof IllegalStateException conflict) throw conflict;
             throw new IllegalStateException("Core player identity migration failed", failure);
         }
     }
@@ -380,14 +388,7 @@ public class PlayerDaoImpl implements PlayerDao {
 
     private static void assertNoMigrationCollisions(
             Connection connection, PlayerUuidMigration player) throws SQLException {
-        // Master rows cannot be merged without guessing which account/team owns the data.
-        for (String table : List.of("players", "team_members")) {
-            if (hasRows(connection, table, player.fromUuid())
-                    && hasRows(connection, table, player.toUuid())) {
-                throw new IllegalStateException(
-                        "Player identity conflict in " + table + " for " + player.username());
-            }
-        }
+        PlayerIdentityRows.lockMigrationOwners(connection, player);
         assertNoCompositeCollision(connection, "daily_player_stats", player, "s.game=t.game");
         assertNoCompositeCollision(
                 connection, "daily_match_results", player, "s.matchId=t.matchId");
@@ -433,7 +434,7 @@ public class PlayerDaoImpl implements PlayerDao {
                                 + table
                                 + " t ON "
                                 + matchingKey
-                                + " WHERE s.uuid=? AND t.uuid=? LIMIT 1"
+                                + " WHERE LOWER(s.uuid)=? AND LOWER(t.uuid)=? LIMIT 1"
                                 + SqlDialect.detect(connection).forUpdate())) {
             statement.setString(1, player.fromUuid().toString());
             statement.setString(2, player.toUuid().toString());
@@ -451,7 +452,8 @@ public class PlayerDaoImpl implements PlayerDao {
             throws SQLException {
         int changed = 0;
         for (String table : PlayerIdentityRows.TABLES)
-            changed += PlayerIdentityRows.update(connection, table, fromUuid, toUuid, username);
+            changed +=
+                    PlayerIdentityRows.update(connection, table, fromUuid, toUuid, username, true);
         return changed;
     }
 

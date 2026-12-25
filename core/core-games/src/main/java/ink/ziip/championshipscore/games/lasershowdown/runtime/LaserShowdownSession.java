@@ -447,8 +447,6 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (state == null) return;
         Integer deadline = state.respawnAt();
         if (deadline != null) {
-            kits.clear(player);
-            player.setLevel(0);
             respawns.eliminate(
                     player,
                     deadline > laserTick && notInPlayerArena(player, player.getLocation())
@@ -461,13 +459,16 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (!state.alive()) return;
         if (!isGameplayParticipant(player)
                 || SpectatorStateService.isSpectatorMode(player.getGameMode())) return;
+        if (notInPlayerArena(player, player.getLocation()) && !moveToSpawn(player)) return;
+        if (stage() != GameStageEnum.PROGRESS
+                || assignments.player(id) != state
+                || !isGameplayParticipant(player)) return;
         player.setGameMode(GameMode.ADVENTURE);
         int ammo = weapons.ammo(id, choices.selected(id));
         givePlayerItem(player);
         weapons.setAmmo(id, ammo);
         syncAmmoItem(player, choices.selected(id));
         syncGunSelection(player);
-        if (notInPlayerArena(player, player.getLocation())) returnToArena(player);
     }
 
     /** Boundary recovery retains this life's health, magazine and original protection deadline. */
@@ -476,7 +477,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
                 || !isGameplayParticipant(player)
                 || player.getGameMode() != GameMode.ADVENTURE
                 || !alive(player)) return;
-        teleportPlayerToSpawnLocation(player);
+        if (!moveToSpawn(player)) return;
         plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
         player.setFallDistance(0);
     }
@@ -500,7 +501,8 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
                 },
                 GameMode.ADVENTURE,
                 () -> {
-                    if (assignments.player(id) != state || !isGameplayParticipant(player)) return;
+                    if (assignments.player(id) != state
+                            || !slot.isCurrentParticipantConnection(generation, player)) return;
                     weapons.forget(id);
                     finishLife(id);
                     state.beginLife(laserTick);
@@ -542,6 +544,8 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
             return player.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
         }
         var seat = assignments.seat(player.getUniqueId());
+        if (seat != null && stage() == GameStageEnum.COUNTDOWN)
+            return place(player, seat.initial(), seat);
         List<Location> locations = seat == null ? randomArenaLocations() : seat.respawns();
         if (stage() == GameStageEnum.PROGRESS) {
             ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(player);
@@ -559,8 +563,10 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
                                                     plugin.getTeamManager().getTeamByPlayer(other)))
                             .map(Player::getEyeLocation)
                             .toList();
-            return player.teleport(
-                    spawnSelector.select(player.getUniqueId(), locations, enemies, laserTick));
+            return place(
+                    player,
+                    spawnSelector.select(player.getUniqueId(), locations, enemies, laserTick),
+                    seat);
         } else
             return player.teleport(
                     locations.get(ThreadLocalRandom.current().nextInt(locations.size())));
@@ -573,7 +579,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
             if (seat != null && player != null)
                 respawns.restore(
                         player,
-                        () -> player.teleport(seat.initial()),
+                        () -> place(player, seat.initial(), seat),
                         GameMode.ADVENTURE,
                         () -> givePlayerItem(player));
         }
@@ -1014,5 +1020,14 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         for (int i : activeSubArenas)
             if (!areaLocations.get(i).isEmpty()) result.put(i, areaLocations.get(i).getFirst());
         return result;
+    }
+
+    private boolean place(Player p, Location destination, LaserArenaAssignments.Seat seat) {
+        return destination != null
+                && p.teleport(destination)
+                && p.getWorld() == destination.getWorld()
+                && (seat == null
+                        || !config.hasCopyLayout()
+                        || config.contains(p.getLocation(), seat.arena()));
     }
 }

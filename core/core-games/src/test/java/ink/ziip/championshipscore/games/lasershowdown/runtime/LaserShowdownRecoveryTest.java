@@ -342,12 +342,19 @@ class LaserShowdownRecoveryTest {
             InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
             InstanceFixture.roster(area, new ArrayList<>(List.of(id)));
             new ParticipantFixture(manager).claim(area.slot(), id);
+            var rival = UUID.randomUUID();
             assignments =
                     LaserArenaAssignments.assign(
-                            List.of(List.of(new Location(null, 1, 2, 3))),
+                            List.of(
+                                    List.of(
+                                            new Location(null, 1, 2, 3),
+                                            new Location(null, 2, 2, 3))),
                             List.of(0),
-                            List.of(team),
-                            Set.of(id));
+                            List.of(
+                                    team,
+                                    new ChampionshipTeam(
+                                            2, "two", "blue", "#0000ff", Set.of(rival), null) {}),
+                            Set.of(id, rival));
             state = assignments.player(id);
             state.beginLife(0);
             life = state.life();

@@ -16,11 +16,7 @@ import ink.ziip.championshipscore.authbridge.model.BridgeSnapshotBan;
 import ink.ziip.championshipscore.authbridge.model.BridgeSnapshotPlayer;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.shared.presentation.ThemeRenderer;
-import ink.ziip.championshipscore.spi.player.entry.PlayerUnknownRemovalResult;
-import ink.ziip.championshipscore.spi.player.entry.PlayerUuidMigration;
-import ink.ziip.championshipscore.spi.player.event.PlayerIdentityMigrationEvent;
 import ink.ziip.championshipscore.spi.player.event.PlayerNameChangeEvent;
-import ink.ziip.championshipscore.spi.player.event.PlayerUnknownRemovalEvent;
 
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
@@ -29,7 +25,6 @@ import java.io.IOException;
 import java.net.ConnectException;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -51,11 +46,14 @@ public final class BridgeSynchronizer implements Runnable {
     private final AuthMeHashStore authMe;
     private final LocalAccessState state;
     private final BridgeUuidResolver uuidResolver;
+    private final BridgeControlOperations controls;
     private final String usernameUpdatedMessage;
     private final String accessRevokedMessage;
     private final BanPresentation banPresentation;
     private final AuthAdmissionOwner admissionOwner;
     private final AtomicBoolean running = new AtomicBoolean();
+    private LocalAccessState.ControlCompletion unstaged;
+    private final Set<String> replayRemovals = new LinkedHashSet<>();
     private int consecutiveFailures;
     private long lastUnavailableLogAt;
 
@@ -74,6 +72,7 @@ public final class BridgeSynchronizer implements Runnable {
         this.authMe = authMe;
         this.state = state;
         this.uuidResolver = uuidResolver;
+        controls = new BridgeControlOperations(authMe, state, uuidResolver);
         this.usernameUpdatedMessage = usernameUpdatedMessage;
         this.accessRevokedMessage = accessRevokedMessage;
         this.admissionOwner = admissionOwner;
@@ -132,6 +131,7 @@ public final class BridgeSynchronizer implements Runnable {
             if (state.resynchronizing()
                     && batch.changes().size() < BridgeApiClient.CHANGE_PAGE_SIZE) {
                 state.finishResynchronization();
+                reconcileOnlinePlayers();
                 plugin.getLogger()
                         .info(
                                 "Auth bridge resynchronization finished at outbox cursor "
@@ -166,6 +166,7 @@ public final class BridgeSynchronizer implements Runnable {
         try {
             String rejected = state.cursor();
             state.beginResynchronization();
+            replayRemovals.clear();
             consecutiveFailures = 0;
             plugin.getLogger()
                     .warning(
@@ -195,7 +196,7 @@ public final class BridgeSynchronizer implements Runnable {
         }
         for (BridgeSnapshotPlayer player : snapshot.players()) {
             String username = requireUsername(player.username());
-            String accountId = requireAccountId(player.accountId());
+            String accountId = LocalAccessState.canonicalAccount(player.accountId());
             UUID uuid = resolveUuid(username, player.uuidSource(), player.minecraftUuid());
             authMe.provision(username, requirePasswordHash(player.passwordHash()), uuid);
             state.recordIdentity(
@@ -279,6 +280,10 @@ public final class BridgeSynchronizer implements Runnable {
     }
 
     private void retryPendingControlCompletion() throws Exception {
+        if (unstaged != null) {
+            state.stageControlCompletion(unstaged.jobId(), unstaged.result());
+            unstaged = null;
+        }
         LocalAccessState.ControlCompletion pending = state.pendingControlCompletion();
         if (pending == null) return;
         client.completeControlJob(pending.jobId(), true, pending.result(), null);
@@ -295,9 +300,9 @@ public final class BridgeSynchronizer implements Runnable {
         SignedRequests.cursor(batch.nextCursor());
     }
 
-    private void apply(BridgeChange change) {
+    void apply(BridgeChange change) {
         String username = requireUsername(change.authmeUsername());
-        String accountId = requireAccountId(change.accountId());
+        String accountId = LocalAccessState.canonicalAccount(change.accountId());
         String operation = change.operation();
         if (operation == null || operation.isBlank()) {
             throw new IllegalArgumentException(
@@ -311,29 +316,30 @@ public final class BridgeSynchronizer implements Runnable {
                         ? resolveUuid(username, change.uuidSource(), change.minecraftUuid())
                         : null;
         switch (operation) {
-            case "PROVISION" -> {
-                applyPasswordIfCurrent(change, requireUuid(uuid));
-                state.recordIdentity(
-                        username,
-                        accountId,
-                        uuid.toString(),
-                        Boolean.TRUE.equals(change.bot()),
-                        change.allowedCidrs());
-            }
-            case "PASSWORD_UPDATED" -> {
-                applyPasswordIfCurrent(change);
+            case "PROVISION", "PASSWORD_UPDATED" -> {
+                int previous = state.authVersion(username, accountId);
+                if (change.version() < previous) return;
+                if ("PROVISION".equals(operation)) {
+                    if (change.version() > previous || !authMe.hasAccount(username))
+                        authMe.provision(username, change.passwordHash(), requireUuid(uuid));
+                } else if (change.version() > previous) {
+                    authMe.updatePassword(username, change.passwordHash());
+                }
                 state.recordIdentity(
                         username,
                         accountId,
                         requireUuid(uuid).toString(),
                         Boolean.TRUE.equals(change.bot()),
                         change.allowedCidrs());
+                state.setAuthVersion(username, change.version());
             }
             case "USERNAME_UPDATED" -> {
                 String oldUsername = requireUsername(change.oldAuthmeUsername());
                 authMe.rename(oldUsername, username, requireUuid(uuid));
                 notifyCoreNameChange(oldUsername, username, uuid);
                 state.rename(oldUsername, username, accountId, uuid.toString());
+                if (state.resynchronizing())
+                    replayRemovals.add(AuthIdentity.normalizeUsername(oldUsername));
                 kick(
                         oldUsername,
                         replacePlaceholders(usernameUpdatedMessage, oldUsername, username));
@@ -348,6 +354,8 @@ public final class BridgeSynchronizer implements Runnable {
             case "REVOKED" -> {
                 authMe.remove(username);
                 state.revoke(username);
+                if (state.resynchronizing() && Boolean.TRUE.equals(change.bot()))
+                    replayRemovals.add(AuthIdentity.normalizeUsername(username));
                 if (admissionOwner == AuthAdmissionOwner.BRIDGE
                         || Boolean.TRUE.equals(change.bot())) kick(username, accessRevokedMessage);
             }
@@ -377,39 +385,19 @@ public final class BridgeSynchronizer implements Runnable {
         return uuidResolver.resolve(username, source, suppliedUuid);
     }
 
-    private void applyPasswordIfCurrent(BridgeChange change, UUID uuid) {
-        if (change.version() < state.authVersion(change.authmeUsername())) return;
-        authMe.provision(change.authmeUsername(), change.passwordHash(), uuid);
-        state.setAuthVersion(change.authmeUsername(), change.version());
-    }
-
-    private void applyPasswordIfCurrent(BridgeChange change) {
-        if (change.version() < state.authVersion(change.authmeUsername())) return;
-        authMe.updatePassword(change.authmeUsername(), change.passwordHash());
-        state.setAuthVersion(change.authmeUsername(), change.version());
-    }
-
     private Outcome processControlJob() throws Exception {
         var envelope = client.controlJob();
         if (envelope == null || envelope.job() == null) {
             return state.maintenanceInProgress() ? Outcome.PAUSED : Outcome.CAUGHT_UP;
         }
         BridgeControlJob job = envelope.job();
-        parseUuid(job.id(), "control job id");
+        AuthIdentity.parseUuid(job.id(), "control job id");
         state.beginMaintenance(job.id());
         if (!serverIsEmpty()) return Outcome.PAUSED;
         boolean identityMigration = "IDENTITY_MODE_MIGRATION".equals(job.operation());
+        Map<String, Object> result;
         try {
-            Map<String, Object> result =
-                    switch (job.operation()) {
-                        case "IDENTITY_MODE_MIGRATION" -> migrateIdentities(job);
-                        case "AUTHME_IMPORT_MISSING" -> importMissing(job);
-                        case "AUTHME_REMOVE_UNKNOWN" -> removeUnknown(job);
-                        default ->
-                                throw new IllegalArgumentException(
-                                        "Unknown control operation: " + job.operation());
-                    };
-            state.stageControlCompletion(job.id(), result);
+            result = controls.execute(job);
         } catch (Exception failure) {
             if (Thread.currentThread().isInterrupted() || failure instanceof InterruptedException)
                 throw failure;
@@ -435,100 +423,15 @@ public final class BridgeSynchronizer implements Runnable {
                     .log(Level.WARNING, "Bridge control job failed: " + job.id(), failure);
             return Outcome.FAILED;
         }
+        unstaged = new LocalAccessState.ControlCompletion(job.id(), Map.copyOf(result));
         // A lost success response leaves the staged completion for retry. Never report
         // the already-applied operation as failed just because its HTTP reply was lost.
         retryPendingControlCompletion();
         return Outcome.DRAIN;
     }
 
-    private Map<String, Object> migrateIdentities(BridgeControlJob job) {
-        List<PlayerUuidMigration> coreMigrations = new ArrayList<>();
-        List<AuthMeHashStore.UuidMigration> authMeMigrations = new ArrayList<>();
-        Map<String, String> uuidsByAccount = new LinkedHashMap<>();
-        Set<String> accountIds = new LinkedHashSet<>();
-        Set<UUID> targetUuids = new LinkedHashSet<>();
-        for (BridgeControlPlayer player : requirePlayers(job)) {
-            String username = requireUsername(player.username());
-            String accountId = requireAccountId(player.accountId());
-            if (!accountIds.add(accountId))
-                throw new IllegalArgumentException("Duplicate accountId in identity migration");
-            UUID fromUuid = parseUuid(player.fromUuid(), "fromUuid");
-            UUID toUuid = parseUuid(player.toUuid(), "toUuid");
-            if (!targetUuids.add(toUuid))
-                throw new IllegalArgumentException("Duplicate toUuid in identity migration");
-            coreMigrations.add(new PlayerUuidMigration(username, fromUuid, toUuid));
-            authMeMigrations.add(new AuthMeHashStore.UuidMigration(username, fromUuid, toUuid));
-            uuidsByAccount.put(accountId, toUuid.toString());
-        }
-
-        int coreChanged = notifyCoreIdentityMigration(coreMigrations);
-        AuthMeHashStore.ReconcileResult authMeResult = authMe.migrateUuids(authMeMigrations);
-        try {
-            state.migrateIdentityUuids(uuidsByAccount);
-        } catch (java.io.IOException failure) {
-            throw new IllegalStateException("Unable to save migrated access state", failure);
-        }
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("players", coreMigrations.size());
-        result.put("coreChanged", coreChanged);
-        result.put("authMeChanged", authMeResult.changed());
-        result.put("authMeMissing", authMeResult.missing());
-        return result;
-    }
-
-    private Map<String, Object> importMissing(BridgeControlJob job) {
-        List<AuthMeHashStore.ProvisionAccount> accounts =
-                requirePlayers(job).stream()
-                        .map(
-                                player ->
-                                        new AuthMeHashStore.ProvisionAccount(
-                                                requireUsername(player.username()),
-                                                requirePasswordHash(player.passwordHash()),
-                                                resolveControlPlayerUuid(player)))
-                        .toList();
-        AuthMeHashStore.ReconcileResult imported = authMe.importMissing(accounts);
-        return Map.of("examined", imported.examined(), "imported", imported.changed());
-    }
-
-    private UUID resolveControlPlayerUuid(BridgeControlPlayer player) {
-        return resolveUuid(
-                requireUsername(player.username()), player.uuidSource(), player.minecraftUuid());
-    }
-
-    private Map<String, Object> removeUnknown(BridgeControlJob job) throws Exception {
-        RemoveUnknownAllowlist allowlist = parseRemoveUnknownAllowlist(requirePlayers(job));
-        PlayerUnknownRemovalResult coreResult = notifyCoreUnknownRemoval(allowlist.uuids());
-        AuthMeHashStore.ReconcileResult removed = authMe.removeUnknown(allowlist.usernames());
-        state.retainIdentities(allowlist.usernames());
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("examined", removed.examined());
-        result.put("removed", removed.changed());
-        result.put("coreExaminedUuids", coreResult.examinedUuids());
-        result.put("coreRemovedUuids", coreResult.removedUuids().size());
-        result.put("coreRemovedRows", coreResult.removedRows());
-        result.put("coreRemovedRowsByTable", coreResult.removedRowsByTable());
-        return result;
-    }
-
     RemoveUnknownAllowlist parseRemoveUnknownAllowlist(List<BridgeControlPlayer> players) {
-        Set<String> usernames = new LinkedHashSet<>();
-        Set<String> accountIds = new LinkedHashSet<>();
-        Set<UUID> allowedUuids = new LinkedHashSet<>();
-        for (BridgeControlPlayer player : players) {
-            String username = requireUsername(player.username());
-            if (!usernames.add(username.toLowerCase(java.util.Locale.ROOT))) {
-                throw new IllegalArgumentException("Duplicate username in unknown removal");
-            }
-            if (!accountIds.add(requireAccountId(player.accountId()))) {
-                throw new IllegalArgumentException("Duplicate accountId in unknown removal");
-            }
-            if (!allowedUuids.add(resolveControlPlayerUuid(player))) {
-                throw new IllegalArgumentException("Duplicate Minecraft UUID in unknown removal");
-            }
-        }
-        return new RemoveUnknownAllowlist(usernames, allowedUuids);
+        return controls.parseRemoveUnknownAllowlist(players);
     }
 
     record RemoveUnknownAllowlist(Set<String> usernames, Set<UUID> uuids) {
@@ -539,9 +442,46 @@ public final class BridgeSynchronizer implements Runnable {
     }
 
     private boolean serverIsEmpty() throws Exception {
-        return Bukkit.getScheduler()
-                .callSyncMethod(plugin, () -> Bukkit.getOnlinePlayers().isEmpty())
+        if (state.hasPendingLogins()) return false;
+        var server = plugin.getServer();
+        return server.getScheduler()
+                .callSyncMethod(
+                        plugin,
+                        () -> server.getOnlinePlayers().isEmpty() && !state.hasPendingLogins())
                 .get(10, TimeUnit.SECONDS);
+    }
+
+    private void reconcileOnlinePlayers() {
+        var server = plugin.getServer();
+        if (server == null) return;
+        Set<String> revoked = Set.copyOf(replayRemovals);
+        replayRemovals.clear();
+        server.getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (state.resynchronizing()) return;
+                            for (var player : List.copyOf(server.getOnlinePlayers())) {
+                                String reason =
+                                        replayDenial(
+                                                player.getName(), player.getUniqueId(), revoked);
+                                if (reason != null) player.kick(BridgeText.component(reason));
+                            }
+                        });
+    }
+
+    private String replayDenial(String username, UUID uuid, Set<String> revoked) {
+        if (state.corrupted(username)) return accessRevokedMessage;
+        if (admissionOwner == AuthAdmissionOwner.BRIDGE) {
+            var ban = state.activeBan(username, java.time.Instant.now());
+            if (ban != null) return banPresentation.render(ban.reason(), ban.expiresAt());
+        }
+        UUID expected = state.expectedUuid(username);
+        if (expected != null) return expected.equals(uuid) ? null : accessRevokedMessage;
+        if (admissionOwner == AuthAdmissionOwner.BRIDGE
+                || revoked.contains(AuthIdentity.normalizeUsername(username)))
+            return accessRevokedMessage;
+        return null;
     }
 
     private void kick(String username, String reason) {
@@ -580,20 +520,7 @@ public final class BridgeSynchronizer implements Runnable {
             throw new IllegalStateException("Core rejected name migration for " + oldUsername);
     }
 
-    private int notifyCoreIdentityMigration(List<PlayerUuidMigration> players) {
-        PlayerIdentityMigrationEvent event = new PlayerIdentityMigrationEvent(players);
-        Bukkit.getPluginManager().callEvent(event);
-        return awaitCore(event.completion(), "identity migration");
-    }
-
-    private PlayerUnknownRemovalResult notifyCoreUnknownRemoval(Set<UUID> allowedUuids) {
-        PlayerUnknownRemovalEvent event = new PlayerUnknownRemovalEvent(allowedUuids);
-        Bukkit.getPluginManager().callEvent(event);
-        return awaitCore(event.completion(), "unknown player removal");
-    }
-
-    private static <T> T awaitCore(
-            java.util.concurrent.CompletableFuture<T> completion, String operation) {
+    static <T> T awaitCore(java.util.concurrent.CompletableFuture<T> completion, String operation) {
         try {
             return completion.get(60, TimeUnit.SECONDS);
         } catch (InterruptedException exception) {
@@ -607,30 +534,11 @@ public final class BridgeSynchronizer implements Runnable {
         }
     }
 
-    private static List<BridgeControlPlayer> requirePlayers(BridgeControlJob job) {
-        if (job.players() == null)
-            throw new IllegalArgumentException("Control job has no player list");
-        return job.players();
-    }
-
-    private static UUID parseUuid(String value, String field) {
-        try {
-            return BridgeUuidResolver.parseUuid(value, field);
-        } catch (RuntimeException exception) {
-            throw new IllegalArgumentException("Invalid " + field, exception);
-        }
-    }
-
     private static String requireUsername(String username) {
         return AuthIdentity.requireUsername(username);
     }
 
-    private static String requireAccountId(String accountId) {
-        parseUuid(accountId, "accountId");
-        return accountId;
-    }
-
-    private static String requirePasswordHash(String passwordHash) {
+    static String requirePasswordHash(String passwordHash) {
         if (passwordHash == null || passwordHash.isBlank()) {
             throw new IllegalArgumentException("Missing password hash");
         }

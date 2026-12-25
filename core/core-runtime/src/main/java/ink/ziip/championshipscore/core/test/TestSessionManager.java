@@ -656,8 +656,6 @@ public final class TestSessionManager extends BaseManager
             restoreDeveloperState(player.getUniqueId());
             return;
         }
-        // Join handlers and deferred lobby initialization can replace developer state. Keep the
-        // durable snapshot until a second restore has run after those callbacks.
         plugin.getServer()
                 .getScheduler()
                 .runTaskLater(plugin, () -> beginDeveloperRecovery(player, 0), 2L);
@@ -674,30 +672,12 @@ public final class TestSessionManager extends BaseManager
                                     seat ->
                                             seat.occupantType() == TestRoster.OccupantType.DEVELOPER
                                                     && uuid.equals(seat.occupantUuid()))) return;
-            if (!applyDeveloperState(uuid)) {
-                retryDeveloperRecovery(player, attempt);
-                return;
-            }
+            var games = plugin.getGameManager();
+            var editors = plugin.getPrepareSessionManager();
+            if (games != null && games.presence().isOccupied(uuid)
+                    || editors != null && editors.isEditing(uuid)) return;
+            if (!restoreDeveloperState(uuid)) retryDeveloperRecovery(player, attempt);
         }
-        if (plugin == null || !plugin.isEnabled()) return;
-        plugin.getServer()
-                .getScheduler()
-                .runTaskLater(plugin, () -> finishDeveloperRecovery(player, attempt), 5L);
-    }
-
-    private void finishDeveloperRecovery(Player player, int attempt) {
-        if (!player.isOnline() || Bukkit.getPlayer(player.getUniqueId()) != player) return;
-        UUID uuid = player.getUniqueId();
-        synchronized (this) {
-            if (active != null
-                    && active.roster().snapshot().stream()
-                            .anyMatch(
-                                    seat ->
-                                            seat.occupantType() == TestRoster.OccupantType.DEVELOPER
-                                                    && uuid.equals(seat.occupantUuid()))) return;
-            if (developerStates.contains(uuid)) restoreDeveloperState(uuid);
-        }
-        if (developerStates.contains(uuid)) retryDeveloperRecovery(player, attempt);
     }
 
     private void retryDeveloperRecovery(Player player, int attempt) {
@@ -735,20 +715,6 @@ public final class TestSessionManager extends BaseManager
         try {
             developerStates.restoreIfOnline(uuid);
             return !developerStates.contains(uuid);
-        } catch (RuntimeException failure) {
-            if (plugin != null)
-                plugin.getLogger()
-                        .log(
-                                java.util.logging.Level.WARNING,
-                                "Developer test state remains pending for " + uuid,
-                                failure);
-            return false;
-        }
-    }
-
-    private boolean applyDeveloperState(UUID uuid) {
-        try {
-            return developerStates.applyIfOnline(uuid);
         } catch (RuntimeException failure) {
             if (plugin != null)
                 plugin.getLogger()

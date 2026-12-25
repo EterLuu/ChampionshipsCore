@@ -8,12 +8,16 @@ import com.sun.net.httpserver.HttpServer;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
@@ -118,6 +122,182 @@ class ProxyLoginResolverTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"status\":\"ALLOWED\"",
+                "{\"status\":[]}",
+                "{\"status\":\"ALLOWED\",\"uuid\":11111111111141118111111111111111}",
+                "{\"status\":\"ALLOWED\",\"uuid\":\"%s\",\"bot\":\"true\",\"allowedCidrs\":[]}",
+                "{\"status\":\"ALLOWED\",\"uuid\":\"%s\"} {}",
+                "null"
+            })
+    void malformedSuccessNeverUsesCachedGrant(String body) throws Exception {
+        var server = newServer();
+        server.createContext("/", e -> respond(e, 200, body.replace("%s", UUID)));
+        server.start();
+        try (var state = seeded("Player");
+                var client = client(server.getAddress().getPort())) {
+            var resolver = resolver(client, state);
+            var failure = assertThrows(Exception.class, () -> resolver.lookup("Player"));
+            org.junit.jupiter.api.Assertions.assertFalse(
+                    ProxyIdentityClient.isServiceUnavailable(failure));
+            assertEquals(UUID, state.cachedProfile("Player", Duration.ZERO, Instant.now()).uuid);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void connectTimeoutUsesCachedGrantButPayloadIoDoesNot() throws Exception {
+        try (var state = seeded("Player");
+                var client = client(1)) {
+            var resolver = resolver(client, state);
+            var timeout = new java.net.http.HttpConnectTimeoutException("connect timeout");
+            var transport = new ProxyIdentityClient.TransportException(timeout);
+            assertEquals(UUID, resolver.fallback("Player", transport).uuid);
+            assertThrows(IOException.class, () -> resolver.fallback("Player", new IOException()));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {429, 503, 0})
+    void serviceOutagesAndReadTimeoutUseCachedGrant(int status) throws Exception {
+        var server = newServer();
+        server.createContext(
+                "/",
+                e -> {
+                    if (status == 0) return;
+                    respond(e, status, "{}");
+                });
+        server.start();
+        try (var state = seeded("Player");
+                var client = client(server.getAddress().getPort())) {
+            assertEquals(UUID, resolver(client, state).lookup("Player").uuid);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BANNED", "REVOKED", "UNBOUND", "MAINTENANCE"})
+    void feedWinsOverInFlightApproval(String denial) throws Exception {
+        var server = newServer();
+        try (var state = seeded("Player");
+                var client = client(server.getAddress().getPort())) {
+            server.createContext(
+                    "/",
+                    e -> {
+                        var batch = new ProxyIdentityClient.ProxyChangeBatch();
+                        batch.nextCursor = "1";
+                        batch.maintenance = denial.equals("MAINTENANCE");
+                        var change = new ProxyIdentityClient.ProxyChange();
+                        change.authmeUsername = "pLAYER";
+                        change.operation = denial;
+                        batch.changes = batch.maintenance ? List.of() : List.of(change);
+                        state.applyChanges(batch, Instant.now());
+                        respond(e, 200, "{\"status\":\"ALLOWED\",\"uuid\":\"" + UUID + "\"}");
+                    });
+            server.start();
+            assertEquals(denial, resolver(client, state).lookup("Player").status);
+            assertEquals(
+                    denial, state.cachedProfile("Player", Duration.ZERO, Instant.now()).status);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void maintenanceCycleInvalidatesEvenAnApparentlyUnchangedGrant() throws Exception {
+        var server = newServer();
+        var requests = new AtomicInteger();
+        String latest = java.util.UUID.randomUUID().toString();
+        try (var state = seeded("Player");
+                var client = client(server.getAddress().getPort())) {
+            server.createContext(
+                    "/",
+                    exchange -> {
+                        String uuid = latest;
+                        if (requests.incrementAndGet() == 1) {
+                            var batch = new ProxyIdentityClient.ProxyChangeBatch();
+                            batch.changes = List.of();
+                            batch.maintenance = true;
+                            batch.nextCursor = "1";
+                            state.applyChanges(batch, Instant.now());
+                            batch.maintenance = false;
+                            batch.nextCursor = "2";
+                            state.applyChanges(batch, Instant.now());
+                            uuid = UUID;
+                        }
+                        respond(
+                                exchange,
+                                200,
+                                "{\"status\":\"ALLOWED\",\"uuid\":\"" + uuid + "\"}");
+                    });
+            server.start();
+            assertEquals(latest, resolver(client, state).lookup("Player").uuid);
+            assertEquals(2, requests.get());
+            assertEquals(latest, state.cachedProfile("Player", Duration.ZERO, Instant.now()).uuid);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void nullRecordRejectsEntireFeedPage() throws Exception {
+        try (var state = seeded("Player")) {
+            var batch = new ProxyIdentityClient.ProxyChangeBatch();
+            batch.nextCursor = "1";
+            batch.maintenance = false;
+            batch.changes = List.of();
+            state.applyChanges(batch, Instant.now());
+            batch.nextCursor = "2";
+            batch.changes = java.util.Collections.singletonList(null);
+            assertThrows(
+                    IllegalArgumentException.class, () -> state.applyChanges(batch, Instant.now()));
+            assertEquals("1", state.cursor());
+        }
+    }
+
+    @Test
+    void compactLiveUuidIsCanonicalAndLegacyBotCannotFallBack() throws Exception {
+        var server = newServer();
+        server.createContext(
+                "/",
+                e ->
+                        respond(
+                                e,
+                                200,
+                                "{\"status\":\"ALLOWED\",\"uuid\":\""
+                                        + UUID.replace("-", "")
+                                        + "\"}"));
+        server.start();
+        try (var state = seeded("Player");
+                var client = client(server.getAddress().getPort())) {
+            var resolver = resolver(client, state);
+            assertEquals(UUID, resolver.lookup("autobot_01").uuid);
+            assertEquals(UUID, resolver.lookup("Player").uuid);
+            server.stop(0);
+            assertThrows(IOException.class, () -> resolver.lookup("autobot_01"));
+            assertEquals(UUID, resolver.lookup("Player").uuid);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private static HttpServer newServer() throws IOException {
+        return HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    }
+
+    private ProxyAccessState seeded(String name) {
+        var state = new ProxyAccessState(tempDirectory.resolve("seed.properties").toFile());
+        var grant = new ProxyIdentityClient.LoginProfile();
+        grant.status = "ALLOWED";
+        grant.uuid = UUID;
+        state.recordLiveProfile(name, grant, Instant.now());
+        return state;
     }
 
     private static ProxyLoginResolver resolver(ProxyIdentityClient client, ProxyAccessState state) {

@@ -108,8 +108,7 @@ final class ProxyBanSynchronizer implements Runnable {
         }
         state.applyChanges(batch, Instant.now());
         for (ProxyIdentityClient.ProxyChange change : batch.changes) {
-            if (change == null || !isMinecraftUsername(change.authmeUsername)) continue;
-            String status = change.status == null ? change.operation : change.status;
+            String status = change.effectiveStatus();
             if ("BANNED".equals(status) && isActive(change.expiresAt)) {
                 kick(change.authmeUsername, change.reason, change.expiresAt);
             } else if ("REVOKED".equals(status) || "UNBOUND".equals(status)) {

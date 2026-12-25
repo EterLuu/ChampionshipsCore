@@ -107,10 +107,14 @@ public final class BuildMartArenaMap implements AutoCloseable {
             viewer.getInventory().setItem(4, null);
     }
 
-    public void equip(Player viewer) {
+    public ItemStack item() {
         var item = new ItemStack(Material.FILLED_MAP);
         VirtualMaps.bindMapId(item, channel.mapId());
-        viewer.getInventory().setItemInOffHand(item);
+        return item;
+    }
+
+    public void equip(Player viewer) {
+        viewer.getInventory().setItemInOffHand(item());
         push(viewer);
     }
 

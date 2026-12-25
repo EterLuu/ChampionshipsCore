@@ -243,6 +243,7 @@ class TNTRunElytraTest {
             InstanceFixture.stage(area.slot(), GameStageEnum.PROGRESS);
             InstanceFixture.roster(area, new ArrayList<UUID>());
             set(area, "deathPlayer", new ArrayList<UUID>());
+            set(area, "nonStarters", new java.util.HashSet<UUID>());
             area.messages = new ArrayList<>();
             set(
                     area,

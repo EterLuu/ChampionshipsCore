@@ -12,7 +12,6 @@ import ink.ziip.championshipscore.core.game.venue.HubAndTeamPlotsVenue;
 import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.core.util.Enchants;
 import ink.ziip.championshipscore.games.buildmart.blueprint.BuildMartBlueprint;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.buildmart.geometry.BuildMartMapGeometry;
@@ -32,8 +31,6 @@ import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
-import io.papermc.paper.registry.keys.EnchantmentKeys;
-
 import lombok.Getter;
 
 import org.bukkit.Bukkit;
@@ -52,7 +49,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.FireworkMeta;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
@@ -319,13 +315,15 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                         config.getGoldenRefreshSeconds(),
                         this::rotateGoldenBlueprint);
         var world = java.util.Objects.requireNonNull(Bukkit.getWorld(slot.getWorldName()));
-        restoreMaterialZones(world);
         var current =
                 new BuildMartResources(
                         plugin.getMovementAuthority(),
                         world,
                         config,
-                        zone -> restoreMaterialZone(world, zone));
+                        zone -> {
+                            if (!restoreMaterialZone(world, zone))
+                                throw new IllegalStateException("BuildMart paste failed");
+                        });
         resources = current;
         roundTasks().repeat(GameStageEnum.PROGRESS, 1L, 4L, this::pushMaps);
         eachGameTick(1L, () -> current.tick(participants(), slot::isManagedSpectator));
@@ -367,7 +365,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         }
     }
 
-    private void restoreMaterialZone(@NotNull World world, @NotNull BuildMartMaterialZone zone) {
+    private boolean restoreMaterialZone(@NotNull World world, @NotNull BuildMartMaterialZone zone) {
         try {
             plugin.getWorldEditManager()
                     .pasteSchematic(
@@ -376,6 +374,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                             zone.minX(),
                             zone.minY(),
                             zone.minZ());
+            return true;
         } catch (Exception exception) {
             slot.log(
                     Level.WARNING,
@@ -384,6 +383,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                             "logs.games.BuildMart.session.snapshot-restore-failed",
                             zone.snapshotId(),
                             exception.getMessage()));
+            return false;
         }
     }
 
@@ -399,19 +399,12 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         }
     }
 
-    /** Gives one player the fixed kit; used after a live-round death clears their inventory. */
     private void giveStartingEquipment(Player player) {
         if (player == null) return;
         PlayerInventory inventory = player.getInventory();
         inventory.clear();
         plugin.getMovementAuthority().grantTemporaryFlightExemption(player, 20);
-        inventory.setChestplate(unbreakable(new ItemStack(Material.ELYTRA)));
-        if (equipmentMap != null) equipmentMap.equip(player);
-        inventory.setItem(0, efficientFortunePickaxe());
-        inventory.setItem(1, silkTouchPickaxe());
-        inventory.setItem(2, efficientUnbreakable(new ItemStack(Material.DIAMOND_SHOVEL)));
-        inventory.setItem(3, efficientUnbreakable(new ItemStack(Material.DIAMOND_AXE)));
-        inventory.setItem(4, efficientShears());
+        BuildMartKit.repair(player, equipmentMap);
         inventory.setHeldItemSlot(0);
         player.updateInventory();
     }
@@ -491,56 +484,6 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
             equipmentMap.close();
             equipmentMap = null;
         }
-    }
-
-    private static ItemStack efficientFortunePickaxe() {
-        ItemStack item = new ItemStack(Material.DIAMOND_PICKAXE);
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.setUnbreakable(true);
-            meta.addEnchant(Enchants.get(EnchantmentKeys.EFFICIENCY), 3, true);
-            meta.addEnchant(Enchants.get(EnchantmentKeys.FORTUNE), 3, true);
-            item.setItemMeta(meta);
-        }
-        return item;
-    }
-
-    private static ItemStack silkTouchPickaxe() {
-        ItemStack item = new ItemStack(Material.DIAMOND_PICKAXE);
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.setUnbreakable(true);
-            meta.addEnchant(Enchants.get(EnchantmentKeys.EFFICIENCY), 3, true);
-            meta.addEnchant(Enchants.get(EnchantmentKeys.SILK_TOUCH), 1, true);
-            item.setItemMeta(meta);
-        }
-        return item;
-    }
-
-    private static ItemStack efficientUnbreakable(ItemStack item) {
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.setUnbreakable(true);
-            meta.addEnchant(Enchants.get(EnchantmentKeys.EFFICIENCY), 3, true);
-            meta.addEnchant(Enchants.get(EnchantmentKeys.SILK_TOUCH), 1, true);
-            item.setItemMeta(meta);
-        }
-        return item;
-    }
-
-    private static ItemStack unbreakable(ItemStack item) {
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.setUnbreakable(true);
-            item.setItemMeta(meta);
-        }
-        return item;
-    }
-
-    private static ItemStack efficientShears() {
-        ItemStack item = unbreakable(new ItemStack(Material.SHEARS));
-        item.addUnsafeEnchantment(Enchants.get(EnchantmentKeys.EFFICIENCY), 3);
-        return item;
     }
 
     /** Timer-bar title showing the round time left and the live golden-window countdown. */
@@ -835,14 +778,14 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
     }
 
     /** Gives the configured bonuses to the leading teams of a ranking and announces #1. */
-    private void awardAndAnnounce(List<TeamBuildState> ranking, String awardMessage) {
+    private void awardAndAnnounce(List<BuildMartScorer.Rank> ranking, String awardMessage) {
         var bonuses = config.games().buildMart().scoring().rankingBonuses();
-        for (int i = 0; i < ranking.size() && i < bonuses.size(); i++) {
-            slot.addPlayerPointsToAllTeamMembers(ranking.get(i).getTeam(), bonuses.get(i));
-        }
-        if (!ranking.isEmpty()) {
-            audience.message(
-                    awardMessage.replace("%team%", ranking.get(0).getTeam().getColoredName()));
+        for (var rank : ranking) {
+            var team = rank.state().getTeam();
+            if (rank.place() <= bonuses.size())
+                slot.addPlayerPointsToAllTeamMembers(team, bonuses.get(rank.place() - 1));
+            if (rank.place() == 1)
+                audience.message(awardMessage.replace("%team%", team.getColoredName()));
         }
     }
 
@@ -961,8 +904,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                     slot.isIntroductionPhase()
                             ? slot.getPreparationTeleportLocation(spectatorSpawn())
                             : playerBaseSpawn(player.getUniqueId());
-            if (target != null) player.teleport(target);
-            player.setGameMode(GameMode.ADVENTURE);
+            if (target != null && player.teleport(target)) player.setGameMode(GameMode.ADVENTURE);
             return;
         }
         if (stage == GameStageEnum.COUNTDOWN || stage == GameStageEnum.PROGRESS) {
@@ -970,18 +912,11 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                     death && stage == GameStageEnum.PROGRESS
                             ? config.getHubPortalPoint()
                             : playerBaseSpawn(player.getUniqueId());
-            if (target == null) return;
-            player.teleport(target);
+            if (target == null || !player.teleport(target)) return;
             player.setGameMode(GameMode.SURVIVAL);
-            player.setAllowFlight(!config.isInHub(target));
             player.setFlying(false);
-            // A reconnecting participant may have lost the live kit while offline. Reuse the same
-            // authoritative kit path as round start/death so the arena map is restored too.
-            var inventory = player.getInventory();
-            if (!inventory.contains(Material.DIAMOND_PICKAXE)
-                    || inventory.getItemInOffHand().getType() != Material.FILLED_MAP
-                    || inventory.getChestplate() == null) giveStartingEquipment(player);
-            else if (equipmentMap != null) equipmentMap.equip(player);
+            bindings.applyFlight(player, config, player.getLocation());
+            BuildMartKit.repair(player, equipmentMap);
             return;
         }
         recovery.teleportToLobby(player);

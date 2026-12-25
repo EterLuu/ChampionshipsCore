@@ -170,4 +170,56 @@ class RemoteWorldInboxTest {
         inbox.persist(inbox.applying(), () -> CompletableFuture.completedFuture(null), () -> true);
         assertTrue(pending.join());
     }
+
+    @Test
+    void permanentObservationFailureAllowsOnlyMatchingTerminalRecovery() {
+        var failed =
+                inbox.receive(
+                        event(1),
+                        delivery ->
+                                inbox.persist(
+                                        delivery,
+                                        () ->
+                                                CompletableFuture.failedFuture(
+                                                        new IllegalStateException("failed")),
+                                        () -> true));
+        assertTrue(failed.toCompletableFuture().isCompletedExceptionally());
+        for (var type : java.util.List.of(MatchEventType.ABORTED, MatchEventType.RELEASED)) {
+            var terminal =
+                    MatchMessages.event(
+                            match,
+                            1,
+                            type == MatchEventType.ABORTED ? 3 : 4,
+                            type,
+                            type == MatchEventType.RELEASED
+                                    ? Map.of("worlds", "reset")
+                                    : Map.of("reason", "failed"),
+                            Clock.systemUTC());
+            var reconciled = new AtomicBoolean(false);
+            assertTrue(
+                    RemoteWorldInbox.dispatch(
+                                    terminal,
+                                    () -> {
+                                        reconciled.set(true);
+                                        return CompletableFuture.<Void>completedFuture(null);
+                                    },
+                                    () -> {
+                                        assertFalse(inbox.failedCommit());
+                                        return inbox.receive(
+                                                terminal,
+                                                delivery ->
+                                                        inbox.persist(
+                                                                delivery,
+                                                                () ->
+                                                                        CompletableFuture
+                                                                                .completedFuture(
+                                                                                        null),
+                                                                () -> true));
+                                    })
+                            .toCompletableFuture()
+                            .join());
+            assertEquals(type == MatchEventType.ABORTED, reconciled.get());
+        }
+        assertFalse(inbox.failedCommit());
+    }
 }

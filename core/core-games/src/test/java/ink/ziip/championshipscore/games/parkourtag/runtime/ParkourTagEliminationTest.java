@@ -52,4 +52,24 @@ class ParkourTagEliminationTest {
         assertTrue(match.updateTeamSurviveTimes(59).isEmpty());
         assertEquals(12, match.getRightTeamSurviveTime());
     }
+
+    @Test
+    void countdownQuitLatchesZeroWithoutASecondTag() {
+        var a = UUID.randomUUID();
+        var b = UUID.randomUUID();
+        var c = UUID.randomUUID();
+        var right = new ChampionshipTeam(1, "r", "r", "", Set.of(a, b), null) {};
+        var left = new ChampionshipTeam(2, "l", "l", "", Set.of(c), null) {};
+        var match = new ParkourTagMatch(0, right, left, null, new ParkourTagRotation(4));
+        match.setRightAreaChaser(a);
+        match.setLeftAreaChaser(c);
+        match.reconcileRunners(Set.of(a, c)::contains);
+        match.updateTeamSurviveTimes(0);
+        assertTrue(match.cleared());
+        assertFalse(match.recordElimination(b, 30));
+        assertEquals(Map.of(b, 0), match.getPlayerSurviveTimes());
+        assertTrue(match.useFeather(a));
+        assertFalse(match.useFeather(a));
+        assertFalse(match.useFeather(b));
+    }
 }

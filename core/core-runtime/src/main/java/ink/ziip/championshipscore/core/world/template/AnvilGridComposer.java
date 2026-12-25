@@ -227,7 +227,7 @@ public final class AnvilGridComposer {
             if (cell.cellIndex() == 0 && cell.deltaRegionX() == 0 && cell.deltaRegionZ() == 0) {
                 // This cell keeps both its UUIDs and valid absolute structure references.
                 Files.createDirectories(dest.getParent());
-                Files.copy(file.file(), dest);
+                EphemeralWorldClone.copyWritableFile(file.file(), dest);
             } else {
                 AnvilRegion.rewrite(
                         file.file(), dest, slot -> true, root -> relocate(root, file.kind(), cell));

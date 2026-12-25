@@ -36,6 +36,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
 import org.bukkit.projectiles.ProjectileSource;
@@ -46,7 +47,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 
 public class PlayerListener extends BaseListener {
@@ -55,14 +55,28 @@ public class PlayerListener extends BaseListener {
     private record AwaitingAuth(Player player, BindingSnapshot binding, BukkitTask timeout) {}
 
     private final Map<UUID, AwaitingAuth> awaitingAuth = new HashMap<>();
-    private final AtomicInteger onlinePlayerCount;
     private final Set<NamespacedKey> recipeKeys;
 
     private final PendingLogins pending = new PendingLogins();
 
+    private final Map<UUID, ChatMessageText.Sender> chat =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private BukkitTask chatRefresh;
+
+    void startChatSnapshots() {
+        Runnable refresh = () -> plugin.getServer().getOnlinePlayers().forEach(this::cacheChat);
+        refresh.run();
+        chatRefresh = plugin.getServer().getScheduler().runTaskTimer(plugin, refresh, 10L, 10L);
+    }
+
+    void cacheChat(Player player) {
+        chat.put(player.getUniqueId(), ChatMessageText.capture(player, presentation(player)));
+    }
+
     protected PlayerListener(RuntimePlugin plugin) {
         super(plugin);
-        onlinePlayerCount = new AtomicInteger(plugin.getServer().getOnlinePlayers().size());
+        for (Player player : plugin.getServer().getOnlinePlayers())
+            pending.joined(player.getUniqueId(), player);
         Set<NamespacedKey> discovered = new HashSet<>();
         plugin.getServer()
                 .recipeIterator()
@@ -78,12 +92,12 @@ public class PlayerListener extends BaseListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerChat(AsyncChatEvent event) {
         Player player = event.getPlayer();
-        PlayerPresentation presentation = presentation(player);
-        event.renderer(
-                (source, sourceDisplayName, message, viewer) -> {
-                    return presentation.chatLine(
-                            player.getName(), ChatMessageText.format(player, message));
-                });
+        var sender = chat.get(player.getUniqueId());
+        if (sender == null || sender.connection() != player) {
+            event.setCancelled(true);
+            return;
+        }
+        event.renderer((source, display, message, viewer) -> sender.line(message));
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -92,15 +106,16 @@ public class PlayerListener extends BaseListener {
         String sourceInstance = plugin.getRedisManager().instanceId();
         if (sourceInstance == null || sourceInstance.isBlank()) return;
         Player player = event.getPlayer();
-        PlayerPresentation presentation = presentation(player);
-        Component message = ChatMessageText.format(player, event.message());
+        var sender = chat.get(player.getUniqueId());
+        if (sender == null || sender.connection() != player) return;
+        Component message = sender.format(event.message());
         plugin.getRedisManager()
                 .publishChat(
                         CrossServerChatText.message(
                                 sourceInstance,
                                 player.getUniqueId(),
-                                player.getName(),
-                                presentation,
+                                sender.name(),
+                                sender.presentation(),
                                 message,
                                 System.currentTimeMillis()));
     }
@@ -154,6 +169,8 @@ public class PlayerListener extends BaseListener {
     }
 
     void detach() {
+        if (chatRefresh != null) chatRefresh.cancel();
+        chat.clear();
         plugin.getRedisManager().setChatReceiver(null);
         for (var login : java.util.List.copyOf(awaitingAuth.values())) {
             login.timeout().cancel();
@@ -167,6 +184,8 @@ public class PlayerListener extends BaseListener {
         // AuthBridge runs at LOWEST. Never create or migrate Core records for a
         // player that access control has already rejected.
         if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
+        var peer = event.getConnection().getAddress();
+        boolean bot = plugin.bindFormalBotPreJoin(event.getUniqueId(), event.getName(), peer);
         TestSessionManager testSessions = plugin.getTestSessionManager();
         TestAuthGateway.PreLoginResult testLogin =
                 testSessions == null
@@ -184,7 +203,7 @@ public class PlayerListener extends BaseListener {
             boolean allowFormalAssignedBot =
                     testSessions != null
                             && !testSessions.isEnabled()
-                            && plugin.isPreJoinedOrConfirmedBot(event.getUniqueId())
+                            && bot
                             && assignedTeam != null
                             && assignedTeam.isBotTeam();
             if (!allowFormalAssignedBot) {
@@ -204,20 +223,42 @@ public class PlayerListener extends BaseListener {
             }
             login = new PendingLogins.Formal(identity);
         }
-        if (onlinePlayerCount.get() >= CCConfig.MAX_PLAYERS
-                && !CCConfig.WHITELIST.contains(event.getName())
-                && plugin.getTeamManager().getTeamByPlayer(event.getUniqueId()) == null
-                && !(login instanceof PendingLogins.Formal(var identity)
-                        && identity.membership() != null)) {
+        boolean exempt =
+                CCConfig.WHITELIST.contains(event.getName())
+                        || plugin.getTeamManager().getTeamByPlayer(event.getUniqueId()) != null
+                        || (login instanceof PendingLogins.Formal(var identity)
+                                && identity.membership() != null);
+        if (!pending.reserve(
+                event.getUniqueId(),
+                peer,
+                login,
+                System.nanoTime(),
+                CCConfig.MAX_PLAYERS,
+                exempt)) {
             event.kickMessage(
                     LegacyComponentSerializer.legacySection()
                             .deserialize(
                                     LegacyText.translateColorCodes(ServerMessages.SERVER_FULL)));
             event.setLoginResult(AsyncPlayerPreLoginEvent.Result.KICK_FULL);
-            return;
         }
-        pending.accept(
-                event.getUniqueId(), event.getConnection().getAddress(), login, System.nanoTime());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void releaseRejectedPreLogin(AsyncPlayerPreLoginEvent event) {
+        if (event.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
+        var peer = event.getConnection().getAddress();
+        pending.cancel(event.getUniqueId(), peer);
+        plugin.cancelFormalBotPreJoin(event.getUniqueId(), peer);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void releaseRejectedLogin(PlayerLoginEvent event) {
+        if (event.getResult() == PlayerLoginEvent.Result.ALLOWED) return;
+        Player player = event.getPlayer();
+        var peer = player.getConnection().getAddress();
+        pending.cancel(player.getUniqueId(), peer);
+        plugin.cancelFormalBotPreJoin(player.getUniqueId(), peer);
+        plugin.clearFormalBotSession(player);
     }
 
     private void rejectIdentity(AsyncPlayerPreLoginEvent event) {
@@ -231,16 +272,14 @@ public class PlayerListener extends BaseListener {
                         LegacyText.translateColorCodes(AdminMessages.IDENTITY_VERIFICATION_FAILED));
     }
 
-    @EventHandler(priority = EventPriority.LOW)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerJoin(PlayerJoinEvent event) {
-        onlinePlayerCount.incrementAndGet();
         Player player = event.getPlayer();
+        var peer = player.getConnection().getAddress();
         var login =
-                pending.consume(
-                        player.getUniqueId(),
-                        player.getConnection().getAddress(),
-                        player.getName(),
-                        System.nanoTime());
+                pending.join(
+                        player.getUniqueId(), peer, player.getName(), player, System.nanoTime());
+        plugin.consumeFormalBotPreJoin(player, peer, login instanceof PendingLogins.Formal);
         if (login == null) {
             player.kick(identityFailure());
             return;
@@ -257,6 +296,7 @@ public class PlayerListener extends BaseListener {
             enterGameOrLobby(player);
         }
         PlayerPresentation presentation = presentation(player);
+        chat.put(player.getUniqueId(), ChatMessageText.capture(player, presentation));
         event.joinMessage(
                 Component.translatable(
                         "multiplayer.player.joined", presentation.identity(player.getName())));
@@ -373,8 +413,10 @@ public class PlayerListener extends BaseListener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerQuit(PlayerQuitEvent event) {
-        onlinePlayerCount.updateAndGet(current -> Math.max(0, current - 1));
         Player player = event.getPlayer();
+        chat.computeIfPresent(
+                player.getUniqueId(), (id, prior) -> prior.connection() == player ? null : prior);
+        pending.quit(player.getUniqueId(), player);
         plugin.clearFormalBotSession(player);
         var login = takePending(player);
         PlayerPresentation presentation = presentation(player);

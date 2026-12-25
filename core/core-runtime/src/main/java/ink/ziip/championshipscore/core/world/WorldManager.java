@@ -51,6 +51,7 @@ import java.util.regex.Pattern;
  * @author lukasvdgaag
  */
 public class WorldManager extends BaseManager {
+    private static final Set<String> BUILT_IN = Set.of("overworld", "the_nether", "the_end");
     private static final List<World.Environment> SUPPORTED_ENVIRONMENTS =
             List.of(World.Environment.NORMAL, World.Environment.NETHER, World.Environment.THE_END);
 
@@ -355,14 +356,22 @@ public class WorldManager extends BaseManager {
                 : Bukkit.getWorlds().get(0).getWorldFolder().getParentFile();
     }
 
-    /**
-     * Resolves the on-disk folder for {@code worldName} under the MC 26.1+ dimensions layout,
-     * working even when that world is not loaded. Folder names are lower-cased with spaces replaced
-     * by underscores, matching how the server names dimension folders.
-     */
     public File getWorldFolder(String worldName) {
-        String folder = worldName.toLowerCase(Locale.ENGLISH).replace(' ', '_');
-        return new File(getDimensionsContainer(), folder);
+        if (!isValidWorldName(worldName)) throw new IllegalArgumentException("Invalid world name");
+        return new File(getDimensionsContainer(), worldName.toLowerCase(Locale.ROOT));
+    }
+
+    public boolean isVirtualizationOwned(String name) {
+        String key = name.toLowerCase(Locale.ROOT);
+        return EphemeralWorldClone.reserved(key)
+                || key.startsWith("rt_")
+                || key.startsWith("standby_")
+                || BUILT_IN.contains(key)
+                || virtualization.leased(name)
+                || virtualization.leased(key)
+                || virtualization.mounting(name)
+                || virtualization.mounting(key)
+                || virtualization.names().stream().anyMatch(key::equalsIgnoreCase);
     }
 
     /**
@@ -479,17 +488,15 @@ public class WorldManager extends BaseManager {
      * dimension folders belong to the server's main level and are not separate Bukkit worlds.
      */
     public List<String> getStoredWorldNames() {
-        Set<String> names = new LinkedHashSet<>(getLoadedWorldNames());
-        File[] folders = getDimensionsContainer().listFiles(File::isDirectory);
+        Set<String> names = new java.util.TreeSet<>(getLoadedWorldNames());
+        File[] folders = getDimensionsContainer().listFiles();
         if (folders != null) {
-            Set<String> builtInDimensions = Set.of("overworld", "the_nether", "the_end");
-            for (File folder : folders) {
-                if (!builtInDimensions.contains(folder.getName())) names.add(folder.getName());
-            }
+            for (File folder : folders)
+                if (!BUILT_IN.contains(folder.getName())
+                        && Files.isDirectory(folder.toPath(), LinkOption.NOFOLLOW_LINKS))
+                    names.add(folder.getName());
         }
-        List<String> sorted = new ArrayList<>(names);
-        Collections.sort(sorted);
-        return sorted;
+        return new ArrayList<>(names);
     }
 
     public static boolean isValidWorldName(String worldName) {
@@ -896,19 +903,8 @@ public class WorldManager extends BaseManager {
     }
 
     public boolean deleteWorldFiles(File path) {
-        boolean deleted = true;
-        if (path.exists()) {
-            File[] files = path.listFiles();
-            if (files != null) {
-                for (File file : files) {
-                    if (file.isDirectory()) {
-                        deleted &= deleteWorldFiles(file);
-                    } else {
-                        deleted &= file.delete();
-                    }
-                }
-            }
-        }
-        return (!path.exists() || path.delete()) && deleted;
+        if (dimensions == null || mainFolder == null) return false;
+        return WorldFileDeletion.delete(
+                path.toPath(), dimensions.toPath(), mainFolder.toPath(), plugin.paths());
     }
 }

@@ -125,33 +125,49 @@ public final class ConquestManager
         if (world == null) return false;
         try {
             SamplePort.build(world, config);
-            config.markPrepareWorldBuilt();
+            if (!config.markPrepareWorldBuilt()) throw new IOException("Cannot save harbor draft");
             world.save(true);
-            if (!config.markPreparePublished()) {
-                throw new IOException("Could not persist published sample_port map");
-            }
             var id = new MapTemplateId(GameTypeEnum.FrostbiteConquest, SamplePort.PRESET);
             var store = plugin.getWorldManager().templates();
             var source = world.getWorldFolder().toPath();
             var regions = TemplateGeometry.regions(source);
             var assets = config.mapAssetsDir().toPath();
-            store.publishRevision(
-                    id,
-                    source,
-                    config.configFile(),
-                    Files.isDirectory(assets) ? assets : null,
-                    TemplateConsumptionMode.defaultFor(id.game()),
-                    world.getEnvironment(),
-                    regions.baseX(),
-                    regions.baseZ(),
-                    TemplateGeometry.bounds(id.game(), config.getConfiguration()),
-                    revision -> {
-                        if (!config.initializeTemplateConfiguration(
-                                store.revisionConfigFile(id, revision.currentRevision()),
-                                store.revisionAssetsDir(id, revision.currentRevision()))) {
-                            throw new IOException("Cannot activate sample_port");
-                        }
-                    });
+            var file = Files.createTempFile(plugin.paths().stateDir(), "harbor-", ".yml");
+            var before = config.captureRuntimeConfiguration();
+            var draft = config.configFile();
+            try {
+                var yaml = new org.bukkit.configuration.file.YamlConfiguration();
+                yaml.loadFromString(before);
+                yaml.set("prepare.published", true);
+                yaml.set("prepare.dirty", false);
+                yaml.set("prepare.revision", store.nextRevision(id));
+                yaml.set("prepare.published-at", System.currentTimeMillis());
+                yaml.save(file.toFile());
+                store.publishRevision(
+                        id,
+                        source,
+                        file,
+                        Files.isDirectory(assets) ? assets : null,
+                        TemplateConsumptionMode.defaultFor(id.game()),
+                        world.getEnvironment(),
+                        regions.baseX(),
+                        regions.baseZ(),
+                        TemplateGeometry.bounds(id.game(), config.getConfiguration()),
+                        revision -> {
+                            if (!config.initializeTemplateConfiguration(
+                                    store.revisionConfigFile(id, revision.currentRevision()),
+                                    store.revisionAssetsDir(id, revision.currentRevision()))) {
+                                throw new IOException("Cannot activate sample_port");
+                            }
+                        });
+            } catch (org.bukkit.configuration.InvalidConfigurationException
+                    | IOException
+                    | RuntimeException e) {
+                config.restoreTemplateConfiguration(draft, assets, before);
+                throw new IOException("Harbor staging failed", e);
+            } finally {
+                Files.deleteIfExists(file);
+            }
             slot.loadPublishedMapOrDraft(World.Environment.NORMAL);
             plugin.getLogger()
                     .info(

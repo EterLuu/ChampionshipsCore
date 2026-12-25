@@ -117,4 +117,39 @@ class RedisMatchTransportTest {
             probe.shutdown();
         }
     }
+
+    @Test
+    void retentionNeverTrimsUnreadOrPendingHistory() {
+        var probe = RedisClient.create(System.getProperty("test.redis.uri"));
+        var stream = "cc-test:" + UUID.randomUUID();
+        try (var connection = probe.connect()) {
+            var commands = connection.sync();
+            for (int i = 0; i < 500; i++)
+                commands.xadd(stream, java.util.Map.of("i", Integer.toString(i)));
+            commands.xgroupCreate(
+                    io.lettuce.core.XReadArgs.StreamOffset.from(stream, "0-0"), "match");
+            var delivered =
+                    commands.xreadgroup(
+                            io.lettuce.core.Consumer.from("match", "worker"),
+                            new io.lettuce.core.XReadArgs().count(350),
+                            io.lettuce.core.XReadArgs.StreamOffset.lastConsumed(stream));
+            for (int i = 0; i < 300; i++) commands.xack(stream, "match", delivered.get(i).getId());
+            Long trimmed =
+                    commands.eval(
+                            RedisMatchTransport.TRIM_ACKNOWLEDGED,
+                            io.lettuce.core.ScriptOutputType.INTEGER,
+                            new String[] {stream},
+                            "100");
+            assertTrue(trimmed > 0 && trimmed <= 300);
+            assertEquals(
+                    200,
+                    commands.xrange(
+                                    stream,
+                                    io.lettuce.core.Range.create(delivered.get(300).getId(), "+"))
+                            .size());
+            commands.del(stream);
+        } finally {
+            probe.shutdown();
+        }
+    }
 }

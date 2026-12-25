@@ -86,4 +86,16 @@ class WorkerMatchIndexTest {
         assertFalse(clock.expired(Long.MAX_VALUE));
         assertEquals("100:02:03", WorkerMatchClock.elapsedText(360123));
     }
+
+    @Test
+    void revocationsSurviveRetirementButAreBounded() {
+        var index = new WorkerMatchIndex();
+        var id = UUID.randomUUID();
+        var match = session("minehunt", id);
+        index.revoke(Set.of(id));
+        index.release(match);
+        assertTrue(index.revoked(id));
+        for (int i = 0; i < 4096; i++) index.revoke(Set.of(new UUID(0, i)));
+        assertFalse(index.revoked(id));
+    }
 }

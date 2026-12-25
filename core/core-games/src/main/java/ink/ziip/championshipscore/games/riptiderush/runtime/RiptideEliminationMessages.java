@@ -9,25 +9,21 @@ import java.util.Random;
 final class RiptideEliminationMessages {
     private RiptideEliminationMessages() {}
 
-    static String choose(String reason, Random random) {
+    static String choose(EliminationCause reason, Random random) {
         String configured = configured(reason);
         List<String> variants = lines(configured);
         if (variants.isEmpty()) return RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED;
         return variants.get(random.nextInt(variants.size()));
     }
 
-    private static String configured(String reason) {
-        if (reason.equals(RiptideRushMessages.RIPTIDE_RUSH_REASON_FELL)
-                || reason.equals(RiptideRushMessages.RIPTIDE_RUSH_REASON_LEFT_BEHIND))
-            return RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED_FALL;
-        if (reason.equals(RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_FLOOR))
-            return RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED_FLOOR;
-        if (reason.equals(RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_ANSWER)
-                || reason.equals(RiptideRushMessages.RIPTIDE_RUSH_REASON_MISSED_GATE))
-            return RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED_MATH;
-        if (reason.equals(RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED))
-            return RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED_DISCONNECTED;
-        return null;
+    private static String configured(EliminationCause cause) {
+        return switch (cause) {
+            case FELL_IN_WATER, LEFT_BEHIND -> RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED_FALL;
+            case WRONG_FLOOR -> RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED_FLOOR;
+            case WRONG_ANSWER, MISSED_GATE -> RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED_MATH;
+            case DISCONNECTED -> RiptideRushMessages.RIPTIDE_RUSH_ELIMINATED_DISCONNECTED;
+            case DODGE -> null;
+        };
     }
 
     private static List<String> lines(String configured) {

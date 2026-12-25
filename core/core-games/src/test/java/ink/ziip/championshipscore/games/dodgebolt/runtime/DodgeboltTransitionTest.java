@@ -65,4 +65,42 @@ class DodgeboltTransitionTest {
         method.setAccessible(true);
         method.invoke(area, transition, delay);
     }
+
+    @Test
+    void stoppingRestartVoidsClincherOnlyOnce() throws Exception {
+        var area = stoppingArea();
+        set(area, "rightWins", 3);
+        set(area, "leftWins", 2);
+        set(area, "champion", allocate(ink.ziip.championshipscore.api.team.ChampionshipTeam.class));
+        set(
+                area,
+                "roundPoint",
+                ink.ziip.championshipscore.games.dodgebolt.model.DodgeboltSide.RIGHT);
+        set(area, "platform", org.mockito.Mockito.mock(DodgeboltPlatform.class));
+        set(area, "celebration", new DodgeboltCelebration());
+        set(area, "flights", new HashMap<>());
+        set(area, "stowedTokens", new HashMap<>());
+        set(area, "droppedTokens", new HashMap<>());
+        set(area, "seats", DodgeboltRoster.empty());
+        set(
+                area,
+                "audience",
+                org.mockito.Mockito.mock(
+                        ink.ziip.championshipscore.core.game.instance.GameAudience.class));
+        assertTrue(area.restartCurrentRound());
+        assertTrue(area.restartCurrentRound());
+        assertEquals(2, area.getRightWins());
+        assertEquals(2, area.getLeftWins());
+        assertNull(area.getChampion());
+    }
+
+    @Test
+    void replayFencesOlderArrowEvenWithSameRoundNumber() throws Exception {
+        var arrows = new DodgeboltArrows(stoppingArea());
+        var token = arrows.issue();
+        assertTrue(arrows.current(token));
+        arrows.beginRound();
+        assertFalse(arrows.current(token));
+        assertTrue(arrows.current(arrows.issue()));
+    }
 }

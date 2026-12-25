@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.platform.bukkit.anticheat;
 
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
@@ -38,9 +39,26 @@ public final class VulcanBotExemptionBridge implements Listener, AutoCloseable {
                     "me.frep.vulcan.api.event.VulcanPunishEvent",
                     "me.frep.vulcan.api.event.VulcanDiscordWebhookPunishEvent");
 
+    /** Hosts that temporarily trust a pre-login must also verify the joined connection. */
+    public interface BotSessionPolicy {
+        boolean ownsBotSession(Player player);
+
+        long authenticationWindowTicks();
+    }
+
+    private record Grant(Player player, PermissionAttachment attachment) {
+        void detach() {
+            try {
+                player.removeAttachment(attachment);
+            } catch (RuntimeException ignored) {
+                // A retired connection may already have dropped its attachments.
+            }
+        }
+    }
+
     private final Plugin plugin;
     private final Predicate<Player> exemptBotPredicate;
-    private final Map<UUID, PermissionAttachment> attachments = new ConcurrentHashMap<>();
+    private final Map<UUID, Grant> attachments = new ConcurrentHashMap<>();
     private final Listener vulcanHook = new Listener() {};
 
     public VulcanBotExemptionBridge(Plugin plugin, Predicate<Player> exemptBotPredicate) {
@@ -96,39 +114,70 @@ public final class VulcanBotExemptionBridge implements Listener, AutoCloseable {
     }
 
     public boolean isExempt(Player player) {
-        return player != null && exemptBotPredicate.test(player);
+        return player != null
+                && (!(plugin instanceof BotSessionPolicy policy) || policy.ownsBotSession(player))
+                && exemptBotPredicate.test(player);
     }
 
     public void refresh(Player player) {
         if (player == null || !plugin.isEnabled() || !player.isOnline()) return;
-        if (isExempt(player)) {
-            attachments.computeIfAbsent(
-                    player.getUniqueId(),
-                    ignored -> {
-                        PermissionAttachment attachment = player.addAttachment(plugin);
-                        attachment.setPermission(BYPASS_PERMISSION, true);
-                        return attachment;
-                    });
-        } else {
+        if (!isExempt(player)) {
             revoke(player);
+            return;
+        }
+        attachments.compute(
+                player.getUniqueId(),
+                (id, previous) -> {
+                    if (previous != null && previous.player() == player) return previous;
+                    if (previous != null) retire(previous);
+                    PermissionAttachment attachment = player.addAttachment(plugin);
+                    attachment.setPermission(BYPASS_PERMISSION, true);
+                    return new Grant(player, attachment);
+                });
+    }
+
+    private void retire(Grant grant) {
+        try {
+            var owner = grant.player();
+            if (Bukkit.getServer() == null || Bukkit.isOwnedByCurrentRegion(owner)) grant.detach();
+            else owner.getScheduler().run(plugin, ignored -> grant.detach(), null);
+        } catch (RuntimeException ignored) {
+            // The old entity may already be retired.
         }
     }
 
     public void revoke(Player player) {
         if (player == null) return;
-        PermissionAttachment existing = attachments.remove(player.getUniqueId());
-        if (existing != null) {
-            try {
-                player.removeAttachment(existing);
-            } catch (RuntimeException ignored) {
-                // Player connection may already be tearing down.
-            }
-        }
+        UUID id = player.getUniqueId();
+        Grant grant = attachments.get(id);
+        if (grant != null && grant.player() == player && attachments.remove(id, grant))
+            grant.detach();
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.LOW)
     public void onJoin(PlayerJoinEvent event) {
-        refresh(event.getPlayer());
+        Player player = event.getPlayer();
+        Grant previous = attachments.get(player.getUniqueId());
+        if (previous != null
+                && previous.player() != player
+                && attachments.remove(player.getUniqueId(), previous)) retire(previous);
+        refresh(player);
+        if (plugin instanceof BotSessionPolicy policy && policy.ownsBotSession(player)) {
+            try {
+                var check =
+                        player.getScheduler()
+                                .runDelayed(
+                                        plugin,
+                                        ignored -> {
+                                            if (!policy.ownsBotSession(player)) revoke(player);
+                                        },
+                                        null,
+                                        policy.authenticationWindowTicks() + 1);
+                if (check == null) revoke(player);
+            } catch (RuntimeException rejected) {
+                revoke(player);
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -140,28 +189,8 @@ public final class VulcanBotExemptionBridge implements Listener, AutoCloseable {
     public void close() {
         HandlerList.unregisterAll(this);
         HandlerList.unregisterAll(vulcanHook);
-        if (!plugin.isEnabled()) {
-            attachments.clear();
-            return;
-        }
-        for (Map.Entry<UUID, PermissionAttachment> entry : List.copyOf(attachments.entrySet())) {
-            attachments.remove(entry.getKey(), entry.getValue());
-            Player online = plugin.getServer().getPlayer(entry.getKey());
-            if (online != null) {
-                try {
-                    online.getScheduler()
-                            .run(
-                                    plugin,
-                                    ignored -> {
-                                        try {
-                                            online.removeAttachment(entry.getValue());
-                                        } catch (RuntimeException ignoredRemoval) {
-                                        }
-                                    },
-                                    null);
-                } catch (RuntimeException ignored) {
-                }
-            }
+        for (var entry : List.copyOf(attachments.entrySet())) {
+            if (attachments.remove(entry.getKey(), entry.getValue())) retire(entry.getValue());
         }
     }
 }

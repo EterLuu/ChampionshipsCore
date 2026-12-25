@@ -73,7 +73,7 @@ function shardSettings(settings, plan, report, processes) {
     credentials: credentialsFor(settings, plan), password: settings.credentials ? undefined : settings.password };
 }
 
-async function runShards(settings, signal) {
+async function runShards(settings, signal, forkImpl = fork) {
   const startedAt = new Date().toISOString();
   const plans = shardPlans(settings);
   const env = Object.fromEntries(['PATH', 'LANG', 'TZ', 'TMPDIR', 'TMP', 'TEMP', 'SystemRoot']
@@ -82,9 +82,23 @@ async function runShards(settings, signal) {
   const allocations = plans.map((plan, i) =>
     shardSettings(settings, plan, path.join(directory, `worker-${i}.json`), plans.length));
   const children = new Set();
-  const stop = signal => { for (const child of children) child.kill(signal); };
+  const pending = new Map();
+  const shutdownMs = settings.shardShutdownTimeoutMs ?? 5000;
+  let escalation;
+  const stop = () => {
+    for (const [timer, resolve] of pending) {
+      clearTimeout(timer);
+      resolve({ workerError: 'coordinator interrupted' });
+    }
+    pending.clear();
+    if (escalation || !children.size) return;
+    escalation = setTimeout(() => {
+      for (const child of children) child.kill('SIGKILL');
+    }, shutdownMs);
+    for (const child of children) child.kill('SIGTERM');
+  };
   let interrupted = signal?.aborted || false;
-  const interrupt = () => { interrupted = true; stop('SIGTERM'); };
+  const interrupt = () => { interrupted = true; stop(); };
   signal?.addEventListener('abort', interrupt, { once: true });
   // Suite clients must remain online until the controller has restored the formal teams.
   if (!settings.deferShutdown) {
@@ -93,11 +107,22 @@ async function runShards(settings, signal) {
   }
   try {
     const reports = await Promise.all(plans.map((plan, i) => new Promise(resolve => {
-      setTimeout(() => {
+      if (interrupted) return resolve({ workerError: 'coordinator interrupted' });
+      const timer = setTimeout(() => {
+        pending.delete(timer);
         if (interrupted) { resolve({ workerError: 'coordinator interrupted' }); return; }
         const allocation = allocations[i];
-        const child = fork(require.resolve('./clients'), [], { env, stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
+        const child = forkImpl(require.resolve('./clients'), [], { env, stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
         children.add(child);
+        // A child that has written its report and disconnected IPC can still
+        // have a stuck stream keeping its event loop alive.
+        let linger;
+        const limitDrain = (graceMs = 0) => {
+          if (!children.has(child)) return;
+          clearTimeout(linger);
+          linger = setTimeout(() => child.kill('SIGKILL'), graceMs + shutdownMs);
+        };
+        child.once('disconnect', () => limitDrain());
         if (settings.onViewers) {
           allocation.suite = true;
           const drive = message => {
@@ -110,7 +135,8 @@ async function runShards(settings, signal) {
         let stderr = '';
         child.stderr.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-8192); });
         child.once('error', error => { resolve({ workerError: error.message }); });
-        child.on('message', ({ event, sample, viewers, armed, applied }) => {
+        child.on('message', ({ event, sample, viewers, armed, applied, drainGraceMs }) => {
+          if (Number.isFinite(drainGraceMs)) limitDrain(drainGraceMs);
           if (viewers) settings.onViewers(viewers);
           if (armed) settings.bus.emit(armed, applied);
           if (event) settings.onTransition?.(event);
@@ -118,18 +144,21 @@ async function runShards(settings, signal) {
         });
         child.send(allocation);
         child.once('exit', (exitCode, signal) => {
+          clearTimeout(linger);
           children.delete(child);
+          if (!children.size) clearTimeout(escalation);
           try { resolve({ ...JSON.parse(fs.readFileSync(allocation.report, 'utf8')), exitCode }); }
           catch { resolve({ exitCode, workerError: stderr || `worker exited without report: ${signal || exitCode}` }); }
         });
       }, i * settings.intervalMs);
+      pending.set(timer, resolve);
     })));
     return { ...aggregateShards(settings, plans, reports, startedAt), workerReports: directory };
   } finally {
     signal?.removeEventListener('abort', interrupt);
     process.removeListener('SIGTERM', interrupt);
     process.removeListener('SIGINT', interrupt);
-    stop('SIGTERM');
+    stop();
   }
 }
 

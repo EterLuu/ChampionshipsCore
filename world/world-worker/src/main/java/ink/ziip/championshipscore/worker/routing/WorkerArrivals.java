@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.worker.routing;
 
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.MatchEvent;
 import ink.ziip.championshipscore.protocol.MatchEventType;
@@ -79,6 +80,17 @@ public final class WorkerArrivals {
                 .collect(java.util.stream.Collectors.joining(","));
     }
 
+    public boolean placed(Player player, PlayerSnapshot role) {
+        synchronized (session) {
+            var current = admissions.get(role.uuid());
+            return current != null
+                    && current.player() == player
+                    && current.role() == role
+                    && current.placement().state() == java.util.concurrent.Future.State.SUCCESS
+                    && Boolean.TRUE.equals(current.placement().resultNow());
+        }
+    }
+
     public boolean ready() {
         synchronized (session) {
             boolean hasPlayers = false;
@@ -86,10 +98,16 @@ public final class WorkerArrivals {
                 if (player.role() != ParticipantRole.PLAYER) continue;
                 hasPlayers = true;
                 if (session.runtime().requiredArrival(player, retained.contains(player.uuid()))
-                        && !arrived.contains(player.uuid())) return false;
+                        && (!arrived.contains(player.uuid())
+                                || session.runtime().closedRoster() && !live(player))) return false;
             }
             return hasPlayers;
         }
+    }
+
+    private boolean live(PlayerSnapshot role) {
+        var admission = admissions.get(role.uuid());
+        return admission != null && placed(admission.player(), role) && owned(admission);
     }
 
     public void forget(UUID id) {
@@ -223,7 +241,11 @@ public final class WorkerArrivals {
             return session.recovery().restore(player, snapshot);
 
         boolean introducing = session.state() == MatchState.COUNTDOWN && session.introducing();
-        if (spectator && !introducing) session.spectators().applySpectatorState(player);
+        if (spectator && !introducing) {
+            session.spectators().applySpectatorState(player);
+            if (!SpectatorStateService.isSpectatorMode(player.getGameMode()))
+                return CompletableFuture.completedFuture(false);
+        }
         if (!spectator) {
             // Native respawn consults this saved pointer before choosing the primary world.
             // A new survival admission never inherits a previous generation's bed or anchor.

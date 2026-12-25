@@ -62,6 +62,7 @@ public final class WorkerProgress {
         if (online != null && online != check.player()) return false;
         if (online != null
                 && online.isOnline()
+                && session.placedInMatch(online, check.member())
                 && !SpectatorStateService.isSpectatorMode(online.getGameMode())) return true;
         check.objectives().pauseElapsed(id);
         return false;

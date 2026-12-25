@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.database.SqlDialect;
 import ink.ziip.championshipscore.core.player.entry.PlayerIdentityMigrationResult;
 import ink.ziip.championshipscore.core.player.entry.PlayerIdentityMigrationResult.Membership;
+import ink.ziip.championshipscore.spi.player.entry.PlayerUuidMigration;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -27,6 +28,40 @@ final class PlayerIdentityRows {
                     "daily_pkw_records");
 
     private PlayerIdentityRows() {}
+
+    static void lockMigrationOwners(Connection db, PlayerUuidMigration player) throws SQLException {
+        boolean source = false;
+        boolean target = false;
+        boolean matchingPlayer = false;
+        boolean conflict = false;
+        for (String table : List.of("players", "team_members")) {
+            String sql =
+                    "SELECT uuid, username FROM "
+                            + table
+                            + " WHERE LOWER(uuid) IN (?,?) ORDER BY uuid"
+                            + SqlDialect.detect(db).forUpdate();
+            try (var read = db.prepareStatement(sql)) {
+                read.setString(1, player.fromUuid().toString());
+                read.setString(2, player.toUuid().toString());
+                try (var rows = read.executeQuery()) {
+                    while (rows.next()) {
+                        String raw = rows.getString(1);
+                        if (player.fromUuid().toString().equalsIgnoreCase(raw)) {
+                            source = true;
+                        } else {
+                            target = true;
+                            if (!player.username().equalsIgnoreCase(rows.getString(2)))
+                                conflict = true;
+                            if (table.equals("players")) matchingPlayer = true;
+                        }
+                    }
+                }
+            }
+        }
+        // Only a completed migration may already own the target identity.
+        if (target && (source || !matchingPlayer || conflict))
+            throw new IllegalStateException("Player identity conflict for " + player.username());
+    }
 
     static PlayerIdentityMigrationResult login(Connection db, String name, UUID uuid)
             throws SQLException {
@@ -105,7 +140,7 @@ final class PlayerIdentityRows {
         boolean changed = !hasPlayer;
         int points = 0;
         for (String table : TABLES) {
-            int rows = update(db, table, source, target, name);
+            int rows = update(db, table, source, target, name, false);
             if (table.equals("player_points")) points = rows;
             changed |= rows > 0;
         }
@@ -127,14 +162,23 @@ final class PlayerIdentityRows {
                 MessageConfig.logText("logs.database.player.identity-conflict", username));
     }
 
-    static int update(Connection db, String table, UUID source, UUID target, String name)
+    static int update(
+            Connection db, String table, UUID source, UUID target, String name, boolean maintenance)
             throws SQLException {
+        // Maintenance must match the same UUID spellings as the owner locks. Live logins use the
+        // index.
+        String key = maintenance ? "LOWER(uuid)" : "uuid";
+        var dialect = SqlDialect.detect(db);
         try (var statement =
                 db.prepareStatement(
                         "UPDATE "
                                 + table
-                                + " SET uuid=?, username=? WHERE uuid=? AND (uuid<>? OR "
-                                + SqlDialect.detect(db).binaryNotEquals("username")
+                                + " SET uuid=?, username=? WHERE "
+                                + key
+                                + "=? AND ("
+                                + dialect.binaryNotEquals("uuid")
+                                + " OR "
+                                + dialect.binaryNotEquals("username")
                                 + ")")) {
             statement.setString(1, target.toString());
             statement.setString(2, name);

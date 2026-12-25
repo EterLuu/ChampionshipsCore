@@ -77,4 +77,22 @@ class DailyQueueTest {
 
         assertEquals(3, queue.countdown());
     }
+
+    @Test
+    void skipsOnlyWhenNeededToFillExactSeatCount() {
+        var queue = new DailyQueue(GameTypeEnum.AceRace);
+        var exact = new DailyRules(6, 6, 4, 2, 5);
+        for (int size : List.of(2, 3, 4)) {
+            var members = new java.util.HashSet<UUID>();
+            while (members.size() < size) members.add(UUID.randomUUID());
+            assertTrue(queue.add(UUID.randomUUID(), members, exact));
+        }
+        assertTrue(queue.ready(exact));
+        var seats = queue.select(exact);
+        assertEquals(List.of(2, 4), seats.stream().map(g -> g.players().size()).toList());
+        assertEquals(2, DailyTeamAllocator.allocate(seats, exact).size());
+        assertTrue(queue.commit(seats));
+        assertEquals(3, queue.size());
+        assertFalse(queue.ready(exact));
+    }
 }

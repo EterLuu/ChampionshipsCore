@@ -197,7 +197,14 @@ public final class WorkerPreparation implements AutoCloseable {
                                                 else perform(run, next);
                                             });
                                 } catch (RuntimeException failureToSchedule) {
-                                    fail(run, reason, failureToSchedule);
+                                    // The global watchdog owns failure cleanup. During disable
+                                    // the session owner closes it instead.
+                                    java.util.logging.Logger.getLogger(
+                                                    WorkerPreparation.class.getName())
+                                            .log(
+                                                    java.util.logging.Level.WARNING,
+                                                    "Preparation continuation rejected",
+                                                    failureToSchedule);
                                 }
                             });
         } catch (RuntimeException failure) {

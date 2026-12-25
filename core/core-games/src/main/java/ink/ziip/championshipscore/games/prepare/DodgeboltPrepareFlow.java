@@ -162,22 +162,28 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                 errors,
                 GuiConfig.text(
                         "map-editor.menus.step-list.games.Dodgebolt.items.right-spawn.title"),
-                config.getRightSpawnPoints(),
+                config.uniqueSpawns(true),
                 4);
         requireCount(
                 errors,
                 GuiConfig.text("map-editor.menus.step-list.games.Dodgebolt.items.left-spawn.title"),
-                config.getLeftSpawnPoints(),
+                config.uniqueSpawns(false),
                 4);
         requirePoint(
                 errors,
                 GuiConfig.text(
                         "map-editor.menus.step-list.games.Dodgebolt.items.right-arrow.title"),
-                config.getRightArrowSpawnPoint());
+                config.getRightArrowSpawnPoint(),
+                config,
+                config.getRightAreaPos1(),
+                config.getRightAreaPos2());
         requirePoint(
                 errors,
                 GuiConfig.text("map-editor.menus.step-list.games.Dodgebolt.items.left-arrow.title"),
-                config.getLeftArrowSpawnPoint());
+                config.getLeftArrowSpawnPoint(),
+                config,
+                config.getLeftAreaPos1(),
+                config.getLeftAreaPos2());
         if (!isInSpectatorArea(config, config.getSpectatorSpawnPoint()))
             errors.add(MapEditorMessages.MAP_EDITOR_DODGEBOLT_SPECTATOR_INSIDE);
         if (isInArea(config, config.getSpectatorSpawnPoint()))
@@ -267,9 +273,26 @@ public final class DodgeboltPrepareFlow extends SnapshotMapPrepareFlow {
                             .replace("%count%", String.valueOf(count)));
     }
 
-    private static void requirePoint(List<String> errors, String name, ConfiguredLocation value) {
-        if (!hasPoint(value))
+    private static void requirePoint(
+            List<String> errors,
+            String name,
+            ConfiguredLocation value,
+            DodgeboltConfig config,
+            Vector a,
+            Vector b) {
+        if (!hasPoint(value)
+                || !insideCourt(value, config.getAreaPos1(), config.getAreaPos2())
+                || !insideCourt(value, a, b))
             errors.add(MapEditorMessages.MAP_EDITOR_DODGEBOLT_POINT_UNSET.replace("%name%", name));
+    }
+
+    private static boolean insideCourt(ConfiguredLocation value, Vector a, Vector b) {
+        return a != null
+                && b != null
+                && org.bukkit.util.BoundingBox.of(
+                                Vector.getMinimum(a, b),
+                                Vector.getMaximum(a, b).add(new Vector(1, 1, 1)))
+                        .contains(value.toVector());
     }
 
     private static boolean isInSpectatorArea(DodgeboltConfig config, Location location) {

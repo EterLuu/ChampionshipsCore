@@ -23,7 +23,11 @@ final class LaserArenaAssignments {
             this.index = index;
             if (configured.isEmpty())
                 throw new IllegalArgumentException("Empty laser arena " + (index + 1));
-            var shuffled = new ArrayList<>(configured);
+            var seen = new HashSet<List<Double>>();
+            var shuffled = new ArrayList<Location>();
+            for (var p : configured)
+                if (p != null && seen.add(List.of(p.getX(), p.getY(), p.getZ()))) shuffled.add(p);
+            if (shuffled.isEmpty()) throw new IllegalArgumentException("Missing laser positions");
             Collections.shuffle(shuffled);
             positions = List.copyOf(shuffled);
         }
@@ -66,7 +70,8 @@ final class LaserArenaAssignments {
                 teams.stream()
                         .map(t -> t.getMembers().stream().filter(remaining::contains).toList())
                         .toList();
-        if (groups.size() > 1
+        if (!groups.isEmpty()
+                && !roster.isEmpty()
                 && StartAllocation.contestedArenas(groups, pools.size()) < pools.size())
             throw new IllegalArgumentException("Not enough opponents for selected arenas");
         for (var team : teams) {
@@ -87,6 +92,7 @@ final class LaserArenaAssignments {
         }
         if (!remaining.isEmpty())
             throw new IllegalStateException("Laser roster has unassigned players");
+        if (!roster.isEmpty()) assignments.contest(groups, selected);
         return assignments;
     }
 
@@ -107,5 +113,34 @@ final class LaserArenaAssignments {
 
     void remove(UUID id) {
         seats.remove(id);
+    }
+
+    private void contest(List<List<UUID>> groups, List<Integer> selected) {
+        var teams = new HashMap<UUID, Integer>();
+        for (int i = 0; i < groups.size(); i++) for (var id : groups.get(i)) teams.put(id, i);
+        for (int arena : selected) {
+            var local = seats.keySet().stream().filter(id -> seat(id).arena() == arena).toList();
+            if (local.size() < 2) throw new IllegalArgumentException("Uncontested laser arena");
+            if (local.stream().map(teams::get).distinct().count() > 1) continue;
+            var first = local.getFirst();
+            var team = teams.get(first);
+            var swap =
+                    seats.keySet().stream()
+                            .filter(id -> !teams.get(id).equals(team))
+                            .filter(
+                                    id ->
+                                            seats.keySet().stream()
+                                                    .anyMatch(
+                                                            other ->
+                                                                    !other.equals(id)
+                                                                            && together(other, id)
+                                                                            && !teams.get(other)
+                                                                                    .equals(team)))
+                            .findFirst()
+                            .orElseThrow(
+                                    () -> new IllegalArgumentException("No opponent available"));
+            var seat = seats.put(first, seat(swap));
+            seats.put(swap, seat);
+        }
     }
 }

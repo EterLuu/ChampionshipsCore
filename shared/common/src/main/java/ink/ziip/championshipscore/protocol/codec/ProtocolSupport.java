@@ -6,6 +6,14 @@ import java.util.Map;
 import java.util.Objects;
 
 public final class ProtocolSupport {
+    public static final int MAX_COLLECTION_SIZE = 16_384;
+
+    static int checkedSize(int size) {
+        if (size < 0 || size > MAX_COLLECTION_SIZE)
+            throw new IllegalArgumentException("Invalid collection size " + size);
+        return size;
+    }
+
     private ProtocolSupport() {}
 
     public static <T> T required(T value, String name) {
@@ -33,6 +41,7 @@ public final class ProtocolSupport {
 
     public static Map<String, String> immutableAttributes(Map<String, String> attributes) {
         Objects.requireNonNull(attributes, "attributes");
+        checkedSize(attributes.size());
         LinkedHashMap<String, String> copy = new LinkedHashMap<>();
         attributes.forEach(
                 (key, value) ->

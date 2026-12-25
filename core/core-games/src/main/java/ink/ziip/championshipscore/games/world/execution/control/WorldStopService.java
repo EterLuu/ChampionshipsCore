@@ -43,6 +43,8 @@ public final class WorldStopService {
                     .thenApply(ignored -> true)
                     .exceptionally(failure -> false);
         }
+        if (match != null && normalSettlement && match.manifest().runMode().test())
+            return match.normalTestStop(() -> requestNormalStop(match, reason));
         if (match == null || match.state().terminal())
             return CompletableFuture.completedFuture(false);
         if (normalSettlement) {
@@ -96,13 +98,29 @@ public final class WorldStopService {
                         });
     }
 
+    private CompletionStage<Boolean> normalTestRelease(RemoteWorldMatch match) {
+        return awaitTestRelease(match)
+                .handle(
+                        (ignored, failure) -> {
+                            if (failure != null)
+                                plugin.getLogger()
+                                        .log(
+                                                Level.WARNING,
+                                                "Remote world test stop waiting for Worker RELEASED"
+                                                        + " match="
+                                                        + match.manifest().matchId(),
+                                                failure);
+                            return failure == null && match.resourcesReleased();
+                        });
+    }
+
     private CompletionStage<Boolean> requestNormalStop(RemoteWorldMatch match, String reason) {
         var current = transport.get();
         if (current == null) {
             actions.failMatch(match, reason + "-normal-stop-transport-unavailable", null);
             return match.terminalFuture().handle((ignored, failure) -> false);
         }
-        if (!match.markNormalStopRequested()) {
+        if (!match.manifest().runMode().test() && !match.markNormalStopRequested()) {
             return match.terminalFuture()
                     .handle(
                             (ignored, failure) ->
@@ -121,36 +139,7 @@ public final class WorldStopService {
                 .thenCompose(
                         accepted -> {
                             if (!accepted) return CompletableFuture.completedFuture(false);
-                            if (match.manifest().runMode().test()) {
-                                // TEST/TEST_EVENT ownership ends only after the Worker has
-                                // cleaned entities, reset/reused its worlds and published
-                                // RELEASED. A terminal FINISHED/ABORTED event alone is not
-                                // sufficient, and a short terminal timeout must not abort
-                                // the Core session while that release is still in flight.
-                                return match.resourcesReleasedFuture()
-                                        .orTimeout(
-                                                Math.max(
-                                                        120L,
-                                                        (long) CCConfig.WORLD_READY_TIMEOUT_SECONDS
-                                                                + CCConfig
-                                                                        .WORLD_ARRIVAL_TIMEOUT_SECONDS),
-                                                java.util.concurrent.TimeUnit.SECONDS)
-                                        .handle(
-                                                (ignored, releaseFailure) -> {
-                                                    if (releaseFailure != null)
-                                                        plugin.getLogger()
-                                                                .log(
-                                                                        Level.WARNING,
-                                                                        "Remote world test stop is"
-                                                                            + " waiting for Worker"
-                                                                            + " RELEASED match="
-                                                                                + match.manifest()
-                                                                                        .matchId(),
-                                                                        releaseFailure);
-                                                    return releaseFailure == null
-                                                            && match.resourcesReleased();
-                                                });
-                            }
+                            if (match.manifest().runMode().test()) return normalTestRelease(match);
                             return match.terminalFuture()
                                     .orTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                                     .handle(

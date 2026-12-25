@@ -1,9 +1,10 @@
 package ink.ziip.championshipscore.authproxy;
 
+import ink.ziip.championshipscore.auth.BotLoginPolicy;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /** Resolves live admission first and uses durable state only for transient cc-web outages. */
@@ -14,7 +15,7 @@ final class ProxyLoginResolver {
     private final Duration maxStale;
     private final Logger logger;
     private final AtomicLong lastFallbackLogAt = new AtomicLong();
-    private final AtomicLong lastWriteFailureLogAt = new AtomicLong();
+    private final BotLoginPolicy botPolicy;
 
     ProxyLoginResolver(
             ProxyIdentityClient client,
@@ -22,6 +23,23 @@ final class ProxyLoginResolver {
             boolean cacheEnabled,
             Duration maxStale,
             Logger logger) {
+        this(
+                client,
+                state,
+                cacheEnabled,
+                maxStale,
+                logger,
+                BotLoginPolicy.of("autobot", java.util.List.of()));
+    }
+
+    ProxyLoginResolver(
+            ProxyIdentityClient client,
+            ProxyAccessState state,
+            boolean cacheEnabled,
+            Duration maxStale,
+            Logger logger,
+            BotLoginPolicy botPolicy) {
+        this.botPolicy = botPolicy;
         if (maxStale.isNegative())
             throw new IllegalArgumentException("Offline cache maximum age must not be negative");
         this.client = client;
@@ -32,31 +50,29 @@ final class ProxyLoginResolver {
     }
 
     ProxyIdentityClient.LoginProfile lookup(String username) throws Exception {
-        try {
-            ProxyIdentityClient.LoginProfile live = client.lookup(username);
-            if (cacheEnabled) persistLiveProfile(username, live);
-            return live;
-        } catch (Exception failure) {
-            if (!cacheEnabled || !ProxyIdentityClient.isServiceUnavailable(failure)) throw failure;
-            ProxyIdentityClient.LoginProfile cached =
-                    state.cachedProfile(username, maxStale, Instant.now());
-            if (cached == null) throw failure;
-            // Bot accounts are long-lived test credentials; do not let an outage turn an old
-            // allow decision into an indefinite admission after cc-web disables the Bot.
-            if (Boolean.TRUE.equals(cached.bot)) throw failure;
-            logFallback();
-            return cached;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var started = state.generation(username);
+            ProxyIdentityClient.LoginProfile live;
+            try {
+                live = client.lookup(username);
+            } catch (Exception failure) {
+                return fallback(username, failure);
+            }
+            if (state.acceptLookup(username, started, live, cacheEnabled)) return live;
+
+            // A newer denial is definitive. A rename or new grant needs a fresh live lookup.
+            var current = state.cachedProfile(username, Duration.ZERO, Instant.now());
+            if (current != null && !"ALLOWED".equals(current.status)) return current;
         }
+        throw new IllegalStateException("Admission state changed during login");
     }
 
-    private void persistLiveProfile(String username, ProxyIdentityClient.LoginProfile live) {
-        try {
-            state.recordLiveProfile(username, live, Instant.now());
-        } catch (Exception failure) {
-            if (claimLogWindow(lastWriteFailureLogAt)) {
-                logger.log(Level.WARNING, "Could not persist auth proxy login cache", failure);
-            }
-        }
+    ProxyIdentityClient.LoginProfile fallback(String username, Exception failure) throws Exception {
+        if (!cacheEnabled || !ProxyIdentityClient.isServiceUnavailable(failure)) throw failure;
+        var cached = state.offlineProfile(username, maxStale, botPolicy);
+        if (cached == null) throw failure;
+        logFallback();
+        return cached;
     }
 
     private void logFallback() {

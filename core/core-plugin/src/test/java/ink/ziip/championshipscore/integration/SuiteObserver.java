@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagSession;
 import ink.ziip.championshipscore.games.tgttos.runtime.TGTTOSSession;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
+import ink.ziip.championshipscore.spi.game.world.RemoteWorldReservation.Route;
 
 import org.bukkit.*;
 import org.bukkit.command.*;
@@ -567,6 +568,14 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
             }
             case "mode" -> {
                 return core.getDailyManager().serverMode().name();
+            }
+            case "released" -> {
+                if (args.length != 2 || !Set.of("bingo", "minehunt").contains(args[1]))
+                    throw new IllegalArgumentException("Unknown Worker slot");
+                var remote = core.getRemoteWorldManager();
+                var route = new Route(remote.workerId(), args[1]);
+                return remote.slotAvailable(args[1])
+                        && core.getGameManager().remoteWorlds().scheduler().available(route);
             }
             case "free" -> {
                 var game = GameTypeEnum.fromCommand(args[1]);

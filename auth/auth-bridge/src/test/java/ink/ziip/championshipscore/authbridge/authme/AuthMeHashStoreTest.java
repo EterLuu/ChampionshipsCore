@@ -20,6 +20,7 @@ class AuthMeHashStoreTest {
     private static final String NEXT = "$2a$12$" + "b".repeat(53);
     private final UUID id = UUID.randomUUID();
     private final Map<String, PlayerAuth> rows = new HashMap<>();
+    private boolean interruptSave;
     private final DataSource data =
             (DataSource)
                     Proxy.newProxyInstance(
@@ -31,6 +32,7 @@ class AuthMeHashStoreTest {
                                         case "isAuthAvailable" -> rows.containsKey(args[0]);
                                         case "getAllAuths" -> List.copyOf(rows.values());
                                         case "saveAuth" -> {
+                                            if (interruptSave) throw new SimulatedCrash();
                                             PlayerAuth row = (PlayerAuth) args[0];
                                             yield rows.putIfAbsent(row.getNickname(), row) == null;
                                         }
@@ -46,7 +48,35 @@ class AuthMeHashStoreTest {
                                         case "invalidateCache" -> null;
                                         default -> throw new AssertionError(method);
                                     });
-    private final AuthMeHashStore store = new AuthMeHashStore(data);
+    @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory;
+    private AuthMeHashStore store;
+
+    @org.junit.jupiter.api.BeforeEach
+    void openStore() {
+        store = new AuthMeHashStore(data, directory.resolve("replacement.json"));
+    }
+
+    private static final class SimulatedCrash extends Error {}
+
+    @Test
+    void interruptedReplacementRestoresOriginalRowBeforeMigrationRetry() {
+        store.provision("User", HASH, id);
+        var target = UUID.randomUUID();
+        var migration = List.of(new AuthMeHashStore.UuidMigration("User", id, target));
+        interruptSave = true;
+        assertThrows(SimulatedCrash.class, () -> store.migrateUuids(migration));
+        assertTrue(rows.isEmpty());
+        assertTrue(java.nio.file.Files.exists(directory.resolve("replacement.json")));
+
+        interruptSave = false;
+        openStore();
+        assertEquals(id, rows.get("user").getUuid());
+        assertEquals(HASH, rows.get("user").getPassword().getHash());
+        assertEquals(new AuthMeHashStore.ReconcileResult(1, 1, 0), store.migrateUuids(migration));
+        assertEquals(target, rows.get("user").getUuid());
+        assertEquals(HASH, rows.get("user").getPassword().getHash());
+        assertFalse(java.nio.file.Files.exists(directory.resolve("replacement.json")));
+    }
 
     @Test
     void provisionsUpdatesRenamesAndRemovesIdempotently() {

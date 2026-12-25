@@ -178,7 +178,8 @@ class TeamTracker {
 // Zero-IPC intra-team coordination blackboard shared ONLY among teammates of one
 // pure-bot squad inside the same Node worker process.
 class SquadBlackboard {
-  constructor(scopeKey) {
+  constructor(scopeKey, clock = null) {
+    this.clock = clock;
     this.scopeKey = String(scopeKey || 'local:default');
     this.members = new Map();     // botId -> { name, seat, alive, role, position, hp, updatedTick }
     this.claims = new Map();      // resourceKey -> { owner, expiresTick }
@@ -205,7 +206,11 @@ class SquadBlackboard {
       this.registerMember(botId, patch);
       return;
     }
+    if (patch.alive === false || (!existing.spectator && patch.spectator)) {
+      this.releaseAll(botId);
+    }
     Object.assign(existing, patch);
+    if (patch.tick != null) existing.updatedTick = this.clock?.() ?? patch.tick;
   }
 
   removeMember(botId) {
@@ -234,6 +239,7 @@ class SquadBlackboard {
   }
 
   claim(key, botId, ttlTicks = 40, tick = 0) {
+    tick = this.clock?.() ?? tick;
     const existing = this.claims.get(key);
     if (existing && existing.expiresTick > tick && existing.owner !== botId) return false;
     this.claims.set(key, { owner: botId, expiresTick: tick + ttlTicks });
@@ -241,6 +247,7 @@ class SquadBlackboard {
   }
 
   ownerOf(key, tick = 0) {
+    tick = this.clock?.() ?? tick;
     const existing = this.claims.get(key);
     if (!existing || existing.expiresTick <= tick) {
       this.claims.delete(key);
@@ -262,6 +269,7 @@ class SquadBlackboard {
   }
 
   reportEngagement(botId, targetId, tick = 0, ttlTicks = 30) {
+    tick = this.clock?.() ?? tick;
     if (targetId == null) {
       this.engagements.delete(botId);
       return;
@@ -270,6 +278,7 @@ class SquadBlackboard {
   }
 
   attackersOn(targetId, excludeBotId, tick = 0) {
+    tick = this.clock?.() ?? tick;
     let count = 0;
     for (const [botId, entry] of this.engagements) {
       if (entry.expiresTick <= tick) {
@@ -320,12 +329,14 @@ class SquadBlackboard {
   }
 
   publishCallout(channel, key, value, author, tick = 0, ttlTicks = 120) {
+    tick = this.clock?.() ?? tick;
     let bucket = this.callouts.get(channel);
     if (!bucket) this.callouts.set(channel, bucket = new Map());
     bucket.set(key, { value, author, tick, expiresTick: tick + ttlTicks });
   }
 
   getCallout(channel, key, tick = 0) {
+    tick = this.clock?.() ?? tick;
     const bucket = this.callouts.get(channel);
     const entry = bucket?.get(key);
     if (!entry) return null;
@@ -337,6 +348,7 @@ class SquadBlackboard {
   }
 
   getCallouts(channel, tick = 0) {
+    tick = this.clock?.() ?? tick;
     const bucket = this.callouts.get(channel);
     if (!bucket) return new Map();
     const active = new Map();
@@ -350,6 +362,30 @@ class SquadBlackboard {
   clearCallouts(channel) {
     if (channel) this.callouts.delete(channel);
     else this.callouts.clear();
+  }
+
+  observeStage(botId, transition) {
+    const member = this.members.get(botId);
+    if (!member) return;
+    if (transition.to === 'END' || transition.to === 'WAITING' || transition.to === 'VOTING') {
+      if (member.preparation === this.preparation) member.finished = true;
+      return;
+    }
+    if (transition.to !== 'PREPARATION') return;
+    const key = JSON.stringify([transition.game, transition.map, transition.round]);
+    // A returning member can start another match on the very same map.
+    // Track visited stages so a delayed LOADING frame cannot roll back a
+    // teammate that has already entered PREPARATION.
+    if (this.preparation?.key !== key || (member.finished && member.preparation === this.preparation)) {
+      this.preparation = { key, stages: new Set() };
+    }
+    const stage = transition.stage ?? transition.to;
+    if (!this.preparation.stages.has(stage)) {
+      this.preparation.stages.add(stage);
+      this.resetMatchState();
+    }
+    member.preparation = this.preparation;
+    member.finished = false;
   }
 
   resetMatchState() {

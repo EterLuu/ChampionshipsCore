@@ -73,7 +73,11 @@ class MineHuntWorkerRuntimeTest {
                 "world-1",
                 MatchRunMode.DAILY,
                 0,
-                "config",
+                UUID.nameUUIDFromBytes(
+                                (MineHuntSettings.defaults().toString()
+                                                + WorldBorderSpec.defaults(GameType.MINEHUNT))
+                                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                        .toString(),
                 new MineHuntManifestPayload(
                         MineHuntSettings.defaults(), Set.of(runner), Set.of(hunter), messages),
                 WorldBorderSpec.defaults(GameType.MINEHUNT),
@@ -163,7 +167,7 @@ class MineHuntWorkerRuntimeTest {
         arrived.add(hunter);
         assertFalse(arrivals.ready());
         arrived.add(runner);
-        assertTrue(arrivals.ready());
+        assertFalse(arrivals.ready(), "historical receipts do not imply live placement");
     }
 
     @Test
@@ -277,5 +281,17 @@ class MineHuntWorkerRuntimeTest {
         order.verify(game).result(result);
         order.verify(scheduler).runGlobalLater(any(), eq(200L));
         verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void workerRejectsMismatchedSettingsHash() {
+        var original = manifest();
+        var host = mock(WorkerMatchSession.class);
+        var incoming = mock(MatchManifest.class);
+        when(incoming.worldBorder()).thenReturn(original.worldBorder());
+        when(incoming.runMode()).thenReturn(MatchRunMode.DAILY);
+        when(incoming.configHash()).thenReturn("stale");
+        when(host.manifest()).thenReturn(incoming);
+        assertFalse(new MineHuntWorkerRuntime(original).prepare(host));
     }
 }

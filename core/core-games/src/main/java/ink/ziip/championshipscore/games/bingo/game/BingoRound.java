@@ -241,7 +241,7 @@ public final class BingoRound {
                             team.getName(),
                             team.getColorName(),
                             BingoTeamAdapter.color(team).asHexString(),
-                            List.copyOf(team.getMembers())));
+                            BingoTeamAdapter.canonicalMembers(team)));
             for (UUID member : team.getMembers())
                 if (participants.putIfAbsent(member, id) != null)
                     throw new IllegalArgumentException(

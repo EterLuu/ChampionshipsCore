@@ -278,6 +278,7 @@ class PublicChatModerationTest {
         ScoreMessages.PLACEHOLDER_SPECTATOR = "旁观";
         var listener = allocate(PlayerListener.class);
         set(listener, "plugin", plugin);
+        set(listener, "chat", new java.util.concurrent.ConcurrentHashMap<>());
         for (boolean dailyMode : new boolean[] {false, true}) {
             set(
                     daily,
@@ -288,6 +289,7 @@ class PublicChatModerationTest {
             for (boolean teamed : new boolean[] {false, true}) {
                 teams.team = teamed ? new TestTeam(player) : null;
                 var event = chat();
+                listener.cacheChat(player);
                 listener.onPlayerChat(event);
                 String rendered =
                         PlainTextComponentSerializer.plainText()
@@ -306,6 +308,8 @@ class PublicChatModerationTest {
                         rendered);
                 chatPermissions = Set.of("cc.admin");
                 AsyncChatEvent adminEvent = chat(player, Component.text("&c&l&nhello"));
+                listener.cacheChat(player);
+                chatPermissions = Set.of();
                 listener.onPlayerChat(adminEvent);
                 Component adminLine =
                         adminEvent

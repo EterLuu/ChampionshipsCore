@@ -52,15 +52,18 @@ class VerificationPickaxe {
   }
 
   start(position, room, origin) {
-    this.cancel();
-    if (room !== 'WAREHOUSE' && room !== 'JOINT') return false;
-    const slot = this.pickSlot(room);
-    if (slot < 0) return false;
+    const slot = room === 'WAREHOUSE' || room === 'JOINT' ? this.pickSlot(room) : -1;
+    if (slot < 0) { this.cancel(); return false; }
     const pos = new Vec3(position.x, position.y, position.z);
     const block = this.movement.getBlock(pos);
-    if (!block?.diggable || (room === 'JOINT' && block.name !== 'gray_concrete')) return false;
     const tool = prop(this.state.hotbar[slot]);
-    this.target = { pos, slot, tool, stateId: block.stateId, reach: room === 'JOINT' ? 7 : 4.5,
+    const target = this.target;
+    if (target?.room === room && target.pos.equals(pos) && target.slot === slot
+        && target.world === this.movement.worldName && target.tool === tool
+        && target.stateId === block?.stateId && block?.diggable && this.state.heldSlot === slot) return true;
+    this.cancel();
+    if (!block?.diggable || (room === 'JOINT' && block.name !== 'gray_concrete')) return false;
+    this.target = { pos, room, slot, tool, stateId: block.stateId, reach: room === 'JOINT' ? 7 : 4.5,
       world: this.movement.worldName };
     if (room === 'JOINT' && this.movement.player) {
       const lane = origin ?? new Vec3(Math.round(pos.x / 256) * 256, 80, 0);

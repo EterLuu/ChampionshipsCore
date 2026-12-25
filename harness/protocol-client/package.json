@@ -19,6 +19,7 @@
     "suite:faults": "node src/suite-cli.js --suite=faults",
     "suite:four-teams": "node src/suite-cli.js --suite=four-teams",
     "suite:eight-teams": "node src/suite-cli.js --suite=eight-teams",
+    "suite:sixteen-teams": "node src/suite-cli.js --suite=sixteen-teams",
     "suite:extreme-rosters": "node src/suite-cli.js --suite=extreme-rosters",
     "observer": "node src/build-observer.js"
   },

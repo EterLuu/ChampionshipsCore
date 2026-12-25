@@ -9,6 +9,24 @@ import java.util.stream.IntStream;
 
 class CodyWaveTest {
     @Test
+    void disconnectedHolderLeavesOnlyItsBasinOpenToMeteorInfection() {
+        var a = List.of(UUID.randomUUID(), UUID.randomUUID());
+        var b = List.of(UUID.randomUUID(), UUID.randomUUID());
+        var wave = new CodyWave();
+        wave.start(List.of(a, b));
+        var local = a.stream().filter(id -> !wave.holds(id)).findFirst().orElseThrow();
+        var remote = b.stream().filter(id -> !wave.holds(id)).findFirst().orElseThrow();
+        wave.remove(wave.holders().getFirst());
+        var holder = wave.holders().getFirst();
+        for (int i = 0; i < CodyWave.IMMUNITY; i++) wave.tick();
+        assertFalse(wave.infect(remote));
+        assertFalse(wave.pass(holder, local, false));
+        assertFalse(wave.transferInfection(holder, local));
+        assertTrue(wave.holds(holder));
+        assertTrue(wave.infect(local));
+    }
+
+    @Test
     void crowdedBasinCapsInfectionAfterPass() {
         var roster = IntStream.range(0, 64).mapToObj(i -> new UUID(0, i)).toList();
         var wave = new CodyWave();

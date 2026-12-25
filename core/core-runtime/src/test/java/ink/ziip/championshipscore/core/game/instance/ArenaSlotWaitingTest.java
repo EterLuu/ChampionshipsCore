@@ -141,15 +141,32 @@ class ArenaSlotWaitingTest {
         try (var f = new Fixture()) {
             set(f.area, "gameStageEnum", GameStageEnum.LOADING);
             assertTrue(f.area.recovery().rejoin(f.player));
-            assertEquals(1, f.modeChanges);
+            assertEquals(0, f.modeChanges);
             assertEquals(0, f.teleports);
             f.connected = false;
             assertFalse(f.area.recovery().rejoin(f.player));
             f.connected = true;
             f.manager.owner = null;
             assertFalse(f.area.recovery().rejoin(f.player));
-            assertEquals(1, f.modeChanges);
+            assertEquals(0, f.modeChanges);
             assertEquals(0, f.teleports);
+        }
+    }
+
+    @Test
+    void introductionCannotApplyModeWhenTeleportIsCancelledOrRedirected() throws Exception {
+        for (boolean cancelled : List.of(false, true)) {
+            try (var f = new Fixture()) {
+                set(f.area, "gameStageEnum", GameStageEnum.PREPARATION);
+                f.area.introducing = true;
+                f.teleportAllowed = !cancelled;
+                f.onTeleport =
+                        () -> {
+                            if (!cancelled) f.playerWorld = world("wrong");
+                        };
+                assertTrue(f.area.recovery().rejoin(f.player));
+                assertEquals(0, f.modeChanges);
+            }
         }
     }
 
@@ -228,6 +245,7 @@ class ArenaSlotWaitingTest {
                 mockStatic(PlayerStateService.class);
         boolean managed, flying, allowFlight;
         World playerWorld = arena;
+        boolean teleportAllowed = true;
         int teleports, modeChanges;
         Runnable onTeleport = () -> {};
         boolean connected = true;
@@ -260,7 +278,7 @@ class ArenaSlotWaitingTest {
                                         playerWorld = ((Location) a[0]).getWorld();
                                         teleports++;
                                         onTeleport.run();
-                                        yield true;
+                                        yield teleportAllowed;
                                     }
                                     default -> null;
                                 });

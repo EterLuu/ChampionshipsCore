@@ -166,6 +166,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             tick = 0;
             ending = false;
             recovery.resetParticipants();
+            var reserved = new HashSet<org.bukkit.util.Vector>();
             for (UUID id : round.seats().keySet()) {
                 Player player = Bukkit.getPlayer(id);
                 if (player == null) {
@@ -174,7 +175,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                 }
                 collisionBefore.put(id, player.isCollidable());
                 player.setCollidable(false);
-                spawn(player, false);
+                spawn(player, false, reserved);
                 player.sendMessage(
                         LegacyText.component(
                                 FrostbiteMessages.FROSTBITE_ARENA
@@ -270,11 +271,8 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         tick++;
         pickups.forEach(point -> point.display().tick(tick));
         if (pendingRespawns != null && !pendingRespawns.isEmpty()) {
-            var it = pendingRespawns.entrySet().iterator();
-            while (it.hasNext()) {
-                var entry = it.next();
+            for (var entry : Map.copyOf(pendingRespawns).entrySet()) {
                 if (entry.getValue() > tick) continue;
-                it.remove();
                 respawn(entry.getKey());
             }
         }
@@ -353,11 +351,12 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         }
         for (var it = avalancheClouds.entrySet().iterator(); it.hasNext(); ) {
             var entry = it.next();
+            if (!ownerActive(entry.getValue().owner())) entry.getValue().entity().remove();
             if (!entry.getValue().entity().isValid()) it.remove();
         }
         abilities().tickProps();
         for (Zone zone : List.copyOf(zones)) {
-            if (zone.until <= tick) {
+            if (zone.until <= tick || !ownerActive(zone.owner)) {
                 abilities().removeZone(zone);
                 continue;
             }
@@ -407,9 +406,9 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                             "games.FrostbiteFrenzy.environment-death",
                             CoreMessages.formatPlayerName(plugin, victimPlayer)));
         }
+        abilities().removeOwnedProps(victim);
         if (victimPlayer == null) return;
         clearCombat(victimPlayer);
-        abilities().removeOwnedProps(victim);
         String killerLabel =
                 killer == null
                         ? MessageConfig.codeText("games.FrostbiteFrenzy.death-sub-env")
@@ -456,7 +455,12 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
     private void respawn(UUID id) {
         Player p = Bukkit.getPlayer(id);
         if (p == null) return;
-        spawn(p, true);
+        var expected = round;
+        if (!spawn(p, true)) return;
+        if (round == expected
+                && p.getGameMode() == GameMode.ADVENTURE
+                && isGameplayParticipant(p)
+                && !slot.isManagedSpectator(p)) pendingRespawns.remove(id);
     }
 
     private void announceRespawn(Player p) {
@@ -493,7 +497,11 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         respawnGlow.show(viewer, targets, 60L);
     }
 
-    private void spawn(Player p, boolean heat) {
+    private boolean spawn(Player p, boolean heat) {
+        return spawn(p, heat, null);
+    }
+
+    private boolean spawn(Player p, boolean heat, Set<org.bukkit.util.Vector> reserved) {
         int a = arena(p.getUniqueId());
         List<Location> candidates = new ArrayList<>(roundSpawns.get(a));
         Collections.shuffle(candidates, random);
@@ -508,7 +516,9 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         Location selected = null;
         double best = -1;
         for (Location candidate : candidates) {
-            if (!safe(candidate)) continue;
+            if (!safe(candidate)
+                    || reserved != null && reserved.contains(candidate.toVector().toBlockVector()))
+                continue;
             double nearest =
                     enemies.stream()
                             .mapToDouble(e -> e.distanceSquared(candidate))
@@ -520,17 +530,26 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                 selected = candidate;
             }
         }
+        if (selected == null && reserved != null && slot.hasCapacityOverride()) {
+            return spawn(p, heat);
+        }
         if (selected == null)
             throw new IllegalStateException(
                     MessageConfig.codeText("games.FrostbiteFrenzy.no-safe-spawn"));
         Location destination = selected.clone();
+        if (reserved != null) reserved.add(selected.toVector().toBlockVector());
+        var equipped = new java.util.concurrent.atomic.AtomicBoolean();
         respawns.restore(
                 p,
                 () -> {
                     return teleport(p, destination);
                 },
                 GameMode.ADVENTURE,
-                () -> equipSpawn(p, heat));
+                () -> {
+                    equipSpawn(p, heat);
+                    equipped.set(true);
+                });
+        return equipped.get();
     }
 
     private void equipSpawn(Player p, boolean heat) {
@@ -704,14 +723,13 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         useCooldown.remove(id);
         supplyHints.clear(id);
         fullPickupHintAt.remove(id);
-        for (Zone zone : List.copyOf(zones))
-            if (zone.owner.equals(id)) abilities().removeZone(zone);
-        for (AvalancheCloud cloud : List.copyOf(avalancheClouds.values())) {
-            if (cloud.owner().equals(id)) {
-                cloud.entity().remove();
-                avalancheClouds.remove(cloud.entity().getUniqueId());
-            }
-        }
+    }
+
+    boolean ownerActive(UUID id) {
+        return round != null
+                && round.active(id)
+                && isGameplayParticipant(id)
+                && (pendingRespawns == null || !pendingRespawns.containsKey(id));
     }
 
     private void stopRuntime() {

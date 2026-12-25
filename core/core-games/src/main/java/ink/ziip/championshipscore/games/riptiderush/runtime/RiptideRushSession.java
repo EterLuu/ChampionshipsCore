@@ -407,8 +407,10 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
     }
 
     synchronized void eliminateBatch(
-            @NotNull Collection<UUID> candidates, @NotNull String reason, boolean announce) {
-        courseTick.eliminateBatch(candidates, reason, announce);
+            @NotNull Collection<UUID> candidates,
+            @NotNull EliminationCause cause,
+            boolean announce) {
+        courseTick.eliminateBatch(candidates, cause, announce);
     }
 
     @Override
@@ -583,10 +585,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
         event.setDroppedExp(0);
         event.getDrops().clear();
         if (stage == GameStageEnum.PROGRESS)
-            eliminateBatch(
-                    List.of(player.getUniqueId()),
-                    RiptideRushMessages.RIPTIDE_RUSH_REASON_FELL,
-                    true);
+            eliminateBatch(List.of(player.getUniqueId()), EliminationCause.FELL_IN_WATER, true);
         long epoch = generationEpoch;
         slot.scheduleParticipantRespawn(
                 player,
@@ -616,9 +615,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
         plugin.getVisibilityManager().release(event.getPlayer().getUniqueId(), visibilityOwner);
         if (stage() == GameStageEnum.PROGRESS && !slot.notAreaPlayer(event.getPlayer()))
             eliminateBatch(
-                    List.of(event.getPlayer().getUniqueId()),
-                    RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED,
-                    true);
+                    List.of(event.getPlayer().getUniqueId()), EliminationCause.DISCONNECTED, true);
     }
 
     @Override
@@ -628,10 +625,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
         if (stage == GameStageEnum.PROGRESS || roundLedger.out(player.getUniqueId())) {
             // Reconnect is never an admission path, even if a quit callback was missed.
             if (stage == GameStageEnum.PROGRESS && !roundLedger.out(player.getUniqueId()))
-                eliminateBatch(
-                        List.of(player.getUniqueId()),
-                        RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED,
-                        false);
+                eliminateBatch(List.of(player.getUniqueId()), EliminationCause.DISCONNECTED, false);
             slot.recoveryMechanic().eliminate(player, spectatorSpawn());
         } else if (stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN) {
             teleportPlayerToSpawnPoint(player);

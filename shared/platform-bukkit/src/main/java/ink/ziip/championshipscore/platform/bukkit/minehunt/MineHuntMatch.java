@@ -156,6 +156,14 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
         return rules.hunters().contains(id) && alive(id) && freezeSeconds() > 0;
     }
 
+    public Optional<MineHuntSettlement> stopDecision() {
+        return replay.stop();
+    }
+
+    public Location placedSpawn(UUID id) {
+        return scatter.placedSpawn(id);
+    }
+
     public Location spawn(UUID id) {
         return scatter.spawn(id);
     }

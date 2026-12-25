@@ -37,6 +37,36 @@ test('RCON packets authenticate, execute one command and parse a response', asyn
   assert.equal(await client.execute('cc game test status'), 'ok');
 });
 
+test('RCON assembles large Paper draws and exact packet multiples without including the next reply', async () => {
+  for (const reply of ['x'.repeat(4096), 'x'.repeat(8192), 'x'.repeat(4096) + 'final court']) {
+    const socket = new EventEmitter();
+    socket.destroy = () => {};
+    let commandId;
+    socket.write = packet => {
+      const id = packet.readInt32LE(4);
+      if (packet.readInt32LE(8) === 3) return socket.emit('data', encodePacket(id, 2, ''));
+      if (commandId === undefined) {
+        commandId = id;
+        return socket.emit('data', encodePacket(id, 0, reply.slice(0,4096)));
+      }
+      assert.notEqual(id, commandId);
+      const rest = Buffer.concat([
+        ...(reply.length > 4096 ? [encodePacket(commandId, 0, reply.slice(4096))] : []),
+        encodePacket(id, 0, 'query response'),
+      ]);
+      process.nextTick(() => {
+        socket.emit('data', rest.subarray(0, 3));
+        socket.emit('data', rest.subarray(3));
+      });
+    };
+    const client = new RconClient({ password: 'secret', timeoutMs: 1000,
+      netImpl: { createConnection: () => socket } });
+    const result = client.execute('ccprobe draw battlebox');
+    socket.emit('connect');
+    assert.equal(await result, reply);
+  }
+});
+
 test('Core command construction keeps single and event syntax aligned with Core', () => {
   assert.equal(commandForStart({
     coreSessionMode: 'single', coreGame: 'tntrun', coreMap: 'trial', coreProfile: 'idle',

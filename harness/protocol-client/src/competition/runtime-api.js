@@ -1,3 +1,4 @@
+const { setTimeout: delay } = require('node:timers/promises');
 const crypto = require('node:crypto');
 
 const MANIFEST_PATH = '/api/internal/bots/runtime/manifest';
@@ -5,6 +6,14 @@ const CREDENTIALS_PATH = '/api/internal/bots/runtime/credentials';
 const OUTBOX_STATUS_PATH = '/api/internal/bots/runtime/outbox-status';
 const DEACTIVATE_PATH = '/api/internal/bots/runtime/deactivate';
 const HEARTBEAT_PATH = '/api/internal/bots/runtime/heartbeat';
+
+function confirmedDisabled(status, { deploymentId, usernames }) {
+  if (!status || (status.deploymentId && status.deploymentId !== deploymentId)) return false;
+  if (status.credentialsActive === true || status.disabled === false) return false;
+  return status.credentialsActive === false || status.disabled === true
+    || (Array.isArray(status.disabled) && !!usernames?.length
+      && usernames.every(name => status.disabled.includes(name)));
+}
 
 function required(value, name) {
   if (!value) throw new Error(`Missing required configuration: ${name}`);
@@ -39,7 +48,7 @@ class BotRuntimeApiClient {
     this.fetchImpl = fetchImpl;
   }
 
-  async request(method, requestPath, payload = null) {
+  async request(method, requestPath, payload = null, { signal, usernames } = {}) {
     const bodyText = payload == null ? '' : JSON.stringify(payload);
     const timestamp = String(Date.now());
     const requestId = crypto.randomUUID();
@@ -56,11 +65,17 @@ class BotRuntimeApiClient {
       method,
       headers,
       body: payload == null ? undefined : bodyText,
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs),
     });
     if (!response.ok) {
       const err = new Error(`cc-web runtime API ${method} ${requestPath} returned HTTP ${response.status}`);
       err.status = response.status;
+      if (requestPath === DEACTIVATE_PATH && response.status === 409) {
+        try {
+          const status = await response.json();
+          if (confirmedDisabled(status, { ...payload, usernames })) return { ok: true, disabled: true };
+        } catch {}
+      }
       throw err;
     }
     return response.json();
@@ -89,7 +104,7 @@ class BotRuntimeApiClient {
         eventName: squad.championshipTitle || squad.eventName || data.eventName || null,
         lifecycleStatus: squad.lifecycleStatus || data.lifecycleStatus || null,
         changedAt: squad.changedAt || data.changedAt || null,
-        rosterConfirmed: squad.rosterConfirmed !== false,
+        rosterConfirmed: squad.rosterConfirmed === true,
         rosterFingerprint: squad.rosterFingerprint || null,
         teamId,
         teamSlot: squad.teamSlot ?? null,
@@ -165,55 +180,54 @@ class BotRuntimeApiClient {
       }
     }
 
-    const pendingOutboxIds = Array.isArray(data?.pendingOutboxIds)
-      ? data.pendingOutboxIds.map(String)
-      : data?.outboxCursor
-        ? [String(data.outboxCursor)]
-        : [];
+    const outboxCursor = data?.maxOutboxId ?? data?.outboxCursor;
+    const pendingOutboxIds = Array.isArray(data?.pendingOutboxIds) ? data.pendingOutboxIds.map(String) : [];
+    if (!pendingOutboxIds.length && outboxCursor != null && outboxCursor !== '') {
+      pendingOutboxIds.push(String(outboxCursor));
+    }
     return {
       deploymentId: data?.deploymentId || resolvedDeploymentId,
       credentials,
       pendingOutboxIds,
-      outboxAcknowledged:
-        data?.outboxSynced === true
-        || data?.outboxAcknowledged === true
-        || (pendingOutboxIds.length === 0 && data?.outboxSynced !== false),
+      outboxCursor,
+      outboxAcknowledged: data?.outboxSynced !== false && (
+        data?.outboxSynced === true || data?.outboxAcknowledged === true
+        || (data?.outboxAcknowledged !== false && !pendingOutboxIds.length && outboxCursor == null)
+      ),
     };
   }
 
-  async waitForOutboxAck({ pendingOutboxIds, outboxCursor, timeoutMs = 20000, pollMs = 1500 }) {
-    const ids = Array.isArray(pendingOutboxIds) && pendingOutboxIds.length
-      ? pendingOutboxIds.map(String)
-      : outboxCursor
-        ? [String(outboxCursor)]
-        : [];
-    if (!ids.length) {
-      return { acknowledged: true, mode: 'no-pending-outbox' };
-    }
+  async waitForOutboxAck({ pendingOutboxIds, outboxCursor, maxOutboxId, signal, timeoutMs = 20000, pollMs = 1500 }) {
+    const cursor = maxOutboxId ?? outboxCursor;
+    const ids = pendingOutboxIds?.length ? pendingOutboxIds.map(String)
+      : cursor != null && cursor !== '' ? [String(cursor)] : [];
+    // Never submit an empty batch (the server can acknowledge it vacuously).
+    // Missing cursor is a provisioning failure subject to supervisor backoff.
+    if (!ids.length) throw new Error('AuthBridge acknowledgement missing outbox cursor');
     const deadline = Date.now() + timeoutMs;
     let remaining = ids;
     while (Date.now() < deadline) {
-      const res = await this.request('POST', OUTBOX_STATUS_PATH, { outboxIds: remaining });
+      const res = await this.request('POST', OUTBOX_STATUS_PATH, { outboxIds: remaining }, { signal });
       if (res?.allAcknowledged === true || res?.acknowledged === true) {
         return { acknowledged: true, mode: 'outbox-ack' };
       }
       if (Array.isArray(res?.pendingIds) && res.pendingIds.length) {
         remaining = res.pendingIds.map(String);
       }
-      await new Promise(r => setTimeout(r, pollMs));
+      await delay(Math.min(pollMs, deadline - Date.now()), undefined, { signal });
     }
     throw new Error(`Timed out waiting for AuthBridge outbox acknowledgement (${remaining.join(',')})`);
   }
 
-  async deactivateCredentials({ deploymentId, eventId, teamId, runnerId }) {
+  async deactivateCredentials({ deploymentId, eventId, teamId, runnerId, usernames }) {
     const resolvedDeploymentId = deploymentId || `${eventId}:${teamId}`;
     const body = runnerId
       ? { deploymentId: resolvedDeploymentId, runnerId }
       : { deploymentId: resolvedDeploymentId };
     try {
-      return await this.request('POST', DEACTIVATE_PATH, body);
+      return await this.request('POST', DEACTIVATE_PATH, body, { usernames });
     } catch (err) {
-      if (err.status === 404 || err.status === 409) {
+      if (err.status === 404) {
         return { ok: true, skipped: true, status: err.status };
       }
       throw err;
@@ -228,6 +242,7 @@ class BotRuntimeApiClient {
 module.exports = {
   BotRuntimeApiClient,
   signRequest,
+  confirmedDisabled,
   MANIFEST_PATH,
   CREDENTIALS_PATH,
   OUTBOX_STATUS_PATH,

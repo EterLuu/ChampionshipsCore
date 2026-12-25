@@ -119,4 +119,19 @@ class BattleBoxWoolTest {
             match = new BattleBoxMatch(0, right, left, BattleBoxGeometry.from(config));
         }
     }
+
+    @Test
+    void ninthWoolSurvivesSameTickBreak() throws Exception {
+        var f = new Fixture();
+        Arrays.fill(f.blocks, Material.RED_WOOL);
+        f.blocks[8] = Material.AIR;
+        assertFalse(f.match.latch(f.match.countWool()));
+        f.blocks[8] = Material.RED_WOOL;
+        assertTrue(f.match.latch(f.match.countWool()));
+        assertTrue(f.match.isFinished());
+        f.blocks[0] = Material.AIR;
+        assertEquals(8, f.match.countWool().right());
+        assertEquals(new BattleBoxMatch.WoolCount(9, 0), f.match.settlementFloor());
+        assertFalse(f.match.latch(new BattleBoxMatch.WoolCount(0, 9)));
+    }
 }

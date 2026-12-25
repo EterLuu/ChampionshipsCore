@@ -3,12 +3,15 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { fork } = require('node:child_process');
-const { BotRuntimeApiClient } = require('./runtime-api');
+const { setTimeout: delay } = require('node:timers/promises');
+const { controlTimeoutMs, checkPidFile, removeStaleSocket } = require('./control');
+const { BotRuntimeApiClient, confirmedDisabled } = require('./runtime-api');
 const { SQUAD_STATES, SquadLifecycleStateMachine } = require('./state-machine');
 const { FINALE_GAMES } = require('../packets');
 
 function isBotActivelyInFinale(bot) {
-  if (!bot) return false;
+  if (!bot || bot.active === false || bot.loggedIn === false) return false;
+  if (bot.participant === true && (bot.finale === true || FINALE_GAMES.has(String(bot.game).toLowerCase()))) return true;
   const game = String(bot.game || '').toLowerCase();
   return FINALE_GAMES.has(game)
     && bot.role === 'PLAYER'
@@ -25,19 +28,21 @@ function isSquadActivelyInFinale(entry) {
   );
 }
 
+function activeBots(entry) {
+  return (entry.status?.bots || []).filter(b => b.active !== false && b.loggedIn !== false);
+}
+
 function isSquadExplicitNonParticipant(entry) {
-  return Boolean(
-    entry && !entry.hibernated && !entry.draining
-    && Array.isArray(entry.status?.bots)
-    && entry.status.bots.some(b => b.finale === true && b.participant === false),
-  );
+  if (!entry || entry.hibernated || entry.draining) return false;
+  const bots = activeBots(entry);
+  return bots.length > 0 && bots.every(b => b.finale === true && b.participant === false);
 }
 
 function isSquadNonParticipatingForFinale(entry) {
   if (!entry || entry.hibernated || entry.draining || isSquadActivelyInFinale(entry)) return false;
-  const bots = entry.status?.bots;
+  const bots = activeBots(entry);
   if (!Array.isArray(bots) || bots.length === 0) return false;
-  return bots.every(b => (
+  return bots.every(b => b.participant !== true && (
     b.stage === 'SCHEDULE_COUNTDOWN'
     || String(b.game || '').toLowerCase() === 'event'
     || b.role === 'SPECTATOR'
@@ -48,7 +53,7 @@ function isSquadNonParticipatingForFinale(entry) {
 
 function isSquadInNonFinaleActivity(entry) {
   if (!entry || entry.hibernated || entry.draining) return false;
-  const bots = entry.status?.bots;
+  const bots = activeBots(entry);
   if (!Array.isArray(bots) || bots.length === 0) return false;
   return bots.some(b => {
     if (b.phase === 'VOTING') return true;
@@ -71,9 +76,14 @@ function sanitizeRunnerId(raw) {
   return cleaned || 'cc-bot-fleet';
 }
 
+function desired(squad) {
+  return squad?.rosterConfirmed === true && ['ONLINE', 'STANDBY'].includes(squad.desiredState)
+    && squad.members?.length > 0;
+}
+
 function squadSignature(squad) {
   const members = (squad.members || []).map(m => `${m.username}:${m.skillTier}`).join(',');
-  return `${squad.changedAt || ''}|${squad.rosterFingerprint || ''}|${members}`;
+  return `${squad.voteAbstain === true}|${squad.changedAt || ''}|${squad.rosterFingerprint || ''}|${members}`;
 }
 
 function safeSend(child, payload, onError) {
@@ -116,6 +126,9 @@ class FleetSupervisor {
       reconnectDelayMs: Number(config.reconnectDelayMs) || 3000,
       intervalMs: Number(config.intervalMs) || 1200,
       drainTimeoutMs: Number(config.drainTimeoutMs) || 15000,
+      shutdownTimeoutMs: 30000,
+      workerStartupTimeoutMs: 15000,
+      drainStaggerMs: 80,
       launchConcurrency: Number(config.launchConcurrency) || 4,
       finaleHibernateHoldMs: Number(config.finaleHibernateHoldMs) || 3000,
       workerMaxOldSpaceMb: Number(config.workerMaxOldSpaceMb) || 160,
@@ -130,10 +143,13 @@ class FleetSupervisor {
     this.lifecycle = new SquadLifecycleStateMachine('fleet', SQUAD_STATES.IDLE);
     this.squads = new Map();
     this.pendingDeactivations = new Set();
-    this.finaleActiveSince = null;
+    this.revocations = new Map();
+    this.revocationRequests = new Map();
+    this.generation = 0;
+    this.drainEpoch = 0;
+    this.connections = new Set();
     this.lastManifest = null;
     this.lastError = null;
-    this.reconciling = false;
     this.stopping = false;
     this.pollTimer = null;
     this.heartbeatTimer = null;
@@ -141,13 +157,16 @@ class FleetSupervisor {
   }
 
   async start() {
-    this.stopping = false;
+    checkPidFile(this.config.pidFile);
+    if (this.config.controlSocket) await this.startControlServer(this.config.controlSocket);
+    if (this.stopping) {
+      this.server?.close();
+      return;
+    }
     if (this.config.pidFile) {
       fs.mkdirSync(path.dirname(this.config.pidFile), { recursive: true });
       fs.writeFileSync(this.config.pidFile, `${process.pid}\n`);
-    }
-    if (this.config.controlSocket) {
-      await this.startControlServer(this.config.controlSocket);
+      this.ownsPid = true;
     }
     // Schedule periodic reconciliation and heartbeats immediately so slow
     // initial credential provisioning never starves heartbeats or shutdowns.
@@ -162,22 +181,31 @@ class FleetSupervisor {
 
   async startControlServer(socketPath) {
     fs.mkdirSync(path.dirname(socketPath), { recursive: true });
-    try { fs.unlinkSync(socketPath); } catch {}
+    await removeStaleSocket(socketPath);
     this.server = net.createServer(conn => {
+      this.connections.add(conn);
+      conn.once('close', () => this.connections.delete(conn));
+      conn.on('error', () => conn.destroy());
+      conn.setTimeout(5000, () => conn.destroy());
       let buf = '';
       conn.on('data', chunk => {
         buf += chunk.toString('utf8');
+        if (buf.length > 8192) return conn.destroy();
         const nl = buf.indexOf('\n');
         if (nl < 0) return;
         const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
+        conn.removeAllListeners('data');
+        conn.setTimeout(controlTimeoutMs(this.config.drainTimeoutMs, this.config.webRequestTimeoutMs));
         this.handleControlCommand(line)
           .then(res => conn.end(JSON.stringify(res) + '\n'))
           .catch(err => conn.end(JSON.stringify({ ok: false, error: err.message }) + '\n'));
       });
     });
     await new Promise((resolve, reject) => {
-      this.server.once('error', reject);
+      this.server.on('error', err => {
+        this.lastError = err.message;
+        reject(err);
+      });
       this.server.listen(socketPath, () => {
         try { fs.chmodSync(socketPath, 0o600); } catch {}
         resolve();
@@ -200,7 +228,7 @@ class FleetSupervisor {
         return { ok: true, status: this.status() };
       case 'reconcile':
         await this.reconcile();
-        return { ok: true, status: this.status() };
+        return { ok: !this.lastError, lastError: this.lastError, status: this.status() };
       case 'hibernate': {
         const target = payload.squad || payload.key || null;
         if (target) {
@@ -212,7 +240,8 @@ class FleetSupervisor {
           return { ok: true, ...res, status: this.status() };
         }
         const targets = [...this.squads.values()].filter(e => !e.hibernated && !e.draining).map(e => e.key);
-        const results = await Promise.all(targets.map(k => this.hibernateSquad(k, payload.reason || 'manual')));
+        const results = await Promise.all(targets.map((k, i) =>
+          this.hibernateSquad(k, payload.reason || 'manual', i * this.config.drainStaggerMs)));
         return { ok: true, hibernated: targets.filter((_, i) => results[i]), status: this.status() };
       }
       case 'wake': {
@@ -224,7 +253,7 @@ class FleetSupervisor {
         await this.drainAll(false);
         return { ok: true, status: this.status() };
       case 'stop':
-        setImmediate(() => this.stop());
+        setImmediate(() => this.onStop ? this.onStop() : this.stop().catch(err => { this.lastError = err.message; }));
         return { ok: true, stopping: true };
       default:
         return { ok: false, error: `Unknown command: ${cmd}` };
@@ -232,185 +261,206 @@ class FleetSupervisor {
   }
 
   async reconcile() {
-    if (this.reconciling || this.stopping) return;
-    this.reconciling = true;
-    try {
-      if (this.lifecycle.canTransition(SQUAD_STATES.POLLING_ROSTER)) {
-        this.lifecycle.transition(SQUAD_STATES.POLLING_ROSTER, 'manifest-poll');
-      }
-      const manifest = await this.api.fetchManifest();
-      this.lastManifest = {
-        eventId: manifest.eventId,
-        eventName: manifest.eventName,
-        lifecycleStatus: manifest.lifecycleStatus,
-        hasHumanTeams: manifest.hasHumanTeams,
-        desiredState: manifest.desiredState,
-        squadCount: manifest.squads.length,
-        fetchedAt: new Date().toISOString(),
-      };
-      this.lastError = null;
-
-      const byKey = new Map();
-      const desiredOnlineKeys = new Set();
-      const remoteDrainingKeys = new Set();
-      for (const squad of manifest.squads) {
-        const key = squad.deploymentId || `${squad.eventId}:${squad.teamId}`;
-        byKey.set(key, squad);
-        if ((squad.desiredState === 'ONLINE' || squad.desiredState === 'STANDBY') && squad.members.length > 0) {
-          if (this.squads.has(key) || squad.rosterConfirmed !== false) {
-            desiredOnlineKeys.add(key);
-          }
-        } else if (squad.desiredState === 'DRAINING') {
-          remoteDrainingKeys.add(key);
-        }
-      }
-
-      // 1) Process removals and drains FIRST so stop/drain actions are never blocked behind launches.
-      const toDrain = [...this.squads.keys()].filter(key => !desiredOnlineKeys.has(key));
-      await Promise.all(toDrain.map(key => this.drainSquad(key, false, true)));
-
-      // Complete remote DRAINING deployments even if this supervisor cold-restarted with no local worker,
-      // and retry any previously failed deactivation calls.
-      for (const key of remoteDrainingKeys) {
-        if (!this.squads.has(key)) this.pendingDeactivations.add(key);
-      }
-      for (const key of [...this.pendingDeactivations]) {
-        if (desiredOnlineKeys.has(key)) {
-          this.pendingDeactivations.delete(key);
-          continue;
-        }
-        if (typeof this.api.deactivateCredentials === 'function') {
-          try {
-            await this.api.deactivateCredentials({
-              deploymentId: key,
-              runnerId: this.config.runnerId,
-            });
-            this.pendingDeactivations.delete(key);
-          } catch (err) {
-            this.lastError = err.message;
-          }
-        } else {
-          this.pendingDeactivations.delete(key);
-        }
-      }
-
-      // 2) Plan new launches, changed-signature rotations, and childless DEGRADED retries.
-      const launches = [];
-      const now = Date.now();
-      for (const key of desiredOnlineKeys) {
-        const squad = byKey.get(key);
-        if (!squad) continue;
-        const sig = squadSignature(squad);
-        const existing = this.squads.get(key);
-        if (!existing) {
-          launches.push({ key, squad, sig, priorRestarts: 0 });
-        } else if (existing.hibernated) {
-          // Keep hibernated squads dormant until a non-finale event/vote or explicit wake.
-          existing.squad = squad;
-          existing.squadSig = sig;
-        } else if (existing.squadSig !== sig && squad.rosterConfirmed !== false) {
-          const priorRestarts = existing.restarts;
-          await this.drainSquad(key, false, false);
-          launches.push({ key, squad, sig, priorRestarts });
-        } else if (
-          !existing.child
-          && !existing.restartTimer
-          && !existing.launching
-          && !existing.draining
-          && !existing.hibernated
-          && now >= (existing.nextRetryAt || 0)
-        ) {
-          const priorRestarts = existing.restarts;
-          this.squads.delete(key);
-          launches.push({ key, squad, sig, priorRestarts });
-        }
-      }
-
-      await runBounded(launches, this.config.launchConcurrency, async item => {
-        if (this.stopping) return;
-        await this.launchSquad(item.key, item.squad, item.sig, item.priorRestarts);
-      });
-
-      await this.evaluateFinaleHibernation(Date.now());
+    if (this.stopping || this.drainingAll) return;
+    if (this.polling) return this.reconciliation;
+    const epoch = this.drainEpoch;
+    const current = () => !this.stopping && epoch === this.drainEpoch;
+    // Serialize manifest application, but allow a later poll to invalidate a
+    // slow launch while credentials or AuthBridge acknowledgement are pending.
+    const poll = this.applyManifest(current).finally(() => { this.polling = null; });
+    this.polling = poll;
+    this.reconciliation = poll.then(async launches => {
+      await launches?.completion;
+      if (!current()) return;
+      await this.evaluateFinaleHibernation();
       this.refreshFleetState();
-    } catch (err) {
+    }).catch(err => {
       this.lastError = err.message;
-      if (this.lifecycle.canTransition(SQUAD_STATES.DEGRADED)) {
+      if (current() && this.lifecycle.canTransition(SQUAD_STATES.DEGRADED)) {
         this.lifecycle.transition(SQUAD_STATES.DEGRADED, err.message);
       }
-    } finally {
-      this.reconciling = false;
-    }
+    });
+    return this.reconciliation;
   }
 
-  async launchSquad(key, squad, squadSig, priorRestarts = 0) {
-    if (this.stopping) return;
-    const fsm = new SquadLifecycleStateMachine(key, SQUAD_STATES.POLLING_ROSTER);
+  async applyManifest(current) {
+    if (this.lifecycle.canTransition(SQUAD_STATES.POLLING_ROSTER)) {
+      this.lifecycle.transition(SQUAD_STATES.POLLING_ROSTER, 'manifest-poll');
+    }
+    const manifest = await this.api.fetchManifest();
+    if (!current()) return;
+    this.lastManifest = {
+      eventId: manifest.eventId,
+      eventName: manifest.eventName,
+      lifecycleStatus: manifest.lifecycleStatus,
+      hasHumanTeams: manifest.hasHumanTeams,
+      desiredState: manifest.desiredState,
+      squadCount: manifest.squads.length,
+      fetchedAt: new Date().toISOString(),
+    };
+    this.lastError = null;
+    const wanted = new Map();
+    for (const squad of manifest.squads) {
+      const key = squad.deploymentId || `${squad.eventId}:${squad.teamId}`;
+      if (desired(squad)) wanted.set(key, squad);
+      else if (squad.desiredState === 'DRAINING' && !this.squads.has(key)) {
+        this.pendingDeactivations.add(key);
+      }
+    }
+
+    const retiring = [];
+    for (const [key, entry] of this.squads) {
+      const squad = wanted.get(key);
+      if (!squad) {
+        retiring.push(this.drainSquad(key, false, true, retiring.length * this.config.drainStaggerMs));
+      } else if (entry.hibernated) {
+        entry.squad = squad;
+        entry.squadSig = squadSignature(squad);
+      } else if (entry.squadSig !== squadSignature(squad)) {
+        // Retain ownership while rotating. A simultaneous drain must still
+        // find the old credentials, even if another deployment is slow.
+        this.invalidate(entry);
+        entry.rotating = true;
+        const staggerMs = retiring.length * this.config.drainStaggerMs;
+        retiring.push(this.serialize(entry, async () => {
+          await this.closeWorker(entry, false, staggerMs);
+          entry.rotating = false;
+          if (!current() || entry.draining) return;
+          entry.squad = squad;
+          entry.squadSig = squadSignature(squad);
+          entry.nextRetryAt = 0;
+        }));
+      } else {
+        entry.squad = squad;
+      }
+    }
+    await Promise.all(retiring);
+    if (!current()) return;
+    await Promise.all([...this.pendingDeactivations].map(key => this.revoke(key)));
+    if (!current()) return;
+
+    const launches = [];
+    for (const [key, squad] of wanted) {
+      if (this.pendingDeactivations.has(key)) continue;
+      const entry = this.squads.get(key) || this.reserve(key, squad, squadSignature(squad));
+      if (!desired(entry.squad) || entry.child || entry.restartTimer || entry.launching || entry.draining || entry.hibernated
+          || entry.waking || Date.now() < entry.nextRetryAt) continue;
+      entry.launching = true;
+      launches.push({ entry, generation: entry.generation });
+    }
+    return { completion: runBounded(launches, this.config.launchConcurrency, ({ entry, generation }) => {
+      if (current() && this.canLaunch(entry, generation)) return this.startLaunch(entry);
+    }) };
+  }
+
+  reserve(key, squad, squadSig, restarts = 0) {
     const entry = {
-      key,
-      squad,
-      squadSig,
-      lifecycle: fsm,
-      child: null,
-      status: null,
-      restarts: priorRestarts,
-      restartTimer: null,
-      nextRetryAt: 0,
-      launching: true,
-      draining: false,
-      hibernated: false,
-      hibernatedAt: null,
-      hibernatedReason: null,
-      lastError: null,
+      key, squad, squadSig, restarts, generation: ++this.generation,
+      lifecycle: new SquadLifecycleStateMachine(key, SQUAD_STATES.POLLING_ROSTER),
+      child: null, status: null, restartTimer: null, nextRetryAt: 0,
+      launching: false, draining: false, hibernated: false, waking: false,
+      hibernatedAt: null, hibernatedReason: null, lastError: null,
+      transition: Promise.resolve(),
     };
     this.squads.set(key, entry);
-
-    try {
-      fsm.transition(SQUAD_STATES.PROVISIONING_CREDENTIALS, 'request-credentials');
-      const usernames = squad.members.map(m => m.username);
-      const credBundle = await this.api.requestCredentials({
-        deploymentId: squad.deploymentId || key,
-        eventId: squad.eventId,
-        teamId: squad.teamId,
-        usernames,
-        runnerId: this.config.runnerId,
-      });
-      if (!credBundle.outboxAcknowledged) {
-        const ack = await this.api.waitForOutboxAck({
-          pendingOutboxIds: credBundle.pendingOutboxIds,
-          outboxCursor: credBundle.outboxCursor,
-          usernames,
-        });
-        if (!ack || ack.acknowledged !== true) {
-          throw new Error('AuthBridge outbox acknowledgement was not confirmed');
-        }
-      }
-
-      if (entry.draining || this.stopping || this.squads.get(key) !== entry) return;
-      fsm.transition(SQUAD_STATES.CONNECTING, 'spawn-squad-worker');
-      if (this.lifecycle.canTransition(SQUAD_STATES.PROVISIONING_CREDENTIALS)) {
-        this.lifecycle.transition(SQUAD_STATES.PROVISIONING_CREDENTIALS, 'squad-credentials');
-      }
-      if (this.lifecycle.canTransition(SQUAD_STATES.CONNECTING)) {
-        this.lifecycle.transition(SQUAD_STATES.CONNECTING, 'squad-connecting');
-      }
-      entry.launching = false;
-      this.spawnWorker(entry, credBundle.credentials);
-    } catch (err) {
-      entry.launching = false;
-      entry.restarts += 1;
-      entry.lastError = err.message;
-      this.lastError = err.message;
-      const backoff = Math.min(30000, 2000 * (2 ** Math.min(4, entry.restarts - 1)));
-      entry.nextRetryAt = Date.now() + backoff;
-      if (fsm.canTransition(SQUAD_STATES.DEGRADED)) {
-        fsm.transition(SQUAD_STATES.DEGRADED, err.message);
-      }
-      this.refreshFleetState();
-    }
+    return entry;
   }
 
-  spawnWorker(entry, credentials) {
+  // Intent changes invalidate the current generation synchronously. Side
+  // effects (including revocation) finish in order before a replacement starts.
+  serialize(entry, work) {
+    const next = entry.transition.then(work);
+    entry.transition = next.catch(err => { this.lastError = err.message; });
+    return next;
+  }
+
+  invalidate(entry) {
+    entry.generation = ++this.generation;
+    entry.launching = entry.waking = false;
+    entry.ackController?.abort();
+    clearTimeout(entry.restartTimer);
+    entry.restartTimer = null;
+  }
+
+  canLaunch(entry, generation) {
+    return this.squads.get(entry.key) === entry && generation === entry.generation
+      && !this.stopping && !entry.draining && !entry.rotating && !entry.hibernated && desired(entry.squad);
+  }
+
+  async launchSquad(key, squad, squadSig = squadSignature(squad), priorRestarts = 0) {
+    if (this.stopping || this.drainingAll || !desired(squad)) return false;
+    const entry = this.squads.get(key) || this.reserve(key, squad, squadSig, priorRestarts);
+    if (entry.launching || entry.child || entry.waking || !this.canLaunch(entry, entry.generation)) return false;
+    return this.startLaunch(entry);
+  }
+
+  startLaunch(entry) {
+    const generation = entry.generation = ++this.generation;
+    entry.launching = true;
+    return this.serialize(entry, async () => {
+      const current = () => this.canLaunch(entry, generation);
+      const { key, squad } = entry;
+      let requested = false;
+      let started = false;
+      try {
+        if (!current()) return false;
+        if (this.pendingDeactivations.has(key)) {
+          if (!await this.revoke(key) || !current()) return false;
+        }
+        const fsm = entry.lifecycle = new SquadLifecycleStateMachine(key, SQUAD_STATES.POLLING_ROSTER);
+        fsm.transition(SQUAD_STATES.PROVISIONING_CREDENTIALS, 'request-credentials');
+        const usernames = squad.members.map(m => m.username);
+        entry.revokedOnCancel = false;
+        requested = true;
+        const bundle = await this.api.requestCredentials({
+          deploymentId: key, eventId: squad.eventId, teamId: squad.teamId,
+          usernames, runnerId: this.config.runnerId,
+        });
+        if (!current()) return false;
+        if (!bundle.outboxAcknowledged || bundle.outboxSynced === false) {
+          entry.ackController = new AbortController();
+          const ack = await this.api.waitForOutboxAck({
+            pendingOutboxIds: bundle.pendingOutboxIds,
+            outboxCursor: bundle.maxOutboxId ?? bundle.outboxCursor,
+            usernames, signal: entry.ackController.signal,
+          });
+          if (!current()) return false;
+          if (ack?.acknowledged !== true) throw new Error('AuthBridge outbox acknowledgement was not confirmed');
+        }
+        fsm.transition(SQUAD_STATES.CONNECTING, 'spawn-squad-worker');
+        for (const state of [SQUAD_STATES.PROVISIONING_CREDENTIALS, SQUAD_STATES.CONNECTING]) {
+          if (this.lifecycle.canTransition(state)) this.lifecycle.transition(state, 'squad-launch');
+        }
+        entry.lastError = null;
+        await this.spawnWorker(entry, bundle.credentials, generation);
+        started = current() && !!entry.child;
+        return started;
+      } catch (err) {
+        if (current()) this.failed(entry, err.message);
+        return false;
+      } finally {
+        entry.ackController = null;
+        if (requested && !started && !current()) {
+          entry.finishChild?.();
+          await this.revoke(key, squad);
+          entry.revokedOnCancel = true;
+        }
+        if (entry.generation === generation) entry.launching = false;
+      }
+    });
+  }
+
+  failed(entry, message) {
+    entry.restarts++;
+    entry.lastError = this.lastError = message;
+    entry.nextRetryAt = Date.now() + Math.min(30000, 2000 * 2 ** Math.min(4, entry.restarts - 1));
+    if (entry.lifecycle.canTransition(SQUAD_STATES.DEGRADED)) {
+      entry.lifecycle.transition(SQUAD_STATES.DEGRADED, message);
+    }
+    this.refreshFleetState();
+  }
+
+  async spawnWorker(entry, credentials, generation) {
     const env = {
       ...Object.fromEntries(['PATH', 'LANG', 'TZ', 'TMPDIR', 'TMP', 'TEMP', 'CC_BOT_MAX_CACHED_CHUNKS']
         .filter(k => process.env[k] !== undefined).map(k => [k, process.env[k]])),
@@ -422,68 +472,64 @@ class FleetSupervisor {
       `--max-semi-space-size=${this.config.workerMaxSemiSpaceMb}`,
       '--expose-gc',
     ];
-    const child = this.forkImpl(require.resolve('./squad-worker'), [], {
+    const handle = this.forkImpl(require.resolve('./squad-worker'), [], {
       env,
       execArgv,
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     });
+    // Native fork returns a handle synchronously. Install its error listener
+    // in the same turn, including when an injected spawner resolves later.
+    const child = typeof handle?.then === 'function' ? await handle : handle;
     entry.child = child;
 
-    const onWorkerError = err => {
-      if (this.squads.get(entry.key) !== entry) return;
-      entry.lastError = err?.message || 'worker IPC error';
-      this.lastError = entry.lastError;
-    };
-    child.on('error', onWorkerError);
-
-    child.on('message', msg => {
-      if (this.squads.get(entry.key) !== entry || entry.hibernated) return;
-      if (msg?.type === 'status' || msg?.type === 'stopped') {
-        entry.status = msg.status;
-        const reported = msg.status?.squadState;
-        if (reported && entry.lifecycle.canTransition(reported)) {
-          entry.lifecycle.transition(reported, 'worker-report');
-        }
-        this.refreshFleetState();
-        this.evaluateFinaleHibernation(Date.now()).catch(err => { this.lastError = err.message; });
+    let finished = false;
+    const teardown = (message, kill = false) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(startup);
+      if (kill) {
+        try { child.kill('SIGKILL'); } catch {}
       }
-    });
-
-    child.once('exit', code => {
-      if (entry.child === child) entry.child = null;
-      if (this.squads.get(entry.key) !== entry) return;
-      if (entry.hibernated) {
-        if (entry.lifecycle.canTransition(SQUAD_STATES.HIBERNATED)) {
-          entry.lifecycle.transition(SQUAD_STATES.HIBERNATED, entry.hibernatedReason || 'hibernated');
-        }
-        this.refreshFleetState();
-        return;
-      }
-      if (entry.draining || this.stopping) {
-        if (entry.lifecycle.canTransition(SQUAD_STATES.STOPPED)) {
-          entry.lifecycle.transition(SQUAD_STATES.STOPPED, `exit-${code}`);
-        }
-        this.refreshFleetState();
-        return;
-      }
-      entry.restarts += 1;
-      entry.lastError = `worker exited with code ${code}`;
-      if (entry.lifecycle.canTransition(SQUAD_STATES.DEGRADED)) {
-        entry.lifecycle.transition(SQUAD_STATES.DEGRADED, `worker-crash-${code}`);
-      }
-      const backoff = Math.min(30000, 2000 * (2 ** Math.min(4, entry.restarts - 1))) + Math.floor(Math.random() * 1000);
+      if (entry.child !== child) return;
+      entry.child = null;
+      entry.status = null;
+      entry.idleSince = null;
+      entry.finishChild = null;
+      entry.onChildGone?.();
+      if (!this.canLaunch(entry, generation)) return;
+      this.failed(entry, message);
       entry.restartTimer = setTimeout(() => {
         entry.restartTimer = null;
-        if (entry.draining || this.stopping || this.squads.get(entry.key) !== entry) return;
-        this.launchSquad(entry.key, entry.squad, entry.squadSig, entry.restarts).catch(err => {
-          entry.lastError = err.message;
-          this.lastError = err.message;
-        });
-      }, backoff);
-      this.refreshFleetState();
+        if (this.canLaunch(entry, generation)) {
+          this.launchSquad(entry.key, entry.squad, entry.squadSig, entry.restarts)
+            .catch(err => { this.lastError = err.message; });
+        }
+      }, Math.max(0, entry.nextRetryAt - Date.now()) + Math.floor(Math.random() * 1000));
+      entry.restartTimer.unref();
+    };
+    const startup = setTimeout(() => teardown('worker startup timed out', true),
+      this.config.workerStartupTimeoutMs);
+    startup.unref();
+    entry.finishChild = () => teardown('worker shutdown timed out', true);
+    const onWorkerError = err => teardown(err?.message || 'worker IPC error', true);
+    child.on('error', onWorkerError);
+    child.once('exit', code => teardown(`worker exited with code ${code}`));
+    child.once('disconnect', () => {
+      if (this.canLaunch(entry, generation)) teardown('worker IPC disconnected', true);
     });
-
-    safeSend(child, {
+    child.stderr?.resume?.();
+    child.on('message', msg => {
+      if (finished || entry.child !== child || !this.canLaunch(entry, generation)) return;
+      if (msg?.type !== 'status' || !msg.status?.squadState) return;
+      clearTimeout(startup);
+      entry.status = msg.status;
+      const reported = msg.status.squadState;
+      if (entry.lifecycle.canTransition(reported)) entry.lifecycle.transition(reported, 'worker-report');
+      this.refreshFleetState();
+      this.evaluateFinaleHibernation().catch(err => { this.lastError = err.message; });
+    });
+    if (!this.canLaunch(entry, generation)) return teardown('cancelled worker', true);
+    const sent = safeSend(child, {
       type: 'start',
       config: {
         host: this.config.mcHost,
@@ -502,116 +548,81 @@ class FleetSupervisor {
         credentials,
       },
     }, onWorkerError);
+    if (!sent) onWorkerError();
   }
 
   async evaluateFinaleHibernation(now = Date.now()) {
-    if (this.stopping) return { hibernated: [], woken: [] };
+    if (this.stopping || this.drainingAll) return { hibernated: [], woken: [] };
     const entries = [...this.squads.values()];
-    const hasHibernated = entries.some(e => e.hibernated);
-    if (hasHibernated && entries.some(isSquadInNonFinaleActivity)) {
-      this.finaleActiveSince = null;
+    if (entries.some(e => e.hibernated) && entries.some(isSquadInNonFinaleActivity)) {
       const woken = await this.wakeHibernatedSquads('non-finale-activity');
       return { hibernated: [], woken };
     }
 
-    const toHibernate = new Map();
-    for (const entry of entries) {
-      if (isSquadExplicitNonParticipant(entry)) {
-        toHibernate.set(entry.key, 'finale-non-participant');
-      }
-    }
-
-    const anySiblingInFinale = entries.some(isSquadActivelyInFinale);
-    if (anySiblingInFinale) {
-      this.finaleActiveSince ??= now;
-      if (now - this.finaleActiveSince >= this.config.finaleHibernateHoldMs) {
-        for (const entry of entries) {
-          if (!toHibernate.has(entry.key) && isSquadNonParticipatingForFinale(entry)) {
-            toHibernate.set(entry.key, 'sibling-finale-active');
-          }
-        }
-      }
-    } else {
-      this.finaleActiveSince = null;
-    }
-
+    const sibling = entries.some(isSquadActivelyInFinale);
     const hibernated = [];
-    await Promise.all([...toHibernate.entries()].map(async ([key, reason]) => {
-      const ok = await this.hibernateSquad(key, reason);
-      if (ok) hibernated.push(key);
+    let index = 0;
+    await Promise.all(entries.map(async entry => {
+      const explicit = isSquadExplicitNonParticipant(entry);
+      const unanimous = explicit && activeBots(entry).length === entry.squad.members.length;
+      if (!explicit && !(sibling && isSquadNonParticipatingForFinale(entry))) {
+        entry.idleSince = null;
+        return;
+      }
+      entry.idleSince ??= now;
+      if (!unanimous && now - entry.idleSince < this.config.finaleHibernateHoldMs) return;
+      const reason = explicit ? 'finale-non-participant' : 'sibling-finale-active';
+      if (await this.hibernateSquad(entry.key, reason, index++ * this.config.drainStaggerMs)) hibernated.push(entry.key);
     }));
     return { hibernated, woken: [] };
   }
 
-  async hibernateSquad(key, reason = 'manual') {
+  async hibernateSquad(key, reason = 'manual', staggerMs = 0) {
     const entry = this.squads.get(key);
-    if (!entry || entry.hibernated || entry.draining) return false;
+    if (!entry || (entry.hibernated && !entry.waking) || entry.draining || this.stopping) return false;
+    this.invalidate(entry);
     entry.hibernated = true;
     entry.hibernatedAt = new Date().toISOString();
     entry.hibernatedReason = reason;
-    if (entry.restartTimer) { clearTimeout(entry.restartTimer); entry.restartTimer = null; }
-    if (entry.lifecycle.canTransition(SQUAD_STATES.HIBERNATED)) {
-      entry.lifecycle.transition(SQUAD_STATES.HIBERNATED, reason);
-    }
-    const child = entry.child;
-    if (child) {
-      const timeoutMs = this.config.drainTimeoutMs;
-      await new Promise(resolve => {
-        let killTimer = null;
-        const done = () => {
-          clearTimeout(termTimer);
-          if (killTimer) clearTimeout(killTimer);
-          resolve();
-        };
-        child.once('exit', done);
-        const termTimer = setTimeout(() => {
-          try { child.kill('SIGTERM'); } catch {}
-          killTimer = setTimeout(() => {
-            try { child.kill('SIGKILL'); } catch {}
-            done();
-          }, 2000);
-        }, timeoutMs);
-        if (!safeSend(child, { type: 'drain', immediate: false })) {
-          try { child.kill('SIGTERM'); } catch {}
-        }
-      });
-    }
-    entry.status = null;
-    this.refreshFleetState();
-    return true;
+    return this.serialize(entry, async () => {
+      await this.closeWorker(entry, false, staggerMs);
+      if (entry.draining) return false;
+      if (entry.lifecycle.canTransition(SQUAD_STATES.HIBERNATED)) {
+        entry.lifecycle.transition(SQUAD_STATES.HIBERNATED, reason);
+      }
+      this.refreshFleetState();
+      return true;
+    });
   }
 
   async wakeHibernatedSquads(reason = 'manual', targetKeys = null) {
-    const targetSet = Array.isArray(targetKeys) ? new Set(targetKeys) : null;
+    if (this.stopping || this.drainingAll) return [];
     const toWake = [];
     for (const entry of this.squads.values()) {
-      if (!entry.hibernated || entry.draining) continue;
-      if (targetSet && !targetSet.has(entry.key)) continue;
+      if (!entry.hibernated || entry.waking || entry.draining || !desired(entry.squad)) continue;
+      if (targetKeys && !targetKeys.includes(entry.key)) continue;
+      entry.waking = true;
+      toWake.push({ entry, generation: entry.generation });
+    }
+    const woken = [];
+    await runBounded(toWake, this.config.launchConcurrency, async ({ entry, generation }) => {
+      await entry.transition;
+      if (entry.generation !== generation || !entry.waking || this.stopping) return;
+      entry.waking = false;
+      if (!desired(entry.squad)) return;
       entry.hibernated = false;
-      entry.hibernatedAt = null;
-      entry.hibernatedReason = null;
-      toWake.push({
-        key: entry.key,
-        squad: entry.squad,
-        sig: entry.squadSig,
-        priorRestarts: entry.restarts,
-      });
-    }
-    for (const item of toWake) {
-      this.squads.delete(item.key);
-    }
-    await runBounded(toWake, this.config.launchConcurrency, async item => {
-      if (this.stopping) return;
-      await this.launchSquad(item.key, item.squad, item.sig, item.priorRestarts);
+      entry.hibernatedAt = entry.hibernatedReason = entry.idleSince = null;
+      if (await this.startLaunch(entry)) woken.push(entry.key);
     });
     this.refreshFleetState();
-    return toWake.map(item => item.key);
+    return woken;
   }
 
   refreshFleetState() {
-    if (this.stopping) return;
+    if (this.stopping || this.drainingAll) return;
     const states = [...this.squads.values()].map(e => e.lifecycle.state);
     if (!states.length) {
+      if (!this.lifecycle.canTransition(SQUAD_STATES.IDLE)) this.lifecycle.transition(SQUAD_STATES.DRAINING, 'empty');
       if (this.lifecycle.canTransition(SQUAD_STATES.IDLE)) this.lifecycle.transition(SQUAD_STATES.IDLE, 'empty');
       return;
     }
@@ -631,80 +642,101 @@ class FleetSupervisor {
     if (this.lifecycle.canTransition(target)) this.lifecycle.transition(target, 'squad-aggregate');
   }
 
-  async drainSquad(key, immediate = false, deactivate = true) {
+  async closeWorker(entry, immediate, staggerMs = 0) {
+    const child = entry.child;
+    if (!child) return;
+    await new Promise(resolve => {
+      let killTimer;
+      const terminate = () => {
+        if (entry.child !== child || killTimer) return;
+        killTimer = setTimeout(() => entry.finishChild?.(), 2000);
+        try { child.kill('SIGTERM'); } catch {}
+      };
+      const timer = setTimeout(terminate, staggerMs + (immediate ? 5000 : this.config.drainTimeoutMs));
+      entry.onChildGone = () => {
+        clearTimeout(timer);
+        clearTimeout(killTimer);
+        entry.onChildGone = null;
+        resolve();
+      };
+      if (!safeSend(child, { type: 'drain', immediate, staggerMs }, terminate)) terminate();
+    });
+  }
+
+  revoke(key, squad) {
+    if (this.revocations.has(key)) return this.revocations.get(key);
+    this.pendingDeactivations.add(key);
+    if (squad) this.revocationRequests.set(key, {
+      eventId: squad.eventId, teamId: squad.teamId, usernames: squad.members.map(m => m.username),
+    });
+    const request = { deploymentId: key, runnerId: this.config.runnerId, ...this.revocationRequests.get(key) };
+    const flight = Promise.resolve().then(async () => {
+      const result = await this.api.deactivateCredentials(request);
+      if ((result?.status === 409 && !confirmedDisabled(result, request))
+          || result?.ok === false || result?.disabled === false || result?.credentialsActive === true) {
+        throw new Error('Credential deactivation was not confirmed');
+      }
+      this.pendingDeactivations.delete(key);
+      this.revocationRequests.delete(key);
+      return true;
+    }).catch(err => {
+      this.lastError = err.message;
+      return false;
+    }).finally(() => this.revocations.delete(key));
+    this.revocations.set(key, flight);
+    return flight;
+  }
+
+  drainSquad(key, immediate = false, deactivate = true, staggerMs = 0) {
     const entry = this.squads.get(key);
     if (!entry) return;
+    entry.deactivate ||= deactivate;
+    if (entry.draining) return entry.transition;
+    this.invalidate(entry);
     entry.hibernated = false;
     entry.draining = true;
-    if (entry.restartTimer) { clearTimeout(entry.restartTimer); entry.restartTimer = null; }
     if (entry.lifecycle.canTransition(SQUAD_STATES.DRAINING)) {
       entry.lifecycle.transition(SQUAD_STATES.DRAINING, immediate ? 'stop' : 'drain');
     }
-    const child = entry.child;
-    if (child) {
-      const timeoutMs = immediate ? 5000 : this.config.drainTimeoutMs;
-      await new Promise(resolve => {
-        let killTimer = null;
-        const done = () => {
-          clearTimeout(termTimer);
-          if (killTimer) clearTimeout(killTimer);
-          resolve();
-        };
-        child.once('exit', done);
-        const termTimer = setTimeout(() => {
-          try { child.kill('SIGTERM'); } catch {}
-          killTimer = setTimeout(() => {
-            try { child.kill('SIGKILL'); } catch {}
-            done();
-          }, 2000);
-        }, timeoutMs);
-        if (!safeSend(child, { type: 'drain', immediate })) {
-          try { child.kill('SIGTERM'); } catch {}
-        }
-      });
-    }
-    if (deactivate && typeof this.api.deactivateCredentials === 'function') {
-      const deploymentId = entry.squad.deploymentId || key;
-      const usernames = entry.squad.members.map(m => m.username);
-      try {
-        await this.api.deactivateCredentials({
-          deploymentId,
-          eventId: entry.squad.eventId,
-          teamId: entry.squad.teamId,
-          usernames,
-          runnerId: this.config.runnerId,
-        });
-        this.pendingDeactivations.delete(deploymentId);
-      } catch (err) {
-        this.lastError = err.message;
-        this.pendingDeactivations.add(deploymentId);
-      }
-    }
-    if (this.squads.get(key) === entry) {
-      this.squads.delete(key);
-    }
+    return this.serialize(entry, async () => {
+      await this.closeWorker(entry, immediate, staggerMs);
+      if (entry.deactivate && !entry.revokedOnCancel) await this.revoke(key, entry.squad);
+      if (this.squads.get(key) === entry) this.squads.delete(key);
+      this.refreshFleetState();
+    });
   }
 
-  async drainAll(immediate = false) {
+  drainAll(immediate = false) {
+    if (this.drainingAll) return this.drainingAll;
+    this.drainEpoch++;
     if (this.lifecycle.canTransition(SQUAD_STATES.DRAINING)) {
       this.lifecycle.transition(SQUAD_STATES.DRAINING, immediate ? 'stop-all' : 'drain-all');
     }
-    await Promise.all([...this.squads.keys()].map(k => this.drainSquad(k, immediate, true)));
-    if (this.lifecycle.canTransition(SQUAD_STATES.IDLE)) {
-      this.lifecycle.transition(SQUAD_STATES.IDLE, 'drained');
-    }
+    this.drainingAll = Promise.all([...this.squads.keys()].map((key, i) =>
+      this.drainSquad(key, immediate, true, i * this.config.drainStaggerMs)
+    )).finally(() => {
+      this.drainingAll = null;
+      this.refreshFleetState();
+    });
+    return this.drainingAll;
   }
 
   async publishHeartbeat() {
-    if (!this.lastManifest && !this.squads.size) return;
-    await this.evaluateFinaleHibernation(Date.now()).catch(err => { this.lastError = err.message; });
-    const p99Values = [...this.squads.values()]
+    if (this.stopping || this.heartbeat || (!this.lastManifest && !this.squads.size)) return;
+    await this.evaluateFinaleHibernation().catch(err => { this.lastError = err.message; });
+    if (this.stopping || this.heartbeat) return;
+    this.heartbeat = this.report([...this.squads.values()]).finally(() => { this.heartbeat = null; });
+    return this.heartbeat;
+  }
+
+  async report(entries) {
+    const p99Values = entries
       .filter(e => !e.hibernated)
       .map(e => e.status?.eventLoopP99Ms)
       .filter(v => Number.isFinite(v) && v >= 0);
     const fleetP99 = p99Values.length ? Math.max(...p99Values) : null;
 
-    const deployments = [...this.squads.values()].map(e => {
+    const deployments = entries.map(e => {
       const bots = e.hibernated
         ? e.squad.members.map(m => ({
           username: m.username,
@@ -729,14 +761,14 @@ class FleetSupervisor {
         state: e.hibernated ? SQUAD_STATES.HIBERNATED : e.lifecycle.state,
         matchSubState: e.hibernated ? 'HIBERNATED' : (bots[0]?.matchState || null),
         onlineCount: e.hibernated ? 0 : bots.filter(b => b.active).length,
-        authenticatedCount: e.hibernated ? 0 : bots.filter(b => b.loggedIn).length,
+        authenticatedCount: e.hibernated ? 0 : bots.filter(b => b.active && b.loggedIn).length,
         currentGame: e.hibernated ? null : (bots.find(b => b.game)?.game || null),
         currentPhase: e.hibernated ? null : (bots.find(b => b.phase)?.phase || null),
         eventLoopP99Ms: e.hibernated ? null : (Number.isFinite(e.status?.eventLoopP99Ms) ? e.status.eventLoopP99Ms : null),
         members: bots.map(b => ({
           username: b.username,
           online: Boolean(b.active),
-          authenticated: Boolean(b.loggedIn),
+          authenticated: Boolean(b.active && b.loggedIn),
           state: b.matchState || null,
           lastError: b.lastError ? String(b.lastError).slice(0, 300) : null,
         })),
@@ -776,23 +808,70 @@ class FleetSupervisor {
     };
   }
 
-  async stop() {
-    if (this.stopping) return;
+  stop() {
+    this.shutdown ??= this.finishShutdown();
+    return this.shutdown;
+  }
+
+  async finishShutdown() {
     this.stopping = true;
-    if (this.pollTimer) clearInterval(this.pollTimer);
-    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
-    await this.drainAll(true);
-    if (this.server) {
-      await new Promise(resolve => this.server.close(() => resolve()));
-      if (this.config.controlSocket) {
-        try { fs.unlinkSync(this.config.controlSocket); } catch {}
+    clearInterval(this.pollTimer);
+    clearInterval(this.heartbeatTimer);
+    const entries = [...this.squads.values()];
+    const deadline = performance.now() + Number(this.config.shutdownTimeoutMs);
+    const withinBudget = async work => {
+      let timer;
+      try {
+        return await Promise.race([
+          work.then(() => true),
+          new Promise(resolve => {
+            timer = setTimeout(() => resolve(false), Math.max(0, deadline - performance.now()));
+          }),
+        ]);
+      } finally { clearTimeout(timer); }
+    };
+    // One stuck request must not consume other deployments' retry budgets.
+    // revoke() coalesces calls while the previous attempt is in flight.
+    const retryPending = () => {
+      for (const key of this.pendingDeactivations) this.revoke(key);
+    };
+    retryPending();
+    const retryTimer = setInterval(retryPending, 500);
+    const drained = await withinBudget(this.drainAll(true)).finally(() => clearInterval(retryTimer));
+    if (!drained) {
+      for (const entry of this.squads.values()) {
+        entry.finishChild?.();
+        this.pendingDeactivations.add(entry.key);
       }
     }
-    if (this.config.pidFile) {
-      try { fs.unlinkSync(this.config.pidFile); } catch {}
+    // Use the pre-drain roster so the final report includes removed deployments.
+    const finalReport = (async () => {
+      await this.heartbeat?.catch(() => {});
+      if (typeof this.api.sendHeartbeat === 'function' && (entries.length || this.lastManifest)) {
+        await this.report(entries.map(e => ({
+          ...e, status: null, hibernated: false, lifecycle: { state: SQUAD_STATES.STOPPED },
+        })));
+      }
+    })().catch(err => { this.lastError = err.message; });
+    const retries = [...this.pendingDeactivations].map(async key => {
+      let retryMs = 100;
+      while (this.pendingDeactivations.has(key) && performance.now() < deadline) {
+        if (await this.revoke(key)) break;
+        await delay(Math.min(retryMs, Math.max(0, deadline - performance.now())));
+        retryMs = Math.min(1000, retryMs * 2);
+      }
+    });
+    await withinBudget(Promise.all([finalReport, ...retries]));
+    for (const conn of this.connections) conn.destroy();
+    if (this.server?.listening) await new Promise(resolve => this.server.close(resolve));
+    if (this.ownsPid) {
+      try {
+        if (fs.readFileSync(this.config.pidFile, 'utf8').trim() === String(process.pid)) fs.unlinkSync(this.config.pidFile);
+      } catch {}
     }
-    if (this.lifecycle.canTransition(SQUAD_STATES.STOPPED)) {
-      this.lifecycle.transition(SQUAD_STATES.STOPPED, 'shutdown');
+    this.lifecycle.transition(SQUAD_STATES.STOPPED, 'shutdown');
+    if (!drained || this.pendingDeactivations.size) {
+      throw new Error(`Shutdown deadline reached with ${this.pendingDeactivations.size} unresolved credential revocations`);
     }
   }
 }
@@ -815,6 +894,8 @@ function configFromEnv(env = process.env) {
     viewDistance: Number(env.CC_BOT_VIEW_DISTANCE) || 4,
     pollIntervalMs: Number(env.CC_BOT_POLL_INTERVAL_MS) || 15000,
     heartbeatIntervalMs: Number(env.CC_BOT_HEARTBEAT_INTERVAL_MS) || 10000,
+    shutdownTimeoutMs: Number(env.CC_BOT_SHUTDOWN_TIMEOUT_MS) || 30000,
+    workerStartupTimeoutMs: Number(env.CC_BOT_WORKER_STARTUP_TIMEOUT_MS) || 15000,
     drainTimeoutMs: Number(env.CC_BOT_DRAIN_TIMEOUT_MS) || 15000,
     controlSocket: env.CC_BOT_CONTROL_SOCK || '/tmp/cc-bot.sock',
     pidFile: env.CC_BOT_PID_FILE || null,
@@ -823,12 +904,17 @@ function configFromEnv(env = process.env) {
 
 if (require.main === module) {
   const supervisor = new FleetSupervisor(configFromEnv());
-  const shutdown = async () => {
-    await supervisor.stop();
-    process.exit(0);
+  const shutdown = supervisor.onStop = async () => {
+    try {
+      await supervisor.stop();
+      process.exit(0);
+    } catch (err) {
+      console.error(err.message);
+      process.exit(1);
+    }
   };
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
   supervisor.start().catch(err => {
     console.error(err.stack || err.message);
     process.exit(2);

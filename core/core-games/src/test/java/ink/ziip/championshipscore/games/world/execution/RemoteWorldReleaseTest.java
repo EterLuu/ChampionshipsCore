@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.world.execution;
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.game.world.LocalWorldExecutionGateway;
 import ink.ziip.championshipscore.core.game.world.WorldExecutionRouter;
@@ -150,6 +151,153 @@ class RemoteWorldReleaseTest {
                 List.of(MatchCommandType.START_COMMIT),
                 commands.stream().map(MatchCommand::type).toList());
         assertTrue(match.pendingArrivalPlayers().isEmpty());
+    }
+
+    @Test
+    void retryAfterBingoPresentationFailureDoesNotRepeatLiveScoreOrSubmission() throws Exception {
+        var template = match(MatchRunMode.TEST, false).manifest();
+        var id = UUID.randomUUID();
+        var manifest =
+                new MatchManifest(
+                        template.protocolVersion(),
+                        template.matchId(),
+                        template.epoch(),
+                        template.createdAtEpochMilli(),
+                        template.workerId(),
+                        template.runMode(),
+                        template.durationSeconds(),
+                        template.cardSeed(),
+                        template.configHash(),
+                        template.scoring(),
+                        template.runtimeRules(),
+                        template.deck(),
+                        List.of(new TeamSnapshot(1, "red", "red", "red", List.of(id))),
+                        List.of(
+                                new PlayerSnapshot(
+                                        id, "player", ParticipantRole.PLAYER, 1, false, 0D)));
+        var slot = mock(RemoteBingoSlot.class, RETURNS_DEEP_STUBS);
+        var team = mock(ink.ziip.championshipscore.api.team.ChampionshipTeam.class);
+        when(team.getId()).thenReturn(1);
+        when(slot.getGameTeams()).thenReturn(List.of(team));
+        when(slot.getGameConfig().getAreaName()).thenReturn("area");
+        var event =
+                MatchMessages.event(
+                        manifest.matchId(),
+                        1,
+                        1,
+                        MatchEventType.TASK_COMPLETED,
+                        Map.of(
+                                "teamId",
+                                "1",
+                                "playerId",
+                                id.toString(),
+                                "cellIndex",
+                                "0",
+                                "observedGameTick",
+                                "1"),
+                        Clock.systemUTC());
+        var scoring =
+                new ink.ziip.championshipscore.games.world.bingo.RemoteBingoScoring(
+                        null, slot, manifest);
+        var points = new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(
+                        call -> {
+                            points.addAndGet(call.getArgument(1));
+                            throw new IllegalStateException("presentation");
+                        })
+                .when(slot)
+                .applyAward(eq(id), anyInt());
+        assertThrows(IllegalStateException.class, () -> scoring.complete(event));
+        assertEquals(1, points.get());
+        scoring.complete(event);
+        assertEquals(1, points.get());
+        var engine = new ink.ziip.championshipscore.bingo.engine.BingoScoringEngine(manifest);
+        engine.apply(MatchMessages.completionObservation(event));
+        var finish =
+                MatchMessages.event(
+                        manifest.matchId(),
+                        1,
+                        2,
+                        MatchEventType.FINISHED,
+                        Map.of(
+                                "resultHash",
+                                engine.result().resultHash(),
+                                "lastCompletionSeq",
+                                "1"),
+                        Clock.systemUTC());
+        assertEquals(1, scoring.seal(finish).size());
+    }
+
+    @Test
+    void failedRemoveCanBeRepublishedAndDuplicatesWaitForAck() throws Exception {
+        var commands = new ArrayList<MatchCommand>();
+        var spectators =
+                new RemoteWorldSpectators(
+                        match(MatchRunMode.TEST, false).manifest(),
+                        command -> {
+                            commands.add(command);
+                            return commands.size() == 1
+                                    ? CompletableFuture.failedFuture(new IllegalStateException())
+                                    : CompletableFuture.completedFuture(null);
+                        });
+        var viewer = UUID.randomUUID();
+        spectators.add(viewer, "viewer", 0, ignored -> fail());
+        var first = spectators.remove(viewer);
+        spectators.ready();
+        assertThrows(CompletionException.class, () -> first.toCompletableFuture().join());
+        assertFalse(spectators.spectator(viewer));
+        var retry = spectators.remove(viewer).toCompletableFuture();
+        var duplicate = spectators.remove(viewer).toCompletableFuture();
+        assertEquals(2, commands.size());
+        assertFalse(duplicate.isDone());
+        var command = commands.getLast();
+        spectators.acknowledge(
+                MatchMessages.event(
+                        command.matchId(),
+                        1,
+                        1,
+                        MatchEventType.SPECTATOR_REMOVED,
+                        Map.of(
+                                "playerId",
+                                viewer.toString(),
+                                "commandId",
+                                command.messageId().toString()),
+                        Clock.systemUTC()));
+        assertTrue(retry.join());
+        assertTrue(duplicate.join());
+        assertTrue(spectators.remove(viewer).toCompletableFuture().join());
+        assertEquals(2, commands.size());
+    }
+
+    @Test
+    void duplicateNormalTestStopWaitsForWorkerRelease() throws Exception {
+        var match = match(MatchRunMode.TEST, false);
+        var id = match.manifest().matchId();
+        var lifecycle = (MatchStateMachine) field(RemoteWorldMatch.class, "lifecycle").get(match);
+        for (var state :
+                List.of(
+                        MatchState.PREPARING,
+                        MatchState.READY,
+                        MatchState.ROUTING,
+                        MatchState.COUNTDOWN,
+                        MatchState.RUNNING)) lifecycle.transitionTo(state);
+        var redis = mock(ink.ziip.championshipscore.redis.RedisMatchTransport.class);
+        when(redis.publishCommand(any())).thenReturn(CompletableFuture.completedFuture(null));
+        var service =
+                new ink.ziip.championshipscore.games.world.execution.control.WorldStopService(
+                        null, Map.of(id, match), () -> redis, null);
+        var first = service.stopMatch(id, "stop", true).toCompletableFuture();
+        var second = service.stopMatch(id, "stop", true).toCompletableFuture();
+        lifecycle.transitionTo(MatchState.SETTLING);
+        lifecycle.transitionTo(MatchState.FINISHED);
+        ((CompletableFuture<?>) field(RemoteWorldMatch.class, "terminal").get(match))
+                .complete(null);
+        var late = service.stopMatch(id, "stop", true).toCompletableFuture();
+        verify(redis, times(1)).publishCommand(any());
+        for (var result : List.of(first, second, late)) assertFalse(result.isDone());
+        ((CompletableFuture<?>) field(RemoteWorldMatch.class, "resourcesReleased").get(match))
+                .complete(null);
+        for (var result : List.of(first, second, late)) assertTrue(result.join());
     }
 
     @Test

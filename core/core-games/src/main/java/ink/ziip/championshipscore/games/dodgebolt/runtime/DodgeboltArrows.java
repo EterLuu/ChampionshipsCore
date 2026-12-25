@@ -35,9 +35,10 @@ final class DodgeboltArrows {
     boolean isTokenArrow(@Nullable ItemStack stack) {
         if (stack == null || stack.getType() != Material.ARROW || !stack.hasItemMeta())
             return false;
-        return stack.getItemMeta()
-                .getPersistentDataContainer()
-                .has(area.tokenKey, PersistentDataType.STRING);
+        return current(
+                stack.getItemMeta()
+                        .getPersistentDataContainer()
+                        .get(area.tokenKey, PersistentDataType.STRING));
     }
 
     @Nullable
@@ -56,11 +57,13 @@ final class DodgeboltArrows {
     }
 
     boolean canShoot(@NotNull Player player) {
+        purge(player);
         DodgeboltSide side = area.sideOf(player);
         return area.canShootFromArea(player, side) && hasTokenArrow(player, side);
     }
 
     boolean canShoot(@NotNull Player player, @Nullable ItemStack consumedArrow) {
+        purge(player);
         DodgeboltSide side = area.sideOf(player);
         return area.canShootFromArea(player, side) && tokenSide(consumedArrow) == side;
     }
@@ -73,8 +76,7 @@ final class DodgeboltArrows {
         if (location.getWorld() == null) return;
         ItemStack stack = new ItemStack(Material.ARROW);
         ItemMeta meta = stack.getItemMeta();
-        meta.getPersistentDataContainer()
-                .set(area.tokenKey, PersistentDataType.STRING, UUID.randomUUID().toString());
+        meta.getPersistentDataContainer().set(area.tokenKey, PersistentDataType.STRING, issue());
         meta.getPersistentDataContainer()
                 .set(area.tokenSideKey, PersistentDataType.STRING, side.name());
         meta.displayName(
@@ -215,5 +217,33 @@ final class DodgeboltArrows {
         return side == DodgeboltSide.RIGHT
                 ? area.slot().getGameConfig().getRightArrowSpawnPoint()
                 : area.slot().getGameConfig().getLeftArrowSpawnPoint();
+    }
+
+    private UUID generation = UUID.randomUUID();
+
+    void beginRound() {
+        generation = UUID.randomUUID();
+    }
+
+    boolean current(String token) {
+        return token != null && token.startsWith(generation + ":");
+    }
+
+    void purge(Player player) {
+        var inventory = player.getInventory();
+        for (int i = 0; i < inventory.getSize(); i++) {
+            var stack = inventory.getItem(i);
+            if (stack != null
+                    && stack.getType() == Material.ARROW
+                    && stack.hasItemMeta()
+                    && stack.getItemMeta()
+                            .getPersistentDataContainer()
+                            .has(area.tokenKey, PersistentDataType.STRING)
+                    && !isTokenArrow(stack)) inventory.setItem(i, null);
+        }
+    }
+
+    String issue() {
+        return generation + ":" + UUID.randomUUID();
     }
 }

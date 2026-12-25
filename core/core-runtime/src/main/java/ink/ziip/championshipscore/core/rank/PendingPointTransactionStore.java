@@ -156,9 +156,19 @@ final class PendingPointTransactionStore {
         for (var entry : entries) {
             // Never change frozen ownership or amounts when retrying the same transaction.
             var id = entry.getTransactionId();
-            unstaged.put(id, pending.computeIfAbsent(id, ignored -> entry));
+            if (pending.putIfAbsent(id, entry) == null) unstaged.put(id, entry);
         }
-        return persistStaged();
+        return ensureDurable();
+    }
+
+    /** A rejected settlement must never become eligible for SQL on a later retry. */
+    synchronized boolean stageSettlement(List<PlayerPointEntry> entries) {
+        if (stageAll(entries) || persistStaged()) return true;
+        for (var entry : entries) {
+            UUID id = entry.getTransactionId();
+            if (unstaged.remove(id) != null) pending.remove(id);
+        }
+        return false;
     }
 
     private boolean ensureDurable() {
@@ -166,14 +176,16 @@ final class PendingPointTransactionStore {
     }
 
     private boolean persistStaged() {
+        long previous = durableLength;
         try {
             appendStage(unstaged.values());
-            unstaged.clear();
-            return true;
         } catch (IOException failure) {
             report(failure);
-            return false;
+            // A close error after a successful force cannot invalidate that durable frame.
+            if (durableLength == previous) return false;
         }
+        unstaged.clear();
+        return true;
     }
 
     synchronized boolean hasPending() {
@@ -401,12 +413,24 @@ final class PendingPointTransactionStore {
             if (interruptedAppend) channel.truncate(durableLength);
             channel.position(durableLength);
             interruptedAppend = true;
-            if (durableLength == 0) writeFully(channel, ByteBuffer.wrap(MAGIC));
-            writeFully(channel, frame);
-            channel.force(true);
-            if (durableLength == 0) forceDirectory();
-            durableLength = channel.position();
-            interruptedAppend = false;
+            try {
+                if (durableLength == 0) writeFully(channel, ByteBuffer.wrap(MAGIC));
+                writeFully(channel, frame);
+                channel.force(true);
+                if (durableLength == 0) forceDirectory();
+                durableLength = channel.position();
+                interruptedAppend = false;
+            } catch (IOException failure) {
+                // Even a complete frame may have failed its force. Do not leave it replayable.
+                try {
+                    channel.truncate(durableLength);
+                    channel.force(true);
+                    if (durableLength == 0) Files.deleteIfExists(file);
+                } catch (IOException rollback) {
+                    failure.addSuppressed(rollback);
+                }
+                throw failure;
+            }
         }
     }
 

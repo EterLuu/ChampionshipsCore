@@ -214,7 +214,9 @@ record BattleBoxEvents(BattleBoxSession session) {
         Player player = event.getPlayer();
         if (!session.isGameplayParticipant(player) || !session.inside(player.getLocation())) return;
         BattleBoxMatch match = session.matchOf(player);
-        if (match == null || !match.isInWool(event.getBlock().getLocation().toVector())) {
+        if (match == null
+                || match.isFinished()
+                || !match.isInWool(event.getBlock().getLocation().toVector())) {
             event.setCancelled(true);
             return;
         }
@@ -226,7 +228,9 @@ record BattleBoxEvents(BattleBoxSession session) {
         Player player = event.getPlayer();
         if (!session.isGameplayParticipant(player) || !session.inside(player.getLocation())) return;
         BattleBoxMatch match = session.matchOf(player);
-        if (match == null || !match.isInWool(event.getBlock().getLocation().toVector())) {
+        if (match == null
+                || match.isFinished()
+                || !match.isInWool(event.getBlock().getLocation().toVector())) {
             event.setCancelled(true);
         }
 

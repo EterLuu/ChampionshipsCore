@@ -81,7 +81,8 @@ class ParticipantHandoffTest {
                         (p, m, args) ->
                                 switch (m.getName()) {
                                     case "getChunkAtAsync" ->
-                                            CompletableFuture.<Chunk>completedFuture(null);
+                                            CompletableFuture.completedFuture(
+                                                    org.mockito.Mockito.mock(Chunk.class));
                                     case "getName" -> "course";
                                     case "hashCode" -> System.identityHashCode(p);
                                     case "equals" -> p == args[0];

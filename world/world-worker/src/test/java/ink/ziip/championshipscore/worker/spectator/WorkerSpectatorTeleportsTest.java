@@ -143,4 +143,18 @@ class WorkerSpectatorTeleportsTest {
         travel.close();
         assertFalse(next.join());
     }
+
+    @Test
+    void automaticAdmissionFollowsTheManualSelectionAcrossSupersession() {
+        var initial = travel.teleportSpectator(viewer, null, null);
+        assertFalse(initial.isDone());
+        var first = travel.teleportSpectator(viewer, null, target.uuid());
+        var second = travel.teleportSpectator(viewer, null, target.uuid());
+        assertFalse(first.join());
+        assertFalse(initial.isDone());
+        queued.getFirst().run();
+        assertFalse(initial.isDone());
+        assertTrue(second.complete(true));
+        assertTrue(initial.join());
+    }
 }

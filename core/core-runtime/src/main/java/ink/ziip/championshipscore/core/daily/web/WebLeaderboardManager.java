@@ -12,7 +12,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
 /** Optional, periodic publisher of in-memory DAILY leaderboard caches to cc-web. */
@@ -22,7 +21,7 @@ public final class WebLeaderboardManager extends BaseManager {
     private final DailyStatsManager statsManager;
     private BukkitTask task;
     private volatile WebLeaderboardApiClient client;
-    private final AtomicBoolean sending = new AtomicBoolean();
+    private final LatestUpload uploads = new LatestUpload();
     private int consecutiveFailures;
     private long lastUnavailableLogAt;
 
@@ -88,11 +87,13 @@ public final class WebLeaderboardManager extends BaseManager {
         WebLeaderboardSnapshot snapshot =
                 WebLeaderboardSnapshot.from(dailyManager, statsManager.snapshot());
         if (snapshot.games().isEmpty()) return;
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> send(current, snapshot));
+        uploads.offer(
+                work -> Bukkit.getScheduler().runTaskAsynchronously(plugin, work),
+                () -> send(current, snapshot));
     }
 
     private void send(WebLeaderboardApiClient current, @NotNull WebLeaderboardSnapshot snapshot) {
-        if (!plugin.isEnabled() || current != client || !sending.compareAndSet(false, true)) return;
+        if (!plugin.isEnabled() || current != client) return;
         try {
             current.submit(snapshot);
             if (current != client) return;
@@ -109,8 +110,6 @@ public final class WebLeaderboardManager extends BaseManager {
             consecutiveFailures = 0;
         } catch (Exception exception) {
             if (current == client) logFailure(exception);
-        } finally {
-            sending.set(false);
         }
     }
 

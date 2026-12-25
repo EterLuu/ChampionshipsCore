@@ -481,4 +481,72 @@ class WorkerArrivalsTest {
         queue.retryPending();
         assertTrue(left.isDone());
     }
+
+    @Test
+    void placementIsConnectionScopedAndSeparateFromHistoricalArrival() throws Exception {
+        var player = connect();
+        var runtime =
+                org.mockito.Mockito.mock(
+                        ink.ziip.championshipscore.worker.runtime.WorkerGameRuntime.class);
+        org.mockito.Mockito.when(runtime.closedRoster()).thenReturn(true);
+        org.mockito.Mockito.when(runtime.requiredArrival(role, false)).thenReturn(true);
+        set(session, "runtime", runtime);
+        arrived().add(id);
+        var attempt = arrivals.begin(player, role, router);
+        assertFalse(arrivals.ready());
+        assertFalse(arrivals.placed(player, role));
+        attempt.complete(true);
+        assertTrue(arrivals.placed(player, role));
+        assertTrue(arrivals.ready());
+        arrivals.disconnected(player);
+        assertFalse(arrivals.ready());
+        assertFalse(arrivals.placed(player, role));
+        assertTrue(arrived().contains(id));
+    }
+
+    @Test
+    void returningScatteredHunterEntersSurvivalOnlyAfterPlacement() throws Exception {
+        var host =
+                org.mockito.Mockito.mock(
+                        WorkerMatchSession.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        var player = org.mockito.Mockito.mock(Player.class);
+        var entity = org.mockito.Mockito.mock(EntityScheduler.class);
+        org.mockito.Mockito.when(player.getScheduler()).thenReturn(entity);
+        var world = org.mockito.Mockito.mock(org.bukkit.World.class);
+        org.mockito.Mockito.when(player.getWorld()).thenReturn(world);
+        org.mockito.Mockito.when(player.getGameMode()).thenReturn(org.bukkit.GameMode.SURVIVAL);
+        org.mockito.Mockito.when(host.connected(player, role)).thenReturn(true);
+        org.mockito.Mockito.when(host.isPlaying(id)).thenReturn(true);
+        org.mockito.Mockito.when(host.worlds().triad().contains(world)).thenReturn(true);
+        var tasks = new java.util.ArrayDeque<Runnable>();
+        org.mockito.Mockito.doAnswer(
+                        call -> {
+                            tasks.add(call.getArgument(1));
+                            return true;
+                        })
+                .when(entity)
+                .execute(
+                        org.mockito.Mockito.eq(plugin),
+                        org.mockito.Mockito.any(),
+                        org.mockito.Mockito.any(),
+                        org.mockito.Mockito.anyLong());
+        var recovery =
+                new WorkerPlayerRecovery(
+                        host,
+                        plugin,
+                        new PlatformScheduler(plugin),
+                        session.manifest(),
+                        null,
+                        null);
+        var location = new org.bukkit.Location(world, 1, 60, 1);
+        var moved = new CompletableFuture<Boolean>();
+        var result = recovery.restoreScatter(player, role, location, moved);
+        assertTrue(tasks.isEmpty());
+        moved.complete(true);
+        org.mockito.Mockito.verify(player, org.mockito.Mockito.never())
+                .setGameMode(org.bukkit.GameMode.SURVIVAL);
+        tasks.remove().run();
+        org.mockito.Mockito.verify(player).setGameMode(org.bukkit.GameMode.SURVIVAL);
+        assertTrue(result.toCompletableFuture().join());
+    }
 }

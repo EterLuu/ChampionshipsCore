@@ -3,7 +3,7 @@ const protocol = require('@wp2508/minecraft-protocol');
 const { customPackets } = require('../protocol-26-3');
 const { attachClient } = require('../client');
 const { WorkerChunkPool } = require('../world/chunk-pool');
-const { PathBudgetScheduler } = require('../navigation');
+const { PathBudgetScheduler, workerTick } = require('../navigation');
 const { SquadBlackboard } = require('../squad/blackboard');
 const {
   SQUAD_STATES,
@@ -51,7 +51,7 @@ function startSquadWorker(config, sendMessage = m => process.connected && proces
   const chunkPool = new WorkerChunkPool(version, maxCachedChunks);
   const budgetScheduler = new PathBudgetScheduler(config.pathBudgetPerTick || 512);
   const scopeKey = `${config.eventId || 'default'}:${config.teamId}`;
-  const squad = new SquadBlackboard(scopeKey);
+  const squad = new SquadBlackboard(scopeKey, workerTick);
   const lifecycle = new SquadLifecycleStateMachine(scopeKey, SQUAD_STATES.CONNECTING);
   const eventLoop = monitorEventLoopDelay({ resolution: 20 });
   eventLoop.enable();
@@ -89,7 +89,7 @@ function startSquadWorker(config, sendMessage = m => process.connected && proces
   }));
 
   function connectBot(state, idx) {
-    if (state.stopRequested || stopped) return;
+    if (state.stopRequested || draining || stopped) return;
     state.connectTimer = null;
     const cred = config.credentials?.[state.name];
     const client = protocolImpl.createClient({
@@ -185,7 +185,7 @@ function startSquadWorker(config, sendMessage = m => process.connected && proces
         seat: s.seat,
         skillTier: s.skillTier,
         active: s.active,
-        loggedIn: s.loggedIn,
+        loggedIn: s.active && s.loggedIn,
         worldReady: s.worldReady === true,
         dead: s.dead === true,
         game: s.game || s.detectedGame || null,
@@ -193,8 +193,8 @@ function startSquadWorker(config, sendMessage = m => process.connected && proces
         stage: s.stage || null,
         role: s.role || null,
         round: s.round || null,
-        finale: s.finale ?? null,
-        participant: s.participant ?? null,
+        finale: s.active ? s.finale ?? null : null,
+        participant: s.active ? s.participant ?? null : null,
         matchState: s.matchState || 'LOBBY_STANDBY',
         teamName: s.teamName || null,
         reconnects: Math.max(0, s.attempts - 1),
@@ -224,22 +224,27 @@ function startSquadWorker(config, sendMessage = m => process.connected && proces
     sendMessage({ type: 'status', status: snapshot() });
   }
 
-  async function drain(immediate = false) {
+  async function drain(immediate = false, staggerMs = 0) {
     if (draining) return;
     draining = true;
     if (lifecycle.canTransition(SQUAD_STATES.DRAINING)) {
       lifecycle.transition(SQUAD_STATES.DRAINING, immediate ? 'stop' : 'drain');
     }
-    syncAndReport('draining');
     for (const state of botStates) {
       state.stopRequested = true;
       if (state.connectTimer) clearTimeout(state.connectTimer);
       if (state.stableTimer) clearTimeout(state.stableTimer);
+      state.stableTimer = state.connectTimer = null;
       state.cleanup?.();
+    }
+    syncAndReport('draining');
+    if (staggerMs > 0) await new Promise(r => setTimeout(r, staggerMs));
+    for (const state of botStates) {
       if (!immediate && state.active) await new Promise(r => setTimeout(r, 80));
       const c = state.client;
       try { c?.end('squad drain'); } catch {}
       destroyClientStreams(c);
+      state.active = state.loggedIn = state.worldReady = false;
     }
     chunkPool.purgeUnreferenced(0);
     stopped = true;
@@ -277,23 +282,28 @@ function startSquadWorker(config, sendMessage = m => process.connected && proces
 
 if (require.main === module) {
   let active = null;
-  process.on('message', async msg => {
+  let closing = false;
+  const shutdown = async (immediate = false, staggerMs = 0) => {
+    if (closing) return;
+    closing = true;
+    await active?.drain(immediate, staggerMs);
+    process.exit(0);
+  };
+  const send = msg => {
+    if (process.connected) process.send(msg, err => { if (err) shutdown(true); });
+  };
+  process.on('disconnect', () => shutdown(true));
+  process.on('SIGTERM', () => shutdown());
+  process.on('SIGINT', () => shutdown());
+  process.on('message', msg => {
+    if (closing) return;
     if (msg?.type === 'start' && !active) {
-      active = startSquadWorker(msg.config);
-    } else if (msg?.type === 'drain' && active) {
-      await active.drain(msg.immediate === true);
-      process.exit(0);
+      active = startSquadWorker(msg.config, send);
+    } else if (msg?.type === 'drain') {
+      shutdown(msg.immediate === true, msg.staggerMs);
     } else if (msg?.type === 'status' && active) {
-      if (process.connected) process.send({ type: 'status', status: active.snapshot() });
+      send({ type: 'status', status: active.snapshot() });
     }
-  });
-  process.on('SIGTERM', async () => {
-    if (active) await active.drain(false);
-    process.exit(0);
-  });
-  process.on('SIGINT', async () => {
-    if (active) await active.drain(false);
-    process.exit(0);
   });
 }
 

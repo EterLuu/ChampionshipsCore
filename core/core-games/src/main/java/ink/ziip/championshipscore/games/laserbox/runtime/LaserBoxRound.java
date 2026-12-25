@@ -260,4 +260,8 @@ final class LaserBoxRound {
     void forfeit(boolean rightLost) {
         right = rightLost ? 0 : totalScore;
     }
+
+    void practiceGun(UUID player, LaserGun gun) {
+        weapons.equip(player, gun);
+    }
 }

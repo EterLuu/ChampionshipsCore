@@ -49,6 +49,11 @@ final class RiptideRoundLedger {
         return starters >= 0 && alive.isEmpty();
     }
 
+    /** Loss of eligibility is not a ranked death or a last-survivor tie. */
+    void retainEligible(Predicate<UUID> eligible) {
+        alive.removeIf(eligible.negate());
+    }
+
     void eliminate(Collection<UUID> candidates) {
         for (UUID player : candidates) if (alive.remove(player)) pending.add(player);
     }

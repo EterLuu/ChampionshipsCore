@@ -233,7 +233,12 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
             return;
         }
         World stadium = Bukkit.getWorld(slot.getWorldName());
-        applyTeamColors(stadium, config, rightTeam().getColorName(), leftTeam().getColorName());
+        applyTeamColors(
+                stadium,
+                config,
+                rightTeam().getColorName(),
+                leftTeam().getColorName(),
+                originalGoalBlocks);
         rememberGoalColors(stadium, rightGoal, concreteMaterial(rightTeam().getColorName()));
         rememberGoalColors(stadium, leftGoal, concreteMaterial(leftTeam().getColorName()));
         champion = null;
@@ -289,6 +294,15 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
     /** Explicit accents remain owned by their side even when both teams share or swap colours. */
     static int applyTeamColors(
             World world, SulfurSoccerConfig config, String rightColor, String leftColor) {
+        return applyTeamColors(world, config, rightColor, leftColor, new LinkedHashMap<>());
+    }
+
+    static int applyTeamColors(
+            World world,
+            SulfurSoccerConfig config,
+            String rightColor,
+            String leftColor,
+            Map<Vector, Material> original) {
         Material right = concreteMaterial(rightColor), left = concreteMaterial(leftColor);
         int changed = 0;
         for (SulfurSoccerSide side : SulfurSoccerSide.values()) {
@@ -302,6 +316,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                 org.bukkit.block.Block block =
                         world.getBlockAt(point.getBlockX(), point.getBlockY(), point.getBlockZ());
                 if (block.getType().name().endsWith("_CONCRETE") && block.getType() != material) {
+                    original.putIfAbsent(point.clone(), block.getType());
                     block.setType(material, false);
                     changed++;
                 }
@@ -494,6 +509,26 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         if (match == null || stage() == GameStageEnum.END || stage() == GameStageEnum.WAITING)
             return;
         refreshPauseState();
+        if (!paused
+                && isPlayPhase()
+                && match.lastRegulationTick()
+                && ball != null
+                && ball.isValid()
+                && !ball.isDead()) {
+            var goal =
+                    match.finalCrossing(
+                            rightGoal,
+                            leftGoal,
+                            previousBallCenter,
+                            ball.getBoundingBox().getCenter());
+            if (goal != null) {
+                announceGoal(goal);
+                if (match.winner() != null) {
+                    finishWithWinner(match.winner());
+                    return;
+                }
+            }
+        }
         if (!paused && !isShootout() && match.tickRegulation()) {
             slot.cancelFinalCountdown();
             removeBall();
@@ -545,6 +580,12 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
             return;
         }
         if (!match.enterGoal(defending)) return;
+        announceGoal(defending);
+        if (match.winner() != null) finishWithWinner(match.winner());
+        else finishBout();
+    }
+
+    private void announceGoal(SulfurSoccerSide defending) {
         removeBall();
         ChampionshipTeam scoringTeam =
                 defending == SulfurSoccerSide.RIGHT ? leftTeam() : rightTeam();
@@ -556,11 +597,6 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                 scoreText(SulfurSoccerMessages.SULFUR_SOCCER_GOAL_SUBTITLE)
                         .replace("%team%", scoringTeam.getColoredName()));
         audience.participantSound(Sound.ENTITY_PLAYER_LEVELUP, 1F, 1F);
-        if (match.winner() != null) {
-            finishWithWinner(match.winner());
-        } else {
-            finishBout();
-        }
     }
 
     private void resetLostBall() {
@@ -573,7 +609,8 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
 
     boolean everyoneOnline() {
         // Keep the reconnect pause behavior after a successful start.
-        return rightTeam() != null
+        return pendingPlacement.isEmpty()
+                && rightTeam() != null
                 && leftTeam() != null
                 && rightTeam().getOnlinePlayers().size() == rightTeam().getMembers().size()
                 && leftTeam().getOnlinePlayers().size() == leftTeam().getMembers().size();
@@ -613,12 +650,22 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
     }
 
     private void refreshPauseState() {
+        if (!pendingPlacement.isEmpty() && ticks % 20 == 0)
+            for (var id : Set.copyOf(pendingPlacement)) {
+                var p = Bukkit.getPlayer(id);
+                if (p != null && p.isOnline() && !p.isDead() && isGameplayParticipant(p))
+                    restorePlayer(p);
+            }
         setPaused(manuallyPaused || !everyoneOnline());
     }
 
     private void setPaused(boolean value) {
         if (paused == value) return;
         paused = value;
+        if (!paused && !isShootout() && isPlayPhase() && !spawns.isEmpty())
+            for (var player : players())
+                if (isGameplayParticipant(player)
+                        && !player.getInventory().contains(Material.ENDER_PEARL)) givePearl(player);
         if (paused) {
             freezeBall();
             removePearls();
@@ -726,7 +773,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
         pearls.clear();
     }
 
-    public void teleportParticipant(Player player) {
+    public boolean teleportParticipant(Player player) {
         Location spawn =
                 isShootout()
                         ? shootout.shooter().equals(player.getUniqueId())
@@ -740,12 +787,23 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                                                         Bukkit.getWorld(slot.getWorldName()))
                                         : spectatorSpawn()
                         : spawns.get(player.getUniqueId());
-        if (spawn != null) player.teleport(spawn);
+        if (spawn == null
+                || !player.teleport(spawn)
+                || player.getWorld() != spawn.getWorld()
+                || player.getLocation().distanceSquared(spawn) >= 1) return false;
         plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
         player.setFallDistance(0);
+        return true;
     }
 
+    private final Set<UUID> pendingPlacement = new HashSet<>();
+
     void restorePlayer(Player player) {
+        pendingPlacement.add(player.getUniqueId());
+        if (!teleportParticipant(player)) {
+            setPaused(true);
+            return;
+        }
         player.setGameMode(GameMode.ADVENTURE);
         player.setCollidable(!isShootout());
         kits.clear(player);
@@ -759,7 +817,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                 player.getInventory().setHeldItemSlot(keeperSlot);
             }
         } else givePearl(player);
-        teleportParticipant(player);
+        pendingPlacement.remove(player.getUniqueId());
     }
 
     void refreshKeeperItems(Player player) {
@@ -808,7 +866,10 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
 
     @Override
     public void handlePlayerQuit(PlayerQuitEvent event) {
-        if (!slot.notAreaPlayer(event.getPlayer()) && isPlayPhase()) setPaused(true);
+        if (!slot.notAreaPlayer(event.getPlayer()) && isPlayPhase()) {
+            pendingPlacement.add(event.getPlayer().getUniqueId());
+            setPaused(true);
+        }
     }
 
     @Override
@@ -842,6 +903,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
     }
 
     private void cleanup() {
+        pendingPlacement.clear();
         removeBall();
         removePearls();
         penaltyBarrier.clear();
@@ -900,6 +962,12 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                                                         SulfurSoccerMessages
                                                                 .SULFUR_SOCCER_PENALTY_SCORE)
                                         : ""));
+    }
+
+    @Override
+    protected void onClose() {
+        restoreGoalColors(Bukkit.getWorld(slot.getWorldName()), originalGoalBlocks);
+        originalGoalBlocks.clear();
     }
 
     @Override

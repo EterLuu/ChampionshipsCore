@@ -116,6 +116,7 @@ class SpectatorProtocolGatewayTest {
     }
 
     private static final class Api extends PacketEventsAPI<Object> {
+        Player broken;
         final Map<UUID, User> users = new HashMap<>();
         final List<Object> packets = new ArrayList<>();
 
@@ -126,6 +127,7 @@ class SpectatorProtocolGatewayTest {
                     (self, method, args) -> {
                         if (method.getName().equals("getUser"))
                             return users.get(((Player) args[0]).getUniqueId());
+                        if (args[0] == broken) throw new IllegalStateException("viewer");
                         packets.add(args[1]);
                         return null;
                     });
@@ -235,12 +237,17 @@ class SpectatorProtocolGatewayTest {
                 (self, method, args) ->
                         switch (method.getName()) {
                             case "getUniqueId" -> id;
+                            case "equals" -> self == args[0];
+                            case "hashCode" -> System.identityHashCode(self);
                             case "getEntityId" -> entity;
                             case "getWorld" -> world;
                             case "getLocation" -> new Location(world, 0, 64, 0);
                             case "teleportAsync" -> placement;
                             case "getTrackedBy" ->
-                                    Collections.singleton(id.equals(targetId) ? player : target);
+                                    tracking != null
+                                            ? tracking
+                                            : Collections.singleton(
+                                                    id.equals(targetId) ? player : target);
                             case "getTicksLived" -> 30;
                             case "getGameMode" -> mode;
                             case "getScheduler" -> scheduler;
@@ -283,7 +290,9 @@ class SpectatorProtocolGatewayTest {
                 proxy(
                         org.bukkit.plugin.Plugin.class,
                         (self, method, args) ->
-                                method.getName().equals("isEnabled") ? false : server);
+                                method.getName().equals("getLogger")
+                                        ? java.util.logging.Logger.getAnonymousLogger()
+                                        : method.getName().equals("isEnabled") ? false : server);
         gateway = new SpectatorProtocolGateway(plugin, viewerId::equals, inventory -> false);
         viewer =
                 new User(
@@ -586,6 +595,8 @@ class SpectatorProtocolGatewayTest {
                         org.bukkit.event.player.PlayerQuitEvent.QuitReason.DISCONNECTED));
         assertFalse(gateway.isProjectedSpectator(viewerId));
     }
+
+    private Set<Player> tracking;
 
     private void teleport(double distance) {
         gateway.onTeleport(
@@ -925,5 +936,58 @@ class SpectatorProtocolGatewayTest {
                         .getEntityMetadata()
                         .getFirst()
                         .getValue());
+    }
+
+    @Test
+    void failedSnapshotDoesNotShortCircuitTheNextShow() {
+        try (var bukkit = mockStatic(Bukkit.class);
+                var snapshots = mockStatic(PlayerTrackingSnapshot.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(target)).thenReturn(true);
+            snapshots
+                    .when(() -> PlayerTrackingSnapshot.capture(target, player))
+                    .thenThrow(new IllegalStateException("capture"))
+                    .thenReturn(new PlayerTrackingSnapshot(worldId, 2, List.of()));
+            gateway.setVisible(viewerId, targetId, false);
+            gateway.setVisible(viewerId, targetId, true);
+            gateway.setVisible(viewerId, targetId, true);
+            snapshots.verify(
+                    () -> PlayerTrackingSnapshot.capture(target, player),
+                    org.mockito.Mockito.times(2));
+            assertSuppressed(false);
+        }
+    }
+
+    @Test
+    void rejectedDestroyAndCaptureDoNotStrandAnotherViewer() {
+        try (var bukkit = mockStatic(Bukkit.class);
+                var snapshots = mockStatic(PlayerTrackingSnapshot.class)) {
+            var broken = player(UUID.randomUUID(), 3, org.bukkit.GameMode.ADVENTURE);
+            gateway.onJoin(new PlayerJoinEvent(broken, (Component) null));
+            api.broken = broken;
+            tracking = new LinkedHashSet<>(List.of(broken, player));
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(broken)).thenReturn(true);
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+            snapshots
+                    .when(() -> PlayerTrackingSnapshot.capture(target, broken))
+                    .thenThrow(new IllegalStateException("broken"));
+            teleport(6);
+            assertSuppressed(true);
+            tasks.removeFirst().run();
+            snapshots.verify(() -> PlayerTrackingSnapshot.capture(target, broken));
+            snapshots.verify(() -> PlayerTrackingSnapshot.capture(target, player));
+            assertSuppressed(false);
+        }
+    }
+
+    @Test
+    void refusedSpectatorModeDoesNotInstallPassiveFlags() {
+        var player = org.mockito.Mockito.mock(Player.class);
+        org.mockito.Mockito.when(player.getGameMode()).thenReturn(org.bukkit.GameMode.ADVENTURE);
+        SpectatorStateService.apply(player, true);
+        org.mockito.Mockito.verify(player).setGameMode(org.bukkit.GameMode.SPECTATOR);
+        org.mockito.Mockito.verify(player, org.mockito.Mockito.never()).setNoPhysics(true);
+        org.mockito.Mockito.verify(player, org.mockito.Mockito.never()).setInvulnerable(true);
+        org.mockito.Mockito.verify(player, org.mockito.Mockito.never()).setFlying(true);
     }
 }

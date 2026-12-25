@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.core.world.template;
 
+import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
+
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
@@ -35,11 +37,11 @@ public final class TemplateAssets {
                 if (Files.isSymbolicLink(path))
                     throw new IOException("Unexpected asset link " + path);
 
-                Files.copy(
-                        path,
-                        target.resolve(source.relativize(path)),
-                        StandardCopyOption.COPY_ATTRIBUTES,
-                        LinkOption.NOFOLLOW_LINKS);
+                Path copy = target.resolve(source.relativize(path));
+                if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(copy);
+                else if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                    EphemeralWorldClone.copyWritableFile(path, copy);
+                else throw new IOException("Unexpected asset type " + path);
             }
         }
     }

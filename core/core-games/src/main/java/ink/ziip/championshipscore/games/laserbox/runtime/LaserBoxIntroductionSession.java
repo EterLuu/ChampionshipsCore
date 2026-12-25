@@ -159,6 +159,22 @@ public final class LaserBoxIntroductionSession implements AutoCloseable {
             if (spawns.isEmpty()) continue;
             result.add(new Lane(List.copyOf(spawns), bounds(spawns)));
         }
+        if (result.size() == 1
+                && groups.contains("area1")
+                && config.getBoolean("replication.generated")) {
+            var step =
+                    ink.ziip.championshipscore.core.config.location.VectorConfig.read(
+                            config.get("replication.step"));
+            if (step == null || step.getX() == 0 || step.getZ() == 0) return List.of();
+            for (int i = 1; i < REQUIRED_LANES; i++) {
+                double x = i % 2 * step.getX(), z = i / 2 * step.getZ();
+                var points =
+                        result.getFirst().spawns().stream()
+                                .map(p -> p.clone().add(x, 0, z))
+                                .toList();
+                result.add(new Lane(points, bounds(points)));
+            }
+        }
         return result;
     }
 

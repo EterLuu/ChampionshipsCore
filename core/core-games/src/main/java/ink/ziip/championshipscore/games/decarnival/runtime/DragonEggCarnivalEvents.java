@@ -23,7 +23,6 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.projectiles.ProjectileSource;
@@ -41,12 +40,6 @@ public class DragonEggCarnivalEvents {
     public DragonEggCarnivalEvents(DragonEggCarnivalSession session) {
         this.session = session;
         this.plugin = session.slot().plugin();
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
-        if (session.slot().notAreaPlayer(player)) player.removeScoreboardTag("final");
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -94,18 +87,7 @@ public class DragonEggCarnivalEvents {
         if (player == null) player = crystalChainAttacker(event);
         if (player == null || !session.isGameplayParticipant(player)) return;
         crystalAttackers.put(crystal.getUniqueId(), player.getUniqueId());
-        Player creditedPlayer = player;
-
-        session.slot()
-                .scheduleGameplayAction(
-                        creditedPlayer,
-                        () -> {
-                            if (!crystal.isValid() || crystal.isDead()) {
-                                session.recordCrystalDestroyed(
-                                        creditedPlayer, crystal.getUniqueId());
-                            }
-                        },
-                        1L);
+        session.verifyCrystal(player, crystal);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -137,7 +119,8 @@ public class DragonEggCarnivalEvents {
     public void onAdvancement(PlayerAdvancementDoneEvent event) {
         Player player = event.getPlayer();
         if (session.slot().notAreaPlayer(player)) return;
-        session.recordAdvancement(player, event.getAdvancement().getKey().getKey());
+        var key = event.getAdvancement().getKey();
+        if ("minecraft".equals(key.getNamespace())) session.recordAdvancement(player, key.getKey());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

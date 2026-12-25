@@ -99,7 +99,19 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
         audiences = next;
         configureWorlds();
         if (folia) {
-            captureFrame();
+            for (var id : previous.keySet()) {
+                if (next.containsKey(id)) continue;
+                var removed = connections.get(id);
+                if (removed != null)
+                    scheduler.runEntity(
+                            removed.player(),
+                            () -> {
+                                if (current(removed) && !audiences.containsKey(id))
+                                    removed.state()
+                                            .replace(Map.of(), packet -> send(removed, packet));
+                            });
+            }
+            captureFrame(next);
             return;
         }
         // Native Paper recomputes all waypoint connections for each movement packet,
@@ -159,10 +171,14 @@ public final class ScopedLocatorBar extends PacketListenerAbstract
                 player.getScoreboardEntryName());
     }
 
-    private void captureFrame() {
+    private void captureFrame(Map<UUID, Set<UUID>> active) {
+        var relevant = new java.util.HashSet<>(active.keySet());
+        active.values().forEach(relevant::addAll);
         long generation = ++frameGeneration;
         List<CompletableFuture<Capture>> pending =
-                connections.values().stream()
+                relevant.stream()
+                        .map(connections::get)
+                        .filter(java.util.Objects::nonNull)
                         .map(
                                 connection ->
                                         scheduler.supplyEntity(

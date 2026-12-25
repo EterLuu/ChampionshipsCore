@@ -283,13 +283,21 @@ public final class EphemeralWorldClone {
                                     /* Cross-device copy below. */
                                 }
                             }
-                            Files.copy(path, dest, LinkOption.NOFOLLOW_LINKS);
+                            copyWritableFile(path, dest);
                             return FileVisitResult.CONTINUE;
                         }
                     });
         } catch (IOException | RuntimeException failure) {
             deleteTree(target);
             throw failure;
+        }
+    }
+
+    // Paper opens region files for writing even on a read. Copy bytes into a new
+    // file so a read-only published revision cannot make the mount read-only.
+    public static void copyWritableFile(Path source, Path destination) throws IOException {
+        try (var input = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS)) {
+            Files.copy(input, destination);
         }
     }
 
@@ -300,7 +308,9 @@ public final class EphemeralWorldClone {
                     throw new IOException("Invalid region");
                 Path temp = Files.createTempFile(path.getParent(), ".region-", ".tmp");
                 try {
-                    Files.copy(path, temp, StandardCopyOption.REPLACE_EXISTING);
+                    try (var output = Files.newOutputStream(temp)) {
+                        Files.copy(path, output);
+                    }
                     Files.move(
                             temp,
                             path,

@@ -58,7 +58,7 @@ public class PrepareSessionManager extends BaseManager
     /** One editor per game/map. The value is the owning player's UUID. */
     private final Map<String, UUID> mapLocks = new ConcurrentHashMap<>();
 
-    private final Set<TemplateEditorTarget> retiring = ConcurrentHashMap.newKeySet();
+    private final StudioRetirement retirement;
     private final PrepareWrites writes = new PrepareWrites();
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
     private final Path sessionsDir;
@@ -68,6 +68,7 @@ public class PrepareSessionManager extends BaseManager
     public PrepareSessionManager(RuntimePlugin plugin) {
         super(plugin);
         this.sessionsDir = plugin.paths().prepareSessionsDir();
+        retirement = new StudioRetirement(plugin);
     }
 
     public RuntimePlugin getPlugin() {
@@ -112,10 +113,11 @@ public class PrepareSessionManager extends BaseManager
 
     @Override
     public boolean usesWorld(String name) {
-        return mapLocks.values().stream()
-                .map(this::sessionOf)
-                .filter(java.util.Objects::nonNull)
-                .anyMatch(session -> name.equals(session.getTarget().worldName()));
+        return retirement.uses(name)
+                || mapLocks.values().stream()
+                        .map(this::sessionOf)
+                        .filter(java.util.Objects::nonNull)
+                        .anyMatch(session -> name.equals(session.getTarget().worldName()));
     }
 
     public boolean hasActiveSessions() {
@@ -200,7 +202,7 @@ public class PrepareSessionManager extends BaseManager
             }
         }
         // A quit may have scheduled teardown for a tick that will never run on disable.
-        new ArrayList<>(retiring).forEach(this::closeSandbox);
+        retirement.drain();
         flows.values().forEach(PrepareFlowDefinition::onUnload);
         writes.cancelAll();
 
@@ -487,6 +489,7 @@ public class PrepareSessionManager extends BaseManager
                 yaml.set("prepare.published", false);
                 yaml.set("prepare.dirty", true);
                 TemplateConfigNormalizer.normalizeMapYaml(game, yaml, base);
+                StudioReplication.invalidateImport(game, yaml);
                 Path file = stage.resolve("map.yml");
                 yaml.save(file.toFile());
                 if (game == GameTypeEnum.BuildMart
@@ -627,7 +630,7 @@ public class PrepareSessionManager extends BaseManager
             var session = getSession(player);
             if (session != null && session.getTarget() == target) {
                 target = null;
-                finishSession(player, session, false, false);
+                finishSession(player, session, false, true);
             }
             failed(player, failure);
         } finally {
@@ -695,30 +698,7 @@ public class PrepareSessionManager extends BaseManager
     }
 
     void retireSandbox(TemplateEditorTarget sandbox, boolean defer) {
-        retiring.add(sandbox);
-        if (defer) {
-            try {
-                plugin.getServer().getScheduler().runTask(plugin, () -> closeSandbox(sandbox));
-                return;
-            } catch (RuntimeException failure) {
-                plugin.getLogger()
-                        .log(
-                                java.util.logging.Level.WARNING,
-                                "Cannot defer sandbox cleanup",
-                                failure);
-            }
-        }
-        closeSandbox(sandbox);
-    }
-
-    private void closeSandbox(TemplateEditorTarget sandbox) {
-        if (!retiring.remove(sandbox)) return;
-        try {
-            sandbox.close();
-        } catch (IOException | RuntimeException failure) {
-            plugin.getLogger()
-                    .log(java.util.logging.Level.SEVERE, "Cannot retire sandbox", failure);
-        }
+        retirement.retire(sandbox, defer);
     }
 
     private void finishSession(
@@ -727,6 +707,14 @@ public class PrepareSessionManager extends BaseManager
         var id = mapLocks.get(key);
         if (id == null || sessionOf(id) != session) return;
         var target = (StudioTarget) session.getTarget();
+        if (session.getFlow() instanceof RiptideRushPrepareFlow flow && flow.generating(session)) {
+            if (!forced && saveDraft) {
+                CoreMessages.sendAdminError(
+                        player, MessageConfig.codeText("studio.session.map-busy"));
+                return;
+            }
+            saveDraft = false;
+        }
         writes.cancel(target.config());
         try {
             if (player != null) {
@@ -759,7 +747,10 @@ public class PrepareSessionManager extends BaseManager
                 AnvilInputGui.close(this, player);
                 if (!plugin.getGameManager().hasGameAssignment(id)) {
                     var snapshot = snapshots.get(id);
-                    boolean returned = !session.sandbox() || returnToOrigin(player, snapshot);
+                    boolean returned =
+                            !session.sandbox()
+                                    || plugin.getServer().getWorld(target.worldName()) == null
+                                    || returnToOrigin(player, snapshot);
                     if (!returned && !forced) {
                         CoreMessages.sendAdminError(
                                 player, MapEditorMessages.MAP_EDITOR_SESSION_TELEPORT_FAILED);
@@ -856,9 +847,7 @@ public class PrepareSessionManager extends BaseManager
     }
 
     boolean preparePublication(PrepareSession session, Player player) {
-        if (session.replicasOutdated()
-                && session.replication().source() != null
-                && !sync(player, session, true)) return false;
+        if (session.replicasOutdated() && !sync(player, session, true)) return false;
         return validate(player, session, true);
     }
 
@@ -948,8 +937,11 @@ public class PrepareSessionManager extends BaseManager
                             : MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
         } else if (session.getTarget() instanceof StudioTarget sandbox) {
             try {
-                int revision = sandbox.persist(publish);
-                if (publish && !stay) finishSession(player, session, false, false);
+                int revision =
+                        publish
+                                ? publishEditor(
+                                        player, session, (TemplateEditorTarget) sandbox, stay)
+                                : sandbox.persist(false);
                 CoreMessages.sendAdminSuccess(
                         player,
                         publish
@@ -1045,7 +1037,7 @@ public class PrepareSessionManager extends BaseManager
                         : session.getFlow().copyZeroLocation(session.getTarget());
         destination = destination == null ? world.getSpawnLocation() : destination.clone();
         destination.setWorld(world);
-        if (!player.teleport(destination)) {
+        if (!player.teleport(destination) || player.getWorld() != world) {
             CoreMessages.sendAdminError(
                     player, MapEditorMessages.MAP_EDITOR_SESSION_TELEPORT_FAILED);
             return false;
@@ -1258,5 +1250,35 @@ public class PrepareSessionManager extends BaseManager
                         instanceof PrepareSession session
                 ? session
                 : null;
+    }
+
+    private int publishEditor(
+            Player player, PrepareSession session, TemplateEditorTarget target, boolean stay)
+            throws IOException {
+        var position = player.getLocation().clone();
+        if (!returnToOrigin(player, snapshots.get(player.getUniqueId())))
+            throw new IOException("Cannot evacuate editor");
+        boolean published = false;
+        try {
+            if (!currentConnection(player, session)) throw new IOException("Editor left");
+            int revision = target.publish(session, stay, () -> currentConnection(player, session));
+            published = true;
+            return revision;
+        } finally {
+            if (currentConnection(player, session)) {
+                if (stay || !published) {
+                    position.setWorld(plugin.getServer().getWorld(target.worldName()));
+                    if (position.getWorld() == null
+                            || !player.teleport(position)
+                            || player.getWorld() != position.getWorld())
+                        finishSession(player, session, false, true);
+                    else if (currentConnection(player, session)) {
+                        player.setGameMode(org.bukkit.GameMode.CREATIVE);
+                        player.setAllowFlight(true);
+                        player.setFlying(true);
+                    }
+                } else finishSession(player, session, false, true);
+            }
+        }
     }
 }

@@ -182,6 +182,7 @@ public final class ManagedWorldService implements AutoCloseable, Listener {
             GameType game, WorldBorderSpec spec, LongSupplier seeds, Consumer<World> freeze) {
         long id = ++counter;
         var names = WorldTriad.names(game.slotId(), id);
+        var mounted = new ArrayList<World>();
         return mount(
                         game.slotId(),
                         id,
@@ -189,11 +190,12 @@ public final class ManagedWorldService implements AutoCloseable, Listener {
                         spec,
                         freeze,
                         null,
-                        new ArrayList<>())
+                        mounted)
                 .whenComplete(
                         (v, error) -> {
                             if (error != null && !closed) {
                                 fallback = true;
+                                retireFailedMounts(names, mounted);
                                 plugin.getLogger()
                                         .log(
                                                 Level.SEVERE,
@@ -234,13 +236,7 @@ public final class ManagedWorldService implements AutoCloseable, Listener {
                                             Level.WARNING,
                                             "Cannot reuse " + names + ", building fresh worlds",
                                             error);
-                            for (World world : mounted) {
-                                entryGuards.remove(world);
-                                generation.cancel(world);
-                            }
-                            dirtied.remove(names.getFirst());
-                            failedMounts.put(names, mounted);
-                            drainFailedMounts();
+                            retireFailedMounts(names, mounted);
                             return build(game, spec, seeds, freeze);
                         });
     }
@@ -382,6 +378,23 @@ public final class ManagedWorldService implements AutoCloseable, Listener {
         }
     }
 
+    private void retireFailedMounts(List<String> names, List<World> mounted) {
+        if (mounted.isEmpty()) return;
+        failedMounts.put(names, List.copyOf(mounted));
+        for (World world : mounted) {
+            entryGuards.remove(world);
+            try {
+                generation.cancel(world);
+            } catch (RuntimeException | LinkageError failure) {
+                fallback = true;
+                plugin.getLogger().log(Level.WARNING, "Could not cancel world generation", failure);
+            }
+        }
+        dirtied.remove(names.getFirst());
+
+        drainFailedMounts();
+    }
+
     private void drainFailedMounts() {
         for (var entry : List.copyOf(failedMounts.entrySet())) {
             var names = entry.getKey();
@@ -398,7 +411,6 @@ public final class ManagedWorldService implements AutoCloseable, Listener {
                     deleteClosed(names);
                 else fallback = true;
             } catch (RuntimeException | LinkageError error) {
-                failedMounts.remove(names);
                 fallback = true;
                 plugin.getLogger()
                         .log(Level.WARNING, "Deferring failed mount cleanup " + names, error);

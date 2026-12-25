@@ -149,8 +149,14 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     public void teleportLessonParticipants() {
         for (Player player : players()) {
             if (introductionRun == null || !introductionRun.current()) return;
-            if (slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player))
-                player.teleport(introductionRespawn(player));
+            if (slot.isCurrentParticipantConnection(slot.captureGameGeneration(), player)) {
+                var at = introductionRespawn(player);
+                if (at == null
+                        || !player.teleport(at)
+                        || introductionRun == null
+                        || !introductionRun.contains(player))
+                    throw new IllegalStateException("Laser lesson arrival failed");
+            }
         }
     }
 
@@ -189,8 +195,8 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                 "<highlight><bold>" + slot.getGameTypeEnum().toString(),
                 "<muted>" + slot.getGameTypeEnum().englishName(),
                 100);
-        audience.introduce();
 
+        audience.introduce();
         introductionTick =
                 roundTasks().repeat(GameStageEnum.PREPARATION, 1L, 1L, this::tickIntroduction);
     }
@@ -255,6 +261,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         if (isIntroductionCombat())
             return isGameplayParticipant(player)
                     && introductionRun.admitted(player)
+                    && introductionRun.contains(player)
                     && player.getGameMode() == GameMode.ADVENTURE
                     && round.ready(player.getUniqueId());
         return live()
@@ -384,7 +391,8 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                     return destination != null
                             && player.teleport(destination)
                             && round == life
-                            && introductionRun == lessonRun;
+                            && introductionRun == lessonRun
+                            && (lessonRun == null || lessonRun.contains(player));
                 },
                 GameMode.ADVENTURE,
                 () -> {
@@ -513,6 +521,13 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     void heldItemChanged(Player player, int newSlot) {
         if (round == null) return;
         UUID id = player.getUniqueId();
+        if (isIntroductionCombat() && active(player)) {
+            var gun = loadout.gun(player.getInventory().getItem(newSlot));
+            if (gun != null) {
+                round.practiceGun(id, gun);
+                loadout.syncAmmoItem(player, gun);
+            }
+        }
         LaserGun reloadingGun = round.reloadGun(id);
         if (reloadingGun == null) return;
         ItemStack next = player.getInventory().getItem(newSlot);
@@ -634,7 +649,10 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                 LaserCombatMessages.showRespawn(player, remaining);
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.20F, 1.2F);
             }
-        } else if (teaching && introductionRun.needsSpawn(player)) spawnPlayer(player, false);
+        } else if (teaching && introductionRun.needsSpawn(player)) {
+            spawnPlayer(player, false);
+            if (introductionRun == null || introductionRun.needsSpawn(player)) return true;
+        }
         if (!isGameplayParticipant(player)) return true;
         loadout.syncGunSelection(player);
         combat.cancelReloadIfNotHolding(player);

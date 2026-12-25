@@ -123,7 +123,8 @@ class ScoreRunIntegrationTest {
             throws SQLException {
         statement.execute(
                 "CREATE TABLE teams(id INT AUTO_INCREMENT PRIMARY KEY,name VARCHAR(64)"
-                        + " UNIQUE,colorName VARCHAR(32),colorCode VARCHAR(32)) ENGINE=InnoDB");
+                    + " UNIQUE,colorName VARCHAR(32),colorCode VARCHAR(32), entrantKind VARCHAR(16)"
+                    + " NOT NULL DEFAULT 'HUMAN') ENGINE=InnoDB");
         statement.execute(
                 "CREATE TABLE team_members(uuid VARCHAR(36) PRIMARY KEY, username VARCHAR(64),"
                         + " teamId INT,isSubstitute BOOLEAN) ENGINE=InnoDB");

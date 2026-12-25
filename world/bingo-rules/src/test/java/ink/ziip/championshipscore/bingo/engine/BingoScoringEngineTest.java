@@ -262,7 +262,7 @@ class BingoScoringEngineTest {
     }
 
     private static MatchManifest manifest() {
-        TeamSnapshot red = new TeamSnapshot(1, "red", "RED", "#ff0000", List.of(RED_ONE, RED_TWO));
+        TeamSnapshot red = new TeamSnapshot(1, "red", "RED", "#ff0000", List.of(RED_TWO, RED_ONE));
         TeamSnapshot blue = new TeamSnapshot(2, "blue", "BLUE", "#0000ff", List.of(BLUE_ONE));
         return new MatchManifest(
                 ProtocolVersion.CURRENT,

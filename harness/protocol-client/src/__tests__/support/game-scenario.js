@@ -28,6 +28,7 @@ function fakeTimers() {
 function fakeClient() {
   const client = new EventEmitter();
   client.state = 'play';
+  client.syntheticFixture = true;
   client.writes = [];
   client.write = (name, params) => client.writes.push({ name, params });
   client.end = reason => client.emit('end', reason);
@@ -80,7 +81,13 @@ function runGameScenario(game) {
 
   client.emit('system_chat', phasePacket('Map voting starts now'));
   client.emit('open_window', { windowId: 2, title: { text: 'Vote for map' } });
-  timers.tick(20);
+  timers.tick();
+  const ballot = new Array(90).fill(null);
+  ballot[10] = { itemCount: 1, itemId: data.itemsByName.tnt.id };
+  ballot[40] = { itemCount: 1, itemId: data.itemsByName.paper.id };
+  client.emit('window_items', { windowId: 2, stateId: 1, items: ballot });
+  timers.tick(19);
+  client.emit('close_window', { windowId: 2 });
   client.emit('system_chat', phasePacket('Preparation phase'));
   client.emit('action_bar', { text: 'Starting in 3' });
   client.emit('set_title_text', { text: 'GO!' });

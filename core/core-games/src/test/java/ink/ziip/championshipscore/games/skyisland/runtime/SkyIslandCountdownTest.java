@@ -104,6 +104,7 @@ class SkyIslandCountdownTest {
         set(plugin, "playerManager", players);
         InstanceFixture.roster(arena, List.of(red, blue));
         set(arena, "teams", List.of(redTeam, blueTeam));
+        set(arena, "initialSeats", new HashMap<>());
         set(arena, "teamSpawnLocations", Map.of(redTeam, redSpawn, blueTeam, blueSpawn));
         set(arena, "mounts", new SkyBlockleMounts(arena));
         set(arena, "eliminatedPlayers", new LinkedHashSet<>());
@@ -325,8 +326,9 @@ class SkyIslandCountdownTest {
         Runnable atZero;
 
         @Override
-        void clearGlassCage(Location spawn) {
+        boolean clearGlassCage(Location spawn) {
             cages.add(spawn);
+            return true;
         }
 
         @Override

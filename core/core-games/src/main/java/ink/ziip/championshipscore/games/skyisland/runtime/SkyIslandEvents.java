@@ -411,4 +411,50 @@ public class SkyIslandEvents {
         }
         event.setCancelled(true);
     }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void spawnCreeper(PlayerInteractEvent event) {
+        var player = event.getPlayer();
+        if (event.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK
+                || event.getMaterial() != Material.CREEPER_SPAWN_EGG
+                || event.getClickedBlock() == null
+                || event.getHand() == null
+                || session.stage() != GameStageEnum.PROGRESS
+                || !session.isGameplayParticipant(player)) return;
+        var block = event.getClickedBlock().getRelative(event.getBlockFace());
+        if (session.slot().notInArea(block.getLocation()) || !block.isPassable()) return;
+        event.setCancelled(true);
+        var at = block.getLocation().add(.5, 0, .5);
+        var creeper =
+                at.getWorld()
+                        .spawn(
+                                at,
+                                Creeper.class,
+                                CreatureSpawnEvent.SpawnReason.SPAWNER_EGG,
+                                c ->
+                                        c.getPersistentDataContainer()
+                                                .set(
+                                                        new NamespacedKey(
+                                                                plugin, "island_creeper_owner"),
+                                                        org.bukkit.persistence.PersistentDataType
+                                                                .STRING,
+                                                        player.getUniqueId().toString()));
+        if (creeper.isValid() && player.getGameMode() != GameMode.CREATIVE) {
+            var eggs = player.getInventory().getItem(event.getHand());
+            if (eggs.getType() == Material.CREEPER_SPAWN_EGG) eggs.subtract();
+        }
+    }
+
+    static UUID owner(Creeper creeper, RuntimePlugin plugin) {
+        var id =
+                creeper.getPersistentDataContainer()
+                        .get(
+                                new NamespacedKey(plugin, "island_creeper_owner"),
+                                org.bukkit.persistence.PersistentDataType.STRING);
+        try {
+            return id == null ? null : UUID.fromString(id);
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
 }

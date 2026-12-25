@@ -37,7 +37,9 @@ if (command === 'preflight') {
 
   const conn = net.createConnection(socketPath);
   let out = '';
-  conn.setTimeout(10000);
+  const { controlTimeoutMs } = require('../src/competition/control');
+  conn.setTimeout(controlTimeoutMs(Number(process.env.CC_BOT_DRAIN_TIMEOUT_MS) || 15000,
+    Number(process.env.CC_BOT_WEB_REQUEST_TIMEOUT_MS) || 10000));
   conn.on('connect', () => {
     conn.write(JSON.stringify(payload) + '\n');
   });

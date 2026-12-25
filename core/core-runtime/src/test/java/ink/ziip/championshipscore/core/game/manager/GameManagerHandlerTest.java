@@ -232,4 +232,45 @@ class GameManagerHandlerTest {
             return null;
         }
     }
+
+    @Test
+    void admissionWaitsForNativeRespawnAndIgnoresReplacedConnection() throws Exception {
+        for (boolean replace : java.util.List.of(true, false)) {
+            var plugin =
+                    mock(ink.ziip.championshipscore.core.RuntimePlugin.class, RETURNS_DEEP_STUBS);
+            when(plugin.getVisibilityManager()).thenReturn(null);
+            when(plugin.isLoaded()).thenReturn(true);
+            var games = mock(GameManager.class);
+            when(plugin.getGameManager()).thenReturn(games);
+            when(games.getSpectatorManager()).thenReturn(mock(SpectatorManager.class));
+            var handler = allocate(GameManagerHandler.class);
+            set(handler, "plugin", plugin);
+            var id = UUID.randomUUID();
+            var player = mock(Player.class, RETURNS_DEEP_STUBS);
+            when(player.getUniqueId()).thenReturn(id);
+            when(player.isOnline()).thenReturn(true);
+            when(player.getServer().getPlayer(id)).thenReturn(player);
+            when(player.isDead()).thenReturn(true, true, true, false);
+            when(player.getHealth()).thenReturn(20d);
+            var area = mock(ArenaSlot.class, RETURNS_DEEP_STUBS);
+            doReturn(area).when(games).getBasePlayerArea(id);
+            var tasks = new java.util.ArrayDeque<Runnable>();
+            var scheduler = plugin.getServer().getScheduler();
+            doAnswer(
+                            call -> {
+                                tasks.add(call.getArgument(1));
+                                return null;
+                            })
+                    .when(scheduler)
+                    .runTask(eq(plugin), any(Runnable.class));
+            handler.initializeOnlinePlayer(player);
+            tasks.remove().run();
+            verify(area, never()).handlePlayerJoin(player);
+            if (replace) when(player.getServer().getPlayer(id)).thenReturn(mock(Player.class));
+            tasks.remove().run();
+            verify(area, times(replace ? 0 : 1)).handlePlayerJoin(player);
+            verify(player.spigot()).respawn();
+            assertTrue(tasks.isEmpty());
+        }
+    }
 }

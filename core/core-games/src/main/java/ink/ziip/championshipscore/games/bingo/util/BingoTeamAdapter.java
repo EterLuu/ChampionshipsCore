@@ -32,6 +32,11 @@ public final class BingoTeamAdapter {
         return java.util.Map.copyOf(index);
     }
 
+    /** Both boards split cooperative remainders in this order. */
+    public static java.util.List<java.util.UUID> canonicalMembers(ChampionshipTeam team) {
+        return team.getMembers().stream().sorted().toList();
+    }
+
     /** Stable per-team id used to key completions. */
     public static String id(@NotNull ChampionshipTeam team) {
         return team.getName();

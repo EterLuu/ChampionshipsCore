@@ -71,30 +71,30 @@ const SERVER_EVIDENCE = {
 const MATRIX_DEFINITIONS = {
   iamnotarobot: {
     token: 'iamnotarobot', topology: 'partitioned', mechanism: 'joint-excavation',
-    actions: ['move', 'look', 'jump', 'swing', 'block-dig'],
+    actions: ['move', 'look', 'jump', 'swing', 'block-dig', 'sprint', 'block-interact', 'use-item', 'submit'],
     disconnect: ['PROGRESS'], score: ['points'],
     checks: ['matching-gray-blocks', 'forklift-stair-access'],
   },
   craftingfeast: {
     token: 'craftingfeast', topology: 'partitioned', mechanism: 'take-order',
-    actions: ['move', 'look', 'entity-interact', 'block-dig', 'submit'],
+    actions: ['move', 'look', 'entity-interact', 'block-dig', 'submit', 'sprint', 'jump', 'swing', 'block-interact'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'orders'],
     checks: ['order-taking', 'guest-state', 'round-state', 'wall-harvest', 'supply-barrels', 'dish-serving', 'delivery-shelf'],
   },
   minehunt: {
     token: 'minehunt', topology: 'daily-only', mechanism: 'hunter-tracking',
-    actions: ['move', 'use-item'], disconnect: ['PROGRESS'], score: ['winningFaction', 'elapsedMillis'],
+    actions: ['move', 'use-item', 'sprint', 'jump', 'look', 'attack'], disconnect: ['PROGRESS'], score: ['winningFaction', 'elapsedMillis'],
     checks: ['hunter-freeze', 'compass-cycle', 'portal-memory', 'three-world-release'],
   },
   bingo: {
     token: 'bingo', topology: 'remote-worker', mechanism: 'task-progress',
-    actions: ['move-ground', 'use-item', 'entity-interact', 'block-dig'],
+    actions: ['move-ground', 'use-item', 'entity-interact', 'block-dig', 'move', 'sprint', 'jump', 'look'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points'],
     checks: ['manifest-freeze', 'task-event', 'death-respawn', 'three-world-release'],
   },
   tntrun: {
     token: 'tntrun', topology: 'multi-team', mechanism: 'floor-break',
-    actions: ['move', 'sprint', 'jump', 'swing'],
+    actions: ['move', 'sprint', 'jump', 'swing', 'look', 'use-item'],
     disconnect: ['COUNTDOWN', 'PROGRESS', 'END'], score: ['points', 'placement'],
     checks: ['floor-removal', 'fall-elimination', 'spectator', 'second-round'],
   },
@@ -106,73 +106,75 @@ const MATRIX_DEFINITIONS = {
   },
   battlebox: {
     token: 'battlebox', topology: 'paired', mechanism: 'weapon-combat',
-    actions: ['move', 'look', 'sprint', 'jump', 'attack', 'use-item', 'block-interact'],
+    actions: ['move', 'look', 'sprint', 'jump', 'attack', 'use-item', 'block-interact', 'block-dig', 'block-place'],
     disconnect: ['COUNTDOWN', 'PROGRESS', 'END'], score: ['points', 'round-wins'],
     checks: ['weapon-use', 'damage', 'round-end', 'equipment-clear'],
   },
   lasershowdown: {
     token: 'lasershowdown', topology: 'multi-team', mechanism: 'laser-shot',
-    actions: ['look', 'swing', 'use-item'],
+    actions: ['look', 'swing', 'use-item', 'move', 'sprint', 'jump', 'menu-select'],
     disconnect: ['PROGRESS', 'END'], score: ['points', 'eliminations'],
     checks: ['laser-fire', 'hit', 'death-protection', 'spectator'],
   },
   skywars: {
     token: 'skywars', topology: 'multi-team', mechanism: 'resource-combat',
-    actions: ['move', 'sprint', 'jump', 'use-item', 'attack'],
+    actions: ['move', 'sprint', 'jump', 'use-item', 'attack',
+      'look', 'block-interact', 'submit', 'block-place', 'block-dig'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'eliminations'],
     checks: ['resource-pickup', 'combat', 'void-elimination', 'second-round'],
   },
   skyblockle: {
     token: 'skyblockle', topology: 'multi-team', mechanism: 'resource-combat',
-    actions: ['move', 'sprint', 'jump', 'use-item', 'attack'],
+    actions: ['move', 'sprint', 'jump', 'use-item', 'attack',
+      'look', 'block-interact', 'submit', 'block-place', 'block-dig'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'eliminations'],
     checks: ['resource-pickup', 'combat', 'void-elimination', 'border-shrink'],
   },
   tgttos: {
     token: 'tgttos', topology: 'multi-team', mechanism: 'parkour-finish',
-    actions: ['move', 'sprint', 'jump', 'look'],
+    actions: ['move', 'sprint', 'jump', 'look', 'attack', 'block-place', 'block-dig', 'use-item', 'entity-interact'],
     disconnect: ['COUNTDOWN', 'PROGRESS', 'END'], score: ['points', 'finish-order'],
     checks: ['finish-detection', 'teleport', 'round-map-reset'],
   },
   dragoneggcarnival: {
     token: 'dragoneggcarnival', topology: 'finale', mechanism: 'egg-objective',
-    actions: ['move', 'sprint', 'jump', 'entity-interact'],
+    actions: ['move', 'sprint', 'jump', 'entity-interact', 'look', 'attack', 'use-item', 'block-place', 'block-dig'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'objective'],
     checks: ['qualified-teams', 'egg-pickup-submit', 'audience-recovery'],
   },
   parkourwarrior: {
     token: 'parkourwarrior', topology: 'partitioned', mechanism: 'checkpoint',
-    actions: ['move', 'sprint', 'jump', 'look'],
+    actions: ['move', 'sprint', 'jump', 'look', 'use-item'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'finish-order'],
     checks: ['room-assignment', 'checkpoint', 'completion-order', 'room-cleanup'],
   },
   hotycodydusky: {
     token: 'hotycodydusky', topology: 'partitioned', mechanism: 'fish-pass',
-    actions: ['move', 'sprint', 'jump', 'look', 'attack', 'use-item', 'entity-interact'],
+    actions: ['move', 'sprint', 'jump', 'look', 'attack', 'use-item', 'entity-interact', 'swing'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'survival'],
     checks: ['holder-transfer', 'loot-pickup', 'skill-use', 'decoy-hit', 'elimination', 'round-state'],
   },
   buildmart: {
     token: 'buildmart', topology: 'multi-team', mechanism: 'collect-place-submit',
-    actions: ['move', 'look', 'block-dig', 'block-place', 'entity-interact'],
+    actions: ['move', 'look', 'block-dig', 'block-place', 'entity-interact', 'sprint', 'jump'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'orders'],
     checks: ['material-collect', 'blueprint-place', 'submit', 'independent-restock', 'second-round'],
   },
   dodgebolt: {
     token: 'dodgebolt', topology: 'finale-paired', mechanism: 'arrow-round',
-    actions: ['move', 'look', 'use-item', 'menu-select'],
+    actions: ['move', 'look', 'use-item', 'menu-select', 'sprint', 'jump'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'round-wins'],
     checks: ['qualified-teams', 'arrow-pickup', 'shoot', 'round-reset'],
   },
   acerace: {
     token: 'acerace', topology: 'multi-team', mechanism: 'checkpoint-race',
-    actions: ['move', 'sprint', 'jump', 'look'],
+    actions: ['move', 'sprint', 'jump', 'look', 'use-item'],
     disconnect: ['COUNTDOWN', 'PROGRESS', 'END'], score: ['points', 'finish-order'],
     checks: ['checkpoint', 'ranking', 'respawn', 'route-reset'],
   },
   riptide: {
     token: 'riptide', topology: 'multi-team', mechanism: 'raft-stage',
-    actions: ['move', 'sprint', 'jump'],
+    actions: ['move', 'sprint', 'jump', 'look'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'survival', 'top-three'],
     checks: ['five-stages', 'raft', 'water-elimination', 'round-state'],
   },
@@ -184,32 +186,60 @@ const MATRIX_DEFINITIONS = {
   },
   'frostbite-showdown': {
     token: 'frostbite-showdown', topology: 'multi-team', mechanism: 'freeze-cycle',
-    actions: ['look', 'use-item'],
+    actions: ['look', 'use-item', 'move', 'sprint', 'jump', 'attack'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'survival'],
     checks: ['freeze-unfreeze', 'equipment-clear', 'death-recovery'],
   },
   laserbox: {
     token: 'laserbox', topology: 'paired', mechanism: 'two-target-laser',
-    actions: ['look', 'swing', 'use-item'],
+    actions: ['look', 'swing', 'use-item', 'move', 'sprint', 'jump', 'menu-select'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'eliminations'],
     checks: ['pairing', 'shoot', 'two-target-limit', 'round-reset'],
   },
   sulfursoccer: {
     token: 'sulfursoccer', topology: 'finale-or-paired', mechanism: 'kick-pearl-score',
-    actions: ['move', 'sprint', 'jump', 'attack', 'use-item'],
+    actions: ['move', 'sprint', 'jump', 'attack', 'use-item', 'look'],
     disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['goals', 'winner'],
     checks: ['trial-kick', 'kickoff', 'pearl-cooldown', 'goal', 'penalty-reset'],
   },
 };
 
-function phaseActions(actions) {
-  const preparation = ['observe', 'look'];
-  if (actions.includes('menu-select')) preparation.push('menu-select');
-  if (actions.includes('block-interact')) preparation.push('block-interact');
+const PREP_ACTIONS = {
+  battlebox: ['move', 'jump', 'block-interact'],
+  parkourtag: ['move', 'jump', 'block-interact'],
+  lasershowdown: ['menu-select'],
+  laserbox: ['menu-select'],
+  dodgebolt: ['menu-select'],
+};
+
+const EXTRA_MECHANISMS = {
+  craftingfeast: ['harvest', 'take-supply', 'craft', 'stonecut', 'smelt', 'serve-order', 'fill-delivery'],
+  'frostbite-conquest': ['freeze-cycle', 'team-item', 'team-rescue', 'supply-run'],
+  hotycodydusky: ['fish-quicksand-pull', 'fish-quicksand-rope', 'fish-seek-loot', 'fish-flee',
+    'fish-chase', 'fish-roam', 'fish-pickup', 'fish-hit-decoy', 'fish-switch-skill',
+    ...['sugar', 'phantom_membrane', 'ink_sac', 'blue_dye', 'blaze_rod', 'rabbit_hide'].map(item => 'fish-cast-' + item),
+    ...['red_mushroom', 'chorus_fruit', 'ender_pearl', 'music_disc_cat', 'trident', 'trial_key', 'compass',
+      'lingering_potion', 'honey_bottle', 'wind_charge', 'armor_stand', 'slime_ball', 'cobweb', 'clock']
+      .map(item => 'fish-tool-' + item)],
+};
+
+function phaseMechanisms(game, mechanism) {
+  const menu = PREP_ACTIONS[game]?.includes('menu-select');
+  return {
+    WAITING: [],
+    VOTING: ['vote-click', 'vote-next', 'vote-command', 'vote-confirm', 'vote-timeout'],
+    PREPARATION: menu ? ['menu-select'] : PREP_ACTIONS[game] ? [mechanism] : [],
+    COUNTDOWN: [],
+    PROGRESS: [mechanism, ...(menu ? ['menu-select'] : []), ...(EXTRA_MECHANISMS[game] ?? [])],
+    END: [],
+  };
+}
+
+function phaseActions(game, actions) {
   return {
     WAITING: ['observe'],
     VOTING: ['observe', 'vote-window'],
-    PREPARATION: preparation,
+    PREPARATION: ['observe', 'look', ...(PREP_ACTIONS[game] ?? [])],
     COUNTDOWN: ['observe', 'look'],
     PROGRESS: actions,
     END: ['observe'],
@@ -230,7 +260,8 @@ const GAME_TEST_MATRIX = deepFreeze(Object.fromEntries(
     ...contract,
     signatureActions: SIGNATURE_ACTIONS[game],
     serverEvidence: SERVER_EVIDENCE[game],
-    phaseActions: phaseActions(contract.actions),
+    phaseActions: phaseActions(game, contract.actions),
+    phaseMechanisms: phaseMechanisms(game, contract.mechanism),
     reconnect: reconnectExpectations(contract.disconnect),
   }]),
 ));

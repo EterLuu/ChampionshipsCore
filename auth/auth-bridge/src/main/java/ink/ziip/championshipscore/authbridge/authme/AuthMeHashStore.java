@@ -8,6 +8,7 @@ import fr.xephi.authme.security.crypts.HashedPassword;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -24,16 +25,34 @@ public final class AuthMeHashStore {
             Pattern.compile("^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$");
 
     private final DataSource dataSource;
+    private final AuthMeReplacementJournal journal;
 
     public AuthMeHashStore() {
-        this(resolveDataSource(AuthMeApi.getInstance()));
+        this(
+                resolveDataSource(AuthMeApi.getInstance()),
+                org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(AuthMeHashStore.class)
+                        .getDataFolder()
+                        .toPath()
+                        .resolve("authme-replacement.json"));
     }
 
     public AuthMeHashStore(DataSource dataSource) {
-        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this(dataSource, Path.of("authme-replacement.json"));
     }
 
-    public void provision(String username, String passwordHash, UUID uuid) {
+    public AuthMeHashStore(DataSource dataSource, Path journalPath) {
+        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        journal = new AuthMeReplacementJournal(dataSource, journalPath);
+        journal.recover();
+    }
+
+    public synchronized boolean hasAccount(String username) {
+        journal.recover();
+        return dataSource.isAuthAvailable(username.toLowerCase(Locale.ROOT));
+    }
+
+    public synchronized void provision(String username, String passwordHash, UUID uuid) {
+        journal.recover();
         validate(username, passwordHash);
         if (uuid == null) throw new IllegalArgumentException("AuthMe UUID is required");
         String normalized = username.toLowerCase(Locale.ROOT);
@@ -64,7 +83,8 @@ public final class AuthMeHashStore {
     }
 
     /** Updates only the password of an existing AuthMe row; identity is untouched. */
-    public void updatePassword(String username, String passwordHash) {
+    public synchronized void updatePassword(String username, String passwordHash) {
+        journal.recover();
         validate(username, passwordHash);
         String normalized = username.toLowerCase(Locale.ROOT);
         if (!dataSource.isAuthAvailable(normalized)) {
@@ -77,7 +97,8 @@ public final class AuthMeHashStore {
         dataSource.invalidateCache(normalized);
     }
 
-    public void remove(String username) {
+    public synchronized void remove(String username) {
+        journal.recover();
         String normalized = username.toLowerCase(Locale.ROOT);
         if (dataSource.isAuthAvailable(normalized) && !dataSource.removeAuth(normalized)) {
             throw new IllegalStateException("AuthMe rejected account removal for " + username);
@@ -90,7 +111,8 @@ public final class AuthMeHashStore {
      * DataSource boundary, or keep an already-registered target row as canonical, so the website
      * never has to connect to AuthMe directly.
      */
-    public void rename(String oldUsername, String newUsername, UUID uuid) {
+    public synchronized void rename(String oldUsername, String newUsername, UUID uuid) {
+        journal.recover();
         validateUsername(oldUsername);
         validateUsername(newUsername);
         if (uuid == null) throw new IllegalArgumentException("AuthMe UUID is required");
@@ -159,7 +181,8 @@ public final class AuthMeHashStore {
     /**
      * Imports only rows that are absent locally; existing AuthMe data is deliberately untouched.
      */
-    public ReconcileResult importMissing(List<ProvisionAccount> accounts) {
+    public synchronized ReconcileResult importMissing(List<ProvisionAccount> accounts) {
+        journal.recover();
         int changed = 0;
         for (ProvisionAccount account : accounts) {
             validate(account.username(), account.passwordHash());
@@ -185,7 +208,8 @@ public final class AuthMeHashStore {
     }
 
     /** Removes AuthMe rows whose normalized login name is absent from the cc-web allowlist. */
-    public ReconcileResult removeUnknown(Set<String> desiredUsernames) {
+    public synchronized ReconcileResult removeUnknown(Set<String> desiredUsernames) {
+        journal.recover();
         Set<String> desired = new HashSet<>();
         for (String username : desiredUsernames) {
             validateUsername(username);
@@ -206,7 +230,8 @@ public final class AuthMeHashStore {
     }
 
     /** Changes only AuthMe's UUID column and preserves passwords, sessions and profile data. */
-    public ReconcileResult migrateUuids(List<UuidMigration> migrations) {
+    public synchronized ReconcileResult migrateUuids(List<UuidMigration> migrations) {
+        journal.recover();
         int changed = 0;
         int missing = 0;
         for (UuidMigration migration : migrations) {
@@ -257,13 +282,7 @@ public final class AuthMeHashStore {
             HashedPassword password,
             UUID uuid) {
         PlayerAuth replacement = copy(existing, normalized, realName, password, uuid);
-        if (!dataSource.removeAuth(normalized))
-            throw new IllegalStateException("AuthMe rejected account replacement for " + realName);
-        if (!dataSource.saveAuth(replacement)) {
-            dataSource.saveAuth(existing);
-            throw new IllegalStateException("AuthMe rejected UUID update for " + realName);
-        }
-        dataSource.invalidateCache(normalized);
+        journal.replace(existing, replacement);
     }
 
     private static PlayerAuth copy(

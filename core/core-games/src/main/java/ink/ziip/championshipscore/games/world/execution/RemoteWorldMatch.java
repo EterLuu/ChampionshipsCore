@@ -69,6 +69,7 @@ public final class RemoteWorldMatch {
     }
 
     private boolean normalStopRequested;
+    private CompletableFuture<Boolean> testStop;
     private final WorldEventDelivery events;
 
     RemoteWorldMatch(
@@ -182,6 +183,27 @@ public final class RemoteWorldMatch {
                 throw new IllegalStateException("Worker release was not acknowledged");
         }
         resourcesReleased.complete(null);
+    }
+
+    /** One publication, release deadline and outcome, even for callers arriving after FINISHED. */
+    public CompletionStage<Boolean> normalTestStop(
+            java.util.function.Supplier<CompletionStage<Boolean>> request) {
+        synchronized (this) {
+            if (testStop != null) return testStop.copy();
+            if (state() != MatchState.RUNNING) return CompletableFuture.completedFuture(false);
+            testStop = new CompletableFuture<>();
+        }
+        try {
+            request.get()
+                    .whenComplete(
+                            (result, error) -> {
+                                if (error == null) testStop.complete(result);
+                                else testStop.completeExceptionally(error);
+                            });
+        } catch (RuntimeException failure) {
+            testStop.completeExceptionally(failure);
+        }
+        return testStop.copy();
     }
 
     public synchronized boolean markNormalStopRequested() {

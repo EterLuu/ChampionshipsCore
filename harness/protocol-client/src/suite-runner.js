@@ -43,6 +43,15 @@ function matchPhase(frames, courts) {
   return latest;
 }
 
+async function awaitWorkerRelease(game, probe, until, wait) {
+  // Proxy returns are visible in the lobby before the Worker releases its roster.
+  return until(async () => {
+    if (await probe('released ' + game) === true) return true;
+    await wait(400);
+    return false;
+  }, game + ' Worker release', 120000);
+}
+
 async function execute(ctx) {
   const { plan, signal, clients, log, command, ctl, run, bus, dir, suite } = ctx;
   const results = [];
@@ -207,6 +216,8 @@ async function execute(ctx) {
       }
       check('settled', settled >= 4);
       completed = settled >= 4;
+      if (completed && m.remote)
+        check('Worker release acknowledged', await awaitWorkerRelease(m.game, probe, until, wait));
       result.server = await probe('counts');
       result.protocol = checkProtocol(clients, baseline, m.game, suite, check);
       await action.finish();
@@ -249,4 +260,4 @@ async function execute(ctx) {
     }, 'lobby terrain after ' + m.game, 20000);
   }
 }
-module.exports = { execute, startCommand, resizeRoster, matchPhase };
+module.exports = { execute, startCommand, resizeRoster, matchPhase, awaitWorkerRelease };

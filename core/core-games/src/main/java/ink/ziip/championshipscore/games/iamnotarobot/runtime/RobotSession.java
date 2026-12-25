@@ -77,9 +77,8 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
             return idx >= 0 && idx < slots.length ? slots[idx] : -1;
         }
 
-        boolean hasSlot(int slot) {
-            for (int assigned : slots) if (assigned == slot) return true;
-            return false;
+        int warehouseSlot(UUID id) {
+            return warehouse.roles.slot(id, slotOf(id));
         }
     }
 
@@ -312,7 +311,8 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                     });
             lane.joint.prepare(() -> preparingJoint(lane));
             setup.add(() -> resetGates(lane));
-            lane.warehouse.prepare(setup, pick);
+            lane.warehouse.prepare(
+                    setup, pick, Collections.frequency(assignedLanes, assignedLanes.get(i)) > 1);
         }
         remaining = config.getTimer();
         queuePreparation(generation, setup, () -> true);
@@ -460,14 +460,15 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                 && inWorld(p);
     }
 
-    private Lane containerLane(Inventory inventory) {
-        Location loc = inventory.getLocation();
-        for (var lane : lanes) if (lane.warehouse.container(loc)) return lane;
+    Lane containerLane(Player player, Inventory inventory) {
+        var own = lane(player.getUniqueId());
+        if (own != null && own.warehouse.location(inventory) != null) return own;
+        for (var other : lanes) if (other.warehouse.location(inventory) != null) return other;
         return null;
     }
 
     private boolean canUse(Lane lane, Player p, Location loc) {
-        int slot = lane.slotOf(p.getUniqueId());
+        int slot = lane.warehouseSlot(p.getUniqueId());
         return slot >= 0 && warehousePlayer(lane, p) && lane.warehouse.canOpen(p, slot, loc);
     }
 
@@ -480,17 +481,18 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
     }
 
     void inventoryOpen(InventoryOpenEvent e) {
-        Lane lane = containerLane(e.getInventory());
-        if (lane != null
-                && e.getPlayer() instanceof Player p
-                && !canUse(lane, p, e.getInventory().getLocation())) e.setCancelled(true);
+        if (!(e.getPlayer() instanceof Player p)) return;
+        Lane lane = containerLane(p, e.getInventory());
+        if (lane != null && !canUse(lane, p, lane.warehouse.location(e.getInventory())))
+            e.setCancelled(true);
     }
 
     void inventoryInteract(InventoryInteractEvent e) {
         Inventory inv = e.getInventory();
-        Lane lane = containerLane(inv);
-        if (lane == null || !(e.getWhoClicked() instanceof Player p)) return;
-        if (inv.getHolder() instanceof Chest || !canUse(lane, p, inv.getLocation()))
+        if (!(e.getWhoClicked() instanceof Player p)) return;
+        Lane lane = containerLane(p, inv);
+        if (lane == null) return;
+        if (inv.getHolder() instanceof Chest || !canUse(lane, p, lane.warehouse.location(inv)))
             e.setCancelled(true);
         else lane.warehouse.inventoryChanged();
     }
@@ -502,7 +504,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                 || b.getWorld() != p.getWorld()
                 || p.getLocation().distanceSquared(b.getLocation().add(.5, .5, .5)) > 36)
             return false;
-        int slot = lane.slotOf(p.getUniqueId());
+        int slot = lane.warehouseSlot(p.getUniqueId());
         return WarehouseRoom.miner(slot)
                 && lane.warehouse.inRole(p, slot)
                 && lane.warehouse.mineable(b) != null;
@@ -826,11 +828,14 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
             Vector spawn =
                     lane.run.finished()
                             ? new Vector(7.5 + slot, 1, VerificationCourse.FINISH + 3.5)
-                            : room.restoreSpawn(slot);
+                            : room.restoreSpawn(
+                                    room == Room.WAREHOUSE
+                                            ? lane.warehouseSlot(p.getUniqueId())
+                                            : slot);
             teleportRelative(p, lane.origin, spawn);
             if (room == Room.WAREHOUSE) {
                 lane.run.enterPuzzleRooms(slot);
-                sampling.equipMiner(lane, p, slot);
+                sampling.equipMiner(lane, p, lane.warehouseSlot(p.getUniqueId()));
                 if (lane.run.begun()) sampling.sendUnoccupiedConsoleClues(lane, List.of(p));
             } else if (jointPlayer(lane, p)) lane.joint.tools.give(p);
         }

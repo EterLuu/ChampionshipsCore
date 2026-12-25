@@ -1,11 +1,13 @@
 package ink.ziip.championshipscore.games.prepare.tntrun;
 
 import ink.ziip.championshipscore.core.config.CCConfig;
+import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
+import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.prepare.PrepareFlowDefinition;
 import ink.ziip.championshipscore.games.prepare.PrepareSession;
@@ -116,5 +118,50 @@ public class TNTRunPrepareFlow extends PrepareFlowDefinition {
 
     private static TNTRunConfig cfg(SetupTarget target) {
         return (TNTRunConfig) target.config();
+    }
+
+    @Override
+    public List<String> validate(PrepareSession session) {
+        var errors = super.validate(session);
+        if (!errors.isEmpty()) return errors;
+        var c = cfg(session.getTarget());
+        try {
+            int seats = Math.min(64, c.formalCapacity(1).maxPlayers());
+            if (seats < 1 || c.getCopies() < 1)
+                throw new IllegalArgumentException("formal-max-players-per-arena");
+            var ids =
+                    java.util.stream.IntStream.range(0, seats)
+                            .mapToObj(i -> new java.util.UUID(0, i))
+                            .toList();
+            var boxes = c.getCopyBoxes();
+            for (int i = 0; i < c.getCopies(); i++) {
+                var box = boxes.get(i);
+                var points = c.spawnAnchors(i).stream().map(LocationConfig::readLocation).toList();
+                for (var point : points)
+                    for (int x = (point.getBlockX() - 9) >> 4;
+                            x <= (point.getBlockX() + 9) >> 4;
+                            x++)
+                        for (int z = (point.getBlockZ() - 9) >> 4;
+                                z <= (point.getBlockZ() + 9) >> 4;
+                                z++) point.getWorld().getChunkAt(x, z);
+                SpawnScatterUtil.allocate(
+                        points,
+                        ids,
+                        0,
+                        SpawnScatterUtil.Mode.DISTINCT_FLOOR,
+                        at ->
+                                box.contains(at.toVector())
+                                        && (c.getEliminationY() == null
+                                                || at.getY() >= c.getEliminationY()));
+            }
+        } catch (RuntimeException failure) {
+            errors.add("replication.spawn");
+        }
+        return errors;
+    }
+
+    @Override
+    public List<String> validateForDisplay(PrepareSession session) {
+        return super.validate(session);
     }
 }

@@ -149,8 +149,9 @@ public class TGTTOSEvents {
 
             event.setDamage(0);
 
-            if (event.getDamager() instanceof Player && event.getEntity() instanceof Chicken) {
-                if (!session.getArrivedPlayers().contains(player.getUniqueId())) {
+            if (event.getEntity() instanceof Chicken chicken) {
+                if (!session.getArrivedPlayers().contains(player.getUniqueId())
+                        && session.claimFinish(chicken)) {
                     event.getEntity().remove();
                     session.playerArrivedAtEndPoint(player);
 

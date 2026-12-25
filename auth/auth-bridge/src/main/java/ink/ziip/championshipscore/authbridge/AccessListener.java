@@ -15,6 +15,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 public final class AccessListener implements Listener {
     private final Verifier verifier;
@@ -154,9 +157,41 @@ public final class AccessListener implements Listener {
                     BridgeText.component(decision.message()));
             return;
         }
+        if (!state.approveLogin(event.getUniqueId())) {
+            event.disallow(
+                    AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
+                    BridgeText.component(maintenanceMessage));
+            return;
+        }
         if (isAuthoritativeBot(event.getName()) && core != null && core.isEnabled()) {
             core.onFormalBotPreJoin(event.getUniqueId(), event.getName());
         }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerLogin(PlayerLoginEvent event) {
+        var player = event.getPlayer();
+        state.finishLogin(player.getUniqueId());
+        if (event.getResult() != PlayerLoginEvent.Result.ALLOWED) return;
+        var decision = accessDecision(player.getName(), player.getUniqueId());
+        if (decision.result() != AccessResult.ALLOWED) {
+            event.disallow(
+                    PlayerLoginEvent.Result.KICK_OTHER, BridgeText.component(decision.message()));
+        } else if (!allowsBotLogin(player.getName(), event.getAddress())) {
+            event.disallow(
+                    PlayerLoginEvent.Result.KICK_OTHER,
+                    BridgeText.component("Bot source address is not allowed."));
+        }
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        state.finishLogin(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        state.finishLogin(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -215,19 +250,21 @@ public final class AccessListener implements Listener {
     AccessDecision accessDecision(String username) {
         if (state.maintenanceInProgress())
             return new AccessDecision(AccessResult.MAINTENANCE, maintenanceMessage);
+        if (state.corrupted(username))
+            return new AccessDecision(AccessResult.BRIDGE_UNAVAILABLE, unavailableMessage);
         if (admissionOwner == AuthAdmissionOwner.BRIDGE) {
             LocalAccessState.Ban ban = state.activeBan(username, java.time.Instant.now());
             if (ban != null)
                 return new AccessDecision(
                         AccessResult.BANNED, banPresentation.render(ban.reason(), ban.expiresAt()));
-        }
-        if (admissionOwner == AuthAdmissionOwner.BRIDGE) {
+            if (failClosed && state.resynchronizing())
+                return new AccessDecision(AccessResult.BRIDGE_UNAVAILABLE, unavailableMessage);
             if (!state.synchronizedOnce()) {
                 if (failClosed)
                     return new AccessDecision(AccessResult.BRIDGE_UNAVAILABLE, unavailableMessage);
                 return new AccessDecision(AccessResult.ALLOWED, "");
             }
-            if (admissionOwner == AuthAdmissionOwner.BRIDGE && !state.hasIdentity(username)) {
+            if (!state.hasIdentity(username)) {
                 return new AccessDecision(AccessResult.UNBOUND, unboundMessage);
             }
         }

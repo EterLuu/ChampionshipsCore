@@ -14,6 +14,8 @@ import ink.ziip.championshipscore.core.game.start.EventRoster;
 import ink.ziip.championshipscore.core.game.start.EventStartSelection;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
 import ink.ziip.championshipscore.core.schedule.model.TwoVTwoVector;
+import ink.ziip.championshipscore.core.team.entry.TeamMemberEntry;
+import ink.ziip.championshipscore.core.test.TestSessionManager;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -25,6 +27,41 @@ class PairedScheduleTest {
     private static List<List<TwoVTwoVector>> roundPairs(List<ChampionshipTeam> teams) {
         return FormalPairingScheduler.roundRobin(
                 teams, FormalPairingScheduler.totalRounds(teams.size()));
+    }
+
+    @Test
+    void fullSuiteRequiresAuthenticatedSeatsAndCoversAllPairs() {
+        var plugin = mock(RuntimePlugin.class);
+        var tests = mock(TestSessionManager.class);
+        when(plugin.getTestSessionManager()).thenReturn(tests);
+        List<ChampionshipTeam> teams = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            var team = mock(ChampionshipTeam.class);
+            when(team.getName()).thenReturn("team-" + i);
+            var members = new ArrayList<TeamMemberEntry>();
+            for (int j = 0; j < 4; j++) {
+                int index = i * 4 + j;
+                members.add(new TeamMemberEntry(index, UUID.randomUUID(), "seat" + index, i));
+            }
+            when(team.getTeamMemberEntries()).thenReturn(members);
+            teams.add(team);
+        }
+        when(tests.telemetryExpiryMillis(anyString(), any())).thenReturn(Long.MAX_VALUE);
+        assertFalse(FormalEventMapResolver.fullSuiteRoster(plugin, teams, false));
+        assertFalse(FormalEventMapResolver.fullSuiteRoster(plugin, teams.subList(0, 8), true));
+        assertTrue(FormalEventMapResolver.fullSuiteRoster(plugin, teams, true));
+        when(tests.telemetryExpiryMillis(eq("seat63"), any())).thenReturn(0L);
+        assertFalse(FormalEventMapResolver.fullSuiteRoster(plugin, teams, true));
+        assertEquals(9, FormalPairingScheduler.totalRounds(16));
+        assertEquals(5, FormalPairingScheduler.openingDraw(teams, 9).size());
+        var draws = FormalPairingScheduler.openingDraw(teams, 15);
+        assertEquals(15, draws.size());
+        var opponents = new HashSet<String>();
+        for (var pairs : draws) {
+            assertEquals(8, pairs.size());
+            FormalPairingScheduler.rememberOpponents(pairs, opponents);
+        }
+        assertEquals(120, opponents.size());
     }
 
     @Test

@@ -2,6 +2,8 @@ package ink.ziip.championshipscore.core.game.world;
 
 import ink.ziip.championshipscore.core.database.world.RemoteWorldStore;
 import ink.ziip.championshipscore.protocol.MatchEvent;
+import ink.ziip.championshipscore.protocol.MatchEventType;
+import ink.ziip.championshipscore.protocol.model.MatchMessages;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -18,13 +20,33 @@ import java.util.logging.Logger;
  */
 public final class RemoteWorldInbox {
     private static final Logger LOG = Logger.getLogger(RemoteWorldInbox.class.getName());
+
+    // The legacy game adapter checks failedCommit() before calling receive(). Scope
+    // that check to this exact receipt, never reopening the slot to gameplay events.
+    private record Cleanup(MatchEvent event, Supplier<CompletionStage<Void>> reconcile) {}
+
+    private static final ScopedValue<Cleanup> CLEANUP = ScopedValue.newInstance();
+
+    static <T> T dispatch(
+            MatchEvent event, Supplier<CompletionStage<Void>> reconcile, Supplier<T> handler) {
+        if (!terminal(event)) return handler.get();
+        return ScopedValue.where(CLEANUP, new Cleanup(event, reconcile)).call(handler::get);
+    }
+
+    private static boolean terminal(MatchEvent event) {
+        return event.type() == MatchEventType.ABORTED
+                || event.type() == MatchEventType.RELEASED && MatchMessages.validRelease(event);
+    }
+
     private Delivery current;
+    private MatchEvent failed;
     private long committed;
 
     public static final class Delivery {
         private final MatchEvent event;
         private final CompletableFuture<Boolean> result = new CompletableFuture<>();
         private boolean persisting;
+        private Cleanup cleanup;
 
         private Delivery(MatchEvent event) {
             this.event = event;
@@ -43,7 +65,13 @@ public final class RemoteWorldInbox {
         Delivery pending;
         synchronized (this) {
             if (event.seq() <= committed) return CompletableFuture.completedFuture(true);
-            if (event.seq() != committed + 1) return CompletableFuture.completedFuture(false);
+            if (current != null && current.event.equals(event) && !current.result.isDone())
+                return current.result();
+            boolean recover = canRecover(event);
+            if (recover && current != null && current.result.isCompletedExceptionally())
+                current = null;
+            if (!recover && (failed != null && current == null || event.seq() != committed + 1))
+                return CompletableFuture.completedFuture(false);
             if (current != null)
                 return current.event.messageId().equals(event.messageId())
                                 && current.event.type() == event.type()
@@ -51,6 +79,8 @@ public final class RemoteWorldInbox {
                         ? current.result()
                         : CompletableFuture.completedFuture(false);
             current = pending = new Delivery(event);
+            if (recover && CLEANUP.isBound() && CLEANUP.get().event() == event)
+                pending.cleanup = CLEANUP.get();
         }
         try {
             apply.accept(pending);
@@ -79,11 +109,40 @@ public final class RemoteWorldInbox {
             if (applying() != delivery) return;
             delivery.persisting = true;
         }
-        attempt(delivery, write, active, 0);
+        // Only after the owning match has accepted the terminal event. The normal
+        // idempotent write must also run to confirm release to the live match.
+        var cleanup = delivery.cleanup;
+        attempt(
+                delivery,
+                cleanup == null
+                        ? write
+                        : () -> cleanup.reconcile().get().thenCompose(ignored -> write.get()),
+                active,
+                0);
     }
 
     public synchronized boolean failedCommit() {
-        return current != null && current.persisting && current.result.isCompletedExceptionally();
+        return current != null
+                && current.persisting
+                && current.result.isCompletedExceptionally()
+                && !(CLEANUP.isBound() && canRecover(CLEANUP.get().event()));
+    }
+
+    private boolean canRecover(MatchEvent event) {
+        return failed != null
+                && terminal(event)
+                && (event.seq() > failed.seq() || event.equals(failed))
+                && event.matchId().equals(failed.matchId())
+                && event.epoch() == failed.epoch()
+                && event.slotId().equals(failed.slotId())
+                && event.gameType() == failed.gameType();
+    }
+
+    private void fail(Delivery delivery, Throwable failure) {
+        synchronized (this) {
+            failed = delivery.event;
+        }
+        delivery.result.completeExceptionally(failure);
     }
 
     private void attempt(
@@ -98,6 +157,7 @@ public final class RemoteWorldInbox {
                             if (failure == null) {
                                 synchronized (this) {
                                     committed = delivery.event.seq();
+                                    failed = null;
                                     current = null;
                                 }
                                 delivery.result.complete(true);
@@ -111,7 +171,7 @@ public final class RemoteWorldInbox {
                                         "World game inbox commit stopped "
                                                 + delivery.event.messageId(),
                                         failure);
-                                delivery.result.completeExceptionally(failure);
+                                fail(delivery, failure);
                                 return;
                             }
                             if (failures == 0 || failures % 12 == 0)
@@ -128,7 +188,7 @@ public final class RemoteWorldInbox {
                                                 // backoff.
                                                 if (active.getAsBoolean())
                                                     attempt(delivery, write, active, failures + 1);
-                                                else delivery.result.completeExceptionally(failure);
+                                                else fail(delivery, failure);
                                             });
                         });
     }

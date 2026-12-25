@@ -266,4 +266,24 @@ class WorkerMatchJournalTest {
         assertFalse(original.isDone());
         assertTrue(original.complete(true));
     }
+
+    @Test
+    void oldReceiptsRetainNewestReplayWindow() throws Exception {
+        var folder = Files.createDirectories(directory.resolve("matches/settled"));
+        var first = folder.resolve(new Key(UUID.randomUUID(), 1).name() + ".receipt");
+        Files.setLastModifiedTime(
+                Files.createFile(first), java.nio.file.attribute.FileTime.fromMillis(1000));
+        for (int i = 0; i < 2048; i++)
+            Files.createFile(folder.resolve(new Key(UUID.randomUUID(), 1).name() + ".receipt"));
+        var unrelated = Files.createFile(folder.resolve("unrelated"));
+        var journal = journal();
+        assertTrue(journal.claim(claim));
+        journal.checkpoint(key.event(1, MatchEventType.ABORTED, "reason", "test"));
+        journal.checkpoint(key.event(2, MatchEventType.RELEASED, "worlds", "reset"));
+        assertFalse(Files.exists(first));
+        assertTrue(Files.exists(unrelated));
+        try (var paths = Files.list(folder)) {
+            assertEquals(2050, paths.count());
+        }
+    }
 }

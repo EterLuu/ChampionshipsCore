@@ -19,6 +19,31 @@ class BuildMartMaterialRefillSchedulerTest {
     private final BuildMartMaterialZone second = zone(10);
 
     @Test
+    void transientPasteFailuresBackOffWithoutBlockingOtherZones() {
+        var attempts = new ArrayList<BuildMartMaterialZone>();
+        var scheduler =
+                new BuildMartMaterialRefillScheduler(
+                        zone -> {
+                            attempts.add(zone);
+                            if (zone == first
+                                    && java.util.Collections.frequency(attempts, first) <= 2)
+                                throw new IllegalStateException();
+                        });
+        scheduler.onHarvest(first, 0);
+        scheduler.onHarvest(second, 0);
+        scheduler.tick(400);
+        scheduler.tick(419);
+        assertEquals(2, attempts.size());
+        scheduler.tick(420);
+        scheduler.tick(459);
+        assertEquals(3, attempts.size());
+        scheduler.tick(460);
+        scheduler.tick(1000);
+        assertEquals(3, java.util.Collections.frequency(attempts, first));
+        assertEquals(1, java.util.Collections.frequency(attempts, second));
+    }
+
+    @Test
     void untouchedZonesNeverRefillAndAHarvestRefillsExactlyOnceAfterTwentySeconds() {
         advance(2400);
         assertTrue(restored.isEmpty());

@@ -5,7 +5,6 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,19 +61,34 @@ public final class DailyQueue {
     }
 
     /** Selection is tentative. Leave, migration and cancellation keep their FIFO semantics. */
-    synchronized List<Group> select(int maximumPlayers) {
-        List<Group> selected = new ArrayList<>();
-        int count = 0;
-        for (Group group : new ArrayList<>(groups.values())) {
-            if (count + group.players().size() > maximumPlayers) continue;
-            selected.add(group);
-            count += group.players().size();
-        }
-        countdown = -1;
-        return List.copyOf(selected);
+    private long plannedRevision = -1;
+
+    private DailyRules plannedRules;
+    private List<Group> planned;
+
+    public synchronized boolean ready(DailyRules rules) {
+        return !selection(rules).isEmpty();
     }
 
-    /** A party that left and rejoined with the same members owns a different queue entry. */
+    synchronized List<Group> select(DailyRules rules) {
+        countdown = -1;
+        return selection(rules);
+    }
+
+    private List<Group> selection(DailyRules rules) {
+        if (plannedRevision != revision || !rules.equals(plannedRules)) {
+            planned = DailySelection.choose(List.copyOf(groups.values()), rules, game);
+            plannedRules = rules;
+            plannedRevision = revision;
+        }
+        return planned;
+    }
+
+    synchronized List<Group> select(int maximumPlayers) {
+        countdown = -1;
+        return DailySelection.fill(List.copyOf(groups.values()), maximumPlayers);
+    }
+
     synchronized boolean retains(List<Group> selected) {
         return selected.stream().allMatch(group -> groups.get(group.id()) == group);
     }

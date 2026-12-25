@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.authbridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,7 +11,9 @@ import ink.ziip.championshipscore.auth.ForwardingTicketMode;
 import ink.ziip.championshipscore.auth.ProxyForwardingTicket;
 import ink.ziip.championshipscore.authbridge.bridge.LocalAccessState;
 
+import org.bukkit.entity.Player;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -195,6 +198,102 @@ class AccessListenerTest {
 
         restored.confirmAcknowledged("9");
         assertNull(new LocalAccessState(statePath.toFile()).pendingAcknowledgement());
+    }
+
+    @Test
+    void replayProtectsPriorBansAndHoldsFailClosedAdmissionsAcrossRestart() throws Exception {
+        var file = tempDirectory.resolve("replay.yml").toFile();
+        var state = new LocalAccessState(file);
+        state.recordIdentity("Player", PLAYER_UUID);
+        state.advance("20");
+        state.ban("Player", "rule", null);
+        state.beginResynchronization();
+        state.replaceBans(java.util.Map.of());
+        state.unban("Player");
+        state.advance("1");
+
+        var replay = new LocalAccessState(file);
+        var listener = explicitListener(replay, AuthAdmissionOwner.BRIDGE);
+        assertEquals(
+                AccessListener.AccessResult.BANNED, listener.accessDecision("Player").result());
+        assertEquals(
+                AccessListener.AccessResult.BRIDGE_UNAVAILABLE,
+                listener.accessDecision("Other").result());
+        replay.finishResynchronization();
+        assertEquals(
+                AccessListener.AccessResult.ALLOWED, listener.accessDecision("Player").result());
+    }
+
+    @Test
+    void malformedStoredUuidAndBanAreQuarantinedUntilRepaired() throws Exception {
+        Path path = tempDirectory.resolve("corrupt.yml");
+        java.nio.file.Files.writeString(
+                path,
+                """
+                synchronized-once: true
+                identities:
+                  Player: {account-id: '%1$s', minecraft-uuid: 'bad'}
+                  Empty: {account-id: '%1$s', minecraft-uuid: ''}
+                  Banned: {account-id: '%1$s', minecraft-uuid: '%1$s'}
+                bans:
+                  Banned: {reason: rule, expires-at: 'bad'}
+                """
+                        .formatted(PLAYER_UUID));
+        var initial = new LocalAccessState(path.toFile());
+        initial.advance("4");
+        var state = new LocalAccessState(path.toFile());
+        var listener = explicitListener(state, AuthAdmissionOwner.BRIDGE);
+        for (String name : java.util.List.of("Player", "Empty", "Banned")) {
+            assertEquals(
+                    AccessListener.AccessResult.BRIDGE_UNAVAILABLE,
+                    listener.accessDecision(name).result());
+            assertEquals(
+                    AccessListener.AccessResult.BRIDGE_UNAVAILABLE,
+                    explicitListener(state, AuthAdmissionOwner.PROXY)
+                            .accessDecision(name)
+                            .result());
+        }
+        state.recordIdentity("Player", PLAYER_UUID);
+        state.unban("Banned");
+        assertEquals(
+                AccessListener.AccessResult.ALLOWED, listener.accessDecision("Player").result());
+        assertEquals(
+                AccessListener.AccessResult.ALLOWED, listener.accessDecision("Banned").result());
+    }
+
+    @Test
+    void loginRechecksMaintenanceBanAndUuidAfterPreLoginApproval() throws Exception {
+        var state = synchronizedState();
+        var listener = explicitListener(state, AuthAdmissionOwner.BRIDGE);
+        var id = UUID.fromString(PLAYER_UUID);
+        var address = InetAddress.getLoopbackAddress();
+        Player player =
+                (Player)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                Player.class.getClassLoader(),
+                                new Class<?>[] {Player.class},
+                                (proxy, method, args) ->
+                                        switch (method.getName()) {
+                                            case "getUniqueId" -> id;
+                                            case "getName" -> "Player";
+                                            default -> throw new AssertionError(method);
+                                        });
+        for (String change : java.util.List.of("maintenance", "ban", "mismatch")) {
+            state.recordIdentity("Player", PLAYER_UUID);
+            listener.onPreLogin(event("host", id, address));
+            assertTrue(state.hasPendingLogins());
+            switch (change) {
+                case "maintenance" -> state.beginMaintenance("job");
+                case "ban" -> state.ban("Player", "rule", null);
+                default -> state.recordIdentity("Player", UUID.randomUUID().toString());
+            }
+            var login = new PlayerLoginEvent(player, "host", address);
+            listener.onPlayerLogin(login);
+            assertEquals(PlayerLoginEvent.Result.KICK_OTHER, login.getResult());
+            assertFalse(state.hasPendingLogins());
+            state.clearMaintenance("job");
+            state.unban("Player");
+        }
     }
 
     private LocalAccessState synchronizedState() throws Exception {

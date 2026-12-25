@@ -57,7 +57,6 @@ public final class BinaryProtocolCodec {
     private static final int EVENT = 3;
     // Stage-one v13 had only a non-negative freeze time here. Older workers reject this marker.
     private static final int MINEHUNT_SETTINGS = -1;
-    private static final int MAX_COLLECTION_SIZE = 16_384;
     private static final int MAX_STRING_BYTES = 4 * 1024 * 1024;
 
     /** Upper bound for the v13 routing header. SQL inbox updates avoid loading a full deck. */
@@ -129,18 +128,18 @@ public final class BinaryProtocolCodec {
                                         "Unsupported world game payload");
                     }
 
-                    out.writeInt(manifest.teams().size());
+                    writeSize(out, manifest.teams().size());
                     for (TeamSnapshot team : manifest.teams()) {
                         out.writeInt(team.id());
                         writeString(out, team.name());
                         writeString(out, team.colorName());
                         writeString(out, team.colorCode());
-                        out.writeInt(team.members().size());
+                        writeSize(out, team.members().size());
                         for (UUID member : team.members()) writeUuid(out, member);
                         out.writeDouble(team.points());
                     }
 
-                    out.writeInt(manifest.participants().size());
+                    writeSize(out, manifest.participants().size());
                     for (PlayerSnapshot participant : manifest.participants()) {
                         writeUuid(out, participant.uuid());
                         writeString(out, participant.username());
@@ -155,7 +154,7 @@ public final class BinaryProtocolCodec {
 
     private static void writeFaction(DataOutputStream out, java.util.Set<UUID> faction)
             throws IOException {
-        out.writeInt(faction.size());
+        writeSize(out, faction.size());
         for (UUID id : new java.util.TreeSet<>(faction)) writeUuid(out, id);
     }
 
@@ -407,23 +406,23 @@ public final class BinaryProtocolCodec {
         writeScoring(out, scoring);
         writeRuntimeRules(out, runtime);
         writeCard(out, deck.base());
-        out.writeInt(deck.teams().size());
+        writeSize(out, deck.teams().size());
         for (var entry : deck.teams().entrySet()) {
             out.writeInt(entry.getKey());
             writeCard(out, entry.getValue());
         }
-        out.writeInt(deck.players().size());
+        writeSize(out, deck.players().size());
         for (var entry : deck.players().entrySet()) {
             writeUuid(out, entry.getKey());
             writeCard(out, entry.getValue());
         }
-        out.writeInt(deck.variations().size());
+        writeSize(out, deck.variations().size());
         for (var batch : deck.variations()) writeCard(out, batch);
     }
 
     private static void writeCard(DataOutputStream out, List<BingoTaskSpec> tasks)
             throws IOException {
-        out.writeInt(tasks.size());
+        writeSize(out, tasks.size());
         for (var task : tasks) {
             out.writeInt(task.cellIndex());
             writeString(out, task.taskId());
@@ -444,7 +443,7 @@ public final class BinaryProtocolCodec {
     private static void writeScoring(DataOutputStream out, BingoScoringRules scoring)
             throws IOException {
         out.writeInt(scoring.cardWidth());
-        out.writeInt(scoring.claimPoints().size());
+        writeSize(out, scoring.claimPoints().size());
         for (int points : scoring.claimPoints()) out.writeInt(points);
         out.writeInt(scoring.lineBonus());
         out.writeInt(scoring.lineBonusMajorCount());
@@ -453,7 +452,7 @@ public final class BinaryProtocolCodec {
         writeString(out, scoring.variant().difficulty().name());
         out.writeInt(scoring.variant().winLines());
         writeString(out, scoring.variant().remix().name());
-        out.writeInt(scoring.variant().genesisItems().size());
+        writeSize(out, scoring.variant().genesisItems().size());
         for (String item : scoring.variant().genesisItems()) writeString(out, item);
     }
 
@@ -487,13 +486,13 @@ public final class BinaryProtocolCodec {
         out.writeInt(start.scatterJitter());
         out.writeInt(start.scatterMaxTries());
         out.writeInt(start.pvpGraceSeconds());
-        out.writeInt(start.permanentEffects().size());
+        writeSize(out, start.permanentEffects().size());
         for (String effect : start.permanentEffects()) writeString(out, effect);
         out.writeBoolean(rules.showIntroduction());
         out.writeInt(rules.introductionSeconds());
-        out.writeInt(rules.introductionRules().size());
+        writeSize(out, rules.introductionRules().size());
         for (List<String> section : rules.introductionRules()) {
-            out.writeInt(section.size());
+            writeSize(out, section.size());
             for (String line : section) writeString(out, line);
         }
         writeString(out, rules.introductionMode().name());
@@ -590,7 +589,7 @@ public final class BinaryProtocolCodec {
     private static void writeAttributes(DataOutputStream out, Map<String, String> attributes)
             throws IOException {
         Map<String, String> sorted = new TreeMap<>(attributes);
-        out.writeInt(sorted.size());
+        writeSize(out, sorted.size());
         for (Map.Entry<String, String> entry : sorted.entrySet()) {
             writeString(out, entry.getKey());
             writeString(out, entry.getValue());
@@ -631,9 +630,13 @@ public final class BinaryProtocolCodec {
         return new String(bytes, StandardCharsets.UTF_8);
     }
 
+    static void writeSize(DataOutputStream out, int size) throws IOException {
+        out.writeInt(ProtocolSupport.checkedSize(size));
+    }
+
     private static int readSize(DataInputStream in, String name) throws IOException {
         int size = in.readInt();
-        if (size < 0 || size > MAX_COLLECTION_SIZE)
+        if (size < 0 || size > ProtocolSupport.MAX_COLLECTION_SIZE)
             throw new IOException("Invalid " + name + " size " + size);
         return size;
     }

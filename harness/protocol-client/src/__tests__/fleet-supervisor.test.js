@@ -141,7 +141,7 @@ test('FleetSupervisor reconciles assigned squads, redacts secrets, answers Unix 
         eventId: 'evt-9', eventName: 'Test Cup', lifecycleStatus: 'REGISTRATION_CLOSED',
         hasHumanTeams: true, desiredState: 'ONLINE',
         squads: [{
-          eventId: 'evt-9', teamId: 'team-1', teamName: '星火队', desiredState: 'ONLINE', voteAbstain: true,
+          eventId: 'evt-9', teamId: 'team-1', teamName: '星火队', rosterConfirmed: true, desiredState: 'ONLINE', voteAbstain: true,
           members: [
             { username: 'autobot00', seat: 0, skillTier: 'COMPETITIVE' },
             { username: 'autobot01', seat: 1, skillTier: 'COMPETITIVE' },
@@ -154,6 +154,7 @@ test('FleetSupervisor reconciles assigned squads, redacts secrets, answers Unix 
       return { credentials, outboxCursor: '99', outboxAcknowledged: true };
     },
     async waitForOutboxAck() { return { acknowledged: true }; },
+    async deactivateCredentials() { return { ok: true }; },
     async sendHeartbeat(payload) { heartbeats.push(payload); return { ok: true }; },
   };
 

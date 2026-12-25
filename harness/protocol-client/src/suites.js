@@ -42,9 +42,19 @@ function planSuite(suite, only, maps = {}) {
     for (const g of finals) schedule.push(entry(g,'event',{ finale:true, finalists:short ? ['test04','test02'] : undefined }));
     return schedule;
   }
+  function fullMatrix(teams) {
+    const schedule = matrix(Array(teams).fill(4));
+    // Keep launches, gliding and long falls on the native movement clock.
+    const nativeMovement = ['acerace', 'dragoneggcarnival', 'tntrun', 'skyblockle', 'skywars'];
+    for (const m of schedule) if (nativeMovement.includes(m.game)) m.native = true;
+    if (teams === 16 && !Object.hasOwn(maps, 'skywars'))
+      schedule.find(m => m.game === 'skywars').map = 'sample_large';
+    return [...schedule, daily(16)];
+  }
   const plans = {
-    'four-teams': matrix(Array(4).fill(4)),
-    'eight-teams': matrix(Array(8).fill(4)),
+    'four-teams': fullMatrix(4),
+    'eight-teams': fullMatrix(8),
+    'sixteen-teams': fullMatrix(16),
     'extreme-rosters': [...matrix(Array(5).fill(4)), ...matrix([4,3,2,1,4],true),
       ...matrix([4,3,2,1,4,3,2,1],true), ...[2,3,5,7].map(daily)],
     spectator: [...['battlebox', 'lasershowdown', 'buildmart', 'skyblockle', 'laserbox','bingo'].map(g => match(g)),

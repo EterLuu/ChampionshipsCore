@@ -283,4 +283,15 @@ public class ParkourTagMatch {
         }
         return newlyCaught;
     }
+
+    private final Set<UUID> spentFeathers = new HashSet<>();
+
+    boolean useFeather(UUID id) {
+        return (id.equals(rightAreaChaser) || id.equals(leftAreaChaser)) && spentFeathers.add(id);
+    }
+
+    void reconcileRunners(java.util.function.Predicate<UUID> present) {
+        for (var runners : List.of(getRightTeamEscapees(), getLeftTeamEscapees()))
+            for (var id : runners) if (!present.test(id)) recordElimination(id, 0);
+    }
 }

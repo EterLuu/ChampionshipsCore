@@ -244,12 +244,10 @@ public class BingoEvents implements BingoObjectiveListener {
         if (!running()) return;
         UUID throwerId = resolveProjectileShooterId(event.getPotion().getShooter());
         if (throwerId == null) return;
-        event.getAffectedEntities()
-                .removeIf(
-                        le ->
-                                le instanceof Player victim
-                                        && !victim.getUniqueId().equals(throwerId)
-                                        && sameTeam(victim, throwerId));
+        for (var entity : event.getAffectedEntities())
+            if (entity instanceof Player victim
+                    && !victim.getUniqueId().equals(throwerId)
+                    && sameTeam(victim, throwerId)) event.setIntensity(victim, 0.0);
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)

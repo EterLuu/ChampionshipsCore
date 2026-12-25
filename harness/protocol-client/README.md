@@ -222,7 +222,7 @@ npm ci
 npm run observer -- /tmp/SuiteObserver.jar
 ```
 
-把该 JAR 放到隔离 Paper 26.3 的 plugins 目录，与配套 Core 一起用 JVM 参数 `-Dcc.test.suite=true` 启动。开启 Core 的 `test.enabled`、受控 RCON 和签名租约，保留 AuthMe 登录与 AuthBridge 测试确认链路。观察器只接受控制台命令，操作对象须有有效测试租约。它依赖 Paper 26.3 的实体实现，不能装到生产服或 Folia。测试使用 `world` 大厅、本地 Bingo 的 `bingo` 世界、默认旁观栏与菜单、`strict-spectator-rule: true`。准备至少四个 BattleBox 副本、两个 LaserShowdown 分区和两个 BuildMart 基地。配置 TNTRun、TGTTOS、BattleBox 的正式轮换以便各跑至少三轮。沙盒分别使用三次 trial、trial_1 / trial_2 / trial_3 和三次 test_court。
+把该 JAR 放到隔离 Paper 26.3 的 plugins 目录，与配套 Core 一起用 JVM 参数 `-Dcc.test.suite=true` 启动。开启 Core 的 `test.enabled`、受控 RCON 和签名租约，保留 AuthMe 登录与 AuthBridge 测试确认链路。观察器只接受控制台命令，操作对象须有有效测试租约。它依赖 Paper 26.3 的实体实现，不能装到生产服或 Folia。测试使用 `world` 大厅、本地 Bingo 的 `bingo` 世界、默认旁观栏与菜单、`strict-spectator-rule: true`。满编套件准备八个 BattleBox、ParkourTag 和 LaserBox 副本，十六条人机验证赛道、十六间餐厅和十六个 BuildMart 基地。远端 Bingo 和 DAILY 速通猎人均须等全员回厅并由观察器确认对应 Worker 槽已交还。配置 TNTRun、TGTTOS、BattleBox 的正式轮换以便各跑至少三轮。沙盒分别使用三次 trial、trial_1 / trial_2 / trial_3 和三次 test_court。
 
 在调用环境注入 `CC_TEST_PASSWORD`、`CC_TEST_CORE_RCON_PASSWORD`、`CC_TEST_LEASE_SECRET`（至少 32 字节）和 `CC_TEST_LEASE_SERVER_ID`。只向协调进程提供 RCON 和签名凭据。可通过 `CC_TEST_HOST`、`CC_TEST_PORT`、`CC_TEST_CORE_RCON_HOST`、`CC_TEST_CORE_RCON_PORT` 设置地址。命令行优先。也支持 `--rcon-password`、`--lease-secret`、`--lease-server-id`，建议密钥使用环境变量以免进入命令历史与进程参数。
 
@@ -236,8 +236,9 @@ npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127
 
 | 快捷命令 | 内容 |
 | --- | --- |
-| `npm run suite:four-teams` | 四队 16 人投票、三轮双场、全部多队游戏和三项前二决赛 |
-| `npm run suite:eight-teams` | 八队 32 人投票、七轮四场、八赛道与八餐厅、故障抽查和决赛 |
+| `npm run suite:four-teams` | 四队 16 人投票、三轮双场、全部多队游戏、三项前二决赛和 16 人 DAILY 速通猎人 |
+| `npm run suite:eight-teams` | 八队 32 人投票、七轮四场、八赛道与八餐厅、故障抽查、决赛和 16 人 DAILY 速通猎人 |
+| `npm run suite:sixteen-teams` | 十六队 64 人投票、三项配对各十五轮八场、全部多队游戏（空岛乱斗默认 `sample_large`）、三项前二决赛和 16 人 DAILY 速通猎人 |
 | `npm run suite:extreme-rosters` | 五队轮空、五队与八队非满员阵容、单人对三人决赛、2、3、5、7 人 DAILY 速通猎人 |
 | `npm run suite:ux` | TNTRun、TGTTOS 轮间移动、单次到达、第二轮起 17 秒倒计时与客户端异常 |
 | `npm run suite:all-games` | 21 项开赛到结算及 DAILY 速通猎人，原速 20 TPS 和自适应加速两遍。另跑 12 队和 10 支人数按 2、3、4、1 循环的队伍 |
@@ -258,7 +259,7 @@ npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127
 - `players[].hud` 从显示目标、分数、重置和队伍包重建实际侧栏，合并 35 毫秒内的刷新。玩家和观众均检查最多 15 行、未展开的花括号和旧颜色码。PROGRESS 观众的指标值还须避免空白占位“无”和“—”。每场要求参赛者侧栏，旁观套件另要求观众侧栏。ActionBar 用 `│` 分隔两个非空槽，记录 `dual` 和 `lastDual`。
 - `suite:championship` 重置后先在原速执行一次正式投票。使用默认中文 `boards.voting`，确保 TNT 飞跃、斗战方框、匹配赛建、跑酷追击有可投地图，投票预留至少 6 秒公开期和非零封盘期，总时长不超过 120 秒。64 个席位分别投 30、20、10、4 票，68 个客户端均须看到 64/64、四行票数、封盘问号、八次减速揭晓、TNT飞跃胜出和大厅恢复。检查 Title 的停留 tick、各客户端到达时间的中位数及投票期间的双槽提示。其他运行收到正式投票后也会检查遮罩和 Title 序列，采样窗口需覆盖完整投票。
 
-执行 `npm test` 和 `npm run test:scenarios` 可离线验证探针及 22 项游戏的模拟场景。通过 `npm run suite -- --suite=extreme-rosters --dry-run` 检查计划。用 `--only=daily-minehunt` 单独选择速通猎人。队伍规模套件的正式场次使用计划中指定的地图，按需要传入 `--maps`。前三项配对及王牌竞速、霜冻纷争和 TNT 飞跃组成六项正式计分，其他多队游戏用手动局。总榜第二、三名同分时，隔离套件按已发布榜单顺序明确指定前两队，并把榜单和所选队伍写入 `tieBreak`。正式服仍由裁判裁决。
+执行 `npm test` 和 `npm run test:scenarios` 可离线验证探针及 22 项游戏的模拟场景。通过 `npm run suite -- --suite=extreme-rosters --dry-run` 检查计划。用 `--only=daily-minehunt` 单独选择速通猎人。四队、八队和十六队套件的王牌竞速、龙蛋狂欢、TNT 飞跃、空岛纷争和空岛乱斗使用原生 20 TPS。队伍规模套件的正式场次使用计划中指定的地图，按需要传入 `--maps`。前三项配对及王牌竞速、霜冻纷争和 TNT 飞跃组成六项正式计分，其他多队游戏用手动局。总榜第二、三名同分时，隔离套件按已发布榜单顺序明确指定前两队，并把榜单和所选队伍写入 `tieBreak`。正式服仍由裁判裁决。
 
 三组队伍规模套件先用 `cc team test --confirm` 建立基线，再按实际队数和队员删减登记。每队保留前几个座位，空位连接在大厅待命，64 至 67 号为四名外部观众。脚本逐次读取 `ccprobe teams` 核实正式名册，退出时重新导入 16 支四人队。**导入会清空隔离服赛事积分**，请保留套件报告。断开 RCON 或强制结束进程后需另行确认名册。建议使用全新报告目录，禁止在生产服运行。
 

@@ -1,5 +1,7 @@
 const { Vec3 } = require('vec3');
 const packets = require('../packets');
+const { nearbyBlock } = require('./nearby-block');
+const { cursorItem, matchesStack } = require('./container');
 const { visibleFace } = require('../mining');
 const { CAPABILITIES, hasCapability } = require('../squad/capabilities');
 const {
@@ -39,22 +41,6 @@ function selectHarvestTool(ctx, blockName) {
   if (ctx.hotbar?.[pickSlot]?.name?.endsWith('_pickaxe')) return selectSlot(ctx, pickSlot);
   const anyPick = findHotbar(ctx, i => i.name.endsWith('_pickaxe'));
   return anyPick >= 0 ? selectSlot(ctx, anyPick) : false;
-}
-
-function findNearbyPortal(world, center, radius = 24) {
-  if (!world || typeof world.getBlock !== 'function') return null;
-  const x0 = Math.floor(center.x), y0 = Math.floor(center.y), z0 = Math.floor(center.z);
-  for (let r = 1; r <= radius; r += 2) {
-    for (let dx = -r; dx <= r; dx += 2) {
-      for (let dz = -r; dz <= r; dz += 2) {
-        for (let dy = -2; dy <= 3; dy++) {
-          const pos = new Vec3(x0 + dx, y0 + dy, z0 + dz);
-          if (world.getBlock(pos)?.name === 'nether_portal') return pos;
-        }
-      }
-    }
-  }
-  return null;
 }
 
 function parseMaterialChecklist(entities, nearPos) {
@@ -97,10 +83,9 @@ function playBuildMart(ctx, profile) {
     // Hub Floater (role 3) or builder needing materials: transit NETHER_PORTAL to Hub and harvest needed blocks.
     const shopping = ctx.squad ? ctx.squad.getCallouts('buildmart:shop', tick) : new Map();
     if (role === 3 && shopping.size > 0 && inBase) {
-      const portal = findNearbyPortal(world, feet, 24);
+      const portal = nearbyBlock(ctx, 'nether_portal', 24, -2, 3);
       if (portal) {
-        moveToward(ctx, portal.offset(0.5, 0, 0.5), 'bm-portal-hub', 'collect-place-submit', { stride: 0.28, sprint: true });
-        return 1;
+        return Number(moveToward(ctx, portal.offset(0.5, 0, 0.5), 'bm-portal-hub', 'collect-place-submit', { stride: 0.28, sprint: true }));
       }
     }
 
@@ -126,8 +111,7 @@ function playBuildMart(ctx, profile) {
                   return 1;
                 }
               }
-              moveToward(ctx, pos.offset(0.5, 0, 0.5), `bm-mine-${b.name}`, 'collect-place-submit', { stride: 0.28, sprint: true });
-              return 1;
+              return Number(moveToward(ctx, pos.offset(0.5, 0, 0.5), `bm-mine-${b.name}`, 'collect-place-submit', { stride: 0.28, sprint: true }));
             }
           }
         }
@@ -135,18 +119,20 @@ function playBuildMart(ctx, profile) {
     }
   }
 
-  // Fallback for synthetic / block_change-only test fixtures (preserves exact profiles.test.js contract).
-  const blocks = Array.isArray(ctx.recentBlocks) ? ctx.recentBlocks : [];
+  // Only block-change fixtures may use unclassified observations as build targets.
+  const fixture = !ctx.competitionMode && (ctx.syntheticFixture === true || world?.client?.syntheticFixture === true
+    || (!world?.player && !world?.getBlock));
+  const blocks = fixture && Array.isArray(ctx.recentBlocks) ? ctx.recentBlocks : [];
   let target = null, bestDistance = Infinity;
   for (const b of blocks) {
     if (![b.x, b.y, b.z].every(Number.isFinite)) continue;
     const d = distanceTo(ctx, b);
     if (d <= 4.5 && d < bestDistance) { target = b; bestDistance = d; }
   }
-  if (!target && ctx.targetBlock && [ctx.targetBlock.x, ctx.targetBlock.y, ctx.targetBlock.z].every(Number.isInteger)) {
+  if (fixture && !target && ctx.targetBlock && [ctx.targetBlock.x, ctx.targetBlock.y, ctx.targetBlock.z].every(Number.isInteger)) {
     target = ctx.targetBlock;
   }
-  if (canMutate && target) {
+  if (fixture && canMutate && target) {
     if ((ctx.step || 0) % 2 === 0) {
       packets.dig(ctx.client, target, ctx.nextSequence());
       ctx.record('actionTypes', 'block-dig');

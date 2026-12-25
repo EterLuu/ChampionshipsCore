@@ -99,3 +99,29 @@ test('single and sharded reports merge the same individual observations exactly 
   assert.equal(total.scoreHistory.length, 18);
   assert.equal(total.serverEvidencePhases.item.PROGRESS, 36);
 });
+
+test('M28 shard shutdown escalates an ignored SIGTERM and cancels pending launches', { timeout: 3000 }, async t => {
+  const { runShards } = require('../shards');
+  const { EventEmitter } = require('node:events');
+  const fs = require('node:fs');
+  t.mock.method(require('node:os'), 'tmpdir', () => __dirname);
+  const abort = new AbortController();
+  const signals = [];
+  let forks = 0;
+  const fork = () => {
+    forks++;
+    const child = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.send = () => setImmediate(() => abort.abort());
+    child.kill = signal => {
+      signals.push(signal);
+      if (signal === 'SIGKILL') child.emit('exit', null, signal);
+    };
+    return child;
+  };
+  const report = await runShards({ ...settings, intervalMs: 10000, shardShutdownTimeoutMs: 10 }, abort.signal, fork);
+  t.after(() => fs.rmSync(report.workerReports, { recursive: true }));
+  assert.equal(forks, 1);
+  assert.deepEqual(signals, ['SIGTERM', 'SIGKILL']);
+  assert.equal(report.success, false);
+});

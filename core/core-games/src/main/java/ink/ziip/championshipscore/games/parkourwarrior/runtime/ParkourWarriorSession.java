@@ -198,7 +198,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         }
         if (checkpoint.getType() == PKWCheckPointTypeEnum.sub) {
             runner.returnToBranch(false);
-            teleportPlayerToSpawnPoint(player, false);
+            player.teleport(spawn(uuid));
         }
         announceCheckpoint(
                 player,

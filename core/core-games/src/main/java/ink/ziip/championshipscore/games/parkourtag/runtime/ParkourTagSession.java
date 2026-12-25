@@ -272,6 +272,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
     private void beginGameProgress() {
         bindings.progress(phaseEvents(GameStageEnum.PROGRESS));
         if (match != null) {
+            match.reconcileRunners(id -> Bukkit.getPlayer(id) != null && isGameplayParticipant(id));
             for (var caught : match.updateTeamSurviveTimes(0)) {
                 var chaser =
                         caught.equals(match.getRight())
@@ -486,6 +487,10 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
 
     void giveItemToPlayer(Player player) {
         boolean chaser = isChaser(player);
+        if (chaser && match.getSpentFeathers().contains(player.getUniqueId())) {
+            player.getInventory().setItem(0, null);
+            return;
+        }
         ItemStack item = new ItemStack(chaser ? Material.FEATHER : Material.ENDER_EYE);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
@@ -868,6 +873,15 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
             player.teleport(spectatorSpawn());
             player.setGameMode(GameMode.ADVENTURE);
             return;
+        }
+        if (stage() == GameStageEnum.PROGRESS
+                && match != null
+                && match.recordElimination(player.getUniqueId(), 0)) {
+            updateAndAnnounce(match);
+            if (match.cleared()) {
+                finishBout();
+                return;
+            }
         }
         respawns.eliminate(player, spectatorSpawn());
     }

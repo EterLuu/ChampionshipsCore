@@ -172,13 +172,20 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         configureFightWorld();
         prepareBothSpawnPlatforms();
         ensureVanillaDragon();
+        if (!teleportTeamsToPlatforms()) {
+            abortAndReset();
+            return;
+        }
         recovery.resetParticipants();
-        teleportTeamsToPlatforms();
         audience.preparation(DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_START_PREPARATION);
         waitForDragonThenStartCountdown();
     }
 
     protected void startGameProgress() {
+        if (!teleportTeamsToPlatforms()) {
+            abortAndReset();
+            return;
+        }
         recovery.resetParticipants();
         revokeVictoryAdvancements();
         giveStartingKits();
@@ -195,6 +202,17 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             return;
         }
         waitingForDragon = true;
+        roundTasks()
+                .later(
+                        GameStageEnum.PREPARATION,
+                        90 * 20L,
+                        () -> {
+                            if (!waitingForDragon) return;
+                            waitingForDragon = false;
+                            timerBar.clear();
+                            if (isVanillaDragonReady()) startGameProgress();
+                            else abortAndReset();
+                        });
         timerBar.show(MessageConfig.codeText("games.DragonEggCarnival.waiting-dragon"), 1, 1);
         roundTasks()
                 .repeat(
@@ -425,13 +443,23 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         finishBout();
     }
 
-    public void recordCrystalDestroyed(@NotNull Player player, @NotNull UUID crystalId) {
-        if (stage() != GameStageEnum.PROGRESS
-                || !isGameplayParticipant(player)
-                || !creditedCrystals.add(crystalId)) return;
-        ChampionshipTeam team = teamOf(player);
-        if (team == null) return;
+    void verifyCrystal(Player player, EnderCrystal crystal) {
+        var team = teamOf(player);
+        if (team == null || !isGameplayParticipant(player)) return;
+        var attacker = player.getUniqueId();
+        var id = crystal.getUniqueId();
+        laterInGame(
+                1L,
+                () -> {
+                    if (!crystal.isValid() || crystal.isDead())
+                        recordCrystalDestroyed(attacker, team, id);
+                });
+    }
 
+    private void recordCrystalDestroyed(UUID attacker, ChampionshipTeam team, UUID crystalId) {
+        if (stage() != GameStageEnum.PROGRESS
+                || !contains(attacker)
+                || !creditedCrystals.add(crystalId)) return;
         teamCrystalCounts.merge(team, 1, Integer::sum);
         RewardEnchant reward =
                 RewardEnchant.values()[
@@ -441,6 +469,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                         team, ignored -> new EnumMap<>(RewardEnchant.class));
         int level = levels.merge(reward, 1, Integer::sum);
         for (Player member : team.getOnlinePlayers()) {
+            if (!isGameplayParticipant(member)) continue;
             syncCrystalRewards(member, team);
             member.playSound(member.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9F, 1.25F);
         }
@@ -618,6 +647,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                             && !dragonRespawns.consume(cooldown, ServerTickClock.currentTick()))
                         return;
                     ensureStartingKit(player);
+                    if (tagged) player.addScoreboardTag("final");
                     if (cooldown == null) return;
                     applyRespawnBuffs(player);
                     player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.3F);
@@ -663,6 +693,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        player.removeScoreboardTag("final");
         if (slot.notAreaPlayer(player) || stage() != GameStageEnum.PROGRESS) return;
         audience.message(
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_PLAYER_LEAVE.replace(
@@ -689,13 +720,14 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         }
 
         if (stage() == GameStageEnum.PREPARATION || stage() == GameStageEnum.COUNTDOWN) {
-            if (stage() == GameStageEnum.COUNTDOWN || waitingForDragon) ensureStartingKit(player);
-            teleportPlayerToSpawnLocation(player);
+            if (stage() == GameStageEnum.COUNTDOWN) returnToPlatform(player, null);
+            else teleportPlayerToSpawnLocation(player);
             return;
         }
         if (stage() == GameStageEnum.STOPPING
                 || stage() == GameStageEnum.WAITING
                 || stage() == GameStageEnum.END) {
+            player.removeScoreboardTag("final");
             player.getInventory().clear();
             recovery.teleportToLobby(player);
             player.setGameMode(GameMode.ADVENTURE);
@@ -722,7 +754,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             return;
         }
         if (teamOf(player) != null) {
-            teleportPlayerToTeamPlatform(player);
+            if (!teleportPlayerToTeamPlatform(player)) return;
             slot.scheduleGameplayAction(
                     player,
                     () ->
@@ -738,13 +770,14 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                 .scheduleParticipantSpectator(player, slot, spectatorSpawn(), false);
     }
 
-    private void teleportTeamsToPlatforms() {
-        teleportTeamToPlatform(rightTeam());
-        teleportTeamToPlatform(leftTeam());
+    private boolean teleportTeamsToPlatforms() {
+        return fightWorld() != null
+                && teleportTeamToPlatform(rightTeam())
+                && teleportTeamToPlatform(leftTeam());
     }
 
-    private void teleportTeamToPlatform(@Nullable ChampionshipTeam team) {
-        if (team == null) return;
+    private boolean teleportTeamToPlatform(@Nullable ChampionshipTeam team) {
+        if (team == null) return false;
         prepareSpawnPlatform(team.equals(rightTeam()));
         Location spawn = platformSpawn(team.equals(rightTeam()));
         List<Player> players = team.getOnlinePlayers();
@@ -753,9 +786,16 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             var destination =
                     TeleportPositions.getCollisionSafeTeleportLocation(
                             spawn, index % DragonEggCarnivalConfig.PLATFORM_SPAWNS);
+            if (!contains(player.getUniqueId())) continue;
+            var arrived = new java.util.concurrent.atomic.AtomicBoolean();
             respawns.restore(
-                    player, () -> player.teleport(destination), GameMode.ADVENTURE, () -> {});
+                    player,
+                    () -> arrive(player, destination),
+                    GameMode.ADVENTURE,
+                    () -> arrived.set(true));
+            if (!arrived.get()) return false;
         }
+        return true;
     }
 
     boolean teleportPlayerToTeamPlatform(@NotNull Player player) {
@@ -763,7 +803,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         if (team == null) return false;
         boolean vanillaSide = team.equals(rightTeam());
         prepareSpawnPlatform(vanillaSide);
-        return player.teleport(platformSpawn(vanillaSide));
+        return fightWorld() != null && arrive(player, platformSpawn(vanillaSide));
     }
 
     private void prepareBothSpawnPlatforms() {
@@ -825,7 +865,8 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
 
     private void giveStartingKit(@Nullable ChampionshipTeam team) {
         if (team == null) return;
-        for (Player player : team.getOnlinePlayers()) giveStartingKit(player, team);
+        for (Player player : team.getOnlinePlayers())
+            if (contains(player.getUniqueId())) giveStartingKit(player, team);
     }
 
     private void giveStartingKit(@NotNull Player player, @NotNull ChampionshipTeam team) {
@@ -894,15 +935,16 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
     private void syncCrystalRewards(@NotNull Player player, @NotNull ChampionshipTeam team) {
         int teamCount = teamCrystalCounts.getOrDefault(team, 0);
         int delivered = deliveredCrystalRewards.getOrDefault(player.getUniqueId(), 0);
-        int pearls =
-                Math.max(0, teamCount - delivered)
-                        * config.games().dragonEggCarnival().rules().crystalPearlsPerPlayer();
-        while (pearls > 0) {
-            int amount = Math.min(64, pearls);
-            player.getInventory().addItem(stack(Material.ENDER_PEARL, amount));
-            pearls -= amount;
+        int entitled =
+                teamCount * config.games().dragonEggCarnival().rules().crystalPearlsPerPlayer();
+        while (delivered < entitled) {
+            int amount = Math.min(16, entitled - delivered);
+            var leftover = player.getInventory().addItem(stack(Material.ENDER_PEARL, amount));
+            int rejected = leftover.values().stream().mapToInt(ItemStack::getAmount).sum();
+            delivered += amount - rejected;
+            deliveredCrystalRewards.put(player.getUniqueId(), delivered);
+            if (rejected > 0) break;
         }
-        deliveredCrystalRewards.put(player.getUniqueId(), teamCount);
         applyTeamEnchantments(player, team);
         player.updateInventory();
     }
@@ -997,7 +1039,8 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
 
     private void addFinalTagToTeam(@Nullable ChampionshipTeam team) {
         if (team != null)
-            for (Player player : team.getOnlinePlayers()) player.addScoreboardTag("final");
+            for (Player player : team.getOnlinePlayers())
+                if (contains(player.getUniqueId())) player.addScoreboardTag("final");
     }
 
     private void removeFinalTagFromTeam(@Nullable ChampionshipTeam team) {
@@ -1080,5 +1123,11 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                 .filter(entry -> entry.getValue().contains("end/dragon_egg"))
                 .map(entry -> entry.getKey().getColoredName())
                 .collect(java.util.stream.Collectors.joining(" · "));
+    }
+
+    private static boolean arrive(Player player, Location at) {
+        return player.teleport(at)
+                && player.getWorld() == at.getWorld()
+                && player.getLocation().distanceSquared(at) < 1;
     }
 }

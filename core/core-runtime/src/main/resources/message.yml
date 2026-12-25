@@ -737,7 +737,6 @@ event:
       force-win-set: "已指定冠军：%team%<primary>。"
     command:
       area-control:
-        player-arg: " <玩家>"
         team-arg: " <队伍>"
         usage: "/cc finale %arg1% %arg2% <场地>%arg3%"
       cancel:
@@ -758,10 +757,6 @@ event:
         force-win-usage: "/cc finale dodgebolt force-win <场地> <队伍>"
       dragon-egg-carnival:
         description: "龙蛋狂欢决赛启动与控制"
-        pause-description: "暂停决赛"
-        resume-description: "恢复决赛"
-        restart-description: "重开当前小局"
-        eliminate-description: "裁判判定选手出局"
         force-win-description: "裁判直接指定冠军"
         abort-description: "终止场内决赛，不产生冠军"
       description: "决赛启动与现场控制"
@@ -774,7 +769,6 @@ event:
         pause-description: "暂停决赛"
         resume-description: "恢复决赛"
         restart-description: "重开当前小局"
-        eliminate-description: "裁判判定选手出局"
         force-win-description: "裁判直接指定冠军"
         abort-description: "终止场内决赛，不产生冠军"
   schedule:
@@ -3819,7 +3813,6 @@ logs:
       write-failed: "无法写入积分暂存文件=%arg1%"
       recovery-tag: "暂存事务"
       recovered: "恢复待提交积分事务=%arg1%"
-      retry-in-memory: "积分暂存写入失败，事务保留在内存并自动重试；请勿重启，事务数=%arg1%"
     schedule:
       map-missing: "找不到正式比赛地图：%arg1%"
       no-maps: "没有正式比赛地图"

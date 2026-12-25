@@ -39,13 +39,6 @@ final class FinaleSulfurSoccerMainCommand extends BaseMainCommand {
                 new FinaleAreaControlSubCommand(
                         plugin,
                         definition,
-                        "eliminate",
-                        MessageConfig.codeText(
-                                "event.finale.command.sulfur-soccer.eliminate-description")));
-        addSubCommand(
-                new FinaleAreaControlSubCommand(
-                        plugin,
-                        definition,
                         "force-win",
                         MessageConfig.codeText(
                                 "event.finale.command.sulfur-soccer.force-win-description")));

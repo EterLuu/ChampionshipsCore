@@ -59,16 +59,24 @@ public class ParticipantRecovery {
         return beforeStart(player);
     }
 
+    static boolean arrive(Player player, Location destination) {
+        return destination != null
+                && destination.getWorld() != null
+                && player.teleport(destination)
+                && player.getWorld() == destination.getWorld();
+    }
+
     public boolean beforeStart(Player player) {
         long generation = area.captureGameGeneration();
         if (!preGame() || !current(player, generation, false)) return false;
+        if (area.getGameStageEnum() == GameStageEnum.LOADING) return true;
         if (area.restoreIntroductionParticipant(player)) return true;
-        boolean loading = area.getGameStageEnum() == GameStageEnum.LOADING;
-        Location spawn = loading ? null : area.resolveParticipantIntroductionSpawn(player);
-        if (!loading && spawn == null) return false;
+        if (!arrive(player, area.resolveParticipantIntroductionSpawn(player))
+                || !current(player, generation, false)
+                || !preGame()) return true;
         player.setFallDistance(0f);
         player.setFireTicks(0);
-        if (spawn != null) player.teleport(spawn);
+
         if (!current(player, generation, false) || !preGame()) return true;
         applyMode(player);
         if (current(player, generation, false) && preGame()) {
@@ -209,7 +217,10 @@ public class ParticipantRecovery {
     }
 
     void introduce() {
-        forRoster(this::applyMode);
+        forRoster(
+                player -> {
+                    if (area.arrivedForIntroduction(player)) applyMode(player);
+                });
     }
 
     private void applyMode(Player player) {

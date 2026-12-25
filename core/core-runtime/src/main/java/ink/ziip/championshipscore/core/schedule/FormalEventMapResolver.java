@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.core.game.start.GameStartRules;
 import ink.ziip.championshipscore.core.game.start.GameStartService;
 import ink.ziip.championshipscore.core.game.start.RoundMap;
 import ink.ziip.championshipscore.core.game.start.StartTargets;
+import ink.ziip.championshipscore.core.test.TestRoster;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
@@ -70,7 +71,13 @@ public final class FormalEventMapResolver {
                         ? candidates.stream().map(List::of).iterator()
                         : List.of(candidates).iterator();
         while (true) {
-            var rounds = roundMaps(game, options.next(), teams.size());
+            var selected = options.next();
+            var rounds =
+                    game.pairedCopies()
+                                    && fullSuiteRoster(
+                                            plugin, teams, Boolean.getBoolean("cc.test.suite"))
+                            ? Collections.nCopies(teams.size() - 1, selected.getFirst())
+                            : roundMaps(game, selected, teams.size());
             try {
                 var targets = new HashMap<String, RoundMap>();
                 for (String name : new LinkedHashSet<>(rounds))
@@ -92,6 +99,22 @@ public final class FormalEventMapResolver {
                 if (!options.hasNext()) throw unavailable;
             }
         }
+    }
+
+    // A full isolated matrix exercises every pair. Ordinary formal events keep the nine-round cap.
+    static boolean fullSuiteRoster(
+            RuntimePlugin plugin, List<ChampionshipTeam> teams, boolean suite) {
+        if (!suite || teams.size() != TestRoster.TEAM_COUNT) return false;
+        var tests = plugin.getTestSessionManager();
+        if (tests == null) return false;
+        for (var team : teams) {
+            var members = team.getTeamMemberEntries();
+            if (members.size() != TestRoster.SEATS_PER_TEAM) return false;
+            for (var member : members)
+                if (tests.telemetryExpiryMillis(member.getUsername(), member.getUuid()) <= 0)
+                    return false;
+        }
+        return true;
     }
 
     private static boolean automaticCapacitySelection(GameTypeEnum game, List<String> configured) {

@@ -259,6 +259,7 @@ public final class SpectatorRouting {
         assign(id, target);
         try {
             spectators.prepareExternal(player);
+            if (area(id) != target) return;
             if (!arriving) {
                 if (destination == null) target.addSpectator(player);
                 else target.addSpectator(player, destination);

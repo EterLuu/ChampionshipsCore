@@ -36,6 +36,8 @@ final class Warehouse {
     private final String stockId = UUID.randomUUID().toString();
     private ItemStack pick;
     private boolean changed;
+    final WarehouseRoles roles = new WarehouseRoles();
+    private final Map<Location, Inventory> privateBarrels = new HashMap<>();
     private final List<Inventory> barrels = new ArrayList<>();
     private final List<TextDisplay> labels = new ArrayList<>();
 
@@ -67,7 +69,7 @@ final class Warehouse {
                 origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
     }
 
-    void prepare(Deque<Runnable> steps, ItemStack commonPick) {
+    void prepare(Deque<Runnable> steps, ItemStack commonPick, boolean shared) {
         steps.add(
                 () -> {
                     pick = commonPick.clone();
@@ -81,7 +83,7 @@ final class Warehouse {
         steps.add(() -> prepareChest(3));
         for (int i = 0; i < 4; i++) {
             int index = i;
-            steps.add(() -> prepareBarrel(index));
+            steps.add(() -> prepareBarrel(index, shared));
         }
     }
 
@@ -115,10 +117,20 @@ final class Warehouse {
         }
     }
 
-    private void prepareBarrel(int i) {
+    private void prepareBarrel(int i, boolean shared) {
         int bx = WarehouseRoom.barrelX(i);
         var barrel = (Barrel) block(bx, 1, 12).getState();
         int number = i + 1;
+        if (shared) {
+            Inventory inventory =
+                    Bukkit.createInventory(
+                            null,
+                            org.bukkit.event.inventory.InventoryType.BARREL,
+                            LegacyText.component(RobotSession.text("barrel", number)));
+            privateBarrels.put(barrel.getLocation(), inventory);
+            barrels.add(inventory);
+            return;
+        }
         barrel.customName(LegacyText.component(RobotSession.text("barrel", number)));
         barrel.update(false, false);
         Inventory inventory = barrel.getInventory();
@@ -186,6 +198,20 @@ final class Warehouse {
         return WarehouseRoom.contains(
                         slot, pos.getBlockX(), pos.getBlockY(), pos.getBlockZ(), false)
                 && pos.getBlockZ() >= WarehouseRoom.MIN_Z;
+    }
+
+    boolean openPrivateBarrel(Player player, Block block) {
+        var inventory = privateBarrels.get(block.getLocation());
+        if (inventory == null) return false;
+        player.openInventory(inventory);
+        return true;
+    }
+
+    Location location(Inventory inventory) {
+        for (var entry : privateBarrels.entrySet())
+            if (entry.getValue().equals(inventory)) return entry.getKey();
+        var location = inventory.getLocation();
+        return container(location) ? location : null;
     }
 
     boolean container(Location loc) {
@@ -293,8 +319,7 @@ final class Warehouse {
 
     void clearPlayer(Player player) {
         props.recover(player, RobotProps.Kind.WAREHOUSE_PICK);
-        if (container(player.getOpenInventory().getTopInventory().getLocation()))
-            player.closeInventory();
+        if (location(player.getOpenInventory().getTopInventory()) != null) player.closeInventory();
         if (owns(player.getItemOnCursor())) player.setItemOnCursor(null);
         var inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getSize(); slot++)

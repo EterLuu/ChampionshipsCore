@@ -684,7 +684,8 @@ public final class DailyManager extends BaseManager {
         }
         if (rules == null
                 || queue.size() < rules.minPlayers()
-                || !DailyGameRegistry.hasEnoughQueueGroups(queue.game(), queue.groupCount())) {
+                || !DailyGameRegistry.hasEnoughQueueGroups(queue.game(), queue.groupCount())
+                || !queue.ready(rules)) {
             queue.countdown(-1);
             display.refreshWaitingBar(queue, rules);
             return;

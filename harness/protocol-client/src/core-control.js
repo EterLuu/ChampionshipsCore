@@ -71,6 +71,8 @@ class RconClient {
       const socket = this.netImpl.createConnection({ host: this.host, port: this.port });
       let buffer = Buffer.alloc(0);
       let authenticated = false;
+      let boundaryId;
+      const parts = [];
       let settled = false;
       let timer = null;
       const finish = (error, result) => {
@@ -96,7 +98,17 @@ class RconClient {
           send(commandId, 2, command);
           return;
         }
-        if (id === commandId && (type === 0 || type === 2)) finish(null, body);
+        if (type !== 0 && type !== 2) return;
+        if (id === boundaryId) return finish(null, parts.join(''));
+        if (id !== commandId) return;
+        // Paper splits replies at 4096 Java String units, with no final marker
+        // for exact multiples. A read-only query on this socket delimits the reply.
+        if (boundaryId === undefined && body.length < 4096) return finish(null, body);
+        parts.push(body);
+        if (boundaryId === undefined) {
+          boundaryId = this.nextId++;
+          send(boundaryId, 2, 'minecraft:time query gametime');
+        }
       };
       socket.on('connect', () => send(authId, 3, this.password));
       socket.on('data', chunk => {

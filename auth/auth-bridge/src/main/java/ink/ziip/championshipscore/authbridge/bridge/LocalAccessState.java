@@ -1,12 +1,12 @@
 package ink.ziip.championshipscore.authbridge.bridge;
 
 import ink.ziip.championshipscore.auth.AuthIdentity;
+import ink.ziip.championshipscore.auth.BotLoginPolicy;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
@@ -19,8 +19,13 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class LocalAccessState {
     private final File file;
     private final Map<String, Identity> identities = new ConcurrentHashMap<>();
-    private final Map<String, Ban> bans = new ConcurrentHashMap<>();
-    private final Map<String, Integer> authVersions = new ConcurrentHashMap<>();
+    private final BridgeBans bans = new BridgeBans();
+    private final LoginFence logins = new LoginFence();
+    private final Set<String> corruptIdentities = ConcurrentHashMap.newKeySet();
+    private final Map<String, AuthVersion> authVersions = new ConcurrentHashMap<>();
+
+    private record AuthVersion(String accountId, int version) {}
+
     private volatile String cursor = "0";
     private volatile boolean synchronizedOnce;
     private volatile boolean bindingSnapshotApplied;
@@ -36,14 +41,26 @@ public final class LocalAccessState {
 
     public UUID expectedUuid(String username) {
         Identity identity = identities.get(normalize(username));
-        if (identity == null
-                || identity.minecraftUuid() == null
-                || identity.minecraftUuid().isBlank()) return null;
-        try {
-            return UUID.fromString(identity.minecraftUuid());
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
+        return identity == null ? null : AuthIdentity.parseUuid(identity.minecraftUuid(), "uuid");
+    }
+
+    public synchronized boolean corrupted(String username) {
+        String key = normalize(username);
+        return corruptIdentities.contains(key) || bans.corrupted(key);
+    }
+
+    public synchronized boolean approveLogin(UUID id) {
+        if (maintenanceInProgress()) return false;
+        logins.approve(id, System.nanoTime());
+        return true;
+    }
+
+    public void finishLogin(UUID id) {
+        logins.finish(id);
+    }
+
+    public boolean hasPendingLogins() {
+        return logins.active(System.nanoTime());
     }
 
     public void recordIdentity(String username, String accountId, String minecraftUuid) {
@@ -56,13 +73,17 @@ public final class LocalAccessState {
             String minecraftUuid,
             boolean bot,
             List<String> allowedCidrs) {
-        identities.put(
-                normalize(username),
-                new Identity(
-                        accountId,
-                        minecraftUuid,
-                        bot,
-                        allowedCidrs == null ? List.of() : List.copyOf(allowedCidrs)));
+        String key = normalize(username);
+        var identity = new Identity(accountId, minecraftUuid, bot, allowedCidrs);
+        identities.put(key, identity);
+        corruptIdentities.remove(key);
+        authVersions.computeIfPresent(
+                key,
+                (ignored, old) -> {
+                    if (old.accountId() == null)
+                        return new AuthVersion(identity.accountId(), old.version());
+                    return identity.accountId().equals(old.accountId()) ? old : null;
+                });
     }
 
     /** Test convenience where the account id is also the effective game UUID. */
@@ -71,7 +92,10 @@ public final class LocalAccessState {
     }
 
     public void revoke(String username) {
-        identities.remove(normalize(username));
+        String key = normalize(username);
+        identities.remove(key);
+        corruptIdentities.remove(key);
+        authVersions.remove(key);
     }
 
     public boolean hasIdentity(String username) {
@@ -82,14 +106,8 @@ public final class LocalAccessState {
         return identities.get(normalize(username));
     }
 
-    public Ban activeBan(String username, java.time.Instant now) {
-        Ban ban = bans.get(normalize(username));
-        if (ban == null || ban.expiresAt() == null || ban.expiresAt().isBlank()) return ban;
-        try {
-            return java.time.Instant.parse(ban.expiresAt()).isAfter(now) ? ban : null;
-        } catch (java.time.format.DateTimeParseException ignored) {
-            return null;
-        }
+    public synchronized Ban activeBan(String username, java.time.Instant now) {
+        return bans.active(normalize(username), now);
     }
 
     public synchronized void ban(String username, String reason, String expiresAt)
@@ -118,6 +136,7 @@ public final class LocalAccessState {
             normalized.add(normalize(username));
         }
         identities.keySet().retainAll(normalized);
+        corruptIdentities.retainAll(normalized);
         authVersions.keySet().retainAll(normalized);
         save();
     }
@@ -126,29 +145,47 @@ public final class LocalAccessState {
             String oldUsername, String newUsername, String accountId, String minecraftUuid) {
         String oldKey = normalize(oldUsername);
         String newKey = normalize(newUsername);
-        Identity existing = identities.remove(oldKey);
-        if (existing != null)
-            identities.put(
-                    newKey,
-                    new Identity(
-                            accountId == null || accountId.isBlank()
-                                    ? existing.accountId()
-                                    : accountId,
-                            minecraftUuid == null || minecraftUuid.isBlank()
-                                    ? existing.minecraftUuid()
-                                    : minecraftUuid,
-                            existing.bot(),
-                            existing.allowedCidrs()));
-        Integer version = authVersions.remove(oldKey);
-        if (version != null) authVersions.merge(newKey, version, Math::max);
+        Identity existing = identities.get(oldKey);
+        authVersions.remove(oldKey);
+        authVersions.remove(newKey);
+        if (existing != null) {
+            recordIdentity(
+                    newUsername,
+                    accountId == null || accountId.isBlank() ? existing.accountId() : accountId,
+                    minecraftUuid == null || minecraftUuid.isBlank()
+                            ? existing.minecraftUuid()
+                            : minecraftUuid,
+                    existing.bot(),
+                    existing.allowedCidrs());
+            if (!oldKey.equals(newKey)) identities.remove(oldKey);
+        } else if (corruptIdentities.remove(oldKey)) {
+            corruptIdentities.add(newKey);
+        }
     }
 
     public int authVersion(String username) {
-        return authVersions.getOrDefault(normalize(username), 0);
+        AuthVersion current = authVersions.get(normalize(username));
+        return current == null ? 0 : current.version();
+    }
+
+    int authVersion(String username, String accountId) {
+        AuthVersion current = authVersions.get(normalize(username));
+        return current != null && canonicalAccount(accountId).equals(current.accountId())
+                ? current.version()
+                : -1;
     }
 
     public void setAuthVersion(String username, int version) {
-        authVersions.merge(normalize(username), version, Math::max);
+        Identity identity = identity(username);
+        String account = identity == null ? null : identity.accountId();
+        authVersions.merge(
+                normalize(username),
+                new AuthVersion(account, version),
+                (old, next) ->
+                        java.util.Objects.equals(old.accountId(), account)
+                                        && old.version() > version
+                                ? old
+                                : next);
     }
 
     public String cursor() {
@@ -200,23 +237,25 @@ public final class LocalAccessState {
     /**
      * cc-web rejected the saved cursor, typically because its database was restored from an older
      * backup. Forget everything derived from the outbox so the next run imports the snapshot and
-     * replays the outbox like a fresh install. Identities stay until the snapshot replaces them, so
-     * logins keep working in between; password versions are cleared because a restored website
-     * reissues lower versions that would otherwise be ignored.
+     * replays the outbox like a fresh install. Identities stay until the snapshot replaces them and
+     * the replay barrier retains earlier bans. Password versions are cleared because a restored
+     * website reissues lower versions that would otherwise be ignored.
      */
     public synchronized void beginResynchronization() throws IOException {
+        bans.protectCurrent();
+        resynchronizing = true;
         cursor = "0";
         pendingAckCursor = null;
         bindingSnapshotApplied = false;
         authVersions.clear();
-        resynchronizing = true;
         save();
     }
 
     public synchronized void finishResynchronization() throws IOException {
         if (!resynchronizing) return;
+        save(pendingControlCompletion, false);
+        bans.finishReplay();
         resynchronizing = false;
-        save();
     }
 
     /** Adopts the website's active bans as the authoritative local ban list. */
@@ -228,8 +267,8 @@ public final class LocalAccessState {
             if (expiresAt != null && !expiresAt.isBlank()) java.time.Instant.parse(expiresAt);
             replacement.put(normalize(entry.getKey()), entry.getValue());
         }
-        bans.clear();
-        bans.putAll(replacement);
+        bans.replace(replacement);
+        if (resynchronizing) bans.protectCurrent();
         save();
     }
 
@@ -267,23 +306,32 @@ public final class LocalAccessState {
 
     public synchronized void stageControlCompletion(String jobId, Map<String, Object> result)
             throws IOException {
-        pendingControlCompletion = new ControlCompletion(jobId, Map.copyOf(result));
-        save();
+        var completion = new ControlCompletion(jobId, Map.copyOf(result));
+        save(completion, resynchronizing);
+        pendingControlCompletion = completion;
     }
 
     public synchronized void finishControlCompletion(String jobId) throws IOException {
-        if (pendingControlCompletion != null && pendingControlCompletion.jobId().equals(jobId)) {
-            pendingControlCompletion = null;
-        }
-        if (maintenanceJobId != null && maintenanceJobId.equals(jobId)) maintenanceJobId = null;
-        save();
+        if (pendingControlCompletion == null || !pendingControlCompletion.jobId().equals(jobId))
+            return;
+        String remaining = jobId.equals(maintenanceJobId) ? null : maintenanceJobId;
+        save(null, resynchronizing, remaining);
+        pendingControlCompletion = null;
+        maintenanceJobId = remaining;
     }
 
     public synchronized void migrateIdentityUuids(Map<String, String> uuidsByAccountId)
             throws IOException {
+        Map<String, String> canonical = new LinkedHashMap<>();
+        uuidsByAccountId.forEach(
+                (account, uuid) -> {
+                    String target = AuthIdentity.parseUuid(uuid, "uuid").toString();
+                    if (canonical.put(canonicalAccount(account), target) != null)
+                        throw new IllegalArgumentException("Duplicate accountId");
+                });
         identities.replaceAll(
                 (name, identity) -> {
-                    String uuid = uuidsByAccountId.get(identity.accountId());
+                    String uuid = canonical.get(identity.accountId());
                     return uuid == null
                             ? identity
                             : new Identity(
@@ -303,24 +351,27 @@ public final class LocalAccessState {
         maintenanceJobId = yaml.getString("maintenance-job-id", yaml.getString("migration-job-id"));
         pendingAckCursor = yaml.getString("pending-ack.cursor");
         resynchronizing = yaml.getBoolean("resynchronizing", false);
+        for (String name : yaml.getStringList("corrupt-identities"))
+            corruptIdentities.add(normalize(name));
         var identitySectionRoot = yaml.getConfigurationSection("identities");
         if (identitySectionRoot == null)
             identitySectionRoot = yaml.getConfigurationSection("whitelist");
         if (identitySectionRoot != null)
             for (String key : identitySectionRoot.getKeys(false)) {
                 var identitySection = identitySectionRoot.getConfigurationSection(key);
-                if (identitySection == null) {
-                    String legacy = identitySectionRoot.getString(key, "");
-                    identities.put(key, new Identity(legacy, legacy, false, List.of()));
-                } else {
-                    String accountId = identitySection.getString("account-id", "");
-                    identities.put(
-                            key,
-                            new Identity(
-                                    accountId,
-                                    identitySection.getString("minecraft-uuid", accountId),
-                                    identitySection.getBoolean("bot", false),
-                                    identitySection.getStringList("allowed-cidrs")));
+                try {
+                    if (identitySection == null) {
+                        recordIdentity(key, identitySectionRoot.getString(key, ""));
+                    } else {
+                        recordIdentity(
+                                key,
+                                identitySection.getString("account-id"),
+                                identitySection.getString("minecraft-uuid"),
+                                identitySection.getBoolean("bot", false),
+                                identitySection.getStringList("allowed-cidrs"));
+                    }
+                } catch (IllegalArgumentException invalid) {
+                    corruptIdentities.add(normalize(key));
                 }
             }
         String pendingControlId = yaml.getString("pending-control-completion.job-id");
@@ -328,44 +379,52 @@ public final class LocalAccessState {
             Map<String, Object> result = new LinkedHashMap<>();
             var section = yaml.getConfigurationSection("pending-control-completion.result");
             if (section != null)
-                for (String key : section.getKeys(false)) result.put(key, section.get(key));
+                for (String key : section.getKeys(false)) {
+                    var nested = section.getConfigurationSection(key);
+                    result.put(key, nested == null ? section.get(key) : nested.getValues(false));
+                }
             pendingControlCompletion = new ControlCompletion(pendingControlId, Map.copyOf(result));
         }
         var versionSection = yaml.getConfigurationSection("auth-versions");
         if (versionSection != null)
-            for (String key : versionSection.getKeys(false))
-                authVersions.put(key, versionSection.getInt(key));
-        var banSection = yaml.getConfigurationSection("bans");
-        if (banSection != null)
-            for (String key : banSection.getKeys(false)) {
-                var entry = banSection.getConfigurationSection(key);
-                if (entry == null) continue;
-                String expiresAt = entry.getString("expires-at");
-                if (expiresAt != null && !expiresAt.isBlank()) {
-                    try {
-                        java.time.Instant.parse(expiresAt);
-                    } catch (java.time.format.DateTimeParseException ignored) {
-                        continue;
-                    }
+            for (String key : versionSection.getKeys(false)) {
+                Identity owner = identity(key);
+                if (owner == null) continue;
+                var version = versionSection.getConfigurationSection(key);
+                if (version == null) {
+                    setAuthVersion(key, versionSection.getInt(key));
+                } else if (owner.accountId()
+                        .equals(canonicalAccount(version.getString("account-id")))) {
+                    setAuthVersion(key, version.getInt("version"));
                 }
-                bans.put(key, new Ban(entry.getString("reason", ""), expiresAt));
             }
+        bans.load(yaml, resynchronizing);
     }
 
     private void save() throws IOException {
+        save(pendingControlCompletion, resynchronizing);
+    }
+
+    private void save(ControlCompletion completion, boolean replay) throws IOException {
+        save(completion, replay, maintenanceJobId);
+    }
+
+    private void save(ControlCompletion completion, boolean replay, String maintenance)
+            throws IOException {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("cursor", cursor);
         yaml.set("synchronized-once", synchronizedOnce);
         yaml.set("binding-snapshot-applied", bindingSnapshotApplied);
-        yaml.set("maintenance-job-id", maintenanceJobId);
+        yaml.set("maintenance-job-id", maintenance);
         yaml.set("pending-ack.cursor", pendingAckCursor);
-        yaml.set("resynchronizing", resynchronizing);
+        yaml.set("resynchronizing", replay);
+        yaml.set("corrupt-identities", List.copyOf(corruptIdentities));
         yaml.set(
                 "pending-control-completion.job-id",
-                pendingControlCompletion == null ? null : pendingControlCompletion.jobId());
+                completion == null ? null : completion.jobId());
         yaml.set(
                 "pending-control-completion.result",
-                pendingControlCompletion == null ? null : pendingControlCompletion.result());
+                completion == null ? null : completion.result());
         identities.forEach(
                 (name, identity) -> {
                     yaml.set("identities." + name + ".account-id", identity.accountId());
@@ -373,32 +432,41 @@ public final class LocalAccessState {
                     yaml.set("identities." + name + ".bot", identity.bot());
                     yaml.set("identities." + name + ".allowed-cidrs", identity.allowedCidrs());
                 });
-        authVersions.forEach((name, version) -> yaml.set("auth-versions." + name, version));
-        bans.forEach(
-                (name, ban) -> {
-                    yaml.set("bans." + name + ".reason", ban.reason());
-                    yaml.set("bans." + name + ".expires-at", ban.expiresAt());
+        authVersions.forEach(
+                (name, version) -> {
+                    if (version.accountId() == null) return;
+                    String path = "auth-versions." + name;
+                    yaml.set(path + ".account-id", version.accountId());
+                    yaml.set(path + ".version", version.version());
                 });
+        bans.save(yaml, replay);
         var target = file.toPath();
         var temporary = target.resolveSibling(target.getFileName() + ".tmp");
         yaml.save(temporary.toFile());
-        try {
-            Files.move(
-                    temporary,
-                    target,
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException unsupported) {
-            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
-        }
+        Files.move(
+                temporary,
+                target,
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING);
     }
 
     private static String normalize(String username) {
         return AuthIdentity.normalizeUsername(username);
     }
 
+    static String canonicalAccount(String accountId) {
+        return AuthIdentity.parseUuid(accountId, "accountId").toString();
+    }
+
     public record Identity(
-            String accountId, String minecraftUuid, boolean bot, List<String> allowedCidrs) {}
+            String accountId, String minecraftUuid, boolean bot, List<String> allowedCidrs) {
+        public Identity {
+            accountId = canonicalAccount(accountId);
+            minecraftUuid = AuthIdentity.parseUuid(minecraftUuid, "minecraftUuid").toString();
+            allowedCidrs =
+                    BotLoginPolicy.compiledCidrs(allowedCidrs == null ? List.of() : allowedCidrs);
+        }
+    }
 
     public record Ban(String reason, String expiresAt) {}
 

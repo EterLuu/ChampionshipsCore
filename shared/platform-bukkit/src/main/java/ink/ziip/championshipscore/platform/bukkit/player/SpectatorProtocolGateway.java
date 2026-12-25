@@ -60,6 +60,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         final UUID id;
         final Player player;
         final com.github.retrooper.packetevents.protocol.player.User user;
+        final Set<Integer> resync = ConcurrentHashMap.newKeySet();
         final Map<Integer, Reveal> reveals = new ConcurrentHashMap<>();
         volatile int entityId;
         volatile Mode mode = new Mode(false, false);
@@ -380,7 +381,11 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
 
     private void invalidateReveals(Connection connection) {
         connection.reveals.clear();
-        for (var other : connections.values()) other.reveals.remove(connection.entityId);
+        connection.resync.clear();
+        for (var other : connections.values()) {
+            other.reveals.remove(connection.entityId);
+            other.resync.remove(connection.entityId);
+        }
     }
 
     private Connection connection(Player player) {
@@ -537,12 +542,23 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         synchronized (lifecycle) {
             if (!current(viewer) || !current(target)) return;
             id = target.entityId;
-            if (!visibility.change(viewerId, id, visible)) return;
+            boolean retry = viewer.resync.remove(id);
+            if (!visibility.change(viewerId, id, visible) && !retry) return;
             if (!visible) viewer.reveals.remove(id);
         }
         if (visible) reveal(viewer, target, scheduler, false);
-        else if (current(viewer) && entities.get(id) == target)
-            send(viewer.player, new WrapperPlayServerDestroyEntities(id));
+        else if (current(viewer) && entities.get(id) == target) {
+            try {
+                send(viewer.player, new WrapperPlayServerDestroyEntities(id));
+            } catch (RuntimeException failure) {
+                synchronized (lifecycle) {
+                    if (current(viewer)
+                            && entities.get(id) == target
+                            && visibility.hidden(viewer.id, id)) viewer.resync.add(id);
+                }
+                logFailure(failure);
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -604,7 +620,8 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                 previous = viewer.reveals.put(id, request);
             }
             viewers.add(viewer);
-            if (previous == null || !previous.blink)
+            if (previous != null && previous.blink) continue;
+            try {
                 owned(
                         scheduler,
                         viewer.player,
@@ -618,6 +635,9 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                                     && !visibility.hidden(viewer.id, id))
                                 send(viewer.player, new WrapperPlayServerDestroyEntities(id));
                         });
+            } catch (RuntimeException failure) {
+                logFailure(failure);
+            }
         }
         if (viewers.isEmpty()) return NO_BLINK;
         return () -> finishBlink(target, id, request, viewers);
@@ -629,7 +649,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             return;
         }
         // EntityScheduler.execute always waits one tick, including on the owning region.
-        Runnable retired = () -> viewers.forEach(viewer -> viewer.reveals.remove(id, request));
+        Runnable retired = () -> viewers.forEach(viewer -> failedReveal(viewer, id, request));
         boolean scheduled = false;
         try {
             scheduled =
@@ -657,11 +677,30 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                             || visibility.hidden(viewer.id, id))) return;
             if (viewer.reveals.putIfAbsent(id, request) != null) return;
         }
-        owned(
-                owner,
-                target.player,
-                () -> captureReveal(viewer, target, id, request, owner, cleanup),
-                () -> viewer.reveals.remove(id, request));
+        try {
+            owned(
+                    owner,
+                    target.player,
+                    () -> captureReveal(viewer, target, id, request, owner, cleanup),
+                    () -> failedReveal(viewer, id, request));
+        } catch (RuntimeException failure) {
+            failedReveal(viewer, id, request);
+            logFailure(failure);
+        }
+    }
+
+    private void logFailure(RuntimeException failure) {
+        if (!closed && plugin.getLogger() != null)
+            plugin.getLogger().log(Level.WARNING, "Player tracking update failed", failure);
+    }
+
+    private void failedReveal(Connection viewer, int id, Reveal request) {
+        synchronized (lifecycle) {
+            if (viewer.reveals.remove(id, request)
+                    && current(viewer)
+                    && entities.get(id) == request.target
+                    && !visibility.hidden(viewer.id, id)) viewer.resync.add(id);
+        }
     }
 
     private void captureReveal(
@@ -672,37 +711,55 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             PlatformScheduler owner,
             boolean cleanup) {
         if (viewer.reveals.get(id) != request) return;
-        Runnable discard = () -> viewer.reveals.remove(id, request);
-        if (!available(target, cleanup)
-                || target.entityId != id
-                || !cleanup && (!current(viewer) || visibility.hidden(viewer.id, id))) {
-            discard.run();
-            return;
-        }
-        PlayerTrackingSnapshot snapshot;
+        Runnable discard = () -> failedReveal(viewer, id, request);
         try {
-            snapshot = PlayerTrackingSnapshot.capture(target.player, viewer.player);
+            if (!available(target, cleanup)
+                    || target.entityId != id
+                    || !cleanup && (!current(viewer) || visibility.hidden(viewer.id, id))) {
+                discard.run();
+                return;
+            }
+            var snapshot = PlayerTrackingSnapshot.capture(target.player, viewer.player);
+            if (snapshot == null || snapshot.entityId() != id) {
+                discard.run();
+                return;
+            }
+            owned(
+                    owner,
+                    viewer.player,
+                    () -> {
+                        if (viewer.reveals.get(id) != request) return;
+                        try {
+                            if (!available(viewer, cleanup)
+                                    || !cleanup
+                                            && (!current(target)
+                                                    || visibility.hidden(viewer.id, id))
+                                    || target.entityId != id
+                                    || !viewer.player
+                                            .getWorld()
+                                            .getUID()
+                                            .equals(snapshot.world())) {
+                                discard.run();
+                                return;
+                            }
+                            // Remove the blink filter before sending our own spawn packets.
+                            if (!viewer.reveals.remove(id, request)) return;
+                            for (var packet : snapshot.packets()) send(viewer.player, packet);
+                        } catch (RuntimeException failure) {
+                            synchronized (lifecycle) {
+                                viewer.reveals.remove(id, request);
+                                if (current(viewer)
+                                        && entities.get(id) == target
+                                        && !visibility.hidden(viewer.id, id)) viewer.resync.add(id);
+                            }
+                            logFailure(failure);
+                        }
+                    },
+                    discard);
         } catch (RuntimeException failure) {
             discard.run();
-            plugin.getLogger().log(Level.WARNING, "Player tracking snapshot failed", failure);
-            return;
+            logFailure(failure);
         }
-        if (snapshot == null || snapshot.entityId() != id) {
-            discard.run();
-            return;
-        }
-        owned(
-                owner,
-                viewer.player,
-                () -> {
-                    if (!viewer.reveals.remove(id, request)
-                            || !available(viewer, cleanup)
-                            || !cleanup && (!current(target) || visibility.hidden(viewer.id, id))
-                            || target.entityId != id
-                            || !viewer.player.getWorld().getUID().equals(snapshot.world())) return;
-                    for (var packet : snapshot.packets()) send(viewer.player, packet);
-                },
-                discard);
     }
 
     private boolean available(Connection connection, boolean cleanup) {
@@ -788,6 +845,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         for (var viewer : connections.values()) {
             var restoreIds = new HashSet<>(visibility.targets(viewer.id));
             restoreIds.addAll(viewer.reveals.keySet());
+            restoreIds.addAll(viewer.resync);
             viewer.reveals.clear();
             for (int id : restoreIds) {
                 var target = entities.get(id);

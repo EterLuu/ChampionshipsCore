@@ -17,6 +17,22 @@ import java.util.HashMap;
 
 class FeastDeliveryDeskTest {
     @Test
+    void onlyActualIncreasesChangeShelfCreditEvenWithinOneTick() {
+        var cook = java.util.UUID.randomUUID();
+        var other = java.util.UUID.randomUUID();
+        var credit = new ShelfCredit();
+        credit.beforeAction(cook, 0);
+        credit.beforeAction(other, 2);
+        assertEquals(cook, credit.resolve(2));
+        credit.beforeAction(other, 2);
+        assertEquals(cook, credit.resolve(1));
+        credit.beforeAction(other, 1);
+        assertEquals(other, credit.resolve(3));
+        credit.beforeAction(cook, 3);
+        assertNull(credit.resolve(0));
+    }
+
+    @Test
     void boardHidesContentsAndOnlyTimesAnActiveRider() throws Exception {
         var desk = allocate(FeastDeliveryDesk.class);
         var delivery = new FeastDelivery(new FeastDelivery.Timing(1, 10, 1, 2, 5, 1), 2);

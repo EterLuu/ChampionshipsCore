@@ -148,6 +148,7 @@ public class SkyIslandConfig extends BaseGameConfig {
 
     @Override
     public FormalCapacity formalCapacity(int selectedArenas) {
-        return FormalCapacity.teams(FormalCapacity.distinct(teamSpawnPoints), "team-spawn-points");
+        int count = FormalCapacity.distinct(teamSpawnPoints);
+        return new FormalCapacity(count, 4, count * 4, "team-spawn-points");
     }
 }

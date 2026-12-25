@@ -1,5 +1,6 @@
 const { Vec3 } = require('vec3');
 const packets = require('../packets');
+const { nearbyBlock } = require('./nearby-block');
 const { CAPABILITIES, hasCapability } = require('../squad/capabilities');
 const {
   distanceTo,
@@ -37,6 +38,20 @@ function playDragonEggCarnival(ctx, profile) {
   const tick = ctx.tick ?? 0;
   const world = ctx.client;
 
+  const attempt = ctx.memory.gatewayAttempt;
+  if (attempt) {
+    // Compare adjacent samples so a small correction followed by ordinary
+    // walking cannot later be mistaken for a gateway teleport.
+    const teleported = ctx.teleportSerial !== attempt.serial && distanceTo(ctx, attempt.from) >= 3;
+    attempt.from = { ...ctx.position };
+    attempt.serial = ctx.teleportSerial;
+    if (tick - attempt.tick >= 100) ctx.memory.gatewayAttempt = null;
+    else if (teleported || world.worldName !== attempt.world) {
+      ctx.memory.gatewayDone = true;
+      ctx.memory.gatewayAttempt = null;
+    }
+  }
+
   // Eat cooked chicken when hungry.
   if ((ctx.food ?? 20) <= 14 && selectFood(ctx)) {
     packets.useItem(ctx.client, ctx.nextSequence(), 0, { x: ctx.position.yaw, y: ctx.position.pitch });
@@ -53,8 +68,7 @@ function playDragonEggCarnival(ctx, profile) {
   if (radialDist > 62) {
     if (concreteSlot >= 0 && hasCapability(ctx, CAPABILITIES.PLACE_BLOCK) && world?.player) {
       selectSlot(ctx, concreteSlot);
-      bridgeStep(ctx, { x: 0, y: ctx.position.y, z: 0 }, 0, profile.mechanism);
-      return 1;
+      return Number(bridgeStep(ctx, { x: 0, y: ctx.position.y, z: 0 }, 0, profile.mechanism));
     }
     if (pearlSlot >= 0 && radialDist <= 78 && tick - (ctx.memory.thrownAt ?? -Infinity) >= 100) {
       selectSlot(ctx, pearlSlot);
@@ -67,24 +81,17 @@ function playDragonEggCarnival(ctx, profile) {
     }
   }
 
-  // Advancement #3: if an END_GATEWAY block is nearby and we have a pearl, pearl right into it!
-  if (pearlSlot >= 0 && world?.player && typeof world.getBlock === 'function' && !ctx.memory.gatewayDone) {
-    const x0 = Math.floor(ctx.position.x), y0 = Math.floor(ctx.position.y), z0 = Math.floor(ctx.position.z);
-    for (let dx = -10; dx <= 10; dx += 2) {
-      for (let dz = -10; dz <= 10; dz += 2) {
-        for (let dy = -3; dy <= 5; dy++) {
-          const p = new Vec3(x0 + dx, y0 + dy, z0 + dz);
-          if (world.getBlock(p)?.name === 'end_gateway') {
-            selectSlot(ctx, pearlSlot);
-            aimAt(ctx, p.offset(0.5, 0.5, 0.5), 0);
-            packets.useItem(ctx.client, ctx.nextSequence(), 0, { x: ctx.position.yaw, y: ctx.position.pitch });
-            ctx.record('actionTypes', 'use-item');
-            ctx.record('mechanismPackets', profile.mechanism);
-            ctx.memory.gatewayDone = true;
-            return 1;
-          }
-        }
-      }
+  if (pearlSlot >= 0 && world?.player && world.getBlock && !ctx.memory.gatewayDone
+      && !ctx.memory.gatewayAttempt && tick - (ctx.memory.thrownAt ?? -Infinity) >= 100) {
+    const gateway = nearbyBlock(ctx, 'end_gateway', 10, -3, 5);
+    if (gateway && selectSlot(ctx, pearlSlot)) {
+      if (!aimAt(ctx, gateway.offset(0.5, 0.5, 0.5), 0)) return 1;
+      packets.useItem(ctx.client, ctx.nextSequence(), 0, { x: ctx.position.yaw, y: ctx.position.pitch });
+      ctx.record('actionTypes', 'use-item');
+      ctx.record('mechanismPackets', profile.mechanism);
+      ctx.memory.thrownAt = tick;
+      ctx.memory.gatewayAttempt = { tick, serial: ctx.teleportSerial, world: world.worldName, from: { ...ctx.position } };
+      return 1;
     }
   }
 
@@ -99,8 +106,7 @@ function playDragonEggCarnival(ctx, profile) {
   if (dragon != null && crystal == null && objLoc && Math.hypot(objLoc.x, objLoc.z) < 8 && distanceTo(ctx, objLoc) <= 5.5) {
     selectBestMelee(ctx);
     if (safeMeleeAttack(ctx, dragon, profile.mechanism, { reach: 4.5, height: 1.5 })) return 1;
-    moveToward(ctx, objLoc, 'dec-melee-dragon', profile.mechanism, { stride: 0.28, sprint: true });
-    return 1;
+    return Number(moveToward(ctx, objLoc, 'dec-melee-dragon', profile.mechanism, { stride: 0.28, sprint: true }));
   }
 
   if (objLoc && objective != null && bow >= 0) {
@@ -133,9 +139,9 @@ function playDragonEggCarnival(ctx, profile) {
     ctx.record('actionTypes', 'entity-interact');
     ctx.record('mechanismPackets', 'egg-objective');
   } else if (location) {
-    moveToward(ctx, location, 'dec-item', profile.mechanism, { stride: 0.28, sprint: true });
+    return Number(moveToward(ctx, location, 'dec-item', profile.mechanism, { stride: 0.28, sprint: true }));
   } else if (enemy) {
-    moveToward(ctx, enemy, 'dec-pvp', profile.mechanism, { stride: 0.28, sprint: true });
+    return Number(moveToward(ctx, enemy, 'dec-pvp', profile.mechanism, { stride: 0.28, sprint: true }));
   } else {
     walkLinear(ctx, profile, profile.mechanism);
   }
@@ -156,8 +162,7 @@ function playSulfurSoccer(ctx, profile) {
   const panes = ctx.hotbar?.slice(0, 3);
   if (panes?.length === 3 && panes.every(p => /^(lime|gray)_stained_glass_pane$/.test(p?.name))) {
     ctx.memory.keeperLane ??= ((ctx.index ?? 0) + Math.floor(tick / 20)) % 3;
-    if (ctx.heldSlot !== ctx.memory.keeperLane) selectSlot(ctx, ctx.memory.keeperLane);
-    return 1;
+    return Number(ctx.heldSlot !== ctx.memory.keeperLane && selectSlot(ctx, ctx.memory.keeperLane));
   }
   ctx.memory.keeperLane = null;
 
@@ -242,8 +247,7 @@ function playSulfurSoccer(ctx, profile) {
         y: location.y,
         z: location.z - goalDirZ * 2.2 + (role % 2 ? 1.2 : -1.2) * goalDirX,
       };
-      moveToward(ctx, behindGoal, 'soccer-reposition', 'kick-pearl-score', { stride: 0.3, sprint: true });
-      return 1;
+      return Number(moveToward(ctx, behindGoal, 'soccer-reposition', 'kick-pearl-score', { stride: 0.3, sprint: true }));
     }
 
     // Role 3 Goalkeeper defends backfield when ball is far upfield.
@@ -253,8 +257,7 @@ function playSulfurSoccer(ctx, profile) {
         y: ctx.position.y,
         z: ctx.origin.z + goalDirZ * 4,
       };
-      moveToward(ctx, defend, 'soccer-gk', 'kick-pearl-score', { stride: 0.26, sprint: false });
-      return 1;
+      return Number(moveToward(ctx, defend, 'soccer-gk', 'kick-pearl-score', { stride: 0.26, sprint: false }));
     }
 
     // Long-range pearl intercept in live competition mode (select slot 8, low pitch inside field).
@@ -275,8 +278,7 @@ function playSulfurSoccer(ctx, profile) {
         z: location.z - goalDirZ * 1.6 + (role === 1 ? -2.0 : role === 2 ? 2.0 : 0) * goalDirX,
       }
       : location;
-    moveToward(ctx, approachPoint, 'soccer-chase', 'kick-pearl-score', { stride: 0.3, sprint: true });
-    return 1;
+    return Number(moveToward(ctx, approachPoint, 'soccer-chase', 'kick-pearl-score', { stride: 0.3, sprint: true }));
   }
 
   walkLinear(ctx, profile, 'kick-pearl-score');
@@ -368,8 +370,7 @@ function playBingo(ctx, profile) {
               ctx.record('mechanismPackets', profile.mechanism);
               return 1;
             }
-            moveToward(ctx, pos.offset(0.5, 0, 0.5), `bingo-gather-${b.name}`, profile.mechanism, { stride: 0.26, sprint: true });
-            return 1;
+            return Number(moveToward(ctx, pos.offset(0.5, 0, 0.5), `bingo-gather-${b.name}`, profile.mechanism, { stride: 0.26, sprint: true }));
           }
         }
       }
@@ -450,21 +451,18 @@ function playMineHunt(ctx, profile) {
     }
 
     if (enemy) {
-      moveToward(ctx, enemy, 'mh-chase', profile.mechanism, { stride: 0.28, sprint: true });
-      return 1;
+      return Number(moveToward(ctx, enemy, 'mh-chase', profile.mechanism, { stride: 0.28, sprint: true }));
     }
     const targetSh = stronghold || ctx.squad?.getCallout('minehunt:stronghold', 'pos', tick);
     if (targetSh && ctx.client?.player) {
-      moveToward(ctx, targetSh, 'mh-stronghold', profile.mechanism, { stride: 0.28, sprint: true });
-      return 1;
+      return Number(moveToward(ctx, targetSh, 'mh-stronghold', profile.mechanism, { stride: 0.28, sprint: true }));
     }
   } else {
     // Runner: flee nearby hunters and gather survival resources.
     const threat = selectFocusTarget(ctx, 20, 'minehunt');
     if (threat && ctx.client?.player) {
       const away = { x: 2 * ctx.position.x - threat.x, y: ctx.position.y, z: 2 * ctx.position.z - threat.z };
-      moveToward(ctx, away, 'mh-flee', profile.mechanism, { stride: 0.28, sprint: true });
-      return 1;
+      return Number(moveToward(ctx, away, 'mh-flee', profile.mechanism, { stride: 0.28, sprint: true }));
     }
   }
 

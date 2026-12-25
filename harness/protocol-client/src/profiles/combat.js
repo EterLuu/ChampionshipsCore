@@ -1,3 +1,4 @@
+const { isDeepStrictEqual } = require('node:util');
 const { Vec3 } = require('vec3');
 const packets = require('../packets');
 const { CAPABILITIES, hasCapability } = require('../squad/capabilities');
@@ -75,8 +76,7 @@ function playBattleBoxPrep(ctx, profile) {
         if (ctx.memory) ctx.memory.kitPicked = true;
         return 1;
       }
-      moveToward(ctx, chosen.pos.offset(0.5, 0, 0.5), 'bb-kit', 'weapon-combat', { stride: 0.25, sprint: false });
-      return 1;
+      return Number(moveToward(ctx, chosen.pos.offset(0.5, 0, 0.5), 'bb-kit', 'weapon-combat', { stride: 0.25, sprint: false }));
     }
   }
   return 0;
@@ -172,8 +172,7 @@ function playBattleBox(ctx, profile) {
       }
       return 1;
     }
-    moveToward(ctx, targetWool.pos.offset(0.5, 1, 0.5), 'bb-wool', 'weapon-combat', { stride: 0.28, sprint: true });
-    return 1;
+    return Number(moveToward(ctx, targetWool.pos.offset(0.5, 1, 0.5), 'bb-wool', 'weapon-combat', { stride: 0.28, sprint: true }));
   }
 
   // Grab nearby glowing splash potion drops on arena floor.
@@ -187,8 +186,7 @@ function playBattleBox(ctx, profile) {
     }
   }
   if (potionDrop && (!enemy || distanceTo(ctx, enemy) > 6)) {
-    moveToward(ctx, potionDrop, 'bb-potion', 'weapon-combat', { stride: 0.28, sprint: true });
-    return 1;
+    return Number(moveToward(ctx, potionDrop, 'bb-potion', 'weapon-combat', { stride: 0.28, sprint: true }));
   }
 
   // Ranged bow poke for Support/Pull role when enemy is 7-24m away and arrows available.
@@ -228,8 +226,7 @@ function playBattleBox(ctx, profile) {
   }
 
   if (woolInfo) {
-    moveToward(ctx, woolInfo.center, 'bb-center', 'weapon-combat', { stride: 0.26, sprint: true });
-    return 1;
+    return Number(moveToward(ctx, woolInfo.center, 'bb-center', 'weapon-combat', { stride: 0.26, sprint: true }));
   }
 
   const yaw = (ctx.position.yaw || 0) + (ctx.index % 2 ? -1 : 1) * (profile.yawStep || 7);
@@ -261,7 +258,8 @@ function playLaserPrep(ctx) {
     const role = ctx.squad ? ctx.squad.activeRoleIndex(ctx.botId).role : ((ctx.index ?? 0) % 4);
     const slot = ROLE_LASER_MENU_SLOTS[role % ROLE_LASER_MENU_SLOTS.length];
     if (safeWindowClick(ctx, slot)) {
-      ctx.memory.gunChosen = true;
+      ctx.memory.gunChosen = ctx.menuSent = true;
+      ctx.record('actionTypes', 'menu-select');
       ctx.record('mechanismPackets', 'menu-select');
       return 1;
     }
@@ -311,14 +309,7 @@ function playLaser(ctx, profile) {
   const game = profile.game;
 
   // Handle open LaserGunMenu if still open at round start.
-  if (ctx.window && !ctx.memory.gunChosen) {
-    const role = ctx.squad ? ctx.squad.activeRoleIndex(ctx.botId).role : ((ctx.index ?? 0) % 4);
-    const slot = ROLE_LASER_MENU_SLOTS[role % ROLE_LASER_MENU_SLOTS.length];
-    if (safeWindowClick(ctx, slot)) {
-      ctx.memory.gunChosen = true;
-      return 1;
-    }
-  }
+  if (ctx.window) return playLaserPrep(ctx);
 
   // Identify equipped gun in slot 0.
   const gunItem = ctx.hotbar?.[0]?.name;
@@ -342,13 +333,13 @@ function playLaser(ctx, profile) {
   }
   if (tick < (ctx.memory.reloadUntil ?? 0)) {
     // Keep slot 0 held while evading so reload is not cancelled!
-    if (ctx.heldSlot !== 0) selectSlot(ctx, 0);
+    const selected = ctx.heldSlot !== 0 && selectSlot(ctx, 0);
     const threat = selectFocusTarget(ctx, 32, game);
     if (threat) {
       const away = { x: 2 * ctx.position.x - threat.x, y: ctx.position.y, z: 2 * ctx.position.z - threat.z };
-      moveToward(ctx, away, 'laser-reload-cover', profile.mechanism, { stride: 0.25, sprint: false });
+      if (moveToward(ctx, away, 'laser-reload-cover', profile.mechanism, { stride: 0.25, sprint: false })) return 1;
     }
-    return 1;
+    return Number(selected);
   }
 
   // LaserBox tactical supplies (visible ONLY as ItemDisplay entities!).
@@ -400,8 +391,7 @@ function playLaser(ctx, profile) {
     }
     if (supply && !enemy) {
       releaseTrigger(ctx);
-      moveToward(ctx, supply, 'lb-supply', profile.mechanism, { stride: 0.28, sprint: true });
-      return 1;
+      return Number(moveToward(ctx, supply, 'lb-supply', profile.mechanism, { stride: 0.28, sprint: true }));
     }
   }
 
@@ -421,8 +411,7 @@ function playLaser(ctx, profile) {
       const origin = ctx.origin ?? pos;
       const a = ((origin.yaw ?? 0) + 90) * Math.PI / 180;
       const hotspot = mem.hotspot ??= { x: origin.x + Math.cos(a) * 24, y: origin.y, z: origin.z + Math.sin(a) * 24 };
-      moveToward(ctx, enemy ?? hotspot, 'laser-close', profile.mechanism, { forceSprint: true });
-      return 1;
+      return Number(moveToward(ctx, enemy ?? hotspot, 'laser-close', profile.mechanism, { forceSprint: true }));
     }
     mem.laserState = 'ENGAGING';
     const aligned = aimAt(ctx, enemy, gun.headHeight, eyeHeight);
@@ -466,9 +455,55 @@ function playLaser(ctx, profile) {
 //        custom cylindrical dust border inward movement, bridging, HappyGhast.
 // ---------------------------------------------------------------------------
 
+function canLoot(ctx, item, top) {
+  const max = item.components?.find(c => c.type === 'max_stack_size')?.data
+    ?? item.stackSize ?? require('minecraft-data')(ctx.client.version || '26.3').itemsByName[item.name]?.stackSize ?? 1;
+  for (let slot = 9; slot <= 44; slot++) {
+    const stack = ctx.inventory?.[slot] ?? ctx.window.items[top + slot - 9];
+    if (!stack || (stack.name === item.name && stack.itemCount < max
+        && isDeepStrictEqual(stack.components ?? [], item.components ?? []))) return true;
+  }
+  return false;
+}
+
+function lootChest(ctx, tick) {
+  const { window, memory } = ctx;
+  if (!window.items || memory.closedLoot === window) return 0;
+  const top = Math.max(0, window.items.length - 36);
+  const slot = window.items.slice(0, top).findIndex(item => item &&
+    /sword|axe|bow|arrow|helmet|chestplate|leggings|boots|golden_apple|cooked_|bread|concrete|cobblestone|planks|ender_pearl|snowball|egg/i.test(item.name)
+    && canLoot(ctx, item, top));
+  if (slot >= 0) {
+    const item = window.items[slot];
+    const pending = memory.lootClick;
+    const key = [window.windowId, window.stateId, window.revision, slot].join('/');
+    // Other slots can advance the container revision without acknowledging this move.
+    const unchanged = pending && pending.windowId === window.windowId && pending.slot === slot
+      && (pending.key === key || (pending.name === item.name && pending.count === item.itemCount));
+    if (unchanged && tick < pending.retryAt) return 0;
+    const attempts = unchanged ? pending.attempts : 0;
+    if (attempts < 2) {
+      if (!safeWindowClick(ctx, slot, 0, 1)) return 0;
+      memory.lootClick = { key, windowId: window.windowId, slot, name: item.name, count: item.itemCount,
+        retryAt: tick + 12, attempts: attempts + 1 };
+      ctx.record('actionTypes', 'submit');
+      ctx.record('mechanismPackets', 'resource-combat');
+      return 1;
+    }
+  }
+  memory.closedLoot = window;
+  memory.lootClick = null;
+  packets.write(ctx.client, 'close_window', { windowId: window.windowId });
+  ctx.closeWindow?.();
+  return 1;
+}
+
 function playSkyIsland(ctx, profile) {
   const tick = ctx.tick ?? 0;
   const world = ctx.client;
+
+  if (ctx.window) return lootChest(ctx, tick);
+  ctx.memory.closedLoot = ctx.memory.lootClick = null;
 
   // Eat food when hungry (crucial during final-20s food drain).
   if ((ctx.food ?? 20) <= 14 && selectFood(ctx)) {
@@ -478,35 +513,15 @@ function playSkyIsland(ctx, profile) {
     return 1;
   }
 
-  // If a loot chest/tomb window is open, grab useful items (weapons/armor/blocks/food/pearls) safely.
-  if (ctx.window?.items) {
-    const topSize = Math.max(0, ctx.window.items.length - 36);
-    const goodIdx = ctx.window.items.slice(0, topSize).findIndex(s => s && (
-      /sword|axe|bow|arrow|helmet|chestplate|leggings|boots|golden_apple|cooked_|bread|concrete|cobblestone|planks|ender_pearl|snowball|egg/i.test(s.name)
-    ));
-    if (goodIdx >= 0) {
-      if (safeWindowClick(ctx, goodIdx, 0, 1)) {
-        ctx.record('actionTypes', 'submit');
-        ctx.record('mechanismPackets', 'resource-combat');
-      }
-      return 1;
-    }
-    packets.write(ctx.client, 'close_window', { windowId: ctx.window.windowId });
-    ctx.closeWindow?.();
-    return 1;
-  }
-
   // React to custom cylindrical/vertical dust border warnings: head inward toward (0, y, 0).
   if (ctx.lastDustBorder && tick - ctx.lastDustBorder.tick < 40) {
     const center = { x: 0, y: ctx.position.y, z: 0 };
     const blockSlot = findBuildingBlocks(ctx);
     if (blockSlot >= 0 && hasCapability(ctx, CAPABILITIES.PLACE_BLOCK)) {
       selectSlot(ctx, blockSlot);
-      bridgeStep(ctx, center, 0, 'resource-combat');
-      return 1;
+      return Number(bridgeStep(ctx, center, 0, 'resource-combat'));
     }
-    moveToward(ctx, center, 'sky-border-inward', 'resource-combat', { stride: 0.28, sprint: true });
-    return 1;
+    return Number(moveToward(ctx, center, 'sky-border-inward', 'resource-combat', { stride: 0.28, sprint: true }));
   }
 
   // SkyBlockle: focus enemy HappyGhast or mount own team HappyGhast when spawned.
@@ -553,22 +568,22 @@ function playSkyIsland(ctx, profile) {
             return 1;
           }
         } else {
-          moveToward(ctx, chest.pos.offset(0.5, 0, 0.5), 'sky-loot', 'resource-combat', { stride: 0.26, sprint: true });
-          return 1;
+          return Number(moveToward(ctx, chest.pos.offset(0.5, 0, 0.5), 'sky-loot', 'resource-combat', { stride: 0.26, sprint: true }));
         }
       }
     }
   }
 
+  let acted = true;
   if (enemy) {
     selectBestMelee(ctx);
     const blockSlot = findBuildingBlocks(ctx);
     if (blockSlot >= 0 && hasCapability(ctx, CAPABILITIES.PLACE_BLOCK) && world?.player) {
       // Safely bridge gaps toward enemy if terrain has void ahead.
       selectSlot(ctx, blockSlot);
-      bridgeStep(ctx, enemy, 0, 'resource-combat');
+      acted = bridgeStep(ctx, enemy, 0, 'resource-combat');
     } else {
-      moveToward(ctx, enemy, 'sky-chase', 'resource-combat', { stride: 0.26, sprint: true });
+      acted = moveToward(ctx, enemy, 'sky-chase', 'resource-combat', { stride: 0.26, sprint: true });
     }
   } else {
     walkFallback(ctx, profile, 'resource-combat');
@@ -577,8 +592,9 @@ function playSkyIsland(ctx, profile) {
     packets.useItem(ctx.client, ctx.nextSequence(), 0, { x: ctx.position.yaw, y: ctx.position.pitch });
     ctx.record('actionTypes', 'use-item');
     ctx.record('mechanismPackets', 'resource-combat');
+    return 1;
   }
-  return 1;
+  return Number(acted);
 }
 
 // ---------------------------------------------------------------------------
@@ -660,8 +676,7 @@ function playFrostbiteShowdown(ctx, profile) {
       }
     }
     if (pickup && (!enemy || distanceTo(ctx, enemy) > 5)) {
-      moveToward(ctx, pickup, 'fbs-pickup', 'freeze-cycle', { stride: 0.28, sprint: true });
-      return 1;
+      return Number(moveToward(ctx, pickup, 'fbs-pickup', 'freeze-cycle', { stride: 0.28, sprint: true }));
     }
   }
 
@@ -842,8 +857,7 @@ function playDodgebolt(ctx, profile) {
       inward = { x: ctx.position.x + fwdX * 2.5, y: ctx.position.y, z: ctx.position.z + fwdZ * 2.5 };
     }
     mem.dbState = 'EVADE_BORDER';
-    moveToward(ctx, inward, 'db-shrink-evade', 'arrow-round', { stride: 0.28, sprint: true });
-    return 1;
+    return Number(moveToward(ctx, inward, 'db-shrink-evade', 'arrow-round', { stride: 0.28, sprint: true }));
   }
 
   // State 2: DODGE_INCOMING — dodge ONLY airborne arrows whose velocity approaches this bot.
@@ -896,8 +910,7 @@ function playDodgebolt(ctx, profile) {
   }
   if (dodgeTarget && world?.player) {
     mem.dbState = 'DODGE_INCOMING';
-    moveToward(ctx, dodgeTarget, 'db-dodge', 'arrow-round', { stride: 0.28, sprint: true });
-    return 1;
+    return Number(moveToward(ctx, dodgeTarget, 'db-dodge', 'arrow-round', { stride: 0.28, sprint: true }));
   }
 
   // State 3: RETREAT_TO_SHOOT_ZONE — stepped into front 2-block non-shoot zone, stowed, or draw cancelled.
@@ -919,8 +932,7 @@ function playDodgebolt(ctx, profile) {
         y: ctx.position.y,
         z: ctx.position.z - fwdZ * 3.0,
       };
-      moveToward(ctx, retreatGoal, 'db-retreat', 'arrow-round', { stride: 0.28, sprint: true });
-      return 1;
+      return Number(moveToward(ctx, retreatGoal, 'db-retreat', 'arrow-round', { stride: 0.28, sprint: true }));
     }
   }
 
@@ -988,8 +1000,7 @@ function playDodgebolt(ctx, profile) {
     }
     mem.claimedArrowKey = claimKey;
     mem.dbState = 'FETCH_ARROW';
-    moveToward(ctx, assigned, 'db-pickup', 'arrow-round', { stride: 0.28, sprint: true });
-    return 1;
+    return Number(moveToward(ctx, assigned, 'db-pickup', 'arrow-round', { stride: 0.28, sprint: true }));
   }
 
   // States 5 & 6: AIM_DRAW & RELEASE_FIRE

@@ -219,7 +219,7 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
                                         "map-editor.menus.step-list.games.BattleBox.items.wool-area.lore",
                                         0)),
                         Material.YELLOW_WOOL,
-                        a -> cfg(a).getWoolPos1() != null && cfg(a).getWoolPos2() != null,
+                        a -> validWool(cfg(a).getWoolPos1(), cfg(a).getWoolPos2()),
                         (a, sel) -> {
                             cfg(a).setWoolPos1(sel[0]);
                             cfg(a).setWoolPos2(sel[1]);
@@ -261,5 +261,13 @@ public class BattleBoxPrepareFlow extends PrepareFlowDefinition {
 
     private static BattleBoxConfig cfg(SetupTarget target) {
         return (BattleBoxConfig) target.config();
+    }
+
+    static boolean validWool(Vector a, Vector b) {
+        return a != null
+                && b != null
+                && Math.abs((long) a.getBlockX() - b.getBlockX()) == 2
+                && a.getBlockY() == b.getBlockY()
+                && Math.abs((long) a.getBlockZ() - b.getBlockZ()) == 2;
     }
 }

@@ -77,6 +77,10 @@ public interface WorkerGameRuntime {
         return false;
     }
 
+    default Location placedSpawn(UUID id) {
+        return null;
+    }
+
     default boolean placementReady() {
         return false;
     }

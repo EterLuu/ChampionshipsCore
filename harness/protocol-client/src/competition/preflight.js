@@ -54,7 +54,14 @@ async function runPreflight(options = {}, deps = {}) {
   const cgroupBytes = readCgroupMemoryLimitBytes(fsImpl);
   const effectiveBytes = cgroupBytes ? Math.min(cgroupBytes, hostTotalBytes) : hostTotalBytes;
   const effectiveMb = Math.floor(effectiveBytes / MB);
-  const freeMb = Math.floor(osImpl.freemem() / MB);
+  const cgroup = name => {
+    try { return String(fsImpl.readFileSync('/sys/fs/cgroup/' + name, 'utf8')).trim(); }
+    catch { return ''; }
+  };
+  const current = Number(cgroup('memory.current') || NaN);
+  const available = cgroupBytes && Number.isFinite(current) && current >= 0
+    ? Math.max(0, cgroupBytes - current) : Infinity;
+  const freeMb = Math.floor(Math.min(osImpl.freemem(), available) / MB);
 
   const checks = [];
   const recommendations = [];
@@ -68,6 +75,10 @@ async function runPreflight(options = {}, deps = {}) {
       `Available memory limit (${effectiveMb} MiB) is below required budget (${requiredMb} MiB for ${expectedSquads} squads)`,
       { effectiveMb, requiredMb, freeMb, cgroupLimited: cgroupBytes != null });
     recommendations.push(`Increase container mem_limit to at least ${requiredMb} MiB or reduce expected squads.`);
+  } else if (available < requiredMb * MB) {
+    add('memory-budget', 'warn',
+      `Only ${freeMb} MiB free under current cgroup usage (estimated ${requiredMb} MiB)`,
+      { effectiveMb, requiredMb, freeMb, cgroupLimited: true });
   } else if (effectiveMb < Math.round(requiredMb * 1.1)) {
     add('memory-budget', 'warn',
       `Memory limit (${effectiveMb} MiB) is tight for ${expectedSquads} squads (estimated ${requiredMb} MiB)`,
@@ -79,7 +90,9 @@ async function runPreflight(options = {}, deps = {}) {
   }
 
   // 2. CPU core count check
-  const cpus = osImpl.cpus()?.length || 1;
+  const [quota, period] = cgroup('cpu.max').split(/\s+/).map(Number);
+  const hostCpus = osImpl.cpus()?.length || 1;
+  const cpus = quota > 0 && period > 0 ? Math.min(hostCpus, quota / period) : hostCpus;
   if (cpus < 2) {
     add('cpu-cores', 'fail', `Only ${cpus} CPU core visible; fleet supervisor + workers require >= 2 cores`, { cpus });
   } else if (cpus < 4 && expectedSquads >= 8) {

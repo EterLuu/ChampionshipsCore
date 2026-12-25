@@ -9,10 +9,8 @@ import ink.ziip.championshipscore.core.finale.FinaleGameDefinition;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 
-import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -39,10 +37,7 @@ final class FinaleAreaControlSubCommand extends BaseSubCommand {
                         ("force-win".equals(name)
                                 ? MessageConfig.codeText(
                                         "event.finale.command.area-control.team-arg")
-                                : "eliminate".equals(name)
-                                        ? MessageConfig.codeText(
-                                                "event.finale.command.area-control.player-arg")
-                                        : "")));
+                                : "")));
         this.definition = definition;
     }
 
@@ -53,8 +48,8 @@ final class FinaleAreaControlSubCommand extends BaseSubCommand {
             @NotNull String label,
             @NotNull String[] args) {
         boolean teamArgument = "force-win".equals(commandName);
-        boolean playerArgument = "eliminate".equals(commandName);
-        int expectedArguments = teamArgument || playerArgument ? 2 : 1;
+
+        int expectedArguments = teamArgument ? 2 : 1;
         if (args.length != expectedArguments) {
             sendUsage(sender);
             return true;
@@ -86,9 +81,7 @@ final class FinaleAreaControlSubCommand extends BaseSubCommand {
                     sender,
                     teamArgument
                             ? EventMessages.FINALE_DODGEBOLT_FORCE_WIN_INVALID
-                            : playerArgument
-                                    ? EventMessages.FINALE_DODGEBOLT_ELIMINATION_INVALID
-                                    : EventMessages.FINALE_DODGEBOLT_CONTROL_STATE_DENIED);
+                            : EventMessages.FINALE_DODGEBOLT_CONTROL_STATE_DENIED);
         }
         return true;
     }
@@ -107,11 +100,6 @@ final class FinaleAreaControlSubCommand extends BaseSubCommand {
         }
         if (args.length == 2 && "force-win".equals(commandName))
             return filterStartsWith(plugin.getTeamManager().getTeamNameList(), args[1]);
-        if (args.length == 2 && "eliminate".equals(commandName)) {
-            List<String> names = new java.util.ArrayList<>();
-            for (Player player : Bukkit.getOnlinePlayers()) names.add(player.getName());
-            return filterStartsWith(names, args[1]);
-        }
         return Collections.emptyList();
     }
 }

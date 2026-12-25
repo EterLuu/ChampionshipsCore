@@ -3,11 +3,14 @@ package ink.ziip.championshipscore.core.player;
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.core.database.DatabaseManager;
 import ink.ziip.championshipscore.core.database.player.PlayerDao;
 import ink.ziip.championshipscore.core.player.entry.PlayerIdentityMigrationResult;
 import ink.ziip.championshipscore.core.player.identity.PlayerUuidLookupException;
 import ink.ziip.championshipscore.core.player.identity.PlayerUuidSource;
+import ink.ziip.championshipscore.core.rank.RankManager;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.Bukkit;
@@ -24,6 +27,30 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 
 class PlayerManagerTest {
+    @Test
+    void failedScoreDrainPreventsBothMaintenanceQueries() throws Exception {
+        var plugin = allocate(TestPlugin.class);
+        var players = allocate(PlayerManager.class);
+        var ranks = mock(RankManager.class);
+        var database = mock(DatabaseManager.class);
+        set(players, "plugin", plugin);
+        set(plugin, "rankManager", ranks);
+        set(plugin, "databaseManager", database);
+        var failure = new IllegalStateException("Pending scores");
+        when(ranks.flush())
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(failure));
+        for (var result :
+                List.of(players.migrateIdentities(List.of()), players.removeUnknown(Set.of())))
+            assertSame(
+                    failure,
+                    assertThrows(
+                                    CompletionException.class,
+                                    () -> result.toCompletableFuture().join())
+                            .getCause());
+        verify(ranks, times(2)).flush();
+        verifyNoInteractions(database);
+    }
+
     private static class Lookup extends PlayerManager {
         UUID resolved;
         int lookups;

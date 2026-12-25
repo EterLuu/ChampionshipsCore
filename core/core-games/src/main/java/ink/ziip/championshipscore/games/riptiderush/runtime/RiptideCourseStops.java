@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.games.riptiderush.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCoursePlan;
@@ -197,7 +196,7 @@ final class RiptideCourseStops implements AutoCloseable {
                                 + (correct ? "CORRECT" : "WRONG"));
                 if (!correct) wrong.add(uuid);
             }
-            area.eliminateBatch(wrong, RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_FLOOR, true);
+            area.eliminateBatch(wrong, EliminationCause.WRONG_FLOOR, true);
             if (area.stage() != GameStageEnum.PROGRESS) return;
             if (colorFloorRun.advance()) showColorFloorRound();
             else {
@@ -253,8 +252,7 @@ final class RiptideCourseStops implements AutoCloseable {
                 var box = player.getBoundingBox();
                 if (collisions.stream().anyMatch(box::overlaps)) hit.add(player.getUniqueId());
             }
-            if (!hit.isEmpty())
-                area.eliminateBatch(hit, RiptideRushMessages.RIPTIDE_RUSH_REASON_DODGE, true);
+            if (!hit.isEmpty()) area.eliminateBatch(hit, EliminationCause.DODGE, true);
         }
         if (area.stage() != GameStageEnum.PROGRESS) return;
         if (dodgeRun.complete()) {

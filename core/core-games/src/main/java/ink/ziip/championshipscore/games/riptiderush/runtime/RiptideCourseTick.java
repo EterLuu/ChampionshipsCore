@@ -51,14 +51,12 @@ final class RiptideCourseTick {
                 continue;
             Player player = Bukkit.getPlayer(uuid);
             if (player == null) {
-                area.eliminateBatch(
-                        List.of(uuid), RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED, false);
+                area.eliminateBatch(List.of(uuid), EliminationCause.DISCONNECTED, false);
                 continue;
             }
             Location current = player.getLocation();
             if (fallenFromRaft(player, current))
-                area.eliminateBatch(
-                        List.of(uuid), RiptideRushMessages.RIPTIDE_RUSH_REASON_LEFT_BEHIND, true);
+                area.eliminateBatch(List.of(uuid), EliminationCause.LEFT_BEHIND, true);
         }
     }
 
@@ -77,6 +75,13 @@ final class RiptideCourseTick {
     }
 
     void flushEliminations() {
+        area.roundLedger.retainEligible(
+                id -> {
+                    Player player = Bukkit.getPlayer(id);
+                    return player != null
+                            && player.isOnline()
+                            && area.isGameplayParticipant(player);
+                });
         area.roundLedger.flush().forEach(area::addPlayerPoints);
     }
 
@@ -105,7 +110,7 @@ final class RiptideCourseTick {
                     }
                 }
             }
-            area.eliminateBatch(wrong, RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_ANSWER, true);
+            area.eliminateBatch(wrong, EliminationCause.WRONG_ANSWER, true);
             if (area.stage() != GameStageEnum.PROGRESS) return;
             if (!area.passRun.active()) area.departure.begin();
         } else if (area.stops.active()) {
@@ -135,8 +140,7 @@ final class RiptideCourseTick {
                 continue;
             Player player = Bukkit.getPlayer(uuid);
             if (player == null) {
-                area.eliminateBatch(
-                        List.of(uuid), RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED, false);
+                area.eliminateBatch(List.of(uuid), EliminationCause.DISCONNECTED, false);
             } else {
                 if (area.completedSteps / (double) area.geometry.totalSteps() >= 0.80D)
                     player.addPotionEffect(
@@ -233,7 +237,9 @@ final class RiptideCourseTick {
     }
 
     void eliminateBatch(
-            @NotNull Collection<UUID> candidates, @NotNull String reason, boolean announce) {
+            @NotNull Collection<UUID> candidates,
+            @NotNull EliminationCause cause,
+            boolean announce) {
         if (area.stage() != GameStageEnum.PROGRESS) return;
         List<UUID> eligible =
                 candidates.stream()
@@ -241,25 +247,19 @@ final class RiptideCourseTick {
                         .filter(uuid -> !area.roundLedger.out(uuid))
                         .filter(
                                 uuid ->
-                                        !Objects.equals(
-                                                        reason,
-                                                        RiptideRushMessages
-                                                                .RIPTIDE_RUSH_REASON_WRONG_FLOOR)
+                                        cause != EliminationCause.WRONG_FLOOR
                                                 || !area.stops.protectedOnFloor(uuid))
                         .distinct()
                         .toList();
         if (area.geometry != null
                 && area.completedSteps
                         < RiptideDifficulty.shieldBreakStep(area.geometry.totalSteps())
-                && !Objects.equals(reason, RiptideRushMessages.RIPTIDE_RUSH_REASON_DISCONNECTED)
-                && !Objects.equals(reason, RiptideRushMessages.RIPTIDE_RUSH_REASON_FELL)) {
+                && cause.shieldable()) {
             List<UUID> rescued = new ArrayList<>();
             for (UUID uuid : eligible) {
                 Player player = Bukkit.getPlayer(uuid);
                 if (player != null && player.isOnline() && area.raftShields.remove(uuid)) {
-                    boolean fallen =
-                            Objects.equals(
-                                    reason, RiptideRushMessages.RIPTIDE_RUSH_REASON_LEFT_BEHIND);
+                    boolean fallen = cause == EliminationCause.LEFT_BEHIND;
                     if (fallen
                             && !player.teleport(
                                     area.geometry.centerAt(area.completedSteps).add(0D, 1D, 0D))) {
@@ -267,8 +267,7 @@ final class RiptideCourseTick {
                         continue;
                     }
                     rescued.add(uuid);
-                    if (Objects.equals(reason, RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_FLOOR))
-                        area.stops.protectOnFloor(uuid);
+                    if (cause == EliminationCause.WRONG_FLOOR) area.stops.protectOnFloor(uuid);
                     if (fallen) {
                         player.setFallDistance(0F);
                         plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
@@ -299,9 +298,9 @@ final class RiptideCourseTick {
                 area.slot()
                         .audience()
                         .message(
-                                RiptideEliminationMessages.choose(reason, random)
+                                RiptideEliminationMessages.choose(cause, random)
                                         .replace("%player%", playerName)
-                                        .replace("%reason%", reason));
+                                        .replace("%reason%", cause.reason()));
             }
             if (player != null && !player.isDead()) {
                 player.playHurtAnimation(0F);

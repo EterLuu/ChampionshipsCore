@@ -3,11 +3,15 @@ package ink.ziip.championshipscore.core.world;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.core.world.template.AnvilGridComposer;
+import ink.ziip.championshipscore.core.world.template.AnvilGridComposer.CellSpec;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.*;
 import java.nio.file.*;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
@@ -145,6 +149,34 @@ class WorldVirtualizationServiceTest {
         service.unloadIdle(300);
         assertEquals(Set.of("lobby"), loaded);
         assertTrue(service.ensureWorldLoaded("arena"));
+    }
+
+    @Test
+    void readOnlyRevisionsYieldWritableIndependentMounts(@TempDir Path root) throws IOException {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                Files.getFileStore(root).supportsFileAttributeView("posix"));
+        var source = Files.createDirectory(root.resolve("source"));
+        var paths = List.of("region/r.0.0.mca", "poi/r.0.0.mca", "entities/r.0.0.mca", "level.dat");
+        var readOnly = Set.of(PosixFilePermission.OWNER_READ);
+        for (var name : paths) {
+            var file = source.resolve(name);
+            Files.createDirectories(file.getParent());
+            Files.setPosixFilePermissions(Files.writeString(file, "published"), readOnly);
+        }
+        for (boolean links : List.of(false, true)) {
+            var target = root.resolve("mount-" + links);
+            AnvilGridComposer.compose(List.of(new CellSpec(0, source, 0, 0, 0, 0)), target, links);
+            for (var name : paths) {
+                var copy = target.resolve(name);
+                assertFalse(Files.isSameFile(source.resolve(name), copy));
+                assertTrue(
+                        Files.getPosixFilePermissions(copy)
+                                .contains(PosixFilePermission.OWNER_WRITE));
+                Files.writeString(copy, "runtime");
+                assertEquals("published", Files.readString(source.resolve(name)));
+                assertEquals(readOnly, Files.getPosixFilePermissions(source.resolve(name)));
+            }
+        }
     }
 
     @Test

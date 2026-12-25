@@ -130,4 +130,13 @@ public final class DodgeboltConfig extends BaseGameConfig {
                 Math.min(left, right),
                 left <= right ? "left-spawn-points" : "right-spawn-points");
     }
+
+    public List<ConfiguredLocation> uniqueSpawns(boolean right) {
+        var raw = right ? rightSpawnPoints : leftSpawnPoints;
+        if (raw == null) return List.of();
+        var seen = new java.util.HashSet<List<Double>>();
+        return raw.stream()
+                .filter(p -> p != null && seen.add(List.of(p.x(), p.y(), p.z())))
+                .toList();
+    }
 }

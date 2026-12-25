@@ -312,8 +312,8 @@ public class ArenaSlot<C extends BaseGameConfig> extends SlotLifecycle<C> {
         var previous = activeSession;
         if (previous == null) return;
         activeSession = null;
-        detachGraph();
-        previous.close();
+        ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup.run(
+                this::detachGraph, previous::close);
     }
 
     @Override

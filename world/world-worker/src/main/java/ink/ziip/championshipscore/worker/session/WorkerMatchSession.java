@@ -228,6 +228,12 @@ public final class WorkerMatchSession {
         return current(snapshot) && player.isOnline() && onlinePlayer(snapshot.uuid()) == player;
     }
 
+    public boolean placedInMatch(Player player, PlayerSnapshot role) {
+        if (!arrivals.placed(player, role)) return false;
+        var triad = worlds.triad();
+        return triad != null && triad.contains(player.getWorld());
+    }
+
     public boolean introducing() {
         return runtime.introducing();
     }
@@ -339,6 +345,10 @@ public final class WorkerMatchSession {
 
     boolean clearsInventoryOnDeath(UUID id) {
         return isRunningPlayer(id) && runtime.clearDrops();
+    }
+
+    void rememberRevocations(java.util.Set<UUID> ids) {
+        if (index != null) index.revoke(ids);
     }
 
     boolean disconnectOnReturn(UUID id) {

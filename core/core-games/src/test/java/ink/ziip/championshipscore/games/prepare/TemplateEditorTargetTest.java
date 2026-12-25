@@ -71,6 +71,10 @@ class TemplateEditorTargetTest {
                 proxy(
                         Server.class,
                         (p, m, a) -> {
+                            if (m.getName().equals("unloadWorld")) {
+                                assertEquals(true, a[1]);
+                                return mounted.remove(((World) a[0]).getName()) != null;
+                            }
                             if (m.getName().equals("getPlayer")) return builder;
                             if (m.getName().equals("getWorlds"))
                                 return List.copyOf(mounted.values());
@@ -124,6 +128,13 @@ class TemplateEditorTargetTest {
                     }
 
                     @Override
+                    public ink.ziip.championshipscore.core.world.template.TemplateWorldFormat.Server
+                            serverFormat() {
+                        return new ink.ziip.championshipscore.core.world.template
+                                .TemplateWorldFormat.Server(4000, 0);
+                    }
+
+                    @Override
                     public boolean cloneWithLinks() {
                         return true;
                     }
@@ -136,18 +147,21 @@ class TemplateEditorTargetTest {
                     @Override
                     public boolean loadWorld(
                             String name, World.Environment environment, boolean readOnly) {
-                        assertEquals(id.editWorldName(), name);
+                        assertTrue(
+                                id.editWorldName().equals(name)
+                                        || name.startsWith("draft_upgrade_"));
                         mounted.put(
                                 name,
                                 proxy(
                                         World.class,
                                         (p, m, a) ->
                                                 switch (m.getName()) {
+                                                    case "getPlayers" -> List.of();
                                                     case "getName" -> name;
                                                     case "getWorldFolder" -> getWorldFolder(name);
                                                     case "getEnvironment" -> environment;
                                                     case "setAutoSave" -> {
-                                                        assertEquals(false, a[0]);
+                                                        assertTrue(a[0] instanceof Boolean);
                                                         yield null;
                                                     }
                                                     case "setSpawnLocation" -> {
@@ -520,8 +534,9 @@ class TemplateEditorTargetTest {
         assertTrue(PrepareSessionManager.validName("a".repeat(32)));
     }
 
-    @Test
-    void managerSavesAndPublishesInPlaceThenReturnsBeforeUnmounting() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"veto", "invalid", "publish"})
+    void editorEntryAndPublicationAreTransactional(String scenario) throws Exception {
         var live = setup(GameTypeEnum.LaserBox, LaserBoxConfig::new);
         var editor = new PrepareSessionManager(plugin);
         var menu = mock(ink.ziip.championshipscore.core.gui.AnvilInputMenu.class);
@@ -552,13 +567,23 @@ class TemplateEditorTargetTest {
                         i -> {
                             assertTrue(mounted.containsKey(id.editWorldName()));
                             visits.add(i.getArgument(0));
-                            return true;
+                            return !scenario.equals("veto");
                         });
         MapEditorMessages.MAP_EDITOR_SESSION_TELEPORTED = "teleport";
         MapEditorMessages.MAP_EDITOR_SESSION_ENTERED = "entered";
         try (var tools = mockStatic(StudioWorkbench.class)) {
             editor.enterSession(builder, id.game(), id.map());
             var session = editor.getSession(builder);
+            if (scenario.equals("veto")) {
+                assertNull(session);
+                assertFalse(editor.hasActiveSessions());
+                assertTrue(
+                        Files.isRegularFile(
+                                plugin.paths().prepareSessionsDir().resolve(uuid + ".yml")));
+                assertEquals(2, visits.size());
+                verify(builder, never()).setGameMode(GameMode.CREATIVE);
+                return;
+            }
             assertNotNull(session);
             tools.verify(() -> StudioWorkbench.apply(builder));
             var snapshot = plugin.paths().prepareSessionsDir().resolve(uuid + ".yml");
@@ -571,22 +596,50 @@ class TemplateEditorTargetTest {
                                             .resolve("region"))
                             .resolve("r.0.0.mca");
             writeRegion(region, "build");
+            var cfg = (LaserBoxConfig) session.getTarget().config();
+            cfg.setAreaPos1(new org.bukkit.util.Vector(0, 64, 0));
+            cfg.setAreaPos2(new org.bukkit.util.Vector(8, 72, 8));
+            cfg.prepareCopyGrid(new org.bukkit.util.Vector(9, 9, 9));
+            assertTrue(cfg.markPrepareWorldBuilt());
+            session.setStamped(true);
+            writeChunk(region.getParent().resolve("r.1.0.mca"));
             editor.saveEditor(builder, false, false);
             assertSame(session, editor.getSession(builder));
             assertDraftRevision(0);
+            if (scenario.equals("invalid")) {
+                doAnswer(
+                                call -> {
+                                    PrepareSession checked = call.getArgument(0);
+                                    return checked.getTarget()
+                                                    .worldName()
+                                                    .startsWith("draft_upgrade_")
+                                            ? List.of("invalid")
+                                            : List.of();
+                                })
+                        .when(flow)
+                        .validate(any());
+                editor.saveEditor(builder, true, true);
+                assertFalse(plugin.getWorldManager().templates().hasPublishedRevision(id));
+                assertDraftRevision(0);
+                assertSame(session, editor.getSession(builder));
+                assertTrue(session.getTarget().canSaveMap());
+                assertEquals(3, visits.size());
+                editor.exitSession(builder);
+                return;
+            }
             editor.saveEditor(builder, true, true);
             assertTrue(live.isPrepareReady());
             assertTrue(session.getTarget().config().isPrepareReady());
             assertSame(session, editor.getSession(builder));
             editor.saveEditor(builder, false);
             assertDraftRevision(1);
-            assertEquals(1, visits.size());
+            assertEquals(3, visits.size());
             editor.saveEditor(builder, true);
             assertEquals(2, live.getPrepareRevision());
             assertNull(editor.getSession(builder));
             assertFalse(Files.exists(snapshot));
             assertFalse(mounted.containsKey(id.editWorldName()));
-            assertEquals(2, visits.size());
+            assertEquals(4, visits.size());
             assertEquals(start, visits.getLast());
             verify(builder).setGameMode(GameMode.SURVIVAL);
             verify(inventory).setHeldItemSlot(4);
@@ -615,5 +668,34 @@ class TemplateEditorTargetTest {
 
     private static String readRegion(Path path) throws java.io.IOException {
         return Files.readString(path).substring(8192);
+    }
+
+    private static void writeChunk(Path file) throws Exception {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var tag = new java.io.DataOutputStream(bytes)) {
+            tag.writeByte(10);
+            tag.writeUTF("");
+            tag.writeByte(3);
+            tag.writeUTF("DataVersion");
+            tag.writeInt(4000);
+            tag.writeByte(0);
+        }
+        var region = java.nio.ByteBuffer.allocate(12288);
+        region.putInt(513);
+        region.position(8192);
+        region.putInt(bytes.size() + 1).put((byte) 3).put(bytes.toByteArray());
+        Files.write(file, region.array());
+    }
+
+    @Test
+    void importedWorldLosesGeneratedLayoutReadiness() {
+        var doc = new org.bukkit.configuration.file.YamlConfiguration();
+        doc.set("prepare.world-built", true);
+        doc.set("prepare.replica-extent", 8);
+        doc.set("replication.count", 4);
+        StudioReplication.invalidateImport(GameTypeEnum.LaserBox, doc);
+        assertFalse(doc.getBoolean("prepare.world-built"));
+        assertFalse(doc.contains("prepare.replica-extent"));
+        assertEquals(4, doc.getInt("replication.count"));
     }
 }

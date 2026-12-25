@@ -5,7 +5,7 @@ const { attachClient, successfulRun } = require('../client');
 
 const { loadGround } = require('./support/terrain');
 
-function fixture(action = 'idle', overrides = {}) {
+function fixture(action = 'idle', overrides = {}, index = 0) {
   const client = new EventEmitter();
   client.state = 'play';
   const writes = [];
@@ -21,7 +21,7 @@ function fixture(action = 'idle', overrides = {}) {
   const state = { active: false, loggedIn: false, stopRequested: false };
   const result = { count: 1, loggedIn: 0, teleportConfirmations: 0,
     authDialogSubmissions: 0, actionPackets: 0, fatalErrors: [] };
-  attachClient(client, { action, password: 'ephemeral', ...overrides }, 0, result, state, timers);
+  attachClient(client, { action, password: 'ephemeral', ...overrides }, index, result, state, timers);
   const position = (overrides, withTerrain = true) => {
     const packet = { teleportId: 7, x: 10, y: 64, z: -5, yaw: 90, pitch: 0, flags: {}, ...overrides };
     if (withTerrain) loadGround(client, packet.x, packet.z);
@@ -516,3 +516,133 @@ for (const edge of ['death', 'spectator', 'blink']) {
     assert.equal(f.writes.some(w => ['client_command', 'teleport_confirm'].includes(w.name)), false);
   });
 }
+
+function competitionFrame(phase, extra = {}) {
+  return { channel: 'cc:bot_state', data: Buffer.from(JSON.stringify({
+    v: 1, source: 'core', game: 'tgttos', map: 'ice', phase, stage: phase,
+    round: 1, role: 'PLAYER', ts: 1000, ...extra,
+  })) };
+}
+
+test('H14 pending confirmation keeps the original server pose and absorbs rotation without an early look', () => {
+  const f = fixture('idle', { identityMode: 'cc-web' });
+  f.client.emit('login', { entityId: 1 });
+  f.position();
+  f.client.emit('player_rotation', { yaw: 30, pitch: 20, relativeYaw: true });
+  assert.equal(f.writes.some(w => ['look', 'teleport_confirm'].includes(w.name)), false);
+  f.settle();
+  assert.deepEqual(f.writes.find(w => w.name === 'teleport_confirm').data,
+    { teleportId: 7, x: 10, y: 64, z: -5, yaw: 90, pitch: 0 });
+  f.client.emit('player_rotation', { yaw: 10, pitch: 5, relativeYaw: true, relativePitch: true });
+  assert.equal(f.writes.at(-1).data.yaw, 130);
+  assert.equal(f.writes.at(-1).data.pitch, 25);
+});
+
+for (const cutoff of ['SPECTATOR', 'WAITING', 'END', 'dead', 'unmount']) {
+  test(`H13/M40 late boat spawn enables the driver until ${cutoff}, then releases inputs once`, () => {
+    const f = fixture('idle', { mode: 'competition' });
+    f.client.emit('login', { entityId: 1 });
+    f.position();
+    f.settle();
+    f.client.emit('custom_payload', competitionFrame('PROGRESS'));
+    f.client.emit('set_passengers', { entityId: 2, passengers: [1] });
+    const tick = () => { for (const advance of f.callbacks) advance(); };
+    tick();
+    assert.equal(f.writes.some(w => w.name === 'vehicle_move'), false);
+    f.client.emit('spawn_entity', { entityId: 2, type: 'oak_boat', x: 10, y: 64, z: -5 });
+    tick();
+    assert.equal(f.writes.filter(w => w.name === 'vehicle_move').length, 1);
+    f.writes.length = 0;
+    if (cutoff === 'unmount') f.client.emit('set_passengers', { entityId: 2, passengers: [] });
+    else if (cutoff === 'dead') f.client.emit('update_health', { health: 0 });
+    else f.client.emit('custom_payload', cutoff === 'SPECTATOR'
+      ? competitionFrame('PROGRESS', { role: 'SPECTATOR' }) : competitionFrame(cutoff));
+    assert.deepEqual(f.writes.find(w => w.name === 'steer_boat')?.data, { leftPaddle: false, rightPaddle: false });
+    for (let i = 0; i < 20; i++) tick();
+    assert.equal(f.writes.filter(w => w.name === 'steer_boat').length, 1);
+    assert.equal(f.writes.some(w => w.name === 'vehicle_move'), false);
+  });
+}
+
+test('H15 a tick between open_window and window_items never casts the mock ballot', () => {
+  const f = fixture('game', { mode: 'competition', game: 'tntrun' });
+  f.client.emit('login', { entityId: 1 });
+  f.position();
+  f.settle();
+  f.client.emit('custom_payload', competitionFrame('VOTING', { game: 'event' }));
+  f.client.emit('open_window', { windowId: 5, title: 'Vote' });
+  const tick = [...f.callbacks][0];
+  tick();
+  assert.equal(f.state.voteSent, false);
+  assert.equal(f.writes.some(w => w.name === 'window_click'), false);
+  const items = new Array(90).fill(null);
+  items[12] = { name: 'tnt', itemCount: 1 };
+  items[40] = { name: 'paper', itemCount: 1 };
+  f.client.emit('window_items', { windowId: 5, items, stateId: 17 });
+  for (let i = 0; i < 10; i++) tick();
+  const clicks = f.writes.filter(w => w.name === 'window_click');
+  assert.equal(clicks.length, 1);
+  assert.equal(clicks[0].data.slot, 12);
+  assert.equal(clicks[0].data.stateId, 17);
+});
+
+test('M23/M24/M37 staggered preparation preserves claims, death and disconnect release them, reconnect needs telemetry', () => {
+  const { SquadBlackboard } = require('../squad/blackboard');
+  const squad = new SquadBlackboard('team');
+  const seats = [0, 1, 2, 3].map(seat => {
+    const f = fixture('game', { mode: 'competition', game: 'tntrun', squad, seat }, seat);
+    f.client.emit('login', { entityId: seat });
+    f.position();
+    f.settle();
+    return f;
+  });
+  assert.equal(squad.members.size, 4);
+  const prepare = f => f.client.emit('custom_payload', competitionFrame('PREPARATION'));
+  prepare(seats[0]);
+  squad.claim('first', 'bot-0', 20, 20000);
+  for (const f of seats.slice(1)) prepare(f);
+  assert.equal(squad.ownerOf('first', 100000), 'bot-0');
+  const f = seats[0];
+  f.client.emit('custom_payload', competitionFrame('PROGRESS', { game: 'tntrun', finale: true, participant: true }));
+  [...f.callbacks][0]();
+  assert.ok(squad.members.get('bot-0').alive);
+  f.client.emit('update_health', { health: 0 });
+  assert.equal(squad.members.get('bot-0').alive, false);
+  assert.equal(squad.ownerOf('first'), null);
+  f.client.emit('respawn');
+  f.position();
+  f.settle();
+  [...f.callbacks][0]();
+  assert.ok(squad.members.get('bot-0').alive);
+  f.client.emit('end', 'lost');
+  assert.equal(squad.members.get('bot-0').alive, false);
+  assert.equal(f.state.participant, null);
+  assert.equal(f.state.finale, null);
+  assert.equal(f.state.loggedIn, false);
+  f.client.emit('login', { entityId: 7 });
+  f.position();
+  f.settle();
+  assert.equal(f.state.phase, 'WAITING');
+  assert.equal(f.state.role, null);
+  const actions = f.result.actionPackets;
+  f.client.emit('system_chat', { content: 'GO!' });
+  for (let i = 0; i < 12; i++) [...f.callbacks][0]();
+  assert.equal(f.result.actionPackets, actions);
+  f.client.emit('custom_payload', competitionFrame('PROGRESS', { game: 'tntrun' }));
+  [...f.callbacks][0]();
+  assert.ok(f.result.actionPackets > actions);
+  f.client.emit('custom_payload', competitionFrame('PREPARATION', { round: 2 }));
+  squad.claim('next', 'bot-0');
+  seats[1].client.emit('custom_payload', competitionFrame('PREPARATION', { round: 2 }));
+  assert.equal(squad.ownerOf('next'), 'bot-0');
+});
+
+test('M26 a resident client bounds score diagnostics without losing cumulative counts', () => {
+  const f = fixture('idle', { mode: 'resident' });
+  for (let value = 0; value < 4200; value++) {
+    f.client.emit('scoreboard_score', { scoreName: 'score', itemName: 'seat', value });
+  }
+  assert.equal(f.state.scorePackets, 4200);
+  assert.equal(f.state.scoreHistory.length, 4096);
+  assert.equal(f.state.scoreHistory.at(-1).value, 4199);
+});

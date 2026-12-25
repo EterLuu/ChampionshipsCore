@@ -56,6 +56,7 @@ final class RobotSampling {
             sampleEntrance(lane, tick);
             if (!run.begun() || !area.liveLane(lane)) return;
         }
+        if (run.room() == Room.WAREHOUSE) reconcileWarehouse(lane, presentMembers(lane));
         if (run.room() == Room.JOINT && liveJoint(lane)) {
             boolean present = lane.members().stream().anyMatch(area::activeInWorld);
             if (!present
@@ -107,7 +108,8 @@ final class RobotSampling {
             if (room != Room.JOINT || z < JointPlaza.MIN_Z) lane.joint().tools.remove(p);
             if (room != Room.WAREHOUSE || z < WarehouseRoom.MIN_Z || z > WarehouseRoom.END_Z)
                 lane.props().recover(p, RobotProps.Kind.WAREHOUSE_PICK);
-            if (!room.allows(slot, position, true)) {
+            int role = room == Room.WAREHOUSE ? lane.warehouseSlot(id) : slot;
+            if (!room.allows(role, position, true)) {
                 area.restoreLane(p);
                 continue;
             }
@@ -115,7 +117,7 @@ final class RobotSampling {
                 case WAREHOUSE -> {
                     if (run.onEntryTrack(slot) || tick % 20 < 2) {
                         run.enterPuzzleRooms(slot);
-                        equipMiner(lane, p, slot);
+                        equipMiner(lane, p, role);
                     }
                 }
                 case SLIDER -> sampleSlider(lane, p, position, tick);
@@ -203,12 +205,7 @@ final class RobotSampling {
         switch (room) {
             case WAREHOUSE -> {
                 lane.warehouse().open();
-                for (Player p : present) {
-                    int slot = lane.slotOf(p.getUniqueId());
-                    equipMiner(lane, p, slot);
-                    announceWarehouseRole(p, slot);
-                }
-                sendUnoccupiedConsoleClues(lane, present);
+                reconcileWarehouse(lane, present);
             }
             case SLIDER -> {
                 assignSliders(lane, present);
@@ -236,9 +233,27 @@ final class RobotSampling {
         CoreMessages.sendActionBar(p, LegacyText.component(MessageConfig.codeText(key)));
     }
 
+    void reconcileWarehouse(RobotSession.Lane lane, List<Player> present) {
+        var roles = lane.warehouse().roles;
+        var ids = present.stream().map(Player::getUniqueId).toList();
+        if (!roles.update(ids, lane::slotOf)) return;
+        for (Player p : present) {
+            int slot = lane.warehouseSlot(p.getUniqueId());
+            if (!WarehouseRoom.miner(slot)) lane.props().recover(p, RobotProps.Kind.WAREHOUSE_PICK);
+            // Readers and miners occupy separate, walled-off rooms.
+            if (!lane.warehouse().inRole(p, slot)) area.restoreLane(p);
+            else equipMiner(lane, p, slot);
+            announceWarehouseRole(p, slot);
+        }
+        sendUnoccupiedConsoleClues(lane, present);
+    }
+
     void sendUnoccupiedConsoleClues(RobotSession.Lane lane, Collection<Player> recipients) {
         for (int consoleSlot : new int[] {0, 3}) {
-            if (lane.hasSlot(consoleSlot)) continue;
+            if (lane.members().stream()
+                    .anyMatch(
+                            id -> lane.warehouseSlot(id) == consoleSlot && area.activeInWorld(id)))
+                continue;
             Component clue = lane.warehouse().consoleClue(consoleSlot);
             for (Player p : recipients) {
                 if (p != null && area.admitted(p)) p.sendMessage(clue);

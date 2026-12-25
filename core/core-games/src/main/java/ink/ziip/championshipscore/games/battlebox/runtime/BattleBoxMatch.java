@@ -198,4 +198,17 @@ public class BattleBoxMatch {
     private static Material woolOf(ChampionshipTeam team) {
         return team.coloredMaterial("WOOL");
     }
+
+    private WoolCount winningFloor;
+
+    boolean latch(WoolCount count) {
+        if (finished || winningFloor != null || !count.complete()) return false;
+        winningFloor = count;
+        finished = true;
+        return true;
+    }
+
+    WoolCount settlementFloor() {
+        return winningFloor != null ? winningFloor : countWool();
+    }
 }

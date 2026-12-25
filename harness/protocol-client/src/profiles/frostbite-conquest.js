@@ -196,6 +196,11 @@ function stepToGoal(ctx, profile, goal, mode, mechanism, stride = 0.28, allowSpr
 function playFrostbiteConquest(ctx, profile) {
   const memory = ctx.memory;
   const tick = ctx.tick ?? 0;
+  // Renew only a crate that is still the chosen objective this tick.
+  if (memory.crateClaim) {
+    ctx.squad?.releaseClaim?.(memory.crateClaim, ctx.botId);
+    memory.crateClaim = null;
+  }
   memory.toolReady ??= {};
   memory.skipLoot ??= new Map();
   memory.checkedTactical ??= new Map();
@@ -307,20 +312,6 @@ function playFrostbiteConquest(ctx, profile) {
   } else if (previewSites.length > 0) {
     point = previewSites[0];
   }
-
-  const hasFreeSlot = !ctx.hotbar?.[0] || !ctx.hotbar?.[1];
-  const claimCrate = c => !ctx.squad || ctx.squad.claim(`fc:crate:${c.entityId}`, ctx.botId, 40, tick);
-  const freeTactical = tacticalCrates.find(claimCrate) || null;
-  const freeRegular = regularCrates.find(claimCrate) || null;
-  // Allow sneaking over a nearby tactical crate (ICE_PICK / SPAWNFIRE) to swap when slots 0 & 1 are full.
-  const wantsTacticalSwap = !hasFreeSlot && freeTactical && distanceTo(ctx, freeTactical) < 5
-    && findSlot(ctx, 'iron_axe') < 0 && findSlot(ctx, 'campfire') < 0;
-  if (wantsTacticalSwap && typeof ctx.client?.holdSneak === 'function') ctx.client.holdSneak();
-  const tacticalLoot = (hasFreeSlot || wantsTacticalSwap) && freeTactical
-    && distanceTo(ctx, freeTactical) < (role === 0 ? 40 : 24) ? freeTactical : null;
-  const regularLoot = hasFreeSlot && freeRegular
-    && distanceTo(ctx, freeRegular) < (role === 0 ? 36 : 20) ? freeRegular : null;
-  const loot = tacticalLoot || regularLoot;
 
   // 1. Immediate melee rescue of a frozen teammate in reach.
   if (ally && distanceTo(ctx, ally) <= 2.9) {
@@ -474,12 +465,28 @@ function playFrostbiteConquest(ctx, profile) {
   }
 
   // 6. Choose movement objective and mobility boosts (SPEED / ICE_CLAW).
-  const target = ally && distanceTo(ctx, ally) < 14 ? ally
+  const priority = ally && distanceTo(ctx, ally) < 14 ? ally
     : axeCharged && downedEnemy && distanceTo(ctx, downedEnemy) < 8 ? downedEnemy
     : sabotage && distanceTo(ctx, sabotage) < 6.5 ? sabotage
     : enemy && distanceTo(ctx, enemy) < (onOpenSite ? 5.5 : 8.5) ? enemy
-    : loot ? loot
-    : point;
+    : null;
+
+  let loot;
+  if (!priority) {
+    const space = !ctx.hotbar?.[0] || !ctx.hotbar?.[1];
+    const swap = !space && typeof ctx.client.holdSneak === 'function'
+      && findSlot(ctx, 'iron_axe') < 0 && findSlot(ctx, 'campfire') < 0;
+    const choose = (crates, range) => crates.find(crate => {
+      if (distanceTo(ctx, crate) >= range) return false;
+      const key = `fc:crate:${crate.entityId}`;
+      if (ctx.squad && !ctx.squad.claim(key, ctx.botId, 40, tick)) return false;
+      memory.crateClaim = key;
+      return true;
+    });
+    if (space) loot = choose(tacticalCrates, role === 0 ? 40 : 24) ?? choose(regularCrates, role === 0 ? 36 : 20);
+    else if (swap && (loot = choose(tacticalCrates, 5))) ctx.client.holdSneak();
+  }
+  const target = priority ?? loot ?? point;
 
   if (target) {
     const isPoint = target === point;

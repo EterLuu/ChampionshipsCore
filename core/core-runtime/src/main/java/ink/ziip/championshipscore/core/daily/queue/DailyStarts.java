@@ -105,7 +105,7 @@ public final class DailyStarts {
     }
 
     public void start(DailyQueue queue, DailyRules rules, DailyGameAdapter adapter) {
-        List<DailyQueue.Group> selected = queue.select(rules.maxPlayers());
+        List<DailyQueue.Group> selected = queue.select(rules);
         int playerCount = selected.stream().mapToInt(group -> group.players().size()).sum();
         if (playerCount < rules.minPlayers()
                 || !DailyGameRegistry.hasEnoughQueueGroups(queue.game(), selected.size())) {

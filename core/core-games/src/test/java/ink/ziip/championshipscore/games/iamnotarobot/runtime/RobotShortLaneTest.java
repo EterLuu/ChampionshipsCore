@@ -15,6 +15,60 @@ import java.util.*;
 
 class RobotShortLaneTest {
     @Test
+    void temporaryMinerReturnsToConsoleWhenMinerRejoins() {
+        var reader = UUID.randomUUID();
+        var miner = UUID.randomUUID();
+        var roles = new WarehouseRoles();
+        var slots = Map.of(reader, 0, miner, 1);
+        assertTrue(roles.update(List.of(reader), slots::get));
+        assertTrue(WarehouseRoom.miner(roles.slot(reader, 0)));
+        assertFalse(roles.update(List.of(reader), slots::get));
+        assertTrue(roles.update(List.of(reader, miner), slots::get));
+        assertEquals(0, roles.slot(reader, 0));
+        assertTrue(roles.update(List.of(miner), slots::get));
+        assertEquals(1, roles.slot(miner, 1));
+    }
+
+    @Test
+    void sharedCoordinatesSelectActorsWarehouseAndMissingReaderSendsClue() throws Exception {
+        var area = mock(RobotSession.class, CALLS_REAL_METHODS);
+        var miner = mock(Player.class);
+        var id = UUID.randomUUID();
+        when(miner.getUniqueId()).thenReturn(id);
+        var inventory = mock(org.bukkit.inventory.Inventory.class);
+        var lanes = new ArrayList<RobotSession.Lane>();
+        var location = new org.bukkit.Location(null, 1, 1, 12);
+        for (var owner : List.of(UUID.randomUUID(), id)) {
+            var warehouse = spy(new Warehouse(null, null, null, null));
+            doReturn(location).when(warehouse).location(inventory);
+            lanes.add(
+                    new RobotSession.Lane(
+                            null,
+                            null,
+                            null,
+                            List.of(UUID.randomUUID(), owner),
+                            new int[] {0, 1},
+                            null,
+                            warehouse,
+                            0,
+                            null,
+                            List.of(),
+                            null,
+                            null,
+                            null));
+        }
+        ink.ziip.championshipscore.support.TestObjects.set(area, "lanes", lanes);
+        var own = lanes.getLast();
+        assertSame(own, area.containerLane(miner, inventory));
+        doReturn(true).when(area).admitted(miner);
+        doReturn(false).when(area).activeInWorld(any());
+        doReturn(Component.text("left")).when(own.warehouse()).consoleClue(0);
+        doReturn(Component.text("right")).when(own.warehouse()).consoleClue(3);
+        new RobotSampling(area).sendUnoccupiedConsoleClues(own, List.of(miner));
+        verify(miner).sendMessage(Component.text("left"));
+    }
+
+    @Test
     void onlyAssignedTracksGateAllFiveRoomsAndEveryMissingClueIsDelivered() {
         for (int size = 1; size <= 4; size++) {
             var slots = RobotSession.assignedSlots(size);
@@ -22,7 +76,7 @@ class RobotShortLaneTest {
             var members = java.util.stream.Stream.generate(UUID::randomUUID).limit(size).toList();
             var run = new VerificationRun(size);
             var assignment = new SliderAssignment();
-            var warehouse = mock(Warehouse.class);
+            var warehouse = spy(new Warehouse(null, null, null, null));
             var lane =
                     new RobotSession.Lane(
                             null,
@@ -43,8 +97,9 @@ class RobotShortLaneTest {
             var area = mock(RobotSession.class);
             var miner = mock(Player.class);
             when(area.admitted(miner)).thenReturn(true);
-            when(warehouse.consoleClue(0)).thenReturn(Component.text("left"));
-            when(warehouse.consoleClue(3)).thenReturn(Component.text("right"));
+            when(area.activeInWorld(any())).thenReturn(true);
+            doReturn(Component.text("left")).when(warehouse).consoleClue(0);
+            doReturn(Component.text("right")).when(warehouse).consoleClue(3);
             new RobotSampling(area).sendUnoccupiedConsoleClues(lane, List.of(miner));
             verify(miner, times(size == 1 ? 1 : 0)).sendMessage(Component.text("left"));
             verify(miner, times(size == 4 ? 0 : 1)).sendMessage(Component.text("right"));

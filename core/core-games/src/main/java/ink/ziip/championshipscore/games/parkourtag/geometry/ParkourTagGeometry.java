@@ -78,7 +78,9 @@ public final class ParkourTagGeometry implements SpatialTemplate<ParkourTagGeome
     private static List<Location> locations(ParkourTagConfig config, List<ConfiguredLocation> raw) {
         List<Location> locations = new ArrayList<>();
         if (raw != null) {
+            var used = new java.util.HashSet<java.util.List<Double>>();
             for (var value : raw) {
+                if (value == null || !used.add(List.of(value.x(), value.y(), value.z()))) continue;
                 Location location = config.runtimePoint(value);
                 if (location != null) locations.add(location);
             }

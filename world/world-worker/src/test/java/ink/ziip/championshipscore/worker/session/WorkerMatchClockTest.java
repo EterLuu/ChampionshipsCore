@@ -24,7 +24,6 @@ import ink.ziip.championshipscore.worker.config.WorkerConfig;
 import ink.ziip.championshipscore.worker.preparation.WorkerPreparation;
 import ink.ziip.championshipscore.worker.presentation.WorkerSidebar;
 import ink.ziip.championshipscore.worker.presentation.WorkerTeamProjection;
-import ink.ziip.championshipscore.worker.routing.WorkerArrivals;
 import ink.ziip.championshipscore.worker.routing.WorkerPlayerRecovery;
 import ink.ziip.championshipscore.worker.routing.WorkerTravel;
 import ink.ziip.championshipscore.worker.runtime.bingo.WorkerBoard;
@@ -69,6 +68,7 @@ class WorkerMatchClockTest {
     private final WorkerMatchClock clock;
     private final WorkerBoard board = new WorkerBoard(manifest);
     private final WorkerProgress progress;
+    private final org.bukkit.World matchWorld = org.mockito.Mockito.mock(org.bukkit.World.class);
     private final Player player;
     private Player online;
     private GameMode mode = GameMode.SURVIVAL;
@@ -82,6 +82,7 @@ class WorkerMatchClockTest {
                         (p, m, a) ->
                                 switch (m.getName()) {
                                     case "getUniqueId" -> role.uuid();
+                                    case "getWorld" -> matchWorld;
                                     case "getGameMode" -> mode;
                                     case "getLocation" -> new org.bukkit.Location(null, 0, 64, 0);
                                     case "isOnline" -> true;
@@ -167,7 +168,7 @@ class WorkerMatchClockTest {
         set(session.runtime(), "progress", progress);
         var teams = new WorkerTeamProjection(plugin, manifest);
         set(session, "teamProjection", teams);
-        set(session, "arrivals", new WorkerArrivals(session, plugin, scheduler, teams, () -> true));
+        ProgressPlacement.install(session, player, matchWorld);
         set(session.runtime(), "sidebar", new WorkerSidebar(manifest, logger::warning));
         clock.markStarted();
         clock.start();
@@ -333,5 +334,18 @@ class WorkerMatchClockTest {
         }
         nanos.addAndGet(Duration.ofSeconds(60).toNanos());
         assertEquals(2000, tracker.observeElapsed(id, "elapsed", true));
+    }
+
+    @Test
+    void progressRequiresBothLivePlacementAndTriadMembership() {
+        var check = progress.capture(player);
+        assertTrue(progress.current(check));
+        var triad = session.worlds().triad();
+        org.mockito.Mockito.when(triad.contains(matchWorld)).thenReturn(false);
+        assertFalse(progress.current(check));
+        org.mockito.Mockito.when(triad.contains(matchWorld)).thenReturn(true);
+        org.mockito.Mockito.when(session.arrivals().placed(player, check.member()))
+                .thenReturn(false);
+        assertFalse(progress.current(check));
     }
 }

@@ -322,3 +322,33 @@ test('flight probes reject unloaded columns and follow current block edits', () 
   movement.updateBlock({ x: 8, y: 64, z: 8 }, 0);
   assert.equal(movement.openAir(8, 64, 8), true);
 });
+
+test('M33 queued item use and attack follow the actual flushed look and are discarded on teleport', () => {
+  const { movement, pos, writes } = fixture();
+  movement.write('look', { yaw: 40, pitch: 7 });
+  movement.write('use_item', { hand: 0, sequence: 1 });
+  movement.write('attack', { entityId: 10 });
+  movement.write('punch', {});
+  assert.equal(writes.length, 0);
+  movement.tick(pos);
+  assert.match(writes.at(-4).name, /look$/);
+  assert.deepEqual(writes.slice(-3).map(w => w.name), ['use_item', 'attack', 'punch']);
+  assert.deepEqual(writes.at(-3).data.rotation, { x: 40, y: 7 });
+  movement.write('look', { yaw: -10, pitch: 2 });
+  movement.write('attack', { entityId: 11 });
+  movement.teleport(pos, {});
+  movement.tick(pos);
+  assert.equal(writes.filter(w => w.name === 'attack').length, 1);
+});
+
+test('M25 a huge frozen step packet cannot monopolize the event loop', () => {
+  const { TickLoop } = require('../movement');
+  const client = new EventEmitter();
+  let ticks = 0;
+  const loop = new TickLoop(client, {}, globalThis, () => { assert.ok(++ticks <= 20); });
+  client.emit('ticking_state', { tickRate: 20, isFrozen: true });
+  loop.start();
+  client.emit('ticking_step', { tickSteps: Number.MAX_SAFE_INTEGER });
+  assert.equal(ticks, 20);
+  loop.stop();
+});

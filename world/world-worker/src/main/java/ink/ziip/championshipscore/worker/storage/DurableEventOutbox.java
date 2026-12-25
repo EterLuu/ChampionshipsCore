@@ -204,19 +204,32 @@ public final class DurableEventOutbox implements MatchEventPublisher {
                                 CompletableFuture.delayedExecutor(
                                         100L << retries, TimeUnit.MILLISECONDS));
             }
-            LOG.log(
-                    Level.SEVERE,
-                    "Stopping Bingo match "
-                            + event.matchId()
-                            + " epoch="
-                            + event.epoch()
-                            + " after staging failure at seq="
-                            + event.seq()
-                            + " message="
-                            + event.messageId(),
-                    failure);
-            stagingFailed.accept(event);
-            return CompletableFuture.failedFuture(failure);
+            if (retries <= MAX_STAGE_RETRIES)
+                LOG.log(
+                        Level.SEVERE,
+                        "Stopping Bingo match "
+                                + event.matchId()
+                                + " epoch="
+                                + event.epoch()
+                                + " after staging failure at seq="
+                                + event.seq()
+                                + " message="
+                                + event.messageId(),
+                        failure);
+            if (retries == MAX_STAGE_RETRIES || !(failure instanceof UncheckedIOException))
+                try {
+                    stagingFailed.accept(event);
+                } catch (RuntimeException notifyFailure) {
+                    LOG.log(Level.WARNING, "Unable to signal staging failure", notifyFailure);
+                }
+            if (!(failure instanceof UncheckedIOException))
+                return CompletableFuture.failedFuture(failure);
+            // Keep the missing sequence at the head even after abort was requested. Recovery
+            // must durably stage it before ABORTED and RELEASED can pass the journal barrier.
+            return CompletableFuture.completedFuture(null)
+                    .thenComposeAsync(
+                            ignored -> stageWithRetry(event, MAX_STAGE_RETRIES + 1),
+                            CompletableFuture.delayedExecutor(5, TimeUnit.SECONDS));
         }
     }
 

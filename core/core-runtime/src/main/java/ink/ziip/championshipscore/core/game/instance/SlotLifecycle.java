@@ -25,6 +25,7 @@ import ink.ziip.championshipscore.core.test.TestTelemetryPublisher;
 import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.core.world.template.MatchWorld;
+import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
@@ -330,13 +331,12 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         cancelIntroduction();
         cancelFinalCountdown();
         if (countdownBlockDisappearance != null) countdownBlockDisappearance.restore();
-        try {
-            // No terrain or world-bound match state exists before the staging barrier.
-            if (!awaitingWorlds) resetArea();
-        } finally {
-            timerBar.clear();
-            releaseSession();
-        }
+        ResourceCleanup.run(
+                () -> {
+                    if (!awaitingWorlds) resetArea();
+                },
+                timerBar::clear,
+                this::releaseSession);
 
         // An asynchronous map restore owns the transition back to WAITING once its world is loaded.
         CompletableFuture<Boolean> restore = activeMapOperation();
@@ -369,40 +369,50 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     /** Permanently releases listeners and UI owned by this instance when its manager unloads it. */
     public void dispose() {
         if (disposed) return;
-        invalidateParticipantCallbacks();
-        arenaSelection = ArenaSelection.auto();
         disposed = true;
-        if (graph != null) graph.dispose();
-        unbindEvents();
+        arenaSelection = ArenaSelection.auto();
         GameRun closing = run;
         boolean retry = closing.beginRestoreRetry();
-        closing.finish(RunResult.ABORTED);
         try {
-            if (plugin.getGameManager() != null) {
-                releaseAllSpectators();
-                plugin.getGameManager().getSpectatorManager().routes().forgetArea(slot());
-                for (UUID uuid : getParticipantUniqueIds()) {
-                    Player online = Bukkit.getPlayer(uuid);
-                    if (online != null && plugin.getGameManager().getBasePlayerArea(uuid) == this)
-                        recovery().returnToLobby(online);
-                }
-                plugin.getGameManager().releaseInstanceParticipants(slot());
-            }
-            if (mapLifecycle != null) mapLifecycle.dispose();
-            cancelIntroduction();
-            cancelFinalCountdown();
-            if (countdownBlockDisappearance != null) countdownBlockDisappearance.restore();
-            run.settlement.close();
-            timerBar.clear();
-        } catch (RuntimeException failure) {
+            ResourceCleanup.run(
+                    this::invalidateParticipantCallbacks,
+                    () -> {
+                        if (graph != null) graph.dispose();
+                    },
+                    this::unbindEvents,
+                    () -> closing.finish(RunResult.ABORTED),
+                    () -> {
+                        if (plugin.getGameManager() != null) {
+                            releaseAllSpectators();
+                            plugin.getGameManager()
+                                    .getSpectatorManager()
+                                    .routes()
+                                    .forgetArea(slot());
+                            for (UUID uuid : getParticipantUniqueIds()) {
+                                Player online = Bukkit.getPlayer(uuid);
+                                if (online != null
+                                        && plugin.getGameManager().getBasePlayerArea(uuid) == this)
+                                    recovery().returnToLobby(online);
+                            }
+                            plugin.getGameManager().releaseInstanceParticipants(slot());
+                        }
+                    },
+                    () -> {
+                        if (mapLifecycle != null) mapLifecycle.dispose();
+                    },
+                    this::cancelIntroduction,
+                    this::cancelFinalCountdown,
+                    () -> {
+                        if (countdownBlockDisappearance != null)
+                            countdownBlockDisappearance.restore();
+                    },
+                    () -> closing.settlement.close(),
+                    () -> timerBar.clear(),
+                    this::releaseSession,
+                    this::releaseWorlds);
+        } catch (RuntimeException | Error failure) {
             closing.restored(false, failure);
             throw failure;
-        } finally {
-            try {
-                releaseSession();
-            } finally {
-                releaseWorlds();
-            }
         }
         // A single-use remote instance can retire from onArenaReady while releaseRun is active.
         if (retry || !closing.settlement.releasing()) closing.restored(true, null);
@@ -849,17 +859,16 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         consumableWorld = false;
         var auxiliary = auxiliaryLease;
         auxiliaryLease = null;
-        if (previous != null) {
-            try {
-                onWorldReleased();
-            } finally {
-                try {
+        ResourceCleanup.run(
+                () -> {
+                    if (previous != null) onWorldReleased();
+                },
+                () -> {
                     if (auxiliary != null) auxiliary.close();
-                } finally {
-                    previous.close();
-                }
-            }
-        }
+                },
+                () -> {
+                    if (previous != null) previous.close();
+                });
     }
 
     public Set<String> eventWorlds() {
@@ -992,7 +1001,7 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         CompletableFuture<Boolean> restore;
         try {
             restore = resetGame();
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             finishRelease(releasing, CompletableFuture.failedFuture(failure));
             throw failure;
         }
@@ -1006,11 +1015,12 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
             run = idle;
         }
         var lease = runLease;
-        restore.whenComplete(
-                (ok, error) -> {
-                    if (lease != null && lease == runLease) releaseWorlds();
-                });
-        releasing.released(restore, idle);
+        var completed =
+                restore.whenComplete(
+                        (ok, error) -> {
+                            if (lease != null && lease == runLease) releaseWorlds();
+                        });
+        releasing.released(completed, idle);
     }
 
     private void releaseParticipants(GameRun releasing) {
@@ -1808,13 +1818,47 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
 
     protected abstract void startFormalPreparation();
 
+    private java.util.Map<UUID, IntroductionArrival> introductionArrivals;
+
+    private record IntroductionArrival(Player connection, World world) {}
+
+    final void placeIntroduction(Location spawn, java.util.function.BooleanSupplier current) {
+        var previous = introductionArrivals;
+        introductionArrivals = new java.util.HashMap<>();
+        try {
+            teleportIntroductionParticipants(spawn);
+            if (current.getAsBoolean()) recovery().introduce();
+        } finally {
+            introductionArrivals = previous;
+        }
+    }
+
+    final boolean arrivedForIntroduction(Player player) {
+        if (introductionArrivals == null) return true;
+        // A custom lesson may own placement and supply an individual spawn.
+        var arrival = introductionArrivals.get(player.getUniqueId());
+        if (arrival != null)
+            return arrival.connection() == player
+                    && arrival.world() != null
+                    && player.getWorld() == arrival.world();
+        Location spawn = resolveParticipantIntroductionSpawn(player);
+        return spawn != null && spawn.getWorld() != null && player.getWorld() == spawn.getWorld();
+    }
+
     public void teleportAllPlayers(Location location) {
         int index = 0;
         for (UUID id : getParticipantUniqueIds()) {
             Player player = Bukkit.getPlayer(id);
-            if (player != null)
-                player.teleport(
-                        TeleportPositions.getCollisionSafeTeleportLocation(location, index));
+            if (player != null) {
+                var destination =
+                        TeleportPositions.getCollisionSafeTeleportLocation(location, index);
+                var arrivals = introductionArrivals;
+                boolean moved = ParticipantRecovery.arrive(player, destination);
+                if (arrivals != null)
+                    arrivals.put(
+                            id,
+                            new IntroductionArrival(player, moved ? destination.getWorld() : null));
+            }
             index++;
         }
     }

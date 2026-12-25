@@ -55,17 +55,8 @@ final class ScoreJournal {
         CompletableFuture<Boolean> durable = token.future();
         token.submit(
                         () -> {
-                            // stageAll keeps the original rows by transaction ID even on a failed
-                            // save.
-                            if (!store.stageAll(entries) && !store.stageAll(entries)) {
-                                logger.severe(
-                                        LogText.formatModuleLog(
-                                                "Rank",
-                                                MessageConfig.logText(
-                                                        "logs.server.pending-points.recovery-tag"),
-                                                MessageConfig.logText(
-                                                        "logs.server.pending-points.retry-in-memory",
-                                                        entries.size())));
+                            if (!store.stageSettlement(entries)) {
+                                logger.severe("Score settlement rejected after two WAL failures");
                                 durable.complete(false);
                                 return;
                             }

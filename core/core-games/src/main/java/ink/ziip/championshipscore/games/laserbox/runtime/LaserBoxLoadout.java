@@ -57,11 +57,22 @@ final class LaserBoxLoadout {
     }
 
     void spawn(Player player, boolean teaching) {
+        if (teaching) {
+            int slot = 0;
+            for (var gun : LaserGun.values()) {
+                if (slot == AMMO_SLOT) slot++;
+                player.getInventory()
+                        .setItem(slot++, LaserGunItems.gunItem(plugin, itemKey, gun, null));
+                player.setCooldown(gun.material(), 0);
+            }
+            var first = LaserGun.values()[0];
+            area.round().practiceGun(player.getUniqueId(), first);
+            syncAmmoItem(player, first);
+            return;
+        }
         equipGun(player, choices.selected(player.getUniqueId()), area.round());
         player.getInventory()
-                .setItem(
-                        GUN_SELECTOR_SLOT,
-                        teaching ? null : LaserEquipmentItems.box(GUN_SELECTOR_TYPE, itemKey));
+                .setItem(GUN_SELECTOR_SLOT, LaserEquipmentItems.box(GUN_SELECTOR_TYPE, itemKey));
     }
 
     boolean selector(String type) {

@@ -40,6 +40,10 @@ class ConquestRoundTest {
         round.advance(due);
         if (!early) round.connect(id, true, due + 1);
         round.advance(due + 2);
+        assertEquals(State.QUEUED, round.seat(id).state());
+        assertEquals(0, round.seat(id).returns());
+        assertTrue(round.completeWaveRespawn(id, due + 2));
+        assertFalse(round.completeWaveRespawn(id, due + 2));
         assertEquals(State.ACTIVE, round.seat(id).state());
         assertEquals(1, round.seat(id).returns());
         round.forfeit(id);

@@ -161,6 +161,11 @@ class ClientMovement {
     });
     client.on('start_configuration', () => { this.changeWorld(); this.dimensions = defaults; });
     client.on('end', () => this.changeWorld());
+    // Paper can center a new chunk batch before sending the teleport itself.
+    // Keeping the old center here can evict the destination until the next world change.
+    client.on('update_view_position', ({ chunkX, chunkZ }) => {
+      this.viewCenter = { x: chunkX, z: chunkZ };
+    });
     client.on('map_chunk', p => {
       const ck = this.key(p.x, p.z);
       this.releaseColumn(ck);
@@ -240,8 +245,8 @@ class ClientMovement {
 
   enforceClientChunkCap(maxClientChunks = (2 * ((this.viewDistance || 4) + 1) + 1) ** 2) {
     while (this.columns.size > maxClientChunks) {
-      const px = this.player ? (this.player.pos.x >> 4) : 0;
-      const pz = this.player ? (this.player.pos.z >> 4) : 0;
+      const px = this.viewCenter?.x ?? Math.floor((this.player?.pos.x ?? 0) / 16);
+      const pz = this.viewCenter?.z ?? Math.floor((this.player?.pos.z ?? 0) / 16);
       let worstKey = null;
       let worstDist = -1;
       for (const [ck, col] of this.columns) {
@@ -269,6 +274,7 @@ class ClientMovement {
   }
 
   changeWorld(world) {
+    this.viewCenter = null;
     this.navigator.reset();
     sightCache.delete(this);
     this.tickNumber = 0;
@@ -449,6 +455,7 @@ class ClientMovement {
   }
 
   teleport(pos, packet) {
+    this.viewCenter = { x: Math.floor(pos.x / 16), z: Math.floor(pos.z / 16) };
     this.navigator.reposition(this.player?.pos, pos);
     let previous = this.player?.vel;
     if (previous && packet.flags?.yawDelta) {
@@ -489,15 +496,16 @@ class ClientMovement {
     this.intent = {};
   }
 
-  rotate(position, packet) {
+  rotate(position, packet, sendLook = true) {
     position.yaw = Math.fround(packet.yaw + (packet.relativeYaw ? position.yaw : 0));
     position.pitch = Math.fround(Math.max(-90, Math.min(90,
       packet.pitch + (packet.relativePitch ? position.pitch : 0))));
     this.lastYaw = position.yaw;
     this.lastPitch = position.pitch;
     delete this.intent.look;
+    delete this.intent.aimedActions;
     this.pendingAction = null;
-    this.client.write('look', { yaw: position.yaw, pitch: position.pitch,
+    if (sendLook) this.client.write('look', { yaw: position.yaw, pitch: position.pitch,
       flags: { onGround: false, hasHorizontalCollision: false } });
   }
 
@@ -521,13 +529,34 @@ class ClientMovement {
       this.wantsSprint = data.actionId === 'start_sprinting';
       return;
     }
+    if (this.intent.look && (name === 'attack' || name === 'use_item' || (name === 'punch' && this.intent.aimedActions))) {
+      (this.intent.aimedActions ??= []).push({ name, data });
+      return;
+    }
     if (name === 'use_item' && this.player)
       data = { ...data, rotation: { x: this.lastYaw, y: this.lastPitch } };
     this.client.write(name, data);
   }
 
+  stopDriving() {
+    this.boatHeading = null;
+    if (!this.boat) return;
+    this.intent = {};
+    this.heldSneak = false;
+    this.boat.vx = this.boat.vz = 0;
+    this.player?.vel.set(0, 0, 0);
+    if (this.driving && this.player && this.client.state === 'play') {
+      packets.input(this.client, { forward: false, left: false, right: false, shift: false });
+      packets.steerBoat(this.client, false, false);
+    }
+    this.keys = {};
+    this.driving = false;
+  }
+
   setVehicle(id, entity, passenger = false) {
-    if (id != null && id === this.vehicleId && this.passenger === passenger) return;
+    if (id != null && id === this.vehicleId && this.passenger === passenger &&
+        (this.boat || this.anchored || passenger || !entity)) return;
+    this.stopDriving();
     this.vehicleId = id;
     this.passenger = passenger;
     this.anchored = id != null && entity?.type === 'block_display';
@@ -591,6 +620,7 @@ class ClientMovement {
       boat.z += boat.vz / steps;
     }
     const keys = { shift: false, forward: !!thrust, left: turn < -3, right: turn > 3 };
+    this.driving = true;
     packets.input(this.client, keys);
     packets.steerBoat(this.client, keys.forward || keys.right, keys.forward || keys.left);
     packets.vehicleMove(this.client, boat, boat.yaw, 0, !!floor?.shapes.length);
@@ -602,7 +632,7 @@ class ClientMovement {
 
   tick(position, mainHand, offHand) {
     this.tickNumber++;
-    const { look, jump, afterMove } = this.intent;
+    const { look, jump, afterMove, aimedActions } = this.intent;
     const shift = this.heldSneak || this.intent.shift;
     this.intent = {};
     const player = this.player;
@@ -628,6 +658,7 @@ class ClientMovement {
         this.lastPitch = position.pitch;
         packets.look(this.client, position.yaw, position.pitch);
       }
+      if (aimedActions) for (const { name, data } of aimedActions) this.write(name, data);
       this.pendingAction = afterMove;
       return;
     }
@@ -701,6 +732,7 @@ class ClientMovement {
       this.lastYaw = position.yaw;
       this.lastPitch = position.pitch;
     }
+    if (aimedActions) for (const { name, data } of aimedActions) this.write(name, data);
     if (afterMove?.immediate) {
       this.pendingAction = null;
       afterMove();
@@ -725,7 +757,7 @@ class TickLoop {
     for (const name of ['ticking_step', 'step_tick']) client.on(name, packet => {
       const steps = packet.tick_steps ?? packet.tickSteps;
       if (!this.frozen || !this.ready || !Number.isSafeInteger(steps) || steps < 1) return;
-      for (let i = 0; i < steps && this.ready && this.frozen; i++) this.advance();
+      for (let i = 0; i < Math.min(steps, 20) && this.ready && this.frozen; i++) this.advance();
     });
   }
 

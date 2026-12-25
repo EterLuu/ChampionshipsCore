@@ -45,6 +45,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
     private final Set<UUID> elytraAirbornePlayers = ConcurrentHashMap.newKeySet();
 
     private final Map<ChampionshipTeam, Integer> teamArrivedPlayers = new ConcurrentHashMap<>();
+    private final Set<UUID> finishChickens = new HashSet<>();
     private Map<UUID, StartCells.Cell> starts = Map.of();
     private int arrivedTeamNumbers = 0;
 
@@ -97,11 +98,12 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
                 if (entity instanceof Stray) {
                     entity.remove();
                 }
-                if (entity instanceof Chicken) {
+                if (entity instanceof Chicken && finishChickens.contains(entity.getUniqueId())) {
                     entity.remove();
                 }
             }
         }
+        finishChickens.clear();
     }
 
     /**
@@ -109,6 +111,17 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
      */
     @Override
     public void prepareBout(int index) {
+        try {
+            starts =
+                    scanStarts(spectatorSpawn().getWorld())
+                            .assign(
+                                    participants(),
+                                    ThreadLocalRandom.current(),
+                                    slot.hasCapacityOverride());
+        } catch (IllegalArgumentException | IllegalStateException invalidStarts) {
+            slot.failCurrentRun(invalidStarts);
+            return;
+        }
         recovery.setMode(GameMode.ADVENTURE);
         audience.preparation(TGTTOSMessages.TGTTOS_START_PREPARATION);
         startGameProgress();
@@ -571,7 +584,8 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         var assigned = starts.get(id);
         if (assigned != null && assigned.valid(world)) return assigned.location(world, config);
         var cells = scanStarts(world).safe();
-        if (cells.isEmpty()) {
+        if (cells.isEmpty()
+                || (!slot.hasCapacityOverride() && cells.size() < participants().size())) {
             // A damaged start must never silently reuse a blocked cell.
             return SpawnScatterUtil.compact(
                             spectatorSpawn(), List.of(id), 0, at -> !slot.notInArea(at))
@@ -589,7 +603,6 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
 
     private void teleportAllPlayerToSpawnPoints() {
         var world = spectatorSpawn().getWorld();
-        starts = scanStarts(world).assign(participants(), ThreadLocalRandom.current());
         for (UUID uuid : participants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && isGameplayParticipant(player))
@@ -611,7 +624,14 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         }
     }
 
+    boolean claimFinish(Chicken chicken) {
+        return chicken.isValid()
+                && !chicken.isDead()
+                && finishChickens.remove(chicken.getUniqueId());
+    }
+
     private void spawnChicken() {
+        finishChickens.clear();
         World world = spectatorSpawn().getWorld();
         if (world == null) return;
 
@@ -624,6 +644,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
                             0F);
             if (spawn == null) continue;
             LivingEntity entity = (LivingEntity) world.spawnEntity(spawn, EntityType.CHICKEN);
+            finishChickens.add(entity.getUniqueId());
             entity.setRemoveWhenFarAway(false);
         }
     }

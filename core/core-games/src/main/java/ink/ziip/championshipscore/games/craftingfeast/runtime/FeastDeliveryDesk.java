@@ -56,7 +56,6 @@ final class FeastDeliveryDesk implements AutoCloseable {
     private final List<Block> slots = new ArrayList<>();
     private final List<TextDisplay> slotLabels = new ArrayList<>();
     private final Map<Integer, ItemDisplay> slotIcons = new HashMap<>();
-    private final Map<Integer, UUID> lastPreppers = new HashMap<>();
     private final Map<Integer, Slot> inventories = new HashMap<>();
     private final List<Location> route;
     private final int walkSeconds;
@@ -341,9 +340,10 @@ final class FeastDeliveryDesk implements AutoCloseable {
     }
 
     private void creditPreppers(List<FeastDelivery.Order> settled) {
-        if (lastPreppers == null) return;
         for (FeastDelivery.Order order : settled) {
-            UUID prepper = lastPreppers.get(order.slot());
+            var slot = inventories.get(order.slot());
+            if (slot == null) continue;
+            UUID prepper = slot.credit.resolve(slot.matching());
             if (prepper != null) restaurant.recordDeliveryPrep(prepper);
         }
     }
@@ -412,7 +412,6 @@ final class FeastDeliveryDesk implements AutoCloseable {
             for (ItemDisplay icon : slotIcons.values()) if (icon != null) icon.remove();
             slotIcons.clear();
         }
-        if (lastPreppers != null) lastPreppers.clear();
         for (Slot slot : inventories.values()) slot.discard();
         inventories.clear();
         if (warnedMisplacedSlots != null) warnedMisplacedSlots.clear();
@@ -441,10 +440,10 @@ final class FeastDeliveryDesk implements AutoCloseable {
     }
 
     void recordSlotModification(Player player, Inventory inventory) {
-        if (closed || lastPreppers == null) return;
+        if (closed) return;
         if (inventory.getHolder() instanceof Slot slot
                 && inventories.get(slot.order.slot()) == slot) {
-            lastPreppers.put(slot.order.slot(), player.getUniqueId());
+            slot.credit.beforeAction(player.getUniqueId(), slot.matching());
         }
     }
 
@@ -512,7 +511,6 @@ final class FeastDeliveryDesk implements AutoCloseable {
             for (ItemDisplay icon : slotIcons.values()) if (icon != null) icon.remove();
             slotIcons.clear();
         }
-        if (lastPreppers != null) lastPreppers.clear();
         if (inventories != null) {
             for (Slot slot : inventories.values()) slot.discard();
             inventories.clear();
@@ -527,6 +525,15 @@ final class FeastDeliveryDesk implements AutoCloseable {
     private static final class Slot implements InventoryHolder {
         final FeastDelivery.Order order;
         private final Inventory inventory;
+
+        final ShelfCredit credit = new ShelfCredit();
+
+        int matching() {
+            int total = 0;
+            for (var stack : inventory.getContents())
+                if (stack != null && order.request().matchesItem(stack)) total += stack.getAmount();
+            return total;
+        }
 
         Slot(FeastDelivery.Order order) {
             this.order = order;

@@ -45,7 +45,12 @@ class DodgeboltFaultRecoveryTest {
         var arrows = mock(DodgeboltArrows.class);
         set(session, "arrows", arrows);
         doReturn(true).when(session).isAlive(player);
-        doNothing().when(session).teleportParticipant(player);
+        doReturn(true).when(session).teleportParticipant(player);
+        var court = new Location(null, 1, 2, 3);
+        when(player.getLocation()).thenReturn(court);
+        doReturn(true).when(session).inside(court);
+        doReturn(true).when(session).inOwnArea(player, court);
+        when(player.teleport(court)).thenReturn(true);
         respawn();
         verify(session).teleportParticipant(player);
         doReturn(GameStageEnum.PROGRESS).when(session).stage();

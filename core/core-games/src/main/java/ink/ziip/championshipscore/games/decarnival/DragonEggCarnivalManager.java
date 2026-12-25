@@ -22,6 +22,8 @@ public class DragonEggCarnivalManager
 
     @Override
     public void load() {
+        org.bukkit.event.HandlerList.unregisterAll(lobbyCleanup);
+        plugin.getServer().getPluginManager().registerEvents(lobbyCleanup, plugin);
         loadTemplateDefinitions(
                 GameTypeEnum.DragonEggCarnival,
                 name -> {
@@ -73,5 +75,20 @@ public class DragonEggCarnivalManager
             DragonEggCarnivalConfig config, String name) {
         config.setAreaName(name);
         return new DragonEggCarnivalSlot(plugin, config);
+    }
+
+    private final org.bukkit.event.Listener lobbyCleanup =
+            new org.bukkit.event.Listener() {
+                @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+                public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+                    if (!plugin.getGameManager().hasGameAssignment(event.getPlayer().getUniqueId()))
+                        event.getPlayer().removeScoreboardTag("final");
+                }
+            };
+
+    @Override
+    public void unload() {
+        org.bukkit.event.HandlerList.unregisterAll(lobbyCleanup);
+        super.unload();
     }
 }

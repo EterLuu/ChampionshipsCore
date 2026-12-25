@@ -81,3 +81,16 @@ test('cc-botctl preflight CLI outputs valid JSON without requiring a running sup
   assert.equal(parsed.expectedSquads, 4);
   assert.ok(Array.isArray(parsed.checks));
 });
+
+test('M06 cgroup v2 limits available memory and fractional CPU even on a large host', async () => {
+  const mb = 1024 * 1024;
+  const values = { 'cpu.max': '150000 100000', 'memory.max': String(4096 * mb), 'memory.current': String(3700 * mb) };
+  const report = await runPreflight({ squadCount: 4, env: {} }, {
+    fs: { readFileSync: file => values[path.basename(file)] },
+    os: { totalmem: () => 64000 * mb, freemem: () => 32000 * mb, cpus: () => new Array(32) },
+  });
+  const cpu = report.checks.find(c => c.name === 'cpu-cores');
+  assert.equal(cpu.cpus, 1.5);
+  assert.equal(cpu.status, 'fail');
+  assert.equal(report.checks.find(c => c.name === 'memory-budget').freeMb, 396);
+});

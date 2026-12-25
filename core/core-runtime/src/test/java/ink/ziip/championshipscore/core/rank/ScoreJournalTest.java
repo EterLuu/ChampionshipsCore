@@ -121,8 +121,7 @@ class ScoreJournalTest {
     }
 
     @Test
-    void persistentDiskFailureRejectsPromptlyButRetriesTheFrozenTransactionOnceRecovered()
-            throws Exception {
+    void persistentDiskFailureRejectsTheBatchAndRecoveryNeverCommitsIt() throws Exception {
         Path parent = Files.createFile(directory.resolve("blocked"));
         var store = new PendingPointTransactionStore(parent.resolve("scores.yml"), logger);
         var row = entry(UUID.randomUUID(), 17);
@@ -151,13 +150,35 @@ class ScoreJournalTest {
             assertEquals(2, failures.get());
             tasks.submit(journal::retry).join();
             assertTrue(writes.isEmpty());
-            assertThrows(CompletionException.class, () -> tasks.submit(journal::flush).join());
+            assertFalse(journal.hasPending());
             Files.delete(parent);
             tasks.submit(journal::retry).join();
             assertFalse(ack.join(), "recovery must not turn a failed settlement into a success");
             tasks.submit(journal::retry).join();
-            assertEquals(List.of(row.getTransactionId()), writes);
+            tasks.submit(journal::flush).join();
+            assertTrue(writes.isEmpty());
+            assertTrue(store.load().isEmpty());
         }
+    }
+
+    @Test
+    void rejectedBatchPreservesAnEarlierDurableTransaction() throws Exception {
+        Path wal = directory.resolve("scores.wal");
+        var store = new PendingPointTransactionStore(wal, logger);
+        var original = entry(UUID.randomUUID(), 8);
+        assertTrue(store.stage(original));
+        Path saved = Files.move(wal, directory.resolve("saved"));
+        Files.createDirectory(wal);
+        logger.setFilter(record -> false);
+        assertFalse(
+                store.stageSettlement(
+                        List.of(
+                                entry(original.getTransactionId(), 99),
+                                entry(UUID.randomUUID(), 5))));
+        Files.delete(wal);
+        Files.move(saved, wal);
+        assertEquals(List.of(original), store.snapshotForRetry());
+        assertEquals(8, store.load().getFirst().getPoints());
     }
 
     @Test

@@ -49,7 +49,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /** A lap race with ordered progress gates and course-bound proximity respawn points. */
@@ -267,8 +266,37 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
 
         int before = raceProgress.nextPoint(uuid);
         int markers = track.captured.size();
-        handleProgressPoint(player, previous, current);
-        handleRespawnPoints(player, previous, current);
+        var startLine = getStartLine();
+        var finishLine = getFinishLine();
+        if (startLine == null || finishLine == null) return;
+        double start = 0;
+        boolean starting = !raceProgress.lapRunning(uuid);
+        if (starting) {
+            start = startLine.crossingProgress(previous, current, 0);
+            if (start < 0) return;
+            raceProgress.startLap(uuid, ServerTickClock.SERVER.nanos());
+        }
+        double finish = finishLine.crossingProgress(previous, current, 0);
+        if (finish >= 0
+                && ((starting && finish <= start)
+                        || !crossedFinishForward(finishLine, previous, current, startLine)))
+            finish = -1;
+        boolean completed =
+                RaceCrossings.consume(
+                        course,
+                        previous,
+                        current,
+                        start,
+                        finish,
+                        before,
+                        track.captured,
+                        index -> advanceProgressPoint(player, index),
+                        index ->
+                                track.respawn =
+                                        course.respawns()
+                                                .get(index)
+                                                .point()
+                                                .destination(current.getWorld()));
         int reached = raceProgress.nextPoint(uuid);
         // A single movement may cross several gates and a respawn marker together.
         if (reached > before || track.captured.size() > markers) {
@@ -287,7 +315,7 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
                                             : course.respawns().size())));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .22f, 1.24f);
         }
-        handleStartAndFinishLines(player, previous, current);
+        if (completed) completeLap(player, current);
     }
 
     /**
@@ -304,20 +332,6 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         clearTrackContact(uuid);
     }
 
-    private void handleProgressPoint(
-            @NotNull Player player, @NotNull Location previous, @NotNull Location current) {
-        int expected = raceProgress.nextPoint(player.getUniqueId());
-        // A fast riptide/elytra movement event can cross several gates before Bukkit emits the next
-        // movement event. Consume every consecutive gate intersected by this same trajectory
-        // instead
-        // of leaving the later gates behind the player's new position forever.
-        while (expected < course.progressPoints().size()
-                && course.progressPoints().get(expected).crossed(previous, current)) {
-            advanceProgressPoint(player, expected);
-            expected++;
-        }
-    }
-
     private void advanceProgressPoint(@NotNull Player player, int progressIndex) {
         AceRaceProgressPoint progressPoint = course.progressPoints().get(progressIndex);
         tracks.get(player.getUniqueId()).fallY = progressPoint.fallY();
@@ -326,45 +340,8 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         equipment.announceProgressPointEquipment(player, progressPoint.equipment());
     }
 
-    private void handleRespawnPoints(
-            @NotNull Player player, @NotNull Location previous, @NotNull Location current) {
+    private void completeLap(Player player, Location current) {
         UUID uuid = player.getUniqueId();
-        var track = tracks.get(uuid);
-        if (track == null) return;
-        Set<Integer> captured = track.captured;
-        for (int index : course.crossedRespawns(previous, current, captured)) {
-            AceRaceCourse.RespawnMarker marker = course.respawns().get(index);
-            int boundProgressPoint = marker.binding();
-            int expected = raceProgress.nextPoint(uuid);
-            // A marker may repair exactly one missed gate. Later-course markers cannot be used to
-            // shortcut several gates, and markers from an older segment cannot move respawn
-            // backward.
-            if (boundProgressPoint == expected && expected < course.progressPoints().size()) {
-                advanceProgressPoint(player, expected);
-                expected++;
-            }
-            if (boundProgressPoint != expected - 1) continue;
-
-            captured.add(index);
-            track.respawn =
-                    marker.point().destination(plugin.getServer().getWorld(slot.getWorldName()));
-        }
-    }
-
-    private void handleStartAndFinishLines(
-            @NotNull Player player, @NotNull Location previous, @NotNull Location current) {
-        AceRaceLine startLine = getStartLine();
-        AceRaceLine finishLine = getFinishLine();
-        if (startLine == null || finishLine == null) return;
-        UUID uuid = player.getUniqueId();
-        if (!raceProgress.lapRunning(uuid)) {
-            if (startLine.crossedAtOrAbove(previous, current))
-                raceProgress.startLap(uuid, ServerTickClock.SERVER.nanos());
-            return;
-        }
-        if (raceProgress.nextPoint(uuid) < course.progressPoints().size()
-                || !crossedFinishForward(finishLine, previous, current, startLine)) return;
-
         var result = raceProgress.completeLap(uuid, ServerTickClock.SERVER.nanos());
         int lap = result.number();
         if (slot.getRunMode() == GameRunMode.DAILY) {
@@ -408,7 +385,6 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
      */
     private void resetLapProgress(@NotNull Player player, @NotNull Location movementBaseline) {
         UUID uuid = player.getUniqueId();
-        raceProgress.reachPoint(uuid, 0);
         launchPads.cancelPlayer(uuid);
         player.removePotionEffect(PotionEffectType.SPEED);
         equipment.handleEnvironmentalEffects(player);

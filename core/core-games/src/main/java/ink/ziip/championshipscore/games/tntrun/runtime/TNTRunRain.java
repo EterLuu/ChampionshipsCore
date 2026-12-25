@@ -58,13 +58,16 @@ final class TNTRunRain implements AutoCloseable {
         generator =
                 new BukkitRunnable() {
                     private int remaining = waves;
+                    private final List<TNTRunRainPattern.Point> order =
+                            new java.util.ArrayList<>(origins);
 
                     @Override
                     public synchronized void run() {
                         if (closed || remaining == 0) return;
                         var points =
                                 TNTRunRainPattern.select(
-                                        origins, bounds, ThreadLocalRandom.current());
+                                        order, bounds, ThreadLocalRandom.current());
+                        java.util.Collections.rotate(order, -12);
                         try {
                             scheduler.runTask(plugin, () -> commit(worldName, points));
                         } catch (IllegalPluginAccessException stopping) {

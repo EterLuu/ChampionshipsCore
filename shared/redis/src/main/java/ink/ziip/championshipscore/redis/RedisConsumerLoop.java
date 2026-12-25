@@ -10,7 +10,6 @@ import io.lettuce.core.Range;
 import io.lettuce.core.RedisCommandExecutionException;
 import io.lettuce.core.StreamMessage;
 import io.lettuce.core.XAddArgs;
-import io.lettuce.core.XAutoClaimArgs;
 import io.lettuce.core.XGroupCreateArgs;
 import io.lettuce.core.XReadArgs;
 import io.lettuce.core.api.async.RedisAsyncCommands;
@@ -34,8 +33,9 @@ import java.util.function.Supplier;
 
 /**
  * At-least-once Redis Streams consumer. Deliveries are processed serially per consumer so match
- * event order is preserved. Handler failure or RETRY intentionally leaves the entry pending;
- * abandoned entries are reclaimed after the configured idle period.
+ * event order is preserved. Handler failure or RETRY leaves the entry pending and suspends the
+ * batch tail until the head is acknowledged or dead-lettered. After restart the oldest pending
+ * entry is reclaimed before reading new entries.
  */
 abstract class RedisConsumerLoop<T> implements AutoCloseable {
     private final long maxStreamLength;
@@ -53,7 +53,6 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
     private CompletableFuture<Void> startup;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicInteger consecutiveFailures = new AtomicInteger();
-    private volatile String nextClaimId = "0-0";
 
     RedisConsumerLoop(
             String uri,
@@ -92,29 +91,74 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
 
     private void reclaimThenRead() {
         if (!running()) return;
-        XAutoClaimArgs<String> args =
-                new XAutoClaimArgs<String>()
-                        .consumer(consumer)
-                        .minIdleTime(consumerConfig.reclaimIdle())
-                        .startId(nextClaimId)
-                        .count(consumerConfig.batchSize());
-        submit(() -> control.xautoclaim(stream, args))
+        // A new read must never pass an older pending entry, even after a process restart.
+        // Claim only the head so retries do not exhaust the delivery budget of the tail.
+        submit(
+                        () ->
+                                control.xpending(
+                                        stream,
+                                        consumerConfig.group(),
+                                        Range.unbounded(),
+                                        Limit.from(1)))
                 .whenComplete(
-                        (claimed, error) -> {
+                        (entries, error) -> {
                             if (!running()) return;
                             if (error != null) {
                                 recover(error, this::reclaimThenRead);
                                 return;
                             }
-                            nextClaimId = claimed.getId();
-                            processSerially(claimed.getMessages(), true)
-                                    .whenComplete(
-                                            (ignored, processingError) -> {
-                                                if (processingError != null)
-                                                    recover(processingError, this::reclaimThenRead);
-                                                else readNew();
-                                            });
+                            if (entries.isEmpty()) {
+                                readNew();
+                                return;
+                            }
+                            var head = entries.getFirst();
+                            long idle = consumerConfig.reclaimIdle().toMillis();
+                            long wait = idle - head.getMsSinceLastDelivery();
+                            if (wait > 0) {
+                                CompletableFuture.delayedExecutor(wait, TimeUnit.MILLISECONDS)
+                                        .execute(this::reclaimThenRead);
+                                return;
+                            }
+                            submit(() -> control.xclaim(stream, consumer, idle, head.getId()))
+                                    .thenCompose(messages -> processSerially(messages, true))
+                                    .whenComplete(this::afterBatch);
                         });
+    }
+
+    private void afterBatch(Void ignored, Throwable error) {
+        if (error != null && !(unwrap(error) instanceof RetryPending)) {
+            recover(error, this::reclaimThenRead);
+            return;
+        }
+        resetFailures();
+        reclaimThenRead();
+    }
+
+    private static final class RetryPending extends RuntimeException {}
+
+    private CompletionStage<Void> retryPending(StreamMessage<String, String> message) {
+        // Keep the batch tail untouched. Reclaiming the whole batch would charge every
+        // later entry a delivery attempt before its handler had ever run.
+        long idle = consumerConfig.reclaimIdle().toMillis();
+        return CompletableFuture.completedFuture(null)
+                .thenComposeAsync(
+                        ignored -> {
+                            if (!running()) return CompletableFuture.completedFuture(null);
+                            return submit(
+                                            () ->
+                                                    control.xclaim(
+                                                            stream,
+                                                            consumer,
+                                                            idle,
+                                                            message.getId()))
+                                    .thenCompose(
+                                            claimed ->
+                                                    claimed.isEmpty()
+                                                            ? CompletableFuture.failedFuture(
+                                                                    new RetryPending())
+                                                            : processOne(claimed.getFirst(), true));
+                        },
+                        CompletableFuture.delayedExecutor(idle, TimeUnit.MILLISECONDS));
     }
 
     private void readNew() {
@@ -133,19 +177,10 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
                         (messages, error) -> {
                             if (!running()) return;
                             if (error != null) {
-                                recover(error, this::readNew);
+                                recover(error, this::reclaimThenRead);
                                 return;
                             }
-                            processSerially(messages, false)
-                                    .whenComplete(
-                                            (ignored, processingError) -> {
-                                                if (processingError != null)
-                                                    recover(processingError, this::reclaimThenRead);
-                                                else {
-                                                    resetFailures();
-                                                    reclaimThenRead();
-                                                }
-                                            });
+                            processSerially(messages, false).whenComplete(this::afterBatch);
                         });
     }
 
@@ -164,7 +199,7 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
         if (!running()) return CompletableFuture.completedFuture(null);
         Long count = message.getDeliveredCount();
         if (reclaimed && count == null) {
-            // XAUTOCLAIM can omit the delivery count. Read this consumer's PEL entry only on retry.
+            // XCLAIM can omit the delivery count. Read this consumer's PEL entry only on retry.
             String id = message.getId();
             return control.xpending(stream, consumer, Range.create(id, id), Limit.from(1))
                     .thenCompose(
@@ -204,20 +239,16 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
         try {
             result = handler.handle(delivery);
         } catch (RuntimeException failure) {
-            if (RedisFailureLog.transientFailure(failure))
-                return CompletableFuture.failedFuture(failure);
             report(failure);
-            return CompletableFuture.completedFuture(null);
+            return retryPending(message);
         }
         if (result == null) {
             report(new IllegalStateException("Delivery handler returned null stage"));
-            return CompletableFuture.completedFuture(null);
+            return retryPending(message);
         }
         return result.handle(
                         (disposition, failure) -> {
                             if (failure != null) {
-                                if (RedisFailureLog.transientFailure(failure))
-                                    throw new CompletionException(failure);
                                 report(failure);
                                 return DeliveryDisposition.RETRY;
                             }
@@ -227,7 +258,7 @@ abstract class RedisConsumerLoop<T> implements AutoCloseable {
                         disposition ->
                                 switch (disposition) {
                                     case ACK -> acknowledge(message);
-                                    case RETRY -> CompletableFuture.completedFuture(null);
+                                    case RETRY -> retryPending(message);
                                     case DEAD_LETTER ->
                                             deadLetter(message, "handler-requested")
                                                     .thenCompose(ignored -> acknowledge(message));

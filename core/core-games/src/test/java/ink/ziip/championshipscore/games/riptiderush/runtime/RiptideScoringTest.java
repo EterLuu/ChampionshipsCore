@@ -14,6 +14,30 @@ class RiptideScoringTest {
     private final RiptideRoundLedger ledger = new RiptideRoundLedger();
 
     @Test
+    void excludedPlayersCannotEarnSurvivalOrWin() {
+        var ledger = new RiptideRoundLedger();
+        var ids =
+                java.util.List.of(
+                        java.util.UUID.randomUUID(),
+                        java.util.UUID.randomUUID(),
+                        java.util.UUID.randomUUID());
+        ledger.start(ids, id -> true);
+        ledger.eliminate(ids.subList(0, 1));
+        ledger.retainEligible(ids.getLast()::equals);
+        assertEquals(java.util.Set.of(ids.getLast()), ledger.flush().keySet());
+        assertEquals(java.util.List.of(ids.getLast()), ledger.winners());
+        assertFalse(ledger.placementBonuses().containsKey(ids.get(1)));
+    }
+
+    @Test
+    void onlyDeathAndDisconnectBypassShieldRegardlessOfMessage() {
+        assertFalse(EliminationCause.FELL_IN_WATER.shieldable());
+        assertFalse(EliminationCause.DISCONNECTED.shieldable());
+        assertTrue(EliminationCause.WRONG_ANSWER.shieldable());
+        assertTrue(EliminationCause.LEFT_BEHIND.shieldable());
+    }
+
+    @Test
     void podiumBonusesCoverSurvivorsTiesEliminationOrderAndEmptyRounds() {
         record Podium(
                 String label,

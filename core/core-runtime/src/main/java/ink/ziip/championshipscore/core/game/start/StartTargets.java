@@ -105,7 +105,7 @@ public final class StartTargets {
                 pool,
                 selection,
                 GameStartRules.topology(game) == GameStartRules.Topology.PAIRED_COPIES
-                        ? Math.ceilDiv(teams, 2)
+                        ? teams / 2
                         : 1);
     }
 }

@@ -112,4 +112,20 @@ public final class SulfurSoccerMatch {
     public boolean playing() {
         return playing;
     }
+
+    boolean lastRegulationTick() {
+        return playing && regulationStarted && regulationTicks == 1;
+    }
+
+    SulfurSoccerSide finalCrossing(
+            org.bukkit.util.BoundingBox right,
+            org.bukkit.util.BoundingBox left,
+            org.bukkit.util.Vector previous,
+            org.bukkit.util.Vector current) {
+        if (!lastRegulationTick()) return null;
+        var defending =
+                ink.ziip.championshipscore.games.sulfursoccer.geometry.SulfurSoccerGeometry
+                        .crossedGoal(right, left, previous, current);
+        return defending != null && enterGoal(defending) ? defending : null;
+    }
 }

@@ -5,15 +5,16 @@ public final class ResourceCleanup {
     private ResourceCleanup() {}
 
     public static void run(Runnable... releases) {
-        RuntimeException first = null;
+        Throwable first = null;
         for (var release : releases) {
             try {
                 release.run();
-            } catch (RuntimeException failure) {
+            } catch (RuntimeException | Error failure) {
                 if (first == null) first = failure;
                 else if (first != failure) first.addSuppressed(failure);
             }
         }
-        if (first != null) throw first;
+        if (first instanceof Error error) throw error;
+        if (first instanceof RuntimeException failure) throw failure;
     }
 }

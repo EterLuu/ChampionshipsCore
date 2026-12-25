@@ -97,33 +97,21 @@ public record AceRaceLine(@NotNull Vector pos1, @NotNull Vector pos2) {
 
     /** Extends the vertical gate down by the requested number of blocks as well as upward. */
     public boolean crossedAtOrAbove(@NotNull Location from, @NotNull Location to, int blocksBelow) {
-        return crossed(from, to, true, Math.max(0, blocksBelow));
+        return crossingProgress(from, to, blocksBelow) >= 0;
     }
 
-    private boolean crossed(
-            @NotNull Location from, @NotNull Location to, boolean extendUpward, int blocksBelow) {
-        if (from.getWorld() != to.getWorld()) return false;
-        double fromNormal = signedNormalDistance(from);
-        double normalMovement = signedNormalDistance(to) - fromNormal;
-        if (Math.abs(normalMovement) <= EPSILON) return false;
-
-        double halfThickness = (runsAlongX() ? maxZ() - minZ() + 1 : maxX() - minX() + 1) / 2.0D;
-        return crossesBoundary(
-                        from,
-                        to,
-                        fromNormal,
-                        normalMovement,
-                        -halfThickness,
-                        extendUpward,
-                        blocksBelow)
-                || crossesBoundary(
-                        from,
-                        to,
-                        fromNormal,
-                        normalMovement,
-                        halfThickness,
-                        extendUpward,
-                        blocksBelow);
+    /** Earliest valid boundary on this trajectory, or -1 for a miss. */
+    public double crossingProgress(Location from, Location to, int blocksBelow) {
+        if (from.getWorld() != to.getWorld()) return -1;
+        double start = signedNormalDistance(from);
+        double movement = signedNormalDistance(to) - start;
+        if (Math.abs(movement) <= EPSILON) return -1;
+        double half = (runsAlongX() ? maxZ() - minZ() + 1 : maxX() - minX() + 1) / 2.0;
+        double entry = Math.copySign(half, -movement);
+        double first = boundaryProgress(from, to, start, movement, entry, blocksBelow);
+        return first >= 0
+                ? first
+                : boundaryProgress(from, to, start, movement, -entry, blocksBelow);
     }
 
     public boolean sameGeometry(@NotNull AceRaceLine other) {
@@ -140,28 +128,30 @@ public record AceRaceLine(@NotNull Vector pos1, @NotNull Vector pos2) {
      * Requiring that intersection to fall along the selected line prevents an endpoint exit from
      * counting.
      */
-    private boolean crossesBoundary(
+    private double boundaryProgress(
             @NotNull Location from,
             @NotNull Location to,
             double fromNormal,
             double normalMovement,
             double boundary,
-            boolean extendUpward,
             int blocksBelow) {
         double progress = (boundary - fromNormal) / normalMovement;
-        if (progress < -EPSILON || progress > 1.0D + EPSILON) return false;
+        if (progress < -EPSILON || progress > 1.0D + EPSILON) return -1;
         double crossingY = from.getY() + (to.getY() - from.getY()) * progress;
         int crossingBlockY = supportingBlockY(crossingY);
-        if (crossingBlockY < minY() - blocksBelow || (!extendUpward && crossingBlockY > maxY()))
-            return false;
+        if (crossingBlockY < minY() - Math.max(0, blocksBelow)) return -1;
 
         double longitudinal =
                 runsAlongX()
                         ? from.getX() + (to.getX() - from.getX()) * progress
                         : from.getZ() + (to.getZ() - from.getZ()) * progress;
-        return runsAlongX()
-                ? longitudinal >= minX() - EPSILON && longitudinal <= maxX() + 1.0D + EPSILON
-                : longitudinal >= minZ() - EPSILON && longitudinal <= maxZ() + 1.0D + EPSILON;
+        boolean inside =
+                runsAlongX()
+                        ? longitudinal >= minX() - EPSILON
+                                && longitudinal <= maxX() + 1.0D + EPSILON
+                        : longitudinal >= minZ() - EPSILON
+                                && longitudinal <= maxZ() + 1.0D + EPSILON;
+        return inside ? Math.clamp(progress, 0D, 1D) : -1;
     }
 
     /** Matches Bukkit's block lookup at a player's feet, including slabs and stairs. */

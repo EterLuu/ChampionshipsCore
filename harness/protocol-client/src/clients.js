@@ -45,6 +45,7 @@ function connect(settings, index, result, state) {
   client.on('error', error => {
     state.lastError = error.message;
     result.errors.push({ name, message: error.message, attempt: state.attempts });
+    if (result.errors.length > 512) result.errors.shift();
   });
   client.once('end', () => {
     if (stableTimer) { clearTimeout(stableTimer); stableTimer = null; }
@@ -196,6 +197,10 @@ async function runClients(settings, signal) {
   const resident = settings.mode === 'resident' && result.windowEndReason === 'control-file';
   const offset = settings.startIndex - (settings.rosterStartIndex ?? settings.startIndex);
   const quitSpacingMs = 300;
+  // Tell the coordinator how long the intentional quit spacing and proxy
+  // close handshake can take before escalating a stalled normal shutdown.
+  settings.onDrain?.(resident ? (offset + states.length) * quitSpacingMs + 3000
+    : settings.suite ? states.length * 65 : 0);
   if (resident && offset > 0) await new Promise(resolve => setTimeout(resolve, offset * quitSpacingMs));
   const draining = [];
   for (const state of states) {
@@ -248,6 +253,9 @@ if (require.main === module) {
           if (process.connected) process.send({ viewers: states.map(viewerSample) });
         }, 100);
         return () => { clearInterval(timer); process.off('message', drive); };
+      };
+      settings.onDrain = drainGraceMs => {
+        if (process.connected) process.send({ drainGraceMs });
       };
       const report = await runClients(settings, controller.signal);
       fs.writeFileSync(settings.report, JSON.stringify(report), { flag: 'wx', mode: 0o600 });

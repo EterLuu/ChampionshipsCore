@@ -75,6 +75,7 @@ class AdaptiveTickGovernor {
       this.baseline = null;
     }
     this.history.push({ ...sample, target, next, at: Date.now() });
+    if (this.history.length > 512) this.history.shift();
     return next;
   }
 

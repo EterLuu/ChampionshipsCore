@@ -31,14 +31,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
@@ -92,31 +90,76 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (controller != null) controller.stop("plugin-disable", false);
+        if (controller != null) controller.disable();
     }
 
     private boolean executeCommand(
             CommandSender sender, Command command, String label, String[] args) {
         if (args.length != 1) return false;
-        return switch (args[0].toLowerCase(java.util.Locale.ROOT)) {
-            case "start" -> {
-                sender.sendMessage(
-                        getConfig()
-                                .getString(
-                                        controller.start() ? "messages.started" : "messages.busy"));
-                yield true;
+        String action = args[0].toLowerCase(java.util.Locale.ROOT);
+        if (!Set.of("start", "stop", "status").contains(action)) return false;
+        getServer()
+                .getGlobalRegionScheduler()
+                .execute(
+                        this,
+                        () -> {
+                            String message =
+                                    switch (action) {
+                                        case "start" ->
+                                                getConfig()
+                                                        .getString(
+                                                                controller.start()
+                                                                        ? "messages.started"
+                                                                        : "messages.busy");
+                                        case "stop" -> {
+                                            controller.stop("command");
+                                            yield getConfig().getString("messages.stopping");
+                                        }
+                                        default -> controller.status();
+                                    };
+                            if (sender instanceof org.bukkit.entity.Player player)
+                                player.getScheduler()
+                                        .execute(this, () -> player.sendMessage(message), null, 1L);
+                            else sender.sendMessage(message);
+                        });
+        return true;
+    }
+
+    /** A ticket is retired exactly once, whether a region executes work or rejects it. */
+    static final class RunWork {
+        private final AtomicInteger outstanding = new AtomicInteger();
+
+        boolean drained() {
+            return outstanding.get() == 0;
+        }
+
+        Runnable claim() {
+            outstanding.incrementAndGet();
+            var once = new AtomicBoolean();
+            return () -> {
+                if (once.compareAndSet(false, true)) outstanding.decrementAndGet();
+            };
+        }
+
+        void dispatch(
+                java.util.function.Consumer<Runnable> schedule,
+                java.util.function.BooleanSupplier valid,
+                Runnable task) {
+            Runnable retire = claim();
+            try {
+                schedule.accept(
+                        () -> {
+                            try {
+                                if (valid.getAsBoolean()) task.run();
+                            } finally {
+                                retire.run();
+                            }
+                        });
+            } catch (RuntimeException rejected) {
+                retire.run();
+                throw rejected;
             }
-            case "stop" -> {
-                controller.stop("command", true);
-                sender.sendMessage(getConfig().getString("messages.stopping"));
-                yield true;
-            }
-            case "status" -> {
-                sender.sendMessage(controller.status());
-                yield true;
-            }
-            default -> false;
-        };
+        }
     }
 
     private static final class ChunkStressController implements Listener {
@@ -163,7 +206,17 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
         private long lastSafetySampleTicks;
         private double safetySchedulerTps;
         private int consecutiveLowTpsSamples;
-        private long runGeneration;
+        private volatile long runGeneration;
+        private final RunWork regionWork = new RunWork();
+
+        private void region(Location location, Runnable task) {
+            long generation = runGeneration;
+            regionWork.dispatch(
+                    work -> plugin.getServer().getRegionScheduler().execute(plugin, location, work),
+                    () -> generation == runGeneration,
+                    task);
+        }
+
         private long entitySpawnSequence;
         private int latestWorldEntities;
         private int maximumWorldEntities;
@@ -178,14 +231,17 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
         }
 
         boolean start() {
-            if (state == State.RUNNING || state == State.STOPPING) return false;
+            if (!plugin.isEnabled()
+                    || state == State.DISABLED
+                    || state == State.RUNNING
+                    || state == State.STOPPING) return false;
             World selected = plugin.getServer().getWorld(settings.worldName());
             if (selected == null) {
                 plugin.getLogger()
                         .severe("Chunk stress world is not loaded: " + settings.worldName());
                 return false;
             }
-            runGeneration++;
+            long generation = ++runGeneration;
             reset(selected);
             StressSettings.Stage first = settings.stages().getFirst();
             activate(first.walkers());
@@ -201,7 +257,13 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
             tickTask =
                     plugin.getServer()
                             .getGlobalRegionScheduler()
-                            .runAtFixedRate(plugin, ignored -> tick(), 1L, 1L);
+                            .runAtFixedRate(
+                                    plugin,
+                                    ignored -> {
+                                        if (generation == runGeneration) tick();
+                                    },
+                                    1L,
+                                    1L);
             plugin.getLogger()
                     .warning(
                             "CHUNK_STRESS START world="
@@ -229,7 +291,14 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
             return true;
         }
 
-        void stop(String reason, boolean writeReport) {
+        // Folia disables off-region. The platform retires tasks and tickets, so no
+        // cleanup completion can be claimed here.
+        void disable() {
+            state = State.DISABLED;
+            runGeneration++;
+        }
+
+        void stop(String reason) {
             if (state != State.RUNNING) return;
             state = State.STOPPING;
             if (tickTask != null) tickTask.cancel();
@@ -241,17 +310,10 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
             sampleSchedulerRate(System.nanoTime());
             String summary = summary(reason);
             plugin.getLogger().warning("CHUNK_STRESS STOP " + summary);
-            if (writeReport) {
+            try {
                 writeReport(summary);
+            } finally {
                 beginBatchedCleanup();
-            } else {
-                // During plugin/server shutdown the scheduler can no longer safely accept cleanup
-                // work.
-                // Entities are non-persistent and Paper removes this plugin's chunk tickets on
-                // disable.
-                managedEntities.clear();
-                tickets.clear();
-                state = State.FINISHED;
             }
         }
 
@@ -556,39 +618,47 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
             completedLoads++;
             if (state != State.RUNNING || !references.containsKey(position)) return;
             Location owner = ownerLocation(position);
-            plugin.getServer()
-                    .getRegionScheduler()
-                    .execute(
-                            plugin,
-                            owner,
-                            () -> {
-                                if (state != State.RUNNING || !references.containsKey(position))
-                                    return;
-                                chunk.addPluginChunkTicket(plugin);
-                                tickets.put(position, chunk);
-                            });
+            region(
+                    owner,
+                    () -> {
+                        if (state != State.RUNNING || !references.containsKey(position)) return;
+                        chunk.addPluginChunkTicket(plugin);
+                        tickets.put(position, chunk);
+                    });
         }
 
         private void scheduleTicketRelease(ChunkPos position) {
+            long generation = runGeneration;
             plugin.getServer()
                     .getGlobalRegionScheduler()
                     .runDelayed(
                             plugin,
                             ignored -> {
-                                if (references.containsKey(position)) return;
-                                Chunk chunk = tickets.remove(position);
+                                if (generation != runGeneration
+                                        || state != State.RUNNING
+                                        || references.containsKey(position)) return;
+                                Chunk chunk = tickets.get(position);
                                 if (chunk != null) removeTicket(position, chunk);
                             },
                             Math.max(1, settings.releaseDelayTicks()));
         }
 
         private void removeTicket(ChunkPos position, Chunk chunk) {
-            plugin.getServer()
-                    .getRegionScheduler()
-                    .execute(
-                            plugin,
-                            ownerLocation(position),
-                            () -> chunk.removePluginChunkTicket(plugin));
+            try {
+                region(
+                        ownerLocation(position),
+                        () -> {
+                            if (references.containsKey(position) || tickets.get(position) != chunk)
+                                return;
+                            chunk.removePluginChunkTicket(plugin);
+                            tickets.remove(position, chunk);
+                            if (state == State.RUNNING
+                                    && references.containsKey(position)
+                                    && pending.add(position)) queue.add(position);
+                        });
+            } catch (RuntimeException rejected) {
+                plugin.getLogger().log(Level.WARNING, "Ticket release deferred", rejected);
+            }
         }
 
         private Location ownerLocation(ChunkPos position) {
@@ -604,7 +674,7 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
             if (System.currentTimeMillis() - stageStartedMillis < stage.durationSeconds() * 1000L)
                 return;
             if (stageIndex + 1 >= settings.stages().size()) {
-                stop("completed", true);
+                stop("completed");
                 return;
             }
             stageIndex++;
@@ -631,15 +701,14 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
         }
 
         private void enforceLimits() {
-            if (completedLoads >= settings.maxCompletedLoads()) stop("max-completed-loads", true);
-            else if (pending.size() > settings.maxPendingRequests())
-                stop("max-pending-requests", true);
+            if (completedLoads >= settings.maxCompletedLoads()) stop("max-completed-loads");
+            else if (pending.size() > settings.maxPendingRequests()) stop("max-pending-requests");
             else if (failedLoads + entitySpawnFailures.get() >= settings.maxFailures())
-                stop("max-failures", true);
+                stop("max-failures");
             else if (consecutiveLowTpsSamples >= settings.lowTpsGraceSamples()) {
-                stop("minimum-scheduler-tps", true);
+                stop("minimum-scheduler-tps");
             } else if (latestFreeDiskBytes < settings.minimumFreeDiskBytes())
-                stop("minimum-free-disk", true);
+                stop("minimum-free-disk");
         }
 
         private void spawnEntitiesForStage() {
@@ -678,61 +747,66 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
             Location owner = new Location(world, blockX + 0.5, world.getMinHeight(), blockZ + 0.5);
             EntityType type = NaturalSpawnPlanner.entityTypeFor(sequence);
             long generation = runGeneration;
+            int stage = stageIndex;
+            var walker = walkers.get(ownerIndex);
+            if (!isWithinNaturalSpawnBand(blockX, blockZ, walker)) return false;
             entitySpawnsInflight.incrementAndGet();
-            plugin.getServer()
-                    .getRegionScheduler()
-                    .execute(
-                            plugin,
-                            owner,
-                            () -> {
-                                try {
-                                    StressSettings.Stage current =
-                                            settings.stages().get(stageIndex);
-                                    if (generation != runGeneration
-                                            || state != State.RUNNING
-                                            || current.targetWorldEntities() <= 0
-                                            || ownerIndex >= current.stationaryWalkers()
-                                            || !isWithinNaturalSpawnBand(
-                                                    blockX, blockZ, walkers.get(ownerIndex))) {
-                                        return;
-                                    }
-                                    int chunkX = blockX >> 4;
-                                    int chunkZ = blockZ >> 4;
-                                    if (!world.isChunkLoaded(chunkX, chunkZ)) return;
-                                    int blockY =
-                                            world.getHighestBlockYAt(
-                                                            blockX,
-                                                            blockZ,
-                                                            HeightMap.MOTION_BLOCKING_NO_LEAVES)
-                                                    + 1;
-                                    Location spawn =
-                                            new Location(world, blockX + 0.5, blockY, blockZ + 0.5);
-                                    Entity entity =
-                                            world.spawnEntity(
-                                                    spawn,
-                                                    type,
-                                                    CreatureSpawnEvent.SpawnReason.NATURAL);
-                                    entity.setPersistent(false);
-                                    entity.setInvulnerable(true);
-                                    if (entity instanceof LivingEntity living) {
-                                        living.setRemoveWhenFarAway(false);
-                                        living.setAI(true);
-                                    }
-                                    managedEntities.put(entity.getUniqueId(), entity);
-                                } catch (RuntimeException error) {
-                                    int failures = entitySpawnFailures.incrementAndGet();
-                                    if (failures <= 5 || failures % 100 == 0) {
-                                        plugin.getLogger()
-                                                .log(
-                                                        Level.WARNING,
-                                                        "Entity stress spawn failed",
-                                                        error);
-                                    }
-                                } finally {
-                                    if (generation == runGeneration)
-                                        entitySpawnsInflight.decrementAndGet();
+            try {
+                region(
+                        owner,
+                        () -> {
+                            try {
+                                if (generation != runGeneration
+                                        || state != State.RUNNING
+                                        || stage != stageIndex) return;
+                                int chunkX = blockX >> 4;
+                                int chunkZ = blockZ >> 4;
+                                if (!world.isChunkLoaded(chunkX, chunkZ)) return;
+                                int blockY =
+                                        world.getHighestBlockYAt(
+                                                        blockX,
+                                                        blockZ,
+                                                        HeightMap.MOTION_BLOCKING_NO_LEAVES)
+                                                + 1;
+                                Location spawn =
+                                        new Location(world, blockX + 0.5, blockY, blockZ + 0.5);
+                                Entity entity =
+                                        world.spawnEntity(
+                                                spawn,
+                                                type,
+                                                CreatureSpawnEvent.SpawnReason.NATURAL);
+                                if (state != State.RUNNING
+                                        || generation != runGeneration
+                                        || stage != stageIndex) {
+                                    entity.remove();
+                                    return;
                                 }
-                            });
+                                managedEntities.put(entity.getUniqueId(), entity);
+                                entity.setPersistent(false);
+                                entity.setInvulnerable(true);
+                                if (entity instanceof LivingEntity living) {
+                                    living.setRemoveWhenFarAway(false);
+                                    living.setAI(true);
+                                }
+
+                            } catch (RuntimeException error) {
+                                int failures = entitySpawnFailures.incrementAndGet();
+                                if (failures <= 5 || failures % 100 == 0) {
+                                    plugin.getLogger()
+                                            .log(
+                                                    Level.WARNING,
+                                                    "Entity stress spawn failed",
+                                                    error);
+                                }
+                            } finally {
+                                if (generation == runGeneration)
+                                    entitySpawnsInflight.decrementAndGet();
+                            }
+                        });
+            } catch (RuntimeException failure) {
+                entitySpawnsInflight.decrementAndGet();
+                throw failure;
+            }
             return true;
         }
 
@@ -746,78 +820,59 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
         }
 
         private void beginBatchedCleanup() {
-            Iterator<Map.Entry<UUID, Entity>> entityIterator =
-                    managedEntities.entrySet().iterator();
-            Iterator<Map.Entry<ChunkPos, Chunk>> ticketIterator = tickets.entrySet().iterator();
-            scheduleCleanupBatch(entityIterator, ticketIterator);
+            long generation = runGeneration;
+            plugin.getServer()
+                    .getGlobalRegionScheduler()
+                    .runDelayed(plugin, ignored -> cleanupBatch(generation), 1L);
         }
 
-        private void scheduleCleanupBatch(
-                Iterator<Map.Entry<UUID, Entity>> entityIterator,
-                Iterator<Map.Entry<ChunkPos, Chunk>> ticketIterator) {
-            plugin.getServer()
-                    .getAsyncScheduler()
-                    .runDelayed(
-                            plugin,
-                            ignored -> {
-                                int entityBudget = 256;
-                                while (entityBudget-- > 0 && entityIterator.hasNext()) {
-                                    Map.Entry<UUID, Entity> entry = entityIterator.next();
-                                    UUID uuid = entry.getKey();
-                                    Entity entity = entry.getValue();
-                                    boolean scheduled =
-                                            entity.getScheduler()
-                                                    .execute(
-                                                            plugin,
-                                                            entity::remove,
-                                                            () ->
-                                                                    managedEntities.remove(
-                                                                            uuid, entity),
-                                                            1L);
-                                    if (!scheduled) managedEntities.remove(uuid, entity);
-                                }
+        private void cleanupBatch(long generation) {
+            if (generation != runGeneration || state != State.STOPPING) return;
+            if (regionWork.drained() && entitySpawnsInflight.get() == 0) {
+                if (managedEntities.isEmpty() && tickets.isEmpty()) {
+                    state = State.FINISHED;
+                    plugin.getLogger()
+                            .info("CHUNK_STRESS CLEANUP managedRemaining=0 ticketsRemaining=0");
+                    return;
+                }
+                managedEntities.entrySet().stream()
+                        .limit(256)
+                        .toList()
+                        .forEach(
+                                entry ->
+                                        removeEntity(generation, entry.getKey(), entry.getValue()));
+                tickets.entrySet().stream()
+                        .limit(256)
+                        .toList()
+                        .forEach(entry -> removeTicket(entry.getKey(), entry.getValue()));
+            }
+            beginBatchedCleanup();
+        }
 
-                                int ticketBudget = 256;
-                                while (ticketBudget-- > 0 && ticketIterator.hasNext()) {
-                                    Map.Entry<ChunkPos, Chunk> entry = ticketIterator.next();
-                                    if (tickets.remove(entry.getKey(), entry.getValue())) {
-                                        removeTicket(entry.getKey(), entry.getValue());
+        private void removeEntity(long generation, UUID id, Entity entity) {
+            Runnable retry = regionWork.claim();
+            Runnable done =
+                    () -> {
+                        if (generation == runGeneration) managedEntities.remove(id, entity);
+                        retry.run();
+                    };
+            try {
+                if (!entity.getScheduler()
+                        .execute(
+                                plugin,
+                                () -> {
+                                    try {
+                                        if (generation == runGeneration) entity.remove();
+                                        done.run();
+                                    } finally {
+                                        retry.run();
                                     }
-                                }
-
-                                if (entityIterator.hasNext() || ticketIterator.hasNext()) {
-                                    scheduleCleanupBatch(entityIterator, ticketIterator);
-                                    return;
-                                }
-                                plugin.getServer()
-                                        .getGlobalRegionScheduler()
-                                        .execute(
-                                                plugin,
-                                                () -> {
-                                                    state = State.FINISHED;
-                                                    plugin.getServer()
-                                                            .getGlobalRegionScheduler()
-                                                            .runDelayed(
-                                                                    plugin,
-                                                                    task ->
-                                                                            plugin.getLogger()
-                                                                                    .info(
-                                                                                            "CHUNK_STRESS"
-                                                                                                + " CLEANUP"
-                                                                                                + " managedRemaining="
-                                                                                                    + managedEntities
-                                                                                                            .size()
-                                                                                                    + " ticketsRemaining="
-                                                                                                    + tickets
-                                                                                                            .size()
-                                                                                                    + " worldEntities="
-                                                                                                    + world
-                                                                                                            .getEntityCount()),
-                                                                    40L);
-                                                });
-                            },
-                            50L,
-                            TimeUnit.MILLISECONDS);
+                                },
+                                done,
+                                1L)) done.run();
+            } catch (RuntimeException rejected) {
+                retry.run();
+            }
         }
 
         @EventHandler
@@ -1021,6 +1076,7 @@ public final class WorldLoadTestPlugin extends JavaPlugin {
             IDLE,
             RUNNING,
             STOPPING,
+            DISABLED,
             FINISHED
         }
 

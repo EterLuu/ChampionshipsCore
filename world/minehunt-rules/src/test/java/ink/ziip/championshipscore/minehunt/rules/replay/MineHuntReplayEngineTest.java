@@ -137,4 +137,16 @@ class MineHuntReplayEngineTest {
         assertTrue(match.death(UUID.randomUUID(), c, 0).isEmpty());
         assertEquals(runners, match.livingRunners());
     }
+
+    @Test
+    void stopPreservesAnObservedVictoryAndFencesLateObservations() {
+        var won = match.dragonSlain(500);
+        assertTrue(won.isPresent());
+        assertEquals(won, match.stop());
+        var other = new MineHuntReplayEngine(runners, hunters);
+        assertTrue(other.stop().isEmpty());
+        assertTrue(other.dragonSlain(501).isEmpty());
+        var last = new MineHuntReplayEngine(Set.of(a), hunters);
+        assertEquals(last.death(a, c, 100), last.stop());
+    }
 }

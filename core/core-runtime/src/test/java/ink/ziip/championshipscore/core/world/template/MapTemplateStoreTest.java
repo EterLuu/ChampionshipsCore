@@ -280,4 +280,23 @@ class MapTemplateStoreTest {
         assertEquals(current, reader.get(5, java.util.concurrent.TimeUnit.SECONDS));
         assertEquals(current, store.readManifest(id).orElseThrow());
     }
+
+    @Test
+    void draftCleanupCannotUndoAnActivatedRevision() throws Exception {
+        var draft = store.draftDir(id);
+        var result =
+                store.publishRevision(
+                        id,
+                        source,
+                        config,
+                        assets,
+                        TemplateConsumptionMode.CONSUMABLE,
+                        World.Environment.NORMAL,
+                        0,
+                        0,
+                        null,
+                        live -> Files.createSymbolicLink(draft, Path.of("invalid-draft")));
+        assertEquals(result, store.readManifest(id).orElseThrow());
+        assertTrue(Files.isSymbolicLink(draft));
+    }
 }

@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.FormalCapacity;
+import ink.ziip.championshipscore.games.frostbiteconquest.geometry.SamplePort;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
@@ -149,5 +150,35 @@ public final class ConquestConfig extends BaseGameConfig {
     public FormalCapacity formalCapacity(int selectedArenas) {
         int teams = Math.min(SPAWN_COUNT, FormalCapacity.distinct(spawnPoints));
         return new FormalCapacity(teams, 4, teams * 4, "spawn-points");
+    }
+
+    public Vector runtimeOffset() {
+        return resolveRuntimeVector(new Vector());
+    }
+
+    public boolean flagshipHarbor() {
+        if (!dualHarborLayout()
+                || areaPos1 == null
+                || areaPos2 == null
+                || !Vector.getMinimum(areaPos1, areaPos2)
+                        .equals(
+                                new Vector(
+                                        SamplePort.MIN_X,
+                                        SamplePort.BASE_Y,
+                                        SamplePort.MIN_Z))
+                || !Vector.getMaximum(areaPos1, areaPos2)
+                        .equals(
+                                new Vector(
+                                        SamplePort.MAX_X, 128, SamplePort.MAX_Z)))
+            return false;
+        for (int i = 0; i < OBJECTIVE_COUNT; i++) {
+            var p = objectives.get(i);
+            var layout = SamplePort.OBJECTIVES.get(i);
+            if (p == null
+                    || p.x() != layout.x() + .5
+                    || p.z() != layout.z() + .5
+                    || p.y() != SamplePort.HARBOR_FLOOR_Y + 1) return false;
+        }
+        return true;
     }
 }

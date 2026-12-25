@@ -136,7 +136,10 @@ public class BuildMartEvents {
                 || !to.getWorld().getName().equals(session.slot().getWorldName())
                 || !session.inside(to)) {
             Location hub = config.getHubPortalPoint();
-            if (hub != null) event.setTo(hub);
+            if (hub != null) {
+                event.setTo(hub);
+                applyFlight(player, config, hub);
+            }
             return;
         }
 
@@ -212,11 +215,15 @@ public class BuildMartEvents {
         }
     }
 
-    private void applyFlight(Player player, BuildMartConfig config, Location to) {
+    void applyFlight(Player player, BuildMartConfig config, Location to) {
         if (session.slot().isManagedSpectator(player) || player.getGameMode() == GameMode.CREATIVE)
             return;
-        boolean inHub = config.isInHub(to);
-        if (inHub) {
+        var team = teamOf(player);
+        Integer seat = team == null ? null : session.seatOf(team);
+        if (seat == null
+                || !config.isInBase(to, seat)
+                || config.isInHub(to)
+                || config.isInJumpPadFlightPath(to)) {
             if (player.getAllowFlight()) {
                 player.setFlying(false);
                 player.setAllowFlight(false);
@@ -366,6 +373,7 @@ public class BuildMartEvents {
      * not create a world drop.
      */
     public void onBreak(BlockBreakEvent event) {
+        if (event.isCancelled()) return;
         if (protectedReference(event.getBlock())) {
             event.setCancelled(true);
             return;
@@ -602,7 +610,7 @@ public class BuildMartEvents {
         events.on(PlayerInteractEvent.class, EventPriority.NORMAL, false, this::onSubmitButton);
         events.on(PlayerInteractEvent.class, EventPriority.HIGH, true, this::onBaseBlockInteract);
         events.on(BlockPlaceEvent.class, EventPriority.NORMAL, true, this::onPlace);
-        events.on(BlockBreakEvent.class, EventPriority.NORMAL, true, this::onBreak);
+        events.on(BlockBreakEvent.class, EventPriority.HIGHEST, true, this::onBreak);
         events.on(BlockBreakEvent.class, EventPriority.MONITOR, true, this::onMaterialBreak);
         events.on(
                 PlayerBucketFillEvent.class,

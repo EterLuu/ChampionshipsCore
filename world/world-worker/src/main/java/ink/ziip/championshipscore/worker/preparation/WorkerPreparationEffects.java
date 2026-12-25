@@ -83,8 +83,8 @@ public final class WorkerPreparationEffects implements WorkerPreparation.Host {
                 current,
                 (player, snapshot) -> {
                     var placement =
-                            destination == null
-                                    ? CompletableFuture.completedFuture(true)
+                            destination == null || destination.getWorld() == null
+                                    ? CompletableFuture.completedFuture(false)
                                     : SpectatorProtocolGateway.teleportAsync(
                                             plugin, player, destination);
                     session.recovery()
@@ -93,7 +93,10 @@ public final class WorkerPreparationEffects implements WorkerPreparation.Host {
                                     snapshot,
                                     placement,
                                     current,
-                                    () -> action.accept(player, snapshot))
+                                    () -> {
+                                        if (player.getWorld() == destination.getWorld())
+                                            action.accept(player, snapshot);
+                                    })
                             .exceptionally(
                                     error -> {
                                         plugin.getLogger()

@@ -6,6 +6,25 @@ import java.util.*;
 
 /** One index for the process. Changes are serialized independently from player and world IO. */
 final class WorkerMatchIndex {
+    private final LinkedHashMap<UUID, Long> revoked = new LinkedHashMap<>();
+
+    synchronized void revoke(Set<UUID> ids) {
+        long until = System.nanoTime() + java.util.concurrent.TimeUnit.MINUTES.toNanos(10);
+        for (var id : ids) {
+            revoked.remove(id);
+            revoked.put(id, until);
+        }
+        while (revoked.size() > 4096) revoked.pollFirstEntry();
+    }
+
+    synchronized boolean revoked(UUID id) {
+        var until = revoked.get(id);
+        if (until == null) return false;
+        if (until - System.nanoTime() > 0) return true;
+        revoked.remove(id);
+        return false;
+    }
+
     private final Map<UUID, WorkerMatchSession> matches = new HashMap<>();
     private final Map<UUID, WorkerMatchSession> players = new HashMap<>();
     private final Map<UUID, WorkerMatchSession> worlds = new HashMap<>();

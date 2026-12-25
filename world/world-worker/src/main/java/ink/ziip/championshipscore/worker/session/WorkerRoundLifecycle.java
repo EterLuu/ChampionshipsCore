@@ -121,7 +121,8 @@ public final class WorkerRoundLifecycle {
             java.util.function.Supplier<Settlement> decide, String reason) {
         Settlement outcome;
         synchronized (host) {
-            if (host.state().terminal()) return CompletableFuture.completedFuture(true);
+            if (host.state().terminal() || host.state() == MatchState.SETTLING)
+                return CompletableFuture.completedFuture(true);
             if (host.released() || host.state() != MatchState.RUNNING)
                 return CompletableFuture.completedFuture(false);
             outcome = decide.get();
@@ -158,6 +159,7 @@ public final class WorkerRoundLifecycle {
                     && (!host.testRun() || !host.participants().revoke(disconnectPlayers)))
                 return CompletableFuture.failedFuture(
                         new IllegalArgumentException("invalid test disconnect roster"));
+            if (!disconnectPlayers.isEmpty()) host.rememberRevocations(disconnectPlayers);
             terminal = host.state().terminal();
             if (!terminal) host.transitionTo(MatchState.ABORTED);
         }

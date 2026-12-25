@@ -280,9 +280,11 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
             return CoreMessages.formatAdminError(
                     MapEditorMessages.MAP_EDITOR_STEP_SERIAL_NUMBER_BETWEEN.replace(
                             "%max%", String.valueOf(keys.size())));
+        var before = List.copyOf(keys);
         String moved = keys.remove(index);
         keys.add(newOrder - 1, moved);
         renumber(root, keys);
+        remap(cfg(session.getTarget()), before, keys);
         session.markDirty();
         reload(session);
         return CoreMessages.formatAdminSuccess(
@@ -293,6 +295,7 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
     @Override
     public String listClear(PrepareSession session, Player player) {
         var root = cfg(session.getTarget()).ensureProgressPoints();
+        remap(cfg(session.getTarget()), orderedKeys(root), List.of());
         for (var key : orderedKeys(root)) root.set(key, null);
         session.markDirty();
         reload(session);
@@ -305,9 +308,11 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
         ConfigurationSection root = cfg(session.getTarget()).ensureProgressPoints();
         List<String> keys = orderedKeys(root);
         if (index < 0 || index >= keys.size()) return null;
+        var before = List.copyOf(keys);
         root.set(keys.get(index), null);
         keys.remove(index);
         renumber(root, keys);
+        remap(cfg(session.getTarget()), before, keys);
         session.markDirty();
         reload(session);
         return CoreMessages.formatAdminSuccess(
@@ -394,4 +399,17 @@ public final class AceRaceProgressPointListStep extends PrepareStep {
     }
 
     private record Gate(@NotNull Vector pos1, @NotNull Vector pos2) {}
+
+    static void remap(AceRaceConfig config, List<String> before, List<String> after) {
+        config.ensureRespawnProgressPoints()
+                .replaceAll(
+                        binding -> {
+                            if (binding == null || binding < 0) return binding;
+                            int next =
+                                    binding < before.size()
+                                            ? after.indexOf(before.get(binding))
+                                            : -1;
+                            return next < 0 ? -2 : next;
+                        });
+    }
 }

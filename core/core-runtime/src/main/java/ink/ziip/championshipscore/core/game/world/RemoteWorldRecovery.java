@@ -87,7 +87,26 @@ public final class RemoteWorldRecovery implements AutoCloseable {
                                     var orphan =
                                             orphans.get(
                                                     new Key(envelope.matchId(), envelope.epoch()));
-                                    if (orphan == null) return handler.apply(envelope);
+                                    if (orphan == null) {
+                                        var event = envelope.event();
+                                        return RemoteWorldInbox.dispatch(
+                                                event,
+                                                () ->
+                                                        plugin.getDatabaseManager()
+                                                                .submit(
+                                                                        () -> {
+                                                                            if (!store
+                                                                                    .reconcileTerminal(
+                                                                                            event))
+                                                                                throw new java.sql
+                                                                                        .SQLNonTransientException(
+                                                                                        "Rejected"
+                                                                                            + " terminal"
+                                                                                            + " reconciliation");
+                                                                            return null;
+                                                                        }),
+                                                () -> handler.apply(envelope));
+                                    }
                                     if (!orphan.route().equals(route))
                                         return CompletableFuture.completedFuture(
                                                 DeliveryDisposition.DEAD_LETTER);

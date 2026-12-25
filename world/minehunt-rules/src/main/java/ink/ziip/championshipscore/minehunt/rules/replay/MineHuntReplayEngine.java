@@ -13,6 +13,13 @@ public final class MineHuntReplayEngine {
     private final Set<UUID> hunters;
     private final Map<UUID, Stats> stats = new HashMap<>();
     private MineHuntSettlement result;
+    private boolean stopped;
+
+    /** Linearize a normal stop with the last region observation. */
+    public synchronized Optional<MineHuntSettlement> stop() {
+        stopped = true;
+        return Optional.ofNullable(result);
+    }
 
     public MineHuntReplayEngine(Set<UUID> runners, Set<UUID> hunters) {
         if (runners.isEmpty() || hunters.isEmpty() || !Collections.disjoint(runners, hunters))
@@ -47,7 +54,7 @@ public final class MineHuntReplayEngine {
 
     public synchronized Optional<MineHuntSettlement> death(
             UUID victim, UUID killer, long elapsedMillis) {
-        if (result != null || !alive(victim)) return Optional.empty();
+        if (stopped || result != null || !alive(victim)) return Optional.empty();
         validateTime(elapsedMillis);
         if (hunters.contains(victim)) {
             if (runners.contains(killer)) {
@@ -79,13 +86,13 @@ public final class MineHuntReplayEngine {
 
     public synchronized Optional<MineHuntSettlement> disconnectTimeout(
             UUID id, long elapsedMillis) {
-        if (result != null || !alive(id)) return Optional.empty();
+        if (stopped || result != null || !alive(id)) return Optional.empty();
         validateTime(elapsedMillis);
         return eliminate(id, Elimination.DISCONNECT_TIMEOUT, null, elapsedMillis);
     }
 
     public synchronized Optional<MineHuntSettlement> forfeit(UUID id, long elapsedMillis) {
-        if (result != null || !alive(id)) return Optional.empty();
+        if (stopped || result != null || !alive(id)) return Optional.empty();
         validateTime(elapsedMillis);
         return eliminate(id, Elimination.FORFEIT, null, elapsedMillis);
     }
@@ -111,7 +118,7 @@ public final class MineHuntReplayEngine {
     }
 
     public synchronized Optional<MineHuntSettlement> dragonSlain(long elapsedMillis) {
-        if (result != null) return Optional.empty();
+        if (stopped || result != null) return Optional.empty();
         validateTime(elapsedMillis);
         return finish(MineHuntRole.RUNNER, MineHuntWinReason.DRAGON_SLAIN, elapsedMillis);
     }

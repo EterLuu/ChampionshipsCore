@@ -136,11 +136,16 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         if (slot.isDisposed() || stage() == GameStageEnum.WAITING || stage() == GameStageEnum.END)
             return;
         cleanupRoundEntities();
+        roundPoint = null;
+        arrows.beginRound();
         platform.startRound();
         shotsThisRound = 0;
         seats.startRound();
         recovery.resetParticipants();
-        teleportTeamsToRoundSpawns();
+        if (!teleportTeamsToRoundSpawns()) {
+            abortAndReset();
+            return;
+        }
         startFinalCountdown(
                 countdownSeconds,
                 DodgeboltMessages.DODGEBOLT_GAME_START_SOON_TITLE,
@@ -400,7 +405,19 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         for (UUID uuid : seats.alive()) {
             Player player = Bukkit.getPlayer(uuid);
             Location location = pauseLocations.get(uuid);
-            if (player != null && location != null) player.teleport(location);
+            if (player == null || !place(player, location)) return false;
+        }
+        for (UUID id : seats.alive()) {
+            var player = Bukkit.getPlayer(id);
+            if (player == null
+                    || !player.isOnline()
+                    || player.isDead()
+                    || !isGameplayParticipant(player)
+                    || !inside(player.getLocation())
+                    || !inOwnArea(player, player.getLocation())) return false;
+            player.setGameMode(GameMode.SURVIVAL);
+            player.setCollidable(true);
+            if (!player.getInventory().contains(Material.BOW)) arrows.giveBow(player);
         }
         for (Flight flight : flights.values()) {
             flight.arrow.setGravity(true);
@@ -422,6 +439,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
                 && stage() != GameStageEnum.COUNTDOWN
                 && stage() != GameStageEnum.STOPPING) return false;
         cancelRoundTasks();
+        rollbackRound();
         paused = false;
         intermission();
         audience.message(DodgeboltMessages.DODGEBOLT_ROUND_RESTARTED);
@@ -455,6 +473,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     private void finishRound(DodgeboltSide winner) {
         if (stage() != GameStageEnum.PROGRESS) return;
         cleanupRoundEntities();
+        roundPoint = winner;
         if (winner == DodgeboltSide.RIGHT) rightWins++;
         else leftWins++;
         ChampionshipTeam winningTeam = teamOf(winner);
@@ -691,13 +710,13 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
         return seats.ids().stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList();
     }
 
-    private void teleportTeamsToRoundSpawns() {
-        teleportTeam(DodgeboltSide.RIGHT, config.getRightSpawnPoints());
-        teleportTeam(DodgeboltSide.LEFT, config.getLeftSpawnPoints());
+    private boolean teleportTeamsToRoundSpawns() {
+        return teleportTeam(DodgeboltSide.RIGHT, config.uniqueSpawns(true))
+                && teleportTeam(DodgeboltSide.LEFT, config.uniqueSpawns(false));
     }
 
-    private void teleportTeam(DodgeboltSide side, List<ConfiguredLocation> spawns) {
-        if (spawns == null || spawns.isEmpty()) return;
+    private boolean teleportTeam(DodgeboltSide side, List<ConfiguredLocation> spawns) {
+        if (spawns.isEmpty()) return false;
         int index = 0;
         for (Player player : onlineParticipants()) {
             if (sideOf(player) != side) continue;
@@ -706,33 +725,36 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
             Location destination =
                     TeleportPositions.getCollisionSafeTeleportLocation(
                             spawn, spawnIndex / spawns.size());
+            var ready = new java.util.concurrent.atomic.AtomicBoolean();
             respawns.restore(
                     player,
-                    () -> player.teleport(destination),
+                    () -> place(player, destination),
                     GameMode.SURVIVAL,
                     () -> {
                         player.setCollidable(true);
                         if (isAlive(player)) arrows.giveBow(player);
+                        ready.set(true);
                     });
+            if (!ready.get()) return false;
         }
+        return true;
     }
 
-    public void teleportParticipant(Player player) {
+    public boolean teleportParticipant(Player player) {
         if (slot.isIntroductionPhase() && config.getIntroductionSpawnPoint() != null) {
-            player.teleport(config.getIntroductionSpawnPoint());
-            return;
+            return player.teleport(config.getIntroductionSpawnPoint());
         }
         DodgeboltSide side = sideOf(player);
         if (side == null) {
-            player.teleport(spectatorSpawn());
-            return;
+            return player.teleport(spectatorSpawn());
         }
         List<ConfiguredLocation> spawns =
                 side == DodgeboltSide.RIGHT
-                        ? config.getRightSpawnPoints()
-                        : config.getLeftSpawnPoints();
-        if (spawns != null && !spawns.isEmpty())
-            player.teleport(config.runtimePoint(spawns.getFirst()));
+                        ? config.uniqueSpawns(true)
+                        : config.uniqueSpawns(false);
+        return spawns != null
+                && !spawns.isEmpty()
+                && player.teleport(config.runtimePoint(spawns.getFirst()));
     }
 
     private static void cancelTask(@Nullable RoundTasks.Handle task) {
@@ -748,11 +770,11 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     @Override
     public void handlePlayerJoin(@NotNull Player player) {
         if (slot.notAreaPlayer(player)) return;
+        arrows.purge(player);
         if (stage() == GameStageEnum.PROGRESS) {
             if (isAlive(player)) {
                 Location saved = pauseLocations.get(player.getUniqueId());
-                if (saved != null) player.teleport(saved);
-                else teleportParticipant(player);
+                if (!place(player, saved)) return;
                 player.setGameMode(GameMode.SURVIVAL);
                 player.setCollidable(true);
                 arrows.giveBow(player);
@@ -762,7 +784,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
             return;
         }
         if (stage() == GameStageEnum.PREPARATION || stage() == GameStageEnum.COUNTDOWN) {
-            teleportParticipant(player);
+            if (!place(player, null)) return;
             if (stage() == GameStageEnum.COUNTDOWN && isAlive(player)) arrows.giveBow(player);
             player.setGameMode(
                     stage() == GameStageEnum.COUNTDOWN ? GameMode.SURVIVAL : GameMode.ADVENTURE);
@@ -846,5 +868,20 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     @Override
     public boolean inside(Location location) {
         return location != null && !outside(location);
+    }
+
+    private DodgeboltSide roundPoint;
+
+    void rollbackRound() {
+        if (roundPoint == DodgeboltSide.RIGHT) rightWins--;
+        if (roundPoint == DodgeboltSide.LEFT) leftWins--;
+        roundPoint = null;
+        champion = null;
+    }
+
+    private boolean place(Player player, Location saved) {
+        return (saved == null ? teleportParticipant(player) : player.teleport(saved))
+                && inside(player.getLocation())
+                && inOwnArea(player, player.getLocation());
     }
 }

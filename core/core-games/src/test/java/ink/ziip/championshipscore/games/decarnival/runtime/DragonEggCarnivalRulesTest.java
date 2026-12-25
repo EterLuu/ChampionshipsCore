@@ -160,4 +160,22 @@ class DragonEggCarnivalRulesTest {
                 thresholds,
                 DragonEggCarnivalSession.crossedDragonDamageThresholds(before, after, maxHealth));
     }
+
+    @Test
+    void onlyVanillaAdvancementsReachVictory() {
+        var area = mock(DragonEggCarnivalSession.class, RETURNS_DEEP_STUBS);
+        var events = new DragonEggCarnivalEvents(area);
+        var event =
+                mock(org.bukkit.event.player.PlayerAdvancementDoneEvent.class, RETURNS_DEEP_STUBS);
+        var player = mock(Player.class);
+        when(event.getPlayer()).thenReturn(player);
+        when(event.getAdvancement().getKey())
+                .thenReturn(
+                        new org.bukkit.NamespacedKey("custom", "end/dragon_egg"),
+                        org.bukkit.NamespacedKey.minecraft("end/dragon_egg"));
+        events.onAdvancement(event);
+        verify(area, never()).recordAdvancement(any(), any());
+        events.onAdvancement(event);
+        verify(area).recordAdvancement(player, "end/dragon_egg");
+    }
 }

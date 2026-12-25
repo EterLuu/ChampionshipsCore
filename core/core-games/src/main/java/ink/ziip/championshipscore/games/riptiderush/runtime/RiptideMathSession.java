@@ -146,8 +146,8 @@ final class RiptideMathSession {
                 }
             }
         }
-        area.eliminateBatch(wrong, RiptideRushMessages.RIPTIDE_RUSH_REASON_WRONG_ANSWER, true);
-        area.eliminateBatch(outside, RiptideRushMessages.RIPTIDE_RUSH_REASON_MISSED_GATE, true);
+        area.eliminateBatch(wrong, EliminationCause.WRONG_ANSWER, true);
+        area.eliminateBatch(outside, EliminationCause.MISSED_GATE, true);
     }
 
     void preview(int completedSteps, double speed, boolean sideSweepImminent) {

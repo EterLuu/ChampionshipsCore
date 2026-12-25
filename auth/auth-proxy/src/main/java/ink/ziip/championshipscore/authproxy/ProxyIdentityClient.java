@@ -1,12 +1,18 @@
 package ink.ziip.championshipscore.authproxy;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.type.LogicalType;
 
 import ink.ziip.championshipscore.auth.AuthIdentity;
 import ink.ziip.championshipscore.auth.BotLoginPolicy;
 import ink.ziip.championshipscore.auth.SignedRequests;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -26,7 +32,21 @@ final class ProxyIdentityClient implements AutoCloseable {
     private final HttpClient client;
     private final SignedRequests requests;
     private final ObjectMapper mapper =
-            new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+            JsonMapper.builder()
+                    .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
+                    .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .withCoercionConfig(
+                            LogicalType.Textual,
+                            config ->
+                                    config.setCoercion(
+                                                    CoercionInputShape.Integer, CoercionAction.Fail)
+                                            .setCoercion(
+                                                    CoercionInputShape.Float, CoercionAction.Fail)
+                                            .setCoercion(
+                                                    CoercionInputShape.Boolean,
+                                                    CoercionAction.Fail))
+                    .build();
 
     ProxyIdentityClient(
             String baseUrl,
@@ -74,11 +94,18 @@ final class ProxyIdentityClient implements AutoCloseable {
     }
 
     private <T> T send(HttpRequest request, Class<T> responseType) throws Exception {
-        HttpResponse<String> response =
-                client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response;
+        try {
+            response =
+                    client.send(
+                            request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (IOException failure) {
+            throw new TransportException(failure);
+        }
         if (response.statusCode() != 200)
             throw new BridgeHttpException(response.statusCode(), errorCode(response.body()));
         T profile = mapper.readValue(response.body(), responseType);
+        if (profile == null) throw new IllegalStateException("Empty bridge response");
         if (profile instanceof LoginProfile loginProfile) validateLoginProfile(loginProfile);
         return profile;
     }
@@ -93,13 +120,13 @@ final class ProxyIdentityClient implements AutoCloseable {
         if ("ALLOWED".equals(profile.status)) {
             if (profile.uuid == null)
                 throw new IllegalStateException("Allowed login profile omitted UUID");
-            AuthIdentity.parseUuid(profile.uuid, "login profile UUID");
+            profile.uuid = AuthIdentity.parseUuid(profile.uuid, "login profile UUID").toString();
         }
         if (Boolean.TRUE.equals(profile.bot)) {
             if (profile.allowedCidrs == null)
                 throw new IllegalStateException("Bot login profile omitted CIDR policy");
             // Parse now so malformed trusted metadata cannot poison the durable fallback cache.
-            BotLoginPolicy.of("autobot", profile.allowedCidrs);
+            profile.allowedCidrs = BotLoginPolicy.compiledCidrs(profile.allowedCidrs);
         }
     }
 
@@ -113,10 +140,16 @@ final class ProxyIdentityClient implements AutoCloseable {
         }
     }
 
+    static final class TransportException extends IOException {
+        TransportException(IOException failure) {
+            super("Bridge request failed", failure);
+        }
+    }
+
     static boolean isServiceUnavailable(Throwable failure) {
         Throwable current = failure;
         while (current != null) {
-            if (current instanceof java.io.IOException) return true;
+            if (current instanceof TransportException) return true;
             if (current instanceof BridgeHttpException http
                     && (http.statusCode == 429 || http.statusCode >= 500)) return true;
             current = current.getCause();
@@ -154,6 +187,10 @@ final class ProxyIdentityClient implements AutoCloseable {
     }
 
     static final class ProxyChange {
+        String effectiveStatus() {
+            return status == null ? operation : status;
+        }
+
         public String operation;
         public String authmeUsername;
         public String previousUsername;

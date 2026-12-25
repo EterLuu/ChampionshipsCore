@@ -14,7 +14,6 @@ import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGatewa
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.telemetry.TestTelemetryChannel;
 import ink.ziip.championshipscore.platform.bukkit.text.ChatMessageText;
-import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.platform.bukkit.text.TeamChatCommandParser;
 import ink.ziip.championshipscore.protocol.MatchState;
 import ink.ziip.championshipscore.protocol.bingo.BingoEventTrigger;
@@ -93,6 +92,15 @@ public final class WorkerListener implements BingoObjectiveListener {
     private final Plugin plugin;
     private final java.util.concurrent.ConcurrentMap<UUID, Player> reviving =
             new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentMap<UUID, ChatMessageText.Sender> chat =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    public void refreshChat(Player player) {
+        if (!PlayerStateService.connected(player)) return;
+        var id = player.getUniqueId();
+        chat.put(id, ChatMessageText.capture(player, registry.playerPresentation(id)));
+    }
+
     private final NamespacedKey cardKey;
     private final WorkerMatchRegistry registry;
     private final PlatformScheduler scheduler;
@@ -126,6 +134,7 @@ public final class WorkerListener implements BingoObjectiveListener {
         event.joinMessage(null);
         var player = event.getPlayer();
         UUID id = player.getUniqueId();
+        refreshChat(player);
         reviving.remove(id);
         if (PlayerStateService.needsRespawn(player)) {
             reviving.put(id, player);
@@ -185,6 +194,9 @@ public final class WorkerListener implements BingoObjectiveListener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuit(PlayerQuitEvent event) {
         reviving.remove(event.getPlayer().getUniqueId(), event.getPlayer());
+        chat.computeIfPresent(
+                event.getPlayer().getUniqueId(),
+                (id, prior) -> prior.connection() == event.getPlayer() ? null : prior);
         event.quitMessage(null);
         registry.onQuit(event.getPlayer());
     }
@@ -202,11 +214,12 @@ public final class WorkerListener implements BingoObjectiveListener {
                         target ->
                                 target instanceof Player viewer
                                         && registry.session(viewer.getUniqueId()) != sender);
-        PlayerPresentation presentation = registry.playerPresentation(player.getUniqueId());
-        event.renderer(
-                (source, sourceDisplayName, message, viewer) ->
-                        presentation.chatLine(
-                                player.getName(), ChatMessageText.format(player, message)));
+        var cached = chat.get(player.getUniqueId());
+        if (cached == null || cached.connection() != player) {
+            event.setCancelled(true);
+            return;
+        }
+        event.renderer((source, display, message, viewer) -> cached.line(message));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -744,6 +757,8 @@ public final class WorkerListener implements BingoObjectiveListener {
         if (!(event.getEntity() instanceof Player victim)) return;
         UUID attacker = attackerId(event.getDamager());
         if (attacker != null
+                && !attacker.equals(victim.getUniqueId())
+                && registry.bingo(victim.getUniqueId()) != null
                 && registry.isRunningPlayer(victim.getUniqueId())
                 && registry.sameTeam(attacker, victim.getUniqueId())) {
             event.setCancelled(true);
@@ -754,12 +769,12 @@ public final class WorkerListener implements BingoObjectiveListener {
     public void onPotionSplash(PotionSplashEvent event) {
         UUID thrower = shooterId(event.getPotion().getShooter());
         if (thrower == null || !registry.isRunningPlayer(thrower)) return;
-        event.getAffectedEntities()
-                .removeIf(
-                        entity ->
-                                entity instanceof Player victim
-                                        && !victim.getUniqueId().equals(thrower)
-                                        && registry.sameTeam(thrower, victim.getUniqueId()));
+        for (var entity : event.getAffectedEntities()) {
+            if (entity instanceof Player victim
+                    && !victim.getUniqueId().equals(thrower)
+                    && registry.sameTeam(thrower, victim.getUniqueId()))
+                event.setIntensity(victim, 0.0);
+        }
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)

@@ -99,6 +99,10 @@ public final class WorkerSpectators {
         if (role == null
                 || !cleanup.apply(player, role, () -> SpectatorStateService.apply(player, true)))
             return false;
+        if (!SpectatorStateService.isSpectatorMode(player.getGameMode())) {
+            cleanup.claim(player, role, false);
+            return false;
+        }
         if (plugin instanceof WorldWorkerPlugin worker && worker.playerPackets() != null)
             worker.playerPackets().refreshSpectatorScope(player);
         return true;

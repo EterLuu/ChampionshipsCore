@@ -96,8 +96,12 @@ final class FeastLesson implements AutoCloseable {
      * Gives a cook a clean lesson kitchen: survival for harvesting, empty inventory plus the normal
      * tools, and a place at their own team's kitchen spawn.
      */
-    void admit(Player player) {
-        if (!current() || !admissible(player)) return;
+    boolean admit(Player player) {
+        if (!current()
+                || !admissible(player)
+                || !area.spawn(player)
+                || !current()
+                || !admissible(player)) return false;
         connections.put(player.getUniqueId(), player.getEntityId());
         player.setFlying(false);
         player.setAllowFlight(false);
@@ -107,10 +111,10 @@ final class FeastLesson implements AutoCloseable {
         player.getInventory().clear();
         for (var effect : player.getActivePotionEffects())
             player.removePotionEffect(effect.getType());
-        area.spawn(player);
         // After the teleport: leaving a world can restore the game mode its protection imposed.
         player.setGameMode(GameMode.SURVIVAL);
         area.equip(player);
+        return true;
     }
 
     @Override

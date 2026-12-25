@@ -48,6 +48,21 @@ import java.util.logging.Level;
 class ParkourWarriorMovementTest {
 
     @Test
+    void suddenDeathBonusClearReturnsAliveAndCanContinue() throws Exception {
+        try (var f = new Fixture(directory)) {
+            set(f.area, "suddenDeath", true);
+            f.move(10);
+            f.move(13);
+            assertFalse(f.progress.terminal());
+            assertEquals(List.of(f.branch.getSpawn()), f.runner.teleports);
+            f.move(0);
+            f.move(1);
+            assertEquals(0, f.progress.reached(f.main));
+            assertEquals(0, f.slot.ends);
+        }
+    }
+
+    @Test
     void previewIsReadOnlyAndDailyTimeoutStillHalvesTheFinalSnapshot() throws Exception {
         try (var f = new Fixture(directory)) {
             gameMode(f.slot, GameRunMode.DAILY);

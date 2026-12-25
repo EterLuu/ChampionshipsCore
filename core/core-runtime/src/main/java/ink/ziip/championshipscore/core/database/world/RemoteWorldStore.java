@@ -224,7 +224,14 @@ public final class RemoteWorldStore {
      * sequence gaps. A repeated confirmation is successful even if the commit response was lost.
      */
     public boolean reconcileRelease(MatchEvent event) throws SQLException {
-        if (!MatchMessages.validRelease(event)) return false;
+        return MatchMessages.validRelease(event) && reconcileTerminal(event);
+    }
+
+    /** An already failed live match may only advance to abort or a proven release. */
+    public boolean reconcileTerminal(MatchEvent event) throws SQLException {
+        boolean release =
+                event.type() == MatchEventType.RELEASED && MatchMessages.validRelease(event);
+        if (!release && event.type() != MatchEventType.ABORTED) return false;
         return write(
                 event.matchId(),
                 event.epoch(),
@@ -232,11 +239,11 @@ public final class RemoteWorldStore {
                 (connection, match) -> {
                     if (event.gameType() != match.game()) return false;
                     if (match.released() || event.seq() <= match.seq())
-                        return match.released()
+                        return match.released() == release
                                 && event.seq() == match.seq()
                                 && committed(connection, event);
                     insertEvent(connection, event);
-                    match.save(connection, MatchState.ABORTED, event.seq(), true);
+                    match.save(connection, MatchState.ABORTED, event.seq(), release);
                     return true;
                 });
     }

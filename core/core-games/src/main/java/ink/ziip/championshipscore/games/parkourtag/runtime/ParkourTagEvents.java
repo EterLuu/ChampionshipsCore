@@ -161,13 +161,15 @@ record ParkourTagEvents(ParkourTagSession session) {
                 || event.getAction() == Action.RIGHT_CLICK_AIR) {
             ItemStack mainHandItem = player.getInventory().getItemInMainHand();
             ItemStack offHandItem = player.getInventory().getItemInOffHand();
-            if (mainHandItem.getType() == Material.FEATHER
-                    || offHandItem.getType() == Material.FEATHER) {
+            if ((mainHandItem.getType() == Material.FEATHER
+                            || offHandItem.getType() == Material.FEATHER)
+                    && session.currentMatch() != null
+                    && session.currentMatch().useFeather(player.getUniqueId())) {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 120, 1));
                 player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.8F, 1.35F);
                 player.sendMessage(ParkourTagMessages.PARKOUR_TAG_KITS_USE_FEATHER);
-                mainHandItem.setAmount(0);
-                offHandItem.setAmount(0);
+                if (mainHandItem.getType() == Material.FEATHER) mainHandItem.setAmount(0);
+                if (offHandItem.getType() == Material.FEATHER) offHandItem.setAmount(0);
             }
         }
 

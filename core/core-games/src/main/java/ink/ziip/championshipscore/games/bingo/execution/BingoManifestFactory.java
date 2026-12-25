@@ -110,7 +110,7 @@ public final class BingoManifestFactory {
             // uses
             // a compact match-local namespace so those teams never need a persisted database ID.
             int protocolTeamId = BingoTeamAdapter.scoringId(team, teamIndex);
-            List<UUID> members = team.getMembers().stream().sorted().toList();
+            List<UUID> members = BingoTeamAdapter.canonicalMembers(team);
             double teamPoints =
                     runMode == GameRunMode.EVENT ? plugin.getRankManager().getTeamPoints(team) : 0D;
             String displayName =

@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.frostbiteconquest.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.games.frostbiteconquest.mechanics.ConquestWorks;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.HighlightKind;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestSupply;
@@ -311,8 +310,7 @@ final class ConquestPowerUps {
         Block below = target.getRelative(0, -1, 0);
         Material belowType = below.getType();
         boolean engineeringSpan =
-                area.dualHarborLayout()
-                        && ConquestWorks.isEngineeringColumn(target.getX(), target.getZ());
+                area.works != null && area.works.engineeringColumn(target.getX(), target.getZ());
         if (!p.isOnGround()
                 || engineeringSpan
                 || !passableAir(target)
@@ -418,7 +416,6 @@ final class ConquestPowerUps {
 
         Location origin = p.getLocation().clone();
         Location dest = fire.warpDestination(origin.getYaw(), origin.getPitch());
-        removeSpawnfire(p.getUniqueId());
         if (!p.teleport(dest)) {
             return false;
         }
@@ -426,6 +423,7 @@ final class ConquestPowerUps {
                 p.getUniqueId(), area.tick, ConquestRound.CAMPFIRE_HEAT_TICKS)) {
             return false;
         }
+        removeSpawnfire(p.getUniqueId());
         new NearbyParticles(origin).emit(Particle.FLAME, 0.8, 22, 0.35, 0.5, 0.35, 0.04);
         p.setFallDistance(0);
         area.restoreAfterThaw(p);

@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.authproxy;
 
 import ink.ziip.championshipscore.auth.AuthIdentity;
+import ink.ziip.championshipscore.auth.BotLoginPolicy;
 
 import java.io.File;
 import java.io.IOException;
@@ -52,6 +53,10 @@ final class ProxyAccessState implements AutoCloseable {
                     Thread.ofPlatform().daemon().name("cc-auth-proxy-state-writer").factory());
     private final long delayMillis;
     private volatile State state;
+    private final Map<String, Long> generations = new HashMap<>();
+    private long revision;
+    private long snapshotGeneration;
+    private long maintenanceGeneration;
     private ScheduledFuture<?> pending;
     private boolean dirty;
     private boolean closed;
@@ -94,6 +99,40 @@ final class ProxyAccessState implements AutoCloseable {
                 cached.status(), cached.uuid(), null, null, cached.bot(), cached.allowedCidrs());
     }
 
+    ProxyIdentityClient.LoginProfile offlineProfile(
+            String username, Duration maxStale, BotLoginPolicy policy) {
+        synchronized (mutations) {
+            ensureOpen();
+            var cached = cachedProfile(username, maxStale, Instant.now());
+            if (cached == null || Boolean.TRUE.equals(cached.bot) || policy.isBot(username))
+                return null;
+            return cached;
+        }
+    }
+
+    record Generation(long account, long maintenance) {}
+
+    Generation generation(String username) {
+        synchronized (mutations) {
+            String key = AuthIdentity.normalizeUsername(username);
+            return new Generation(
+                    generations.getOrDefault(key, snapshotGeneration), maintenanceGeneration);
+        }
+    }
+
+    boolean acceptLookup(
+            String username,
+            Generation started,
+            ProxyIdentityClient.LoginProfile live,
+            boolean cacheEnabled) {
+        synchronized (mutations) {
+            ensureOpen();
+            if (!started.equals(generation(username))) return false;
+            if (cacheEnabled) recordLiveProfile(username, live, Instant.now());
+            return true;
+        }
+    }
+
     void recordLiveProfile(String username, ProxyIdentityClient.LoginProfile live, Instant now) {
         String key = AuthIdentity.normalizeUsername(username);
         String status = requireStatus(live.status);
@@ -112,8 +151,11 @@ final class ProxyAccessState implements AutoCloseable {
                         live.expiresAt,
                         now.toEpochMilli());
             }
-            if (maintenance != state.maintenance)
+            if (maintenance != state.maintenance) {
+                maintenanceGeneration = ++revision;
                 state = new State(state.cursor, state.initialized, maintenance, state.entries);
+            }
+            generations.put(key, ++revision);
             dirty = true;
             scheduleWrite();
         }
@@ -156,6 +198,7 @@ final class ProxyAccessState implements AutoCloseable {
             throw new IllegalStateException("Bridge proxy access snapshot is incomplete");
         String nextCursor = requireCursor(snapshot.nextCursor);
         update(
+                null,
                 current -> {
                     Map<String, Entry> entries = new ConcurrentHashMap<>();
                     if (snapshot.profiles == null) {
@@ -177,43 +220,44 @@ final class ProxyAccessState implements AutoCloseable {
 
     /** Keep the offline fallback while fetching a replacement snapshot. */
     void requireSnapshot() throws IOException {
-        update(current -> new State(null, false, current.maintenance, current.entries));
+        update(null, current -> new State(null, false, current.maintenance, current.entries));
     }
 
     void applyChanges(ProxyIdentityClient.ProxyChangeBatch batch, Instant now) throws IOException {
         if (batch == null || batch.maintenance == null || batch.changes == null)
             throw new IllegalStateException("Bridge proxy change batch is incomplete");
         String nextCursor = requireCursor(batch.nextCursor);
+        Set<String> changed = new java.util.HashSet<>();
         update(
+                changed,
                 current -> {
                     if (batch.changes.isEmpty()
                             && nextCursor.equals(current.cursor)
                             && current.maintenance == batch.maintenance) return current;
                     Map<String, Entry> entries = new ConcurrentHashMap<>(current.entries);
                     for (ProxyIdentityClient.ProxyChange change : batch.changes) {
-                        if (change == null) continue;
+                        if (change == null)
+                            throw new IllegalArgumentException("Null change in bridge batch");
                         String key = AuthIdentity.normalizeUsername(change.authmeUsername);
-                        if (change.previousUsername != null && !change.previousUsername.isBlank())
-                            entries.remove(AuthIdentity.normalizeUsername(change.previousUsername));
-                        if (change.status != null) {
+                        changed.add(key);
+                        if (change.previousUsername != null && !change.previousUsername.isBlank()) {
+                            String previous =
+                                    AuthIdentity.normalizeUsername(change.previousUsername);
+                            changed.add(previous);
+                            entries.remove(previous);
+                        }
+                        String status = change.effectiveStatus();
+                        if (change.status != null
+                                || "REVOKED".equals(status)
+                                || "UNBOUND".equals(status)
+                                || "BANNED".equals(status)) {
                             applyProfile(
                                     entries,
                                     key,
-                                    requireStatus(change.status),
+                                    requireStatus(status),
                                     change.uuid,
                                     change.bot,
                                     change.allowedCidrs,
-                                    change.reason,
-                                    change.expiresAt,
-                                    now.toEpochMilli());
-                        } else if ("BANNED".equals(change.operation)) {
-                            applyProfile(
-                                    entries,
-                                    key,
-                                    "BANNED",
-                                    null,
-                                    null,
-                                    null,
                                     change.reason,
                                     change.expiresAt,
                                     now.toEpochMilli());
@@ -225,13 +269,22 @@ final class ProxyAccessState implements AutoCloseable {
                 });
     }
 
-    private void update(java.util.function.UnaryOperator<State> transition) throws IOException {
+    private void update(Set<String> changed, java.util.function.UnaryOperator<State> transition)
+            throws IOException {
         synchronized (disk) {
             synchronized (mutations) {
                 ensureOpen();
                 State next = transition.apply(state);
                 if (next == state && !dirty) return;
                 save(next);
+                // Publish the fence and the durable transition under the same lock.
+                if (next.maintenance != state.maintenance) maintenanceGeneration = ++revision;
+                if (changed == null) {
+                    snapshotGeneration = ++revision;
+                    generations.clear();
+                } else {
+                    changed.forEach(key -> generations.put(key, ++revision));
+                }
                 state = next;
                 dirty = false;
             }
@@ -525,12 +578,12 @@ final class ProxyAccessState implements AutoCloseable {
     }
 
     private static List<String> copyCidrs(List<String> cidrs) {
-        return cidrs == null ? List.of() : List.copyOf(cidrs);
+        return cidrs == null ? List.of() : BotLoginPolicy.compiledCidrs(cidrs);
     }
 
     private static List<String> parseStoredCidrs(String value) {
         if (value == null || value.isBlank()) return List.of();
-        return List.of(value.split(",", -1));
+        return copyCidrs(List.of(value.split(",", -1)));
     }
 
     private record CachedProfile(

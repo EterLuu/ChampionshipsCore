@@ -18,6 +18,49 @@ import java.util.UUID;
 
 class LocalAccessStateTest {
     @Test
+    void legacyVersionsBindToOneCanonicalAccountAndClearOnRenameAndRevoke(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        var path = dir.resolve("state.yml");
+        String account = UUID.randomUUID().toString();
+        String compact = account.toUpperCase(java.util.Locale.ROOT).replace("-", "");
+        Files.writeString(
+                path,
+                """
+                identities:
+                  player: {account-id: '%s', minecraft-uuid: '%s'}
+                auth-versions:
+                  player: 8
+                """
+                        .formatted(compact, compact));
+        var state = new LocalAccessState(path.toFile());
+        assertEquals(account, state.identity("Player").accountId());
+        assertEquals(8, state.authVersion("Player", account));
+        assertEquals(-1, state.authVersion("Player", UUID.randomUUID().toString()));
+        UUID target = UUID.randomUUID();
+        state.migrateIdentityUuids(Map.of(compact, target.toString()));
+        state = new LocalAccessState(path.toFile());
+        assertEquals(target, state.expectedUuid("Player"));
+        assertEquals(8, state.authVersion("Player", compact));
+        state.rename("Player", "Other", compact, target.toString());
+        assertEquals(0, state.authVersion("Player"));
+        assertEquals(0, state.authVersion("Other"));
+        state.setAuthVersion("Other", 9);
+        state.revoke("Other");
+        assertEquals(0, state.authVersion("Other"));
+    }
+
+    @Test
+    void overlappingLoginApprovalsExpireIndependently() {
+        var fence = new LoginFence();
+        UUID id = UUID.randomUUID();
+        fence.approve(id, 1);
+        fence.approve(id, 2);
+        fence.finish(id);
+        assertTrue(fence.active(3));
+        assertFalse(fence.active(java.time.Duration.ofMinutes(1).toNanos()));
+    }
+
+    @Test
     void retainsOnlyAuthorizedIdentitiesAndVersions() throws Exception {
         File file = Files.createTempFile("authbridge-state", ".yml").toFile();
         try {

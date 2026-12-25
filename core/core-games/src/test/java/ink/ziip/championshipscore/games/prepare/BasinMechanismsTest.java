@@ -104,4 +104,35 @@ class BasinMechanismsTest {
         when(entity.addPassenger(any())).thenReturn(true);
         return entity;
     }
+
+    @Test
+    void verificationRequiresFreshUuidsRelativePositionsAndPassengerTree() {
+        var config = mock(HotyCodyDuskyConfig.class);
+        when(config.getCopyBoxes())
+                .thenReturn(
+                        List.of(
+                                new BoundingBox(0, 0, 0, 16, 16, 16),
+                                new BoundingBox(32, 0, 0, 48, 16, 16)));
+        var world = mock(World.class);
+        var a = mock(Chunk.class);
+        var b = mock(Chunk.class);
+        when(world.getChunkAt(0, 0)).thenReturn(a);
+        when(world.getChunkAt(2, 0)).thenReturn(b);
+        var parent = rig(world, 1);
+        var rider = rig(world, 2);
+        var copy = rig(world, 33);
+        var child = rig(world, 34);
+        when(parent.getPassengers()).thenReturn(List.of(rider));
+        when(a.getEntities()).thenReturn(new Entity[] {parent, rider});
+        when(b.getEntities()).thenReturn(new Entity[] {copy, child});
+        assertThrows(IllegalArgumentException.class, () -> BasinMechanisms.verify(world, config));
+        when(copy.getPassengers()).thenReturn(List.of(child));
+        assertEquals(2, BasinMechanisms.verify(world, config));
+        when(child.getLocation()).thenReturn(new Location(world, 35, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> BasinMechanisms.verify(world, config));
+        when(child.getLocation()).thenReturn(new Location(world, 34, 1, 1));
+        var reused = rider.getUniqueId();
+        when(child.getUniqueId()).thenReturn(reused);
+        assertThrows(IllegalArgumentException.class, () -> BasinMechanisms.verify(world, config));
+    }
 }

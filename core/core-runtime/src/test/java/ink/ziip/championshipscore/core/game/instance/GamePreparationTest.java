@@ -959,4 +959,27 @@ class GamePreparationTest {
             assertEquals(2, count.get());
         }
     }
+
+    @Test
+    void disposalCompletesRestorationEvenWhenBothLeasesThrow() throws Exception {
+        try (var f = new Fixture(directory)) {
+            var run = f.area.currentRun();
+            var first =
+                    org.mockito.Mockito.mock(
+                            ink.ziip.championshipscore.core.world.ArenaLease.class);
+            var second =
+                    org.mockito.Mockito.mock(
+                            ink.ziip.championshipscore.core.world.ArenaLease.class);
+            set(f.area, "runLease", first);
+            set(f.area, "auxiliaryLease", second);
+            var failure = new IllegalStateException("auxiliary");
+            var later = new IllegalStateException("main");
+            org.mockito.Mockito.doThrow(failure).when(second).close();
+            org.mockito.Mockito.doThrow(later).when(first).close();
+            var thrown = assertThrows(IllegalStateException.class, f.area::dispose);
+            assertSame(failure, thrown);
+            assertArrayEquals(new Throwable[] {later}, thrown.getSuppressed());
+            assertTrue(run.restoration().isCompletedExceptionally());
+        }
+    }
 }

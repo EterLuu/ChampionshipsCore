@@ -57,14 +57,29 @@ public final class WorkerSpectatorTeleports {
         if (closed) return CompletableFuture.completedFuture(false);
         var next = new Request(viewer, source, automatic);
         var previous = pending.put(source.uuid(), next);
-        next.result.whenComplete((ok, error) -> pending.remove(source.uuid(), next));
-        if (previous != null) previous.result.complete(false);
+        if (previous != null) {
+            if (previous.viewer == viewer && previous.source == source && !automatic) {
+                // Only the initial automatic request represents admission. Superseded
+                // manual requests complete false while the admission follows the winner.
+                next.admission = previous.admission;
+                previous.admission = null;
+            }
+            if (previous.result != next.admission) previous.result.complete(false);
+        }
+        next.result.whenComplete(
+                (ok, error) -> {
+                    pending.remove(source.uuid(), next);
+                    var admission = next.admission;
+                    if (admission != null && admission != next.result)
+                        admission.complete(Boolean.TRUE.equals(ok));
+                });
         try {
             next.capture(candidates.iterator(), fallback)
                     .thenCompose(next::preload)
                     .thenCompose(next::apply)
                     .whenComplete(
                             (ok, error) -> {
+                                if (pending.get(source.uuid()) != next) return;
                                 if (error != null) next.result.completeExceptionally(error);
                                 else next.result.complete(Boolean.TRUE.equals(ok));
                             });
@@ -91,12 +106,14 @@ public final class WorkerSpectatorTeleports {
         private final PlayerSnapshot source;
         private final boolean automatic;
         private final CompletableFuture<Boolean> result = new CompletableFuture<>();
+        private volatile CompletableFuture<Boolean> admission;
         private volatile UUID target;
 
         Request(Player viewer, PlayerSnapshot source, boolean automatic) {
             this.viewer = viewer;
             this.source = source;
             this.automatic = automatic;
+            if (automatic) admission = result;
         }
 
         private boolean current() {

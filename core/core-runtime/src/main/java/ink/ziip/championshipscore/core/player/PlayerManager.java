@@ -218,46 +218,27 @@ public class PlayerManager extends BaseManager {
                         });
     }
 
+    private CompletionStage<Void> drainScores() {
+        var ranks = plugin.getRankManager();
+        return ranks == null ? CompletableFuture.completedFuture(null) : ranks.flush();
+    }
+
     /** Rewrites all durable Core identities in one database transaction. */
     public CompletionStage<Integer> migrateIdentities(@NotNull List<PlayerUuidMigration> players) {
-        return plugin.getDatabaseManager()
-                .query(() -> playerDao.migrateIdentities(players))
+        return drainScores()
+                .thenCompose(
+                        ignored ->
+                                plugin.getDatabaseManager()
+                                        .query(() -> playerDao.migrateIdentities(players)))
                 .thenCompose(
                         changed -> {
                             invalidateDatabaseIdentityCache();
                             return plugin.getTeamManager()
                                     .refreshFormalTeamsFromDatabase()
                                     .thenCompose(
-                                            ignored -> {
-                                                CompletableFuture<Integer> completed =
-                                                        new CompletableFuture<>();
-                                                Bukkit.getScheduler()
-                                                        .runTask(
-                                                                plugin,
-                                                                () -> {
-                                                                    try {
-                                                                        plugin.getRankManager()
-                                                                                .refreshAfterPendingPointWrites();
-                                                                        plugin.getRedisManager()
-                                                                                .publishDatabaseChange(
-                                                                                        "player-identities-migrated",
-                                                                                        DatabaseSyncDomain
-                                                                                                .PLAYER,
-                                                                                        DatabaseSyncDomain
-                                                                                                .TEAM,
-                                                                                        DatabaseSyncDomain
-                                                                                                .RANK);
-                                                                        completed.complete(changed);
-                                                                    } catch (
-                                                                            RuntimeException
-                                                                                    failure) {
-                                                                        completed
-                                                                                .completeExceptionally(
-                                                                                        failure);
-                                                                    }
-                                                                });
-                                                return completed;
-                                            });
+                                            ignored ->
+                                                    publishMaintenance(
+                                                            "player-identities-migrated", changed));
                         });
     }
 
@@ -267,8 +248,11 @@ public class PlayerManager extends BaseManager {
      */
     public CompletionStage<PlayerUnknownRemovalResult> removeUnknown(
             @NotNull Set<UUID> allowedUuids) {
-        return plugin.getDatabaseManager()
-                .query(() -> playerDao.removeUnknown(allowedUuids))
+        return drainScores()
+                .thenCompose(
+                        ignored ->
+                                plugin.getDatabaseManager()
+                                        .query(() -> playerDao.removeUnknown(allowedUuids)))
                 .thenCompose(
                         result -> {
                             invalidateDatabaseIdentityCache();
@@ -283,30 +267,30 @@ public class PlayerManager extends BaseManager {
                             return CompletableFuture.allOf(teams, daily)
                                     .thenApply(ignored -> result);
                         })
-                .thenCompose(
-                        result -> {
-                            CompletableFuture<PlayerUnknownRemovalResult> completed =
-                                    new CompletableFuture<>();
-                            Bukkit.getScheduler()
-                                    .runTask(
-                                            plugin,
-                                            () -> {
-                                                try {
-                                                    plugin.getRankManager()
-                                                            .refreshAfterPendingPointWrites();
-                                                    plugin.getRedisManager()
-                                                            .publishDatabaseChange(
-                                                                    "player-unknown-removed",
-                                                                    DatabaseSyncDomain.PLAYER,
-                                                                    DatabaseSyncDomain.TEAM,
-                                                                    DatabaseSyncDomain.RANK);
-                                                    completed.complete(result);
-                                                } catch (RuntimeException failure) {
-                                                    completed.completeExceptionally(failure);
-                                                }
-                                            });
-                            return completed;
+                .thenCompose(result -> publishMaintenance("player-unknown-removed", result));
+    }
+
+    private <T> CompletionStage<T> publishMaintenance(String reason, T result) {
+        CompletableFuture<T> completed = new CompletableFuture<>();
+        Bukkit.getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            try {
+                                var ranks = plugin.getRankManager();
+                                if (ranks != null) ranks.refreshAfterPendingPointWrites();
+                                plugin.getRedisManager()
+                                        .publishDatabaseChange(
+                                                reason,
+                                                DatabaseSyncDomain.PLAYER,
+                                                DatabaseSyncDomain.TEAM,
+                                                DatabaseSyncDomain.RANK);
+                                completed.complete(result);
+                            } catch (RuntimeException failure) {
+                                completed.completeExceptionally(failure);
+                            }
                         });
+        return completed;
     }
 
     @NotNull

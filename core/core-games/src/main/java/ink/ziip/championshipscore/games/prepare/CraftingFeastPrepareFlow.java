@@ -95,7 +95,7 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
                         Material.BELL,
                         t -> config(t).getQueue(),
                         (t, list) -> config(t).setQueue(list),
-                        t -> config(t).getQueue().size() >= CraftingFeastConfig.MAX_QUEUE,
+                        t -> config(t).getQueue().size() > CraftingFeastConfig.MAX_QUEUE,
                         (t, value) -> {
                             var list = new ArrayList<>(config(t).getQueue());
                             list.add(value);

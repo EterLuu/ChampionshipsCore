@@ -1,5 +1,5 @@
 const packets = require('../packets');
-const { cookOrders } = require('./craftingfeast');
+const { cookOrders, endKitchen } = require('./craftingfeast');
 const { playHotyCodyDusky } = require('./hotycodydusky');
 const { playFrostbiteConquest } = require('./frostbite-conquest');
 const {
@@ -201,7 +201,7 @@ const GAME_BEHAVIORS = {
       ctx.record('actionTypes', 'entity-interact');
       recordMechanism(ctx, profile.mechanism);
       ctx.memory.orderReady = (ctx.tick ?? 0) + 10;
-    }
+    } else return 0;
     return 1;
   },
 };
@@ -302,6 +302,7 @@ function runProfileTick(profile, ctx) {
   const phase = ctx.phase || 'WAITING';
   const step = ctx.step;
   const point = ctx.position;
+  if (profile.game === 'craftingfeast' && phase === 'END') endKitchen(ctx);
   if (!point || phase === 'END') return 0;
   if (phase === 'VOTING') {
     const voted = handleVotingTick(ctx, profile, phaseAllows);
@@ -317,7 +318,7 @@ function runProfileTick(profile, ctx) {
         const acted = prepBehavior(ctx, profile);
         if (acted) return acted;
       }
-      if (phaseAllows(profile, phase, 'menu-select')) {
+      if (!prepBehavior && phaseAllows(profile, phase, 'menu-select')) {
         const selected = emitAction('menu-select', profile, ctx);
         if (selected) return selected;
       }

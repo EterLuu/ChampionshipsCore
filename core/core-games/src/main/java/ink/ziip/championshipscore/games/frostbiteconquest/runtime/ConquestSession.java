@@ -165,7 +165,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             objectivesFlow.updateRanking();
             supplies = new ConquestSupplies(plugin, supplyPads, tacticalPads, round.timing.fast());
             var ref = objectives.get(12);
-            works = new ConquestWorks(ref, config.dualHarborLayout());
+            works = new ConquestWorks(ref, config.flagshipHarbor(), config.runtimeOffset());
             works.syncHarborGates(round.bridgesOpen(0), round.gangwaysOpen(0), false);
             scoreBands = new int[teams.size()];
             Arrays.fill(previousOwners, -1);
@@ -259,7 +259,25 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     }
 
     private void spawn(Player p) {
-        respawns.restore(p, () -> moveToTeamPad(p), GameMode.ADVENTURE, () -> equipSpawn(p));
+        var expected = round;
+        var id = p.getUniqueId();
+        boolean wave = expected.seat(id).state() == State.QUEUED;
+        var equipped = new java.util.concurrent.atomic.AtomicBoolean();
+        respawns.restore(
+                p,
+                () -> moveToTeamPad(p) && round == expected,
+                GameMode.ADVENTURE,
+                () -> {
+                    equipSpawn(p);
+                    equipped.set(true);
+                });
+        if (wave
+                && equipped.get()
+                && round == expected
+                && !slot.isManagedSpectator(p)
+                && isGameplayParticipant(p)
+                && p.getGameMode() == GameMode.ADVENTURE
+                && expected.completeWaveRespawn(id, tick)) pendingRespawns.remove(id);
     }
 
     private boolean moveToTeamPad(Player p) {
@@ -276,8 +294,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     }
 
     private void equipSpawn(Player p) {
-        if (!isGameplayParticipant(p)) return;
-        pendingRespawns.remove(p.getUniqueId());
+        if (round.seat(p.getUniqueId()).state() != State.QUEUED)
+            pendingRespawns.remove(p.getUniqueId());
         frozenStash.remove(p.getUniqueId());
         objectivesFlow.clearPlayerDwell(p.getUniqueId());
         clearIce(p);
@@ -373,7 +391,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     boolean samePlayableHalf(Location a, Location b) {
         if (!config.dualHarborLayout() || round == null || !round.dualHalfActive()) return true;
-        return (a.getX() < 0) == (b.getX() < 0);
+        return works.sameHalf(a.getX(), b.getX());
     }
 
     boolean hasActiveSpawnfire(UUID player) {
@@ -708,7 +726,11 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
         List<UUID> downedLosses = new ArrayList<>();
         double hazardY =
-                config.dualHarborLayout() ? HAZARD_WATER_Y : objectives.get(12).getY() - 4.0;
+                config.flagshipHarbor()
+                        ? HAZARD_WATER_Y
+                        : config.dualHarborLayout()
+                                ? Double.NEGATIVE_INFINITY
+                                : objectives.get(12).getY() - 4.0;
 
         for (UUID id : participants()) {
             var seat = round.seat(id);
@@ -815,7 +837,10 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
         for (UUID id : waveRespawns) {
             Player p = Bukkit.getPlayer(id);
-            if (p != null && p.isOnline() && round.seat(id).state() == State.ACTIVE) {
+            if (p != null
+                    && p.isOnline()
+                    && !p.isDead()
+                    && round.seat(id).state() == State.QUEUED) {
                 spawn(p);
             }
         }

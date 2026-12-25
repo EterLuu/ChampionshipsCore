@@ -193,7 +193,14 @@ public final class WorkerPlayerRecovery implements AutoCloseable {
             return afterWaitingPlacement(player, snapshot, true, restoreQuitLocation(player, last));
         if (snapshot.role() == ParticipantRole.SPECTATOR) {
             session.spectators().applySpectatorState(player);
+            if (!SpectatorStateService.isSpectatorMode(player.getGameMode()))
+                return CompletableFuture.completedFuture(false);
             return session.travel().teleportSpectator(player, session.spectatorLocation(), null);
+        }
+        if (session.state() == MatchState.COUNTDOWN && session.runtime().survivalRecovery()) {
+            var at = session.runtime().placedSpawn(snapshot.uuid());
+            if (at != null)
+                return restoreScatter(player, snapshot, at, restoreQuitLocation(player, at));
         }
         if (!session.roundPrepared())
             return afterWaitingPlacement(
@@ -221,6 +228,31 @@ public final class WorkerPlayerRecovery implements AutoCloseable {
                     boolean preserve = prepared.contains(snapshot.uuid());
                     session.seats().prepareParticipantForRound(player, snapshot, preserve);
                     prepared.add(snapshot.uuid());
+                });
+    }
+
+    CompletionStage<Boolean> restoreScatter(
+            Player player, PlayerSnapshot role, Location at, CompletionStage<Boolean> placement) {
+        return placement.thenCompose(
+                moved -> {
+                    if (!Boolean.TRUE.equals(moved))
+                        return CompletableFuture.completedFuture(false);
+                    return scheduler
+                            .supplyEntity(
+                                    player,
+                                    () -> {
+                                        if (!plugin.isEnabled()
+                                                || !session.connected(player, role)
+                                                || !session.isPlaying(role.uuid())
+                                                || at.getWorld() == null
+                                                || player.getWorld() != at.getWorld()
+                                                || !session.worlds()
+                                                        .triad()
+                                                        .contains(at.getWorld())) return false;
+                                        player.setGameMode(GameMode.SURVIVAL);
+                                        return player.getGameMode() == GameMode.SURVIVAL;
+                                    })
+                            .thenApply(Boolean.TRUE::equals);
                 });
     }
 

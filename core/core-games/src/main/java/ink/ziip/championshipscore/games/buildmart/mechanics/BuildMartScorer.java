@@ -18,26 +18,41 @@ public final class BuildMartScorer {
 
     private BuildMartScorer() {}
 
-    public static List<TeamBuildState> rankByEntrepreneur(Collection<TeamBuildState> states) {
+    public static List<Rank> rankByEntrepreneur(Collection<TeamBuildState> states) {
         return ranked(states, TeamBuildState::getTotalStars);
     }
 
-    public static List<TeamBuildState> rankByChef(Collection<TeamBuildState> states) {
+    public static List<Rank> rankByChef(Collection<TeamBuildState> states) {
         return ranked(states, TeamBuildState::getCompletedCount);
     }
 
-    public static List<TeamBuildState> rankByQuality(Collection<TeamBuildState> states) {
+    public static List<Rank> rankByQuality(Collection<TeamBuildState> states) {
         return ranked(states, TeamBuildState::averageStars);
     }
 
-    /** Teams sorted by {@code metric} descending, dropping any with a non-positive metric value. */
-    private static List<TeamBuildState> ranked(
+    /** Equal metrics share the same one-based competition place. */
+    public record Rank(TeamBuildState state, int place) {}
+
+    private static List<Rank> ranked(
             Collection<TeamBuildState> states, ToDoubleFunction<TeamBuildState> metric) {
         List<TeamBuildState> list = new ArrayList<>();
         for (TeamBuildState state : states) {
             if (metric.applyAsDouble(state) > 0) list.add(state);
         }
-        list.sort(Comparator.comparingDouble(metric).reversed());
-        return list;
+        list.sort(
+                Comparator.comparingDouble(metric)
+                        .reversed()
+                        .thenComparingInt(s -> s.getTeam().getId())
+                        .thenComparing(s -> s.getTeam().getName()));
+        List<Rank> ranks = new ArrayList<>();
+        int place = 0;
+        double previous = 0;
+        for (var state : list) {
+            double score = metric.applyAsDouble(state);
+            if (score != previous) place = ranks.size() + 1;
+            ranks.add(new Rank(state, place));
+            previous = score;
+        }
+        return ranks;
     }
 }

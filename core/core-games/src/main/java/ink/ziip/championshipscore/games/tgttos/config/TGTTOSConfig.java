@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
+import ink.ziip.championshipscore.games.tgttos.geometry.StartCells;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
@@ -205,6 +206,14 @@ public class TGTTOSConfig extends BaseGameConfig {
     public FormalCapacity formalCapacity(int selectedArenas) {
         if (playerSpawnAreaPos1 == null || playerSpawnAreaPos2 == null)
             return FormalCapacity.players(0, "player-spawn-area-pos1/2");
+        // Unbound templates have only geometry. Once bound, count usable cells.
+        World world = GameSpawnResolver.world(this);
+        if (world != null)
+            return FormalCapacity.players(
+                    StartCells.scan(world, getPlayerSpawnAreaPos1(), getPlayerSpawnAreaPos2())
+                            .safe()
+                            .size(),
+                    "player-spawn-area-pos1/2");
         long width =
                 1
                         + Math.abs(

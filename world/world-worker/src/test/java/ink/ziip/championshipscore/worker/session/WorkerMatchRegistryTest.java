@@ -315,6 +315,7 @@ class WorkerMatchRegistryTest {
         final WorkerMatchRegistry registry = allocate(WorkerMatchRegistry.class);
         final UUID id = UUID.randomUUID();
         final List<Runnable> tasks = new ArrayList<>();
+        final org.bukkit.World matchWorld = org.mockito.Mockito.mock(org.bukkit.World.class);
         final Player player;
         final WorkerMatchSession active;
         int observations;
@@ -340,6 +341,7 @@ class WorkerMatchRegistryTest {
                                         case "getUniqueId" -> id;
                                         case "getScheduler" -> scheduler;
                                         case "isOnline" -> true;
+                                        case "getWorld" -> matchWorld;
                                         case "getGameMode" -> {
                                             observations++;
                                             yield mode;
@@ -384,6 +386,7 @@ class WorkerMatchRegistryTest {
             var board = allocate(WorkerBoard.class);
             set(session.runtime(), "board", board);
             set(session.runtime(), "progress", new WorkerProgress(session, board, null, List.of()));
+            ProgressPlacement.install(session, player, matchWorld);
             set(board, "differentialObjectives", Map.of());
             set(board, "objectives", new WorkerObjectives(List.of()));
             return session;
