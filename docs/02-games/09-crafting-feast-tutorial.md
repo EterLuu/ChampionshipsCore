@@ -1,6 +1,10 @@
 # 合成盛宴新手教学
 
-正式赛事第一轮有 180 秒教学，使用各队自己的餐厅，不另建世界、不计分。教学只介绍点餐、交付、耐心、VIP 与外卖规则，不讲解 Minecraft 配方；完成后自由经营；介绍结束时重置餐厅、背包、炉具、顾客与外卖，再进入正式倒计时。
+正式首轮默认安排 180 秒不计分练习。每队使用自己的餐厅，学习点餐、交付、耐心、VIP 和外卖。完成任务后可自由练习。配方由玩家自行查询。
+
+## 入场与中断
+
+`FeastLesson` 在队伍餐厅就绪后先传送、再设置模式和教学工具。核对玩家确实离开大厅区域，并处于本队厨房。断线重连先恢复活体，续用队伍进度。顾客、骑手和订单只由当前教学会话推进。提前结束时撤销待执行提示与刷新，保留正式局的独立计分起点。
 
 ## 流程与提示
 
@@ -31,12 +35,19 @@
 
 在 `config/games.yml` v2 的 `games.CraftingFeast.rules.tutorial-seconds` 调整教学时长。在 [Map Studio](03-map-editing.md) 的“地图参数覆盖”调整本图教学开关，在“副本与场地拓扑”同步餐厅后校验地图并发布新修订。工作站与资源方块只存局部 `{x, y, z}`，保留已发布版本。资源点、补给桶和工作站须通过[配方与现场校验](../04-development/06-game-integration.md#采集制作与教学)。
 
-地图 `templates/craftingfeast/<地图>/revisions/rev_<N>/map.yml` 的 `tutorial-enabled` 默认 `true`；设为 `false` 使用聊天规则介绍。固定任务为面包、玻璃、烤马铃薯、铁锭，每份 1 个；前三者沿用地图菜单的名称、基础分和外观。点名铁锭和基岩的两张订单由教学单独发放。正式比赛中，铁锭也可用来回答修补铁傀儡的猜物题。地图须提供相应原料和工作站；启用外卖的教学地图须有至少两个出餐格。
+地图 `tutorial-enabled` 默认 `true`，改动经工作室保存并发布新修订；设为 `false` 使用聊天规则介绍。固定任务为面包、玻璃、烤马铃薯、铁锭，每份 1 个；前三者沿用地图菜单的名称、基础分和外观。点名铁锭和基岩的两张订单由教学单独发放。正式比赛中，铁锭也可用来回答修补铁傀儡的猜物题。地图须提供相应原料和工作站；启用外卖的教学地图须有至少两个出餐格。
 
 炉具自动补充煤炭，由原版执行点燃、加工和加速。烟熏炉烹饪食物、高炉冶炼对应矿物保留原版加成；玻璃使用普通熔炉。正式比赛与教学共用此逻辑。
 
-`GamePreparation` 继续拥有总计时、取消和开赛回调；`FeastLesson` 负责当前连接的入场与餐厅时钟；`FeastTutorial` 保存顺序进度，拒绝重复和越序完成；`FeastCoach` 只根据顾客与出餐格的真实状态给出规则提示。任务板在点餐窗口后厨一侧，文案位于 `config/message.yml` 的 `games.CraftingFeast.tutorial`，样式沿用 `presentation.world-text.profiles.crafting-feast-tutorial`。
+| 组件 | 职责 |
+| --- | --- |
+| `GamePreparation` | 总计时、取消和开赛回调 |
+| `FeastLesson` | 当前连接的入场与餐厅时钟 |
+| `FeastTutorial` | 记录顺序进度，拒绝重复或越序完成 |
+| `FeastCoach` | 根据顾客与出餐格的实际状态提示规则 |
+
+任务板位于点餐窗口后厨一侧。文案取 `config/message.yml` 的 `games.CraftingFeast.tutorial`，样式取 `presentation.world-text.profiles.crafting-feast-tutorial`。
 
 重连使用既有入场整备与本队进度。结束、取消、reset、dispose 时关闭教学，旧提示或回调不能生成新顾客或推进新局；旁观者不能参与教学机制。测试覆盖顺序衔接、交付资格、首单提示时机、真实超时、W1 催动进场、两单完整校验、抵达停留、外卖失败重试、骑手离场及关闭后回调。原生验证需使用真实餐厅与顾客寻路，不能仅用传送代替行走。
 
-只修改 Core；World Worker 不实现合成盛宴，无须部署 Worker。
+合成盛宴由 Core 执行。教学专属变动在 Core 验证。涉及共享玩家状态或协议时，按[跨端检查清单](../04-development/11-engineering-constraints-and-standards.md#八提交与发布检查清单)同时验证 Worker。

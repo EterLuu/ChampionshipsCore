@@ -21,6 +21,8 @@
 
 从仓库根目录运行 `mvn -B -ntp -pl world/world-worker -am package`。产物位于 `world/world-worker/target/championships-world-worker-2.0.0-SNAPSHOT.jar`。同一进程只加载一个 Worker。首次安装默认关闭，检查配置与代理再启用。
 
+生产目录是 `worker`，control panel 昵称为 `worker`。升级时先确认 `worker/plugins/` 中已安装的精确文件名，仅将同名制品投放到 `worker/plugins/update/`。按[滚动流程](../../docs/03-operations/01-deployment-and-migration.md#三服滚动升级)在每次重启前核实两服 `list` 与代理 `glist` 为零，依次验收受影响的代理、Worker、Core。
+
 ## 配置
 
 完整配置见[默认资源](src/main/resources/config.yml)。新装使用 `worker-id: world-1` 和 `proxy.return-server: cc`。Core 的 `world-games.worker-id` 须与实际 ID 一致，代理后端注册名由 `world-games.worker-server` 指定，新装默认 `world`。检查要远程运行的游戏已在 Core 的 `world-games` 下设成 `REMOTE`。
@@ -34,6 +36,13 @@
 `bingo` 与 `minehunt` 分别消费本槽的命令流，向对应事件流回报。Redis 的回程就绪信号由两个槽共享。传送前重新核对连接、场次和代次。等待世界禁止伤害、破坏、交互与传送门。Tab 保留所有在线玩家，实体显隐、队聊、观赛、侧栏和普通聊天按场次处理。管理员从控制台用 `/cc game stop bingo --confirm` 或 `/cc game stop minehunt --confirm` 指定要停止的比赛。
 
 速通猎人在 Core 完成[阵营选择](../../docs/02-games/04-daily-mode.md#速通猎人日常局)，按冻结的 UUID 准入。Worker 使用正计时，不因达到某个时长强制结束。速通者在出生环上分散，猎人集中在安全出生点，默认等待 30 秒。猎人用指南针追踪同一维度的方位或目标最后离开的传送门。末影龙死亡、速通者全员出局或猎人全员弃权时回传胜负、耗时和个人战斗数据。
+
+## 登录、复活和可见性
+
+1. `WorkerListener` 查死亡或零血量，先原生重生。Folia 尚未放置活体时等实体线程确认。旧连接回调不得接管新连接。
+2. `WorkerArrivals` 核对 UUID、槽、场次和代次。`WorkerPlayerRecovery` 按角色选有效落点，排除死亡坐标。传送成功后再应用模式、题卡与装备。
+3. `WorkerVisibilityManager` 协调显隐。服务器旁观者对客户端呈现冒险模式，保留完整 Tab。三格及以上同世界传送经 `SpectatorProtocolGateway.teleportAsync` 执行 Blink-Cut。观众能看到隐身目标，禁止推进任务。
+4. 槽交还前核对真实离服，回程恢复大厅，受管身份不得跨场残留。猎人重生与速通者淘汰按[逐游戏恢复表](../../docs/04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)分别判断。
 
 ## 展示与配置边界
 
@@ -78,6 +87,12 @@ bash world-reset-loop.sh -- java -jar folia-26.3-5.jar --nogui
 ## 首次联调
 
 核实两条 `World slot ready` 日志及归属分流。隔离测试中保持一槽加载，另一槽完成换代，检查三维度 UUID、门户往返、退场回执和旧目录清理。再交换两槽复验。额外测试真实玩家末地返回、床与重生锚以及跨区重连。
+
+## 多轮资源与超时
+
+按代核对旧维度、区块票据、玩家和待发事件。`RedisConsumerLoop` 控制命令与阻塞读取分离，默认命令预算 5 秒，读超时 `max(10s, block + cmd)`。重连带抖动退避，核对限频告警和恢复记录。
+
+单独采集 Node 客户端的 RSS、缓冲区和共享区块池。`detachChunkBytes` 与 `WorkerChunkPool` 由协议客户端实现，Folia 侧需另查世界关闭、区域线程和票据。见[容量验证](../../docs/05-validation/03-bingo-performance-validation.md)。
 
 ## 排障
 

@@ -1,6 +1,14 @@
 # Bingo 回归与排障
 
-适用于 Core 本地执行与跨服 Worker。规则和职责见[Bingo 开发准则](../04-development/10-bingo-development.md)。每项注明自动化测试、原生客户端验证、生产只读检查或未执行。临时探针、数据和单次记录放在系统临时目录。涉及连接时对齐客户端、代理和后端的时区。
+同一张可核算的题卡先跑 Core 本地局，再跑远端 Worker。用同一组 UUID、规则和预设比较完成顺序、个人交易和最终摘要。规则见[Bingo 开发准则](../04-development/10-bingo-development.md)。
+
+| 症状 | 首先核对 |
+| --- | --- |
+| 已连接代理却无法参赛 | [受管会话](#受管测试会话)与[到达竞争](#到达与死亡竞争) |
+| 分数与预期不符 | [固定卡](#固定一张可核算的卡)、[16 队并发](#16-队并发计分)与[只读核查](#只读核查) |
+| 终局后不能再开 | [故障矩阵](#故障矩阵)中的 outbox、原始交还凭据和世界代次 |
+
+注明自动化、原生验证、只读复核或未执行。临时探针和脱敏报告归 `/tmp`。
 
 ## 建立隔离环境
 
@@ -20,7 +28,7 @@ mvn -B -ntp clean package \
   -Dtest.mariadb.uri="$CC_IDENTITY_JDBC" \
   -Dtest.mariadb.scoring.uri="$CC_SCORING_JDBC" \
   -Dtest.redis.uri="$CC_REDIS_URI"
-scripts/format-java.sh --check
+bash scripts/format-java.sh --check
 python3 scripts/check-source-layout.py
 python3 scripts/check-docs.py
 python3 scripts/check-spectator-contract.py --strict
@@ -164,6 +172,12 @@ export CC_TEST_RECONNECT_DELAY_MS=2400
 - **转服中止**。部分 `PLAYER_ARRIVED`、还有人在代理路由途中时执行一次 `stop --confirm`。保留 `STOPPING` 直至真实交还。按代理、Core 与 Worker 的连接总数核对已抵达和迟到的撤销身份。它们应直接断开，不能反复尝试回厅。普通玩家与开发者按各自正常路径处理。检查旧局只中止一次，三维度全部换新，出现 `RELEASED` 和 `NONE`。客户端预期被断开，此类运行单列为中止，不能计为自然成功。
 - **Core 进程丢失**。另开一局，在全员到场的倒计时阶段中断该隔离 Paper，保留数据库、身份预留和 Worker。待大厅租约失效后重启 Core。检查按持久化的清单和预留身份恢复撤销，失效 Bot 无需等回厅就能断开。对账原代次交还，无重复积分、无残存临时队伍。损坏或归属不符的清单不得作为强制断开名单。验证下一场可用，再还原本次使用的配置并清理夹具。
 
+## 到达与死亡竞争
+
+- 在 Worker 收到名册前、传送过程中和 `PlayerDeathEvent` 同刻分别断开。重新登录先完成原生重生，再进入当代安全落点。不得保存或回传尸体坐标。
+- 观赛中离线直到终局，再回 Core。受管标记清理，大厅无飞行、永久无敌、隐身和题卡残留。核对个人交易 ID 和已完成格，重连不得重复得分。
+- 暂停 Redis 消费后恢复。对比控制命令和阻塞读超时，观察抖动退避与日志限频。验证重投顺序、唯一交还及下一代重新准入。
+
 ## 故障矩阵
 
 破坏性步骤限可丢弃的隔离环境。先用测试替身控制失败时刻，涉及原生调度、持久化、路由或世界交接的改动再用真实服务复核。
@@ -191,7 +205,7 @@ export CC_TEST_RECONNECT_DELAY_MS=2400
 
 ## 只读核查
 
-以下 SQL 用于已完成 v21 迁移的隔离库。升级前的 v16 不含 `workerReleased` 和 `lastEventSeq`，先按 `state NOT IN ('FINISHED','ABORTED')` 统计在途数，并与 Worker 的真实占用、退场和队列状态交叉确认。先核对迁移，再按目标场次和代次缩小范围。多场共用时比较测试前后增量，正式积分另按 `runId` 核对。不要导出玩家、清单正文或系统凭据。
+以下 SQL 仅在已完成 v23 迁移的隔离库执行。先核对当前实例、槽和场次，分别统计未终态与未交还记录，再与 Worker 的占用文件和待发事件对照。
 
 ```sql
 SELECT version, name FROM cc_schema_migrations ORDER BY version DESC LIMIT 1;
@@ -233,4 +247,4 @@ FROM daily_match_results WHERE game = 'Bingo' GROUP BY matchId;
 
 ## 发布验收与留证
 
-确认三服无人、无比赛及在途交接后按[升级与回退](../01-getting-started/02-world-remote-architecture.md#升级与回退)执行。记录两端的启动计数、更新目录处理、当次启动日志、远端控制就绪、实际卡池保留和排除数量、数据库迁移、回程键、消费组、服务状态及延迟。遇到旧版遗留或新玩家进入，重新评估空闲窗口。线上验收限定启动、配置、队列与连通性，随后自然发生的比赛可按原场次再核对。不要把隔离试赛写成生产实战，也不要用少量客户端推算 64 人容量。压力测试单独按[容量验证](03-bingo-performance-validation.md)执行。
+每次重启前核对两服 `list` 和代理 `glist` 都为零，确认无比赛及在途交接后按[升级与回退](../01-getting-started/02-world-remote-architecture.md#升级与回退)执行。记录两端的启动计数、更新目录处理、当次启动日志、远端控制就绪、实际卡池保留和排除数量、数据库迁移、回程键、消费组、服务状态及延迟。遇到旧版遗留或新玩家进入，重新评估空闲窗口。线上验收限定启动、配置、队列与连通性，随后自然发生的比赛可按原场次再核对。不要把隔离试赛写成生产实战，也不要用少量客户端推算 64 人容量。压力测试单独按[容量验证](03-bingo-performance-validation.md)执行。

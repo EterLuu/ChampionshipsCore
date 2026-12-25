@@ -91,12 +91,12 @@ flowchart TD
 
 1. `GameStartArguments` 处理引号、`auto`、`all`、明确队伍和 `--arena`。`GameStartService` 按名称或 `#ID` 解析。全选按队伍 ID 排序，明确选择保留输入顺序。拒绝重复队伍、重叠成员、空队、占用和正在修改的队伍。
 2. `GameStartRules` 校验人数及启动类型。普通局使用登记名册，队员离线不剔除。霜冻两项均为 2 至 16 队，纷争每队至多四人，人机验证每队一至四人。决赛要求两队，常规双方全员在 Core 在线。仅躲避箭专用命令的显式强制模式允许各队至少一人在线，按实际获准的子名册登记。DAILY 和测试另有排队与席位就绪条件。
-3. 手动 `auto` 对注册名按忽略大小写的顺序寻找可用地图。明确名称只检查该图。正式赛由 `FormalEventMapResolver` 展开真正要运行的序列，对每个使用的地图做一次预检。无配置池时使用允许选择的已注册地图。只有未指定图且没有配置池的激光方盒会因某张图不可用而尝试下一张。烫手鳕鱼须在正式池中。
+3. 手动 `auto` 忽略大小写按注册名顺序查找。正式赛由 `FormalEventMapResolver` 先过滤容量再展开轮次。无配置池且自动选图时，双队副本、合成盛宴和人机验证允许逐图尝试。烫手鳕鱼必须进配置池。显式名称只检查指定图。
 4. `StartTargets` 检查完整物理编号、可用状态、预留与容量。自动分配跳过不可用项。指定项超出范围、已预留或忙碌时拒绝。`RoundMap.copies` 一定是解析后的具体编号，`arenas` 才是同一局内的分区。局内 `--arena auto` 在预检与每轮准入时都由 `SubArenaScalingPolicy` 按可用区和队数解析。`all` 和显式列表保留物理编号并校验容量。实际编号写入 `SessionContext`，见[分区算法](06-game-integration.md#地图副本与动态分区缩放)。先前忙碌的小编号恢复后，正式赛仍按已接受的计划开局。
 5. 普通赛程接受计划起就保护所选队伍、UUID、实际用图与副本。保留期涵盖首轮倒计时和轮间空档。此时查询具体参赛场地可能为空。使用 `hasParticipantAssignment` 判断玩家是否已被比赛占用，真正操作场地时查询当前实例与局次。其他队伍可用同图未保留的副本，编辑却要求整张图空闲。
 6. `FinaleStart` 取得新鲜排名，明确指定时先保留双方，自动选队后保留确认的双方。检查可用场地、在线情况和队伍状态。倒计时结束复核当前请求、原场地与选手，避免迟到查询接管新决赛。
 7. `GameAdmission.LocalStart` 在落地前复查注册实例、阶段、预留、准备资格和现有占用，应用模式、选择和上下文。真正接受后用实际参赛 UUID 向 `ParticipantRegistry` 登记，交接轮间暂留，更新旁观、显隐与展示，绑定正式或测试场次。失败要恢复原先的归属和本次预置选项。
-8. `PairedGameStart` 为整批副本设置共同开赛条件。批次中部分失败时撤销全部已尝试副本，连同预热任务和未放行条件一并处理。单个副本清理失败仍要继续清理其余副本，记录原始错误和清理错误。重复配对、奇数队和容量不足整批拒绝。
+8. `PairedGameStart` 为整批副本设置共同开赛条件。批次中部分失败时撤销全部已尝试副本，连同预热任务和未放行条件一并处理。单个副本清理失败仍要继续清理其余副本，记录原始错误和清理错误。每批只接收完整且不重复的对阵。正式奇数队先排轮空。管理员点名超额时，`GameStartService` 为手动局等待前批全部正常恢复，正式赛由计划展开批次。
 
 `ScheduleWorlds` 在开局前固定各轮模板和[空间网格](05-world-templates-and-virtualization.md#多轮空间网格)，等待挂载，跨轮保留租约并预热下一轮的区块。`StartReadiness` 任一准备失败即结束等待。`PairedGameStart` 在主线程整批放行，所有副本共用同一计分登记。若登记在批次中途改变，撤回整批本次取得的占用。迟到的区块回调仍须核对原租约和代次。
 
@@ -123,6 +123,12 @@ flowchart TD
 5. `prepareAfterPreload()` 显式解除本轮在线选手的托管旁观并关闭飞行，重置选手状态后由 `startGamePreparation()` 转入 `PREPARATION`，调用 `session.prepareArena()`。复核阶段和代次后进入可选介绍。`GamePreparation` 管理规则展示与跳过，实际介绍开始和停止时回调 `onIntroductionStarted()`、`onIntroductionStopped()`。交互教学可委托 `LaserBoxIntroductionSession`、`RiptideIntroductionSession` 或 `FeastLesson`，不另开一局。
 6. `startFormalPreparation()` → `session.prepare()` → `flow.prepare(session)` → `prepareBout(0)`。标准路径用 `countdownToBout(index, seconds)` 委托 `startFinalCountdown`，进入 `COUNTDOWN`，转到 `PROGRESS` 后调用 `onProgress(index)`。自定义准备可先选人、布置或传送，再传入自己的开赛回调。准备失败按无成绩中止处理。
 7. 首次入场没有完成介绍、没有独立准备时钟或热身时，正数开赛倒计时默认至少 17 秒。剩余 17 至 6 秒仅显示准备计时条，剩余 5 秒时撤下计时条、启动 TGTTOS 起点方块消失并逐秒显示标题与提示音。局内重开沿用玩法时长，龙蛋狂欢后续分局等待龙就绪后倒计时 15 秒。
+
+### 先传送后设模式
+
+`GamePreparation.startIntroduction()` 先 `teleportIntroductionParticipants`，再 `introduce()`。`ParticipantRecovery.beforeStart()` 在落点传送后执行 `applyMode()`。`WorkerPlayerRecovery` 在成功抵达和连接复核后应用角色。避免玩家离开大厅时由 WorldGuard 区域退出逻辑覆盖教学模式。
+
+`SpectatorManager.protectViewerMode()` 在 `PREPARATION` 保护受管介绍旁观。交互教学也执行同一顺序。`LaserBoxIntroductionSession` 允许多个双队场地同时进入，事件和冷却按本对隔离，出生占位跨对共享。见[教学准入](06-game-integration.md#交互教学的并发准入)。
 
 ### 局内分局
 
@@ -168,6 +174,16 @@ flowchart TD
 1. `GameManagerHandler` 按轮间保留、外部旁观、参赛归属、大厅的顺序分发。原版旁观模式沿用自己的返回策略。
 2. `ArenaSlot.handlePlayerJoin(Player)` 与 `handleSpectatorJoin(Player)` 接收已准入的当前连接。不要让独立的 Bukkit 玩家加入监听器触发比赛恢复或跨服转移，也不要为重连构造合成事件。配方和延迟恢复仍要核对所在场地。
 3. 处理退出时，旧连接不能撤销同一 UUID 的后续预登录。异步回调要验证插件、监听器、当前连接和本次比赛归属。临时席位的认证和转服约束见 [Bingo 受管会话](10-bingo-development.md#受管会话与正式轮次)。
+
+### 死亡和断开同刻发生
+
+| 时点 | 必须完成的状态变更 |
+| --- | --- |
+| `PlayerDeathEvent` 返回前 | 提交一次死亡、淘汰或冷却截止点。延迟回调只负责后续恢复 |
+| 退出清理 | 保存合法回场依据，排除尸体坐标。显隐网关最后按旧连接退休 |
+| Core 登录或 Worker 到达 | `GameManagerHandler.initializeOnlinePlayer`、`ParticipantRecovery` 和 Worker 到达链先检查死亡或零血量，原生重生后复核活体、连接和归属 |
+| 仍有本轮 | 按[22 项裁定](11-engineering-constraints-and-standards.md#逐游戏重连表)保留截止点与淘汰。回场时保持隐藏、清速度、传送、装备，最后显身 |
+| 本轮已释放 | 复核下一轮或其他场地归属。无归属者清理受管状态回厅，保留普通管理员旁观 |
 
 ## 参与者与旁观
 

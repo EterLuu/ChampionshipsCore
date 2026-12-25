@@ -1,17 +1,13 @@
-# 文档索引
+# ChampionshipsCore 文档索引
 
-首次安装从[项目 README](../README.md)开始。操作流程见游戏指南和参考手册，CC 2.0 的模块与接入边界见[开发契约](#4-开发与契约04-development)。示例中的数据库凭据、地图和代理服务名按部署填写。
+[项目首页](../README.md) · [工程约束、红线限制与开发规范](04-development/11-engineering-constraints-and-standards.md) · [提交与发布检查清单](04-development/11-engineering-constraints-and-standards.md#八提交与发布检查清单)
 
-```text
-docs/
-  01-getting-started/    安装与运行
-  02-games/              游戏与地图
-  03-operations/         部署与迁移
-  03-reference/          参考手册
-  04-development/        开发与契约
-  05-validation/         检查与验证
-  06-unattended-testing/ 无人测试
-```
+| 任务 | 建议阅读顺序 |
+| --- | --- |
+| 开服与升级 | [安装](../README.md#快速开始) → [配置归属](03-operations/01-configuration-reference.md) → [三服空服门槛](03-operations/01-deployment-and-migration.md#三服滚动升级) |
+| 组织 64 席赛事 | [启动与容量](02-games/02-game-start.md) → [地图发布](02-games/03-map-editing.md) → [正式 Bot](../harness/protocol-client/README.md#正式赛纯-bot-参赛守护进程competition-supervisor) |
+| 排查穿墙残影或回厅异常 | [旁观与 Blink-Cut](04-development/03-spectator-visibility-contract.md) → [逐游戏重连表](04-development/11-engineering-constraints-and-standards.md#逐游戏重连表) → [原生验证](05-validation/02-spectator-visibility-validation.md) |
+| 开发新机制 | [模块边界](04-development/01-development.md) → [接入矩阵](04-development/06-game-integration.md) → [生命周期](04-development/07-match-lifecycle.md) |
 
 ## 1. 安装与运行（01-getting-started）
 
@@ -60,6 +56,7 @@ docs/
 | 4.8 | [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库迁移、积分重放、赛事同步与发布 |
 | 4.9 | [CC 2.0 展示资源与渲染契约](04-development/09-presentation-resources.md) | 配置版本、游戏展示目录、[消息键命名与迁移](04-development/09-presentation-resources.md#消息键命名与迁移)、MiniMessage 参数安全、共享按钮、世界文字、观战焦点、虚拟地图、双模式侧栏与[跨服展示快照](04-development/09-presentation-resources.md#跨服任务与卡片资源) |
 | 4.10 | [Bingo 共享引擎与 Folia Worker 开发准则](04-development/10-bingo-development.md) | 本地会话与远端场次、题库、判题、赛果、重放与世界交还 |
+| 4.11 | [工程约束、红线限制与开发规范](04-development/11-engineering-constraints-and-standards.md) | 依赖、发布、满编容量、教学并发、Blink-Cut、22 项重连裁定、正式 Bot 和发布检查 |
 
 ## 5. 检查与验证（05-validation）
 
@@ -78,10 +75,12 @@ docs/
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
 | 6.1 | [无人测试设计](06-unattended-testing/01-game-test-research.md) | 身份、结构化遥测、客户端显示验证、观察会话与自动开赛 |
-| 6.2 | [无人测试游戏矩阵](06-unattended-testing/02-game-test-matrix.md) | 八组多场套件、[奇数队与非满员队伍](06-unattended-testing/02-game-test-matrix.md#队伍规模与轮空回归)、旁观矩阵与 21 项故障恢复矩阵 |
-| 6.3 | [无人测试支持范围](06-unattended-testing/03-game-test-progress.md) | 旁观全流程、奇数队轮空与非满编队伍的隔离服实测及验收边界 |
+| 6.2 | [无人测试游戏矩阵](06-unattended-testing/02-game-test-matrix.md) | 八组多场套件、[奇数队与非满员队伍](06-unattended-testing/02-game-test-matrix.md#队伍规模与轮空回归)、旁观矩阵与 22 项重连与故障恢复矩阵 |
+| 6.3 | [无人测试支持范围](06-unattended-testing/03-game-test-progress.md) | 按证据层次验收旁观、重连、非满编阵容与正式 Bot |
 
 ## 相关入口
+
+- [协议客户端](../harness/protocol-client/README.md) · [动作脚本](../harness/protocol-client/src/profiles/README.md) · [任务图像来源](../core/core-games/src/main/resources/bingo/taskimages/SOURCES.md)
 
 - [维护脚本](../scripts/README.md) — Java 格式、源码布局与 BuildMart 只读审查
 - [LoadTest](../world/world-loadtest/README.md) — 隔离 Folia 的区块与实体压力

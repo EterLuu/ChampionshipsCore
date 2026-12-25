@@ -95,6 +95,12 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 
 `AnvilInputMenu` 管理铁砧背包、占位物和回调。`AnvilInputGui` 承担地图领域校验。输入格 0 和结果格 2 由容器协议固定，输入物品名称保留真实预填值。`buttons.editor-input` 提供提示与完整说明。验证前后和关闭后复查连接、权限与原目标。Esc 返回延迟到下一实体 tick，期间出现新窗口则取消。重连、调度拒绝、领域释放和卸载都应清理原占位物并使回调失效。
 
+### 投票刷新与包预算
+
+同一 tick 的选票只请求一次合并刷新。`VoteManager.requestBallotRefresh` 绑定投票代次，`VoteMenu` 只重绘仍由当前持有人打开的窗口。换代、停止、封盘和揭晓都要核对过期任务。禁止每次点击触发所有库存重建。
+
+64 个选手并发改票时分别检查参与人数、个人选择、封盘遮罩和揭晓。客户端按窗口 ID 与 `window.revision` 去重。侧栏和菜单必须使用同一轮数据，不能借缓存显示封盘票数。
+
 ## 文本与侧栏
 
 每个本地会话拥有一个 `SpectatorFocusResolver`。优先沿用本轮有效选择，出局选手默认看本队，外部观众按所在分区、工位或 12 格内的选手自动聚焦。侧栏读取展示对象，游戏资格仍由查看者自己的 UUID 决定。观战提示让位于正在显示的玩法状态。队伍得分和至少 15 分的个人得分才触发关注提示。
@@ -122,6 +128,10 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 | 拾取物 | `GamePickup` 统一静止或旋转展示。场地拥有资格、奖励、冷却及回收。持有说明由 `games.common.game-pickup.held-name` 组合 |
 | 霜冻道具 | `FrostbiteItemPresentation` 读取 `games.FrostbiteFrenzy` 的名称、描述与多行说明，保留材质、PDC、不可破坏属性和独立 UUID |
 | 激光玩法菜单与物品 | `LaserGunMenu` 渲染 `laser.menus.gun-selection`，按实际槽位分页。`LaserEquipmentItems` 使用 `laser.equipment` 和 `buttons.laser-gun`。菜单外观独立覆盖，机制绑定的材质须通过校验。异步回调绑定本轮、角色和当前生命 |
+
+### 追踪实体与资料分离
+
+模式投影、实体可见性和 Tab 分别验证。Blink-Cut 只重建追踪实体，保留在线资料和签名。复活时装备在目标点应用，显身后再刷新限时发光。隐身位按查看者处理，禁止因此改变选手自己的效果。详见[旁观契约](03-spectator-visibility-contract.md)。
 
 ## 跨服任务与卡片资源
 

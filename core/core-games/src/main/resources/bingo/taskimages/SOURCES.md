@@ -1,8 +1,14 @@
-# 任务图像来源
+# Bingo 任务图像来源与图集映射
+
+Core 与 World Worker 共用下列资源。按命名空间 ID 对照图集索引，保留每张图片的原始链接及授权说明。
+
+## 事件徽标
 
 - `stat_event.png` 中的绿色对勾徽标改编自 Kenney **Game Icons** 图包中的对勾轮廓。该图包采用 Creative Commons CC0 许可；打包图像已按 Minecraft 地图调色板缩减像素、重新着色、描边并添加阴影。许可不要求署名，本文件保留来源记录。
 
-2026-10-27 接入用户提供的以下 10 张 Minecraft Wiki 图像，保存于 `items.png`，通过 `item_atlas.json` 映射到对应物品。保留原图外观与透明区域，使用最近邻缩放至 22×22；原木、去皮原木和木板的原图为不透明平面纹理。
+## 物品图集
+
+以下 10 张 Minecraft Wiki 图像由用户于 2026-10-27 提供，保存于 `items.png`，通过 `item_atlas.json` 映射到对应物品。保留原图外观与透明区域，使用最近邻缩放至 22×22；原木、去皮原木和木板的原图为不透明平面纹理。
 
 | 物品 ID | 来源 |
 | --- | --- |
@@ -17,7 +23,9 @@
 | `minecraft:poplar_door` | [杨木门](https://zh.minecraft.wiki/images/BlockSprite_poplar-door.png?7d12c) |
 | `minecraft:shelf_mushroom` | [层架蘑菇](https://zh.minecraft.wiki/images/BlockSprite_shelf-mushroom.png?550b4) |
 
-同日追加用户提供的以下 20 张图像：草铺、红色灌木、两种杨木船和全部 16 种探险地图。同样保留原图外观与透明区域，使用最近邻缩放至 22×22。
+## 方块、船和探险地图
+
+同批提供的 20 张图像包含草铺、红色灌木、两种杨木船和全部 16 种探险地图。同样保留原图外观与透明区域，使用最近邻缩放至 22×22。
 
 | 物品 ID | 来源 |
 | --- | --- |
@@ -42,7 +50,9 @@
 | `minecraft:warm_ocean_ruins_map` | [原图](https://zh.minecraft.wiki/images/ItemSprite_warm-ocean-ruins-map.png?6757f) |
 | `minecraft:woodland_mansion_map` | [原图](https://zh.minecraft.wiki/images/ItemSprite_woodland-mansion-map.png?7e86b) |
 
-同日从用户指定的[羊毛楼梯](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F)、[羊毛台阶](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E5%8F%B0%E9%98%B6#%E7%A0%B4%E5%9D%8F)、[混凝土楼梯](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F)、[混凝土半砖](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E5%8D%8A%E7%A0%96#%E7%A0%B4%E5%9D%8F)四个页面的“破坏”表格提取以下 64 张 BlockSprite 图像。每组均核对完整 16 色，通过文件名映射物品 ID；保留原图像素风格和透明区域，使用最近邻缩放至 22×22。
+## 羊毛建筑材料
+
+同批从用户指定的[羊毛楼梯](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F)、[羊毛台阶](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E5%8F%B0%E9%98%B6#%E7%A0%B4%E5%9D%8F)、[混凝土楼梯](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F)、[混凝土半砖](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E5%8D%8A%E7%A0%96#%E7%A0%B4%E5%9D%8F)四个页面的“破坏”表格提取以下 64 张 BlockSprite 图像。每组均核对完整 16 色，通过文件名映射物品 ID；保留原图像素风格和透明区域，使用最近邻缩放至 22×22。
 
 | 物品 ID | 来源 |
 | --- | --- |
@@ -111,7 +121,9 @@
 | `minecraft:magenta_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_magenta-concrete-slab.png?d4a0a) |
 | `minecraft:pink_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_pink-concrete-slab.png?67a29) |
 
-同日从用户指定的[坐垫页面 ID 栏](https://zh.minecraft.wiki/w/%E5%9D%90%E5%9E%AB#ID)提取完整 16 色 ItemSprite，另接入用户提供的 8 张杨木 BlockSprite。栅栏和栅栏门保持原始 16×16 大小，放入 22×22 图格的 `(3,3)` 位置；与图集中全部 13 种栅栏和 12 种栅栏门逐像素核对透明轮廓，差异均为 0。其余图像沿用最近邻缩放至 22×22。
+## 坐垫与其他物品
+
+同批从用户指定的[坐垫页面 ID 栏](https://zh.minecraft.wiki/w/%E5%9D%90%E5%9E%AB#ID)提取完整 16 色 ItemSprite，另接入用户提供的 8 张杨木 BlockSprite。栅栏和栅栏门保持原始 16×16 大小，放入 22×22 图格的 `(3,3)` 位置；与图集中全部 13 种栅栏和 12 种栅栏门逐像素核对透明轮廓，差异均为 0。其余图像沿用最近邻缩放至 22×22。
 
 | 物品 ID | 来源 |
 | --- | --- |
@@ -140,7 +152,9 @@
 | `minecraft:poplar_fence` | [原图](https://zh.minecraft.wiki/images/BlockSprite_poplar-fence.png?be8b7) |
 | `minecraft:poplar_fence_gate` | [原图](https://zh.minecraft.wiki/images/BlockSprite_poplar-fence-gate.png?f1e09) |
 
-最后补入用户提供的[杨木置物架](https://zh.minecraft.wiki/images/BlockSprite_poplar-shelf.png?2acf4)，保持 16×16 原图并放在 22×22 图格的 `(3,3)` 位置，与既有置物架透明轮廓一致。按用户要求，`minecraft:poplar_wood` 和 `minecraft:stripped_poplar_wood` 分别复制对应原木图标的像素，但各自占用独立槽位，沿用既有 18 组 log/wood 的存储方式。
+用户提供的[杨木置物架](https://zh.minecraft.wiki/images/BlockSprite_poplar-shelf.png?2acf4)，保持 16×16 原图并放在 22×22 图格的 `(3,3)` 位置，与既有置物架透明轮廓一致。按用户要求，`minecraft:poplar_wood` 和 `minecraft:stripped_poplar_wood` 分别复制对应原木图标的像素，但各自占用独立槽位，沿用既有 18 组 log/wood 的存储方式。
+
+## 索引与版权
 
 物品与生物的 `names` 索引和对应 PNG 已同步按命名空间 ID 字母序重排；所有既有图标的像素保持一致。
 

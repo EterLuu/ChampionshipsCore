@@ -12,7 +12,14 @@
 | `POSTGRESQL` | `schema-postgresql.sql` | PostgreSQL 18，预建 `database.schema`，默认 `public`。用 `database.ssl-mode`、`database.ssl-root-cert` 配置 SSL |
 | `SQLITE` | `schema-sqlite.sql` | `database.sqlite-file` 默认 `state/championships.db`，单连接、WAL 模式，使用本地磁盘 |
 
-`DatabaseMigrationController` 按 `cc_schema_migrations` 执行至 v21。`cc_maps` 用代理键 `mapId` 保持地图身份，登记、日常写入和改名沿用该键。`cc_active_event` 和 `cc_public_chat_mutes` 分别持久化活动赛事和公共聊天禁言。三份基线、增量迁移和[四方言测试](02-testing.md#隔离数据库与消息服务)同步维护。
+`DatabaseMigrationController` 按 `cc_schema_migrations` 顺序执行至 v23。三份基线、增量迁移和[四方言测试](02-testing.md#隔离数据库与消息服务)同步维护。
+
+| 数据 | 持久化与约束 |
+| --- | --- |
+| 地图与禁言 | `cc_maps` 以 `mapId` 关联登记、日常写入和改名。`cc_public_chat_mutes` 保存公共聊天禁言 |
+| 队伍 | v22 增加 `teams.entrantKind`，已有记录按 HUMAN 处理。账号类型不能依靠名称推断 |
+| 活动赛事 | v23 `event-finale-outcome` 增加可空 `cc_active_event.finaleJson`。`FinaleOutcome` 保存游戏、冠军队名、裁定方式和时间，读取旧记录时允许无结果 |
+| 决赛写入 | 准入时捕获赛事 ID，`EventStateStore.recordFinale` 按原赛事写入，禁止迟到结算覆盖替换后的赛事。测试和 DAILY 不写该裁定 |
 
 ## 先确定写入边界
 
@@ -58,6 +65,12 @@ Bingo 与速通猎人沿用既有表名，按 Worker、槽和场次恢复。`rem
 1. `/cc event teams import <赛事配置链接或令牌> --confirm` 从链接提取令牌或直接使用令牌。校验赛事和名单后提交。同届保留积分与轮次，跨届在同一事务使旧分失效并清理赛程。
 2. `/cc event sync` 在赛程空闲时用 HMAC 请求当前未归档赛事的最新阵容，核对返回的赛事 UUID，再更新成员与替补。
 3. `/cc event export [冠军队伍]` 先写 `state/exports/<slug>-results.json`。省略冠军只预览。指定冠军且凭据有效时签名上传，成功后归档。失败保留文件，按同届结果幂等重试。没有凭据时仅保存本地文件。验收参照[正式赛事流程](../03-reference/01-commands.md#正式赛事建议流程)。
+
+### 迁移验收
+
+在四种方言分别从空库和已有 v21 数据启动。核对 v22 默认队伍类型、已有队伍与名册关联、v23 空决赛结果的加载、已裁定赛果的重读和重启后的榜单。重跑不能重复添加列或重复登记分数。数据库结构版本与 YAML v2、地图修订相互独立。
+
+`RedisConsumerLoop` 控制命令与阻塞读分用连接和超时。核对 `max(10s, block + cmd)`、抖动退避、瞬态日志限频与恢复复位。在重投场景比较原事务 ID 和 inbox 序号，禁止以清库或丢弃 pending 消除积压。
 
 ## 日常战绩
 
@@ -107,7 +120,7 @@ Bingo 与速通猎人沿用既有表名，按 Worker、槽和场次恢复。`rem
 ### 生效与验收
 
 1. 分别记录构建通过、更新目录已投放、重启已生效、功能验收完成。前一项不能证明后一项。若用户暂停验收，保持运行实例和在线会话原状。
-2. 操作运行实例时按该环境的管理流程核对在线人数、待开赛程、正在比赛的场地及跨服交接。进程在线状态无法证明无人或无比赛。按约定维护窗口重启受影响的实例，两端共享变更须检查配套版本。
+2. 关准入并排空赛程、写队列与跨服交还。每次重启前验证两服 `list` 与代理 `glist` 同时为零。按[三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级)依次处理 `proxy → worker → paper` 中的受影响节点。
 3. 核对本次启动时间、更新文件已被处理、插件启用、数据库迁移、地图加载、语言与展示、队伍信息、命令和占位符。代理还需查看 `proxy.log.0` 的 AuthProxy 启用记录与监听状态。涉及跨服时核对路由、就绪、到场、回程和重置。
 4. 使用批准的验收范围检查真实行为。完整三轮、异常中断、故障注入和破坏性数据库用例放在隔离环境。生产复核不能直接套用隔离数据库与测试世界命令。
 

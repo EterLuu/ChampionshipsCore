@@ -1,5 +1,20 @@
 # 地图模板、空间网格与世界虚拟化契约
 
+## 不可变发布修订
+
+`templates/<game>/<map>/revisions/rev_<N>/` 是完整快照。禁止原地写 `map.yml`、地形或实体 `.mca`、蓝图 `.schem`，也禁止通过硬链接间接修改。运行时始终按同一修订读取。改内容进入 `TemplateEditorTarget`，改世界格式走独立升级副本，回滚只通过受管版本切换。
+
+| 提交点 | 执行条件 | 失败时处理 |
+| --- | --- | --- |
+| 打开工作区 | `PrepareSessionManager` 取得锁，核对基准修订和编辑权限 | 拒绝冲突或过期请求 |
+| 冻结编辑内容 | 完成生成副本、配置校验、必要的区块与实体保存，等待卸载刷盘 | 禁止用内存对象代替落盘结果 |
+| 暂存 | `MapTemplateStore.stageRevision()` 使用已刷盘的世界、配置和同版资产 | 缺失地形、`world/entities/*.mca` 中应有的机制树或蓝图时停止发布 |
+| 切换 | 核对独立副本中的关键块、UUID 和乘客，确认新修订可激活 | 保留原清单和仍在使用的租约，不得手改旧版 |
+
+`TemplateEditorTarget.persist` 保存当前世界后提交快照，`--stay` 保留编辑挂载。验收要独立核对磁盘，不能把内存校验当成刷盘证明。专用批处理的 `sealUpgrade` 经 `flushEditor` 排空写入、重新挂载、校验并卸载，`publishSealed` 再核对基准修订与管理器身份。
+
+专用扩容先在控制台执行 `cc admin map-upgrade <目标> --audit`。重新挂载核验地形与实体后再发布。操作流程见[正式赛九图扩容](../02-games/03-map-editing.md#正式赛九图扩容)。
+
 ## 一张地图一个模板
 
 20 个模板游戏遵循 `1 Map = 1 MapTemplate`。`MapTemplateId` 由游戏枚举和注册名组成。`gameDirectory()` 通常取枚举名小写，例外是 `decarnival`、`frostbite-conquest` 和 `frostbite-showdown`。命令 `riptide` 对应目录 `riptiderush`。注册名原样保留，生成世界名时才使用 `mapSlug()`。下划线开头的系统模板不列入普通地图池。Bingo 从 `games.Bingo.presets` 登记预设。速通猎人由执行端按代创建三维度，参数随开局清单冻结。
@@ -82,6 +97,10 @@ world:
 `ArenaSlotManager` 保存注册地图和副本，常驻 `ArenaSlot` 的寿命可以跨越多次世界挂载。`beginLoading` 取得本次租约并投影配置后才创建 `MatchSession`。`onOpen()` 可以绑定事件，读取世界与构造现场几何要等主世界和辅助维度都就绪。`prepareMountedRun()` 依次触发会话的 `onWorldsReady()` 和 `createVenue()`，再按 `preloadLocations()` 预热。
 
 `resetArena()` 负责现场还原，等待挂载期间中止则跳过现场清理。`releaseSession()` 解除会话与事件绑定。场地复用和跨轮推进要核对原 `GameRun.restoration()`，共享模板的物理卸载另受租约限制。详见[展示结束与会话释放](07-match-lifecycle.md#展示结束与会话释放)。
+
+### 共享教学区的租约
+
+`NON_CONSUMABLE` 的 LaserBox 多对共用固定教学区。`LaserBoxIntroductionSession` 按场地维护准入，四道占位跨会话统计。每对的事件绑定只检查本场 `participants()`。先退出的一对只关闭自己的教学与作用域，最后一份租约释放后才允许回收或切版。禁止按世界名查出一个“当前教学局”供所有玩家使用。
 
 ## 生存世界与代次轮换
 

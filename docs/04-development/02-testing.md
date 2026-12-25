@@ -1,6 +1,17 @@
 # 测试体系与验证层次
 
-根聚合项目和 13 个子模块组成 14 项 Maven reactor。JUnit 按生产包归属，Node 24 客户端单独验证。源码布局与格式要求见 [开发指南](01-development.md)。
+按[提交与发布清单](11-engineering-constraints-and-standards.md#八提交与发布检查清单)选择验证范围。根项目与 13 个子模块组成 14 项 Maven reactor。JUnit 跟随生产包，Node 24 客户端单独验证。
+
+## 文档与契约回归
+
+| 修改对象 | 机器检查 | 补充证据 |
+| --- | --- | --- |
+| 游戏指南 | `GameTypeEnumTest` 读取三列游戏表，`check-docs.py` 对照显示名 | 名称、命令与 PascalCase 一一对应 |
+| 接入表 | `FormalEventMapResolverTest` 从“游戏接入表”二级标题读取到下一二级标题 | 七列含拓扑、内部分区、轮次和 DAILY；其他表另起二级标题 |
+| 恢复表 | `check-docs.py` 对照 22 个枚举和重复行 | 每个角色在同轮、跨轮和结束后各验一次 |
+| 模板与容量 | `FormalCapacityTest`、`StartCellsTest`、`BasinMechanismsTest` | 磁盘复验、满编自动准入和管理员点名反例 |
+
+定向 `mvn test` 跨多个模块时加 `-Dsurefire.failIfNoSpecifiedTests=false`，避免没有指定类的依赖模块提前终止。核对目标模块 Surefire 报告，缺类或零执行不能计为验证通过。
 
 ## 验证层次
 
@@ -153,7 +164,7 @@ mvn -B -ntp -pl core/core-plugin -am test \
 
 ```bash
 mvn -B -ntp clean test
-scripts/format-java.sh --check
+bash scripts/format-java.sh --check
 python3 scripts/check-source-layout.py
 python3 scripts/check-docs.py
 python3 scripts/check-spectator-contract.py --strict

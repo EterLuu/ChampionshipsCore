@@ -9,7 +9,7 @@ Verifies, using only the Python standard library:
 * repo-relative file paths quoted in documentation exist;
 * referenced Java types have source files and retired runtime types stay banned;
 * dotted configuration keys quoted in documentation appear in code/resources;
-* game display names in ``docs/02-games/01-games.md`` match ``message.yml``.
+* game names, command tokens, integration and rejoin tables match the SPI catalog.
 
 Run from the repository root:
 
@@ -25,7 +25,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
-from game_catalog import configuration_names
+from game_catalog import SPI, configuration_names
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(ROOT, "docs")
@@ -107,6 +107,23 @@ TYPE_SUFFIXES = (
     "Paths",
     "Journal",
     "Driver",
+    "Mechanisms",
+    "Upgrade",
+    "Cells",
+    "Matrix",
+    "Recovery",
+    "Bridge",
+    "Audit",
+    "Target",
+    "Lesson",
+    "Loop",
+    "LocatorBar",
+    "Glow",
+    "CapacityCheck",
+    "Venue",
+    "Preparation",
+    "Run",
+    "Outcome",
 )
 
 # Always forbidden, even if a stale source file or an external exception exists.
@@ -129,6 +146,12 @@ RETIRED_IDENTIFIERS = {
 # Identifiers that come from dependencies or other repositories.
 EXTERNAL_IDENTIFIERS = {
     "AsyncChatEvent",
+    "BukkitScheduler",
+    "CCAntiCheat",
+    "PacketEvents",
+    "PlayerDeathEvent",
+    "Vulcan",
+    "WorldGuard",
     "AuthBridge",
     "AuthProxy",
     "ChampionshipsAuthBridge",
@@ -163,6 +186,8 @@ FILE_EXTS = (
     ".py",
     ".jsonl",
     ".schem",
+    ".js",
+    ".xml",
 )
 
 
@@ -189,7 +214,8 @@ def load_text(paths):
 
 LINK_RE = re.compile(r"\]\(([^)\n]+)\)")
 SPAN_RE = re.compile(r"`([^`]+)`")
-KEY_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z0-9<>_*\-]+)+$")
+KEY_RE = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-zA-Z0-9<>_*\-]+)+$")
+GAME_KEY = re.compile(r"^(?:catalog\.)?games\.([A-Z]\w*)(?:\.|$)")
 # Also recognize qualified names, generic arguments and member references.
 CAMEL_RE = re.compile(r"(?<![A-Za-z0-9_])[A-Z][A-Za-z0-9_]+")
 
@@ -360,18 +386,20 @@ def check_retired_identifiers(documents):
     ]
 
 
-def check_identifiers(documents, java_classes):
+def check_identifiers(documents, known_types):
     problems = []
     for source, name in inline_identifiers(documents):
-        if name in RETIRED_IDENTIFIERS or name in java_classes or name in EXTERNAL_IDENTIFIERS:
+        if name in RETIRED_IDENTIFIERS or name in known_types or name in EXTERNAL_IDENTIFIERS:
             continue
         if name.endswith(TYPE_SUFFIXES):
             problems.append(f"{source}: unknown type -> {name}")
     return problems
 
 
-def check_config_keys(documents, blob):
+def check_config_keys(documents, blob, games):
     problems = []
+    # A shared leaf such as "enabled" must not mask a misspelled game or parent.
+    words = set(re.findall(r"[a-zA-Z0-9_-]+", blob))
     for source, key in inline_spans(documents):
         if not KEY_RE.match(key):
             continue
@@ -379,8 +407,11 @@ def check_config_keys(documents, blob):
             (".toml", ".md", ".yml", ".yaml", ".json", ".java", ".properties", ".sh", ".py")
         ):
             continue
-        last = key.split(".")[-1]
-        if key in blob or last in blob:
+        if (match := GAME_KEY.match(key)) and match[1] not in games:
+            problems.append(f"{source}: unknown configuration game -> {match[1]}")
+            continue
+        parts = [p for p in key.split(".") if "<" not in p and "*" not in p]
+        if key in blob or all(part in words for part in parts):
             continue
         problems.append(f"{source}: unknown config key -> {key}")
     return problems
@@ -428,7 +459,7 @@ def check_catalog(name: str, text: str, version: int, expected: set[str]) -> lis
 
 
 RETIRED_CONFIG = re.compile(
-    r"config/schedule-message\.yml|games/bingo/config\.yml|world_key|database\.tls"
+    r"legacy/worker\b|config/schedule-message\.yml|games/bingo/config\.yml|world_key|database\.tls"
     r"|schema-version|chat\.(?:player|daily|refugee|spectator)(?![a-z0-9_-])"
     r"|code-text\.|game-en\.|ux-p[0-3]|map-editor-(?:daily-party|spectator|bingo-teleport)"
     r"|(?:config|games|gui|message|rules|scoreboards|map|introduction|manifest|draft-meta|revision"
@@ -450,6 +481,7 @@ def check_retired_config(documents):
 
 def test_retired_config():
     examples = [
+        "legacy/worker/plugins/update/",
         "config/schedule-message.yml",
         "games/bingo/config.yml",
         "world_key",
@@ -483,16 +515,54 @@ def test_retired_config():
         assert check_retired_config([("nested/README.md", f"```yaml\n示例{example}\n```")]), example
     for name in ("SidebarTokenMigration", "MapTemplateMigrator", "PluginConfigLocationMigrator"):
         assert check_retired_identifiers([("AGENTS.md", f"示例{name}.run()")])
+    example = [("README.md", "`games.NonexistentGame.enabled` `misspelled.enabled`")]
+    assert len(check_config_keys(example, "games enabled", {"Bingo"})) == 2
     assert not check_retired_config([("README.md", "`games.yml` v2，票据 v1，<accent>，1:2:3:4")])
 
 
-def check_game_names():
+def check_game_table(path, heading, width, commands, has_command=True):
+    """Check rows in exactly one level-two section, as read by the contract tests."""
+    label = path.relative_to(ROOT)
+    if not path.is_file():
+        return [f"{label}: missing guide"]
+    lines = path.read_text(encoding="utf-8").splitlines()
+    title = "## " + heading
+    if lines.count(title) != 1:
+        return [f"{label}: expected exactly one section {heading}"]
+    problems = []
+    seen = set()
+    for row in lines[lines.index(title) + 1 :]:
+        if row.startswith("## "):
+            break
+        if not row.startswith("| `"):
+            continue
+        cells = [part.strip() for part in row.strip("|").split("|")]
+        game = cells[0].strip("`")
+        if game in seen or game not in commands or len(cells) != width or not all(cells):
+            problems.append(f"{label}: duplicate, unknown or malformed {heading} row {game}")
+        elif has_command and cells[1] != f"`{commands[game]}`":
+            problems.append(f"{label}: wrong command for {game}")
+        seen.add(game)
+    if missing := commands.keys() - seen:
+        problems.append(f"{label}: {heading} missing {sorted(missing)}")
+    return problems
+
+
+def check_game_names(games):
     games_doc = Path(DOCS, "02-games", "01-games.md")
     resources = Path(ROOT, "core/core-runtime/src/main/resources")
     names = parse_game_names((resources / "message.yml").read_text(encoding="utf-8"))
-    games = configuration_names(Path(ROOT))
+    source = (Path(ROOT) / SPI / "game/GameTypeEnum.java").read_text(encoding="utf-8")
+    command_body = source.partition("String commandName()")[2].partition("};")[0]
+    overrides = dict(re.findall(r'case (\w+) -> "([a-z0-9-]+)"', command_body))
+    commands = {game: overrides.get(game, game.lower()) for game in games}
     row = re.compile(r"\| \[([^\]]+)\]\(#[^)]+\) \| `([^`]+)` \| `([^`]+)` \|")
     problems = []
+    dev = Path(DOCS, "04-development")
+    problems += check_game_table(dev / "06-game-integration.md", "游戏接入表", 7, commands)
+    problems += check_game_table(
+        dev / "11-engineering-constraints-and-standards.md", "逐游戏重连表", 3, commands, False
+    )
     if difference := set(names) ^ set(games):
         problems.append(
             f"message.yml: catalog.games differs from GameTypeEnum {sorted(difference)}"
@@ -530,7 +600,9 @@ def check_game_names():
         if not match:
             continue
         display, token, config = match.groups()
-        if token in tokens:
+        if commands.get(config) != token:
+            problems.append(f"docs/02-games/01-games.md: wrong command for {config}")
+        if token in tokens or config in documented:
             problems.append(f"docs/02-games/01-games.md: duplicate game {token}")
         tokens.add(token)
         documented.add(config)
@@ -556,11 +628,19 @@ def check_game_names():
 def main():
     test_retired_config()
     documents = list(load_text(markdown_files()))
-    java_classes = {os.path.basename(p)[:-5] for p in walk_files(lambda n: n.endswith(".java"))}
+    games = configuration_names(Path(ROOT))
+    known_types = games | {Path(p).stem for p in walk_files(lambda n: n.endswith(".java"))}
+    client = Path(ROOT, "harness/protocol-client/src")
+    for path in client.rglob("*.js"):
+        if "__tests__" in path.parts:
+            continue
+        known_types.update(re.findall(r"^class (\w+)\b", path.read_text(encoding="utf-8"), re.M))
     blob = "\n".join(
         text
         for _, text in load_text(
-            walk_files(lambda n: n.endswith((".java", ".yml", ".yaml", ".json", ".properties")))
+            walk_files(
+                lambda n: n.endswith((".java", ".js", ".yml", ".yaml", ".json", ".properties"))
+            )
         )
     )
 
@@ -571,9 +651,9 @@ def main():
     problems += check_paths(documents)
     problems += check_retired_identifiers(documents)
     problems += check_retired_config(documents)
-    problems += check_identifiers(documents, java_classes)
-    problems += check_config_keys(documents, blob)
-    problems += check_game_names()
+    problems += check_identifiers(documents, known_types)
+    problems += check_config_keys(documents, blob, games)
+    problems += check_game_names(games)
 
     if problems:
         print(f"Documentation check failed ({len(problems)} problem(s)):")

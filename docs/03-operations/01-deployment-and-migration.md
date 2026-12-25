@@ -78,14 +78,23 @@ world:
 
 ## 三服滚动升级
 
-按 [JAR 交付规则](../../README.md#插件升级)使用已安装文件名。按[跨服架构](../01-getting-started/02-world-remote-architecture.md#升级与回退)先排空旧版队列与交还记录。worker 可以沿用原有 worker 面板实例，面板名称、Worker ID 与代理后端名分别核对。全套升级顺序为 `worker` → `paper` → `proxy`。全程暂停新比赛和测试，节点之间再次确认无人在线、无活动比赛或未交还场次。仅有文档变更时无需交付插件。
+工作目录、control panel 昵称和控制台目标分别核实。当前使用 `proxy`、`worker`、`paper`。历史清单中的 `worker` 和容器名 `cc-bingoo` 只用于追溯迁移记录。Redis 的 Worker ID、代理后端名和实例昵称分别配置，不能按目录名推断。
 
-| 阶段 | 操作 | 进入下一阶段前的证据 |
+### 重启前的零在线门槛
+
+1. 暂停准入、排队、测试和正式 Bot 重连。清点比赛、编辑、预约、待写积分、outbox、pending、死信、claim 和未交还槽。等旧进程提交并交还。
+2. **每次重启前重新检查三处**。在 `paper` 与 `worker` 控制台分别执行 `list`，在 `proxy` 执行 `glist`。三处都返回零、无在途交接才放行。任一处无法查询、非零或结果矛盾时暂停。control panel 状态与启动次数仅用于确认进程。
+3. 对照[构建产物](../../README.md#构建与安装)与目标 `plugins/` 根目录的已安装文件名，逐字保留大小写和版本后缀。核对配置差异、持久卷和数据库迁移权限。仅文档或静态检查改动不进入部署。
+
+### 逐台更新和验收
+
+全套顺序为 `proxy → worker → paper`。跳过无变更节点，仍须核实兼容性与三处人数。每步记录本次启动证据，通过后再进入下一步。
+
+| 节点 | 操作 | 进入下一阶段前的证据 |
 | --- | --- | --- |
-| 准备 | 从仓库根构建配套产物。核对版本头、配置差异、数据库迁移权限、持久卷和路由。排空待写积分与 outbox，检查 pending、死信、claim 和重置标记 | 原版本已完成交还，配置和模板可恢复，敏感值未写入审查记录 |
-| worker | Worker 同名 JAR 放入 Folia 的 `plugins/update/`，重启实例 | 更新文件已处理，恢复完成，两槽分别出现 `World slot ready`，核实两个三维度世界组和空闲监督 |
-| paper | Core 与受影响的 AuthBridge 同名 JAR 放入 Paper 的 `plugins/update/`，重启实例 | 更新已处理，插件启用，数据库、地图注册、Redis、Worker 回程就绪键和身份同步正常 |
-| proxy | AuthProxy 同名 JAR 直接替换代理 `plugins/` 下的文件，重启代理 | `proxy.log.0` 中本次 AuthProxy 启用与端口监听均成功，后端路由及转发校验可用 |
+| proxy | 在 `proxy/plugins/` 直接替换同名 AuthProxy，重启代理 | `proxy.log.0` 中本次 AuthProxy 启用与端口监听成功，后端路由有效 |
+| worker | 比对 `worker/plugins/`，只将同名 Worker 放入 `worker/plugins/update/`，重启 Folia | 更新已消费，两槽分别出现 `World slot ready`，三维度组与监督状态正常 |
+| paper | 比对 `paper/plugins/`，只将受影响的同名 Core、AuthBridge 放入 `paper/plugins/update/`，重启 Paper | 更新已消费，数据库 v23、正式地图诊断、Redis、回程就绪与身份同步通过 |
 
 禁止覆盖、移动或删除运行中的 Paper 和 Folia 插件 JAR，保留无关待更新文件，不创建 JAR 备份。实例进程在线只能证明进程存活。任一节点验收失败时保持准入关闭，先定位启动或恢复失败原因。组件回退前确认配套版本可读当前数据库、协议快照、待发事件和世界凭据。
 

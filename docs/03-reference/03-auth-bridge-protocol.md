@@ -1,14 +1,14 @@
 # AuthBridge 与 AuthProxy 同步协议
 
-ChampionshipsCore 以 Minecraft 赛事服务端为主体独立运行。AuthBridge 和 AuthProxy 是可选连接器，用于接入外部身份平台并同步密码、准入、身份迁移与 DAILY 排行榜。身份平台的服务端实现不在本仓库中，本文描述连接器要求的兼容接口；服务端鉴权、角色和全局游标规则属于对接方需满足的协议要求。安装与配置见 [认证部署指南](../01-getting-started/01-auth-deployment.md)。
+Core 可独立运行。启用身份平台后，AuthProxy 拥有代理预登录准入和 UUID 转发，AuthBridge 负责后端身份操作与 AuthMe 同步。各自持有同步游标，失败按原事件身份重试。
 
 两端的 `config.yml` 使用 `dont-edit-this.version: 2`。本地准入提示统一归 `messages`，键名与权限见[配套插件](../03-operations/01-configuration-reference.md#配套插件)。两端的 `migrateIfNeeded` 在读取默认值前通过 `ConfigUpgrade` 校验配置。`BanPresentation` 负责封禁原因和时间的单次插值。结构版本与传输协议独立，配置迁移不改变 API 字段或签名。
 
-本文定义双方使用的契约：AuthBridge 使用显式 `uuidSource` 执行身份操作，AuthProxy 在 Bungee 上固定为 `PROXY` 准入所有者，负责预登录准入与 UUID 转发。
+AuthBridge 使用显式 `uuidSource` 执行身份操作，AuthProxy 在 Bungee 上固定为 `PROXY` 准入所有者，负责预登录准入与 UUID 转发。
 
 ## 1. 客户端鉴权与角色
 
-所有内部接口使用同一 HMAC-SHA256 规范字符串：
+所有内部接口按以下字段顺序构造 HMAC-SHA256 规范字符串。
 
 ```text
 METHOD
@@ -118,6 +118,12 @@ access:
 `ProxyForwardingTicket` 用于 BungeeCord 到 Paper 和 Folia 的后端握手。AuthProxy 清除传入的 `;cct=` 标记，每次连接按需重新签发。v1 头部包含版本、签发时间、12 字节随机数与 Bot 标志。HMAC-SHA256 覆盖头部、UUID、规范化用户名和客户端 IP。票据用无填充 Base64URL 编码。
 
 AuthBridge 和 World Worker 分别验证时间、签名和随机数重放。`forwarding-ticket.hmac-secret` 独立于 API 密钥。`forwarding-ticket.mode` 默认 `DISABLED`，`OPTIONAL` 允许缺票但拒绝无效票，`REQUIRED` 必须持有效票。切换顺序见[代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)。票据不能替代游戏内 AuthMe 登录。
+
+### 连接更替与 Bot 身份
+
+一次转服和一次重连各自建立新连接。核对当前 UUID、后端及经验证的 Bot 标记。旧连接的断开通知不得清除替代连接，未核验身份不能继承豁免。AuthProxy 负责签发，AuthBridge 和 Worker 分别验证。比赛阶段、存活及旁观资格继续由各端本场名册裁定。
+
+正式参赛链路由 cc-web 维护已确认分队，`fleet-supervisor` 管理登录与临时凭据停用。测试 lease、正式身份和临时控制任务分开审计。只记录结果、时间和脱敏关联信息。
 
 ## 7. 测试和验收
 

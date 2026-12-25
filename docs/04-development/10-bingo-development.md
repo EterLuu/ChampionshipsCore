@@ -167,6 +167,13 @@ singletons:
 - `WorkerTeamProjection` 按连接投递队伍创建、成员变化与移除，队聊只发给当前队友。状态恢复、侧栏和标题在接收者实体线程执行。处理调度拒绝、retired 和关闭。结算期重连重新绑定侧栏，旧连接只能清理自己的对象。角色释放同步清除 `MovementAuthority` 的临时豁免与旁观状态。
 - 计分提交和终态发布共用会话锁。`WorkerBoard.finish` 只冻结一次 `WorkerOutcome`，规则胜者优先，其余按积分及并列规则处理，全零分不展示胜者。`WorkerResultDisplay` 向选手与观众展示冻结结果。`WorkerEvents` 串行分配序号并入队，迟到任务、换题或重复结束不能再改变成绩。
 
+### 重连和多轮资源上限
+
+- `WorkerListener` 识别死亡或零血量连接，等原生重生完成。`WorkerArrivals` 复核连接、场次和世界代次。`WorkerPlayerRecovery` 排除死亡坐标，传送到本场有效落点后才应用模式与套装。重连保留题卡、队伍判题和已提交序号。
+- 同世界远距传送走 `SpectatorProtocolGateway.teleportAsync`。旁观与冷却期间禁止推进进度，回程前清理受管状态。结束后重连不得遗留飞行或永久无敌。
+- Folia 每代跟踪三维度 UUID、票据、加载任务和交还。Node 端另查 `detachChunkBytes`、`WorkerChunkPool`、外部缓冲区和无引用块。按轮比较回厅后的稳定值，分别定位 JVM 与客户端占用。
+- Redis 控制命令和阻塞读按[跨服超时与恢复](../01-getting-started/02-world-remote-architecture.md#redis-与持久化)验证。断线重投不能新增重复进度、成绩或释放事件。
+
 ## 远端提交与资源交还
 
 Redis Streams 至少投递一次。处理成功后 `XACK`，失联的待确认消息由 `XAUTOCLAIM` 接管。异常载荷及超限重投进入死信流。Worker 重启先重放 outbox，再恢复占用，已交还的 `slots/bingo/matches/settled/*.receipt` 阻止重复准备。`FINISHED` 或 `ABORTED` 只表示终态，资源以 `RELEASED` 对账。

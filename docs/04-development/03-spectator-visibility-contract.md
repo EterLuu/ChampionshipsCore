@@ -1,10 +1,15 @@
 # 旁观、实体显隐与 Tab 契约
 
-本契约适用于 ChampionshipsCore 全部游戏、正式赛与日常局、Core 本地世界游戏和独立 World Worker。新增游戏以及修改监听器、定时任务、GUI、管理命令、占位符、发包或生命周期时，都必须检查这些规则。逐游戏审查方法见 [显隐验证指南](../05-validation/02-spectator-visibility-validation.md)；本文件定义后续开发必须保持的行为。
+对 Core 和 Worker 的 22 项游戏分别核对四个结果。服务端决定资格，协议层投影模式与元数据，显隐策略按查看者决定实体，Tab 保留全部在线资料。任何一层变化都要复测死亡、换服、重连和轮间交接。
 
 ## 观赛资格
 
-原版 `/gamemode spectator` 不会加入观赛，也不会发放控件、限制摄像机或修改模式包。只有主动选择比赛场地、游戏明确把参赛者转入观赛，或已有比赛观赛归属的重连/跨轮承接，才进入下文的比赛旁观状态。没有队伍、赛事开始、进入决赛或仅改变真实模式都不是观赛申请。处于原版 Spectator 的选手仍不能触发玩法。
+| 入口 | 托管关系 | 玩法资格 |
+| --- | --- | --- |
+| 主动选择场地 | 外部观众取得当前观赛会话 | 无 |
+| 参赛者淘汰、冷却或受管介绍旁观 | 保留名册，按本局规则恢复 | 恢复为有效参赛者前无 |
+| 断线或轮间承接 | 重新核对原会话和当前连接 | 由本轮角色裁定 |
+| 原版 `/gamemode spectator` | 不自动加入，不发控件，不改相机和原版模式包 | 无 |
 
 ## 玩家可见性
 
@@ -45,6 +50,27 @@ Paper 与 Folia 均关闭世界原生定位栏计算，避免每次移动都遍�
 旁观者以 Adventure 客户端呈现时仍必须看得到隐身玩家的实体。玩家元数据投影仅移除该视角不应生效的隐身标记，必须保留其他标志和正常玩家的游戏隐身规则；退出旁观后重新同步真实元数据。中途加载时须修正已经缓存的本机模式与实体元数据，不能只等待下一次模式事件。
 
 旁观状态使用统一的飞行、无碰撞、无物理碰撞、免伤、不可拾取、不影响生物生成和睡眠统计等保护。旁观者不得骑乘或附身其他实体，摄像机保持自身。有限效果的恢复不得重新获得进入旁观前的完整时长。
+
+## Blink-Cut 与追踪快照
+
+同世界传送按三维距离平方判断。`BLINK_DISTANCE_SQUARED = 9.0` 包含恰好三格。只处理原本追踪目标的其他查看者。短距离移动沿用原生更新，跨世界按新维度重新建立追踪。
+
+| 顺序 | 网关职责 | 不能发生的行为 |
+| --- | --- | --- |
+| 传送前 | 为目标连接、实体 ID 和查看者登记 `Reveal`，发送 `WrapperPlayServerDestroyEntities` | 误删在线 Tab、向自己销毁自身实体 |
+| 移动中 | `VisibilityMatrix` 拦截 `ENTITY_TELEPORT`、`ENTITY_POSITION_SYNC`、相对移动、移动旋转和速度包 | 客户端 `lerpTo` 把旧位置插值到新位置，留下三 tick 残影 |
+| 到达后 | 在目标实体线程捕获 `PlayerTrackingSnapshot`，在查看者线程核对当前连接、可见性、追踪范围与请求 | 使用旧实体 ID、跨世界重建或绕过敌方隐藏 |
+| 恢复追踪 | `WrapperPlayServerSpawnEntity` 后补元数据、装备与头部朝向 | 缺装备、隐身位污染、旧请求清掉新请求 |
+
+Folia 用 `SpectatorProtocolGateway.teleportAsync` 包住实际传送，处理异常、取消与调度拒绝。断线、换维、快速二次传送和目标不再可见时按请求身份清理。可见性取决于当前策略，销毁旧实体不代表一定要重建。
+
+## 死亡、复活与断开连接
+
+1. `PlayerDeathEvent` 内同步登记死亡归因、淘汰或冷却截止点。下一 tick 只做可延期操作。死亡同刻退出也必须保留已作出的裁定，禁止记录尸体坐标。
+2. `RespawnAndSpectateTrait.restore` 和 `SpectatorManager.respawnParticipant` 保持隐藏并清除速度。先传到有效复活点，再设置模式和装备，最后释放旁观会话、协调显隐和 `TimedPlayerGlow`。失败不能在旧位置显身。
+3. 游戏和旁观退出处理先执行。`SpectatorProtocolGateway` 在 `EventPriority.MONITOR` 退休连接，PacketEvents 断开事件兜底。替换连接、回收实体 ID、清除 `VisibilityMatrix` 与待显记录共用同一锁。只退休匹配的连接对象，禁止锁内调 Bukkit、等待区域任务或发包。
+4. 重连先检查 `PlayerStateService.needsRespawn`，原生复活完成才传送。受管 PDC 标记用于识别掉线遗留，查[逐游戏重连表](11-engineering-constraints-and-standards.md#逐游戏重连表)决定同轮去向。结束后恢复大厅并清标记，原版管理员旁观保持独立。
+5. `SpectatorSnapshot` 通过 `PlayerStateService.markedInvulnerable` 读取存储标志。Paper 转维度临时免伤不能转成永久无敌。有限效果扣除经过时间，禁止退出时重置完整时长。
 
 ## 职责与接入限制
 
