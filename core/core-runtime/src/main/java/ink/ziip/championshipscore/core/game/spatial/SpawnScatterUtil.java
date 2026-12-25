@@ -138,7 +138,7 @@ public final class SpawnScatterUtil {
         return true;
     }
 
-    static boolean unsafe(Block b) {
+    public static boolean unsafe(Block b) {
         return b.isLiquid()
                 || switch (b.getType()) {
                     case FIRE,

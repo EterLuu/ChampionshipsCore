@@ -3,7 +3,9 @@ package ink.ziip.championshipscore.games.prepare;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
+import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
@@ -65,13 +67,24 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
                         (t, count) -> cfg(t).setCopies(count),
                         (session, world) -> {
                             var previous = cfg(session.getTarget());
-                            ink.ziip.championshipscore.core.game.arena.ArenaPreparer
-                                    .clearAdditionalCopies(
-                                            session.getPlugin(),
-                                            world,
-                                            previous.getCopyGrid(),
-                                            session.replication().previousCount(),
-                                            previous.getCopySize());
+                            var size = previous.getCopySize();
+                            if (size == null) return;
+                            var grid = previous.getCopyGrid();
+                            for (int i = 1; i < session.replication().previousCount(); i++) {
+                                var origin = grid.origin(i);
+                                BasinMechanisms.clear(
+                                        world,
+                                        org.bukkit.util.BoundingBox.of(
+                                                origin, origin.clone().add(size)));
+                                try {
+                                    session.getPlugin()
+                                            .getWorldEditManager()
+                                            .clearCuboid(world, origin, size);
+                                } catch (Exception failure) {
+                                    throw new IllegalStateException(
+                                            "Cannot clear basin " + i, failure);
+                                }
+                            }
                         }),
                 new StandAndRunStep(
                         "spectator_spawn",
@@ -112,10 +125,63 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
     }
 
     @Override
+    public void afterStamp(PrepareSession session, World world) {
+        BasinMechanisms.replicate(world, cfg(session.getTarget()));
+    }
+
+    @Override
+    public List<String> validateForDisplay(PrepareSession session) {
+        return super.validate(session);
+    }
+
+    @Override
     public List<String> validate(PrepareSession session) {
         var errors = super.validate(session);
         try {
-            cfg(session.getTarget()).validateLayout();
+            var config = cfg(session.getTarget());
+            config.validateLayout();
+            var world = Bukkit.getWorld(session.getTarget().worldName());
+            if (world == null) {
+                errors.add(MessageConfig.codeText("studio.template.failure"));
+                return errors;
+            }
+            if (!config.isPrebuilt()) BasinMechanisms.verify(world, config);
+            var boxes = config.getCopyBoxes();
+            int limit =
+                    config.getFormalMaxPlayersPerArena() == null
+                            ? 16
+                            : config.getFormalMaxPlayersPerArena();
+            var roster =
+                    java.util.stream.IntStream.range(0, Math.clamp(limit, 1, 64))
+                            .mapToObj(i -> new java.util.UUID(0, i))
+                            .toList();
+            for (int i = 0; i < boxes.size(); i++) {
+                var spawn = config.spawn(i);
+                var box = boxes.get(i);
+                var baseY = config.getCopyGrid().origin(i).getY();
+                for (int x = (spawn.getBlockX() - 8) >> 4; x <= (spawn.getBlockX() + 8) >> 4; x++)
+                    for (int z = (spawn.getBlockZ() - 8) >> 4;
+                            z <= (spawn.getBlockZ() + 8) >> 4;
+                            z++) world.getChunkAt(x, z);
+                try {
+                    SpawnScatterUtil.compact(
+                            spawn,
+                            roster,
+                            0,
+                            at ->
+                                    box.contains(at.toVector())
+                                            && config.belowCeiling(baseY, at.getY())
+                                            && (config.getSafeFloorOffset() == null
+                                                    || at.getY()
+                                                            > baseY + config.getSafeFloorOffset()));
+                } catch (IllegalStateException failure) {
+                    errors.add(
+                            MessageConfig.codeText(
+                                    "studio.games.HotyCodyDusky.validation.spawn-surface",
+                                    i + 1,
+                                    failure.getMessage()));
+                }
+            }
         } catch (IllegalArgumentException invalid) {
             errors.add(invalid.getMessage());
         }

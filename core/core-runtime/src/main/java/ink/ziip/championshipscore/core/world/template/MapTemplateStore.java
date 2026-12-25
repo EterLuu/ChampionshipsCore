@@ -566,6 +566,48 @@ public final class MapTemplateStore {
         return Optional.of(restored);
     }
 
+    @FunctionalInterface
+    public interface RecoveryPublication {
+        int publish() throws IOException;
+    }
+
+    /**
+     * Retain the rejected tree intact. Only an identified, rolled-back last publication may be
+     * retried, and only after the caller has drained all its leases and verified a fresh edit.
+     */
+    public synchronized int retryRolledBackPublication(
+            MapTemplateId id, int rejected, long time, RecoveryPublication recovery)
+            throws IOException {
+        var before = readManifest(id).orElseThrow();
+        var failed = revisionDir(id, rejected);
+        var metadata = read(failed.resolve("revision.yml"));
+        if (before.currentRevision() != rejected - 1
+                || before.previousRevision() != rejected
+                || metadata.currentRevision() != rejected
+                || metadata.previousRevision() != before.currentRevision()
+                || metadata.publishedAt() != time
+                || !metadata.map().equals(id.map())
+                || metadata.game() != id.game()
+                || nextRevision(id) != rejected + 1
+                || hasDraft(id)) throw new IOException("Unexpected recovery source");
+        var preserved = failed.resolveSibling(".rejected-rev_" + rejected + "-" + time);
+        if (Files.exists(preserved, NOFOLLOW_LINKS))
+            throw new IOException("Recovery already attempted");
+        var dir = directory(id);
+        write(dir, before.withIdentity(id, 0));
+        try {
+            Files.move(failed, preserved, ATOMIC_MOVE);
+            return recovery.publish();
+        } catch (IOException | RuntimeException failure) {
+            if (readManifest(id).orElseThrow().currentRevision() == before.currentRevision()) {
+                if (Files.notExists(failed, NOFOLLOW_LINKS))
+                    Files.move(preserved, failed, ATOMIC_MOVE);
+                write(dir, before);
+            }
+            throw failure;
+        }
+    }
+
     public synchronized void pruneUnreferencedRevisions(
             MapTemplateId id, Set<Integer> activeRevisions) throws IOException {
         var manifest = readManifest(id).orElse(null);

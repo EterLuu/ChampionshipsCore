@@ -183,6 +183,7 @@ public class PrepareSessionManager extends BaseManager
 
     @Override
     public void unload() {
+        mapUpgrade = null;
         if (upgrade != null) {
             upgrade.close();
             upgrade = null;
@@ -323,11 +324,72 @@ public class PrepareSessionManager extends BaseManager
     }
 
     private TemplateWorldUpgrade upgrade;
+    private MapUpgrade mapUpgrade;
+
+    @Override
+    public void upgradeMaps(CommandSender sender, String target, String mode) {
+        if (!(sender instanceof org.bukkit.command.ConsoleCommandSender)
+                || !sender.hasPermission("cc.admin")) return;
+        var maps = CapacityMap.select(target);
+        if (maps.isEmpty() || !Set.of("--status", "--audit", "publish").contains(mode)) {
+            sender.sendMessage(MessageConfig.codeText("admin.command.map-upgrade.usage"));
+            return;
+        }
+        if (mode.equals("--status")) {
+            MapUpgrade.status(plugin, maps);
+            return;
+        }
+        if (mapUpgrade != null || upgrade != null || hasActiveSessions()) {
+            plugin.getLogger().warning("[MapUpgrade] FAILED Studio busy");
+            return;
+        }
+        mapUpgrade = new MapUpgrade(this, maps, mode.equals("--audit"));
+        runNext(mapUpgrade);
+    }
+
+    private void runNext(MapUpgrade job) {
+        if (mapUpgrade != job) return;
+        try {
+            if (job.next()) {
+                plugin.getServer().getScheduler().runTask(plugin, () -> runNext(job));
+                return;
+            }
+        } catch (Exception failure) {
+            plugin.getLogger()
+                    .log(
+                            java.util.logging.Level.SEVERE,
+                            "[MapUpgrade] FAILED " + job.current(),
+                            failure);
+        }
+        mapUpgrade = null;
+    }
+
+    void upgradeMap(MapUpgrade job, CapacityMap map) throws Exception {
+        var id = map.id();
+        var manager = requireManager(id);
+        var source = map.source();
+        requireManager(source);
+        if (hasActiveSessions()
+                || !Bukkit.getOnlinePlayers().isEmpty()
+                || !manager.canEditMap(source.map())
+                || manager.getMapConfig(id.map()) != null && !manager.canEditMap(id.map()))
+            throw new IOException("Requires empty server and idle maps");
+        var token = UUID.randomUUID();
+        try {
+            for (var key : java.util.stream.Stream.of(id, source).distinct().toList())
+                if (mapLocks.putIfAbsent(lockKey(key.game(), key.map()), token) != null)
+                    throw new IOException("Map busy " + key);
+            job.edit(map, manager);
+        } finally {
+            mapLocks.remove(lockKey(id.game(), id.map()), token);
+            mapLocks.remove(lockKey(source.game(), source.map()), token);
+        }
+    }
 
     @Override
     public void upgradeWorlds(
             CommandSender sender, java.util.List<MapTemplateId> ids, boolean dryRun) {
-        if (upgrade != null) {
+        if (upgrade != null || mapUpgrade != null) {
             sender.sendMessage(
                     MessageConfig.codeText("studio.template.upgrade-busy", "upgrade-world"));
             return;

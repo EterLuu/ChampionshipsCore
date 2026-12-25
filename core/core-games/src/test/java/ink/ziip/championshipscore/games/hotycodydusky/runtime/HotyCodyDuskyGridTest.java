@@ -24,6 +24,7 @@ class HotyCodyDuskyGridTest {
             config.setCopies(4);
             config.prepareCopyGrid(new Vector(16, 96, 16));
             config.setCopySpawn(new Location(f.world, 4, 1, 4));
+            config.setCeilingOffset(12);
             config.setItemAllowlist(List.of("PEARL"));
             var slot = new HotyCodyDuskyManager(f.plugin).createSlot(config);
             var session = new HotyCodyDuskySession(f.request(slot));

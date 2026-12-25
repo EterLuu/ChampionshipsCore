@@ -842,7 +842,21 @@ public class WorldManager extends BaseManager {
         return unloadPhysicalWorld(worldName, save);
     }
 
+    boolean saveAndCloseEditor(World world) {
+        String name = world.getName();
+        return EphemeralWorldClone.edit(name)
+                && loaded(name) == world
+                && world.getPlayers().isEmpty()
+                && !virtualization.leased(name)
+                && !virtualization.mounting(name)
+                && unloadPhysicalWorld(name, true, true);
+    }
+
     private boolean unloadPhysicalWorld(String worldName, boolean save) {
+        return unloadPhysicalWorld(worldName, save, false);
+    }
+
+    private boolean unloadPhysicalWorld(String worldName, boolean save, boolean closingEditor) {
         if (isManagedWorldName(worldName)) return false;
         World world = plugin.getServer().getWorld(worldName);
 
@@ -856,7 +870,8 @@ public class WorldManager extends BaseManager {
                         .unloadWorld(
                                 world,
                                 save
-                                        && (!EphemeralWorldClone.reserved(world.getName())
+                                        && (closingEditor
+                                                || !EphemeralWorldClone.reserved(world.getName())
                                                 || world.getName().startsWith("draft_upgrade_")));
         if (unloaded) {
             arenaWorlds.remove(world.getName());

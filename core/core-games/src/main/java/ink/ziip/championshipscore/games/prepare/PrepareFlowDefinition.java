@@ -38,6 +38,8 @@ public abstract class PrepareFlowDefinition {
     /** Build the step list bound to the given map/configuration target. */
     public abstract @NotNull List<PrepareStep> buildSteps(@NotNull SetupTarget target);
 
+    public void afterStamp(PrepareSession session, org.bukkit.World world) {}
+
     /** Called when a prepare session ends so a flow can release session-only world visuals. */
     public void onSessionExit(@NotNull PrepareSession session) {}
 
