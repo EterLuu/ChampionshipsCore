@@ -166,7 +166,6 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             supplies = new ConquestSupplies(plugin, supplyPads, tacticalPads, round.timing.fast());
             var ref = objectives.get(12);
             works = new ConquestWorks(ref, config.flagshipHarbor(), config.runtimeOffset());
-            works.syncHarborGates(round.bridgesOpen(0), round.gangwaysOpen(0), false);
             scoreBands = new int[teams.size()];
             Arrays.fill(previousOwners, -1);
             Arrays.fill(previousProducing, false);
@@ -183,6 +182,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 halfPlans[0].prepare(ref, fullBounds.halfHarbor(0), this::mapAllies, false);
                 halfPlans[1].prepare(ref, fullBounds.halfHarbor(1), this::mapAllies, false);
             }
+            // The plans are drawn once, so retract the spans only after they are on the map.
+            works.syncHarborGates(round.bridgesOpen(0), round.gangwaysOpen(0), false);
 
             tick = 0;
             objectivesFlow.initializeMap();

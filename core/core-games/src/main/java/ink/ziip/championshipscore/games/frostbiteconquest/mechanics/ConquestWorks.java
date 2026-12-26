@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.frostbiteconquest.mechanics;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.games.frostbiteconquest.geometry.HarborLayout;
 import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 
 import org.bukkit.Color;
@@ -27,31 +28,51 @@ import java.util.Map;
 public final class ConquestWorks {
     public record PlanarSpan(int minX, int maxX, int minZ, int maxZ, int deckY, boolean alongZ) {}
 
-    public static final List<PlanarSpan> HARBOR_CANAL_BRIDGES =
-            List.of(
-                    new PlanarSpan(-154, -144, -6, 6, 69, true),
-                    new PlanarSpan(-103, -93, -6, 6, 69, true),
-                    new PlanarSpan(93, 103, -6, 6, 69, true),
-                    new PlanarSpan(144, 154, -6, 6, 69, true));
+    /** Drawbridges span the whole canal, so each unsigned plan rectangle is mirrored in X only. */
+    public static final List<PlanarSpan> HARBOR_CANAL_BRIDGES = canalBridges();
 
-    public static final List<PlanarSpan> HARBOR_DECK_GANGWAYS =
-            List.of(
-                    new PlanarSpan(-60, -52, -21, -16, 69, true),
-                    new PlanarSpan(-36, -28, -21, -16, 69, true),
-                    new PlanarSpan(-60, -52, 16, 21, 69, true),
-                    new PlanarSpan(-36, -28, 16, 21, 69, true),
-                    new PlanarSpan(28, 36, -21, -16, 69, true),
-                    new PlanarSpan(52, 60, -21, -16, 69, true),
-                    new PlanarSpan(28, 36, 16, 21, 69, true),
-                    new PlanarSpan(52, 60, 16, 21, 69, true));
+    /** Boarding gangways exist on both flanks of both ships. */
+    public static final List<PlanarSpan> HARBOR_DECK_GANGWAYS = deckGangways();
 
-    public static boolean isEngineeringColumn(int x, int z) {
-        for (PlanarSpan s : HARBOR_CANAL_BRIDGES) {
-            if (x >= s.minX() - 1 && x <= s.maxX() + 1 && z >= -16 && z <= 16) return true;
+    private static List<PlanarSpan> canalBridges() {
+        List<PlanarSpan> out = new ArrayList<>();
+        for (int sign = -1; sign <= 1; sign += 2) {
+            for (HarborLayout.Rect r : HarborLayout.BRIDGES)
+                out.add(span(sign, r, -r.maxB(), r.maxB()));
         }
-        for (PlanarSpan s : HARBOR_DECK_GANGWAYS) {
-            if (x >= s.minX() - 1 && x <= s.maxX() + 1 && z >= s.minZ() - 2 && z <= s.maxZ() + 2)
-                return true;
+        return List.copyOf(out);
+    }
+
+    private static List<PlanarSpan> deckGangways() {
+        List<PlanarSpan> out = new ArrayList<>();
+        for (int sign = -1; sign <= 1; sign += 2) {
+            for (HarborLayout.Rect r : HarborLayout.GANGWAYS) {
+                out.add(span(sign, r, -r.maxB(), -r.minB()));
+                out.add(span(sign, r, r.minB(), r.maxB()));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static PlanarSpan span(int sign, HarborLayout.Rect r, int minZ, int maxZ) {
+        return new PlanarSpan(
+                sign < 0 ? -r.maxA() : r.minA(),
+                sign < 0 ? -r.minA() : r.maxA(),
+                minZ,
+                maxZ,
+                HarborLayout.STREET_Y,
+                true);
+    }
+
+    /** Whether a column belongs to a movable span or its landing, where nothing may be placed. */
+    public static boolean isEngineeringColumn(int x, int z) {
+        for (List<PlanarSpan> spans : List.of(HARBOR_CANAL_BRIDGES, HARBOR_DECK_GANGWAYS)) {
+            for (PlanarSpan s : spans) {
+                if (x >= s.minX() - 1
+                        && x <= s.maxX() + 1
+                        && z >= s.minZ() - 2
+                        && z <= s.maxZ() + 2) return true;
+            }
         }
         return false;
     }
@@ -194,8 +215,7 @@ public final class ConquestWorks {
             for (int x = span.minX(); x <= span.maxX(); x++) {
                 for (int z = span.minZ(); z <= span.maxZ(); z++) {
                     boolean edge = z == span.minZ() || z == span.maxZ();
-                    int minY = edge ? span.deckY() : 64;
-                    for (int y = minY; y <= span.deckY() + 3; y++) {
+                    for (int y = span.deckY(); y <= span.deckY() + 3; y++) {
                         Block b = world.getBlockAt(x, y, z);
                         snapshot.computeIfAbsent(b, Block::getState);
                         if (edge) {
@@ -211,7 +231,7 @@ public final class ConquestWorks {
                                 b.setType(Material.BARRIER, false);
                             }
                         } else {
-                            b.setType(y <= 65 ? Material.WATER : Material.AIR, false);
+                            b.setType(Material.AIR, false);
                         }
                     }
                 }

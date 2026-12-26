@@ -75,6 +75,7 @@ function runAfterMove(ctx, fn, target) {
   else fn();
 }
 
+// Mirrors ConquestWorks.isEngineeringColumn, in unsigned block columns.
 function canPlaceSpawnfire() { return false; }
 function nextPatrolGoal(ctx) { return { ...ctx.origin, mode: 'patrol' }; }
 function scanEntities(ctx) {
@@ -554,6 +555,8 @@ function playFrostbiteConquest(ctx, profile) {
 
 module.exports = {
   playFrostbiteConquest,
+  canPlaceSpawnfire,
+  nextPatrolGoal,
   OPEN_SITE_RE,
   PREVIEW_SITE_RE,
   CORE_SITE_RE,

@@ -43,6 +43,39 @@ class ConquestFloorPlanTest {
         for (int rgb : pixels) assertEquals(white, ConquestFloorPlan.palette(rgb));
     }
 
+    @Test
+    void skipsBarrierRoofCapsAndKeepsElevatedSpawnTerracesUnblocked() {
+        World world = mock(World.class);
+        Chunk chunk = mock(Chunk.class);
+        ChunkSnapshot snapshot = mock(ChunkSnapshot.class);
+        BlockData roofData = mock(BlockData.class);
+        BlockData terraceData = mock(BlockData.class);
+        when(world.getMinHeight()).thenReturn(0);
+        when(world.getMaxHeight()).thenReturn(96);
+        when(world.getChunkAt(anyInt(), anyInt())).thenReturn(chunk);
+        when(chunk.getChunkSnapshot(true, false, false)).thenReturn(snapshot);
+        when(snapshot.getBlockType(anyInt(), anyInt(), anyInt())).thenReturn(Material.AIR);
+
+        // Column (0, 0): copper roof at Y=78 capped by BARRIER at Y=79..80 -> dark-shaded roof
+        when(snapshot.getBlockType(eq(0), eq(78), eq(0))).thenReturn(Material.WAXED_CUT_COPPER);
+        when(snapshot.getBlockType(eq(0), eq(79), eq(0))).thenReturn(Material.BARRIER);
+        when(snapshot.getBlockType(eq(0), eq(80), eq(0))).thenReturn(Material.BARRIER);
+        when(snapshot.getBlockData(eq(0), eq(78), eq(0))).thenReturn(roofData);
+        when(roofData.getMapColor()).thenReturn(org.bukkit.Color.fromRGB(200, 110, 70));
+
+        // Column (2, 0): walkable spawn terrace at Y=72 (floor=69) with AIR above -> bright terrace
+        when(snapshot.getBlockType(eq(2), eq(72), eq(0))).thenReturn(Material.QUARTZ_BRICKS);
+        when(snapshot.getBlockData(eq(2), eq(72), eq(0))).thenReturn(terraceData);
+        when(terraceData.getMapColor()).thenReturn(org.bukkit.Color.fromRGB(200, 110, 70));
+
+        var pixels = ConquestFloorPlan.raster(world, new ConquestFloorPlan.Bounds(0, 2, 0, 2), 69);
+        int roofRgb = pixels[0];
+        int terraceRgb = pixels[127];
+        assertTrue(
+                (terraceRgb >> 16 & 255) > (roofRgb >> 16 & 255) + 40,
+                "Expected walkable Y=72 terrace to render brighter than BARRIER-capped Y=78 roof");
+    }
+
     private static final ConquestFloorPlan.Bounds BOUNDS =
             new ConquestFloorPlan.Bounds(0, 255, 0, 255);
 

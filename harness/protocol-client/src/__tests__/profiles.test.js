@@ -187,6 +187,22 @@ test('conquest draws an ice bow and separately fires a fully drawn rescue crossb
   }
 });
 
+test('conquest spawnfire placement respects harbor spans and capture radii', () => {
+  const { canPlaceSpawnfire } = require('../profiles/frostbite-conquest');
+  const origin = { x: -76, y: 73, z: -108 };
+  const at = (x, z, sites = []) => canPlaceSpawnfire({ position: { x, y: 70, z }, origin }, sites);
+  assert.equal(at(-71, -5), false, 'inner bridge');
+  assert.equal(at(-75.5, 13.5), false, 'bridge landing on the negative side');
+  assert.equal(at(-43, -18), false, 'gangway');
+  assert.equal(at(-90, -17), true, 'open quay between the bridges');
+  const onshore = { text: '北岸油井 C 空闲', x: -90, z: -38 };
+  assert.equal(at(-90, -53, [onshore]), false, 'inside onshore radius + 6');
+  assert.equal(at(-90, -54, [onshore]), true, 'outside onshore radius + 6');
+  const core = { text: '破冰船左舷核心 空闲', x: -34, z: 0 };
+  assert.equal(at(-34, 18, [core]), false, 'inside core radius + 6');
+  assert.equal(at(-34, 19, [core]), true, 'outside core radius + 6');
+});
+
 test('conquest 2.0 handles sample Harbor markers, 2-slot kit, ice pick shatter and crawl warp', () => {
   // 1. Prefers open sample Harbor hardpoint over ▶ preview marker.
   const markers = new Map([

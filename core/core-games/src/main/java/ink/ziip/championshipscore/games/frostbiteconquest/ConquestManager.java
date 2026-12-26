@@ -33,16 +33,20 @@ public final class ConquestManager
     @Override
     public void load() {
         loadTemplateDefinitions(GameTypeEnum.FrostbiteConquest, this::registerExisting);
-        boolean install =
-                plugin.getWorldManager().hasLoadedLobby()
-                        && !areas.containsKey(SamplePort.PRESET)
+        var existing = getArea(SamplePort.PRESET);
+        boolean outdated = existing != null && needsPresetUpgrade(existing.getGameConfig());
+        boolean missing =
+                existing == null
                         && !Files.exists(
                                 plugin.paths()
                                         .templatesDir()
                                         .resolve(
                                                 MapTemplateId.gameDirectory(
                                                         GameTypeEnum.FrostbiteConquest))
-                                        .resolve(SamplePort.PRESET))
+                                        .resolve(SamplePort.PRESET));
+        boolean install =
+                plugin.getWorldManager().hasLoadedLobby()
+                        && (missing || outdated)
                         && Bukkit.getWorld(SamplePort.PRESET_WORLD) == null
                         && !plugin.getWorldManager()
                                 .getWorldFolder(SamplePort.PRESET_WORLD)
@@ -55,33 +59,55 @@ public final class ConquestManager
         }
     }
 
+    private boolean needsPresetUpgrade(ConquestConfig config) {
+        return SamplePort.PRESET.equals(config.getConfigName())
+                && !config.isPrepareDirty()
+                && !config.flagshipHarbor();
+    }
+
     private boolean installPreset() {
         var world = Bukkit.getWorld(SamplePort.PRESET_WORLD);
         if (world == null) return false;
         var source = world.getWorldFolder().toPath();
         var environment = world.getEnvironment();
+        java.nio.file.Path upgradeDraft = null;
         try {
-            if (!areas.containsKey(SamplePort.PRESET)
+            boolean upgrading = areas.containsKey(SamplePort.PRESET);
+            if (!upgrading
                     && !addArea(SamplePort.PRESET, SamplePort.PRESET_WORLD)) {
                 return false;
             }
             var slot = getArea(SamplePort.PRESET);
             if (slot == null) return false;
-            var config = slot.getGameConfig();
-            SamplePort.build(world, config);
-            if (!config.markPrepareWorldBuilt()) throw new IOException("Cannot save harbor draft");
+            var liveConfig = slot.getGameConfig();
+            ConquestConfig buildConfig = liveConfig;
+            if (upgrading) {
+                upgradeDraft =
+                        Files.createTempFile(plugin.paths().stateDir(), "harbor-draft-", ".yml");
+                buildConfig = new ConquestConfig(plugin, SamplePort.PRESET);
+                if (!buildConfig.createTemplateDraft(
+                        upgradeDraft,
+                        plugin.paths().stateDir().resolve("harbor-assets"),
+                        SamplePort.PRESET_WORLD)) {
+                    throw new IOException("Cannot initialize harbor upgrade staging config");
+                }
+            }
+            SamplePort.build(world, buildConfig);
+            if (!buildConfig.markPrepareWorldBuilt())
+                throw new IOException("Cannot save harbor draft");
             world.save(true);
             plugin.getWorldManager().unloadForRestore(SamplePort.PRESET_WORLD, true);
             var id = new MapTemplateId(GameTypeEnum.FrostbiteConquest, SamplePort.PRESET);
             var store = plugin.getWorldManager().templates();
             var regions = TemplateGeometry.regions(source);
-            var assets = config.mapAssetsDir().toPath();
+            var assets = buildConfig.mapAssetsDir().toPath();
             var file = Files.createTempFile(plugin.paths().stateDir(), "harbor-", ".yml");
-            var before = config.captureRuntimeConfiguration();
-            var draft = config.configFile();
+            var before = liveConfig.captureRuntimeConfiguration();
+            var draft = liveConfig.configFile();
+            var liveAssets = liveConfig.mapAssetsDir().toPath();
             try {
                 var yaml = new org.bukkit.configuration.file.YamlConfiguration();
-                yaml.loadFromString(before);
+                yaml.loadFromString(buildConfig.captureRuntimeConfiguration());
                 yaml.set("prepare.published", true);
                 yaml.set("prepare.dirty", false);
                 yaml.set("prepare.revision", store.nextRevision(id));
@@ -96,9 +122,9 @@ public final class ConquestManager
                         environment,
                         regions.baseX(),
                         regions.baseZ(),
-                        TemplateGeometry.bounds(id.game(), config.getConfiguration()),
+                        TemplateGeometry.bounds(id.game(), buildConfig.getConfiguration()),
                         revision -> {
-                            if (!config.initializeTemplateConfiguration(
+                            if (!liveConfig.initializeTemplateConfiguration(
                                     store.revisionConfigFile(id, revision.currentRevision()),
                                     store.revisionAssetsDir(id, revision.currentRevision()))) {
                                 throw new IOException("Cannot activate sample_port");
@@ -107,7 +133,7 @@ public final class ConquestManager
             } catch (org.bukkit.configuration.InvalidConfigurationException
                     | IOException
                     | RuntimeException e) {
-                config.restoreTemplateConfiguration(draft, assets, before);
+                liveConfig.restoreTemplateConfiguration(draft, liveAssets, before);
                 throw new IOException("Harbor staging failed", e);
             } finally {
                 Files.deleteIfExists(file);
@@ -128,6 +154,12 @@ public final class ConquestManager
             throw new IllegalStateException(
                     "Could not install sample_port; map remains a draft", failure);
         } finally {
+            if (upgradeDraft != null) {
+                try {
+                    Files.deleteIfExists(upgradeDraft);
+                } catch (IOException ignored) {
+                }
+            }
             if (Bukkit.getWorld(SamplePort.PRESET_WORLD) != null) {
                 plugin.getWorldManager().unloadForRestore(SamplePort.PRESET_WORLD, false);
             }
@@ -142,7 +174,9 @@ public final class ConquestManager
         config.setAreaName(name);
         var area = createSlot(config);
         areas.put(name, area);
-        area.loadPublishedMapOrDraft(World.Environment.NORMAL);
+        if (!(plugin.getWorldManager().hasLoadedLobby() && needsPresetUpgrade(config))) {
+            area.loadPublishedMapOrDraft(World.Environment.NORMAL);
+        }
         return true;
     }
 

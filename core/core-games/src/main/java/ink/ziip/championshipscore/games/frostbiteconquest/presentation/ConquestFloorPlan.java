@@ -426,8 +426,19 @@ public final class ConquestFloorPlan {
         return type == Material.AIR || type == Material.CAVE_AIR || type == Material.VOID_AIR;
     }
 
+    private static boolean mapTransparent(Material type) {
+        if (air(type) || type == Material.BARRIER || type == Material.LIGHT) return true;
+        String name = type.name();
+        return name.endsWith("CHAIN")
+                || (name.endsWith("LANTERN")
+                        && type != Material.SEA_LANTERN
+                        && type != Material.JACK_O_LANTERN);
+    }
+
     private static boolean blocked(ChunkSnapshot chunk, Location scratch, int x, int y, int z) {
-        if (air(chunk.getBlockType(x & 15, y, z & 15))) return false;
+        Material type = chunk.getBlockType(x & 15, y, z & 15);
+        if (air(type)) return false;
+        if (type == Material.BARRIER) return true;
         scratch.setX(x);
         scratch.setY(y);
         scratch.setZ(z);
@@ -447,16 +458,16 @@ public final class ConquestFloorPlan {
             int ceiling,
             int empty) {
         int lx = x & 15, lz = z & 15;
+        int y = ceiling;
+        while (y >= min && mapTransparent(chunk.getBlockType(lx, y, lz))) y--;
+        if (y < min) return empty;
+        Material surfaceType = chunk.getBlockType(lx, y, lz);
         boolean blocked =
-                blocked(chunk, scratch, x, floor + 1, z)
-                        || blocked(chunk, scratch, x, floor + 2, z);
-        int y = floor;
-        if (blocked || air(chunk.getBlockType(lx, floor, lz))) {
-            int lower = Math.max(min, chunk.getHighestBlockYAt(lx, lz));
-            y = ceiling;
-            while (y >= lower && air(chunk.getBlockType(lx, y, lz))) y--;
-            if (y < lower) return empty;
-        }
+                (y + 1 <= ceiling && blocked(chunk, scratch, x, y + 1, z))
+                        || (y + 2 <= ceiling && blocked(chunk, scratch, x, y + 2, z))
+                        || (y > floor + 5
+                                && surfaceType != Material.SNOW
+                                && surfaceType != Material.WATER);
         var color = chunk.getBlockData(lx, y, lz).getMapColor();
         double shade = blocked ? .48 : .68;
         int light = blocked ? 0 : 48;
