@@ -11,13 +11,39 @@ import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.Location;
 import org.bukkit.util.Vector;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
 
 class TNTRunGridTest {
-    @org.junit.jupiter.api.Test
+    @Test
+    void partiallyOutOfBoundsSpawnsAreIgnoredAndClearedOnGridPreparation() throws Exception {
+        try (var f = new PartitionedGridFixture(2, "1")) {
+            var config = f.configure(new TNTRunConfig(f.plugin, "test"));
+            config.setCopies(4);
+            config.setAreaPos1(new Vector());
+            config.setAreaPos2(new Vector(15, 95, 15));
+            var size = new Vector(16, 96, 16);
+            var grid = config.prepareCopyGrid(size);
+            var spawn = new ConfiguredLocation("grid", 8.5, 70, 8.5, 90, 0);
+            config.setSpawnPoints(
+                    List.of(
+                            new ConfiguredLocation(null, 4.5, 75.9, 4.5, 0, 0),
+                            new ConfiguredLocation(null, 4.5, 75.9, 132.5, 0, 0)));
+
+            assertEquals(List.of(config.getSpawnPoints().getFirst()), config.spawnAnchors(0));
+            config.setCopySpawn(spawn.resolve(name -> f.world));
+            assertEquals(List.of(spawn), config.spawnAnchors(0));
+            assertEquals(List.of(spawn.offset(grid.delta(1))), config.spawnAnchors(1));
+
+            config.prepareCopyGrid(size);
+            assertTrue(config.getSpawnPoints().isEmpty());
+        }
+    }
+
+    @Test
     void sixtyFourOnOneCopyUseDistinctFloorBlocksAndBothAuthoredOffsets() throws Exception {
         try (var f = new PartitionedGridFixture(16, "1")) {
             var config = f.configure(new TNTRunConfig(f.plugin, "test"));

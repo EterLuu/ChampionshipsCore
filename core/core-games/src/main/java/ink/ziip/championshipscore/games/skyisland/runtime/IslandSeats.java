@@ -12,17 +12,23 @@ public final class IslandSeats {
     private IslandSeats() {}
 
     public static List<Location> seats(Location center, boolean cage) {
+        boolean effectiveCage = cage && !open(center);
         var seats = new java.util.ArrayList<Location>();
         for (int i = 0; i < 4; i++) {
             int dx = i % 2 == 0 ? -1 : 1, dz = i < 2 ? -1 : 1;
-            Location at = center.clone().add(dx, 0, dz);
-            if (!safe(at, cage))
-                at = dx == dz ? center.clone().add(dx, 0, 0) : center.clone().add(0, 0, dz);
-            if (!safe(at, cage))
-                throw new IllegalArgumentException("team-spawn-points: unsafe landing");
-            seats.add(at);
+            seats.add(seat(center, dx, dz, effectiveCage));
         }
         return seats;
+    }
+
+    private static Location seat(Location center, int dx, int dz, boolean cage) {
+        Location corner = center.clone().add(dx, 0, dz);
+        if (safe(corner, cage)) return corner;
+        Location side = dx == dz ? center.clone().add(dx, 0, 0) : center.clone().add(0, 0, dz);
+        if (safe(side, cage)) return side;
+        Location middle = center.clone();
+        if (safe(middle, cage)) return middle;
+        throw new IllegalArgumentException("team-spawn-points: unsafe landing");
     }
 
     private static boolean safe(Location at, boolean cage) {

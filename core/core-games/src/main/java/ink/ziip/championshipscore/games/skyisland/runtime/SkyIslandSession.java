@@ -864,6 +864,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
 
     boolean clearGlassCage(Location spawn) {
         try {
+            if (IslandSeats.open(spawn)) return true;
             try (EditSession editSession =
                     WorldEdit.getInstance().newEditSession(BukkitAdapter.adapt(spawn.getWorld()))) {
                 int radius = 5;

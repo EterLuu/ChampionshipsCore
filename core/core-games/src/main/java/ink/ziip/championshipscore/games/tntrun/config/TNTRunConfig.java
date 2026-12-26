@@ -130,6 +130,7 @@ public class TNTRunConfig extends BaseGameConfig {
                         : Vector.getMinimum(areaPos1, areaPos2);
         copyLayoutStep = ArenaLayoutPlanner.rowStep(size);
         copySize = size.clone();
+        spawnPoints = new ArrayList<>();
         return getCopyGrid();
     }
 
@@ -202,13 +203,15 @@ public class TNTRunConfig extends BaseGameConfig {
     }
 
     /**
-     * Explicit per-copy points override the derived anchor. A set authored in copy zero is
-     * translated together when no explicit points exist in another copy.
+     * Explicit points override the derived anchor only if the entire set fits the current grid. A
+     * set authored in copy zero is translated together to the other copies.
      */
     public List<ConfiguredLocation> spawnAnchors(int index) {
         var points = getSpawnPoints();
         var boxes = getCopyBoxes();
-        if (points != null && !points.isEmpty()) {
+        if (points != null
+                && !points.isEmpty()
+                && (copySpawn == null || boxes.isEmpty() || fitsGrid(points, boxes))) {
             if (index < boxes.size()) {
                 var local =
                         points.stream()
@@ -220,6 +223,11 @@ public class TNTRunConfig extends BaseGameConfig {
             } else if (index < points.size()) return List.of(points.get(index));
         }
         return List.of(runtimeCoordinates(copySpawn).offset(getCopyGrid().delta(index)));
+    }
+
+    private static boolean fitsGrid(List<ConfiguredLocation> points, List<BoundingBox> boxes) {
+        return points.stream()
+                .allMatch(p -> boxes.stream().anyMatch(b -> b.contains(p.toVector())));
     }
 
     public List<ConfiguredLocation> getPlayerSpawnPoints() {
