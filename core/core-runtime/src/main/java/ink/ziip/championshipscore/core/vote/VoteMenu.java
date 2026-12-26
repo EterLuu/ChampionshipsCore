@@ -162,8 +162,7 @@ final class VoteMenu implements Listener {
         ItemStack border = configured("border", null, Map.of(), Material.BLACK_STAINED_GLASS_PANE);
         for (int slot : holder.layout.border()) inventory.setItem(slot, border);
 
-        List<GameTypeEnum> candidates =
-                List.of(GameTypeEnum.values()).stream().filter(manager::isBallotGame).toList();
+        List<GameTypeEnum> candidates = manager.ballotPoolGames();
         holder.page = holder.layout.clampPage(holder.page, candidates.size());
         holder.pages = holder.layout.pageCount(candidates.size());
         List<Integer> slots = holder.layout.pageSlots(holder.page, candidates.size());

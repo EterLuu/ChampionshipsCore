@@ -7,7 +7,6 @@ import ink.ziip.championshipscore.core.command.MainCommand;
 import ink.ziip.championshipscore.core.config.manager.GameIntroductions.VotingSettings;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.rank.RankManager;
@@ -372,7 +371,7 @@ public class VoteManager extends BaseManager {
                     DailyMessages.VOTE_TIED_WINNER.replace("%game%", winner.game().toString()));
         var pool = new ArrayList<>(tie ? tied : topCandidates());
         if (pool.size() == 1) {
-            for (var game : GameTypeEnum.values()) {
+            for (var game : ballotPoolGames()) {
                 if (game != winner.game() && canVoteFor(game)) pool.add(new Candidate(game, 0));
                 if (pool.size() == 4) break;
             }
@@ -484,10 +483,11 @@ public class VoteManager extends BaseManager {
             return false;
         }
 
-        if (gameTypeEnum == null
-                || FinaleGameRegistry.isRegistered(gameTypeEnum)
-                || !plugin.getGameManager().isGameEnabled(gameTypeEnum)) {
-            player.sendMessage(DailyMessages.VOTE_VOTE_FAILED_NOT_GAME);
+        if (!isBallotGame(gameTypeEnum)) {
+            player.sendMessage(
+                    isScoringGameEnabled(gameTypeEnum)
+                            ? MessageConfig.legacyText("event.vote.not-in-pool")
+                            : DailyMessages.VOTE_VOTE_FAILED_NOT_GAME);
             return false;
         }
 
@@ -553,27 +553,34 @@ public class VoteManager extends BaseManager {
     public boolean canVoteFor(GameTypeEnum gameTypeEnum) {
         var games = ballotGames;
         return games == null
-                ? isVotable(gameTypeEnum)
+                ? isBallotGame(gameTypeEnum) && isAvailable(gameTypeEnum)
                 : gameTypeEnum != null && games.contains(gameTypeEnum);
     }
 
     private Set<GameTypeEnum> votableGames() {
         var games = EnumSet.noneOf(GameTypeEnum.class);
-        for (var game : GameTypeEnum.values()) if (isVotable(game)) games.add(game);
+        for (var game : ballotPoolGames()) if (isAvailable(game)) games.add(game);
         return games;
     }
 
-    private boolean isVotable(GameTypeEnum gameTypeEnum) {
-        return isBallotGame(gameTypeEnum)
-                && rankManager.getGameOrder(gameTypeEnum) == -1
-                && hasPublishedArea(gameTypeEnum);
+    private boolean isAvailable(GameTypeEnum game) {
+        return rankManager.getGameOrder(game) == -1 && hasPublishedArea(game);
+    }
+
+    public boolean isScoringGameEnabled(GameTypeEnum game) {
+        return VotePoolOverride.isScoringGame(game) && plugin.getGameManager().isGameEnabled(game);
+    }
+
+    public List<GameTypeEnum> ballotPoolGames() {
+        var pool = VotePoolStore.configured(plugin);
+        return (pool.restricted() ? pool.games() : List.of(GameTypeEnum.values()))
+                .stream().filter(this::isScoringGameEnabled).toList();
     }
 
     boolean isBallotGame(GameTypeEnum gameType) {
-        if (gameType == GameTypeEnum.MineHunt) return false;
-        return gameType != null
-                && !FinaleGameRegistry.isRegistered(gameType)
-                && plugin.getGameManager().isGameEnabled(gameType);
+        if (!isScoringGameEnabled(gameType)) return false;
+        var pool = VotePoolStore.configured(plugin);
+        return !pool.restricted() || pool.games().contains(gameType);
     }
 
     String unavailableReason(GameTypeEnum gameType) {

@@ -69,7 +69,7 @@ public class VoteSubCommand extends BaseSubCommand {
             @NotNull String[] args) {
         List<String> returnList = new ArrayList<>();
         if (args.length == 1) {
-            for (GameTypeEnum gameTypeEnum : GameTypeEnum.values()) {
+            for (GameTypeEnum gameTypeEnum : plugin.getVoteManager().ballotPoolGames()) {
                 if (plugin.getVoteManager().canVoteFor(gameTypeEnum)) {
                     returnList.add(gameTypeEnum.commandName());
                 }

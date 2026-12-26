@@ -8,7 +8,9 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.command.admin.vote.AdminVotePoolSubCommand;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.config.manager.GameIntroductions.VotingSettings;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.game.config.FormalCapacity;
@@ -27,14 +29,81 @@ import ink.ziip.championshipscore.support.MessageConfigurations;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 
 @org.junit.jupiter.api.extension.ExtendWith(ConfigurationStateExtension.class)
 class VoteManagerTest {
+    @Test
+    void removingACastChoiceRefreshesOpenMenusAndPurgesTheVote(@TempDir Path directory)
+            throws Exception {
+        MessageConfigurations.defaults();
+        try (var bukkit = mockStatic(Bukkit.class);
+                var maps = mockStatic(FormalEventMapResolver.class);
+                var messages = mockStatic(CoreMessages.class)) {
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
+            var plugin = mock(RuntimePlugin.class, RETURNS_DEEP_STUBS);
+            when(plugin.paths()).thenReturn(PluginPaths.of(directory));
+            when(plugin.getDatabaseManager()).thenReturn(null);
+            when(plugin.getGameManager().isGameEnabled(any())).thenReturn(true);
+            when(plugin.getRankManager().getGameOrder(any())).thenReturn(-1);
+            when(plugin.getTeamManager().getTeamList()).thenReturn(List.of());
+            when(plugin.getConfigurationManager().introductions().voting())
+                    .thenReturn(VotingSettings.DEFAULT);
+            maps.when(() -> FormalEventMapResolver.hasCapacity(eq(plugin), any(), anyCollection()))
+                    .thenReturn(true);
+            var store = new VotePoolStore(plugin);
+            when(plugin.getVotePoolStore()).thenReturn(store);
+            store.saveRestricted(List.of(GameTypeEnum.LaserBox, GameTypeEnum.Bingo));
+            var manager = new VoteManager(plugin, plugin.getRankManager());
+            when(plugin.getVoteManager()).thenReturn(manager);
+            var menu = mock(VoteMenu.class);
+            set(manager, "voteMenu", menu);
+            var player = mock(Player.class);
+            when(player.getUniqueId()).thenReturn(java.util.UUID.randomUUID());
+            manager.startVote();
+            assertTrue(manager.vote(player, GameTypeEnum.LaserBox));
+            assertEquals(1, manager.getTotalVoteCount());
+            var updates = new java.util.ArrayDeque<Runnable>();
+            when(plugin.getServer().getScheduler().runTask(eq(plugin), any(Runnable.class)))
+                    .thenAnswer(
+                            call -> {
+                                updates.add(call.getArgument(1));
+                                return mock(BukkitTask.class);
+                            });
+            var pool = new AdminVotePoolSubCommand(plugin);
+            pool.onCommand(
+                    mock(CommandSender.class),
+                    mock(Command.class),
+                    "cc",
+                    new String[] {"remove", "laser-box"});
+            assertEquals(1, updates.size());
+            updates.remove().run();
+            verify(menu, times(2)).refreshOpenMenus();
+            assertEquals(List.of(GameTypeEnum.Bingo), manager.ballotPoolGames());
+            assertFalse(manager.canVoteFor(GameTypeEnum.LaserBox));
+            assertTrue(manager.canVoteFor(GameTypeEnum.Bingo));
+            assertNull(manager.getPlayerVote(player));
+            assertEquals(0, manager.getTotalVoteCount());
+            pool.onCommand(
+                    mock(CommandSender.class),
+                    mock(Command.class),
+                    "cc",
+                    new String[] {"add", "laserbox"});
+            updates.remove().run();
+            assertTrue(manager.canVoteFor(GameTypeEnum.LaserBox));
+            assertNull(manager.getPlayerVote(player));
+        }
+    }
+
     @Test
     void blindMaskIsInclusiveAndCanBeDisabled() throws Exception {
         var manager = new Fixture().vote;

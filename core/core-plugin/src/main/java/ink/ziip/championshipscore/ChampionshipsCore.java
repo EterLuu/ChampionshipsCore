@@ -32,6 +32,7 @@ import ink.ziip.championshipscore.core.test.TestSessionManager;
 import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.core.vote.VoteManager;
+import ink.ziip.championshipscore.core.vote.VotePoolStore;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.games.world.execution.RemoteWorldManager;
@@ -358,6 +359,11 @@ public final class ChampionshipsCore extends RuntimePlugin {
 
     public EventStateStore getEventStateStore() {
         return services == null ? null : services.getEventStateStore();
+    }
+
+    @Override
+    public VotePoolStore getVotePoolStore() {
+        return services == null ? null : services.getVotePoolStore();
     }
 
     @Override

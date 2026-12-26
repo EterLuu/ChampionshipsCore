@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.event.EventTeamImport;
 import ink.ziip.championshipscore.core.event.WebEventApiClient;
 import ink.ziip.championshipscore.core.finale.FinaleGameRegistry;
 import ink.ziip.championshipscore.core.team.entry.TeamImportEntry;
+import ink.ziip.championshipscore.core.vote.VotePoolOverride;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.team.TeamEntrantKind;
 
@@ -96,7 +97,7 @@ final class EventCommandSupport {
         if (finaleGames > 1)
             throw new IllegalArgumentException(EventMessages.EVENT_IMPORT_FINALE_COUNT_INVALID);
         if (!EventStateStore.validRoundCount(
-                imported.event().roundMultipliers(), eventGames.size() - finaleGames))
+                imported.event().roundMultipliers(), scoringPoolGames(imported.event()).size()))
             throw new IllegalArgumentException(EventMessages.EVENT_IMPORT_MULTIPLIER_COUNT_INVALID);
         for (Double multiplier : imported.event().roundMultipliers()) {
             if (multiplier == null
@@ -176,6 +177,33 @@ final class EventCommandSupport {
                             name, color, expectedHex, entrantKind, List.copyOf(members)));
         }
         return List.copyOf(teams);
+    }
+
+    static List<GameTypeEnum> scoringPoolGames(EventTeamImport.Event event) {
+        return event.games().stream()
+                .map(game -> GameTypeEnum.fromCommand(game.key()))
+                .filter(VotePoolOverride::isScoringGame)
+                .distinct()
+                .toList();
+    }
+
+    static String poolSummary(EventTeamImport.Event event) {
+        var pool = scoringPoolGames(event);
+        String summary =
+                MessageConfig.codeText(
+                        "event.command.team-import.vote-pool",
+                        pool.size(),
+                        String.join(", ", pool.stream().map(GameTypeEnum::commandName).toList()));
+        return summary
+                + event.games().stream()
+                        .map(game -> GameTypeEnum.fromCommand(game.key()))
+                        .filter(FinaleGameRegistry::isRegistered)
+                        .findFirst()
+                        .map(
+                                game ->
+                                        MessageConfig.codeText(
+                                                "event.vote.fixed-finale", game.commandName()))
+                        .orElse("");
     }
 
     /** Only a first import or a different event id ends the stored event's score epoch. */

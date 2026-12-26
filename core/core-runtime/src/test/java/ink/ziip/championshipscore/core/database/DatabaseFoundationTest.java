@@ -16,6 +16,7 @@ import ink.ziip.championshipscore.core.daily.stats.LaserShowdownStats;
 import ink.ziip.championshipscore.core.database.chat.PublicChatMuteDaoImpl;
 import ink.ziip.championshipscore.core.database.daily.DailyStatsDaoImpl;
 import ink.ziip.championshipscore.core.database.event.ActiveEventDaoImpl;
+import ink.ziip.championshipscore.core.database.event.VotePoolDaoImpl;
 import ink.ziip.championshipscore.core.database.map.MapRecordRenameMigration;
 import ink.ziip.championshipscore.core.database.map.MapRegistryDao;
 import ink.ziip.championshipscore.core.database.player.PlayerDaoImpl;
@@ -27,7 +28,11 @@ import ink.ziip.championshipscore.core.finale.FinaleOutcome;
 import ink.ziip.championshipscore.core.finale.FinaleResolution;
 import ink.ziip.championshipscore.core.rank.entry.GameStatusEntry;
 import ink.ziip.championshipscore.core.rank.entry.PlayerPointEntry;
+import ink.ziip.championshipscore.core.redis.RedisManager;
+import ink.ziip.championshipscore.core.redis.sync.DatabaseSyncDomain;
 import ink.ziip.championshipscore.core.team.entry.TeamImportEntry;
+import ink.ziip.championshipscore.core.vote.VotePoolOverride;
+import ink.ziip.championshipscore.core.vote.VotePoolStore;
 import ink.ziip.championshipscore.protocol.MatchEventType;
 import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.protocol.MatchRunMode;
@@ -286,7 +291,14 @@ class DatabaseFoundationTest {
             statement.execute("DELETE FROM cc_schema_migrations WHERE version=23");
             statement.execute("ALTER TABLE cc_active_event DROP COLUMN finaleJson");
             new DatabaseMigrationController(plugin).migrate(connection);
+            statement.execute("DELETE FROM cc_schema_migrations WHERE version=24");
+            statement.execute("DROP TABLE cc_vote_pool");
+            new DatabaseMigrationController(plugin).migrate(connection);
+            assertEquals(
+                    "vote-pool-state",
+                    scalar(connection, "SELECT name FROM cc_schema_migrations WHERE version=24"));
         }
+        votePool();
         roster();
         scoringAndMaps();
         eventAndChat();
@@ -425,6 +437,29 @@ class DatabaseFoundationTest {
         ranks.undoGame(status, List.of(score));
         assertTrue(ranks.addPlayerPoint(score));
         assertTrue(ranks.getAllValidPlayerPoints().orElseThrow().isEmpty());
+    }
+
+    private void votePool() {
+        var dao = new VotePoolDaoImpl(database::getConnection);
+        var redis = mock(RedisManager.class);
+        when(plugin.getRedisManager()).thenReturn(redis);
+        var store = new VotePoolStore(plugin);
+        assertNull(dao.load());
+        assertNull(store.load());
+        var games = List.of(GameTypeEnum.LaserBox, GAME);
+        store.saveRestricted(games);
+        assertEquals(new VotePoolOverride(true, games), dao.load());
+        var other = new VotePoolStore(plugin);
+        assertEquals(store.load(), other.load());
+        other.saveAll();
+        assertEquals(VotePoolOverride.ALL, new VotePoolStore(plugin).load());
+        assertTrue(store.load().restricted());
+        store.reloadFromDatabase();
+        assertEquals(VotePoolOverride.ALL, store.load());
+        store.clear();
+        assertNull(dao.load());
+        verify(redis, times(3))
+                .publishDatabaseChange("vote-pool-changed", DatabaseSyncDomain.EVENT);
     }
 
     private void eventAndChat() {

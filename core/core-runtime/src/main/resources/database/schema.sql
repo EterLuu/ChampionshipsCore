@@ -276,6 +276,14 @@ CREATE TABLE IF NOT EXISTS `cc_active_event`
     PRIMARY KEY (`id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `cc_vote_pool`
+(
+    `id` INT NOT NULL PRIMARY KEY,
+    `restricted` BOOLEAN NOT NULL,
+    `gamesJson` TEXT NOT NULL,
+    `updatedAt` BIGINT NOT NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `cc_public_chat_mutes`
 (
     `uuid` VARCHAR(36) NOT NULL,

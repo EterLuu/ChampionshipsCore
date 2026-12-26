@@ -25,6 +25,7 @@ import ink.ziip.championshipscore.core.test.TestSessionManager;
 import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.core.vote.VoteManager;
+import ink.ziip.championshipscore.core.vote.VotePoolStore;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.platform.bukkit.anticheat.VulcanBotExemptionBridge.BotSessionPolicy;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
@@ -220,6 +221,8 @@ public abstract class RuntimePlugin extends CorePlugin implements BotSessionPoli
     public abstract PlayerManager getPlayerManager();
 
     public abstract EventStateStore getEventStateStore();
+
+    public abstract VotePoolStore getVotePoolStore();
 
     public abstract PublicChatMuteManager getPublicChatMuteManager();
 

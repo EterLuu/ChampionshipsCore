@@ -14,8 +14,10 @@ import ink.ziip.championshipscore.core.rank.RankManager;
 import ink.ziip.championshipscore.core.redis.RedisManager;
 import ink.ziip.championshipscore.core.redis.sync.DatabaseSyncDomain;
 import ink.ziip.championshipscore.core.redis.sync.DatabaseSyncEvent;
+import ink.ziip.championshipscore.core.vote.VotePoolStore;
 import ink.ziip.championshipscore.protocol.transport.DeliveryDisposition;
 import ink.ziip.championshipscore.protocol.transport.InboundDelivery;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestObjects;
 import ink.ziip.championshipscore.support.TestPlugin;
 
@@ -99,6 +101,10 @@ class SidecarMigrationTest {
             var another = new EventStateStore(plugin);
             assertTrue(another.load().archived());
             set(plugin, "eventStateStore", another);
+            var receivingPool = new VotePoolStore(plugin);
+            set(plugin, "votePoolStore", receivingPool);
+            assertNull(receivingPool.load());
+            new VotePoolStore(plugin).saveRestricted(List.of(GameTypeEnum.Bingo));
             receivingMutes.load();
             assertNull(receivingMutes.activeMute(player));
             store.save(
@@ -128,6 +134,7 @@ class SidecarMigrationTest {
             assertEquals(
                     DeliveryDisposition.ACK, result.toCompletableFuture().get(5, TimeUnit.SECONDS));
             assertEquals("s5cc", another.load().slug());
+            assertEquals(List.of(GameTypeEnum.Bingo), receivingPool.load().games());
             assertFalse(another.load().archived());
             assertEquals(2D, ranks.multiplier);
             assertEquals(replacement, receivingMutes.activeMute(player));

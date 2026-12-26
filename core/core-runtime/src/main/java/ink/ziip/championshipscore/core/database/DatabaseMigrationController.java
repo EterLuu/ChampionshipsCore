@@ -258,7 +258,11 @@ public final class DatabaseMigrationController {
                                             connection,
                                             "cc_active_event",
                                             "finaleJson",
-                                            "TEXT NULL")));
+                                            "TEXT NULL")),
+                    new DatabaseMigration(
+                            24,
+                            "vote-pool-state",
+                            connection -> installSchema(connection, "cc_vote_pool")));
 
     private static void execute(Connection connection, String sql) throws SQLException {
         try (Statement statement = connection.createStatement()) {

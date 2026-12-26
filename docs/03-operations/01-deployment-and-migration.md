@@ -94,13 +94,14 @@ world:
 | --- | --- | --- |
 | proxy | 在 `proxy/plugins/` 直接替换同名 AuthProxy，重启代理 | `proxy.log.0` 中本次 AuthProxy 启用与端口监听成功，后端路由有效 |
 | worker | 比对 `worker/plugins/`，只将同名 Worker 放入 `worker/plugins/update/`，重启 Folia | 更新已消费，两槽分别出现 `World slot ready`，三维度组与监督状态正常 |
-| paper | 比对 `paper/plugins/`，只将受影响的同名 Core、AuthBridge 放入 `paper/plugins/update/`，重启 Paper | 更新已消费，数据库 v23、正式地图诊断、Redis、回程就绪与身份同步通过 |
+| paper | 比对本实例的 `plugins/`，只将受影响的同名 Core、AuthBridge 放入 `plugins/update/`，重启 Paper | 更新已消费，数据库 v24、正式地图诊断、Redis、回程就绪与身份同步通过 |
 
 禁止覆盖、移动或删除运行中的 Paper 和 Folia 插件 JAR，保留无关待更新文件，不创建 JAR 备份。实例进程在线只能证明进程存活。任一节点验收失败时保持准入关闭，先定位启动或恢复失败原因。组件回退前确认配套版本可读当前数据库、协议快照、待发事件和世界凭据。
 
 ## 冷启动验收
 
 - 对照本次启动时间检查三个节点的日志，查找版本拒绝、配置解析、注册失败与恢复异常。再次加载同一配置，确认无重复迁移和无关改写。
+- 执行 `/cc admin vote pool list` 核对投票池。v24 首次启动尚无覆盖记录时，应继承未归档赛事的计分游戏。
 - 核对 22 项游戏的开关、地图池、名称和图标。检查公告、原生侧栏、完整 Tab、聊天、观战与重连。验证远端新局收到 Core 冻结的主题、任务和控件，交还后再开第二局。
 - 在隔离图中检查首次平台、潜行 + F、四页检查器和采点。`/cc map save` 留场，重开应恢复草稿。测试生成副本同步、`/cc map publish --stay`、发布退出和回滚。网格只平移一次 X/Z，位置与角度精度分别为四位和两位小数。
 - 升级后核对 `games.Bingo.presets`、两款游戏的 `world` 配置及 `config/message.yml` 里的 Bingo 文案。验证两个槽可以同时运行，任一槽换代不影响另一槽。

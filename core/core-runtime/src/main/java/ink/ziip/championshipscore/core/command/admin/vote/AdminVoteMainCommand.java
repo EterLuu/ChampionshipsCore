@@ -9,5 +9,6 @@ public class AdminVoteMainCommand extends BaseMainCommand {
         super(plugin, "vote", MessageConfig.codeText("admin.command.vote.description"));
         addSubCommand(new AdminVoteStartSubCommand(plugin));
         addSubCommand(new AdminVoteEndSubCommand(plugin));
+        addSubCommand(new AdminVotePoolSubCommand(plugin));
     }
 }

@@ -423,9 +423,7 @@ public final class RedisManager extends BaseManager {
         }
         if (event.domains().contains(DatabaseSyncDomain.EVENT)) {
             refresh = refresh.thenCompose(ignored -> reloadEvent(generation, false));
-        }
-        if (event.domains().contains(DatabaseSyncDomain.EVENT)
-                || event.domains().contains(DatabaseSyncDomain.RANK)
+        } else if (event.domains().contains(DatabaseSyncDomain.RANK)
                 || event.domains().contains(DatabaseSyncDomain.TEAM)
                 || event.domains().contains(DatabaseSyncDomain.PLAYER)) {
             refresh =
@@ -466,7 +464,9 @@ public final class RedisManager extends BaseManager {
     private CompletionStage<Void> reloadEvent(long generation, boolean reconcile) {
         if (!isCurrent(generation))
             return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException());
+        record Changes(boolean event, boolean pool) {}
         var store = plugin.getEventStateStore();
+        var pool = plugin.getVotePoolStore();
         var ranks = plugin.getRankManager();
         return plugin.getDatabaseManager()
                 .query(
@@ -474,17 +474,46 @@ public final class RedisManager extends BaseManager {
                             if (!isCurrent(generation))
                                 throw new java.util.concurrent.CancellationException();
                             var before = store.load();
+                            var previousPool = pool == null ? null : pool.load();
                             store.reloadFromDatabase();
+                            if (pool != null) pool.reloadFromDatabase();
                             if (!isCurrent(generation))
                                 throw new java.util.concurrent.CancellationException();
                             ranks.reloadActiveEventScoring();
-                            return !java.util.Objects.equals(before, store.load());
+                            return new Changes(
+                                    !java.util.Objects.equals(before, store.load()),
+                                    pool != null
+                                            && !java.util.Objects.equals(
+                                                    previousPool, pool.load()));
                         })
                 .thenCompose(
-                        changed ->
-                                reconcile && changed && isCurrent(generation)
-                                        ? ranks.refreshFromDatabase()
-                                        : CompletableFuture.completedFuture(null));
+                        changes -> {
+                            if (!isCurrent(generation))
+                                return CompletableFuture.failedFuture(
+                                        new java.util.concurrent.CancellationException());
+                            // On event imports the played-game order may also have changed. Finish
+                            // that refresh before rebuilding the running ballot.
+                            CompletionStage<Void> refresh =
+                                    !reconcile || changes.event()
+                                            ? ranks.refreshFromDatabase()
+                                            : CompletableFuture.completedFuture(null);
+                            if (!changes.event() && !changes.pool()) return refresh;
+                            return refresh.whenComplete(
+                                    (ignored, failure) -> refreshBallot(generation));
+                        });
+    }
+
+    private void refreshBallot(long generation) {
+        var votes = plugin.getVoteManager();
+        if (votes == null || !isCurrent(generation)) return;
+        plugin.getServer()
+                .getScheduler()
+                .runTask(
+                        plugin,
+                        () -> {
+                            if (isCurrent(generation) && plugin.getVoteManager() == votes)
+                                votes.ballotInputsChanged();
+                        });
     }
 
     private void reconcileDatabaseCaches(long generation) {

@@ -28,6 +28,7 @@ import ink.ziip.championshipscore.core.test.TestSessionManager;
 import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.core.vote.VoteManager;
+import ink.ziip.championshipscore.core.vote.VotePoolStore;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.games.buildmart.command.BuildMartBlueprintMainCommand;
 import ink.ziip.championshipscore.games.placeholder.GamePlaceholders;
@@ -66,6 +67,7 @@ final class CoreServices implements AutoCloseable {
     private TeamManager teamManager;
     private PlayerManager playerManager;
     private EventStateStore eventStateStore;
+    private VotePoolStore votePoolStore;
     private PublicChatMuteManager publicChatMuteManager;
     private ListenerManager listenerManager;
     private ConfigurationManager configurationManager;
@@ -156,6 +158,7 @@ final class CoreServices implements AutoCloseable {
         redisManager = new RedisManager(plugin);
         playerManager = new PlayerManager(plugin);
         eventStateStore = new EventStateStore(plugin);
+        votePoolStore = new VotePoolStore(plugin);
         publicChatMuteManager = new PublicChatMuteManager(plugin);
         testSessionManager = new TestSessionManager(plugin);
         listenerManager = new ListenerManager(plugin);
@@ -186,6 +189,7 @@ final class CoreServices implements AutoCloseable {
                         databaseManager.execute(
                                 () -> {
                                     eventStateStore.reloadFromDatabase();
+                                    votePoolStore.reloadFromDatabase();
                                     publicChatMuteManager.prepare();
                                 }));
     }

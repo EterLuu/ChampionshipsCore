@@ -580,6 +580,22 @@ admin:
       description: "结束游戏投票"
     vote:
       description: "投票管理"
+    vote-pool:
+      description: "查看或调整正式赛投票池"
+      usage: "/cc admin vote pool [list|set <游戏...>|add <游戏...>|remove <游戏...>|sync|all]"
+      restricted: "指定投票池"
+      all: "全部已启用的计分游戏"
+      summary: "<highlight>%arg1% <muted>（%arg2% 项）"
+      updated: "投票池已更新。%arg1%<primary>：%arg2%"
+      entry: "<primary>%arg1% <muted>· %arg2%"
+      available: "<success>可投票"
+      played: "<muted>本届已进行"
+      unavailable: "<accent>地图未发布或容量不足"
+      disabled: "<danger>games.yml 已禁用"
+      invalid: "仅可指定已知的计分游戏，不能选择决赛游戏或速通猎人。"
+      empty: "请保留至少一项游戏，或使用 /cc admin vote pool set 重新指定投票池。"
+      no-event: "没有可同步的未归档 cc-web 赛事，请先导入赛事。"
+      failed: "投票池保存失败，请检查数据库和日志。"
     vote-start:
       description: "开始游戏投票"
     world:
@@ -667,6 +683,8 @@ event:
       recap:
         description: "重看最近一次结算"
   vote:
+    not-in-pool: "<prefix:cc><primary>投票失败，该游戏不在当前投票池中。"
+    fixed-finale: "<primary>决赛固定在最后一轮：<highlight>%arg1%<primary>。"
     unavailable-played: "本届比赛已进行过此游戏"
     unavailable-unpublished: "尚无可用的已发布地图"
     vote-failed-unpublished: "<prefix:cc><primary>投票失败，该游戏尚无可用的已发布地图。"
@@ -798,6 +816,7 @@ event:
       description: "停止正式比赛的赛程任务"
       usage: "/cc event stop <游戏>"
     team-import:
+      vote-pool: "<primary>已同步投票池（%arg1% 项）：<highlight>%arg2%<primary>。"
       description: "从 cc-web 导入完整阵容，同一赛事保留积分"
       usage: "/cc event teams import <cc-web链接或令牌> --confirm"
       sync: "从 cc-web 同步当前赛事阵容和替补，保留积分"

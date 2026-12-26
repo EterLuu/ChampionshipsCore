@@ -104,7 +104,7 @@ Core 的配置位于 `plugins/ChampionshipsCore/`。完整字段和升级核对�
 | 坐标 | 仅 `config.yml` 的 `lobby.location` 带世界名。模板点位为 `{x, y, z, yaw, pitch}`，向量为 `{x, y, z}`。位置最多四位小数，角度两位 |
 | 世界游戏 | Bingo 读取 `games.Bingo.presets`，速通猎人仅 DAILY。两者按代创建三维度，均不进入工作室 |
 | 远端执行 | 配好 Redis、代理与[Worker](world/world-worker/README.md)，再按游戏设置 `world-games.bingo.execution-mode` 或 `world-games.minehunt.execution-mode` 并重启 |
-| 版本升级 | YAML v2 由 `ConfigUpgrade` 顺序转换。数据库独立迁移至 v23。升级 Paper 前用 `/cc map upgrade-world --all --dry-run` 核对世界格式，执行[独立副本升级](docs/03-operations/01-deployment-and-migration.md#升级-paper-世界) |
+| 版本升级 | YAML v2 由 `ConfigUpgrade` 顺序转换。数据库独立迁移至 v24。升级 Paper 前用 `/cc map upgrade-world --all --dry-run` 核对世界格式，执行[独立副本升级](docs/03-operations/01-deployment-and-migration.md#升级-paper-世界) |
 
 空闲时使用 `/cc admin reload --confirm` 重载可热更新的配置，复核正式池容量告警。数据库连接、远端执行方式和 JAR 变动须按[升级流程](#插件升级)处理。
 

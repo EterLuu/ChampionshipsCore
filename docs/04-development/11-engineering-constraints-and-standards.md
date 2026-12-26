@@ -118,7 +118,7 @@ dont-edit-this:
 - 20 Hz 确定性物理，登录完成并确认服务端传送后才发移动。双座载具仅驾驶者发控制，换座即重查。投票按窗口及 `window.revision` 去重，禁止高频盲点。验收要求 `moved too quickly` 和载具控制重置均为零。
 - `VulcanBotExemptionBridge` 仅信任服务端验证的 Bot。外部 `CCAntiCheat` 的 Bot 豁免也须核验。旁观冲刺兼容项 VulcanSpectatorSprintBridge 属于部署联调检查，本仓库没有该同名实现。禁止扩大普通玩家豁免。可选插件缺席或钩子失败须保持基础玩法。
 - `VoteManager` 每 tick 合并脏请求，再由 `VoteMenu` 刷新打开的菜单，禁止每张票重建全服库存形成 O(N²)。与 Folia 对局的 **Node 客户端** 用 `detachChunkBytes` 拆出大缓冲区切片，换世界和回厅时 `WorkerChunkPool` 清理无引用块，防止多轮堆外内存滞留。Folia JVM 独立核查区块票据与世界代次。
-- `RedisConsumerLoop` 分离控制命令与阻塞读，按默认命令预算 5 秒、读预算 `max(10s, block + cmd)` 验证。瞬断带抖动退避、限频记录，恢复后复位。数据库 v22 记录队伍类型，v23 `event-finale-outcome` 持久化 `cc_active_event.finaleJson`。参见[数据与交付](08-data-and-delivery.md)。
+- `RedisConsumerLoop` 分离控制命令与阻塞读，按默认命令预算 5 秒、读预算 `max(10s, block + cmd)` 验证。瞬断带抖动退避、限频记录，恢复后复位。数据库 v22 记录队伍类型，v23 `event-finale-outcome` 持久化 `cc_active_event.finaleJson`，v24 `vote-pool-state` 新增独立投票池 `cc_vote_pool`。参见[数据与交付](08-data-and-delivery.md)。
 
 ## 八、提交与发布检查清单
 

@@ -62,7 +62,7 @@ Core 与 Worker 的 `test.enabled` 分别默认关闭。`cc.test`、`cc.admin` �
 | `/cc party <invite\|accept\|leave\|disband\|info> [玩家]` | 管理自由游玩的临时同行小队 |
 | `/cc daily <leave\|stats> [游戏]` | 兼容入口：退出游玩或查看个人统计 |
 
-`/cc vote <配置名称>` 使用 [游戏指南](../02-games/01-games.md) 的“配置名称”一列中的值，匹配不区分大小写；`DragonEggCarnival`、`Dodgebolt` 与 `SulfurSoccer` 不参与投票。
+`/cc vote <配置名称>` 使用 [游戏指南](../02-games/01-games.md) 的“配置名称”一列中的值，匹配不区分大小写，仅接受[投票池](../02-games/05-presentation.md#投票与计分)内的可投游戏。速通猎人和决赛游戏不参与投票。
 
 观战命令使用启用游戏的配置名称，Tab 补全会自动隐藏 `config/games.yml` 中 `games.<PascalCase>.enabled` 为 `false` 的游戏。
 
@@ -194,6 +194,12 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc admin teleport spectators` | 将观众传送到管理员位置 |
 | `/cc admin vote start` | 按 `voting.duration-seconds` 开始投票，默认 90 秒 |
 | `/cc admin vote end` | 提前结束投票并公布结果 |
+| `/cc admin vote pool` 或 `/cc admin vote pool list` | 查看模式、游戏顺序、可投状态、已进行、地图未发布或容量不足、全局禁用，以及当前赛事的固定决赛 |
+| `/cc admin vote pool set <游戏> [游戏...]` | 按输入顺序指定计分游戏，自动去重。例如 `/cc admin vote pool set tntrun laserbox riptide` |
+| `/cc admin vote pool add <游戏> [游戏...]` | 在当前有效候选列表末尾追加计分游戏，保存为指定投票池 |
+| `/cc admin vote pool remove <游戏> [游戏...]` | 从当前有效候选中移除游戏并撤销相应选票。至少保留一项。从全部模式移除时，将剩余已启用的计分游戏保存为指定投票池 |
+| `/cc admin vote pool sync` | 从本地已载入且未归档的 cc-web 赛事恢复投票池，无需重新拉取阵容 |
+| `/cc admin vote pool all` | 持续开放全部全局已启用的计分游戏，保留赛事记录与全局开关 |
 | `/cc admin world list` | 查看已加载及磁盘上尚未加载的世界 |
 | `/cc admin world create <世界> [normal\|nether\|the_end]` | 创建世界，或加载已有世界 |
 | `/cc admin world rename <旧世界> <新世界> [normal\|nether\|the_end]` | 重命名独立世界。版本化地图的登记名使用 `/cc map rename` 修改，历史版本保持原样 |
@@ -283,7 +289,7 @@ World Worker 管理员可执行 `/cc game stop bingo --confirm` 或 `/cc game st
 在 Core 的 `config.yml` 中将 `leaderboard-sync.base-url` 设为 Core 可达的 cc-web 地址。推荐使用 HTTPS。Docker 或 WireGuard 等受信任内网若使用非回环 HTTP，须显式设置 `leaderboard-sync.allow-insecure-private-http: true`。令牌导入、同步当前阵容和上传成绩均需在 `leaderboard-sync.hmac-secret` 填写至少 32 个 UTF-8 字节的 CORE 密钥，客户端 ID 固定为 `cc-core`。`leaderboard-sync.enabled` 只控制 DAILY 榜单发布。Core 只访问配置的地址，网页公开域名可与该地址不同。导入可使用路径为 `/api/internal/championships/team-import/<令牌>` 的完整 HTTP(S) 链接或 40 至 80 位令牌（英文字母、数字、下划线和连字符），链接不能带查询串或片段。
 
 1. 准备一份比赛就绪的赛事配置，包含固定羊毛色队伍、注册玩家、无序计分游戏池、轮次倍率（数量即计分轮数，须在 1 到游戏池计分游戏数之间，按轮次序号取用，不绑定具体游戏）和最多一个决赛游戏（无倍率），并获取 Core 导入链接。没有成员的队伍不会出现在导入数据中。
-2. 执行 `/cc event teams import <赛事配置链接或令牌> --confirm` 导入阵容。导入只是辅助操作，不限制后续开赛：赛事 ID 与当前已保存赛事不同（或首次导入）时，在同一事务内结束上一届有效积分、清除轮次并整体重建队伍；同一赛事重复导入只更新阵容，保留全部积分和游戏顺序，队伍按固定羊毛色保留原 ID 并原地更新队名与色值，新颜色新增，消失的颜色删除（其积分记录保留并写日志）。完成提示会说明积分是保留还是重置。已载入且未归档的赛事可在赛程空闲时执行 `/cc event sync`，使用 HMAC 获取同届最新名单和替补，保留积分及轮次。
+2. 执行 `/cc event teams import <赛事配置链接或令牌> --confirm` 导入阵容。导入只是辅助操作，不限制后续开赛：赛事 ID 与当前已保存赛事不同（或首次导入）时，在同一事务内结束上一届有效积分、清除轮次并整体重建队伍；同一赛事重复导入更新阵容和投票池，保留全部积分和游戏顺序，队伍按固定羊毛色保留原 ID 并原地更新队名与色值，新颜色新增，消失的颜色删除（其积分记录保留并写日志）。完成提示会说明积分是保留还是重置，并列出同步的投票池与固定决赛。已载入且未归档的赛事可在赛程空闲时执行 `/cc event sync`，使用 HMAC 获取同届最新名单和替补，保留积分及轮次。
 3. `/cc admin vote start` 开放下一项目投票；玩家使用 `/cc vote` 投票，随后 `/cc admin vote end` 公布结果。
 4. 管理员执行 `/cc event start <游戏>` 启动正式赛程；未导入赛事时直接使用服务器现有队伍，已导入赛事时不在游戏池中的项目也会正常启动，仅向管理员提示导出前在网页补充游戏池；只有已归档赛事拒绝开赛，需先导入下一届。比赛顺序按实际启动顺序决定。Tab 补全会列出全部已启用且支持赛事的游戏，无需先导入赛事。`riptide`、`frostbite-showdown`、`frostbite-conquest` 和 `laserbox` 均支持此入口；`sulfursoccer` 等决赛游戏沿用总榜前二的决赛流程，也可使用 `/cc finale <游戏> start <场地>` 指定场地。
 5. 普通正式赛首轮的计分登记与 10 秒倒计时并行，两者都完成才开局。轮末收齐各副本结果后展示 200 tick，再等全部副本恢复。下一轮默认倒计时 5 秒，准备完成才再次入场。没有介绍和独立准备计时的本地场次默认留出 12 秒准备，再进行 5 秒开赛倒计时。
@@ -305,8 +311,8 @@ World Worker 管理员可执行 `/cc game stop bingo --confirm` 或 `/cc game st
 
 | 命令 | 行为 |
 | --- | --- |
-| `/cc event teams import <赛事配置链接或令牌> --confirm` | 校验并导入比赛就绪的赛事游戏池、轮次倍率、固定羊毛色队伍和注册玩家；新赛事在同一数据库事务内使旧有效积分失效并清除轮次和队伍，同一赛事只更新阵容并保留积分与游戏顺序 |
-| `/cc event sync` | 赛程空闲时通过[签名接口](../04-development/08-data-and-delivery.md#跨主机赛事同步)同步当前未归档赛事的阵容及替补，保留积分和比赛顺序 |
+| `/cc event teams import <赛事配置链接或令牌> --confirm` | 校验并导入比赛就绪的赛事游戏池、轮次倍率、固定羊毛色队伍和注册玩家；新赛事在同一数据库事务内使旧有效积分失效并清除轮次和队伍，同一赛事更新阵容和投票池并保留积分与游戏顺序 |
+| `/cc event sync` | 赛程空闲时通过[签名接口](../04-development/08-data-and-delivery.md#跨主机赛事同步)同步当前未归档赛事的阵容、替补和投票池，保留积分和比赛顺序 |
 | `/cc event start <游戏> [地图\|auto] [all\|队伍...] [--arena auto\|all\|编号]` | 启动正式赛程，不受导入游戏池限制；同一项目运行中再次执行会紧急停止 |
 | `/cc event export [冠军队伍]` | 导出实际启动的游戏顺序、团队/个人逐游戏积分与 UUID；无冠军时只预览，指定冠军并配置凭据时上传并归档。文件位于 `plugins/ChampionshipsCore/state/exports/<赛事标识>-results.json` |
 | `/cc finale dragoneggcarnival start <场地> [队伍1 队伍2]` | 在指定场地启动龙蛋狂欢决赛；未指定队伍时按总榜选择前二 |

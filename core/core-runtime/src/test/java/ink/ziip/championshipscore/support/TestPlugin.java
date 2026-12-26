@@ -25,6 +25,7 @@ import ink.ziip.championshipscore.core.test.TestSessionManager;
 import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.core.vote.VoteManager;
+import ink.ziip.championshipscore.core.vote.VotePoolStore;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.ScopedLocatorBar;
@@ -45,6 +46,7 @@ public final class TestPlugin extends RuntimePlugin {
     private TeamManager teamManager;
     private PlayerManager playerManager;
     private EventStateStore eventStateStore;
+    private VotePoolStore votePoolStore;
     private PublicChatMuteManager publicChatMuteManager;
     private ListenerManager listenerManager;
     private ConfigurationManager configurationManager;

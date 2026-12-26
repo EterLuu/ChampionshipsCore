@@ -205,7 +205,7 @@ export CC_TEST_RECONNECT_DELAY_MS=2400
 
 ## 只读核查
 
-以下 SQL 仅在已完成 v23 迁移的隔离库执行。先核对当前实例、槽和场次，分别统计未终态与未交还记录，再与 Worker 的占用文件和待发事件对照。
+以下 SQL 仅在已完成 v24 迁移的隔离库执行。先核对当前实例、槽和场次，分别统计未终态与未交还记录，再与 Worker 的占用文件和待发事件对照。
 
 ```sql
 SELECT version, name FROM cc_schema_migrations ORDER BY version DESC LIMIT 1;

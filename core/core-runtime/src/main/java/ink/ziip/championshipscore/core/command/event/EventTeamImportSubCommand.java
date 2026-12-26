@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.event.EventStateStore;
 import ink.ziip.championshipscore.core.event.EventTeamImport;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.team.entry.TeamImportEntry;
+import ink.ziip.championshipscore.core.vote.VotePoolStore;
 
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
@@ -145,6 +146,7 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
                                             || !current.id().equalsIgnoreCase(source)))
                                 return CompletableFuture.failedFuture(
                                         new IllegalStateException(EventMessages.EVENT_CHANGE_BUSY));
+                            var event = plan.imported().event();
                             return plugin.getTeamManager()
                                     .replaceFormalTeams(plan.teams(), plan.resetScores())
                                     .thenComposeAsync(
@@ -157,7 +159,12 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
                                                     if (!plugin.isLoaded()
                                                             || plugin.getEventStateStore() != store)
                                                         throw new CancellationException();
-                                                    store.save(plan.imported().event());
+                                                    store.save(event);
+                                                    VotePoolStore.forPlugin(plugin)
+                                                            .saveRestricted(
+                                                                    EventCommandSupport
+                                                                            .scoringPoolGames(
+                                                                                    event));
                                                     plugin.getRankManager()
                                                             .reloadActiveEventScoring();
                                                 } catch (Exception stateFailure) {
@@ -167,22 +174,16 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
                                                             stateFailure);
                                                 }
                                                 return plugin.getRankManager()
-                                                        .refreshFromDatabase()
-                                                        .thenApply(
-                                                                ignored ->
-                                                                        EventCommandSupport
-                                                                                .importCompleted(
-                                                                                        plan.imported()
-                                                                                                .event()
-                                                                                                .title(),
-                                                                                        plan
-                                                                                                .teams(),
-                                                                                        plan
-                                                                                                .resetScores()));
+                                                        .refreshFromDatabase();
                                             },
                                             background)
                                     .thenApplyAsync(
-                                            message -> {
+                                            ignored -> {
+                                                if (!plugin.isLoaded()
+                                                        || plugin.getEventStateStore() != store)
+                                                    throw new CancellationException();
+                                                if (plugin.getVoteManager() != null)
+                                                    plugin.getVoteManager().ballotInputsChanged();
                                                 var coverage =
                                                         plugin.getTeamManager()
                                                                 .importCoverage(plan.teams());
@@ -191,7 +192,12 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
                                                                 coverage);
                                                 if (!coverage.complete())
                                                     throw new IllegalStateException(detail);
-                                                return message + detail;
+                                                return EventCommandSupport.importCompleted(
+                                                                event.title(),
+                                                                plan.teams(),
+                                                                plan.resetScores())
+                                                        + detail
+                                                        + EventCommandSupport.poolSummary(event);
                                             },
                                             main);
                         },

@@ -136,6 +136,10 @@ public record PluginPaths(Path root) {
         return stateDir().resolve("active-event.yml");
     }
 
+    public Path votePoolFile() {
+        return stateDir().resolve("vote-pool.yml");
+    }
+
     public Path logFile() {
         return logsDir().resolve("championshipscore.log");
     }

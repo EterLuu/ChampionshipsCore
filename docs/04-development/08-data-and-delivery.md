@@ -12,13 +12,14 @@
 | `POSTGRESQL` | `schema-postgresql.sql` | PostgreSQL 18，预建 `database.schema`，默认 `public`。用 `database.ssl-mode`、`database.ssl-root-cert` 配置 SSL |
 | `SQLITE` | `schema-sqlite.sql` | `database.sqlite-file` 默认 `state/championships.db`，单连接、WAL 模式，使用本地磁盘 |
 
-`DatabaseMigrationController` 按 `cc_schema_migrations` 顺序执行至 v23。三份基线、增量迁移和[四方言测试](02-testing.md#隔离数据库与消息服务)同步维护。
+`DatabaseMigrationController` 按 `cc_schema_migrations` 顺序执行至 v24。三份基线、增量迁移和[四方言测试](02-testing.md#隔离数据库与消息服务)同步维护。
 
 | 数据 | 持久化与约束 |
 | --- | --- |
 | 地图与禁言 | `cc_maps` 以 `mapId` 关联登记、日常写入和改名。`cc_public_chat_mutes` 保存公共聊天禁言 |
 | 队伍 | v22 增加 `teams.entrantKind`，已有记录按 HUMAN 处理。账号类型不能依靠名称推断 |
 | 活动赛事 | v23 `event-finale-outcome` 增加可空 `cc_active_event.finaleJson`。`FinaleOutcome` 保存游戏、冠军队名、裁定方式和时间，读取旧记录时允许无结果 |
+| 正式赛投票池 | v24 `vote-pool-state` 新建 `cc_vote_pool`。唯一一行使用 `id=1`，`restricted` 表示是否限定范围，`gamesJson` 保存有序去重的计分游戏，`updatedAt` 记录写入时间 |
 | 决赛写入 | 准入时捕获赛事 ID，`EventStateStore.recordFinale` 按原赛事写入，禁止迟到结算覆盖替换后的赛事。测试和 DAILY 不写该裁定 |
 
 ## 先确定写入边界
@@ -66,9 +67,11 @@ Bingo 与速通猎人沿用既有表名，按 Worker、槽和场次恢复。`rem
 2. `/cc event sync` 在赛程空闲时用 HMAC 请求当前未归档赛事的最新阵容，核对返回的赛事 UUID，再更新成员与替补。
 3. `/cc event export [冠军队伍]` 先写 `state/exports/<slug>-results.json`。省略冠军只预览。指定冠军且凭据有效时签名上传，成功后归档。失败保留文件，按同届结果幂等重试。没有凭据时仅保存本地文件。验收参照[正式赛事流程](../03-reference/01-commands.md#正式赛事建议流程)。
 
+导入和同步均以返回的赛事游戏重置[正式赛投票池](../02-games/05-presentation.md#投票与计分)，覆盖管理员此前的调整。数据库就绪时预加载 `VotePoolStore`。保存或清除后发布 Redis `EVENT` 通知，其他 Core 重读赛事和投票池。发现变化时回到主线程调用 `VoteManager.ballotInputsChanged()`，定期对账也走同一路径。`state/vote-pool.yml` 仅供数据库未初始化的轻量环境使用。
+
 ### 迁移验收
 
-在四种方言分别从空库和已有 v21 数据启动。核对 v22 默认队伍类型、已有队伍与名册关联、v23 空决赛结果的加载、已裁定赛果的重读和重启后的榜单。重跑不能重复添加列或重复登记分数。数据库结构版本与 YAML v2、地图修订相互独立。
+在四种方言分别从空库和已有 v21 数据启动。核对 v22 默认队伍类型、已有队伍与名册关联、v23 空决赛结果的加载、已裁定赛果的重读和重启后的榜单。从 v23 升到 v24 时，核对空表继承未归档赛事、显式 `all` 重启后仍生效，以及其他节点的选票刷新。重跑不能重复添加列或重复登记分数。数据库结构版本与 YAML v2、地图修订相互独立。
 
 `RedisConsumerLoop` 控制命令与阻塞读分用连接和超时。核对 `max(10s, block + cmd)`、抖动退避、瞬态日志限频与恢复复位。在重投场景比较原事务 ID 和 inbox 序号，禁止以清库或丢弃 pending 消除积压。
 
