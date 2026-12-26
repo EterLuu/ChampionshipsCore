@@ -89,6 +89,7 @@ public final class AreaListGui {
         var flow = manager.flow(holder.gameType);
         for (int slot : holder.layout.pageSlots(holder.page, names.size())) {
             String name = names.get(offset++);
+            if (areas.getMapConfig(name) == null) areas.demandMap(name);
             var target = areas.getSetupTarget(holder.gameType, name);
             if (target == null) continue;
             int done = 0, total = 0;

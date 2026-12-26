@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.frostbiteconquest;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
@@ -26,47 +25,9 @@ import java.util.concurrent.CompletableFuture;
 
 public final class ConquestManager
         extends ArenaSlotManager<ConquestConfig, ArenaSlot<ConquestConfig>> {
-    private boolean pendingPreset;
 
     public ConquestManager(RuntimePlugin plugin) {
         super(plugin);
-    }
-
-    @Override
-    protected Set<String> registeredNames() {
-        if (!pendingPreset) return super.registeredNames();
-        var names = new LinkedHashSet<>(super.registeredNames());
-        names.add(SamplePort.PRESET);
-        return Collections.unmodifiableSet(names);
-    }
-
-    @Override
-    public void demandMap(String name) {
-        if (!pendingPreset || !SamplePort.PRESET.equals(name)) return;
-        try (var preset =
-                plugin.getWorldManager()
-                        .virtualization()
-                        .acquire(List.of(SamplePort.PRESET_WORLD))) {
-            if (!preset.ready().isDone() || preset.ready().isCompletedExceptionally()) {
-                plugin.getLogger()
-                        .warning(
-                                LogText.formatModuleLog(
-                                        "FrostbiteConquest",
-                                        MessageConfig.logText(
-                                                "logs.games.FrostbiteConquest.preset.tag"),
-                                        MessageConfig.logText(
-                                                "logs.games.FrostbiteConquest.preset.unavailable")));
-            }
-        }
-    }
-
-    @Override
-    public synchronized void clearAreas() {
-        if (pendingPreset) {
-            plugin.getWorldManager().virtualization().forget(SamplePort.PRESET_WORLD);
-        }
-        pendingPreset = false;
-        super.clearAreas();
     }
 
     @Override
@@ -86,50 +47,33 @@ public final class ConquestManager
                         && !plugin.getWorldManager()
                                 .getWorldFolder(SamplePort.PRESET_WORLD)
                                 .exists();
-        if (install && CCConfig.lazyArenaLoading(plugin)) {
-            pendingPreset = true;
-            plugin.getWorldManager()
-                    .virtualization()
-                    .register(
-                            SamplePort.PRESET_WORLD,
-                            () -> {
-                                if (!plugin.getWorldManager()
-                                        .loadWorld(
-                                                SamplePort.PRESET_WORLD,
-                                                World.Environment.NORMAL,
-                                                false)) {
-                                    return false;
-                                }
-                                pendingPreset = false;
-                                if (installPreset()) return true;
-                                pendingPreset = !areas.containsKey(SamplePort.PRESET);
-                                return false;
-                            });
-        } else if (install) {
-            if (plugin.getWorldManager()
-                    .loadWorld(SamplePort.PRESET_WORLD, World.Environment.NORMAL, false)) {
-                installPreset();
-            }
+        if (install
+                && plugin.getWorldManager()
+                        .loadWorld(
+                                SamplePort.PRESET_WORLD, World.Environment.NORMAL, false)) {
+            installPreset();
         }
     }
 
     private boolean installPreset() {
-        if (!areas.containsKey(SamplePort.PRESET)
-                && !addArea(SamplePort.PRESET, SamplePort.PRESET_WORLD)) {
-            return false;
-        }
-        var slot = getArea(SamplePort.PRESET);
-        if (slot == null) return false;
-        var config = slot.getGameConfig();
         var world = Bukkit.getWorld(SamplePort.PRESET_WORLD);
         if (world == null) return false;
+        var source = world.getWorldFolder().toPath();
+        var environment = world.getEnvironment();
         try {
+            if (!areas.containsKey(SamplePort.PRESET)
+                    && !addArea(SamplePort.PRESET, SamplePort.PRESET_WORLD)) {
+                return false;
+            }
+            var slot = getArea(SamplePort.PRESET);
+            if (slot == null) return false;
+            var config = slot.getGameConfig();
             SamplePort.build(world, config);
             if (!config.markPrepareWorldBuilt()) throw new IOException("Cannot save harbor draft");
             world.save(true);
+            plugin.getWorldManager().unloadForRestore(SamplePort.PRESET_WORLD, true);
             var id = new MapTemplateId(GameTypeEnum.FrostbiteConquest, SamplePort.PRESET);
             var store = plugin.getWorldManager().templates();
-            var source = world.getWorldFolder().toPath();
             var regions = TemplateGeometry.regions(source);
             var assets = config.mapAssetsDir().toPath();
             var file = Files.createTempFile(plugin.paths().stateDir(), "harbor-", ".yml");
@@ -149,7 +93,7 @@ public final class ConquestManager
                         file,
                         Files.isDirectory(assets) ? assets : null,
                         TemplateConsumptionMode.defaultFor(id.game()),
-                        world.getEnvironment(),
+                        environment,
                         regions.baseX(),
                         regions.baseZ(),
                         TemplateGeometry.bounds(id.game(), config.getConfiguration()),
@@ -183,6 +127,11 @@ public final class ConquestManager
         } catch (IOException failure) {
             throw new IllegalStateException(
                     "Could not install sample_port; map remains a draft", failure);
+        } finally {
+            if (Bukkit.getWorld(SamplePort.PRESET_WORLD) != null) {
+                plugin.getWorldManager().unloadForRestore(SamplePort.PRESET_WORLD, false);
+            }
+            plugin.getWorldManager().deleteWorldFiles(source.toFile());
         }
     }
 

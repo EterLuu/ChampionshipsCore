@@ -600,6 +600,7 @@ public class PrepareSessionManager extends BaseManager
         }
         if (!player.hasPermission("cc.admin") || !ensureLoaded(player, gameType)) return;
         var mgr = plugin.getGameManager().getAreaManager(gameType);
+        if (mgr != null && mgr.getMapConfig(areaName) == null) mgr.demandMap(areaName);
         var live = mgr == null ? null : mgr.getMapConfig(areaName);
         if (live == null) {
             CoreMessages.sendAdminError(
