@@ -70,6 +70,7 @@ public final class ConquestManager
         if (world == null) return false;
         var source = world.getWorldFolder().toPath();
         var environment = world.getEnvironment();
+        java.nio.file.Path upgradeDir = null;
         java.nio.file.Path upgradeDraft = null;
         try {
             boolean upgrading = areas.containsKey(SamplePort.PRESET);
@@ -82,12 +83,12 @@ public final class ConquestManager
             var liveConfig = slot.getGameConfig();
             ConquestConfig buildConfig = liveConfig;
             if (upgrading) {
-                upgradeDraft =
-                        Files.createTempFile(plugin.paths().stateDir(), "harbor-draft-", ".yml");
+                upgradeDir = Files.createTempDirectory(plugin.paths().stateDir(), "harbor-draft-");
+                upgradeDraft = upgradeDir.resolve("map.yml");
                 buildConfig = new ConquestConfig(plugin, SamplePort.PRESET);
                 if (!buildConfig.createTemplateDraft(
                         upgradeDraft,
-                        plugin.paths().stateDir().resolve("harbor-assets"),
+                        upgradeDir.resolve("assets"),
                         SamplePort.PRESET_WORLD)) {
                     throw new IOException("Cannot initialize harbor upgrade staging config");
                 }
@@ -157,6 +158,13 @@ public final class ConquestManager
             if (upgradeDraft != null) {
                 try {
                     Files.deleteIfExists(upgradeDraft);
+                } catch (IOException ignored) {
+                }
+            }
+            if (upgradeDir != null) {
+                try {
+                    Files.deleteIfExists(upgradeDir.resolve("assets"));
+                    Files.deleteIfExists(upgradeDir);
                 } catch (IOException ignored) {
                 }
             }
