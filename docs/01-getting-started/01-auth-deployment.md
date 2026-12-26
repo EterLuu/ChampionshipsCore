@@ -7,7 +7,7 @@ AuthBridge 在 Paper 上同步 AuthMe 账号、BCrypt 密码和身份控制任�
 - JDK / Java 25。
 - AuthBridge：Paper 26.3、ChampionshipsCore 与 AuthMe；项目编译依赖 AuthMe 5.7.0，运行端已验证 AuthMe 6.0.1-b2770（Paper）和 PacketEvents 2.14.0。
 - AuthProxy：BungeeCord，项目编译 API 为 `26.1-R0.1-SNAPSHOT`。本模块不是 Velocity 插件。
-- 可访问的兼容身份 API、独立 keyId 和至少 32 字节的 HMAC 密钥。
+- 可访问的兼容身份 API 和一把至少 32 个 UTF-8 字节的 AUTH 随机密钥。
 
 从仓库根目录构建：
 
@@ -21,15 +21,14 @@ mvn -B -ntp -pl auth/auth-bridge,auth/auth-proxy -am clean package
 
 ## 配置
 
-`ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml` 均为 v2。两端的 `migrateIfNeeded` 在合并默认值前使用 `ConfigUpgrade` 核验整数版本。基线固定为 2，后续按 `v -> v+1` 追加转换，保留各端凭据和自定义消息。越界或缺失版本时停止加载，禁止通过修改版本头跳过转换。下面是两端共用的片段，填写各自的地址、客户端名和密钥，保留其他设置。
+`ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml` 均为 v2。两端的 `migrateIfNeeded` 在合并默认值前使用 `ConfigUpgrade` 核验整数版本。基线固定为 2，后续按 `v -> v+1` 追加转换，保留各端凭据和自定义消息。越界或缺失版本时停止加载，禁止通过修改版本头跳过转换。下面是两端共用的片段，填写各自可达的地址和同一把 AUTH 密钥，保留其他设置。
 
 ```yaml
 dont-edit-this:
   version: 2
 api:
   base-url: https://identity.example.com
-  key-id: example-client
-  hmac-secret: ""  # 部署时单独注入
+  hmac-secret: ""  # 部署时注入 AUTH
   allow-insecure-private-http: false
   poll-seconds: 10
   long-poll-seconds: 20
@@ -39,7 +38,7 @@ api:
 
 `AuthSyncLoop` 追平增量后发起长轮询。`api.long-poll-seconds` 默认 20 秒，最大 25 秒，设为 0 时使用 `api.poll-seconds`。反向代理应允许请求等待完整周期。新事件到达后立即返回。
 
-Bridge 使用 writer key，Proxy 使用独立 reader key。HTTPS 可用于远程接口；非回环 HTTP 只有明确启用 `allow-insecure-private-http` 才被接受。替换生成的 `messages.*` 中账号绑定地址与提示文案，避免沿用模板中的示例或部署地址。
+AuthProxy 自动发送 `auth-proxy`，AuthBridge 自动发送 `auth-bridge`。两端与 cc-web 的 AUTH 密钥必须相同。Bridge 缺少有效密钥时停止加载。远程接口推荐 HTTPS，非回环 HTTP 只有明确启用 `allow-insecure-private-http` 才被接受。替换生成的 `messages.*` 中账号绑定地址与提示文案，避免沿用模板中的示例或部署地址。
 
 两端统一使用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance` 和 `messages.unavailable`。Bridge 另有 `messages.uuid-mismatch` 和 `messages.username-updated`。两端使用内置 `ThemePalette` 和 `BanPresentation`，封禁原因与时间按模板单次插值。封禁缺省文案、时间格式与时区归 `ban-presentation`，后端转发拒绝文案归 `forwarding-ticket.rejected-message`。迁移保留自定义文本和密钥，升级后核对[配置参考](../03-operations/01-configuration-reference.md#配套插件)。
 
@@ -70,24 +69,21 @@ AuthProxy 使用 `offline-cache.enabled` 和 `offline-cache.max-stale-hours` 控
 
 ## 测试 Bot 的身份链
 
-测试 Bot 使用 Core 的测试 lease。cc-web 模式下，Harness 通过 `TEST_HARNESS` 客户端取得账号密码，Core 的 `test.identity` 配置取得 profile UUID 和签名 lease；AuthProxy 与 AuthBridge 再用 Bot 的 CIDR、账号状态和服务器实际 UUID 完成准入。Harness 不发送 UUID。`TEST_HARNESS` 是同一把 Web API 客户端密钥，同时配置在 Web `BRIDGE_CLIENT_KEYS`、Core `test.identity.hmac-secret` 和 Harness；Core `test.auth.hmac-secret` 使用另一把仅签发/验证 lease 的密钥，不能合并。生产与调试共用时，Bot 账号仍必须是专用的 cc-web Bot 记录，不能复用普通玩家账号。
+测试客户端和正式监督进程都用 BOT 域的 `CC_BOT_HMAC_SECRET`，固定 ID 为 `cc-bot`。测试客户端向 cc-web 预配专用 Bot 账号，不提交 UUID。AuthProxy 与 AuthBridge 核对 CIDR、账号状态和实际登录身份。
+
+Core 在自己的配置中填写 CORE 密钥。启用测试后，`/cc game test lease web` 使用该密钥请求当前 profile UUID 和签名租约，Core 自动派生租约验证密钥。服务器 ID 固定为 `cc-core`。
 
 ```yaml
+leaderboard-sync:
+  base-url: https://identity.example.com
+  hmac-secret: ""  # 部署时注入 CORE
 test:
   enabled: true
-  auth:
-    server-id: <this-core-instance>
-    hmac-secret: ""  # 部署时单独注入
-  identity:
-    base-url: https://<cc-web-host>
-    key-id: <TEST_HARNESS keyId>
-    hmac-secret: ""  # 部署时单独注入
-    allow-insecure-private-http: false
 ```
 
 Core 与 Worker 的 `test.enabled` 可在生产与调试共用部署中显式打开，但默认保持关闭。服务器使用 `online-mode=false` 时，Bungee 仍然是登录入口；Bot 的 UUID 由 AuthProxy profile、Paper、AuthBridge 和 Core 共同确认，不能把传输模式当作 UUID 来源。完整流程见 [无人测试设计](../06-unattended-testing/01-game-test-research.md)。
 
-部署时只需要准备两把测试密钥：`TEST_HARNESS` 客户端密钥（Web `BRIDGE_CLIENT_KEYS`、Core `test.identity.hmac-secret`、Harness 共用）和 `TEST_LEASE_HMAC_SECRET`（Web 签发、Core `test.auth.hmac-secret` 共用）。RCON 密码是可选的控制通道，只有自动调度测试会话时才单独配置；Bot 仅登录或常驻时不需要它。两把测试密钥均不得复用 AuthBridge/AuthProxy、`BRIDGE_HMAC_SECRET` 或 RCON 密码。
+三域密钥和离线测试见[签名密钥](../03-operations/01-configuration-reference.md#签名密钥)。自动调度会话另需 RCON 密码。仅登录或常驻的 Bot 无需 RCON。
 
 ### 测试登录联调
 
@@ -101,8 +97,10 @@ AuthProxy 持久化到 `state.properties`，AuthBridge 持久化到 `state.yml`�
 
 ## 代理转发凭据
 
-`ProxyForwardingTicket` 由 AuthProxy 签发，AuthBridge 和 World Worker 验证。三个插件的 `forwarding-ticket.hmac-secret` 使用同一份独立随机密钥，至少 32 个 UTF-8 字节，勿复用身份平台的 API 密钥。默认后端模式为 `DISABLED`，代理密钥为空或 `change-me` 时不签发。无论是否签发，代理都会移除客户端传入的 `;cct=` 标记。
+`ProxyForwardingTicket` 由 AuthProxy 签发，AuthBridge 和 WorldWorker 验证。代理默认 `forwarding-ticket.enabled: false`，后端默认 `forwarding-ticket.mode: DISABLED`。代理始终移除客户端传入的 `;cct=` 标记。
 
-将凭据模式切换与二进制升级分开安排。按[三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级)执行零在线检查和逐台重启。过渡期 `worker` 与 `paper` 可先配置 `OPTIONAL`，缺凭据仍允许连接，携带凭据必须验证。确认代理签发正常后，在隔离环境覆盖首次进入、转到两种世界游戏、返回 Core 和断线重连，再收紧为 `REQUIRED`。全程限制后端直连，Worker 独立执行凭据检查。
+在 WorldWorker 的 `forwarding-ticket.hmac-secret` 填入 AUTH。AuthBridge 自动使用自己的 `api.hmac-secret`。开启代理的 `forwarding-ticket.enabled` 后，代理也使用自己的 `api.hmac-secret`。
+
+将凭据模式切换与二进制升级分开安排。按[三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级)执行零在线检查和逐台重启。过渡期 `worker` 与 `paper` 可先配置 `OPTIONAL`，缺凭据仍允许连接，携带凭据必须验证。随后将代理的 `forwarding-ticket.enabled` 设为 `true`。确认签发正常后，在隔离环境覆盖首次进入、转到两种世界游戏、返回 Core 和断线重连，再收紧为 `REQUIRED`。全程限制后端直连，Worker 独立执行凭据检查。
 
 代理每次连接后端都重新签发凭据，签名绑定 UUID、用户名、客户端 IP 和 Bot 标志。两端需保持时钟同步，默认 `forwarding-ticket.ttl-seconds` 为 60，最多允许签发时间超前 30 秒。各后端独立在内存中记录已用随机数，重启会清空记录。`REQUIRED` 模式下密钥不合规会拒绝登录。

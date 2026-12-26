@@ -15,10 +15,10 @@
 | --- | --- | --- |
 | 1.1 | [Core 上手](../README.md#快速开始) | 运行要求、数据库、构建、加载检查 |
 | 1.2 | [World Worker](../world/world-worker/README.md) | Folia、Redis、代理和世界重置接入 |
-| 1.3 | [认证部署](01-getting-started/01-auth-deployment.md) | 可选 AuthBridge 与 AuthProxy 安装 |
+| 1.3 | [认证部署](01-getting-started/01-auth-deployment.md) | 可选 AuthBridge 与 AuthProxy 安装、代理转发凭据与[Bot 部署](../harness/protocol-client/README.md#主机部署) |
 | 1.4 | [跨服架构](01-getting-started/02-world-remote-architecture.md) | worker 双槽、协议 v13、按代换图、结算与故障恢复 |
 | 1.5 | [CC 2.0 部署、世界升级与回滚](03-operations/01-deployment-and-migration.md) | 三维版本模型、硬链接回退、[Paper 世界升级](03-operations/01-deployment-and-migration.md#升级-paper-世界)、三服滚动升级与冷启动验收 |
-| 1.6 | [配置参考](03-operations/01-configuration-reference.md) | 三服 v2 文件表、[语义色与游戏目录](03-operations/01-configuration-reference.md#消息色板与游戏目录)、赛程时长、投票封盘与揭晓、介绍公告、原生侧栏、结构化坐标与配套插件版本门槛 |
+| 1.6 | [配置参考](03-operations/01-configuration-reference.md) | 三服 v2 文件表、[AUTH、CORE 与 BOT 签名密钥](03-operations/01-configuration-reference.md#签名密钥)、[语义色与游戏目录](03-operations/01-configuration-reference.md#消息色板与游戏目录)、赛程时长、投票封盘与揭晓、介绍公告、原生侧栏、结构化坐标与配套插件版本门槛 |
 
 ## 2. 游戏与地图（02-games）
 

@@ -8,13 +8,14 @@ services:
     entrypoint: ["node", "src/competition/fleet-supervisor.js"]
     environment:
       NODE_ENV: production
+      CC_CONQUEST_MAP: ${CC_CONQUEST_MAP:-}
+      CC_ROBOT_MAP: ${CC_ROBOT_MAP:-}
       MALLOC_ARENA_MAX: "2"
       UV_THREADPOOL_SIZE: "2"
       CC_BOT_MAX_CACHED_CHUNKS: ${CC_BOT_MAX_CACHED_CHUNKS:-256}
       CC_BOT_WEB_BASE_URL: ${CC_BOT_WEB_BASE_URL:-http://cc-web:3000}
       CC_BOT_WEB_ALLOW_INSECURE_HTTP: ${CC_BOT_WEB_ALLOW_INSECURE_HTTP:-true}
-      CC_BOT_WEB_KEY_ID: ${CC_BOT_WEB_KEY_ID:?CC_BOT_WEB_KEY_ID is required}
-      CC_BOT_WEB_HMAC_SECRET: ${CC_BOT_WEB_HMAC_SECRET:?CC_BOT_WEB_HMAC_SECRET is required}
+      CC_BOT_HMAC_SECRET: ${CC_BOT_HMAC_SECRET:?CC_BOT_HMAC_SECRET is required}
       CC_BOT_ALLOWED_CIDRS: ${CC_BOT_ALLOWED_CIDRS:-}
       CC_BOT_MC_HOST: ${CC_BOT_MC_HOST:-proxy}
       CC_BOT_MC_PORT: ${CC_BOT_MC_PORT:-25565}
@@ -39,3 +40,4 @@ services:
 networks:
   game:
     external: true
+    name: ${CC_BOT_NETWORK:-game}

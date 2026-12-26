@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.core.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -45,7 +44,7 @@ class WebEventApiClientTest {
                 "invalid token "
             })
     void refusesUnexpectedUrlsBeforeConnecting(String prefix) {
-        try (var client = new WebEventApiClient("https://cc.example.test", false, 1, 1)) {
+        try (var client = new WebEventApiClient("https://cc.example.test", "", false, 1, 1)) {
             assertThrows(
                     IllegalArgumentException.class, () -> client.fetchTeamImport(prefix + TOKEN));
             assertThrows(
@@ -59,14 +58,14 @@ class WebEventApiClientTest {
     @ValueSource(strings = {"http://cc-web:3000", "http://10.8.0.1:3000"})
     void nonLoopbackHttpRequiresExplicitOptIn(String base) {
         assertThrows(
-                IllegalArgumentException.class, () -> new WebEventApiClient(base, false, 1, 1));
-        try (var client = new WebEventApiClient(base, true, 1, 1)) {
+                IllegalArgumentException.class, () -> new WebEventApiClient(base, "", false, 1, 1));
+        try (var client = new WebEventApiClient(base, "", true, 1, 1)) {
             assertFalse(client.hasCredentials());
         }
     }
 
     @Test
-    void importsByTokenWithOptionalHmacAndRequiresHmacForRosterAndResults() throws Exception {
+    void requiresCoreSignatureForImportRosterAndResults() throws Exception {
         String id = UUID.randomUUID().toString();
         String secret = "0123456789abcdef".repeat(2);
         byte[] response =
@@ -95,32 +94,31 @@ class WebEventApiClientTest {
         try {
             // The proxy receives absolute request URIs without resolving the Docker hostname.
             ProxySelector.setDefault(ProxySelector.of(server.getAddress()));
-            try (var bearer = new WebEventApiClient(base, true, 2, 5);
-                    var client = new WebEventApiClient(base, "core", secret, true, 2, 5)) {
-                assertFalse(bearer.hasCredentials());
-                assertThrows(IllegalStateException.class, () -> bearer.fetchEventRoster(id));
+            try (var unsigned = new WebEventApiClient(base, "", true, 2, 5);
+                    var client = new WebEventApiClient(base, secret, true, 2, 5)) {
+                assertFalse(unsigned.hasCredentials());
+                assertThrows(IllegalStateException.class, () -> unsigned.fetchEventRoster(id));
                 assertThrows(
                         IllegalStateException.class,
-                        () -> bearer.submitResults(Path.of("results.json")));
+                        () -> unsigned.submitResults(Path.of("results.json")));
                 assertThrows(
                         IllegalArgumentException.class, () -> client.fetchEventRoster("1-1-1-1-1"));
                 assertTrue(client.hasCredentials());
                 String prefix = "/api/internal/championships/team-import/";
+                assertThrows(IllegalStateException.class, () -> unsigned.fetchTeamImport(TOKEN));
                 assertEquals(
                         id,
-                        bearer.fetchTeamImport("https://other.example" + prefix + TOKEN)
+                        client.fetchTeamImport("https://other.example" + prefix + TOKEN)
                                 .event()
                                 .id());
-                assertNull(headers.get().getFirst("X-CC-Signature"));
-                assertEquals(id, bearer.fetchTeamImport(TOKEN).event().id());
-                assertNull(headers.get().getFirst("X-CC-Key-Id"));
+                assertSignedGet(prefix + TOKEN, headers.get(), secret);
                 assertEquals(id, client.fetchTeamImport(TOKEN).event().id());
                 assertSignedGet(prefix + TOKEN, headers.get(), secret);
                 var roster = client.fetchEventRoster(id);
                 assertTrue(roster.teams().getFirst().members().getFirst().isSubstitute());
                 String path = "/api/internal/championships/events/" + id + "/roster";
                 String tokenGet = "GET " + base + prefix + TOKEN;
-                assertEquals(List.of(tokenGet, tokenGet, tokenGet, "GET " + base + path), paths);
+                assertEquals(List.of(tokenGet, tokenGet, "GET " + base + path), paths);
                 assertSignedGet(path, headers.get(), secret);
                 assertThrows(
                         IllegalStateException.class,
@@ -134,7 +132,7 @@ class WebEventApiClientTest {
 
     private static void assertSignedGet(String path, Headers headers, String secret)
             throws Exception {
-        assertEquals("core", headers.getFirst("X-CC-Key-Id"));
+        assertEquals("cc-core", headers.getFirst("X-CC-Key-Id"));
         String canonical =
                 String.join(
                         "\n",
@@ -195,7 +193,6 @@ class WebEventApiClientTest {
         try (var client =
                 new WebEventApiClient(
                         "http://127.0.0.1:" + server.getAddress().getPort(),
-                        "core",
                         "a".repeat(32),
                         true,
                         2,

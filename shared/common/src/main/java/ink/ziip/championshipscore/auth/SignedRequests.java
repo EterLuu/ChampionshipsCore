@@ -18,10 +18,17 @@ public final class SignedRequests {
     private final SecretKeySpec key;
 
     public SignedRequests(String keyId, String secret) {
-        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32)
+        if (!validSecret(secret))
             throw new IllegalArgumentException("HMAC secret must contain at least 32 bytes");
         this.keyId = keyId;
         key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    }
+
+    public static boolean validSecret(String secret) {
+        return secret != null
+                && !secret.isBlank()
+                && !"change-me".equals(secret.strip())
+                && secret.getBytes(StandardCharsets.UTF_8).length >= 32;
     }
 
     public static URI baseUri(String url, boolean allowInsecurePrivateHttp) {
@@ -84,16 +91,16 @@ public final class SignedRequests {
         mac.init(key);
         String canonical =
                 String.join("\n", method, uri.getRawPath(), timestamp, requestId, digest);
-        return HttpRequest.newBuilder(uri)
-                .timeout(timeout)
-                .header("Accept", "application/json")
-                .header("X-CC-Key-Id", keyId)
-                .header("X-CC-Timestamp", timestamp)
-                .header("X-CC-Request-Id", requestId)
-                .header(
-                        "X-CC-Signature",
-                        HexFormat.of()
-                                .formatHex(
-                                        mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8))));
+        String signature =
+                HexFormat.of().formatHex(mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8)));
+        var builder =
+                HttpRequest.newBuilder(uri)
+                        .timeout(timeout)
+                        .header("Accept", "application/json")
+                        .header("X-CC-Timestamp", timestamp)
+                        .header("X-CC-Request-Id", requestId)
+                        .header("X-CC-Signature", signature);
+        if (keyId != null && !keyId.isBlank()) builder.header("X-CC-Key-Id", keyId);
+        return builder;
     }
 }

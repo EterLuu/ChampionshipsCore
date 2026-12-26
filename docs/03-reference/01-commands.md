@@ -205,7 +205,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 
 自动化 `/cc game test` 命令和 `--json` 入口都要求 `cc.test.automation`，控制台同样检查该权限，服务器管理员不会因为拥有 `cc.admin` 而获得该入口。`/cc team test` 属于 resident 手动测试准备，使用 `cc.test`，`cc.admin` 可用；普通 `/cc game start` 和 `/cc game stop` 仍使用 `cc.admin`。Core 和 Worker 的 `test.enabled` 默认都是 `false`，生产调试部署需要分别打开。
 
-测试身份通过签名 lease 登记。`/cc game test lease <signed-token>` 接收身份服务按当前 session、generation、用户名和 UUID 签发的短期 token；`/cc game test lease web` 由 Core 通过 `TEST_HARNESS` HMAC 客户端向 cc-web 申请缺席 Bot 的当前 UUID 和租约。命令受理后等待签发完成，不能用旧会话的成功回执继续。Core 会将 lease 与 Paper 实际观察到的 UUID、AuthMe 登录和 AuthProxy profile 一起核对，不接受裸 UUID 或客户端自报 UUID。
+测试身份通过签名 lease 登记。`/cc game test lease <signed-token>` 接收身份服务按当前 session、generation、用户名和 UUID 签发的短期 token；`/cc game test lease web` 由 Core 用 CORE 密钥向 cc-web 申请缺席 Bot 的当前 UUID 和租约。客户端 ID 和租约服务器名默认均为 `cc-core`，租约密钥由 Core 自动派生。离线签发及旧版覆盖见[签名密钥](../03-operations/01-configuration-reference.md#签名密钥)。命令受理后等待签发完成，不能用旧会话的成功回执继续。Core 会将 lease 与 Paper 实际观察到的 UUID、AuthMe 登录和 AuthProxy profile 一起核对，不接受裸 UUID 或客户端自报 UUID。
 
 `plugins/ChampionshipsCore/state/test/lease-nonces.tsv` 保存已消费 nonce，同目录的 `identity-reservations.tsv` 保存测试名称和历史 UUID。两份文件属于测试身份状态，重启、重载和 stop 都会保留。准备阶段 Bot 掉线会撤销 READY，重新连接必须再次通过 AuthMe；开发者归还席位后须补签该 Bot 的租约并重新登录。开赛后名册冻结。
 
@@ -280,7 +280,7 @@ World Worker 管理员可执行 `/cc game stop bingo --confirm` 或 `/cc game st
 
 ### 正式赛事建议流程
 
-在 Core 的 `config.yml` 中将 `leaderboard-sync.base-url` 设为 Core 可达的 cc-web 地址。推荐使用 HTTPS。Docker 或 WireGuard 等受信任内网若使用非回环 HTTP，须显式设置 `leaderboard-sync.allow-insecure-private-http: true`。一次性令牌可独立完成导入，配置凭据后导入请求也会签名。同步当前阵容和上传成绩需要 `key-id` 和至少 32 字节的 `hmac-secret`。`leaderboard-sync.enabled` 只控制 DAILY 榜单发布。Core 只访问配置的地址，网页公开域名可与该地址不同。导入可使用路径为 `/api/internal/championships/team-import/<令牌>` 的完整 HTTP(S) 链接或 40 至 80 位令牌（英文字母、数字、下划线和连字符），链接不能带查询串或片段。
+在 Core 的 `config.yml` 中将 `leaderboard-sync.base-url` 设为 Core 可达的 cc-web 地址。推荐使用 HTTPS。Docker 或 WireGuard 等受信任内网若使用非回环 HTTP，须显式设置 `leaderboard-sync.allow-insecure-private-http: true`。令牌导入、同步当前阵容和上传成绩均需在 `leaderboard-sync.hmac-secret` 填写至少 32 个 UTF-8 字节的 CORE 密钥，客户端 ID 固定为 `cc-core`。`leaderboard-sync.enabled` 只控制 DAILY 榜单发布。Core 只访问配置的地址，网页公开域名可与该地址不同。导入可使用路径为 `/api/internal/championships/team-import/<令牌>` 的完整 HTTP(S) 链接或 40 至 80 位令牌（英文字母、数字、下划线和连字符），链接不能带查询串或片段。
 
 1. 准备一份比赛就绪的赛事配置，包含固定羊毛色队伍、注册玩家、无序计分游戏池、轮次倍率（数量即计分轮数，须在 1 到游戏池计分游戏数之间，按轮次序号取用，不绑定具体游戏）和最多一个决赛游戏（无倍率），并获取 Core 导入链接。没有成员的队伍不会出现在导入数据中。
 2. 执行 `/cc event teams import <赛事配置链接或令牌> --confirm` 导入阵容。导入只是辅助操作，不限制后续开赛：赛事 ID 与当前已保存赛事不同（或首次导入）时，在同一事务内结束上一届有效积分、清除轮次并整体重建队伍；同一赛事重复导入只更新阵容，保留全部积分和游戏顺序，队伍按固定羊毛色保留原 ID 并原地更新队名与色值，新颜色新增，消失的颜色删除（其积分记录保留并写日志）。完成提示会说明积分是保留还是重置。已载入且未归档的赛事可在赛程空闲时执行 `/cc event sync`，使用 HMAC 获取同届最新名单和替补，保留积分及轮次。

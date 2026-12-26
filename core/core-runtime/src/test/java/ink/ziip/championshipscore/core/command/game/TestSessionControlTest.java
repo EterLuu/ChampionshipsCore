@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import ink.ziip.championshipscore.auth.TestLeaseToken;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.test.TestEventPlan;
@@ -132,19 +133,21 @@ class TestSessionControlTest {
     }
 
     private String token(String id, String name, UUID uuid) {
-        CCConfig.TEST_AUTH_SERVER_ID = "sandbox";
-        CCConfig.TEST_AUTH_HMAC_SECRET = "sandbox-lease-test-secret-of-at-least-32-bytes";
+        CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET =
+                "sandbox-lease-test-secret-of-at-least-32-bytes";
         var claims =
-                new ink.ziip.championshipscore.auth.TestLeaseToken.Claims(
-                        "sandbox",
+                new TestLeaseToken.Claims(
+                        "cc-core",
                         UUID.fromString(id),
                         1,
                         name,
                         uuid,
                         java.time.Instant.now().plusSeconds(3600).getEpochSecond(),
                         UUID.randomUUID().toString());
-        return ink.ziip.championshipscore.auth.TestLeaseToken.sign(
-                claims, CCConfig.TEST_AUTH_HMAC_SECRET);
+        return TestLeaseToken.sign(
+                claims,
+                TestLeaseToken.deriveSecretFromCoreSecret(
+                        CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET));
     }
 
     @Test

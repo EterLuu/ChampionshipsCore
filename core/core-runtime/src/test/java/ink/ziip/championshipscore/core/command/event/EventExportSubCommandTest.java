@@ -75,7 +75,6 @@ class EventExportSubCommandTest {
             CCConfig.WEB_LEADERBOARD_SYNC_ENABLED = false;
             CCConfig.WEB_LEADERBOARD_SYNC_BASE_URL =
                     "http://127.0.0.1:" + server.getAddress().getPort();
-            CCConfig.WEB_LEADERBOARD_SYNC_KEY_ID = "core";
             CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET = "";
             CCConfig.WEB_LEADERBOARD_SYNC_CONNECT_TIMEOUT_SECONDS = 2;
             CCConfig.WEB_LEADERBOARD_SYNC_REQUEST_TIMEOUT_SECONDS = 5;

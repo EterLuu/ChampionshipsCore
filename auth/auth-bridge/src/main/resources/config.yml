@@ -4,7 +4,7 @@ dont-edit-this:
 mojang-profile-base-url: ""
 api:
   base-url: http://127.0.0.1:3000
-  key-id: cc-core
+  # AUTH secret shared with cc-web and AuthProxy (at least 32 UTF-8 bytes).
   hmac-secret: change-me
   allow-insecure-private-http: false
   poll-seconds: 10
@@ -68,9 +68,8 @@ ban-presentation:
   expiry-format: "raw"
   expiry-zone: system
 forwarding-ticket:
-  # DISABLED | OPTIONAL | REQUIRED
+  # DISABLED | OPTIONAL | REQUIRED. Verification uses the AUTH secret above.
   mode: DISABLED
-  hmac-secret: ""
   ttl-seconds: 60
   rejected-message: |-
     <subtle><strikethrough>--------------------------------</strikethrough>

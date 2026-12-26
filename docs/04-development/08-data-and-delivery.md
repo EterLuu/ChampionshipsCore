@@ -60,7 +60,7 @@ Bingo 与速通猎人沿用既有表名，按 Worker、槽和场次恢复。`rem
 
 ## 跨主机赛事同步
 
-`WebEventApiClient` 只请求配置的 cc-web 主机。跨主机使用 HTTPS，配置 `leaderboard-sync.base-url`、`leaderboard-sync.key-id` 和 `leaderboard-sync.hmac-secret`。这组连接参数也供赛事命令使用，定时 DAILY 推送单独启用。两端各自管理数据库，不共享连接和文件系统。
+`WebEventApiClient` 只请求配置的 cc-web 主机。跨主机使用 HTTPS，配置 `leaderboard-sync.base-url` 和 `leaderboard-sync.hmac-secret`。客户端 ID 固定为 `cc-core`。CORE 密钥也用于测试租约请求和派生验票密钥，与 AUTH 和 BOT 分开管理，见[签名密钥](../03-operations/01-configuration-reference.md#签名密钥)。这组连接参数也供赛事命令使用，定时 DAILY 推送单独启用。两端各自管理数据库，不共享连接和文件系统。
 
 1. `/cc event teams import <赛事配置链接或令牌> --confirm` 从链接提取令牌或直接使用令牌。校验赛事和名单后提交。同届保留积分与轮次，跨届在同一事务使旧分失效并清理赛程。
 2. `/cc event sync` 在赛程空闲时用 HMAC 请求当前未归档赛事的最新阵容，核对返回的赛事 UUID，再更新成员与替补。

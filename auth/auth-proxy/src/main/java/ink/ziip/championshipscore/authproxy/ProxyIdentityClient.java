@@ -50,13 +50,12 @@ final class ProxyIdentityClient implements AutoCloseable {
 
     ProxyIdentityClient(
             String baseUrl,
-            String keyId,
             String secret,
             boolean allowInsecurePrivateHttp,
             Duration connectTimeout,
             Duration requestTimeout) {
         this.baseUri = SignedRequests.baseUri(baseUrl, allowInsecurePrivateHttp);
-        this.requests = new SignedRequests(keyId, secret);
+        this.requests = new SignedRequests("auth-proxy", secret);
         this.requestTimeout = requestTimeout;
         this.client = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
     }

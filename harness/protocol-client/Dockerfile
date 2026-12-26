@@ -9,6 +9,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
 
 COPY bin ./bin
 COPY src ./src
+COPY test ./test
 COPY README.md ./README.md
 
 RUN chmod +x /app/bin/cc-botctl \

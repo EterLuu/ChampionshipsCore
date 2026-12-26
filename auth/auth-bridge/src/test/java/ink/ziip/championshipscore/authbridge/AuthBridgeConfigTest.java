@@ -29,6 +29,9 @@ class AuthBridgeConfigTest {
         assertEquals(original, Files.readString(file));
         var yaml = YamlConfiguration.loadConfiguration(file.toFile());
         assertEquals(2, yaml.get("dont-edit-this.version"));
+        assertFalse(yaml.contains("api.key-id"));
+        assertFalse(yaml.contains("forwarding-ticket.hmac-secret"));
+        assertTrue(yaml.contains("api.hmac-secret"));
         assertEquals(
                 Set.of("admission-owner", "fail-closed-before-first-sync"),
                 yaml.getConfigurationSection("access").getKeys(false));

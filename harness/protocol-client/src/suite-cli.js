@@ -9,8 +9,8 @@ const { full, viewers, seats } = require('./suite-roster');
 const { planSuite } = require('./suites');
 
 function options(args, base = config()) {
-  const strings = ['suite', 'host', 'port', 'rcon-host', 'rcon-port', 'rcon-password', 'lease-secret',
-    'lease-server-id', 'report-dir', 'sqlite-db', 'only', 'maps', 'export-dir'];
+  const strings = ['suite', 'host', 'port', 'rcon-host', 'rcon-port',
+    'report-dir', 'sqlite-db', 'only', 'maps', 'export-dir'];
   const { values: v } = parseArgs({ args, options: {
     ...Object.fromEntries(strings.map(k => [k, { type: 'string' }])), 'dry-run': { type: 'boolean' },
   } });
@@ -22,10 +22,9 @@ function options(args, base = config()) {
   const settings = { ...base, host, port: port(v.port ?? base.port), count: seats(full).length + viewers.length, startIndex: 0, prefix: 'autobot',
     mode: 'resident', action: v.suite === 'spectator' ? 'idle' : 'game', coreSessionMode: 'observe',
     intervalMs: 160, reconnectAttempts: 10, reconnectDelayMs: 450, verifyUxProbes: v.suite === 'ux',
-    leaseSecret: v['lease-secret'] || base.leaseSecret, leaseServerId: v['lease-server-id'] || base.leaseServerId,
     leaseTtl: Math.max(7200, base.leaseTtl),
     coreRcon: { ...base.coreRcon, host: v['rcon-host'] || base.coreRcon.host || host,
-      port: port(v['rcon-port'] ?? base.coreRcon.port), password: v['rcon-password'] || base.coreRcon.password } };
+      port: port(v['rcon-port'] ?? base.coreRcon.port) } };
   if (v['export-dir'] && !v['sqlite-db']) throw Error('--export-dir requires --sqlite-db');
   const dir = path.resolve(v['report-dir'] || 'suite-' + Date.now());
   const maps = v.maps ? JSON.parse(fs.readFileSync(v.maps, 'utf8')) : {};
@@ -49,8 +48,8 @@ async function main(args) {
   const run = options(args);
   if (run.dry) return console.log(JSON.stringify(run.plan, null, 2));
   const { settings, dir } = run;
-  if (!settings.coreRcon.password || !settings.leaseServerId || Buffer.byteLength(settings.leaseSecret || '') < 32)
-    throw Error('Set RCON password, lease server ID and lease secret');
+  if (!settings.coreRcon.password || Buffer.byteLength(settings.leaseSecret || '') < 32)
+    throw Error('Set CC_TEST_CORE_RCON_PASSWORD and CC_CORE_HMAC_SECRET');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   for (const file of ['finished','events.jsonl','results.json','clients.json'])
     if (fs.existsSync(path.join(dir,file))) throw Error('Use a fresh report directory');

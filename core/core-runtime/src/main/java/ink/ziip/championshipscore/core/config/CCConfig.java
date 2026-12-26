@@ -98,29 +98,17 @@ public class CCConfig extends BaseConfigurationFile {
     @ConfigOption(path = "test.enabled")
     public static volatile Boolean TEST_ENABLED = false;
 
-    @ConfigOption(path = "test.auth.server-id")
-    public static volatile String TEST_AUTH_SERVER_ID = "";
-
-    @ConfigOption(path = "test.auth.hmac-secret")
-    public static volatile String TEST_AUTH_HMAC_SECRET = "";
-
     @ConfigOption(path = "test.identity.base-url")
     public static volatile String TEST_IDENTITY_BASE_URL = "";
-
-    @ConfigOption(path = "test.identity.key-id")
-    public static volatile String TEST_IDENTITY_KEY_ID = "";
-
-    @ConfigOption(path = "test.identity.hmac-secret")
-    public static volatile String TEST_IDENTITY_HMAC_SECRET = "";
 
     @ConfigOption(path = "test.identity.allow-insecure-private-http")
     public static volatile Boolean TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP = false;
 
     @ConfigOption(path = "test.identity.connect-timeout-seconds")
-    public static volatile int TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS = 5;
+    public static volatile int TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS;
 
     @ConfigOption(path = "test.identity.request-timeout-seconds")
-    public static volatile int TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS = 15;
+    public static volatile int TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS;
 
     // Daily public-play mode. Only games with a registered DailyGameAdapter are admitted.
     public static volatile List<String> DAILY_ENABLED_GAMES;
@@ -218,7 +206,6 @@ public class CCConfig extends BaseConfigurationFile {
         WEB_LEADERBOARD_SYNC_ENABLED_GAMES = next.webSync().enabledGames();
         WEB_LEADERBOARD_SYNC_ENABLED = next.webSync().enabled();
         WEB_LEADERBOARD_SYNC_BASE_URL = next.webSync().baseUrl();
-        WEB_LEADERBOARD_SYNC_KEY_ID = next.webSync().keyId();
         WEB_LEADERBOARD_SYNC_HMAC_SECRET = next.webSync().hmacSecret();
         WEB_LEADERBOARD_SYNC_ALLOW_INSECURE_PRIVATE_HTTP =
                 next.webSync().allowInsecurePrivateHttp();
@@ -233,11 +220,7 @@ public class CCConfig extends BaseConfigurationFile {
         IDENTITY_CONNECT_TIMEOUT_SECONDS = next.identity().connectTimeoutSeconds();
         IDENTITY_REQUEST_TIMEOUT_SECONDS = next.identity().requestTimeoutSeconds();
         TEST_ENABLED = next.test().enabled();
-        TEST_AUTH_SERVER_ID = next.test().authServerId();
-        TEST_AUTH_HMAC_SECRET = next.test().authHmacSecret();
         TEST_IDENTITY_BASE_URL = next.test().identityBaseUrl();
-        TEST_IDENTITY_KEY_ID = next.test().identityKeyId();
-        TEST_IDENTITY_HMAC_SECRET = next.test().identityHmacSecret();
         TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP = next.test().identityAllowInsecurePrivateHttp();
         TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS = next.test().identityConnectTimeoutSeconds();
         TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS = next.test().identityRequestTimeoutSeconds();
@@ -279,6 +262,8 @@ public class CCConfig extends BaseConfigurationFile {
         return true;
     }
 
+    public static final String CORE_ID = "cc-core";
+
     // Optional cc-web DAILY leaderboard cache publisher.
     public static volatile List<String> WEB_LEADERBOARD_SYNC_ENABLED_GAMES;
 
@@ -287,9 +272,6 @@ public class CCConfig extends BaseConfigurationFile {
 
     @ConfigOption(path = "leaderboard-sync.base-url")
     public static volatile String WEB_LEADERBOARD_SYNC_BASE_URL;
-
-    @ConfigOption(path = "leaderboard-sync.key-id")
-    public static volatile String WEB_LEADERBOARD_SYNC_KEY_ID;
 
     @ConfigOption(path = "leaderboard-sync.hmac-secret")
     public static volatile String WEB_LEADERBOARD_SYNC_HMAC_SECRET;

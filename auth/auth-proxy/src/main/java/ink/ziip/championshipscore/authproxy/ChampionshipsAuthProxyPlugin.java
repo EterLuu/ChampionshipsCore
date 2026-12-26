@@ -50,7 +50,6 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
             identities =
                     new ProxyIdentityClient(
                             config.getString("api.base-url"),
-                            config.getString("api.key-id"),
                             config.getString("api.hmac-secret"),
                             config.getBoolean("api.allow-insecure-private-http"),
                             Duration.ofSeconds(config.getLong("api.connect-timeout-seconds", 3)),
@@ -84,9 +83,7 @@ public final class ChampionshipsAuthProxyPlugin extends Plugin implements Listen
                             this::disconnectBannedPlayer,
                             this::disconnectRevokedPlayer,
                             getLogger());
-            forwarding =
-                    new ProxyForwardingListener(
-                            config.getString("forwarding-ticket.hmac-secret", ""));
+            forwarding = new ProxyForwardingListener(AuthProxyConfig.forwardingSecret(config));
             getProxy().getPluginManager().registerListener(this, forwarding);
             getProxy().getPluginManager().registerListener(this, this);
             loop =

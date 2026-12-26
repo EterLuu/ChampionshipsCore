@@ -273,7 +273,7 @@ class ProxyBanSynchronizerTest {
 
     private static ProxyIdentityClient client(String baseUrl) {
         return new ProxyIdentityClient(
-                baseUrl, "cc-core", SECRET, false, Duration.ofSeconds(1), Duration.ofSeconds(1));
+                baseUrl, SECRET, false, Duration.ofSeconds(1), Duration.ofSeconds(1));
     }
 
     private static Logger capturingLogger(List<LogRecord> records) {
@@ -303,6 +303,7 @@ class ProxyBanSynchronizerTest {
     private static void respond(
             com.sun.net.httpserver.HttpExchange exchange, int status, String body)
             throws java.io.IOException {
+        assertEquals("auth-proxy", exchange.getRequestHeaders().getFirst("X-CC-Key-Id"));
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);

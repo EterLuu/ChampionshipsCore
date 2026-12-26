@@ -16,6 +16,31 @@ class ChampionshipsAuthProxyPluginTest {
     @TempDir Path tempDirectory;
 
     @Test
+    void ticketsRequireExplicitOptInAndAlwaysUseAuthSecret() throws Exception {
+        var file = tempDirectory.resolve("config.yml");
+        String api = "a".repeat(32);
+        String legacy = "l".repeat(32);
+        for (String override : java.util.List.of("", legacy)) {
+            Files.writeString(
+                    file,
+                    "dont-edit-this: {version: 2}\napi: {hmac-secret: '"
+                            + api
+                            + "'}\nforwarding-ticket: {hmac-secret: '"
+                            + override
+                            + "'}\n");
+            try (var defaults = getClass().getResourceAsStream("/config.yml")) {
+                var config =
+                        ChampionshipsAuthProxyPlugin.loadConfiguration(file.toFile(), defaults);
+                assertEquals("", AuthProxyConfig.forwardingSecret(config));
+                config.set("forwarding-ticket.enabled", true);
+                assertEquals(api, AuthProxyConfig.forwardingSecret(config));
+                config.set("forwarding-ticket.enabled", false);
+                assertEquals("", AuthProxyConfig.forwardingSecret(config));
+            }
+        }
+    }
+
+    @Test
     void versionedConfigurationInheritsNewDefaultsAndPreservesExplicitMessages() throws Exception {
         Path file = tempDirectory.resolve("config.yml");
         String original =
@@ -47,6 +72,8 @@ class ChampionshipsAuthProxyPluginTest {
         }
         var original = Files.readString(file);
         assertTrue(original.contains("<accent><bold>"));
+        assertFalse(original.contains("key-id:"));
+        assertEquals(1, original.lines().filter(line -> line.contains("hmac-secret:")).count());
         assertFalse(
                 java.util.regex.Pattern.compile("(?i)§|&[#0-9a-fklmnorx]")
                         .matcher(original)
@@ -69,7 +96,7 @@ class ChampionshipsAuthProxyPluginTest {
                         """
                         dont-edit-this: {version: 2}
                         api: {base-url: 'https://example.org/', hmac-secret: '0123456'}
-                        forwarding-ticket: {hmac-secret: 'ticket'}
+                        forwarding-ticket: {enabled: true}
                         offline-cache: {max-stale-hours: 18}
                         backend-routing: {resolve-on-connect: [cc, bingo]}
                         messages: {unbound: 'unbound!', maintenance: 'CUSTOM'}
@@ -82,7 +109,7 @@ class ChampionshipsAuthProxyPluginTest {
         assertEquals(2, config.get("dont-edit-this.version"));
         assertEquals("https://example.org/", config.get("api.base-url"));
         assertEquals("0123456", config.get("api.hmac-secret"));
-        assertEquals("ticket", config.get("forwarding-ticket.hmac-secret"));
+        assertTrue(config.getBoolean("forwarding-ticket.enabled"));
         assertEquals(18, config.get("offline-cache.max-stale-hours"));
         assertEquals(
                 java.util.List.of("cc", "bingo"), config.get("backend-routing.resolve-on-connect"));

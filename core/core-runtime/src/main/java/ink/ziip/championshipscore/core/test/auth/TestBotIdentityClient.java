@@ -21,7 +21,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
-/** Calls the cc-web TEST_HARNESS API without accepting UUIDs from the Bot client. */
+/** Calls the cc-web lease API without accepting UUIDs from the Bot client. */
 public final class TestBotIdentityClient implements AutoCloseable {
     private static final String PATH = "/api/internal/test/bots/leases";
     private final URI baseUri;
@@ -31,25 +31,33 @@ public final class TestBotIdentityClient implements AutoCloseable {
     private final Gson gson = new Gson();
 
     public static TestBotIdentityClient configured() {
-        if (CCConfig.TEST_IDENTITY_BASE_URL == null
-                || CCConfig.TEST_IDENTITY_BASE_URL.isBlank()
-                || CCConfig.TEST_IDENTITY_KEY_ID == null
-                || CCConfig.TEST_IDENTITY_KEY_ID.isBlank()
-                || CCConfig.TEST_IDENTITY_HMAC_SECRET == null
-                || CCConfig.TEST_IDENTITY_HMAC_SECRET.getBytes(StandardCharsets.UTF_8).length < 32)
+        String baseUrl = CCConfig.TEST_IDENTITY_BASE_URL;
+        boolean inheritEndpoint = baseUrl == null || baseUrl.isBlank();
+        if (inheritEndpoint) baseUrl = CCConfig.WEB_LEADERBOARD_SYNC_BASE_URL;
+        String secret = CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET;
+        if (baseUrl == null || baseUrl.isBlank() || !SignedRequests.validSecret(secret))
             throw new IllegalStateException("test.identity Web API configuration is incomplete");
         return new TestBotIdentityClient(
-                CCConfig.TEST_IDENTITY_BASE_URL,
-                CCConfig.TEST_IDENTITY_KEY_ID,
-                CCConfig.TEST_IDENTITY_HMAC_SECRET,
-                Boolean.TRUE.equals(CCConfig.TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP),
-                Duration.ofSeconds(Math.max(1, CCConfig.TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS)),
-                Duration.ofSeconds(Math.max(1, CCConfig.TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS)));
+                baseUrl,
+                secret,
+                Boolean.TRUE.equals(CCConfig.TEST_IDENTITY_ALLOW_INSECURE_PRIVATE_HTTP)
+                        || (inheritEndpoint
+                                && Boolean.TRUE.equals(
+                                        CCConfig.WEB_LEADERBOARD_SYNC_ALLOW_INSECURE_PRIVATE_HTTP)),
+                timeout(
+                        CCConfig.TEST_IDENTITY_CONNECT_TIMEOUT_SECONDS,
+                        CCConfig.WEB_LEADERBOARD_SYNC_CONNECT_TIMEOUT_SECONDS),
+                timeout(
+                        CCConfig.TEST_IDENTITY_REQUEST_TIMEOUT_SECONDS,
+                        CCConfig.WEB_LEADERBOARD_SYNC_REQUEST_TIMEOUT_SECONDS));
+    }
+
+    private static Duration timeout(int configured, long inherited) {
+        return Duration.ofSeconds(Math.max(1, configured > 0 ? configured : inherited));
     }
 
     public TestBotIdentityClient(
             String baseUrl,
-            String keyId,
             String secret,
             boolean allowInsecurePrivateHttp,
             Duration connectTimeout,
@@ -57,20 +65,16 @@ public final class TestBotIdentityClient implements AutoCloseable {
         if (baseUrl == null || baseUrl.isBlank())
             throw new IllegalArgumentException("Bot identity API URL is blank");
         this.baseUri = SignedRequests.baseUri(baseUrl, allowInsecurePrivateHttp);
-        this.requests = new SignedRequests(keyId, secret);
+        this.requests = new SignedRequests(CCConfig.CORE_ID, secret);
         this.client = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
         this.timeout = requestTimeout;
     }
 
     public List<Lease> leases(
-            String serverId,
-            UUID sessionId,
-            long generation,
-            List<String> usernames,
-            int ttlSeconds)
+            UUID sessionId, long generation, List<String> usernames, int ttlSeconds)
             throws Exception {
         var payload = new java.util.LinkedHashMap<String, Object>();
-        payload.put("serverId", serverId);
+        payload.put("serverId", CCConfig.CORE_ID);
         payload.put("sessionId", sessionId.toString());
         payload.put("generation", generation);
         payload.put("ttlSeconds", ttlSeconds);

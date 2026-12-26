@@ -40,7 +40,7 @@ function fleet(count = 1, config = {}) {
 
 function runtime(fetchImpl) {
   return new BotRuntimeApiClient({
-    webBaseUrl: 'https://runner.invalid', webKeyId: 'fixture', webHmacSecret: 'x'.repeat(32),
+    webBaseUrl: 'https://runner.invalid', webHmacSecret: 'x'.repeat(32),
   }, fetchImpl);
 }
 
@@ -256,7 +256,7 @@ test('H01 SIGTERM returns non-zero for a persistent 409 from the local runtime f
   const child = fork(require.resolve('../competition/fleet-supervisor'), [], {
     env: {
       CC_BOT_WEB_BASE_URL: `http://127.0.0.1:${server.address().port}`,
-      CC_BOT_WEB_KEY_ID: 'fixture', CC_BOT_WEB_HMAC_SECRET: 't'.repeat(32),
+      CC_BOT_HMAC_SECRET: 't'.repeat(32),
       CC_BOT_WEB_ALLOW_INSECURE_HTTP: 'true', CC_BOT_CONTROL_SOCK: socket,
       CC_BOT_SHUTDOWN_TIMEOUT_MS: '300',
     },

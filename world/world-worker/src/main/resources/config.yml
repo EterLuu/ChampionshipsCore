@@ -28,7 +28,7 @@ seed-filter:
   sample-step-blocks: 32
   timeout-ms: 14000
 forwarding-ticket:
-  # DISABLED | OPTIONAL | REQUIRED
+  # For OPTIONAL or REQUIRED, use the same AUTH secret as AuthProxy and AuthBridge.
   mode: DISABLED
   hmac-secret: ""
   ttl-seconds: 60

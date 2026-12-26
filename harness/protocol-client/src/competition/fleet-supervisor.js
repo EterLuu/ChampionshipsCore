@@ -5,7 +5,7 @@ const path = require('node:path');
 const { fork } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { controlTimeoutMs, checkPidFile, removeStaleSocket } = require('./control');
-const { BotRuntimeApiClient, confirmedDisabled } = require('./runtime-api');
+const { BotRuntimeApiClient, confirmedDisabled, runtimeWebConfig } = require('./runtime-api');
 const { SQUAD_STATES, SquadLifecycleStateMachine } = require('./state-machine');
 const { FINALE_GAMES } = require('../packets');
 
@@ -139,6 +139,8 @@ class FleetSupervisor {
     };
     this.config.runnerId = sanitizeRunnerId(this.config.runnerId);
     this.api = deps.api || new BotRuntimeApiClient(this.config);
+    // Keep the signing credential confined to the HTTP client.
+    delete this.config.webHmacSecret;
     this.forkImpl = deps.forkImpl || fork;
     this.lifecycle = new SquadLifecycleStateMachine('fleet', SQUAD_STATES.IDLE);
     this.squads = new Map();
@@ -462,7 +464,7 @@ class FleetSupervisor {
 
   async spawnWorker(entry, credentials, generation) {
     const env = {
-      ...Object.fromEntries(['PATH', 'LANG', 'TZ', 'TMPDIR', 'TMP', 'TEMP', 'CC_BOT_MAX_CACHED_CHUNKS']
+      ...Object.fromEntries(['PATH', 'LANG', 'TZ', 'TMPDIR', 'TMP', 'TEMP', 'CC_ROBOT_MAP', 'CC_CONQUEST_MAP', 'CC_BOT_MAX_CACHED_CHUNKS']
         .filter(k => process.env[k] !== undefined).map(k => [k, process.env[k]])),
       MALLOC_ARENA_MAX: process.env.MALLOC_ARENA_MAX || '2',
       UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE || '2',
@@ -882,10 +884,7 @@ function configFromEnv(env = process.env) {
   return {
     runnerId: env.CC_BOT_RUNNER_ID || `cc-bot-fleet-${os.hostname()}`,
     runnerVersion: env.CC_BOT_RUNNER_VERSION || '0.1.0',
-    webBaseUrl: env.CC_BOT_WEB_BASE_URL || env.CC_TEST_WEB_BASE_URL,
-    webKeyId: env.CC_BOT_WEB_KEY_ID || env.CC_TEST_WEB_KEY_ID,
-    webHmacSecret: env.CC_BOT_WEB_HMAC_SECRET || env.CC_TEST_WEB_HMAC_SECRET,
-    allowInsecureWebHttp: (env.CC_BOT_WEB_ALLOW_INSECURE_HTTP || env.CC_TEST_WEB_ALLOW_INSECURE_HTTP) === 'true',
+    ...runtimeWebConfig(env),
     webRequestTimeoutMs: Number(env.CC_BOT_WEB_REQUEST_TIMEOUT_MS) || 10000,
     allowedCidrs: allowedCidrs.length ? allowedCidrs : undefined,
     mcHost: env.CC_BOT_MC_HOST || env.CC_TEST_HOST || 'proxy',

@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.core.daily.web;
 
 import ink.ziip.championshipscore.auth.SignedRequests;
+import ink.ziip.championshipscore.core.config.CCConfig;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -22,13 +23,12 @@ public final class WebLeaderboardApiClient implements AutoCloseable {
 
     public WebLeaderboardApiClient(
             @NotNull String baseUrl,
-            @NotNull String keyId,
             @NotNull String secret,
             boolean allowInsecurePrivateHttp,
             long connectTimeoutSeconds,
             long requestTimeoutSeconds) {
         this.baseUri = SignedRequests.baseUri(baseUrl, allowInsecurePrivateHttp);
-        this.requests = new SignedRequests(keyId, secret);
+        this.requests = new SignedRequests(CCConfig.CORE_ID, secret);
         this.requestTimeout = Duration.ofSeconds(requestTimeoutSeconds);
         this.client =
                 HttpClient.newBuilder()

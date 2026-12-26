@@ -6,18 +6,13 @@ mode: "CHAMPIONSHIP"
 # writes from the normal database, Redis, worlds, ranks or event logs. Keep it false by default.
 test:
   enabled: false
-  auth:
-    # Configure a unique value and a private 32+ byte key for this Core instance.
-    server-id: ""
-    hmac-secret: ""
   identity:
-    # Optional cc-web TEST_HARNESS client. Core uses it to obtain current Bot UUIDs and leases.
+    # Leave blank to inherit the leaderboard-sync endpoint and its HTTP policy.
     base-url: ""
-    key-id: ""
-    hmac-secret: ""
     allow-insecure-private-http: false
-    connect-timeout-seconds: 5
-    request-timeout-seconds: 15
+    # Zero inherits the corresponding leaderboard-sync timeout.
+    connect-timeout-seconds: 0
+    request-timeout-seconds: 0
 
 # enabled controls DAILY publication only. Event sync and champion uploads use
 # these HMAC credentials independently. Use an HTTPS base-url for split hosts.
@@ -25,7 +20,7 @@ test:
 leaderboard-sync:
   enabled: false
   base-url: "http://127.0.0.1:3000"
-  key-id: "cc-core"
+  # CORE secret for cc-web and test leases (at least 32 UTF-8 bytes).
   hmac-secret: "change-me"
   allow-insecure-private-http: false
   interval-seconds: 300

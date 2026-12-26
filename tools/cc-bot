@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -euo pipefail
+tools=$(cd "$(dirname "$0")" && pwd -P)
+source "$tools/host-common.sh"
+src="$tools/../harness/protocol-client"
+production=${CC_BOT_PRODUCTION_DIR:-}
+action=deploy
+skip=0 follow=1
+adopt=()
+if [[ ${1:-} != -* && $# -gt 0 ]]; then action=$1; shift; fi
+while (($#)); do
+    case "$1" in
+        --source) src=${2:?missing source directory}; shift ;;
+        --production) production=${2:?missing production directory}; shift ;;
+        --skip-checks) skip=1 ;;
+        --adopt) adopt=(--adopt) ;;
+        --no-follow) follow=0 ;;
+        -h|--help) echo 'Usage: cc-bot [deploy|check|status|logs|stop|debug-clean] [--source DIR] [--production DIR] [--skip-checks] [--adopt] [--no-follow]'; exit ;;
+        *) die "Unknown option. See cc-bot --help" ;;
+    esac
+    shift
+done
+require_production() {
+    [[ -n $production ]] || die 'Missing --production DIR (or CC_BOT_PRODUCTION_DIR)'
+    production=$(realpath -e "$production")
+}
+
+# Compose shell variables would otherwise supersede the validated file.
+unset CC_BOT_HMAC_SECRET
+compose() {
+    (cd "$production" && docker compose "$@" 2>&1) | redact_output "$production/.env"
+}
+
+validate_env() {
+    python3 - "$production/.env" <<'PY'
+import re, stat, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+if p.is_symlink() or not p.is_file() or stat.S_IMODE(p.stat().st_mode) != 0o600:
+    sys.exit('Expected a regular Bot .env with permissions 0600')
+values = []
+for line in p.read_text().splitlines():
+    m = re.match(r"""^\s*(?:export\s+)?['"]?([\w]+)['"]?\s*(?:=|:|$)\s*(.*)""", line)
+    if not m:
+        continue
+    key, value = m.groups()
+    if re.fullmatch(r'CC_(BOT|TEST)_WEB_(KEY_ID|HMAC_SECRET)|TEST_LEASE_(SERVER_ID|HMAC_SECRET)|CC_TEST_LEASE_(SECRET|SERVER_ID)', key):
+        sys.exit('Retired Bot credential in .env')
+    if key == 'CC_BOT_HMAC_SECRET':
+        value = re.split(r'\s+#', value)[0].strip()
+        if value.startswith(("'", '"')):
+            if not value.endswith(value[0]) or len(value) == 1:
+                sys.exit('Expected a single-line Bot credential')
+            value = value[1:-1]
+        values.append(value)
+if len(values) != 1 or len(values[0].strip().encode()) < 32 or re.search(
+        r'change[-_ ]?me|replace[-_ ]?(me|with)|placeholder|example|your[-_ ]|\$|^0+$|^x+$', values[0], re.I):
+    sys.exit('Expected one literal, non-placeholder CC_BOT_HMAC_SECRET of at least 32 UTF-8 bytes')
+PY
+}
+
+check() (
+    docker build --label cc-bot.debug=true -t cc-bot-test:latest "$src"
+    trap 'docker image rm cc-bot-test:latest >/dev/null' EXIT
+    docker run --rm --label cc-bot.debug=true --entrypoint npm cc-bot-test:latest test
+)
+
+wait_healthy() {
+    local state
+    for ((i=0; i<60; i++)); do
+        state=$(docker inspect -f '{{.State.Health.Status}}' cc-bot-fleet 2>/dev/null || true)
+        if [[ $state == healthy ]]; then echo 'cc-bot-fleet healthy'; return; fi
+        sleep 2
+    done
+    die 'cc-bot-fleet failed to become healthy within 120 seconds'
+}
+
+docker info >/dev/null 2>&1 || die 'Docker unavailable'
+case "$action" in
+    check) check ;;
+    deploy)
+        docker compose version >/dev/null
+        src=$(realpath -e "$src")
+        require_production
+        [[ -f $src/Dockerfile && -f $src/compose.yml && -f $src/package-lock.json ]] || die 'Incomplete Bot source'
+        validate_env
+        if (( !skip )); then check; fi
+        source_sync "$tools/bot-source-sync.mjs" "$src" "$production" "${adopt[@]}"
+        compose config -q >/dev/null 2>&1 || die 'Invalid Bot Compose configuration'
+        compose build
+        compose up -d --remove-orphans
+        wait_healthy ;;
+    status)
+        require_production
+        compose ps
+        if [[ $(docker inspect -f '{{.State.Running}}' cc-bot-fleet 2>/dev/null || true) == true ]]; then
+            docker exec cc-bot-fleet node bin/cc-botctl status 2>&1 | redact_output "$production/.env"
+        fi ;;
+    logs)
+        require_production
+        flags=(--tail 100)
+        if (( follow )); then flags+=(-f); fi
+        compose logs "${flags[@]}" ;;
+    stop)
+        require_production
+        compose down ;;
+    debug-clean)
+        ids=$(docker ps -aq --filter label=cc-bot.debug=true)
+        if [[ -n $ids ]]; then echo "$ids" | xargs docker rm -f; fi ;;
+    *) die 'Unknown command. See cc-bot --help' ;;
+esac

@@ -1,9 +1,10 @@
+const { deriveLeaseSecret } = require('./lease-token');
 const fs = require('node:fs');
 const path = require('node:path');
 const { runClients } = require('./clients');
 const { credentialsFor, username } = require('./roster');
 const { runShards } = require('./shards');
-const { provisionBots, disableBots } = require('./web-bots');
+const { provisionBots, disableBots, testWebCredentials } = require('./web-bots');
 const { CoreTestControl, RconClient } = require('./core-control');
 const { phases, ChaosInjector } = require('./chaos');
 const { AdaptiveTickGovernor } = require('./tick-governor');
@@ -42,10 +43,10 @@ const DEFAULTS = Object.freeze({
 });
 
 function help() {
-  console.log(`Championships Core protocol harness\n\nEnvironment:\n  CC_TEST_HOST, CC_TEST_PORT, CC_TEST_VERSION, CC_TEST_VIEW_DISTANCE\n  CC_TEST_COUNT, CC_TEST_START_INDEX, CC_TEST_PREFIX, CC_TEST_INTERVAL_MS, CC_TEST_HOLD_MS\n  CC_TEST_CLIENTS_PER_PROCESS=8\n  CC_TEST_RECONNECT_ATTEMPTS, CC_TEST_RECONNECT_DELAY_MS\n  CC_TEST_MODE=window|resident (default: window)\n  CC_TEST_ACTION=idle|look|walk|game|spectator-probe (bingo-walk is a legacy compatibility profile)\n  CC_TEST_VOTE_SLOT=0, CC_TEST_SUBMIT_SLOT=0 (window action slots)\n  CC_TEST_MENU_SLOT=0 (game equipment/weapon menu slot)\n  CC_TEST_ALLOW_WORLD_MUTATION=true (window, Core auto session or resident Feast menu)\n  CC_TEST_GAME=<game-token> (optional override for game detection)\n  CC_TEST_FEAST_MENU=/path/map.yml,/path/order-pool.yml (Crafting Feast cooks play the whole kitchen)\n  CC_TEST_FEAST_PRACTICE=blue_ice,... (dishes to make once before serving)\n  CC_TEST_IDENTITY_MODE=offline|cc-web\n  CC_TEST_WEB_BASE_URL, CC_TEST_WEB_KEY_ID, CC_TEST_WEB_HMAC_SECRET\n  CC_TEST_BOT_ALLOWED_CIDRS (required to provision accounts)\n  CC_TEST_BOT_CREDENTIALS (optional pre-provisioned per-account credentials)\n  CC_TEST_WEB_DISABLE_ON_FINISH=true (optional; disables the provisioned slots)\n  CC_TEST_REPORT=/tmp/.../bots.json\n  CC_TEST_STOP_FILE=/tmp/.../finished\n  CC_TEST_COMMAND_FILE=/tmp/.../commands (single process; lines "<bot> <command>", replies in <file>.log)\n  CC_TEST_CORE_AUTO_SESSION=true
+  console.log(`Championships Core protocol harness\n\nEnvironment:\n  CC_TEST_HOST, CC_TEST_PORT, CC_TEST_VERSION, CC_TEST_VIEW_DISTANCE\n  CC_TEST_COUNT, CC_TEST_START_INDEX, CC_TEST_PREFIX, CC_TEST_INTERVAL_MS, CC_TEST_HOLD_MS\n  CC_TEST_CLIENTS_PER_PROCESS=8\n  CC_TEST_RECONNECT_ATTEMPTS, CC_TEST_RECONNECT_DELAY_MS\n  CC_TEST_MODE=window|resident (default: window)\n  CC_TEST_ACTION=idle|look|walk|game|spectator-probe (bingo-walk is a legacy compatibility profile)\n  CC_TEST_VOTE_SLOT=0, CC_TEST_SUBMIT_SLOT=0 (window action slots)\n  CC_TEST_MENU_SLOT=0 (game equipment/weapon menu slot)\n  CC_TEST_ALLOW_WORLD_MUTATION=true (window, Core auto session or resident Feast menu)\n  CC_TEST_GAME=<game-token> (optional override for game detection)\n  CC_TEST_FEAST_MENU=/path/map.yml,/path/order-pool.yml (Crafting Feast cooks play the whole kitchen)\n  CC_TEST_FEAST_PRACTICE=blue_ice,... (dishes to make once before serving)\n  CC_TEST_IDENTITY_MODE=offline|cc-web\n  CC_TEST_WEB_BASE_URL, CC_BOT_HMAC_SECRET (fixed key ID cc-bot)\n  CC_TEST_BOT_ALLOWED_CIDRS (required to provision accounts)\n  CC_TEST_BOT_CREDENTIALS (optional pre-provisioned per-account credentials)\n  CC_TEST_WEB_DISABLE_ON_FINISH=true (optional; disables the provisioned slots)\n  CC_TEST_REPORT=/tmp/.../bots.json\n  CC_TEST_STOP_FILE=/tmp/.../finished\n  CC_TEST_COMMAND_FILE=/tmp/.../commands (single process; lines "<bot> <command>", replies in <file>.log)\n  CC_TEST_CORE_AUTO_SESSION=true
   CC_TEST_CORE_RCON_HOST, CC_TEST_CORE_RCON_PORT, CC_TEST_CORE_RCON_PASSWORD
   CC_TEST_CORE_SESSION_MODE=single|event|observe (observe waits for external commands and stop file)
-  CC_TEST_LEASE_SECRET, CC_TEST_LEASE_SERVER_ID, CC_TEST_LEASE_TTL=3600 (offline automatic sessions)
+  CC_CORE_HMAC_SECRET, CC_TEST_LEASE_TTL=3600 (offline automatic sessions)
   CC_TEST_TICK_GOVERNOR=true, CC_TEST_MIN_TPS=20, CC_TEST_MAX_TPS=100, CC_TEST_TPS_LADDER=20,40,60,80,100
   CC_TEST_WORLD_ROOT=/path/to/isolated/worlds (local map file audit)
   CC_TEST_VERIFY_UX_PROBES=true, CC_TEST_SPECTATOR_PROBE=true
@@ -107,8 +108,7 @@ function config() {
       ? loadFeast(words(process.env.CC_TEST_FEAST_MENU), words(process.env.CC_TEST_FEAST_PRACTICE)) : null,
     identityMode: process.env.CC_TEST_IDENTITY_MODE || DEFAULTS.identityMode,
     webBaseUrl: process.env.CC_TEST_WEB_BASE_URL || null,
-    webKeyId: process.env.CC_TEST_WEB_KEY_ID || null,
-    webHmacSecret: process.env.CC_TEST_WEB_HMAC_SECRET || null,
+    ...testWebCredentials(),
     allowInsecureWebHttp: process.env.CC_TEST_WEB_ALLOW_INSECURE_HTTP === 'true',
     botAllowedCidrs: (process.env.CC_TEST_BOT_ALLOWED_CIDRS || '')
       .split(',').map(value => value.trim()).filter(Boolean),
@@ -141,8 +141,8 @@ function config() {
     },
     verifyUxProbes: process.env.CC_TEST_VERIFY_UX_PROBES === 'true',
     spectatorProbe: process.env.CC_TEST_SPECTATOR_PROBE === 'true',
-    leaseSecret: process.env.CC_TEST_LEASE_SECRET,
-    leaseServerId: process.env.CC_TEST_LEASE_SERVER_ID,
+    leaseSecret: process.env.CC_CORE_HMAC_SECRET ? deriveLeaseSecret(process.env.CC_CORE_HMAC_SECRET) : null,
+    leaseServerId: 'cc-core',
     leaseTtl: numberEnv('CC_TEST_LEASE_TTL', 3600, 1),
     tickGovernor: process.env.CC_TEST_TICK_GOVERNOR === 'true',
     minTps: numberEnv('CC_TEST_MIN_TPS', 20, 1),
@@ -220,8 +220,8 @@ function validateSettings(settings, exists = fs.existsSync) {
     if (!['idle', 'game', 'spectator-probe'].includes(settings.action))
       throw new Error('Core auto session requires CC_TEST_ACTION=idle, game or spectator-probe');
     if (settings.identityMode === 'offline') {
-      if (!settings.leaseServerId || Buffer.byteLength(settings.leaseSecret || '') < 32)
-        throw new Error('offline sessions require CC_TEST_LEASE_SERVER_ID and 32+ byte CC_TEST_LEASE_SECRET');
+      if (Buffer.byteLength(settings.leaseSecret || '') < 32)
+        throw new Error('offline sessions require 32+ byte CC_CORE_HMAC_SECRET');
     } else if (settings.identityMode !== 'cc-web') throw new Error('invalid automatic identity mode');
     if (settings.coreSessionMode === 'observe') {
       if (!/^[a-z0-9_]+$/.test(settings.prefix) || settings.count > 1024 || settings.count < 1

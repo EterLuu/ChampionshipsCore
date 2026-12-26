@@ -37,6 +37,21 @@ class ProxyForwardingTicketTest {
     }
 
     @Test
+    void ticketOnlyChangesTheHostnameInBungeeForwarding() {
+        String suffix = "\0" + IP.getHostAddress() + "\0" + ID + "\0[]";
+        String marked = attachToken("host" + suffix, extractToken(host(NOW)));
+        String[] fields = marked.split("\0");
+        assertArrayEquals(
+                new String[] {
+                    "host;cct=" + extractToken(marked), IP.getHostAddress(), ID.toString(), "[]"
+                },
+                fields);
+        assertTrue(Verifier.disabled().verify(fields[0], "Player", ID, IP));
+        assertTrue(verifier(ForwardingTicketMode.REQUIRED, 16).verify(fields[0], "Player", ID, IP));
+        assertEquals("host" + suffix, stripMarker(marked));
+    }
+
+    @Test
     void stripsEveryMarkerAndPreservesPortsAndForgeSuffixes() {
         String token = extractToken(host(NOW));
         assertEquals(72, token.length());

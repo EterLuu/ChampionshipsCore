@@ -77,7 +77,7 @@ test('100 TPS countdown uses server ticks and excludes schedule and rule introdu
 
 test('OBSERVE signs flexible offline leases and waits without running a test match', async () => {
   const settings = { mode: 'resident', action: 'game', stopFile: '/tmp/unused', coreSessionMode: 'observe',
-    identityMode: 'offline', leaseSecret: 'z'.repeat(32), leaseServerId: 'local', coreAutoRun: true,
+    identityMode: 'offline', leaseSecret: require('../lease-token').deriveLeaseSecret('z'.repeat(32)), leaseServerId: 'cc-core', coreAutoRun: true,
     coreAutoStop: true, coreAutoSession: true, coreRcon: { host: 'local', password: 'fake' },
     clientsPerProcess: 8, prefix: 'bot', startIndex: 4, count: 2 };
   validateSettings(settings, () => false);
@@ -101,7 +101,7 @@ test('OBSERVE signs flexible offline leases and waits without running a test mat
     assert.ok(line.startsWith('cc game test --json lease-token v1.'));
     assert.ok(line.endsWith(sessionId));
     assert.deepEqual(Buffer.from(line.split('.')[1], 'base64url').toString().split('\n').slice(0, 5),
-      ['local', sessionId, '1', name, offlineUuid(name)]);
+      ['cc-core', sessionId, '1', name, offlineUuid(name)]);
   }
   assert.equal(closed, true);
   assert.ok(!commands.some(command => command.includes(' run ')));

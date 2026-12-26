@@ -38,9 +38,7 @@ class ConfigurationLoadingTest {
                 Map.of(
                         "database.password", raw,
                         "redis.uri", redis,
-                        "leaderboard-sync.hmac-secret", raw,
-                        "test.auth.hmac-secret", raw,
-                        "test.identity.hmac-secret", raw);
+                        "leaderboard-sync.hmac-secret", raw);
         settings.forEach(yaml::set);
         yaml.save(config.configurationPath.toFile());
         config.configuration =
@@ -49,8 +47,6 @@ class ConfigurationLoadingTest {
         assertEquals(raw, CCConfig.DATABASE_PASSWORD);
         assertEquals(redis, CCConfig.REDIS_URI);
         assertEquals(raw, CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET);
-        assertEquals(raw, CCConfig.TEST_AUTH_HMAC_SECRET);
-        assertEquals(raw, CCConfig.TEST_IDENTITY_HMAC_SECRET);
         CCConfig.MODE = "DAILY";
         assertTrue(config.saveOptions());
         var saved = YamlConfiguration.loadConfiguration(config.configurationPath.toFile());

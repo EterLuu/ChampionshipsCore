@@ -114,7 +114,7 @@ public final class EventTeamImportSubCommand extends BaseSubCommand {
         return CompletableFuture.supplyAsync(
                         () -> {
                             try (var client = EventCommandSupport.webClient()) {
-                                if (liveSync && !client.hasCredentials())
+                                if (!client.hasCredentials())
                                     throw new IllegalStateException(
                                             MessageConfig.codeText(
                                                     "event.command.team-import.credentials"));

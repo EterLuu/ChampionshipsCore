@@ -110,7 +110,6 @@ test('BotRuntimeApiClient signs BOT_RUNNER HMAC headers and pulls manifest/crede
 
   const api = new BotRuntimeApiClient({
     webBaseUrl: 'http://cc-web:3000',
-    webKeyId: 'bot-runner-1',
     webHmacSecret: secret,
     allowInsecureWebHttp: true,
   }, fetchMock);
@@ -127,6 +126,11 @@ test('BotRuntimeApiClient signs BOT_RUNNER HMAC headers and pulls manifest/crede
   assert.equal(ack.mode, 'outbox-ack');
   const deact = await api.deactivateCredentials({ deploymentId: depId });
   assert.equal(deact.desiredState, 'OFFLINE');
+  await api.sendHeartbeat({ deploymentId: depId });
+  assert.deepEqual(requests.map(r => new URL(r.url).pathname),
+    ['manifest', 'credentials', 'outbox-status', 'deactivate', 'heartbeat']
+      .map(name => '/api/internal/bot-runtime/' + name));
+  for (const r of requests) assert.equal(r.headers['x-cc-key-id'], 'cc-bot');
 });
 
 test('FleetSupervisor reconciles assigned squads, redacts secrets, answers Unix control socket, and drains cleanly', async () => {

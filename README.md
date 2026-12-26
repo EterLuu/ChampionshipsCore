@@ -85,6 +85,16 @@ Core 的配置位于 `plugins/ChampionshipsCore/`。完整字段和升级核对�
 | `templates/` | 20 个本地游戏的地图定义、资产、草稿和发布版 |
 | `state/` / `logs/` | 持久状态、按需导出和运行日志，详见[资源目录](docs/02-games/03-map-editing.md#资源目录) |
 
+### cc-web 签名配置
+
+接入 cc-web 时，为 AUTH、CORE、BOT 各准备一把独立的随机密钥，每把至少 32 个 UTF-8 字节。各组件自动补齐客户端 ID，部署时只填所属域的一把密钥。
+
+- **AUTH** 在 AuthProxy 和 AuthBridge 填写相同的 `api.hmac-secret`。启用代理票据时，WorldWorker 的 `forwarding-ticket.hmac-secret` 也填此值。
+- **CORE** 在 Core 填写 `leaderboard-sync.hmac-secret`，供赛事、榜单和显式开启的无人测试使用。
+- **BOT** 给正式监督进程和 cc-web 测试客户端注入 `CC_BOT_HMAC_SECRET`。
+
+固定 ID 和测试租约派生见[签名密钥](docs/03-operations/01-configuration-reference.md#签名密钥)。代理票据默认关闭，按[认证部署](docs/01-getting-started/01-auth-deployment.md#代理转发凭据)分步开启。Bot 运行端部署见[监督进程](harness/protocol-client/README.md#主机部署)。
+
 ### 修改与生效
 
 | 变更 | 操作 |

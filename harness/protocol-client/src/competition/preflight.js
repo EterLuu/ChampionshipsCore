@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
+const { runtimeWebConfig } = require('./runtime-api');
 
 const MB = 1024 * 1024;
 
@@ -141,20 +142,15 @@ async function runPreflight(options = {}, deps = {}) {
     add('chunk-cache-cap', 'pass', `CC_BOT_MAX_CACHED_CHUNKS=${maxCachedChunks}`, { maxCachedChunks });
   }
 
-  // 6. Runtime API configuration presence (never inspect/print secret text!)
-  const webBaseUrl = env.CC_BOT_WEB_BASE_URL || env.CC_TEST_WEB_BASE_URL || '';
-  const webKeyId = env.CC_BOT_WEB_KEY_ID || env.CC_TEST_WEB_KEY_ID || '';
-  const secretLen = Buffer.byteLength(String(env.CC_BOT_WEB_HMAC_SECRET || env.CC_TEST_WEB_HMAC_SECRET || ''), 'utf8');
-  if (options.requireRuntimeConfig) {
-    if (!webBaseUrl || !webKeyId || secretLen < 32) {
-      add('runtime-api-config', 'fail', 'Missing CC_BOT_WEB_BASE_URL, CC_BOT_WEB_KEY_ID, or >=32-byte HMAC secret');
-    } else {
-      add('runtime-api-config', 'pass', `Configured runtime API endpoint ${webBaseUrl} (keyId=${webKeyId})`);
-    }
-  } else if (webBaseUrl && webKeyId && secretLen >= 32) {
-    add('runtime-api-config', 'pass', `Configured runtime API endpoint ${webBaseUrl} (keyId=${webKeyId})`);
+  // 6. Check the endpoint and byte length without exposing credentials.
+  const { webBaseUrl, webHmacSecret } = runtimeWebConfig(env);
+  const endpoint = URL.parse(webBaseUrl);
+  const secretLen = Buffer.byteLength(webHmacSecret?.trim() ? webHmacSecret : '', 'utf8');
+  if (endpoint && ['http:', 'https:'].includes(endpoint.protocol) && !endpoint.username && !endpoint.password && secretLen >= 32) {
+    add('runtime-api-config', 'pass', `Configured runtime API endpoint ${endpoint.origin}`);
   } else {
-    add('runtime-api-config', 'warn', 'Runtime API env vars not fully set in this shell');
+    add('runtime-api-config', options.requireRuntimeConfig ? 'fail' : 'warn',
+      'Expected an HTTP(S) endpoint and a >=32-byte CC_BOT_HMAC_SECRET');
   }
 
   // 7. Optional Minecraft proxy TCP probe

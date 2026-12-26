@@ -89,8 +89,8 @@ Bot 的 UUID 始终由登录链路提供，Harness 不提交 UUID。Core 在 lea
 
 生产或真实集成测试使用 cc-web 管理的 Bot：
 
-1. Harness 协调进程为每个 Bot 生成独立密码，通过 `TEST_HARNESS` HMAC 客户端调用 `/api/internal/test/bots/provision`，校验返回的账号名册。预配账号跳过这一步。
-2. Core 执行 `/cc game test lease web`，从 cc-web 获取当前 profile UUID 和签名 lease。
+1. Harness 协调进程为每个 Bot 生成独立密码，用 BOT 密钥 `CC_BOT_HMAC_SECRET`（固定 ID 为 `cc-bot`）签名调用 `/api/internal/test/bots/provision`，校验返回的账号名册。预配账号跳过这一步。
+2. Core 执行 `/cc game test lease web`，用 CORE 密钥签名请求 `/api/internal/test/bots/leases`，获取当前 profile UUID 和签名 lease。
 3. AuthProxy 把同一 profile UUID 注入代理连接，Paper、AuthBridge 和 Core 继续使用服务器实际观察值。
 
 cc-web 的 `CUSTOM_UUID` 是网站账号 UUID；它与服务端的 `online-mode=false` 是两个概念。后者只表示后端通过可信代理接入，不能据此判断 Bot 使用了离线 UUID。
@@ -168,7 +168,7 @@ RCON 发送下表中的完整字符串，省略游戏内命令的斜线。`<id>`
 
 Core 和 Worker 的 `test.enabled` 默认关闭。显式开启仅允许测试准入。数据库、Redis、世界、Rank 和事件仍属于当前部署，先安排空闲资源。用隔离环境验证破坏性场景。测试配置按以下顺序核对。
 
-1. 为每个 Core 配置唯一的 `test.auth.server-id`。Core 的 `test.auth.hmac-secret` 与 Web 的 `TEST_LEASE_HMAC_SECRET` 专用于签发和验证租约。另配 `test.identity.*`，其中 `test.identity.hmac-secret` 和 Harness 的 Web 凭据使用受 `TEST_HARNESS` 角色限制的客户端。两种密钥相互独立，禁止写入仓库。
+1. 按[签名密钥](../03-operations/01-configuration-reference.md#签名密钥)配置 AUTH、CORE 和 BOT。Core 复用 `leaderboard-sync.base-url` 和 `leaderboard-sync.hmac-secret`，无需启用 DAILY 上传。请求身份和服务器 ID 均固定为 `cc-core`。cc-web 与 Core 以 CORE 密钥对 UTF-8 文本 `cc-test-lease-v1` 计算 HMAC-SHA256，取小写十六进制字符串作为租约密钥。离线套件从 `CC_CORE_HMAC_SECRET` 派生相同的密钥。该变量只用于隔离环境，与沙箱 Core 的 `leaderboard-sync.hmac-secret` 一致。
 2. Bot 经代理登录。手动常驻无需 RCON。先查 `status`，用一个 Bot 验证认证，再扩大至完整名册。正式赛期间不要抢占地图实例或 Worker。
 3. 远程 Bingo 与速通猎人使用内部协议 v13。认证桥和代理使用独立的身份协议。一场取得唯一一组三维度世界的占用，退场和交还见[世界重置接入](../../world/world-worker/README.md#世界重置接入)。
 

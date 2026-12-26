@@ -77,18 +77,19 @@ npm run connect
 
 ## cc-web Bot 账号
 
-使用 cc-web 管理的持久 Bot 时，设置 `CC_TEST_IDENTITY_MODE=cc-web`：
+正式监督进程和 cc-web 测试客户端共用 BOT 域的 `CC_BOT_HMAC_SECRET`。运行前向协调进程注入至少 32 个 UTF-8 字节的随机密钥，固定客户端 ID 为 `cc-bot`。AUTH 和 CORE 密钥由对应服务持有，见[签名密钥](../../docs/03-operations/01-configuration-reference.md#签名密钥)。
+
+以下示例假设已向协调进程注入 BOT 密钥。
 
 ```text
 CC_TEST_IDENTITY_MODE=cc-web \
 CC_TEST_WEB_BASE_URL=https://<cc-web-host> \
-CC_TEST_WEB_KEY_ID=test-harness \
 CC_TEST_BOT_ALLOWED_CIDRS=10.20.0.0/16 \
 CC_TEST_BOT_PERSISTENT=true \
 npm run connect
 ```
 
-协调进程为每个账号生成独立密码，经 `TEST_HARNESS` HMAC 客户端提交给 `/api/internal/test/bots/provision`，核对返回名册。它不生成、不提交 UUID，也不接受 UUID 环境变量。Core 创建 session 后执行 `/cc game test lease web`，由 Core 从 cc-web 获取 profile UUID 和签名 lease。
+协调进程为每个账号生成独立密码，用 BOT 密钥签名后提交给 `/api/internal/test/bots/provision`，核对返回名册。它不生成、不提交 UUID，也不接受 UUID 环境变量。Core 创建 session 后执行 `/cc game test lease web`，Core 用 CORE 密钥从 cc-web 获取 profile UUID 和签名 lease，自动派生验证密钥。
 
 `CC_TEST_BOT_ALLOWED_CIDRS` 应与代理和 AuthBridge 的实际网络一致。cc-web 为每个 Bot 返回的 CIDR 会参与准入检查，账号被停用、撤销或没有有效 CIDR 时，Proxy、Bridge、Yggdrasil 和 Core 都停止接受该 Bot。
 
@@ -179,7 +180,7 @@ npm run connect
 
 ## 隔离沙箱观察与故障注入
 
-只在隔离沙箱打开加速和故障注入。协调进程需要沙箱 RCON 地址与密码。离线自动会话还需注入与 Core 匹配的 `CC_TEST_LEASE_SECRET`（至少 32 字节）和 `CC_TEST_LEASE_SERVER_ID`。租约默认 3600 秒，可设置 `CC_TEST_LEASE_TTL`，上限 86400 秒。保留 AuthMe 和 AuthBridge 登录确认。离线单局和测试赛程仍使用固定 64 人名册。
+只在隔离沙箱打开加速和故障注入。协调进程需要沙箱 RCON 地址与密码。离线自动会话还需注入与 Core 匹配的 `CC_CORE_HMAC_SECRET`（至少 32 个 UTF-8 字节）。租约默认 3600 秒，可设置 `CC_TEST_LEASE_TTL`，上限 86400 秒。保留 AuthMe 和 AuthBridge 登录确认。离线单局和测试赛程仍使用固定 64 人名册。
 
 ```bash
 run_dir="$(mktemp -d /tmp/cc-observe.XXXXXXXX)" || exit 1
@@ -224,7 +225,7 @@ npm run observer -- /tmp/SuiteObserver.jar
 
 把该 JAR 放到隔离 Paper 26.3 的 plugins 目录，与配套 Core 一起用 JVM 参数 `-Dcc.test.suite=true` 启动。开启 Core 的 `test.enabled`、受控 RCON 和签名租约，保留 AuthMe 登录与 AuthBridge 测试确认链路。观察器只接受控制台命令，操作对象须有有效测试租约。它依赖 Paper 26.3 的实体实现，不能装到生产服或 Folia。测试使用 `world` 大厅、本地 Bingo 的 `bingo` 世界、默认旁观栏与菜单、`strict-spectator-rule: true`。满编套件准备八个 BattleBox、ParkourTag 和 LaserBox 副本，十六条人机验证赛道、十六间餐厅和十六个 BuildMart 基地。远端 Bingo 和 DAILY 速通猎人均须等全员回厅并由观察器确认对应 Worker 槽已交还。配置 TNTRun、TGTTOS、BattleBox 的正式轮换以便各跑至少三轮。沙盒分别使用三次 trial、trial_1 / trial_2 / trial_3 和三次 test_court。
 
-在调用环境注入 `CC_TEST_PASSWORD`、`CC_TEST_CORE_RCON_PASSWORD`、`CC_TEST_LEASE_SECRET`（至少 32 字节）和 `CC_TEST_LEASE_SERVER_ID`。只向协调进程提供 RCON 和签名凭据。可通过 `CC_TEST_HOST`、`CC_TEST_PORT`、`CC_TEST_CORE_RCON_HOST`、`CC_TEST_CORE_RCON_PORT` 设置地址。命令行优先。也支持 `--rcon-password`、`--lease-secret`、`--lease-server-id`，建议密钥使用环境变量以免进入命令历史与进程参数。
+在调用环境注入 `CC_TEST_PASSWORD`、`CC_TEST_CORE_RCON_PASSWORD` 和 `CC_CORE_HMAC_SECRET`。离线签发使用隔离 Core 的 `leaderboard-sync.hmac-secret`，以 `cc-test-lease-v1` 派生租约密钥，服务器名固定为 `cc-core`。只向协调进程提供 RCON 和离线签名凭据，禁止将密钥写入命令行。可通过 `CC_TEST_HOST`、`CC_TEST_PORT`、`CC_TEST_CORE_RCON_HOST`、`CC_TEST_CORE_RCON_PORT` 设置地址。
 
 ### 一条命令运行
 
@@ -274,6 +275,21 @@ npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127
 ### 报名与职责
 
 赛事管理员在 cc-web 完成报名、席位确认和纯 Bot 分队。`bot` 上通过 `npm run bot:supervisor` 启动 `fleet-supervisor`，按已确认分队创建工作进程。满编 16 支四人队共 64 席。正式进程不能代替管理员增删报名，也不使用测试 lease 或测试控制命令。
+
+监督进程只读取 `CC_BOT_HMAC_SECRET`，身份固定为 `cc-bot`。Compose 默认访问 `http://cc-web:3000`。用 `CC_BOT_WEB_BASE_URL` 指定其他地址。跨主机使用 HTTPS。直接运行时，受信任内网 HTTP 需显式设置 `CC_BOT_WEB_ALLOW_INSECURE_HTTP=true`。运行接口统一使用 `/api/internal/bot-runtime/` 下的 `manifest`、`credentials`、`outbox-status`、`deactivate` 和 `heartbeat`。
+
+### 主机部署
+
+从仓库根使用 [tools/cc-bot](../../tools/cc-bot)。默认源码为 `harness/protocol-client`，可用 `--source DIR` 覆盖。生产目录须通过 `--production DIR`（或环境变量 `CC_BOT_PRODUCTION_DIR`）显式指定，并提前准备权限为 0600 的 `.env`（包含至少 32 个 UTF-8 字节的 `CC_BOT_HMAC_SECRET`）。
+
+```bash
+tools/cc-bot check
+tools/cc-bot deploy --production <目录> --adopt
+tools/cc-bot status --production <目录>
+tools/cc-bot logs --production <目录> --no-follow
+```
+
+默认命令 `deploy` 运行镜像测试、同步源码、验证 Compose、构建并等待健康检查。刚通过检查时可用 `--skip-checks`。首次接管同名且内容不同的文件才需要 `--adopt`。之后按 `.cc-bot-source-manifest.json` 核对变更，冲突时停止。同步保留本地环境、报告、依赖、Git 目录和 `release.json`。日志默认跟随最近 100 行。排空后用 `tools/cc-bot stop --production <目录>` 下线，`tools/cc-bot debug-clean` 仅清理带调试标签的容器。
 
 ### 本地操作
 

@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.core.test;
 
+import ink.ziip.championshipscore.auth.SignedRequests;
 import ink.ziip.championshipscore.auth.TestLeaseToken;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.test.TestIdentityRegistry.Lease;
@@ -49,7 +50,7 @@ record TestLeaseAdmission(
     }
 
     void registerSigned(TestSession session, String token, Instant now) {
-        var claim = verify(session, token, now);
+        var claim = verify(session, token, now, verificationSecret());
         boolean extra =
                 session.mode() == TestSessionMode.OBSERVE
                         && !session.roster().botUsernames().contains(claim.username());
@@ -69,11 +70,12 @@ record TestLeaseAdmission(
             List<TestBotIdentityClient.Lease> response,
             Instant now,
             boolean renewal) {
+        String secret = verificationSecret();
         var claims =
                 response.stream()
                         .map(
                                 row -> {
-                                    var claim = verify(session, row.token(), now);
+                                    var claim = verify(session, row.token(), now, secret);
                                     if (!claim.username().equalsIgnoreCase(row.username()))
                                         throw new IllegalArgumentException(
                                                 "Bot identity does not match the signed lease");
@@ -96,19 +98,19 @@ record TestLeaseAdmission(
                 Instant.ofEpochSecond(claim.expiresAtEpochSecond()));
     }
 
-    private static TestLeaseToken.Claims verify(TestSession session, String token, Instant now) {
-        String serverId = CCConfig.TEST_AUTH_SERVER_ID;
-        String secret = CCConfig.TEST_AUTH_HMAC_SECRET;
-        if (serverId == null
-                || serverId.isBlank()
-                || secret == null
-                || secret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 32)
-            throw new IllegalStateException(
-                    "test.auth server-id and 32+ byte hmac-secret are required");
+    private static String verificationSecret() {
+        String coreSecret = CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET;
+        if (!SignedRequests.validSecret(coreSecret))
+            throw new IllegalStateException("A valid CORE secret is required for test leases");
+        return TestLeaseToken.deriveSecretFromCoreSecret(coreSecret);
+    }
+
+    private static TestLeaseToken.Claims verify(
+            TestSession session, String token, Instant now, String secret) {
         return TestLeaseToken.verify(
                 token,
                 secret,
-                serverId,
+                CCConfig.CORE_ID,
                 session.sessionId(),
                 session.generation(),
                 now.getEpochSecond());

@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.auth.AuthAdmissionOwner;
 import ink.ziip.championshipscore.auth.BanPresentation;
 import ink.ziip.championshipscore.auth.BotLoginPolicy;
 import ink.ziip.championshipscore.auth.ProxyForwardingTicket.Verifier;
+import ink.ziip.championshipscore.auth.SignedRequests;
 import ink.ziip.championshipscore.authbridge.authme.AuthMeHashStore;
 import ink.ziip.championshipscore.authbridge.bridge.BridgeApiClient;
 import ink.ziip.championshipscore.authbridge.bridge.BridgeSyncLoop;
@@ -14,9 +15,7 @@ import ink.ziip.championshipscore.authbridge.bridge.LocalAccessState;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
-import java.security.SecureRandom;
 import java.time.Duration;
-import java.util.HexFormat;
 
 public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
     private BridgeSyncLoop loop;
@@ -41,21 +40,8 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
             throw new IllegalStateException("Cannot load AuthBridge config.yml", invalid);
         }
         String secret = getConfig().getString("api.hmac-secret", "");
-        if (secret.equals("change-me")
-                || secret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 32) {
-            secret = generateSecret();
-            getConfig().set("api.hmac-secret", secret);
-            saveConfig();
-            getLogger()
-                    .warning(
-                            "api.hmac-secret was not configured; generated a new secret and saved"
-                                    + " it to config.yml.");
-            getLogger()
-                    .warning(
-                            "Configure the same value as BRIDGE_HMAC_SECRET on the cc-web"
-                                    + " deployment (docker compose env file), otherwise bridge sync"
-                                    + " will fail with HTTP 401.");
-        }
+        if (!SignedRequests.validSecret(secret))
+            throw new IllegalStateException("Configure a valid AUTH secret in api.hmac-secret");
         AuthAdmissionOwner admissionOwner =
                 AuthAdmissionOwner.parse(
                         getConfig().getString("access.admission-owner", "PROXY"),
@@ -64,7 +50,6 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
         client =
                 new BridgeApiClient(
                         getConfig().getString("api.base-url", "http://127.0.0.1:3000"),
-                        getConfig().getString("api.key-id", "cc-core"),
                         secret,
                         getConfig().getBoolean("api.allow-insecure-private-http", false),
                         Duration.ofSeconds(getConfig().getLong("api.connect-timeout-seconds", 5)),
@@ -108,7 +93,7 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
                                                 .getPlugin("ChampionshipsCore"),
                                 Verifier.configured(
                                         getConfig().getString("forwarding-ticket.mode", "DISABLED"),
-                                        getConfig().getString("forwarding-ticket.hmac-secret", ""),
+                                        secret,
                                         getConfig().getLong("forwarding-ticket.ttl-seconds", 60)),
                                 configuredText("forwarding-ticket.rejected-message")),
                         this);
@@ -128,11 +113,5 @@ public final class ChampionshipsAuthBridgePlugin extends JavaPlugin {
     private String configuredText(String path) {
         if (!getConfig().isString(path)) throw new IllegalArgumentException(path + " must be text");
         return getConfig().getString(path);
-    }
-
-    private static String generateSecret() {
-        byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
-        return HexFormat.of().formatHex(bytes);
     }
 }

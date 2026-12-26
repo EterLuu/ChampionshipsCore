@@ -62,12 +62,18 @@ function disableBots(settings, fetchImpl = globalThis.fetch) {
   });
 }
 
+function testWebCredentials(env = process.env) {
+  return {
+    webHmacSecret: env.CC_BOT_HMAC_SECRET,
+  };
+}
+
 function requestJson(settings, requestPath, payload, fetchImpl) {
   const baseUrl = required(settings.webBaseUrl, 'CC_TEST_WEB_BASE_URL').replace(/\/$/, '');
-  const keyId = required(settings.webKeyId, 'CC_TEST_WEB_KEY_ID');
-  const secret = required(settings.webHmacSecret, 'CC_TEST_WEB_HMAC_SECRET');
-  if (Buffer.byteLength(secret, 'utf8') < 32)
-    throw new Error('CC_TEST_WEB_HMAC_SECRET must be at least 32 bytes');
+  const defaults = testWebCredentials();
+  const secret = required(settings.webHmacSecret || defaults.webHmacSecret, 'CC_BOT_HMAC_SECRET');
+  if (!secret.trim() || Buffer.byteLength(secret, 'utf8') < 32)
+    throw new Error('CC_BOT_HMAC_SECRET must be at least 32 bytes');
   if (!/^https:\/\//i.test(baseUrl) && !settings.allowInsecureWebHttp)
     throw new Error('cc-web Bot mode requires HTTPS or CC_TEST_WEB_ALLOW_INSECURE_HTTP=true');
   const body = JSON.stringify(payload);
@@ -82,7 +88,7 @@ function requestJson(settings, requestPath, payload, fetchImpl) {
     headers: {
       'content-type': 'application/json',
       accept: 'application/json',
-      'x-cc-key-id': keyId,
+      'x-cc-key-id': 'cc-bot',
       'x-cc-timestamp': timestamp,
       'x-cc-request-id': requestId,
       'x-cc-signature': signature,
@@ -95,4 +101,4 @@ function requestJson(settings, requestPath, payload, fetchImpl) {
   });
 }
 
-module.exports = { provisionBots, disableBots, requestJson };
+module.exports = { provisionBots, disableBots, requestJson, testWebCredentials };

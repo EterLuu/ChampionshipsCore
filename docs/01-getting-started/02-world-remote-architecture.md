@@ -232,7 +232,7 @@ slots:
 
 Worker 首次启动会把日志、待发事件和测试回执迁到 `slots/<slotId>/{matches,outbox,test-releases}`。种子筛选配置位于顶层 `seed-filter`，默认文件为 `.world-seed`。沿用默认路径时，旧的普通文件 `.bingo-seed` 自动改名。两者同时存在时保留 `.world-seed`，清除旧文件。若新旧目录下同名凭据内容不一致，启动会中止。保留两份文件并核对场次与代次，解决冲突后重启。相同内容允许重复迁移。
 
-`proxy.return-server` 填代理登记的 Core 服务名，默认 `cc`。启用 `ProxyForwardingTicket` 时，Worker 和 AuthBridge 使用相同的 `forwarding-ticket.hmac-secret` 验证代理签名，部署见[认证指南](01-auth-deployment.md#代理转发凭据)。Core 的 `PluginPaths` 统一定位 `games/bingo/` 与 `state/`，Worker 单独持有占用、待发事件和交还凭据。
+`proxy.return-server` 填代理登记的 Core 服务名，默认 `cc`。启用 `ProxyForwardingTicket` 时，Worker 在 `forwarding-ticket.hmac-secret` 填写 AUTH，AuthBridge 默认用 `api.hmac-secret` 中的同一值验证代理签名，部署见[认证指南](01-auth-deployment.md#代理转发凭据)。Core 的 `PluginPaths` 统一定位 `games/bingo/` 与 `state/`，Worker 单独持有占用、待发事件和交还凭据。
 
 Worker 每 5 秒发送心跳。Core 在 `COUNTDOWN` 和 `RUNNING` 默认 20 秒失联时中止并追踪交还。`READY` 等待、必到玩家、准备与散落、计分落盘各有独立处理。等待积分写入时不能因 Worker 心跳停止再生成一次结算。
 

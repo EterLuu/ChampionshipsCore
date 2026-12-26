@@ -317,14 +317,12 @@ public final class TestSessionManager extends BaseManager
     private CompletableFuture<Integer> requestLeases(
             TestSession session, List<String> usernames, long revision, boolean renewal) {
         long generation = session.generation();
-        var serverId = CCConfig.TEST_AUTH_SERVER_ID;
         if (usernames.isEmpty())
             return CompletableFuture.completedFuture(session.identities().size());
         return CompletableFuture.supplyAsync(
                         () -> {
                             try (var client = TestBotIdentityClient.configured()) {
                                 return client.leases(
-                                        serverId,
                                         session.sessionId(),
                                         generation,
                                         usernames,

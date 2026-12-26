@@ -13,6 +13,18 @@ class TestLeaseTokenTest {
     private static final UUID PROFILE = UUID.randomUUID();
 
     @Test
+    void derivesLowercaseHexFromExactUtf8BytesLikeNode() {
+        assertEquals(
+                "966292fe3f5873ba86ab4ddff7fbe9e40db39cc51efb5ccfd8f0fe86740e4f89",
+                TestLeaseToken.deriveSecretFromCoreSecret("é".repeat(16)));
+        for (String invalid :
+                new String[] {null, "a".repeat(31), " ".repeat(32), "change-me" + " ".repeat(32)})
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> TestLeaseToken.deriveSecretFromCoreSecret(invalid));
+    }
+
+    @Test
     void verifiesClaimsOnlyForTargetServerSessionAndGeneration() {
         var claims =
                 new TestLeaseToken.Claims(

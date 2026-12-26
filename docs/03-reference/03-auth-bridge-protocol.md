@@ -18,17 +18,20 @@ REQUEST_ID
 SHA256_BODY
 ```
 
-请求必须携带 `X-CC-Key-Id`、`X-CC-Timestamp`、`X-CC-Request-Id` 和 `X-CC-Signature`。时间戳误差不超过 60 秒；请求 ID 在重放窗口内不得重复。PATH 只包含不含 query 的路由路径，query 参数由具体接口定义。
+签名请求携带 `X-CC-Timestamp`、`X-CC-Request-Id` 和 `X-CC-Signature`。各组件发送固定的 `X-CC-Key-Id`。时间戳误差不超过 60 秒；请求 ID 在重放窗口内不得重复。PATH 只包含不含 query 的路由路径，query 参数由具体接口定义。
 
-连接器配置 `api.key-id` 与 `api.hmac-secret`。时间戳使用 Unix 毫秒，正文以 UTF-8 计算 SHA-256；空请求体也计算其哈希。签名为上述五行字符串的 HMAC-SHA256 十六进制值，不在最后追加换行。
+AuthProxy 和 AuthBridge 各在 `api.hmac-secret` 填入同一把 AUTH 密钥。时间戳使用 Unix 毫秒，正文以 UTF-8 计算 SHA-256；空请求体也计算其哈希。签名为上述五行字符串的 HMAC-SHA256 十六进制值，不在最后追加换行。
 
-对接服务需将独立 keyId 映射为最小权限角色：
+客户端 ID 只标识请求来源，未参与规范字符串计算。持有同一把 AUTH 密钥的组件处于同一个信任域。各域密钥独立，长度至少 32 个 UTF-8 字节，详见[签名密钥](../03-operations/01-configuration-reference.md#签名密钥)。
 
-- `AUTHBRIDGE_WRITER`：AuthBridge 写入端，访问账户变化、快照、ACK 和控制任务。
-- `AUTH_PROXY_READER`：AuthProxy 读取端，访问登录档案、准入快照和增量；不读取密码或提交 writer ACK。
-- `LEGACY_FULL`：兼容服务使用的全权限角色，不建议作为新部署的共享密钥。
+| 域 | 固定 ID | 请求范围 |
+| --- | --- | --- |
+| AUTH | `auth-bridge` | 账号变化、快照、ACK 与控制任务 |
+| AUTH | `auth-proxy` | 登录档案、准入快照与增量 |
+| CORE | `cc-core` | 赛事、DAILY 榜单与测试租约申请 |
+| BOT | `cc-bot` | 正式 Bot 调度与测试账号预配、停用 |
 
-密钥至少 32 字节。角色注册与服务端密钥存储由外部平台管理，不是 Core 的环境变量。
+正式 Bot 的调度接口统一以 `/api/internal/bot-runtime/` 开头。清单使用 GET `manifest`，凭据、回执、停用和心跳分别使用 POST `credentials`、`outbox-status`、`deactivate` 和 `heartbeat`。
 
 `AuthSyncLoop` 控制两端的增量请求。HTTP 查询参数使用毫秒，默认长轮询携带 `waitMs=20000`，最大 `waitMs=25000`。`SignedRequests.changesGet` 在基础超时上加等待时长和 2 秒余量。无等待时省略该参数。追平后按 `api.long-poll-seconds` 等待新事件，默认 20 秒，上限 25 秒，设置为 0 则按 `api.poll-seconds` 定时请求。平台应在新事件到达时立即响应，并在超时时返回空页。Bridge 收到满页或有待确认操作时立即读取，Proxy 在初次导入或收到变更后立即继续读取。控制任务从单独的接口读取，若平台没有唤醒增量请求，任务可能要等本轮长轮询结束才被发现。
 
@@ -87,9 +90,9 @@ Core 清理范围固定为 `players`、`team_members`、`player_points`、`daily
 
 AuthProxy 服务统一 UUID 登录部署。它从 `/api/internal/bridge/login-profile/<username>` 获取当前有效 UUID，并在预登录阶段拒绝未绑定、撤销、封禁和维护中的账户；缺少 UUID 时拒绝登录，不生成离线 UUID。皮肤和签名档案由身份平台独立查询 Mojang，不参与 AuthBridge UUID 解析。
 
-启动时使用 `/api/internal/bridge/proxy-ban-snapshot` 获取全部当前获准玩家的 `username/status/uuid`、有效封禁、显式 `maintenance` 状态和当前 outbox 游标；之后轮询 `/api/internal/bridge/proxy-changes?after=<cursor>`，接收 `PROVISION`、`WHITELISTED`、`USERNAME_UPDATED`、`REVOKED`、`BANNED`、`UNBANNED` 对应账户的当前最终准入状态。改名事件同时携带 `previousUsername`，Proxy 必须删除旧名称缓存。该流不包含密码哈希，proxy key 也不能调用 writer ACK。
+启动时使用 `/api/internal/bridge/proxy-ban-snapshot` 获取全部当前获准玩家的 `username/status/uuid`、有效封禁、显式 `maintenance` 状态和当前 outbox 游标；之后轮询 `/api/internal/bridge/proxy-changes?after=<cursor>`，接收 `PROVISION`、`WHITELISTED`、`USERNAME_UPDATED`、`REVOKED`、`BANNED`、`UNBANNED` 对应账户的当前最终准入状态。改名事件同时携带 `previousUsername`，Proxy 必须删除旧名称缓存。该流不包含密码哈希，代理不提交 writer ACK。
 
-Proxy 将身份档案、UUID、封禁、维护状态和游标原子写入本地 `state.properties`。实时 `/api/internal/bridge/login-profile` 成功时立即刷新内存中的单人档案，在 250 毫秒内合并落盘。快照、游标切换和插件关闭时同步保存；连接、DNS、超时、HTTP 429 或 5xx 时可以按 `offline-cache` 配置回退，其他 HTTP 错误和响应校验错误不得回退。`max-stale-hours: 0` 表示不按时间自动失效；管理员可设置正数限制允许档案的最长陈旧时间。维护锁和未到期封禁不因普通档案超时而放行。每个 proxy key 的服务端只读游标独立推进。
+Proxy 将身份档案、UUID、封禁、维护状态和游标原子写入本地 `state.properties`。实时 `/api/internal/bridge/login-profile` 成功时立即刷新内存中的单人档案，在 250 毫秒内合并落盘。快照、游标切换和插件关闭时同步保存；连接、DNS、超时、HTTP 429 或 5xx 时可以按 `offline-cache` 配置回退，其他 HTTP 错误和响应校验错误不得回退。`max-stale-hours: 0` 表示不按时间自动失效；管理员可设置正数限制允许档案的最长陈旧时间。维护锁和未到期封禁不因普通档案超时而放行。每个代理客户端 ID 的服务端只读游标独立推进。
 
 `proxy-changes` 的 `after` 超过身份平台已发出的最大 outbox id 时返回 `409 CURSOR_AHEAD_OF_OUTBOX`，格式错误返回 `400 INVALID_CURSOR`，且不推进服务端只读游标。平台数据库从较早备份恢复后会出现该情况：恢复点之后的 id 会被新事件重新使用，继续等待会跳过这些事件。Proxy 收到这两个错误码时记录警告，丢弃本地游标并立即重新获取 `proxy-ban-snapshot`，以快照替换缓存的档案和封禁并踢出快照中仍在线的被封禁玩家；快照请求失败时状态保持未初始化，下一轮继续获取快照，期间旧缓存仍可作为离线回退。其他 HTTP 错误不会重置游标。
 
@@ -117,7 +120,7 @@ access:
 
 `ProxyForwardingTicket` 用于 BungeeCord 到 Paper 和 Folia 的后端握手。AuthProxy 清除传入的 `;cct=` 标记，每次连接按需重新签发。v1 头部包含版本、签发时间、12 字节随机数与 Bot 标志。HMAC-SHA256 覆盖头部、UUID、规范化用户名和客户端 IP。票据用无填充 Base64URL 编码。
 
-AuthBridge 和 World Worker 分别验证时间、签名和随机数重放。`forwarding-ticket.hmac-secret` 独立于 API 密钥。`forwarding-ticket.mode` 默认 `DISABLED`，`OPTIONAL` 允许缺票但拒绝无效票，`REQUIRED` 必须持有效票。切换顺序见[代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)。票据不能替代游戏内 AuthMe 登录。
+AuthBridge 和 World Worker 分别验证时间、签名和随机数重放。AuthProxy 默认关闭签发，开启 `forwarding-ticket.enabled` 后与 AuthBridge 共用 AUTH 密钥。WorldWorker 通过 `forwarding-ticket.hmac-secret` 读取同一值。标记只附在首个 NUL 之前的主机名上，后续 IP、UUID 和属性字段保持原样。`forwarding-ticket.mode` 默认 `DISABLED`，`OPTIONAL` 允许缺票但拒绝无效票，`REQUIRED` 必须持有效票。切换顺序见[代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)。票据不能替代游戏内 AuthMe 登录。
 
 ### 连接更替与 Bot 身份
 
@@ -127,11 +130,11 @@ AuthBridge 和 World Worker 分别验证时间、签名和随机数重放。`for
 
 ## 7. 测试和验收
 
-测试必须覆盖：离线算法与 Vanilla 一致、`UUID` 缺失/非法、Mojang 404 不回退、Mojang 名称不匹配、writer ACK 重试幂等、落后 writer 不推进全局确认、proxy key 不能读取密码或 ACK、多个 writer 分别领取和回报控制 target、迁移失败不切换 UUID 模式、未获准清理先校验完整允许名单并按 UUID 单事务删除 Core 数据、维护状态拒绝登录、Proxy 全量缓存/改名/撤销/封禁持久化、身份平台网络故障回退与鉴权错误不回退，以及同一账户在 AuthProxy、Yggdrasil、Paper `Player#getUniqueId()` 中的 UUID 一致性。
+测试必须覆盖：离线算法与 Vanilla 一致、`UUID` 缺失/非法、Mojang 404 不回退、Mojang 名称不匹配、writer ACK 重试幂等、落后 writer 不推进全局确认、代理同步流不含密码且不提交 ACK、多个 writer 分别领取和回报控制 target、迁移失败不切换 UUID 模式、未获准清理先校验完整允许名单并按 UUID 单事务删除 Core 数据、维护状态拒绝登录、Proxy 全量缓存/改名/撤销/封禁持久化、身份平台网络故障回退与鉴权错误不回退，以及同一账户在 AuthProxy、Yggdrasil、Paper `Player#getUniqueId()` 中的 UUID 一致性。
 
 ## 8. DAILY 排行榜快照
 
-`POST /api/internal/bridge/leaderboards` 使用与第 1 节完全相同的 HMAC 头和规范字符串，只允许 `AUTHBRIDGE_WRITER` 与 `LEGACY_FULL`。Core 的 `leaderboard-sync.enabled` 默认关闭；启用后使用独立 `base-url`、`key-id`、`hmac-secret`、超时和周期配置，首次上传延迟 30 秒，实际周期最小为 60 秒。
+`POST /api/internal/bridge/leaderboards` 使用与第 1 节完全相同的 HMAC 头和规范字符串，由 Core 使用 `leaderboard-sync.hmac-secret` 签名，固定 ID 为 `cc-core`。Core 的 `leaderboard-sync.enabled` 默认关闭。启用后，首次上传延迟 30 秒，实际周期最小为 60 秒。
 
 请求体声明当前启用 DAILY 游戏、每个非空榜单和至多 100 名玩家：
 

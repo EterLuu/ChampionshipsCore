@@ -802,7 +802,7 @@ event:
       usage: "/cc event teams import <cc-web链接或令牌> --confirm"
       sync: "从 cc-web 同步当前赛事阵容和替补，保留积分"
       syncing: "正在同步当前赛事的阵容和替补，保留积分与游戏顺序。"
-      credentials: "同步当前赛事需要配置 cc-web 的 HMAC 凭据。"
+      credentials: "导入或同步赛事需要配置 cc-web 的 CORE 密钥。"
       coverage: " 已生效 %arg1%/%arg2% 名选手，其中 %arg3% 名在线。"
       shortfall: " <danger>仅 %arg1%/%arg2% 名选手已生效，%arg3% 名在线；未生效：%arg4%。请重新同步阵容。"
     teams:

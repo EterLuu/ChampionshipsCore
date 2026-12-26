@@ -2,8 +2,7 @@ dont-edit-this:
   version: 2
 api:
   base-url: http://cc-web:3000
-  # cc-web BRIDGE_CLIENT_KEYS 中 role=AUTH_PROXY_READER 的独立密钥。
-  key-id: proxy-a
+  # AUTH secret shared with cc-web and AuthBridge (at least 32 UTF-8 bytes).
   hmac-secret: change-me
   allow-insecure-private-http: true
   poll-seconds: 10
@@ -70,6 +69,5 @@ ban-presentation:
   expiry-format: "yyyy年MM月dd日 HH:mm"
   expiry-zone: system
 forwarding-ticket:
-  # Shared HMAC secret (>= 32 bytes) with AuthBridge and BingoWorker.
-  # Empty or "change-me" disables ticket minting.
-  hmac-secret: ""
+  # Use the AUTH secret to mint tickets after configuring the backends.
+  enabled: false

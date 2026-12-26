@@ -8,6 +8,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 
 import ink.ziip.championshipscore.auth.SignedRequests;
+import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
@@ -36,21 +37,6 @@ public final class WebEventApiClient implements AutoCloseable {
 
     public WebEventApiClient(
             @NotNull String baseUrl,
-            boolean allowInsecurePrivateHttp,
-            long connectTimeoutSeconds,
-            long requestTimeoutSeconds) {
-        this(
-                baseUrl,
-                "",
-                "",
-                allowInsecurePrivateHttp,
-                connectTimeoutSeconds,
-                requestTimeoutSeconds);
-    }
-
-    public WebEventApiClient(
-            @NotNull String baseUrl,
-            @NotNull String keyId,
             @NotNull String secret,
             boolean allowInsecurePrivateHttp,
             long connectTimeoutSeconds,
@@ -58,12 +44,9 @@ public final class WebEventApiClient implements AutoCloseable {
         this.baseUri = SignedRequests.baseUri(baseUrl, allowInsecurePrivateHttp);
         requestTimeout = Duration.ofSeconds(Math.max(1, requestTimeoutSeconds));
         this.requests =
-                keyId == null
-                                || keyId.isBlank()
-                                || secret == null
-                                || secret.getBytes(StandardCharsets.UTF_8).length < 32
-                        ? null
-                        : new SignedRequests(keyId, secret);
+                SignedRequests.validSecret(secret)
+                        ? new SignedRequests(CCConfig.CORE_ID, secret)
+                        : null;
         client =
                 HttpClient.newBuilder()
                         .connectTimeout(Duration.ofSeconds(Math.max(1, connectTimeoutSeconds)))
@@ -90,15 +73,9 @@ public final class WebEventApiClient implements AutoCloseable {
             throws Exception {
         String token = importToken(rawLinkOrToken);
         URI target = baseUri.resolve(IMPORT_PREFIX + token);
-        HttpRequest request =
-                requests == null
-                        ? HttpRequest.newBuilder(target)
-                                .timeout(requestTimeout)
-                                .header("Accept", "application/json")
-                                .GET()
-                                .build()
-                        : requests.get(target, requestTimeout);
-        return fetch(request);
+        if (requests == null)
+            throw new IllegalStateException("Team import credentials are not configured");
+        return fetch(requests.get(target, requestTimeout));
     }
 
     public @NotNull EventTeamImport fetchEventRoster(@NotNull String eventId) throws Exception {

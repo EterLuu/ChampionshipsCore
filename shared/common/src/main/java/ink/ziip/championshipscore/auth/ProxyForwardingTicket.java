@@ -35,10 +35,7 @@ public final class ProxyForwardingTicket {
     private final SecretKeySpec key;
 
     public ProxyForwardingTicket(String secret) {
-        if (secret == null
-                || secret.isBlank()
-                || "change-me".equals(secret.trim())
-                || secret.getBytes(StandardCharsets.UTF_8).length < 32)
+        if (!SignedRequests.validSecret(secret))
             throw new IllegalArgumentException(
                     "Forwarding secret must contain at least 32 UTF-8 bytes");
         key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");

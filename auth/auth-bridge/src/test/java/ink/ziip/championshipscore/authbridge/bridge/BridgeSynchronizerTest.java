@@ -209,7 +209,6 @@ class BridgeSynchronizerTest {
                                 plugin(),
                                 new BridgeApiClient(
                                         "http://127.0.0.1:" + server.getAddress().getPort(),
-                                        "cc-core",
                                         SECRET,
                                         false,
                                         Duration.ofSeconds(2),
@@ -458,7 +457,6 @@ class BridgeSynchronizerTest {
     private static BridgeApiClient api(HttpServer server) {
         return new BridgeApiClient(
                 "http://127.0.0.1:" + server.getAddress().getPort(),
-                "cc-core",
                 SECRET,
                 false,
                 Duration.ofSeconds(2),

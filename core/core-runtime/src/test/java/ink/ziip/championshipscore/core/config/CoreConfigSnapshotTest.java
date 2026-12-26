@@ -4,18 +4,44 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.support.BundledYaml;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 
 @ExtendWith(ConfigurationStateExtension.class)
 class CoreConfigSnapshotTest {
+    @Test
+    void savingAndReloadingUsesOneCoreSecret(@TempDir Path folder) throws Exception {
+        var config = new CCConfig(allocate(TestPlugin.class));
+        config.configurationPath = folder.resolve("config.yml");
+        var doc = BundledYaml.load("config.yml");
+        var overrides =
+                List.of(
+                        "leaderboard-sync.key-id",
+                        "test.identity.key-id",
+                        "test.identity.hmac-secret",
+                        "test.auth");
+        assertTrue(doc.contains("leaderboard-sync.hmac-secret"));
+        for (String path : overrides) assertFalse(doc.contains(path));
+        config.loadFromConfiguration(doc);
+        assertTrue(config.saveOptions());
+        var saved = YamlConfiguration.loadConfiguration(config.configurationPath.toFile());
+        for (String path : overrides) assertFalse(saved.contains(path));
+        saved.set("leaderboard-sync.hmac-secret", "s".repeat(32));
+        config.loadFromConfiguration(saved);
+        assertEquals("s".repeat(32), config.snapshot().webSync().hmacSecret());
+        assertEquals("s".repeat(32), CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET);
+    }
+
     @Test
     void onlyCompleteRevisionsReplaceTheImmutableSnapshot() throws Exception {
         var config = new CCConfig(allocate(TestPlugin.class));

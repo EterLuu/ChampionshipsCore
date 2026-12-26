@@ -174,8 +174,7 @@ class BridgeApiClientTest {
     }
 
     private static BridgeApiClient client(String url, boolean allowInsecurePrivateHttp) {
-        return new BridgeApiClient(
-                url, "cc-core", SECRET, allowInsecurePrivateHttp, TIMEOUT, TIMEOUT);
+        return new BridgeApiClient(url, SECRET, allowInsecurePrivateHttp, TIMEOUT, TIMEOUT);
     }
 
     private static String signature(
@@ -218,6 +217,7 @@ class BridgeApiClientTest {
             assertEquals(
                     "after=4&limit=100&waitMs=25000", captured.get().getRequestURI().getQuery());
             var headers = captured.get().getRequestHeaders();
+            assertEquals("auth-bridge", headers.getFirst("X-CC-Key-Id"));
             assertEquals(
                     signature(
                             "GET",

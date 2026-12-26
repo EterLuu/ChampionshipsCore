@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ink.ziip.championshipscore.auth.TestLeaseToken;
+import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.support.TestLeaseFixture;
 
 import org.junit.jupiter.api.Test;
@@ -19,7 +21,7 @@ import java.util.UUID;
 class TestSessionManagerTest {
     @org.junit.jupiter.api.BeforeEach
     void enableGameTestsForFixture() {
-        ink.ziip.championshipscore.core.config.CCConfig.TEST_ENABLED = true;
+        CCConfig.TEST_ENABLED = true;
     }
 
     @Test
@@ -38,7 +40,7 @@ class TestSessionManagerTest {
         var attempt = manager.observePreLogin("testbot0", id, now);
         manager.confirmAuthMeLogin(attempt.binding(), "testbot0", now);
 
-        ink.ziip.championshipscore.core.config.CCConfig.TEST_ENABLED = false;
+        CCConfig.TEST_ENABLED = false;
         assertFalse(manager.isEnabled());
         assertFalse(manager.isAuthenticatedTestIdentity("testbot0", id));
         assertFalse(manager.hasUsableReconnectLease("testbot0", id));
@@ -73,7 +75,7 @@ class TestSessionManagerTest {
                 ink.ziip.championshipscore.core.test.auth.TestAuthGateway.PreLoginStatus
                         .NOT_TEST_IDENTITY,
                 restarted.observePreLogin("ordinary", UUID.randomUUID(), now).status());
-        ink.ziip.championshipscore.core.config.CCConfig.TEST_ENABLED = null;
+        CCConfig.TEST_ENABLED = null;
         assertThrows(
                 IllegalStateException.class,
                 () -> restarted.createSession(TestSessionMode.SINGLE_GAME, roster()));
@@ -309,16 +311,14 @@ class TestSessionManagerTest {
 
     @Test
     void signedLeaseIsConsumedOnceAndBindsTheActiveSession() {
-        ink.ziip.championshipscore.core.config.CCConfig.TEST_AUTH_SERVER_ID = "core-test";
-        ink.ziip.championshipscore.core.config.CCConfig.TEST_AUTH_HMAC_SECRET =
-                "isolated-test-signing-key-32-bytes-minimum";
+        CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET = "isolated-test-signing-key-32-bytes-minimum";
         TestSessionManager manager = new TestSessionManager(null);
         TestSession session = manager.createSession(TestSessionMode.SINGLE_GAME, roster());
         java.time.Instant now = java.time.Instant.ofEpochSecond(1000);
         UUID profile = UUID.randomUUID();
         var claims =
-                new ink.ziip.championshipscore.auth.TestLeaseToken.Claims(
-                        "core-test",
+                new TestLeaseToken.Claims(
+                        "cc-core",
                         session.sessionId(),
                         session.generation(),
                         "testbot0",
@@ -326,9 +326,10 @@ class TestSessionManagerTest {
                         1600,
                         "abcdefghijklmnop");
         String token =
-                ink.ziip.championshipscore.auth.TestLeaseToken.sign(
+                TestLeaseToken.sign(
                         claims,
-                        ink.ziip.championshipscore.core.config.CCConfig.TEST_AUTH_HMAC_SECRET);
+                        TestLeaseToken.deriveSecretFromCoreSecret(
+                                CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET));
 
         manager.registerSignedLease(token, now);
         assertEquals(profile, session.identities().snapshot("testbot0").expectedProfileUuid());

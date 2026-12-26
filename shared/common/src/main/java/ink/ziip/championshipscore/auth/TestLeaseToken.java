@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -37,6 +38,11 @@ public final class TestLeaseToken {
     }
 
     private TestLeaseToken() {}
+
+    public static String deriveSecretFromCoreSecret(String coreSecret) {
+        return HexFormat.of()
+                .formatHex(mac("cc-test-lease-v1".getBytes(StandardCharsets.UTF_8), coreSecret));
+    }
 
     public static String sign(Claims claims, String secret) {
         byte[] payload = canonical(claims).getBytes(StandardCharsets.UTF_8);
@@ -106,7 +112,7 @@ public final class TestLeaseToken {
     }
 
     private static byte[] mac(byte[] payload, String secret) {
-        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32)
+        if (!SignedRequests.validSecret(secret))
             throw new IllegalArgumentException("lease signing key must be at least 32 bytes");
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

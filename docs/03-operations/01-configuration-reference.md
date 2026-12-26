@@ -34,6 +34,26 @@ dont-edit-this:
 
 JAR 中的 20 份 `<game_slug>/map.yml` 和 `riptiderush/introduction.yml` 同样使用 v2。插件描述、测试场景、卡池、标签、难度表和蓝图源文件按各自格式读取。不要给这些文件批量加版本头。
 
+## 签名密钥
+
+cc-web 与各组件按域使用相同的随机密钥。三个域的值互不相同，每个值至少 32 个 UTF-8 字节。只给每个组件配置本域密钥，客户端 ID 由程序补齐。不要把真实值写进仓库、日志或命令行。
+
+| 域 | 组件 | 唯一的签名密钥设置 | 固定客户端 ID |
+| --- | --- | --- | --- |
+| AUTH | AuthProxy | `api.hmac-secret` | `auth-proxy` |
+| AUTH | AuthBridge | `api.hmac-secret` | `auth-bridge` |
+| AUTH | WorldWorker | `forwarding-ticket.hmac-secret`，仅验票时填写 | 不发 HTTP 请求 |
+| CORE | ChampionshipsCore | `leaderboard-sync.hmac-secret` | `cc-core` |
+| BOT | 正式监督进程和 cc-web 测试客户端 | `CC_BOT_HMAC_SECRET` | `cc-bot` |
+
+**代理转发**默认关闭。AuthProxy 的 `forwarding-ticket.enabled` 设为 `true` 即使用 AUTH 签发。AuthBridge 的 `forwarding-ticket.mode` 设为 `OPTIONAL` 或 `REQUIRED` 时自动用 AUTH 验票。WorldWorker 在独立配置中读取同一把 AUTH 密钥。
+
+**赛事和测试**共用 `leaderboard-sync.base-url` 和 CORE 密钥。`leaderboard-sync.enabled` 仅控制 DAILY 发布。开启 `test.enabled` 后，Core 使用固定的 `paper` 身份请求和验证租约。
+
+- `test.identity.base-url` 留空时沿用榜单地址和内网 HTTP 授权。指定独立地址后只检查 `test.identity.allow-insecure-private-http`。连接和请求超时设为 0 时分别继承榜单配置。
+- 租约密钥为 `HMAC-SHA256(CORE, "cc-test-lease-v1")` 的 64 位小写十六进制文本。离线沙箱只向协调进程注入隔离环境的 `CC_CORE_HMAC_SECRET`。详见[无人测试](../06-unattended-testing/01-game-test-research.md#运行模式与数据)。
+- Web 环境使用 `AUTH_HMAC_SECRET`、`CORE_HMAC_SECRET` 和 `BOT_HMAC_SECRET`。Bot 进程的密钥必须与 Web 的 BOT 值相同。Bot 独立交付见[主机部署](../../harness/protocol-client/README.md#主机部署)。
+
 ## 服务器和游戏
 
 `config.yml` 控制进程行为。数据库用 `database.ssl-mode` 选择连接模式，默认 `disable`，`ssl-root-cert` 默认空，PostgreSQL 默认 schema 为 `public`，连接和读取超时默认分别为 20 秒和 30 秒。世界游戏按[执行位置与参数](#世界游戏执行与调参)独立设置。更改连接前先核对[部署步骤](01-deployment-and-migration.md)。
@@ -215,7 +235,7 @@ bounds:
 
 ## 配套插件
 
-AuthBridge 与 AuthProxy 共用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance`、`messages.unavailable`。Bridge 另有 `messages.uuid-mismatch` 和 `messages.username-updated`。封禁时间与缺省值由 `ban-presentation` 决定，后端转发拒绝使用 `forwarding-ticket.rejected-message`。按[认证部署](../01-getting-started/01-auth-deployment.md)分别配置读写凭据。Worker 只接收每局冻结的语言、任务、主题、控件与侧栏。
+AuthBridge 与 AuthProxy 共用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance`、`messages.unavailable`。Bridge 另有 `messages.uuid-mismatch` 和 `messages.username-updated`。封禁时间与缺省值由 `ban-presentation` 决定，后端转发拒绝使用 `forwarding-ticket.rejected-message`。按[认证部署](../01-getting-started/01-auth-deployment.md)配置 AUTH 密钥和转发模式。Worker 只接收每局冻结的语言、任务、主题、控件与侧栏。
 
 ## 版本演进与原子写入
 

@@ -14,6 +14,23 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 class AuthSyncLoopTest {
     @Test
+    void signingDoesNotRequireAKeyId() throws Exception {
+        for (String id : new String[] {null, "", "  ", "explicit"}) {
+            var request =
+                    new SignedRequests(id, "s".repeat(32))
+                            .get(URI.create("https://example.test/changes"), Duration.ofSeconds(1));
+            assertEquals(
+                    "explicit".equals(id) ? id : null,
+                    request.headers().firstValue("X-CC-Key-Id").orElse(null));
+            assertTrue(
+                    request.headers()
+                            .firstValue("X-CC-Signature")
+                            .orElseThrow()
+                            .matches("[0-9a-f]{64}"));
+        }
+    }
+
+    @Test
     void perRequestTimeoutIncludesOnlyClampedLongPollAndGrace() throws Exception {
         SignedRequests requests = new SignedRequests("id", "s".repeat(32));
         URI uri = URI.create("http://localhost/changes?after=1&limit=100");

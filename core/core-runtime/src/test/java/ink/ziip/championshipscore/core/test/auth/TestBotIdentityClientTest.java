@@ -33,18 +33,14 @@ final class TestBotIdentityClientTest {
             TestBotIdentityClient client = client(server);
             assertEquals(
                     "v1.x.y",
-                    client.leases("server", UUID.randomUUID(), 2, List.of("autobot00"), 60)
+                    client.leases(UUID.randomUUID(), 2, List.of("autobot00"), 60)
                             .getFirst()
                             .token());
             assertThrows(
                     IllegalStateException.class,
                     () ->
                             client.leases(
-                                    "server",
-                                    UUID.randomUUID(),
-                                    2,
-                                    List.of("autobot00", "autobot01"),
-                                    60));
+                                    UUID.randomUUID(), 2, List.of("autobot00", "autobot01"), 60));
         } finally {
             server.stop(0);
         }
@@ -53,7 +49,6 @@ final class TestBotIdentityClientTest {
     private static TestBotIdentityClient client(HttpServer server) {
         return new TestBotIdentityClient(
                 "http://127.0.0.1:" + server.getAddress().getPort(),
-                "harness",
                 SECRET,
                 false,
                 Duration.ofSeconds(1),

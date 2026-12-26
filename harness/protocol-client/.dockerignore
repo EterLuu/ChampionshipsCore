@@ -3,3 +3,8 @@ reports
 *.log
 .git
 .DS_Store
+
+.env
+.env.*
+.cc-bot-source-manifest.json*
+release.json

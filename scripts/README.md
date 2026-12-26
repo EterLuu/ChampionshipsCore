@@ -9,7 +9,7 @@
 | `check-docs.py` | 核对索引、链接、表格、路径、Java 类型、配置键和游戏显示名，拒绝退役类型 | Python 3.11+ 标准库 |
 | `check-spectator-contract.py` | 按生产源码相对路径限定旁观模式所有者，检查直接显隐调用与方法引用。严格模式发现违规返回非零 | Python 3.11+ 标准库 |
 | [`world-reset-loop.sh`](world-reset-loop.sh) | 启动 worker 的 Folia 进程。子进程退出后每槽保留最新的完整空闲代，清理其他受管比赛维度及遗留的 Chunky 任务。正常换代由插件完成，仅在双槽空闲且无人时按监督请求重启，兼容旧版硬链接交接。见[世界重置接入](../world/world-worker/README.md#世界重置接入) | Linux、Bash、支持 `mv -nT` 的 coreutils、支持硬链接的文件系统 |
-| `rotate-production-secrets.sh` | 轮换 Web/Bridge/AuthMe/测试会话凭据并写入 Core、代理、World Worker 配置 | Bash、OpenSSL、Python 3.11+、root |
+| `test_host_deployment.py` | 校验通用 Bot 交付工具 [tools/cc-bot](../tools/cc-bot) 与源码同步清单行为 | Python 3.11+、Node 24 |
 | `buildmart_blueprint_audit.py` | 只读检查蓝图难度与材料区覆盖，输出 Markdown、CSV、JSON | Python 3.11+ 标准库 |
 
 ## 开发检查
@@ -37,18 +37,6 @@ git diff --check
 | 文档 | 全仓 Markdown 的索引、链接、锚点、表宽、路径、类型、配置键和退役写法 | 新指南必须从[索引](../docs/README.md)直接可达，禁用旧世界服路径 |
 
 `GameTypeEnumTest` 读取[游戏指南](../docs/02-games/01-games.md)三列表，`FormalEventMapResolverTest` 读取[接入表](../docs/04-development/06-game-integration.md#游戏接入表)七列表。其他表另起二级标题。`check-docs.py` 还核对命令标识、展示目录与[重连表](../docs/04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)的完整性。定向 Maven 和 Node 命令见[提交清单](../docs/04-development/11-engineering-constraints-and-standards.md#八提交与发布检查清单)。
-
-## 生产密钥轮换
-
-此操作独立于开发检查。`rotate-production-secrets.sh` 沿用旧目录默认值。针对当前部署必须显式设置 `CC_ROTATE_BINGO_DIR=worker`，并逐项核对 Core、代理、Worker 与 Web 的实际配置归属。先在授权维护窗口预检。
-
-```bash
-CC_ROTATE_BINGO_DIR=worker bash scripts/rotate-production-secrets.sh --dry-run
-```
-
-- 仅显式 `--apply` 才执行写入。脚本同步 Web 连接器、测试会话与 AuthMe 相关共享配置。数据库和 Redis 等外部凭据独立管理。RCON 保持关闭，禁止把敏感值带入日志和审查记录。
-- Web 需用 Compose 重新创建服务加载环境，可按批准范围使用 `--recreate-web`。脚本不重启游戏服务。保留受限权限的配置回退材料。
-- 遵循[空服与滚动流程](../docs/03-operations/01-deployment-and-migration.md#三服滚动升级)，以 `proxy → worker → paper` 为准。逐台核实身份确认、跨服转接和回程。
 
 ## BuildMart 审查
 

@@ -61,7 +61,6 @@ public record CoreConfigSnapshot(
             List<String> enabledGames,
             Boolean enabled,
             String baseUrl,
-            String keyId,
             String hmacSecret,
             Boolean allowInsecurePrivateHttp,
             long intervalSeconds,
@@ -97,11 +96,7 @@ public record CoreConfigSnapshot(
 
     public record TestConfig(
             Boolean enabled,
-            String authServerId,
-            String authHmacSecret,
             String identityBaseUrl,
-            String identityKeyId,
-            String identityHmacSecret,
             Boolean identityAllowInsecurePrivateHttp,
             int identityConnectTimeoutSeconds,
             int identityRequestTimeoutSeconds) {
@@ -235,7 +230,6 @@ public record CoreConfigSnapshot(
                         games.names(GamesConfigSnapshot.GameEntry::leaderboardSync),
                         (Boolean) values.get("leaderboard-sync.enabled"),
                         (String) values.get("leaderboard-sync.base-url"),
-                        (String) values.get("leaderboard-sync.key-id"),
                         (String) values.get("leaderboard-sync.hmac-secret"),
                         (Boolean) values.get("leaderboard-sync.allow-insecure-private-http"),
                         (long) values.get("leaderboard-sync.interval-seconds"),
@@ -252,11 +246,7 @@ public record CoreConfigSnapshot(
                         (long) values.get("identity.request-timeout-seconds")),
                 new TestConfig(
                         (Boolean) values.get("test.enabled"),
-                        (String) values.get("test.auth.server-id"),
-                        (String) values.get("test.auth.hmac-secret"),
                         (String) values.get("test.identity.base-url"),
-                        (String) values.get("test.identity.key-id"),
-                        (String) values.get("test.identity.hmac-secret"),
                         (Boolean) values.get("test.identity.allow-insecure-private-http"),
                         (int) values.get("test.identity.connect-timeout-seconds"),
                         (int) values.get("test.identity.request-timeout-seconds")),

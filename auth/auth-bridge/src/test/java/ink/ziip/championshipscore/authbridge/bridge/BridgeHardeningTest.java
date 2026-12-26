@@ -91,7 +91,6 @@ class BridgeHardeningTest {
         client =
                 new BridgeApiClient(
                         "http://127.0.0.1:" + server.getAddress().getPort(),
-                        "bridge",
                         "x".repeat(32),
                         false,
                         TIMEOUT,

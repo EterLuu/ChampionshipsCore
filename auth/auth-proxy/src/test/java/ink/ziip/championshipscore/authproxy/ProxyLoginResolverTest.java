@@ -309,7 +309,6 @@ class ProxyLoginResolverTest {
     private static ProxyIdentityClient client(int port) {
         return new ProxyIdentityClient(
                 "http://127.0.0.1:" + port,
-                "proxy-a",
                 SECRET,
                 false,
                 Duration.ofMillis(250),

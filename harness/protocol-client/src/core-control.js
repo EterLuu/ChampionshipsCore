@@ -190,9 +190,9 @@ class CoreTestControl {
   }
 
   async leaseOffline() {
-    const { leaseSecret, leaseServerId, leaseTtl } = this.settings;
+    const { leaseSecret, leaseTtl } = this.settings;
     for (const username of names(this.settings, this.settings))
-      await this.leaseToken(signLease({ username, secret: leaseSecret, serverId: leaseServerId,
+      await this.leaseToken(signLease({ username, secret: leaseSecret,
         sessionId: this.sessionId, ttl: leaseTtl }));
   }
 

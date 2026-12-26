@@ -1,11 +1,11 @@
 const { setTimeout: delay } = require('node:timers/promises');
 const crypto = require('node:crypto');
 
-const MANIFEST_PATH = '/api/internal/bots/runtime/manifest';
-const CREDENTIALS_PATH = '/api/internal/bots/runtime/credentials';
-const OUTBOX_STATUS_PATH = '/api/internal/bots/runtime/outbox-status';
-const DEACTIVATE_PATH = '/api/internal/bots/runtime/deactivate';
-const HEARTBEAT_PATH = '/api/internal/bots/runtime/heartbeat';
+const MANIFEST_PATH = '/api/internal/bot-runtime/manifest';
+const CREDENTIALS_PATH = '/api/internal/bot-runtime/credentials';
+const OUTBOX_STATUS_PATH = '/api/internal/bot-runtime/outbox-status';
+const DEACTIVATE_PATH = '/api/internal/bot-runtime/deactivate';
+const HEARTBEAT_PATH = '/api/internal/bot-runtime/heartbeat';
 
 function confirmedDisabled(status, { deploymentId, usernames }) {
   if (!status || (status.deploymentId && status.deploymentId !== deploymentId)) return false;
@@ -27,17 +27,27 @@ function signRequest(method, requestPath, bodyText, secret, timestamp, requestId
     .digest('hex');
 }
 
-// HMAC-authenticated client for cc-web's BridgeClientRole.BOT_RUNNER runtime API.
+function runtimeWebConfig(env = process.env) {
+  return {
+    webBaseUrl: env.CC_BOT_WEB_BASE_URL || 'http://cc-web:3000',
+    webHmacSecret: env.CC_BOT_HMAC_SECRET,
+    allowInsecureWebHttp: env.CC_BOT_WEB_ALLOW_INSECURE_HTTP === 'true',
+  };
+}
+
+// HMAC-authenticated client for the cc-web Bot runtime API.
 // Credentials remain strictly in memory and are never logged or returned in status views.
 class BotRuntimeApiClient {
-  constructor(config, fetchImpl = globalThis.fetch) {
-    this.baseUrl = required(config.webBaseUrl, 'CC_BOT_WEB_BASE_URL').replace(/\/$/, '');
-    this.keyId = required(config.webKeyId, 'CC_BOT_WEB_KEY_ID');
-    this.hmacSecret = required(config.webHmacSecret, 'CC_BOT_WEB_HMAC_SECRET');
-    if (Buffer.byteLength(this.hmacSecret, 'utf8') < 32) {
-      throw new Error('CC_BOT_WEB_HMAC_SECRET must be at least 32 bytes');
+  #hmacSecret;
+
+  constructor(config = {}, fetchImpl = globalThis.fetch) {
+    const defaults = runtimeWebConfig();
+    this.baseUrl = (config.webBaseUrl || defaults.webBaseUrl).replace(/\/$/, '');
+    this.#hmacSecret = required(config.webHmacSecret || defaults.webHmacSecret, 'CC_BOT_HMAC_SECRET');
+    if (!this.#hmacSecret.trim() || Buffer.byteLength(this.#hmacSecret, 'utf8') < 32) {
+      throw new Error('CC_BOT_HMAC_SECRET must be at least 32 bytes');
     }
-    this.allowInsecureHttp = config.allowInsecureWebHttp === true;
+    this.allowInsecureHttp = (config.allowInsecureWebHttp ?? defaults.allowInsecureWebHttp) === true;
     if (!/^https:\/\//i.test(this.baseUrl) && !this.allowInsecureHttp) {
       throw new Error('Bot runtime API requires HTTPS or CC_BOT_WEB_ALLOW_INSECURE_HTTP=true');
     }
@@ -52,10 +62,10 @@ class BotRuntimeApiClient {
     const bodyText = payload == null ? '' : JSON.stringify(payload);
     const timestamp = String(Date.now());
     const requestId = crypto.randomUUID();
-    const signature = signRequest(method, requestPath, bodyText, this.hmacSecret, timestamp, requestId);
+    const signature = signRequest(method, requestPath, bodyText, this.#hmacSecret, timestamp, requestId);
     const headers = {
       accept: 'application/json',
-      'x-cc-key-id': this.keyId,
+      'x-cc-key-id': 'cc-bot',
       'x-cc-timestamp': timestamp,
       'x-cc-request-id': requestId,
       'x-cc-signature': signature,
@@ -241,6 +251,7 @@ class BotRuntimeApiClient {
 
 module.exports = {
   BotRuntimeApiClient,
+  runtimeWebConfig,
   signRequest,
   confirmedDisabled,
   MANIFEST_PATH,

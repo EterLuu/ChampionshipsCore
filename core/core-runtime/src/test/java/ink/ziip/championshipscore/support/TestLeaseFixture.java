@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.support;
 
+import ink.ziip.championshipscore.auth.SignedRequests;
 import ink.ziip.championshipscore.auth.TestLeaseToken;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.test.TestSessionManager;
@@ -20,14 +21,12 @@ public final class TestLeaseFixture {
             UUID profile,
             Instant expires,
             Instant now) {
-        if (CCConfig.TEST_AUTH_SERVER_ID == null || CCConfig.TEST_AUTH_SERVER_ID.isBlank())
-            CCConfig.TEST_AUTH_SERVER_ID = "test-core";
-        if (CCConfig.TEST_AUTH_HMAC_SECRET == null || CCConfig.TEST_AUTH_HMAC_SECRET.isBlank())
-            CCConfig.TEST_AUTH_HMAC_SECRET = UUID.randomUUID().toString();
+        if (!SignedRequests.validSecret(CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET))
+            CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET = UUID.randomUUID().toString();
         var session = manager.activeSession();
         var claim =
                 new TestLeaseToken.Claims(
-                        CCConfig.TEST_AUTH_SERVER_ID,
+                        "cc-core",
                         session.sessionId(),
                         session.generation(),
                         username,
@@ -35,6 +34,10 @@ public final class TestLeaseFixture {
                         expires.getEpochSecond(),
                         UUID.randomUUID().toString());
         manager.registerSignedLease(
-                TestLeaseToken.sign(claim, CCConfig.TEST_AUTH_HMAC_SECRET), now);
+                TestLeaseToken.sign(
+                        claim,
+                        TestLeaseToken.deriveSecretFromCoreSecret(
+                                CCConfig.WEB_LEADERBOARD_SYNC_HMAC_SECRET)),
+                now);
     }
 }

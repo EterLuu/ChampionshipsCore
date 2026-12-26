@@ -33,13 +33,12 @@ public final class BridgeApiClient implements AutoCloseable {
 
     public BridgeApiClient(
             String baseUrl,
-            String keyId,
             String secret,
             boolean allowInsecurePrivateHttp,
             Duration connectTimeout,
             Duration requestTimeout) {
         this.baseUri = SignedRequests.baseUri(baseUrl, allowInsecurePrivateHttp);
-        this.requests = new SignedRequests(keyId, secret);
+        this.requests = new SignedRequests("auth-bridge", secret);
         this.requestTimeout = requestTimeout;
         this.client = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
     }

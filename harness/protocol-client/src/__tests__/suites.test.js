@@ -16,8 +16,9 @@ const { driveViewer } = require('../profiles/spectator-probe');
 
 test('CLI dry-run is offline and never prints connection secrets', () => {
   for (const suite of ['ux','all-games','spectator','faults','championship','four-teams','eight-teams','sixteen-teams','extreme-rosters']) {
-    const out = spawnSync(process.execPath, [require.resolve('../suite-cli'), '--suite='+suite, '--dry-run',
-      '--lease-secret=hidden','--rcon-password=hidden'], {encoding:'utf8'});
+    const out = spawnSync(process.execPath, [require.resolve('../suite-cli'), '--suite='+suite, '--dry-run'], {
+      encoding: 'utf8', env: { ...process.env, CC_CORE_HMAC_SECRET: 'hidden'.repeat(8), CC_TEST_CORE_RCON_PASSWORD: 'hidden' },
+    });
     assert.equal(out.status, 0, out.stderr);
     assert.doesNotMatch(out.stdout+out.stderr, /hidden/);
     assert.ok(JSON.parse(out.stdout).length > 1);
@@ -26,11 +27,11 @@ test('CLI dry-run is offline and never prints connection secrets', () => {
 
 test('CLI validates the endpoint and maps without opening an RCON session', () => {
   const r = options(['--suite','spectator','--only','game-battlebox','--port=35565','--host=stage',
-    '--rcon-port','35575','--rcon-host=control','--lease-server-id=suite','--sqlite-db=x']);
+    '--rcon-port','35575','--rcon-host=control','--sqlite-db=x']);
   assert.equal(r.settings.port, 35565);
   assert.equal(r.settings.coreRcon.host, 'control');
   assert.equal(r.settings.coreRcon.port, 35575);
-  assert.equal(r.settings.leaseServerId, 'suite');
+  assert.equal(r.settings.leaseServerId, 'cc-core');
   assert.equal(r.db, 'x');
   assert.equal(r.plan.length, 1);
   for (const bad of ['--port=0','--rcon-port=65536','--only=bad','--typo','--export-dir=x'])
