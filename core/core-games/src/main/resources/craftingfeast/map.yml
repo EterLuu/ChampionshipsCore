@@ -26,7 +26,7 @@ replication:
 tutorial-enabled: true
 # 根据本地图补给桶、资源墙与工作站的可达配方，自动并入内置扩充订单池（不覆盖既有同名或同材质点名菜）。
 supplement-orders: true
-arrival-seconds: 12
+arrival-seconds: 14
 patience-seconds: 75
 maximum-tip: 40
 vip-every: 5
@@ -38,9 +38,9 @@ arrival-peak-seconds: 120
 special-chance-percent: 5
 delivery-first-seconds: 45
 delivery-eta-seconds: 75
-delivery-order-seconds: 20
+delivery-order-seconds: 24
 delivery-max-orders: 4
-delivery-wait-seconds: 30
+delivery-wait-seconds: 60
 delivery-cooldown-seconds: 20
 spawn:
 entrance:
@@ -56,6 +56,7 @@ private-seats: []
 resources: {}
 supplies: {}
 workstations: {}
+trash-bins: []
 requests: {}
 special-guests: {}
 vip-guests: {}

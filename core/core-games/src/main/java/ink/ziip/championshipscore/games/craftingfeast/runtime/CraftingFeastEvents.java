@@ -100,6 +100,11 @@ public final class CraftingFeastEvents {
                 && !session.canUseInventory(player, event.getInventory())) event.setCancelled(true);
     }
 
+    public void inventoryClose(InventoryCloseEvent event) {
+        if (event.getInventory().getHolder() instanceof FeastKitchen.TrashInventory bin)
+            bin.discard(session);
+    }
+
     public void inventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)
                 || session.slot().notAreaPlayer(player)) return;
@@ -156,9 +161,8 @@ public final class CraftingFeastEvents {
         var top = event.getView().getTopInventory();
         boolean touchesTop = event.getRawSlots().stream().anyMatch(raw -> raw < top.getSize());
         if (!session.canUseInventory(player, top)
-                || (touchesTop
-                        && top.getType() != InventoryType.CRAFTING
-                        && FeastRequest.isIssuedTool(event.getOldCursor()))
+                || (top.getType() != InventoryType.CRAFTING
+                        && movesIssuedToolToTop(event, touchesTop))
                 || (session.supplyInventory(player, top, -1, 0) && touchesTop)) {
             event.setCancelled(true);
             return;
@@ -170,8 +174,11 @@ public final class CraftingFeastEvents {
             session.recordDeliverySlotTouch(player, event.getView().getTopInventory());
     }
 
-    private static boolean movesIssuedToolToTop(
-            InventoryClickEvent event, Player player, boolean topSlot) {
+    static boolean movesIssuedToolToTop(InventoryDragEvent event, boolean touchesTop) {
+        return touchesTop && FeastRequest.isIssuedTool(event.getOldCursor());
+    }
+
+    static boolean movesIssuedToolToTop(InventoryClickEvent event, Player player, boolean topSlot) {
         if (!topSlot && event.isShiftClick())
             return FeastRequest.isIssuedTool(event.getCurrentItem());
         if (!topSlot) return false;
@@ -239,6 +246,7 @@ public final class CraftingFeastEvents {
         events.on(BlockPlaceEvent.class, EventPriority.NORMAL, false, this::place);
         events.on(BlockBreakEvent.class, EventPriority.NORMAL, false, this::breakBlock);
         events.on(InventoryOpenEvent.class, EventPriority.NORMAL, false, this::inventoryOpen);
+        events.on(InventoryCloseEvent.class, EventPriority.NORMAL, false, this::inventoryClose);
         events.on(InventoryClickEvent.class, EventPriority.NORMAL, false, this::inventoryClick);
         events.on(InventoryDragEvent.class, EventPriority.NORMAL, false, this::inventoryDrag);
         events.on(InventoryClickEvent.class, EventPriority.MONITOR, true, this::observeShelf);

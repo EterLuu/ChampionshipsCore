@@ -12,7 +12,8 @@ import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.Inventory;
+import org.bukkit.event.inventory.*;
+import org.bukkit.inventory.*;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
@@ -70,6 +71,100 @@ class FeastAdmissionTest {
         verify(player).teleport(target);
         verify(player, never()).setGameMode(any());
         verify(area, never()).equip(player);
+    }
+
+    @Test
+    void trashIsPrivateToEachOpeningAndDismissedAtLessonEnd() throws Exception {
+        var area = mock(CraftingFeastSession.class);
+        var cook = mock(Player.class);
+        when(cook.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(area.canPlay(cook)).thenReturn(true);
+        var block = mock(Block.class);
+        when(block.getType()).thenReturn(Material.COMPOSTER);
+        var kitchen = new FeastKitchen(area, 0);
+        var other = new FeastKitchen(area, 0);
+        set(kitchen, "open", true);
+        set(other, "open", true);
+        set(kitchen, "trashBins", new HashSet<>(Set.of(block)));
+        var views = new ArrayList<Inventory>();
+        when(cook.openInventory(any(Inventory.class)))
+                .thenAnswer(
+                        call -> {
+                            Inventory top = call.getArgument(0);
+                            assertTrue(kitchen.canUse(cook, top));
+                            assertFalse(other.canUse(cook, top));
+                            views.add(top);
+                            return mock(InventoryView.class);
+                        });
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(
+                            () ->
+                                    Bukkit.createInventory(
+                                            any(InventoryHolder.class),
+                                            eq(27),
+                                            any(net.kyori.adventure.text.Component.class)))
+                    .thenAnswer(
+                            call -> {
+                                InventoryHolder owner = call.getArgument(0);
+                                var top = mock(Inventory.class);
+                                when(top.getHolder()).thenReturn(owner);
+                                when(top.getViewers()).thenReturn(List.of(cook));
+                                return top;
+                            });
+            assertFalse(kitchen.interact(cook, block));
+            var first = views.getFirst();
+            var close = mock(InventoryCloseEvent.class);
+            when(close.getInventory()).thenReturn(first);
+            new CraftingFeastEvents(area).inventoryClose(close);
+            verify(first).clear();
+            assertFalse(kitchen.canUse(cook, first));
+
+            assertFalse(kitchen.interact(cook, block));
+            var second = views.getLast();
+            assertNotSame(first, second);
+            when(area.canPlay(cook)).thenReturn(false);
+            assertFalse(kitchen.canUse(cook, second));
+            kitchen.close();
+            verify(cook).closeInventory();
+            verify(second).clear();
+            when(area.canPlay(cook)).thenReturn(true);
+            assertFalse(kitchen.canUse(cook, second));
+        }
+    }
+
+    @Test
+    void issuedToolsCannotEnterAChestViewByClickSwapOrDrag() {
+        var cook = mock(Player.class, RETURNS_DEEP_STUBS);
+        var tool = mock(ItemStack.class);
+        when(tool.getType()).thenReturn(Material.NETHERITE_AXE);
+        when(tool.hasItemMeta()).thenReturn(true);
+        when(cook.getInventory().getItem(2)).thenReturn(tool);
+        when(cook.getInventory().getItemInOffHand()).thenReturn(tool);
+        for (var type :
+                List.of(
+                        ClickType.LEFT,
+                        ClickType.RIGHT,
+                        ClickType.SHIFT_LEFT,
+                        ClickType.SHIFT_RIGHT,
+                        ClickType.NUMBER_KEY,
+                        ClickType.SWAP_OFFHAND)) {
+            var click = mock(InventoryClickEvent.class);
+            when(click.getClick()).thenReturn(type);
+            when(click.getHotbarButton()).thenReturn(2);
+            when(click.isShiftClick()).thenReturn(type.isShiftClick());
+            if (type.isShiftClick()) when(click.getCurrentItem()).thenReturn(tool);
+            if (type == ClickType.LEFT || type == ClickType.RIGHT)
+                when(click.getCursor()).thenReturn(tool);
+            assertTrue(
+                    CraftingFeastEvents.movesIssuedToolToTop(click, cook, !type.isShiftClick()),
+                    type.name());
+        }
+        var drag = mock(InventoryDragEvent.class);
+        when(drag.getOldCursor()).thenReturn(tool);
+        assertTrue(CraftingFeastEvents.movesIssuedToolToTop(drag, true));
+        assertFalse(CraftingFeastEvents.movesIssuedToolToTop(drag, false));
+        when(tool.hasItemMeta()).thenReturn(false);
+        assertFalse(CraftingFeastEvents.movesIssuedToolToTop(drag, true));
     }
 
     @Test

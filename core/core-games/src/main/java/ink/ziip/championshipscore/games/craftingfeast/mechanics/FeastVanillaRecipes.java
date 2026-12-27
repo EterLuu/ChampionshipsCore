@@ -126,6 +126,9 @@ public final class FeastVanillaRecipes {
                                     throw new IllegalArgumentException(
                                             "Missing Crafting Feast workstation: " + location);
                         });
+        for (Location bin : config.trashBinLocations())
+            if (bin.getBlock().getType() != Material.COMPOSTER)
+                throw new IllegalArgumentException("Missing Crafting Feast trash bin: " + bin);
         for (var supply : config.supplyBarrels())
             if (config.supplyLocation(supply).getBlock().getType() != Material.BARREL)
                 throw new IllegalArgumentException(

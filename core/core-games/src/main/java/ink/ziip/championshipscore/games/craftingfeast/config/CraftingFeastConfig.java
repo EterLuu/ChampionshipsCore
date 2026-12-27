@@ -237,6 +237,9 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     @ConfigOption(path = "workstations", nullable = true)
     private ConfigurationSection workstations;
 
+    @ConfigOption(path = "trash-bins", nullable = true)
+    private List<Vector> trashBins = new ArrayList<>();
+
     @ConfigOption(path = "requests", nullable = true)
     private ConfigurationSection requests;
 
@@ -338,16 +341,20 @@ public final class CraftingFeastConfig extends BaseGameConfig {
         return liveBlocks(workstationPoints());
     }
 
+    public List<Location> trashBinLocations() {
+        return liveBlocks(points(trashBins));
+    }
+
+    private List<Location> liveBlocks(List<Vector> points) {
+        return points.stream()
+                .map(CraftingFeastConfig::blockPoint)
+                .map(this::resolveLocation)
+                .toList();
+    }
+
     private Map<Material, List<Location>> liveBlocks(Map<Material, List<Vector>> points) {
         Map<Material, List<Location>> result = new LinkedHashMap<>();
-        points.forEach(
-                (material, locations) ->
-                        result.put(
-                                material,
-                                locations.stream()
-                                        .map(CraftingFeastConfig::blockPoint)
-                                        .map(this::resolveLocation)
-                                        .toList()));
+        points.forEach((material, locations) -> result.put(material, liveBlocks(locations)));
         return result;
     }
 
@@ -560,7 +567,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
         }
     }
 
-    private static List<ConfiguredLocation> points(List<ConfiguredLocation> rows) {
+    private static <T> List<T> points(List<T> rows) {
         return rows == null ? List.of() : rows;
     }
 
@@ -650,6 +657,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
                 .flatMap(List::stream)
                 .map(CraftingFeastConfig::blockPoint)
                 .forEach(blocks::add);
+        points(trashBins).stream().map(CraftingFeastConfig::blockPoint).forEach(blocks::add);
         supplyBarrels().forEach(s -> blocks.add(s.location()));
         if (isDeliveryEnabled()) {
             if (deliveryBoard == null

@@ -76,15 +76,6 @@ final class TemplateEditorTarget implements StudioTarget {
 
     static TemplateEditorTarget open(RuntimePlugin plugin, MapTemplateId id, BaseGameConfig live)
             throws IOException {
-        return open(plugin, id, live, null);
-    }
-
-    static TemplateEditorTarget open(
-            RuntimePlugin plugin,
-            MapTemplateId id,
-            BaseGameConfig live,
-            YamlConfiguration recoveredDocument)
-            throws IOException {
         var worlds = plugin.getWorldManager();
         var store = worlds.templates();
         var manifest = store.readManifest(id).orElse(null);
@@ -108,9 +99,7 @@ final class TemplateEditorTarget implements StudioTarget {
             }
             var config = fresh(plugin, id);
             Path working = root.resolve("map.yml");
-            if (draft && recoveredDocument != null)
-                throw new IOException("Cannot override a saved draft");
-            var yaml = recoveredDocument == null ? read(document) : recoveredDocument;
+            var yaml = read(document);
             TemplateConfigNormalizer.normalizeMapYaml(id.game(), yaml, null);
             yaml.set("name", live.getAreaName());
             yaml.set("prepare.published", false);

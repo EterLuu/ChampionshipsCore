@@ -23,6 +23,8 @@ final class FeastKitchen {
     private final int restaurant;
     private final Map<Block, Material> resources = new LinkedHashMap<>();
     private final Map<Block, Material> workstations = new LinkedHashMap<>();
+    private final Set<Block> trashBins = new HashSet<>();
+    private final Set<TrashInventory> trashViews = new HashSet<>();
     private final Map<Block, SupplyInventory> supplies = new LinkedHashMap<>();
     private final Map<Block, FeastStation> privateStations = new HashMap<>();
     private final Set<Block> activeFurnaces = new HashSet<>();
@@ -76,6 +78,8 @@ final class FeastKitchen {
                                 supplies.put(
                                         block(config.supplyLocation(supply)),
                                         new SupplyInventory(supply)));
+        config.trashBinLocations().forEach(point -> trashBins.add(block(point)));
+        trashBins.forEach(block -> requireBlock(block, Material.COMPOSTER));
         resources.forEach(FeastKitchen::requireBlock);
         workstations.forEach(FeastKitchen::requireBlock);
         supplies.keySet().forEach(block -> requireBlock(block, Material.BARREL));
@@ -98,6 +102,13 @@ final class FeastKitchen {
 
     boolean interact(Player player, Block block) {
         if (!open || !area.canPlay(player)) return false;
+        if (trashBins.contains(block)) {
+            if (block.getType() != Material.COMPOSTER) return false;
+            var bin = new TrashInventory(player.getUniqueId());
+            trashViews.add(bin);
+            if (player.openInventory(bin.getInventory()) == null) bin.discard(area);
+            return false;
+        }
         SupplyInventory supply = supplies.get(block);
         if (supply != null) {
             player.openInventory(supply.getInventory());
@@ -112,6 +123,8 @@ final class FeastKitchen {
 
     boolean canUse(Player player, Inventory inventory) {
         if (!open || !area.canPlay(player)) return false;
+        if (inventory.getHolder() instanceof TrashInventory bin)
+            return trashViews.contains(bin) && bin.cook.equals(player.getUniqueId());
         if (inventory.getHolder() instanceof SupplyInventory supply)
             return supplies.containsValue(supply);
         if (inventory.getHolder() instanceof FeastStation station)
@@ -273,6 +286,11 @@ final class FeastKitchen {
 
     void close() {
         open = false;
+        for (var bin : List.copyOf(trashViews)) {
+            for (var viewer : List.copyOf(bin.getInventory().getViewers())) viewer.closeInventory();
+            bin.discard(area);
+        }
+        trashBins.clear();
         for (SupplyInventory supply : supplies.values())
             for (var viewer : List.copyOf(supply.getInventory().getViewers()))
                 viewer.closeInventory();
@@ -282,6 +300,25 @@ final class FeastKitchen {
         supplies.clear();
         resources.clear();
         workstations.clear();
+    }
+
+    final class TrashInventory implements InventoryHolder {
+        private final UUID cook;
+        private final Inventory inventory =
+                Bukkit.createInventory(this, 27, LegacyText.component(text("trash-gui-title")));
+
+        TrashInventory(UUID cook) {
+            this.cook = cook;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+
+        void discard(CraftingFeastSession session) {
+            if (area == session && trashViews.remove(this)) inventory.clear();
+        }
     }
 
     private static final class SupplyInventory implements InventoryHolder {

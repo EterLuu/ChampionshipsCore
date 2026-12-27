@@ -20,6 +20,7 @@ import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Registry;
@@ -154,7 +155,15 @@ final class FeastRestaurant implements AutoCloseable {
                                 labelAt(
                                         config.supplyLocation(supply),
                                         FeastKitchen.text("supply-label", supply.name())));
+        for (Location bin : config.trashBinLocations())
+            label(stationSign(bin), FeastKitchen.text("trash-label"));
+        for (Location chest : config.workstationLocations().getOrDefault(Material.CHEST, List.of()))
+            label(stationSign(chest), FeastKitchen.text("storage-label"));
         if (coach != null) coach.open(at(config.getOrderCounter()));
+    }
+
+    private Location stationSign(Location point) {
+        return at(point).getBlock().getLocation().add(0.5, 1.15, 0.5);
     }
 
     /**

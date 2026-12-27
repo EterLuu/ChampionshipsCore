@@ -6,14 +6,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
+import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastOrderSequence;
+import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -45,8 +49,8 @@ class CraftingFeastConfigTest {
                                 StandardCharsets.UTF_8));
         set(config, "configuration", yaml);
         config.bindActiveRuntimeWorld("feast");
-        VectorConfig.write(yaml, "replication.origin", new org.bukkit.util.Vector(0, 60, 0));
-        VectorConfig.write(yaml, "replication.size", new org.bukkit.util.Vector(32, 20, 32));
+        VectorConfig.write(yaml, "replication.origin", new Vector(0, 60, 0));
+        VectorConfig.write(yaml, "replication.size", new Vector(32, 20, 32));
         for (String key :
                 List.of(
                         "spawn",
@@ -62,7 +66,10 @@ class CraftingFeastConfigTest {
         yaml.set("workstations.CRAFTING_TABLE", List.of(java.util.Map.of("x", 5, "y", 64, "z", 4)));
         yaml.set("requests.bread.material", "BREAD");
         yaml.set("requests.bread.points", 15);
+        yaml.set("prepare.published", true);
+        yaml.set("trash-bins", null);
         config.loadFromConfiguration(yaml);
+        assertTrue(config.trashBinLocations().isEmpty());
         // Material predicates delegate to Paper's registry even on a server with no worlds.
         var block = field(Material.class, "blockType");
         var item = field(Material.class, "itemType");
@@ -78,6 +85,20 @@ class CraftingFeastConfigTest {
                     (java.util.function.Supplier<org.bukkit.inventory.ItemType>)
                             () -> proxy(org.bukkit.inventory.ItemType.class, (p, m, a) -> 64));
             config.validate();
+            config.setTrashBins(List.of(new Vector(5, 64, 4)));
+            assertTrue(
+                    assertThrows(IllegalArgumentException.class, config::validate)
+                            .getMessage()
+                            .contains("Overlapping workspace"));
+            config.setTrashBins(List.of(new Vector(32, 64, 4)));
+            assertTrue(
+                    assertThrows(IllegalArgumentException.class, config::validate)
+                            .getMessage()
+                            .contains("outside restaurant"));
+            VectorConfig.writeList(yaml, "trash-bins", List.of(new Vector(6, 64, 4)));
+            config.loadFromConfiguration(yaml);
+            config.validate();
+            assertEquals(Set.of(Material.CRAFTING_TABLE), config.workstationPoints().keySet());
             config.setSeats(List.of(new ConfiguredLocation("outside", 3, 64, 4, 0f, 0f)));
             assertThrows(IllegalArgumentException.class, config::validate);
             config.setSeats(List.of(new ConfiguredLocation(null, 3, 64, 4, 0f, 0f)));
@@ -100,6 +121,10 @@ class CraftingFeastConfigTest {
         assertEquals(2, config.getSpawn().getX());
         assertSame(replacement, config.getIntroductionSpawnPoint().getWorld());
         assertSame(replacement, config.seatLocations().getFirst().getWorld());
+        var view = (CraftingFeastConfig) config.runtimeView("feast", 100, 200);
+        assertEquals(
+                new Vector(170, 64, 204),
+                view.at(view.trashBinLocations().getFirst(), 1).toVector());
     }
 
     @Test
@@ -120,7 +145,10 @@ class CraftingFeastConfigTest {
             assertEquals(80, yaml.getInt("arrival-start-percent"));
             assertEquals(150, yaml.getInt("arrival-peak-percent"));
             assertEquals(120, yaml.getInt("arrival-peak-seconds"));
-            assertEquals(30, yaml.getInt("delivery-wait-seconds"));
+            assertEquals(14, yaml.getInt("arrival-seconds"));
+            assertEquals(24, yaml.getInt("delivery-order-seconds"));
+            assertEquals(60, yaml.getInt("delivery-wait-seconds"));
+            assertEquals(List.of(), yaml.getList("trash-bins"));
             assertTrue(yaml.getStringList("seats").isEmpty());
             assertTrue(yaml.getStringList("private-seats").isEmpty());
             assertTrue(yaml.getStringList("queue").isEmpty());
@@ -135,6 +163,35 @@ class CraftingFeastConfigTest {
             assertFalse(config.isPrepareReady());
             assertThrows(IllegalArgumentException.class, config::validate);
         }
+    }
+
+    @Test
+    void defaultDeliveryIssuesFourOrdersBeforeArrivalAndWaitsOneMinute() throws Exception {
+        var config =
+                new CraftingFeastConfig(
+                        allocate(ink.ziip.championshipscore.support.TestPlugin.class), "timing");
+        try (var stream = getClass().getResourceAsStream("/craftingfeast/map.yml")) {
+            config.loadFromConfiguration(
+                    YamlConfiguration.loadConfiguration(
+                            new InputStreamReader(stream, StandardCharsets.UTF_8)));
+        }
+        assertEquals(18, config.pace().interval(0));
+        assertEquals(9, config.pace().interval(config.pace().peakStart()));
+        var delivery = new FeastDelivery(config.deliveryTiming(), 5);
+        var bread = new FeastRequest("bread", "Bread", Material.BREAD, 1, 15);
+        var issued = new ArrayList<Integer>();
+        for (int second = 1; second <= 120; second++) {
+            var tick = delivery.tick(index -> bread);
+            if (tick.event() == FeastDelivery.Event.DISPATCHED
+                    || tick.event() == FeastDelivery.Event.ORDER) issued.add(second);
+            if (second == 120) assertEquals(FeastDelivery.Event.ARRIVED, tick.event());
+        }
+        assertEquals(List.of(45, 69, 93, 117), issued);
+        assertEquals(4, delivery.orders().size());
+        assertEquals(60, delivery.countdown());
+        for (int second = 1; second < 60; second++)
+            assertEquals(FeastDelivery.Event.NONE, delivery.tick(index -> bread).event());
+        assertEquals(FeastDelivery.Event.EXPIRED, delivery.tick(index -> bread).event());
     }
 
     @Test
