@@ -297,6 +297,23 @@ class DatabaseFoundationTest {
             assertEquals(
                     "vote-pool-state",
                     scalar(connection, "SELECT name FROM cc_schema_migrations WHERE version=24"));
+            // Stored names follow the renamed enum, including JSON that would decode to null.
+            statement.execute("DELETE FROM cc_schema_migrations WHERE version=25");
+            statement.execute(
+                    "INSERT INTO daily_map_player_stats (uuid, username, game, map, updatedAt)"
+                            + " VALUES ('legacy','Legacy','FrostbiteFrenzy','legacy',1)");
+            statement.execute(
+                    "INSERT INTO cc_vote_pool (id,restricted,gamesJson,updatedAt) VALUES"
+                            + " (1,TRUE,'[\"FrostbiteFrenzy\",\"FrostbiteConquest\"]',1)");
+            new DatabaseMigrationController(plugin).migrate(connection);
+            assertEquals(
+                    "FrostbiteShowdown",
+                    scalar(connection, "SELECT game FROM daily_map_player_stats"));
+            assertEquals(
+                    "[\"FrostbiteShowdown\",\"FrostbiteConquest\"]",
+                    scalar(connection, "SELECT gamesJson FROM cc_vote_pool"));
+            statement.execute("DELETE FROM daily_map_player_stats WHERE uuid='legacy'");
+            statement.execute("DELETE FROM cc_vote_pool");
         }
         votePool();
         roster();

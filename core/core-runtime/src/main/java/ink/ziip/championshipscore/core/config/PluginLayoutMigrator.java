@@ -27,6 +27,14 @@ public final class PluginLayoutMigrator {
         upgrade(paths.messageFile(), 2);
         upgrade(paths.rulesFile(), 2);
         upgrade(paths.scoreboardsFile(), 2);
+        for (var file :
+                java.util.List.of(
+                        paths.configFile(),
+                        paths.gamesFile(),
+                        paths.guiFile(),
+                        paths.messageFile(),
+                        paths.rulesFile(),
+                        paths.scoreboardsFile())) renameFrostbiteShowdown(file);
         migrateWorldGames(paths);
         upgradeMap(paths.riptideIntroductionFile(), null);
         if (!Files.isDirectory(paths.templatesDir(), NOFOLLOW_LINKS)) return;
@@ -36,6 +44,23 @@ public final class PluginLayoutMigrator {
             for (var name : store.listMaps(game))
                 upgradeMap(store.draftGenerationConfigFile(new MapTemplateId(game, name)), game);
         }
+    }
+
+    private static final java.util.regex.Pattern FORMER_FROSTBITE_NAME =
+            java.util.regex.Pattern.compile(
+                    "(?m)^([ \\t]*(?:- )?)(['\"]?)"
+                            + GameTypeEnum.LEGACY_FROSTBITE_SHOWDOWN
+                            + "\\2(?=[ \\t]*(?::|\\r?$))");
+
+    /** Renames section keys and list items in place, keeping order, comments and custom values. */
+    private static void renameFrostbiteShowdown(Path file) throws IOException {
+        if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) return;
+        String yaml = Files.readString(file);
+        String renamed =
+                FORMER_FROSTBITE_NAME
+                        .matcher(yaml)
+                        .replaceAll("$1$2" + GameTypeEnum.FrostbiteShowdown.name() + "$2");
+        if (!renamed.equals(yaml)) ConfigUpgrade.replace(file, renamed);
     }
 
     private static final String LEGACY_HUNT_MODE = "games.MineHunt.rules.execution-mode";

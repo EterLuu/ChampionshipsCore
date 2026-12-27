@@ -214,7 +214,7 @@ class VoteManagerTest {
                         List.of(
                                 GameTypeEnum.AceRace,
                                 GameTypeEnum.RiptideRush,
-                                GameTypeEnum.FrostbiteFrenzy,
+                                GameTypeEnum.FrostbiteShowdown,
                                 GameTypeEnum.LaserBox)));
         assertTrue(games.stream().noneMatch(FinaleGameRegistry::isRegistered));
         assertTrue(games.stream().noneMatch(fixture.vote::canVoteFor));

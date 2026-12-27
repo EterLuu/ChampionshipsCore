@@ -94,7 +94,7 @@ world:
 | --- | --- | --- |
 | proxy | 在 `proxy/plugins/` 直接替换同名 AuthProxy，重启代理 | `proxy.log.0` 中本次 AuthProxy 启用与端口监听成功，后端路由有效 |
 | worker | 比对 `worker/plugins/`，只将同名 Worker 放入 `worker/plugins/update/`，重启 Folia | 更新已消费，两槽分别出现 `World slot ready`，三维度组与监督状态正常 |
-| paper | 比对本实例的 `plugins/`，只将受影响的同名 Core、AuthBridge 放入 `plugins/update/`，重启 Paper | 更新已消费，数据库 v24、正式地图诊断、Redis、回程就绪与身份同步通过 |
+| paper | 比对本实例的 `plugins/`，只将受影响的同名 Core、AuthBridge 放入 `plugins/update/`，重启 Paper | 更新已消费，数据库 v25、正式地图诊断、Redis、回程就绪与身份同步通过 |
 
 禁止覆盖、移动或删除运行中的 Paper 和 Folia 插件 JAR，保留无关待更新文件，不创建 JAR 备份。实例进程在线只能证明进程存活。任一节点验收失败时保持准入关闭，先定位启动或恢复失败原因。组件回退前确认配套版本可读当前数据库、协议快照、待发事件和世界凭据。
 

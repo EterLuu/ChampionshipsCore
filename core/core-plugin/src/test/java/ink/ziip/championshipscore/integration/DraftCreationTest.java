@@ -156,7 +156,7 @@ class DraftCreationTest {
             case CraftingFeast -> new CraftingFeastConfig(plugin, "custom");
             case DragonEggCarnival -> new DragonEggCarnivalConfig(plugin, "custom");
             case Dodgebolt -> new DodgeboltConfig(plugin, "custom");
-            case FrostbiteFrenzy -> new FrostbiteConfig(plugin, "custom");
+            case FrostbiteShowdown -> new FrostbiteConfig(plugin, "custom");
             case FrostbiteConquest -> new ConquestConfig(plugin, "custom");
             case HotyCodyDusky -> new HotyCodyDuskyConfig(plugin, "custom");
             case IAmNotARobot -> new RobotConfig(plugin, "custom");
@@ -202,7 +202,7 @@ class DraftCreationTest {
                         "player-spawn-points.area" + i,
                         java.util.List.of(
                                 java.util.Map.of("x", i, "y", 2, "z", 3, "yaw", 0, "pitch", 0)));
-        if (game == GameTypeEnum.FrostbiteFrenzy) yaml.set("replication.spacing", 320);
+        if (game == GameTypeEnum.FrostbiteShowdown) yaml.set("replication.spacing", 320);
         Path file = folder.resolve("map.yml");
         Files.createDirectories(file.getParent());
         yaml.save(file.toFile());

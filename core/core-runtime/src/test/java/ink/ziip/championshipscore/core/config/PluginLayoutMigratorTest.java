@@ -248,6 +248,35 @@ class PluginLayoutMigratorTest {
     }
 
     @Test
+    void renamesTheFormerFrostbiteKeyInPlaceAndOnlyOnce() throws Exception {
+        var paths = PluginPaths.of(root);
+        Files.createDirectories(paths.configDir());
+        String original =
+                """
+                dont-edit-this: {version: 2}
+                # local
+                games:
+                  FrostbiteFrenzy:
+                    title: "FrostbiteFrenzy stays in values"
+                  FrostbiteConquest: {enabled: true}
+                """;
+        Files.writeString(paths.rulesFile(), original);
+        PluginLayoutMigrator.migrate(root);
+        String migrated = Files.readString(paths.rulesFile());
+        var rules =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                        paths.rulesFile().toFile());
+        assertEquals(
+                java.util.List.of("FrostbiteShowdown", "FrostbiteConquest"),
+                rules.getConfigurationSection("games").getKeys(false).stream().limit(2).toList());
+        assertEquals(
+                "FrostbiteFrenzy stays in values",
+                rules.getString("games.FrostbiteShowdown.title"));
+        PluginLayoutMigrator.migrate(root);
+        assertEquals(migrated, Files.readString(paths.rulesFile()));
+    }
+
+    @Test
     void conflictingLegacyWorldSizesRemainRecoverable() throws Exception {
         var paths = PluginPaths.of(root);
         var areas = Files.createDirectories(paths.bingoDir().resolve("areas"));

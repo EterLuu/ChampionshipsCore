@@ -37,7 +37,7 @@ final class FrostbiteCombat {
         if (item == FrostbiteItem.AXE && attacker.getAttackCooldown() < .9F) {
             attacker.sendActionBar(
                     LegacyText.component(
-                            MessageConfig.codeText("games.FrostbiteFrenzy.axe-charge")));
+                            MessageConfig.codeText("games.FrostbiteShowdown.axe-charge")));
             return;
         }
         area.meleeCooldown.put(id, area.tick + 8);
@@ -64,7 +64,7 @@ final class FrostbiteCombat {
                         area.slot()
                                         .getGameConfig()
                                         .games()
-                                        .frostbiteFrenzy()
+                                        .frostbiteShowdown()
                                         .rules()
                                         .freezeSeconds()
                                 * 20)) return false;

@@ -136,6 +136,32 @@ class PendingPointTransactionStoreTest {
     }
 
     @Test
+    void legacyJournalKeepsTheRunIdentityOfARenamedGame() throws Exception {
+        Path file = directory.resolve("pending.yml");
+        Files.writeString(
+                file,
+                """
+                transactions:
+                  %s:
+                    uuid: %s
+                    username: Player
+                    team-id: 1
+                    team: Red
+                    rival-id: 1
+                    rival: Red
+                    game: FrostbiteFrenzy
+                    area: fjord
+                    round: scc
+                    points: 6.0
+                    time: '2026-09-19'
+                """
+                        .formatted(UUID.randomUUID(), UUID.randomUUID()));
+        var migrated = new PendingPointTransactionStore(file, logger).load().getFirst();
+        assertEquals(GameTypeEnum.FrostbiteShowdown, migrated.getGame());
+        assertEquals(GameStatusEntry.legacyRunId("FrostbiteFrenzy"), migrated.getRunId());
+    }
+
+    @Test
     void malformedJournalCannotBeSilentlyDiscarded() throws Exception {
         var file = directory.resolve("pending.yml");
         var invalid = "transactions: [";

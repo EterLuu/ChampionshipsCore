@@ -113,7 +113,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
             case BuildMart -> games.buildMart().rules().defaultTimer();
             case AceRace -> games.aceRace().rules().defaultTimer();
             case RiptideRush -> games.riptideRush().rules().defaultTimer();
-            case FrostbiteFrenzy -> games.frostbiteFrenzy().rules().defaultTimer();
+            case FrostbiteShowdown -> games.frostbiteShowdown().rules().defaultTimer();
             case FrostbiteConquest -> games.frostbiteConquest().rules().roundLimitSeconds();
             case LaserBox -> games.laserBox().rules().defaultTimer();
             case CraftingFeast -> games.craftingFeast().rules().defaultServiceSeconds();

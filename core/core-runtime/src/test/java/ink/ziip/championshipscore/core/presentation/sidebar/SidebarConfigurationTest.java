@@ -180,7 +180,7 @@ class SidebarConfigurationTest {
         assertFalse(
                 riptide.stream().anyMatch(line -> line.contains("剩余时间") || line.contains("timer")));
 
-        var frostbite = configuration.game(GameTypeEnum.FrostbiteFrenzy).base().lines();
+        var frostbite = configuration.game(GameTypeEnum.FrostbiteShowdown).base().lines();
         assertTrue(frostbite.stream().anyMatch(line -> line.contains("{frostbite.kills}")));
         assertTrue(frostbite.stream().anyMatch(line -> line.contains("{frostbite.state}")));
         assertFalse(

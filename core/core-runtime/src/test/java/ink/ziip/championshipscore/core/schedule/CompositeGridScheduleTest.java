@@ -96,7 +96,7 @@ class CompositeGridScheduleTest extends TemplateWorldFixture {
 
     @Test
     void interruptedScheduleCannotRetireAStillAdmittedRun() throws Exception {
-        for (var game : List.of(RiptideRush, FrostbiteConquest, FrostbiteFrenzy)) {
+        for (var game : List.of(RiptideRush, FrostbiteConquest, FrostbiteShowdown)) {
             var map = area(game, "arena");
             var worlds = new ScheduleWorlds(plugin);
             var plan =

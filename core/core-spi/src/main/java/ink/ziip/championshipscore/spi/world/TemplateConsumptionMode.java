@@ -30,7 +30,7 @@ public enum TemplateConsumptionMode {
                     DragonEggCarnival,
                     Dodgebolt,
                     FrostbiteConquest,
-                    FrostbiteFrenzy,
+                    FrostbiteShowdown,
                     RiptideRush,
                     TNTRun,
                     BuildMart,

@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.rank.entry.GameStatusEntry;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -262,11 +263,47 @@ public final class DatabaseMigrationController {
                     new DatabaseMigration(
                             24,
                             "vote-pool-state",
-                            connection -> installSchema(connection, "cc_vote_pool")));
+                            connection -> installSchema(connection, "cc_vote_pool")),
+                    new DatabaseMigration(
+                            25,
+                            "frostbite-showdown-name",
+                            DatabaseMigrationController::renameFrostbiteShowdown));
 
     private static void execute(Connection connection, String sql) throws SQLException {
         try (Statement statement = connection.createStatement()) {
             statement.execute(sql);
+        }
+    }
+
+    /** Every stored game name must change together: JSON readers drop unknown enum names. */
+    private static void renameFrostbiteShowdown(Connection connection) throws SQLException {
+        String former = GameTypeEnum.LEGACY_FROSTBITE_SHOWDOWN;
+        String current = GameTypeEnum.FrostbiteShowdown.name();
+        for (String table :
+                List.of(
+                        "player_points",
+                        "game_status",
+                        "daily_player_stats",
+                        "daily_match_results",
+                        "daily_player_records",
+                        "daily_map_player_stats",
+                        "cc_maps"))
+            replaceName(
+                    connection, "UPDATE " + table + " SET game=? WHERE game=?", current, former);
+        for (String table : List.of("cc_active_event", "cc_vote_pool"))
+            replaceName(
+                    connection,
+                    "UPDATE " + table + " SET gamesJson=REPLACE(gamesJson,?,?)",
+                    '"' + former + '"',
+                    '"' + current + '"');
+    }
+
+    private static void replaceName(Connection connection, String sql, String first, String second)
+            throws SQLException {
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, first);
+            statement.setString(2, second);
+            statement.executeUpdate();
         }
     }
 

@@ -329,7 +329,7 @@ class GameStartServiceTest {
                 "BattleBox",
                 "ParkourTag",
                 "LaserBox",
-                "FrostbiteFrenzy",
+                "FrostbiteShowdown",
                 "FrostbiteConquest",
                 "HotyCodyDusky",
                 "RiptideRush"
@@ -652,7 +652,7 @@ class GameStartServiceTest {
     @ParameterizedTest
     @EnumSource(
             value = GameTypeEnum.class,
-            names = {"FrostbiteFrenzy", "RiptideRush", "AceRace"})
+            names = {"FrostbiteShowdown", "RiptideRush", "AceRace"})
     void allTeamsStartEnrollsOfflineMembersAndRejectsOutsiders(GameTypeEnum game) throws Exception {
         Field serverField = field(Bukkit.class, "server");
         Object previousServer = serverField.get(null);
@@ -715,7 +715,7 @@ class GameStartServiceTest {
 
             BaseGameConfig config =
                     switch (game) {
-                        case FrostbiteFrenzy -> new FrostbiteConfig(plugin, ROSTER_MAP);
+                        case FrostbiteShowdown -> new FrostbiteConfig(plugin, ROSTER_MAP);
                         case RiptideRush -> new RiptideRushConfig(plugin, ROSTER_MAP);
                         case AceRace -> new AceRaceConfig(plugin, ROSTER_MAP);
                         default -> throw new AssertionError(game);
@@ -724,7 +724,7 @@ class GameStartServiceTest {
             set(config, "prepareDirty", false);
             ArenaSlot<?> area =
                     switch (game) {
-                        case FrostbiteFrenzy ->
+                        case FrostbiteShowdown ->
                                 new FrostbiteManager(plugin).createSlot((FrostbiteConfig) config);
                         case RiptideRush -> new RiptideRushSlot(plugin, (RiptideRushConfig) config);
                         case AceRace ->
@@ -741,7 +741,7 @@ class GameStartServiceTest {
             set(manager, "eventRouter", new ScopedEventRouter(plugin, manager.presence()));
             ArenaSlotManager<?, ?> gameAreas =
                     switch (game) {
-                        case FrostbiteFrenzy -> new FrostbiteManager(plugin);
+                        case FrostbiteShowdown -> new FrostbiteManager(plugin);
                         case RiptideRush -> new RiptideRushManager(plugin);
                         case AceRace -> new AceRaceManager(plugin);
                         default -> throw new AssertionError(game);
@@ -1093,7 +1093,7 @@ class GameStartServiceTest {
                                             plugin)
                                     .createSlot((LaserShowdownConfig) config);
                 }
-                case FrostbiteFrenzy -> {
+                case FrostbiteShowdown -> {
                     config =
                             new ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig(
                                     plugin, "Chosen");

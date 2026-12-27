@@ -46,7 +46,7 @@ class EventStartCommandTest {
                 Set.of(
                         GameTypeEnum.TNTRun,
                         GameTypeEnum.RiptideRush,
-                        GameTypeEnum.FrostbiteFrenzy,
+                        GameTypeEnum.FrostbiteShowdown,
                         GameTypeEnum.FrostbiteConquest,
                         GameTypeEnum.LaserBox,
                         GameTypeEnum.SulfurSoccer));
@@ -116,13 +116,13 @@ class EventStartCommandTest {
         saveEvent(
                 List.of(
                         GameTypeEnum.RiptideRush,
-                        GameTypeEnum.FrostbiteFrenzy,
+                        GameTypeEnum.FrostbiteShowdown,
                         GameTypeEnum.FrostbiteConquest,
                         GameTypeEnum.LaserBox));
         for (GameTypeEnum game :
                 List.of(
                         GameTypeEnum.RiptideRush,
-                        GameTypeEnum.FrostbiteFrenzy,
+                        GameTypeEnum.FrostbiteShowdown,
                         GameTypeEnum.FrostbiteConquest,
                         GameTypeEnum.LaserBox)) {
             schedule.started = null;

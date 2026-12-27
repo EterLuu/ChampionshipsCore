@@ -95,7 +95,7 @@ final class FrostbiteAbilities {
             CoreMessages.sendActionBar(
                     p,
                     LegacyText.component(
-                            MessageConfig.codeText("games.FrostbiteFrenzy.ground-only")));
+                            MessageConfig.codeText("games.FrostbiteShowdown.ground-only")));
             return;
         }
         area.useCooldown.put(p.getUniqueId(), area.tick + 5);
@@ -171,7 +171,7 @@ final class FrostbiteAbilities {
                         area.slot()
                                         .getGameConfig()
                                         .games()
-                                        .frostbiteFrenzy()
+                                        .frostbiteShowdown()
                                         .rules()
                                         .freezeSeconds()
                                 * 20);
@@ -482,7 +482,7 @@ final class FrostbiteAbilities {
                                 p,
                                 LegacyText.component(
                                         MessageConfig.codeText(
-                                                "games.FrostbiteFrenzy.inventory-full")),
+                                                "games.FrostbiteShowdown.inventory-full")),
                                 area.tick);
                     }
                     return;
@@ -493,7 +493,7 @@ final class FrostbiteAbilities {
                                         + area.slot()
                                                         .getGameConfig()
                                                         .games()
-                                                        .frostbiteFrenzy()
+                                                        .frostbiteShowdown()
                                                         .rules()
                                                         .itemRespawnSeconds()
                                                 * 20);

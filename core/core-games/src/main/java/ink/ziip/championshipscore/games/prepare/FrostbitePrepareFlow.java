@@ -34,16 +34,16 @@ public final class FrostbitePrepareFlow extends SnapshotMapPrepareFlow {
                         "spectator",
                         LegacyText.component(
                                 GuiConfig.text(
-                                        "map-editor.games.FrostbiteFrenzy.menus.prepare.items.spectator.title")),
+                                        "map-editor.games.FrostbiteShowdown.menus.prepare.items.spectator.title")),
                         LegacyText.component(
                                 GuiConfig.line(
-                                        "map-editor.games.FrostbiteFrenzy.menus.prepare.items.spectator.lore",
+                                        "map-editor.games.FrostbiteShowdown.menus.prepare.items.spectator.lore",
                                         0)),
                         Material.ENDER_EYE,
                         t -> cfg(t).getSpectatorSpawnPoint() != null,
                         (t, l) -> cfg(t).setSpectatorSpawnPoint(l),
                         MessageConfig.codeText(
-                                "studio.games.FrostbiteFrenzy.step-saved.spectator")),
+                                "studio.games.FrostbiteShowdown.step-saved.spectator")),
                 points(true),
                 points(false));
     }
@@ -54,11 +54,11 @@ public final class FrostbitePrepareFlow extends SnapshotMapPrepareFlow {
                 LegacyText.component(
                         GuiConfig.text(
                                 spawn
-                                        ? "map-editor.games.FrostbiteFrenzy.menus.prepare.items.spawns.title"
-                                        : "map-editor.games.FrostbiteFrenzy.menus.prepare.items.items.title")),
+                                        ? "map-editor.games.FrostbiteShowdown.menus.prepare.items.spawns.title"
+                                        : "map-editor.games.FrostbiteShowdown.menus.prepare.items.items.title")),
                 LegacyText.component(
                         GuiConfig.line(
-                                "map-editor.games.FrostbiteFrenzy.menus.prepare.items.points.lore",
+                                "map-editor.games.FrostbiteShowdown.menus.prepare.items.points.lore",
                                 0)),
                 spawn ? Material.ENDER_PEARL : Material.GOLD_BLOCK,
                 t -> spawn ? cfg(t).getSpawnPoints() : cfg(t).getItemPoints(),

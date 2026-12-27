@@ -59,9 +59,9 @@ public final class TemplateGeometry {
         if (game == GameTypeEnum.BuildMart) {
             addCopies(points, yaml.get("replication.source-origin"), null, size, 1);
         }
-        if (game == GameTypeEnum.FrostbiteFrenzy || game == GameTypeEnum.LaserShowdown) {
+        if (game == GameTypeEnum.FrostbiteShowdown || game == GameTypeEnum.LaserShowdown) {
             if (origin != null && step != null && size != null) count = 2;
-            else if (game == GameTypeEnum.FrostbiteFrenzy && yaml.isSet("bounds.max")) {
+            else if (game == GameTypeEnum.FrostbiteShowdown && yaml.isSet("bounds.max")) {
                 int spacing = yaml.getInt("replication.spacing", 256);
                 points.add(point(yaml.get("bounds.max")).add(new Vector(spacing, 0, spacing)));
             }

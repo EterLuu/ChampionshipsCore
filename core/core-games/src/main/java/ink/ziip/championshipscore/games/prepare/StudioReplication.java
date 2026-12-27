@@ -53,7 +53,7 @@ public final class StudioReplication {
                     TNTRun,
                     HotyCodyDusky,
                     LaserShowdown,
-                    FrostbiteFrenzy,
+                    FrostbiteShowdown,
                     BuildMart,
                     CraftingFeast,
                     IAmNotARobot ->
@@ -81,7 +81,7 @@ public final class StudioReplication {
 
     public int maxCount() {
         return switch (session.getGameType()) {
-            case LaserShowdown, FrostbiteFrenzy -> 4;
+            case LaserShowdown, FrostbiteShowdown -> 4;
             case IAmNotARobot -> VerificationCourse.MAX_LANES;
             case CraftingFeast, BuildMart -> 16;
             default -> 64;

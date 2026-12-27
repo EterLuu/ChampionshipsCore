@@ -109,7 +109,7 @@ class MessageConfigTest {
             var document = new YamlConfiguration();
             document.set("presentation.material-display.separator", "");
             document.set(
-                    "games.FrostbiteFrenzy.item-presentation.lore",
+                    "games.FrostbiteShowdown.item-presentation.lore",
                     List.of("%title%", "", "%description%"));
             config.loadFromConfiguration(document);
             assertEquals(2, MessageConfig.materialDisplayFormat().columns());
@@ -117,7 +117,7 @@ class MessageConfigTest {
             assertEquals("", MessageConfig.materialDisplayFormat().separator());
             assertEquals(
                     List.of("%title%", "", "%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);
-            document.set("games.FrostbiteFrenzy.item-presentation.lore", List.of());
+            document.set("games.FrostbiteShowdown.item-presentation.lore", List.of());
             config.loadFromConfiguration(document);
             assertEquals(List.of(), FrostbiteMessages.FROSTBITE_ITEM_LORE);
             config.loadFromConfiguration(new YamlConfiguration());
@@ -152,7 +152,7 @@ class MessageConfigTest {
                 assertSame(format, MessageConfig.materialDisplayFormat());
             }
             var document = new YamlConfiguration();
-            document.set("games.FrostbiteFrenzy.item-presentation.lore", List.of(42));
+            document.set("games.FrostbiteShowdown.item-presentation.lore", List.of(42));
             assertThrows(
                     IllegalArgumentException.class, () -> config.loadFromConfiguration(document));
             assertEquals(List.of("<muted>%description%"), FrostbiteMessages.FROSTBITE_ITEM_LORE);

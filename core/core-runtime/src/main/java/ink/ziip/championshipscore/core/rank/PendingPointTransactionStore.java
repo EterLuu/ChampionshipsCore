@@ -106,14 +106,15 @@ final class PendingPointTransactionStore {
             try {
                 UUID transactionId = UUID.fromString(key);
                 String path = "transactions." + key + ".";
-                var game = GameTypeEnum.valueOf(yaml.getString(path + "game", ""));
+                String storedGame = yaml.getString(path + "game", "");
+                var game = GameTypeEnum.fromStored(storedGame);
                 boolean legacy =
                         !yaml.contains(path + "run-id") && !yaml.contains(path + "test-run");
                 if (!legacy && !yaml.isBoolean(path + "test-run"))
                     throw new IllegalArgumentException("Missing test-run flag");
                 UUID runId =
                         legacy
-                                ? GameStatusEntry.legacyRunId(game.name())
+                                ? GameStatusEntry.legacyRunId(storedGame)
                                 : UUID.fromString(yaml.getString(path + "run-id", ""));
                 PlayerPointEntry entry =
                         PlayerPointEntry.builder()
@@ -356,7 +357,7 @@ final class PendingPointTransactionStore {
                 acknowledgements++;
             }
             case RENAME_AREA ->
-                    applyRename(GameTypeEnum.valueOf(in.readUTF()), in.readUTF(), in.readUTF());
+                    applyRename(GameTypeEnum.fromStored(in.readUTF()), in.readUTF(), in.readUTF());
             default -> throw new IOException("Unknown score WAL operation: " + operation);
         }
         if (in.available() != 0) throw new IOException("Trailing data in score WAL frame");
@@ -512,7 +513,7 @@ final class PendingPointTransactionStore {
                 .team(in.readUTF())
                 .rivalId(in.readInt())
                 .rival(in.readUTF())
-                .game(GameTypeEnum.valueOf(in.readUTF()))
+                .game(GameTypeEnum.fromStored(in.readUTF()))
                 .area(in.readUTF())
                 .round(in.readUTF())
                 .points(in.readDouble())

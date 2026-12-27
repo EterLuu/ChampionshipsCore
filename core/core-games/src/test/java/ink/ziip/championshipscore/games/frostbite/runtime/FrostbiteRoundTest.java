@@ -427,7 +427,7 @@ class FrostbiteRoundTest {
             }
             assertFalse(configuration.contains("points-per-kill"));
             assertFalse(configuration.contains("rank-points-per-player"));
-            var scoring = GamesConfig.defaults().frostbiteFrenzy().scoring();
+            var scoring = GamesConfig.defaults().frostbiteShowdown().scoring();
             assertEquals(6, scoring.kill());
             assertEquals(RANK_POINTS, scoring.rankPointsPerPlayer());
         }

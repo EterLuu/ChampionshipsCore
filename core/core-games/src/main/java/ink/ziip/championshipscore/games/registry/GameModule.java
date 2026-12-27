@@ -91,9 +91,9 @@ public final class GameModule<M extends ArenaSlotManager<?, ?>> implements GameR
     public static final GameModule<RiptideRushManager> RIPTIDE_RUSH =
             new GameModule<>(
                     GameTypeEnum.RiptideRush, RiptideRushManager.class, RiptideRushManager::new);
-    public static final GameModule<FrostbiteManager> FROSTBITE_FRENZY =
+    public static final GameModule<FrostbiteManager> FROSTBITE_SHOWDOWN =
             new GameModule<>(
-                    GameTypeEnum.FrostbiteFrenzy, FrostbiteManager.class, FrostbiteManager::new);
+                    GameTypeEnum.FrostbiteShowdown, FrostbiteManager.class, FrostbiteManager::new);
     public static final GameModule<LaserBoxManager> LASER_BOX =
             new GameModule<>(GameTypeEnum.LaserBox, LaserBoxManager.class, LaserBoxManager::new);
     public static final GameModule<SulfurSoccerManager> SULFUR_SOCCER =

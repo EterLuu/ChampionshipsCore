@@ -57,7 +57,7 @@ public final class SpectatorFocusResolver {
             case BattleBox,
                     ParkourTag,
                     LaserBox,
-                    FrostbiteFrenzy,
+                    FrostbiteShowdown,
                     LaserShowdown,
                     HotyCodyDusky,
                     CraftingFeast,

@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.spi.game;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,11 +42,11 @@ class GameTypeEnumTest {
                 "mine-hunt, MineHunt",
                 "minehunt, MineHunt",
                 "battle-box, BattleBox",
-                "FrostbiteShowdown, FrostbiteFrenzy",
-                "frostbite-showdown, FrostbiteFrenzy",
-                "FrostbiteFrenzy, FrostbiteFrenzy",
-                "frostbite-frenzy, FrostbiteFrenzy",
-                "frostbite, FrostbiteFrenzy",
+                "FrostbiteShowdown, FrostbiteShowdown",
+                "frostbite-showdown, FrostbiteShowdown",
+                "FrostbiteFrenzy, FrostbiteShowdown",
+                "frostbite-frenzy, FrostbiteShowdown",
+                "frostbite, FrostbiteShowdown",
                 "FrostbiteConquest, FrostbiteConquest",
                 "frostbite-conquest, FrostbiteConquest",
                 "PARKOUR_WARRIOR, ParkourWarrior",
@@ -62,6 +63,15 @@ class GameTypeEnumTest {
             })
     void parsesCanonicalNamesCaseInsensitively(String command, GameTypeEnum expected) {
         assertEquals(expected, GameTypeEnum.fromCommand(command), command);
+    }
+
+    @Test
+    void persistedNamesAreExactExceptForTheFormerFrostbiteName() {
+        for (var game : GameTypeEnum.values())
+            assertEquals(game, GameTypeEnum.fromStored(game.name()));
+        assertEquals(GameTypeEnum.FrostbiteShowdown, GameTypeEnum.fromStored("FrostbiteFrenzy"));
+        for (var name : new String[] {"", "frostbite-showdown", "frostbitefrenzy", "Frostbite"})
+            assertThrows(IllegalArgumentException.class, () -> GameTypeEnum.fromStored(name));
     }
 
     @ParameterizedTest(name = "{0} -> {1}")

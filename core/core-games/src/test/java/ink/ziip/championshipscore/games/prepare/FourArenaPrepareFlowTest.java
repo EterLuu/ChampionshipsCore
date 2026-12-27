@@ -133,7 +133,7 @@ class FourArenaPrepareFlowTest {
 
     private void create(GameTypeEnum game) throws Exception {
         config =
-                game == GameTypeEnum.FrostbiteFrenzy
+                game == GameTypeEnum.FrostbiteShowdown
                         ? new FrostbiteConfig(plugin, "map-a")
                         : new LaserShowdownConfig(plugin, "map-a");
         set(config, "configuration", new YamlConfiguration());
@@ -162,7 +162,7 @@ class FourArenaPrepareFlowTest {
                                     default -> throw new AssertionError(m.getName());
                                 });
         PrepareFlowDefinition flow =
-                game == GameTypeEnum.FrostbiteFrenzy
+                game == GameTypeEnum.FrostbiteShowdown
                         ? new FrostbitePrepareFlow()
                         : new LaserShowdownPrepareFlow();
         session = new PrepareSession(plugin, game, "map-a", target, flow);
@@ -208,7 +208,7 @@ class FourArenaPrepareFlowTest {
     @ParameterizedTest
     @EnumSource(
             value = GameTypeEnum.class,
-            names = {"FrostbiteFrenzy", "LaserShowdown"})
+            names = {"FrostbiteShowdown", "LaserShowdown"})
     void generatesThreePhysicalCopiesAndTranslatesGameplayPointsAndBoundaries(GameTypeEnum game)
             throws Exception {
         create(game);
@@ -299,7 +299,7 @@ class FourArenaPrepareFlowTest {
         assertEquals(new Vector(176, 0, 176), VectorConfig.read(saved.get("replication.step")));
         assertTrue(saved.getBoolean("replication.generated"));
         FourArenaConfig reloaded =
-                game == GameTypeEnum.FrostbiteFrenzy
+                game == GameTypeEnum.FrostbiteShowdown
                         ? new FrostbiteConfig(plugin, "map-a")
                         : new LaserShowdownConfig(plugin, "map-a");
         reloaded.loadFromConfiguration(saved);
@@ -310,7 +310,7 @@ class FourArenaPrepareFlowTest {
     @ParameterizedTest
     @EnumSource(
             value = GameTypeEnum.class,
-            names = {"FrostbiteFrenzy", "LaserShowdown"})
+            names = {"FrostbiteShowdown", "LaserShowdown"})
     void recapturingInvalidatesCopiesAndRegenerationClearsOnlyTheOldReplicas(GameTypeEnum game)
             throws Exception {
         create(game);
@@ -348,7 +348,7 @@ class FourArenaPrepareFlowTest {
     @ParameterizedTest
     @EnumSource(
             value = GameTypeEnum.class,
-            names = {"FrostbiteFrenzy", "LaserShowdown"})
+            names = {"FrostbiteShowdown", "LaserShowdown"})
     void missingTemplateWrongCountBusyMapAndDimensionMismatchCannotModifyTerrain(GameTypeEnum game)
             throws Exception {
         create(game);
@@ -370,7 +370,7 @@ class FourArenaPrepareFlowTest {
     @ParameterizedTest
     @EnumSource(
             value = GameTypeEnum.class,
-            names = {"FrostbiteFrenzy", "LaserShowdown"})
+            names = {"FrostbiteShowdown", "LaserShowdown"})
     void overlappingNewSourceIsProtectedFromOldReplicaCleanup(GameTypeEnum game) throws Exception {
         create(game);
         session.step("schematic").capture(session, player);
@@ -387,7 +387,7 @@ class FourArenaPrepareFlowTest {
     @ParameterizedTest
     @EnumSource(
             value = GameTypeEnum.class,
-            names = {"FrostbiteFrenzy", "LaserShowdown"})
+            names = {"FrostbiteShowdown", "LaserShowdown"})
     void failedPasteLeavesMapDirtyAndCannotPublishTheOldGeneratedRevision(GameTypeEnum game)
             throws Exception {
         create(game);
@@ -404,7 +404,7 @@ class FourArenaPrepareFlowTest {
     @ParameterizedTest
     @EnumSource(
             value = GameTypeEnum.class,
-            names = {"FrostbiteFrenzy", "LaserShowdown"})
+            names = {"FrostbiteShowdown", "LaserShowdown"})
     void prebuiltMapsRetainTheirPublishedStateAndCoordinatesUntilTemplateCapture(GameTypeEnum game)
             throws Exception {
         create(game);
@@ -446,7 +446,7 @@ class FourArenaPrepareFlowTest {
     @ParameterizedTest
     @EnumSource(
             value = GameTypeEnum.class,
-            names = {"LaserShowdown", "FrostbiteFrenzy"})
+            names = {"LaserShowdown", "FrostbiteShowdown"})
     void prebuiltPublishRequiresRealPointsButNeverCapturesOrPastes(GameTypeEnum game)
             throws Exception {
         create(game);
@@ -482,7 +482,7 @@ class FourArenaPrepareFlowTest {
     @ParameterizedTest
     @EnumSource(
             value = GameTypeEnum.class,
-            names = {"LaserShowdown", "FrostbiteFrenzy"})
+            names = {"LaserShowdown", "FrostbiteShowdown"})
     void inspectAndPreviewAreReadOnlyAndDistanceBounded(GameTypeEnum game) throws Exception {
         create(game);
         config.setArenaMin(worldEdit.selection[0]);

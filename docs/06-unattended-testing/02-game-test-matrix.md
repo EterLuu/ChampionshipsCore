@@ -83,7 +83,7 @@ npm run connect
 | AceRace | `acerace` / 多队实例 | sprint、跳跃、跑图、检查点视角 | 检查点、排名、重生、地图恢复 | COUNTDOWN、PROGRESS（检查点间）、END | 检查点/完成排名分、第二场路线恢复 | 可执行 profile；原生行为待验收 |
 | RiptideRush | `riptide` / 多队实例 | 阶段移动、sprint、跳跃 | 五阶段、木筏、离筏淘汰、落水规则 | PREPARATION、PROGRESS（木筏中）、END | 生存/前三名分、阶段结算、重连后回合状态 | 可执行 profile；原生行为待验收 |
 | FrostbiteConquest | `frostbite-conquest` / 多队实例 | 寻路至开放据点、分人拿补给、近身普攻与救援 | 据点领先、团队道具、失温淘汰 | PREPARATION、PROGRESS、END | 据点分、阶段与重生 | 可执行 profile |
-| FrostbiteFrenzy | `frostbite-showdown` / 多队实例 | 视角、使用物品、冻结周期观察 | 冻结/解冻、装备清理、死亡恢复 | PREPARATION、PROGRESS（冻结中）、END | 生存/淘汰分、靴子清理、轮间装备恢复 | 可执行 profile；原生行为待验收 |
+| FrostbiteShowdown | `frostbite-showdown` / 多队实例 | 视角、使用物品、冻结周期观察 | 冻结/解冻、装备清理、死亡恢复 | PREPARATION、PROGRESS（冻结中）、END | 生存/淘汰分、靴子清理、轮间装备恢复 | 可执行 profile；原生行为待验收 |
 | LaserBox | `laserbox` / 双队副本 | 视角、挥手左键射击、右键使用/瞄准 | 副本配对、射击、最多两名目标、复位 | PREPARATION（配对后）、PROGRESS（射击中）、END | 命中/淘汰分、两目标上限、第二场副本恢复 | 可执行 profile；原生行为待验收 |
 | SulfurSoccer | `sulfursoccer` / 决赛或双队 | 移动、sprint、跳跃、踢球与珍珠 | 试踢、开球、珍珠冷却、击球、得分/点球 | PREPARATION（试踢/开球）、PROGRESS、END | 进球、点球、胜负和珍珠冷却；第二场清理 | 可执行 profile；原生行为待验收 |
 
@@ -116,7 +116,7 @@ npm run connect
 | Dodgebolt | 本队半场 | 本队半场 | 存活者暂停并回原位，裁判恢复 | 暂停中存活者回暂停点，正常比赛死亡淘汰 | 已发放的弓，保留箭权 |
 | DragonEggCarnival | 队伍平台 | 队伍平台 | 等待原冷却或回平台 | 首死 5 秒、第二次 10 秒，每次增加 5 秒，上限 30 秒 | 生存模式、剑、弓、镐、护甲及已得水晶奖励 |
 | FrostbiteConquest | 队伍出生点 | 队伍出生点 | 保留冷却及终局返回限制 | 按本轮返回次数和冷却复活 | 队甲与地图 |
-| FrostbiteFrenzy | 队伍出生点 | 队伍出生点 | 各模式允许续玩 | 冻结时结算一次击杀，保留热量 | 头盔、护腿，不刷新保护 |
+| FrostbiteShowdown | 队伍出生点 | 队伍出生点 | 各模式允许续玩 | 冻结时结算一次击杀，保留热量 | 头盔、护腿，不刷新保护 |
 | HotyCodyDusky | 分盆出生点 | 原盆出生点 | 仅开赛时仍离线者排除，赛中掉线淘汰 | 边界救回或死亡淘汰 | 队甲、持鱼资格和原盆编号 |
 | IAmNotARobot | 自队赛道 | 当前房间 | 恢复当前房间 | 恢复当前房间 | 道具与操作权按房间恢复，不能跨队复制 |
 | LaserBox | 教学本道或本队出生点 | 本队出生点 | 正赛、教学分别续原冷却 | 验证正赛 80 tick 与教学独立等待 | 激光武器、弹药及队甲，教学禁跨对命中 |

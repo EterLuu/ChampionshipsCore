@@ -88,7 +88,7 @@ catalog:
       color: "#82ddf0"
       category: "<subtle>冻结 • 移动热点</subtle>"
       summary: "<muted>冻结对手，占领不断轮换的热点</muted>"
-    FrostbiteFrenzy:
+    FrostbiteShowdown:
       name: "霜冻决斗"
       english-name: "Frostbite Showdown"
       material: "BLUE_ICE"
@@ -1331,7 +1331,7 @@ studio:
         empty-arena: "激光乱斗第 %arg1% 个分区未设置重生点"
         invalid-spawns: "比赛时长必须为正数，第一场地必须设置 1 至 128 个重生点"
         spawn-outside: "重生点不在第一场地边界内：%arg1%"
-    FrostbiteFrenzy:
+    FrostbiteShowdown:
       step-saved:
         spectator: "<success>已设置观战出生点"
       validation:
@@ -2723,7 +2723,7 @@ games:
     hot-shot: "<accent>热弹弩"
     hot-shot-hint: "单发热弹，解冻落点 4 格内无遮挡的队友。"
 
-  FrostbiteFrenzy:
+  FrostbiteShowdown:
     item-presentation:
       lore:
         - "<muted>%description%"
@@ -3684,7 +3684,7 @@ logs:
         missing-requirements: "无法替换决赛场地颜色：比赛区、世界或决赛队伍缺失"
         unknown-color: "无法解析决赛队伍的 Minecraft 颜色方块"
         applied: "右队=%arg1%(%arg2%) 左队=%arg3%(%arg4%) 已替换比赛区和观战区内 %arg5% 个占位方块"
-    FrostbiteFrenzy:
+    FrostbiteShowdown:
       session:
         roster-tag: "参赛"
         invalid-roster: "霜冻决斗需要2–16支队伍，每队需要1–4人"

@@ -12,7 +12,7 @@
 | `POSTGRESQL` | `schema-postgresql.sql` | PostgreSQL 18，预建 `database.schema`，默认 `public`。用 `database.ssl-mode`、`database.ssl-root-cert` 配置 SSL |
 | `SQLITE` | `schema-sqlite.sql` | `database.sqlite-file` 默认 `state/championships.db`，单连接、WAL 模式，使用本地磁盘 |
 
-`DatabaseMigrationController` 按 `cc_schema_migrations` 顺序执行至 v24。三份基线、增量迁移和[四方言测试](02-testing.md#隔离数据库与消息服务)同步维护。
+`DatabaseMigrationController` 按 `cc_schema_migrations` 顺序执行至 v25。三份基线、增量迁移和[四方言测试](02-testing.md#隔离数据库与消息服务)同步维护。
 
 | 数据 | 持久化与约束 |
 | --- | --- |
@@ -20,6 +20,7 @@
 | 队伍 | v22 增加 `teams.entrantKind`，已有记录按 HUMAN 处理。账号类型不能依靠名称推断 |
 | 活动赛事 | v23 `event-finale-outcome` 增加可空 `cc_active_event.finaleJson`。`FinaleOutcome` 保存游戏、冠军队名、裁定方式和时间，读取旧记录时允许无结果 |
 | 正式赛投票池 | v24 `vote-pool-state` 新建 `cc_vote_pool`。唯一一行使用 `id=1`，`restricted` 表示是否限定范围，`gamesJson` 保存有序去重的计分游戏，`updatedAt` 记录写入时间 |
+| 霜冻决斗键名 | v25 `frostbite-showdown-name` 将积分、日常、地图登记和两处 `gamesJson` 中的旧名 `FrostbiteFrenzy` 改为 `FrostbiteShowdown`。已发布的地图清单和积分日志不改写，由 `GameTypeEnum.fromStored` 兼容读取 |
 | 决赛写入 | 准入时捕获赛事 ID，`EventStateStore.recordFinale` 按原赛事写入，禁止迟到结算覆盖替换后的赛事。测试和 DAILY 不写该裁定 |
 
 ## 先确定写入边界

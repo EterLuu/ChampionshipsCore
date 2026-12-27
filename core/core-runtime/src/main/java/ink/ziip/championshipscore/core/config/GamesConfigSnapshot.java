@@ -23,7 +23,7 @@ public record GamesConfigSnapshot(
         BuildMart buildMart,
         AceRace aceRace,
         RiptideRush riptideRush,
-        FrostbiteFrenzy frostbiteFrenzy,
+        FrostbiteShowdown frostbiteShowdown,
         FrostbiteConquest frostbiteConquest,
         LaserBox laserBox,
         CraftingFeast craftingFeast,
@@ -212,16 +212,17 @@ public record GamesConfigSnapshot(
 
     public record RiptideRush(RiptideRushRules rules, RiptideRushScoring scoring) {}
 
-    public record FrostbiteFrenzyRules(
+    public record FrostbiteShowdownRules(
             int defaultTimer, int freezeSeconds, int heatSeconds, int itemRespawnSeconds) {}
 
-    public record FrostbiteFrenzyScoring(int kill, List<Integer> rankPointsPerPlayer) {
-        public FrostbiteFrenzyScoring {
+    public record FrostbiteShowdownScoring(int kill, List<Integer> rankPointsPerPlayer) {
+        public FrostbiteShowdownScoring {
             rankPointsPerPlayer = List.copyOf(rankPointsPerPlayer);
         }
     }
 
-    public record FrostbiteFrenzy(FrostbiteFrenzyRules rules, FrostbiteFrenzyScoring scoring) {}
+    public record FrostbiteShowdown(
+            FrostbiteShowdownRules rules, FrostbiteShowdownScoring scoring) {}
 
     public record FrostbiteConquestRules(
             int roundLimitSeconds,

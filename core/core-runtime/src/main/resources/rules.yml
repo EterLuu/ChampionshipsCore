@@ -331,7 +331,7 @@ games:
         - "<highlight><bold>激流勇进 </bold><muted>•<primary> 积分规则"
         - "<primary>每有一人先于你出局，你获得 <accent>4分<primary>。"
         - "<primary>前三名另得 <accent>100/70/30分<primary>，同时出局并列。"
-  FrostbiteFrenzy:
+  FrostbiteShowdown:
     goal:
       - 各队成员分区乱斗，争取更多有效击杀。
     play:

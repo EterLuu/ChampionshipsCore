@@ -39,7 +39,7 @@ class TemplateModeWiringTest {
                         DragonEggCarnival,
                         Dodgebolt,
                         FrostbiteConquest,
-                        FrostbiteFrenzy,
+                        FrostbiteShowdown,
                         RiptideRush);
         assertEquals(10, shared.size());
         assertEquals(10, fresh.size());

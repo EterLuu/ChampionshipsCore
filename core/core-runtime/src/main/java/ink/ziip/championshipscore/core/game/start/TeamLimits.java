@@ -10,7 +10,7 @@ public final class TeamLimits {
         if (count >= 2 && count <= 16) return null;
         return switch (game) {
             case FrostbiteConquest -> MessageConfig.codeText("games.FrostbiteConquest.team-count");
-            case FrostbiteFrenzy ->
+            case FrostbiteShowdown ->
                     MessageConfig.codeText("games.common.start.rules.frostbite-team-count");
             default -> null;
         };
@@ -22,9 +22,9 @@ public final class TeamLimits {
                     size > 4
                             ? MessageConfig.codeText("games.FrostbiteConquest.team-size", name)
                             : null;
-            case FrostbiteFrenzy ->
+            case FrostbiteShowdown ->
                     size > 4
-                            ? MessageConfig.codeText("games.FrostbiteFrenzy.team-size", name)
+                            ? MessageConfig.codeText("games.FrostbiteShowdown.team-size", name)
                             : null;
             case SulfurSoccer ->
                     size > 4 ? MessageConfig.codeText("games.SulfurSoccer.team-size", name) : null;

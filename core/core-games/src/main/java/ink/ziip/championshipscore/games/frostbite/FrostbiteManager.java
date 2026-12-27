@@ -27,13 +27,13 @@ public final class FrostbiteManager
 
     @Override
     public void load() {
-        loadTemplateDefinitions(GameTypeEnum.FrostbiteFrenzy, this::registerExisting);
+        loadTemplateDefinitions(GameTypeEnum.FrostbiteShowdown, this::registerExisting);
     }
 
     private synchronized boolean registerExisting(String name) {
         if (areas.containsKey(name)) return false;
         var config = new FrostbiteConfig(plugin, name);
-        config.initializeActiveTemplate(GameTypeEnum.FrostbiteFrenzy);
+        config.initializeActiveTemplate(GameTypeEnum.FrostbiteShowdown);
         config.setAreaName(name);
         var area = createSlot(config);
         areas.put(name, area);
@@ -50,7 +50,7 @@ public final class FrostbiteManager
     protected boolean createAreaDraft(String name, String worldName) {
         if (areas.containsKey(name)) return false;
         var config = new FrostbiteConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.FrostbiteFrenzy, config, worldName)) return false;
+        if (!createTemplateDraft(GameTypeEnum.FrostbiteShowdown, config, worldName)) return false;
         config.setAreaName(name);
         areas.put(name, createSlot(config));
         return true;
@@ -78,7 +78,7 @@ public final class FrostbiteManager
     public ArenaSlot<FrostbiteConfig> createSlot(FrostbiteConfig config) {
         return new ArenaSlot<>(
                 plugin,
-                GameTypeEnum.FrostbiteFrenzy,
+                GameTypeEnum.FrostbiteShowdown,
                 config,
                 0,
                 FrostbiteManager::layout,
@@ -107,9 +107,10 @@ public final class FrostbiteManager
                                                         || t.getMembers().size() > 4)) {
                     log(
                             Level.WARNING,
-                            MessageConfig.logText("logs.games.FrostbiteFrenzy.session.roster-tag"),
                             MessageConfig.logText(
-                                    "logs.games.FrostbiteFrenzy.session.invalid-roster"));
+                                    "logs.games.FrostbiteShowdown.session.roster-tag"),
+                            MessageConfig.logText(
+                                    "logs.games.FrostbiteShowdown.session.invalid-roster"));
                     return false;
                 }
                 return true;

@@ -82,7 +82,7 @@ world:
 | 模式 | 默认游戏 |
 | --- | --- |
 | `NON_CONSUMABLE` | AceRace、ParkourWarrior、ParkourTag、LaserBox、LaserShowdown、HotyCodyDusky、SulfurSoccer、CraftingFeast、IAmNotARobot、BattleBox |
-| `CONSUMABLE` | SkyWars、SkyBlockle、DragonEggCarnival、Dodgebolt、FrostbiteConquest、FrostbiteFrenzy、RiptideRush、TNTRun、BuildMart、TGTTOS |
+| `CONSUMABLE` | SkyWars、SkyBlockle、DragonEggCarnival、Dodgebolt、FrostbiteConquest、FrostbiteShowdown、RiptideRush、TNTRun、BuildMart、TGTTOS |
 
 - `TemplateRuntimeService` 为非消耗型按需共享 `inst_<game-slug>_<map-slug>_r<rev>`，`autoSave=false`。教学模板 `riptiderush/_introduction` 也按非消耗型管理。占用期间发布只登记 `pendingRevision`，最后一次释放并回收旧世界后应用最新请求。赛道相同的 AceRace、ParkourWarrior 可并发开局。`CountdownBlockDisappearance` 按查看者用 `sendBlockChanges` 显示或清除倒计时门，离场时撤销该连接的虚拟方块，不能改动另一局的起跑门。
 - 消耗型使用独立的 `run_<游戏>_<短标识>` 世界。发布或回滚时淘汰备用克隆，进行中的比赛保留原克隆。`EphemeralWorldClone` 异步暂存，启用写时复制时可先硬链接区域文件，跨设备或不支持链接时复制。挂载前拆开写入可能触及的链接，关闭自动保存也不能让 Paper 写入模板。释放时核实世界对象和目录归属，主线程以 `save=false` 卸载，成功后在后台删除。
@@ -114,7 +114,7 @@ world:
 
 多轮空间网格按赛程布置地图。局内 `PartitionedGridVenue` 在本轮地图内部按队数选区。前者改变运行坐标偏移，后者只影响活动落点、边界、机制与旁观目的地。`--arena 2,4` 不会选中赛程网格的第二、第四张地图。
 
-`ScheduleWorlds` 在正式赛准备时固定各轮地图，跨轮和结算期继续持有挂载。多轮全部使用已发布的消耗型模板时，TGTTOS、TNTRun、SkyWars、SkyBlockle 按轮组合，重复地图也能独占一格。FrostbiteConquest、FrostbiteFrenzy、RiptideRush 选中多个不同模板时也可组合。轮间在同一世界内传送，避免重复切换维度。
+`ScheduleWorlds` 在正式赛准备时固定各轮地图，跨轮和结算期继续持有挂载。多轮全部使用已发布的消耗型模板时，TGTTOS、TNTRun、SkyWars、SkyBlockle 按轮组合，重复地图也能独占一格。FrostbiteConquest、FrostbiteShowdown、RiptideRush 选中多个不同模板时也可组合。轮间在同一世界内传送，避免重复切换维度。
 
 1. `TemplateGeometry` 识别根维度、`DIM1` 和 `DIM-1`，拒绝链接目录。按实际地形文件确定区域基准。`AnvilGridComposer` 用纯 Java 处理 Paper 26.3 的 Anvil 数据，每行 3 列，格原点间隔 8 个 region，即 4,096 格。
 2. `AnvilRegion` 按扇区索引和实际数据长度读取区块，允许最后一个区块末扇区未补齐，不能接受截断的有效载荷。`AnvilNbtCodec` 同步平移区块、实体、方块实体等坐标，保持格内相对位置。

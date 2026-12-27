@@ -21,7 +21,7 @@ public enum GameTypeEnum {
     Dodgebolt,
     AceRace,
     RiptideRush,
-    FrostbiteFrenzy(Layout.SUB_ARENAS),
+    FrostbiteShowdown(Layout.SUB_ARENAS),
     FrostbiteConquest,
     LaserBox(Layout.PAIRED_COPIES),
     SulfurSoccer,
@@ -34,6 +34,9 @@ public enum GameTypeEnum {
     }
 
     public static final int ROBOT_TRACKS = 4;
+
+    /** Former name still present in published templates, score journals and older installations. */
+    public static final String LEGACY_FROSTBITE_SHOWDOWN = "FrostbiteFrenzy";
 
     private enum Layout {
         SINGLE,
@@ -64,7 +67,7 @@ public enum GameTypeEnum {
         return switch (this) {
             case LaserShowdown -> "lasershowdown";
             case RiptideRush -> "riptide";
-            case FrostbiteFrenzy -> "frostbite-showdown";
+            case FrostbiteShowdown -> "frostbite-showdown";
             case FrostbiteConquest -> "frostbite-conquest";
             default -> name().toLowerCase(Locale.ROOT);
         };
@@ -80,12 +83,19 @@ public enum GameTypeEnum {
      */
     public static @Nullable GameTypeEnum fromCommand(@NotNull String raw) {
         String normalized = normalize(raw);
-        if (normalized.equals("frostbite")) return FrostbiteFrenzy;
+        if (normalized.equals("frostbite")
+                || normalized.equals(normalize(LEGACY_FROSTBITE_SHOWDOWN)))
+            return FrostbiteShowdown;
         for (GameTypeEnum game : values()) {
             if (normalize(game.commandName()).equals(normalized)
                     || normalize(game.name()).equals(normalized)) return game;
         }
         return null;
+    }
+
+    /** Strictly resolves an exact persisted enum name, accepting the former name. */
+    public static @NotNull GameTypeEnum fromStored(@NotNull String name) {
+        return LEGACY_FROSTBITE_SHOWDOWN.equals(name) ? FrostbiteShowdown : valueOf(name);
     }
 
     private static @NotNull String normalize(@NotNull String value) {

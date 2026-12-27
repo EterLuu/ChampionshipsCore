@@ -159,7 +159,7 @@ public class PrepareSessionManager extends BaseManager
         flows.put(GameTypeEnum.AceRace, new AceRacePrepareFlow());
         flows.put(GameTypeEnum.RiptideRush, new RiptideRushPrepareFlow());
         flows.put(GameTypeEnum.FrostbiteConquest, new ConquestPrepareFlow());
-        flows.put(GameTypeEnum.FrostbiteFrenzy, new FrostbitePrepareFlow());
+        flows.put(GameTypeEnum.FrostbiteShowdown, new FrostbitePrepareFlow());
         flows.put(GameTypeEnum.LaserBox, new LaserBoxPrepareFlow());
         listener = new PrepareListener(plugin, this);
         listener.register();

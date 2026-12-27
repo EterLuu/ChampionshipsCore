@@ -32,7 +32,7 @@ public record MapTemplateId(GameTypeEnum game, String map) {
     public static String gameDirectory(GameTypeEnum game) {
         return switch (game) {
             case DragonEggCarnival -> "decarnival";
-            case FrostbiteFrenzy -> "frostbite-showdown";
+            case FrostbiteShowdown -> "frostbite-showdown";
             case FrostbiteConquest -> "frostbite-conquest";
             case Bingo -> throw new IllegalArgumentException("Bingo owns its dimensions");
             default -> game.name().toLowerCase(Locale.ROOT);

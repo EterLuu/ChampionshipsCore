@@ -191,7 +191,8 @@ final class ScheduleWorlds implements AutoCloseable {
         static RoundReset forGame(GameTypeEnum game) {
             return switch (game) {
                 case TGTTOS, TNTRun, SkyWars, SkyBlockle -> GRID_CELL;
-                case RiptideRush, FrostbiteConquest, FrostbiteFrenzy, BuildMart -> REBUILD_IN_PLACE;
+                case RiptideRush, FrostbiteConquest, FrostbiteShowdown, BuildMart ->
+                        REBUILD_IN_PLACE;
                 case HotyCodyDusky,
                         LaserShowdown,
                         ParkourTag,

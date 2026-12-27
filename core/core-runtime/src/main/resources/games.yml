@@ -329,7 +329,7 @@ games:
     scoring:
       elimination-step: 4
       placement-bonuses: [100, 70, 30]
-  FrostbiteFrenzy:
+  FrostbiteShowdown:
     enabled: true
     formal-maps: []
     leaderboard-sync: false

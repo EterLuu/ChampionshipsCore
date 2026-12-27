@@ -545,7 +545,7 @@ final class TemplateEditorTarget implements StudioTarget {
             case CraftingFeast -> new CraftingFeastConfig(plugin, name);
             case DragonEggCarnival -> new DragonEggCarnivalConfig(plugin, name);
             case Dodgebolt -> new DodgeboltConfig(plugin, name);
-            case FrostbiteFrenzy -> new FrostbiteConfig(plugin, name);
+            case FrostbiteShowdown -> new FrostbiteConfig(plugin, name);
             case FrostbiteConquest -> new ConquestConfig(plugin, name);
             case HotyCodyDusky -> new HotyCodyDuskyConfig(plugin, name);
             case IAmNotARobot -> new RobotConfig(plugin, name);

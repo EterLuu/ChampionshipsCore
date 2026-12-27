@@ -98,7 +98,7 @@ public record MapTemplateManifest(
                         : null;
         return new MapTemplateManifest(
                 yaml.getInt(ConfigUpgrade.VERSION),
-                GameTypeEnum.valueOf(yaml.getString("game")),
+                GameTypeEnum.fromStored(yaml.getString("game", "")),
                 yaml.getString("map"),
                 TemplateConsumptionMode.valueOf(yaml.getString("consumption-mode")),
                 World.Environment.valueOf(yaml.getString("environment")),

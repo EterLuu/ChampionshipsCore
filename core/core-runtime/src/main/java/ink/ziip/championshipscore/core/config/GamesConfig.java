@@ -146,7 +146,7 @@ public final class GamesConfig extends BaseConfigurationFile {
                 readBuildMart(new Reader(yaml, GameTypeEnum.BuildMart)),
                 readAceRace(new Reader(yaml, GameTypeEnum.AceRace)),
                 readRiptideRush(new Reader(yaml, GameTypeEnum.RiptideRush)),
-                readFrostbiteFrenzy(new Reader(yaml, GameTypeEnum.FrostbiteFrenzy)),
+                readFrostbiteShowdown(new Reader(yaml, GameTypeEnum.FrostbiteShowdown)),
                 readFrostbiteConquest(new Reader(yaml, GameTypeEnum.FrostbiteConquest)),
                 readLaserBox(new Reader(yaml, GameTypeEnum.LaserBox)),
                 readCraftingFeast(new Reader(yaml, GameTypeEnum.CraftingFeast)),
@@ -381,14 +381,14 @@ public final class GamesConfig extends BaseConfigurationFile {
                         r.points("scoring.placement-bonuses")));
     }
 
-    private static FrostbiteFrenzy readFrostbiteFrenzy(Reader r) {
-        return new FrostbiteFrenzy(
-                new FrostbiteFrenzyRules(
+    private static FrostbiteShowdown readFrostbiteShowdown(Reader r) {
+        return new FrostbiteShowdown(
+                new FrostbiteShowdownRules(
                         r.positive("rules.default-timer"),
                         r.positive("rules.freeze-seconds"),
                         r.positive("rules.heat-seconds"),
                         r.positive("rules.item-respawn-seconds")),
-                new FrostbiteFrenzyScoring(
+                new FrostbiteShowdownScoring(
                         r.nonNegative("scoring.kill"), r.points("scoring.rank-points-per-player")));
     }
 

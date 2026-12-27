@@ -31,7 +31,7 @@ class MapTemplateIdTest {
                         DragonEggCarnival,
                         Dodgebolt,
                         FrostbiteConquest,
-                        FrostbiteFrenzy,
+                        FrostbiteShowdown,
                         RiptideRush,
                         TNTRun,
                         BuildMart,

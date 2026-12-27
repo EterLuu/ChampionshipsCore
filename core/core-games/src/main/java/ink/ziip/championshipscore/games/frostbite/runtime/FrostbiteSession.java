@@ -141,7 +141,8 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             config.validate();
             int roundIndex =
                     slot.isFormalEventRun()
-                            ? plugin.getScheduleManager().roundNumber(GameTypeEnum.FrostbiteFrenzy)
+                            ? plugin.getScheduleManager()
+                                            .roundNumber(GameTypeEnum.FrostbiteShowdown)
                                     - 1
                             : 0;
             var ordered =
@@ -186,7 +187,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                                                 "%freeze%",
                                                 Integer.toString(
                                                         config.games()
-                                                                .frostbiteFrenzy()
+                                                                .frostbiteShowdown()
                                                                 .rules()
                                                                 .freezeSeconds()))));
             }
@@ -201,7 +202,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         } catch (RuntimeException failure) {
             slot.log(
                     Level.SEVERE,
-                    MessageConfig.logText("logs.games.FrostbiteFrenzy.session.preparation-tag"),
+                    MessageConfig.logText("logs.games.FrostbiteShowdown.session.preparation-tag"),
                     failure.getMessage());
             abortAndReset();
         }
@@ -214,7 +215,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                         id ->
                                 round.heat(
                                         id,
-                                        config.games().frostbiteFrenzy().rules().heatSeconds()
+                                        config.games().frostbiteShowdown().rules().heatSeconds()
                                                 * 20));
         eachGameTick(1L, this::tickRound);
         roundClock()
@@ -319,7 +320,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                                                     "%campfire%",
                                                     abilities().camp(id) != null
                                                             ? MessageConfig.codeText(
-                                                                    "games.FrostbiteFrenzy.campfire-return-pending")
+                                                                    "games.FrostbiteShowdown.campfire-return-pending")
                                                             : "")));
                 } else {
                     abilities().collect(p);
@@ -336,7 +337,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                                                         "%heated%",
                                                         round.heated(id, tick)
                                                                 ? MessageConfig.codeText(
-                                                                        "games.FrostbiteFrenzy.warmth-active")
+                                                                        "games.FrostbiteShowdown.warmth-active")
                                                                 : "")));
                 }
             }
@@ -403,7 +404,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         if (killer == null && victimPlayer != null) {
             audience.message(
                     MessageConfig.codeText(
-                            "games.FrostbiteFrenzy.environment-death",
+                            "games.FrostbiteShowdown.environment-death",
                             CoreMessages.formatPlayerName(plugin, victimPlayer)));
         }
         abilities().removeOwnedProps(victim);
@@ -411,13 +412,13 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         clearCombat(victimPlayer);
         String killerLabel =
                 killer == null
-                        ? MessageConfig.codeText("games.FrostbiteFrenzy.death-sub-env")
+                        ? MessageConfig.codeText("games.FrostbiteShowdown.death-sub-env")
                         : MessageConfig.codeText(
-                                "games.FrostbiteFrenzy.death-sub-killer",
+                                "games.FrostbiteShowdown.death-sub-killer",
                                 CoreMessages.formatPlayerName(plugin, killer));
         victimPlayer.sendTitle(
                 LegacyText.translateColorCodes(
-                        MessageConfig.codeText("games.FrostbiteFrenzy.death-title")),
+                        MessageConfig.codeText("games.FrostbiteShowdown.death-title")),
                 LegacyText.translateColorCodes(killerLabel),
                 0,
                 30,
@@ -432,7 +433,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
 
     private void awardKill(UUID killer, UUID victim) {
         if (killer == null) return;
-        addPlayerPoints(killer, config.games().frostbiteFrenzy().scoring().kill());
+        addPlayerPoints(killer, config.games().frostbiteShowdown().scoring().kill());
         Player victimPlayer = Bukkit.getPlayer(victim);
         String victimName =
                 victimPlayer == null
@@ -535,7 +536,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         }
         if (selected == null)
             throw new IllegalStateException(
-                    MessageConfig.codeText("games.FrostbiteFrenzy.no-safe-spawn"));
+                    MessageConfig.codeText("games.FrostbiteShowdown.no-safe-spawn"));
         Location destination = selected.clone();
         if (reserved != null) reserved.add(selected.toVector().toBlockVector());
         var equipped = new java.util.concurrent.atomic.AtomicBoolean();
@@ -563,7 +564,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         if (heat)
             round.heat(
                     p.getUniqueId(),
-                    tick + config.games().frostbiteFrenzy().rules().heatSeconds() * 20);
+                    tick + config.games().frostbiteShowdown().rules().heatSeconds() * 20);
         equipTeamArmor(p);
         updateHeatState(p);
         if (heat) announceRespawn(p);
@@ -692,7 +693,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             awardKill(killer, id);
         }
         stopRuntime();
-        round.rankingRewards(config.games().frostbiteFrenzy().scoring().rankPointsPerPlayer())
+        round.rankingRewards(config.games().frostbiteShowdown().scoring().rankPointsPerPlayer())
                 .forEach(
                         (id, points) -> {
                             if (points > 0) addPlayerPoints(id, points);
@@ -783,7 +784,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         UUID killer = round.disconnect(id);
         if (frozen) {
             awardKill(killer, id);
-            round.heat(id, tick + config.games().frostbiteFrenzy().rules().heatSeconds() * 20);
+            round.heat(id, tick + config.games().frostbiteShowdown().rules().heatSeconds() * 20);
         }
         cleanupPlayer(id);
     }

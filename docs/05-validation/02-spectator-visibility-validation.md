@@ -22,7 +22,7 @@
 | Dodgebolt | 淘汰、新回合恢复、箭和裁判操作 |
 | AceRace | 检查点、完赛、开场/距离/冲刺显隐与描边 |
 | RiptideRush | 数学、踩色、节奏、碰撞、坠落和增益 |
-| FrostbiteFrenzy | 冻结/失温、补给、发射者资格和复活 |
+| FrostbiteShowdown | 冻结/失温、补给、发射者资格和复活 |
 | FrostbiteConquest | 占点资格、争夺与计分、失温及返场、重连和轮间清理 |
 | LaserBox | 正赛和教学分别验证冷却。多对共用四道时检查跨对命中、占位、单对退出与重新准入 |
 | SulfurSoccer | 试踢、暂停、珍珠延迟补充、点球和断线 |

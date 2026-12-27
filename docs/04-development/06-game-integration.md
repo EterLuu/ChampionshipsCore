@@ -23,7 +23,7 @@
 | `Dodgebolt` | `dodgebolt` | 决赛 | 否 | 决赛 | 无 | `DodgeboltManager`、`DodgeboltSession`。多局累计胜场，胜方展示后结算 |
 | `AceRace` | `acerace` | 多队 | 否 | 按序 | 有 | `AceRaceManager`、`AceRaceSession`。同图副本独立计圈、跳板和显隐，日常可单人 |
 | `RiptideRush` | `riptide` | 多队 | 否 | 循环三轮 | 无 | `RiptideRushManager`、`RiptideRushSession`。按赛程和轮次接管预建赛道，连续过段 |
-| `FrostbiteFrenzy` | `frostbite-showdown` | 多队 | 是 | 循环三轮 | 无 | `FrostbiteManager`、`FrostbiteSession`。按轮次交叉分席，各区共用结果 |
+| `FrostbiteShowdown` | `frostbite-showdown` | 多队 | 是 | 循环三轮 | 无 | `FrostbiteManager`、`FrostbiteSession`。按轮次交叉分席，各区共用结果 |
 | `FrostbiteConquest` | `frostbite-conquest` | 多队 | 否 | 循环三轮 | 无 | `ConquestManager`、`ConquestSession`。2 至 16 队，每队至多四个登记席位 |
 | `LaserBox` | `laserbox` | 双队副本 | 否 | 配对 | 无 | `LaserBoxManager`、`LaserBoxSession`。赛程内保留选择，换副本仍可读取 |
 | `SulfurSoccer` | `sulfursoccer` | 决赛 | 否 | 决赛 | 无 | `SulfurSoccerManager`、`SulfurSoccerSession`。每队一至四人，按冠军判定推进 |
@@ -56,7 +56,7 @@
 | `Dodgebolt` | `DodgeboltManager`、`DodgeboltSlot` | `SingleArenaVenue` / `NONE` | `MultiBoutMatchFlow` | `DodgeboltSession`、`DodgeboltEvents` | `DodgeboltSidebar`，局号、双方胜场 |
 | `AceRace` | `AceRaceManager`、`ArenaSlot` | `MultiplexedTrackVenue` / `NONE` | `SingleBoutFlow` | `AceRaceSession`、`AceRaceEvents` | `AceRaceSidebar`，圈速、检查点 |
 | `RiptideRush` | `RiptideRushManager`、`RiptideRushSlot` | `ProceduralCourseVenue` / `NONE` | `MultiBoutMatchFlow` | `RiptideRushSession`、`RiptideRushEvents`、`RiptideIntroductionSession` | `RiptideRushSidebar`，进度、存活、挑战 |
-| `FrostbiteFrenzy` | `FrostbiteManager`、`ArenaSlot` | `PartitionedGridVenue` / `PARTITIONED_GRID` | `SingleBoutFlow` | `FrostbiteSession`、`FrostbiteEvents` | `FrostbiteSidebar`，击杀、冻结状态 |
+| `FrostbiteShowdown` | `FrostbiteManager`、`ArenaSlot` | `PartitionedGridVenue` / `PARTITIONED_GRID` | `SingleBoutFlow` | `FrostbiteSession`、`FrostbiteEvents` | `FrostbiteSidebar`，击杀、冻结状态 |
 | `FrostbiteConquest` | `ConquestManager`、`ArenaSlot` | `SingleArenaVenue` / `NONE` | `SingleBoutFlow` | `ConquestSession`、`ConquestEvents` | `ConquestSidebar`，分数、状态、轮号 |
 | `LaserBox` | `LaserBoxManager`、`ArenaSlot` | `PairedCopyVenue` / `NONE` | `PairedDuelBoutFlow` | `LaserBoxSession`、`LaserBoxEvents`、`LaserBoxIntroductionSession` | `LaserBoxSidebar`，双方进度、击杀 |
 | `SulfurSoccer` | `SulfurSoccerManager`、`SulfurSoccerSlot` | `SingleArenaVenue` / `NONE` | `MultiBoutMatchFlow` | `SulfurSoccerSession`、`SulfurSoccerEvents` | `SulfurSoccerSidebar`，进球数、目标和状态 |
@@ -248,7 +248,7 @@ public final class ExampleSidebar {
 表中队数仅用于计算，仍要满足各游戏准入条件。四种网格玩法分别处理同队拆分和跨队余数。
 
 - `LaserShowdown` 的 `LaserArenaAssignments` 在每队分配前打乱池顺序，再按已用席位升序稳定排序。先让队员各进不同区，用完一轮再循环，最终区间总人数差不超过 1。`AUTO` 跳过无出生点区，`ALL` 或显式选中空区时拒绝。`DAILY` 随机选一个可玩区。
-- `FrostbiteFrenzy` 先由 `FrostbiteSession` 按队伍 ID 排序，正式赛轮号减一，其他模式取 0。`FrostbiteRound` 按 UUID 确定队内序号。有未满员队伍时，按轮次轮转队内次序，跨队连续循环分席，保证每区至少有两队。满员时，队、成员和轮次均从 0 起，`multiply` 是 GF(4) 乘法，`^` 是异或。K 为 1、2、4 时取 `(member ^ multiply(team % 4, round)) % K`。K 为 3 时取 `((member ^ multiply(team % 4, round)) + team) % K`，按队轮转多出的一席，再查选区列表取物理编号。12 支四人队在算法支持的四个轮次索引中均为 `16+16+16`，正式赛仍循环三轮。
+- `FrostbiteShowdown` 先由 `FrostbiteSession` 按队伍 ID 排序，正式赛轮号减一，其他模式取 0。`FrostbiteRound` 按 UUID 确定队内序号。有未满员队伍时，按轮次轮转队内次序，跨队连续循环分席，保证每区至少有两队。满员时，队、成员和轮次均从 0 起，`multiply` 是 GF(4) 乘法，`^` 是异或。K 为 1、2、4 时取 `(member ^ multiply(team % 4, round)) % K`。K 为 3 时取 `((member ^ multiply(team % 4, round)) + team) % K`，按队轮转多出的一席，再查选区列表取物理编号。12 支四人队在算法支持的四个轮次索引中均为 `16+16+16`，正式赛仍循环三轮。
 - `HotyCodyDusky` 在缩放后由 `CodyWave.allocate` 用 `StartAllocation.spread` 按 `(team + member) % K` 分盆。先限制盆数不超过人数的一半，若有盆不足两人，逐次缩短列表前缀重算，最少保留一盆。即使 `all` 也只把实际分到人的盆写入会话，保证有追逐对手。
 - `TNTRun` 的 `assignSpawns()` 沿启用塔楼轮流发放出生点。队间延续偏移，累计人数恰好整除塔数时额外轮转一塔，避免每队首席总在同一塔。
 

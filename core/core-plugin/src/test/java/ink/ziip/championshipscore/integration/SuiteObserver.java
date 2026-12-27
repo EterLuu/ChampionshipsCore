@@ -686,7 +686,7 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
                             target.damage(3, attacker);
                             if (target.getHealth() >= hp) continue;
                         }
-                        case FrostbiteFrenzy -> {
+                        case FrostbiteShowdown -> {
                             var game = area.activeSession();
                             try {
                                 var method =

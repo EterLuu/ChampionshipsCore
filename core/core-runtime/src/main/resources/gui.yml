@@ -206,7 +206,7 @@ map-editor:
           items:
             save-template: { title: "<primary>保存第一场地模板与边界", lore: ["<muted>用 WorldEdit 选取完整主场地，记录为生成副本的源区"] }
             stamp: { title: "<primary>自动复制为四个比赛场地", lore: ["<muted>保留主场地，按模板布局同步其余三个场地"] }
-    FrostbiteFrenzy:
+    FrostbiteShowdown:
       menus:
         prepare:
           items:

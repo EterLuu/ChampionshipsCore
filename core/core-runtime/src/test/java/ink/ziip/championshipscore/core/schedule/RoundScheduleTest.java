@@ -141,7 +141,7 @@ class RoundScheduleTest {
         var maps = List.of("A", "B");
         for (var game :
                 List.of(
-                        GameTypeEnum.FrostbiteFrenzy,
+                        GameTypeEnum.FrostbiteShowdown,
                         GameTypeEnum.FrostbiteConquest,
                         GameTypeEnum.RiptideRush,
                         GameTypeEnum.HotyCodyDusky))

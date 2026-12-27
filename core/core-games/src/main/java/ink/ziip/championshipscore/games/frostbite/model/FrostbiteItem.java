@@ -8,64 +8,64 @@ import org.bukkit.Material;
 public enum FrostbiteItem {
     AVALANCHE(
             Material.SNOWBALL,
-            "games.FrostbiteFrenzy.item-fallbacks.avalanche.title",
-            "games.FrostbiteFrenzy.item-fallbacks.avalanche.description"),
+            "games.FrostbiteShowdown.item-fallbacks.avalanche.title",
+            "games.FrostbiteShowdown.item-fallbacks.avalanche.description"),
     AXE(
             Material.IRON_AXE,
-            "games.FrostbiteFrenzy.item-fallbacks.axe.title",
-            "games.FrostbiteFrenzy.item-fallbacks.axe.description"),
+            "games.FrostbiteShowdown.item-fallbacks.axe.title",
+            "games.FrostbiteShowdown.item-fallbacks.axe.description"),
     BLAZE(
             Material.CAMPFIRE,
-            "games.FrostbiteFrenzy.item-fallbacks.blaze.title",
-            "games.FrostbiteFrenzy.item-fallbacks.blaze.description"),
+            "games.FrostbiteShowdown.item-fallbacks.blaze.title",
+            "games.FrostbiteShowdown.item-fallbacks.blaze.description"),
     BOW(
             Material.BOW,
-            "games.FrostbiteFrenzy.item-fallbacks.bow.title",
-            "games.FrostbiteFrenzy.item-fallbacks.bow.description"),
+            "games.FrostbiteShowdown.item-fallbacks.bow.title",
+            "games.FrostbiteShowdown.item-fallbacks.bow.description"),
     BEACON(
             Material.MAGMA_BLOCK,
-            "games.FrostbiteFrenzy.item-fallbacks.beacon.title",
-            "games.FrostbiteFrenzy.item-fallbacks.beacon.description"),
+            "games.FrostbiteShowdown.item-fallbacks.beacon.title",
+            "games.FrostbiteShowdown.item-fallbacks.beacon.description"),
     EXPLOSION(
             Material.TNT,
-            "games.FrostbiteFrenzy.item-fallbacks.explosion.title",
-            "games.FrostbiteFrenzy.item-fallbacks.explosion.description"),
+            "games.FrostbiteShowdown.item-fallbacks.explosion.title",
+            "games.FrostbiteShowdown.item-fallbacks.explosion.description"),
     GLOW(
             Material.GLOW_INK_SAC,
-            "games.FrostbiteFrenzy.item-fallbacks.glow.title",
-            "games.FrostbiteFrenzy.item-fallbacks.glow.description"),
+            "games.FrostbiteShowdown.item-fallbacks.glow.title",
+            "games.FrostbiteShowdown.item-fallbacks.glow.description"),
     HOT_ROD(
             Material.BLAZE_ROD,
-            "games.FrostbiteFrenzy.item-fallbacks.hot-rod.title",
-            "games.FrostbiteFrenzy.item-fallbacks.hot-rod.description"),
+            "games.FrostbiteShowdown.item-fallbacks.hot-rod.title",
+            "games.FrostbiteShowdown.item-fallbacks.hot-rod.description"),
     ICICLE(
             Material.PRISMARINE_SHARD,
-            "games.FrostbiteFrenzy.item-fallbacks.icicle.title",
-            "games.FrostbiteFrenzy.item-fallbacks.icicle.description"),
+            "games.FrostbiteShowdown.item-fallbacks.icicle.title",
+            "games.FrostbiteShowdown.item-fallbacks.icicle.description"),
     INVIS(
             Material.FERMENTED_SPIDER_EYE,
-            "games.FrostbiteFrenzy.item-fallbacks.invis.title",
-            "games.FrostbiteFrenzy.item-fallbacks.invis.description"),
+            "games.FrostbiteShowdown.item-fallbacks.invis.title",
+            "games.FrostbiteShowdown.item-fallbacks.invis.description"),
     MYSTERY(
             Material.ENDER_CHEST,
-            "games.FrostbiteFrenzy.item-fallbacks.mystery.title",
-            "games.FrostbiteFrenzy.item-fallbacks.mystery.description"),
+            "games.FrostbiteShowdown.item-fallbacks.mystery.title",
+            "games.FrostbiteShowdown.item-fallbacks.mystery.description"),
     PHOENIX(
             Material.TOTEM_OF_UNDYING,
-            "games.FrostbiteFrenzy.item-fallbacks.phoenix.title",
-            "games.FrostbiteFrenzy.item-fallbacks.phoenix.description"),
+            "games.FrostbiteShowdown.item-fallbacks.phoenix.title",
+            "games.FrostbiteShowdown.item-fallbacks.phoenix.description"),
     SPEED(
             Material.SUGAR,
-            "games.FrostbiteFrenzy.item-fallbacks.speed.title",
-            "games.FrostbiteFrenzy.item-fallbacks.speed.description"),
+            "games.FrostbiteShowdown.item-fallbacks.speed.title",
+            "games.FrostbiteShowdown.item-fallbacks.speed.description"),
     FROST_TRAP(
             Material.BLUE_ICE,
-            "games.FrostbiteFrenzy.item-fallbacks.frost-trap.title",
-            "games.FrostbiteFrenzy.item-fallbacks.frost-trap.description"),
+            "games.FrostbiteShowdown.item-fallbacks.frost-trap.title",
+            "games.FrostbiteShowdown.item-fallbacks.frost-trap.description"),
     WHOABALL(
             Material.SNOWBALL,
-            "games.FrostbiteFrenzy.item-fallbacks.whoaball.title",
-            "games.FrostbiteFrenzy.item-fallbacks.whoaball.description");
+            "games.FrostbiteShowdown.item-fallbacks.whoaball.title",
+            "games.FrostbiteShowdown.item-fallbacks.whoaball.description");
     public final Material material;
     private final String title;
     private final String description;

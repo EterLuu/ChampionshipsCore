@@ -673,7 +673,7 @@ boards:
         - '{ranking}'
         - '{style.footer}'
 
-    FrostbiteFrenzy:
+    FrostbiteShowdown:
       title: '{style.title}'
       lines:
         - '{style.separator}'
