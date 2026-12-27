@@ -191,7 +191,7 @@ catalog:
       material: ELYTRA
       color: "<success>"
       category: "<subtle>竞速 • 个人赛</subtle>"
-      summary: "<muted>驾驭鞘翅与三叉戟完成多圈障碍赛道</muted>"
+      summary: "<muted>用鞘翅和三叉戟跑完多圈赛道</muted>"
 ```
 
 ## 菜单与覆盖

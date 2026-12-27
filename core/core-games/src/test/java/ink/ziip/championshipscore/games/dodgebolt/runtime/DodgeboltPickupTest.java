@@ -138,7 +138,7 @@ class DodgeboltPickupTest {
         assertTrue(annotation.ignoreCancelled());
         handlers.forEach(handler -> handler.onPickupComplete(event));
         assertNull(owner.droppedTokenSide(item));
-        assertEquals(List.of("箭矢拾取 · Archer"), confirmations);
+        assertEquals(List.of("Archer 捡起了箭"), confirmations);
         assertEquals(List.of(.20f), volumes);
         owner.clearDroppedTokens();
         assertTrue(removed.isEmpty());

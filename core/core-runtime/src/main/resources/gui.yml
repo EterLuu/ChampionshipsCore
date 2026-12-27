@@ -95,7 +95,7 @@ buttons:
           - "<muted>单场容量：<primary>%min%-%max%人"
           - ""
           - "<success><bold>点击加入匹配</bold>"
-          - "<subtle>整个小队会同步选择"
+          - "<subtle>整个小队会一起加入"
         glint: false
       waiting:
         lore:
@@ -135,7 +135,7 @@ buttons:
           - "<muted>单场容量：<primary>%min%-%max%人"
           - ""
           - "<info><bold>✓ 当前选择</bold>"
-          - "<subtle>再次点击不会重复加入"
+          - "<subtle>已加入匹配，无需再次点击"
         glint: true
       selected-waiting:
         lore:
@@ -182,7 +182,7 @@ buttons:
           - "%bar%"
           - "<primary>%votes%票 <subtle>• %percentage%%"
           - ""
-          - "<accent><bold>★ 当前领跑</bold>"
+          - "<accent><bold>★ 当前领先</bold>"
           - "<highlight>点击投给这个游戏"
 
 map-editor:
@@ -1635,7 +1635,7 @@ spectator:
             waiting: { title: "<subtle>等待队伍数据" }
             undecided: { title: "<subtle>待定" }
             team-line: { title: "%left%<subtle>%separator%%right%" }
-        empty: { use: empty, slot: 22, title: "<muted>暂无进行中的场地", lore: ["<subtle>比赛进入规则介绍或准备阶段后，会显示在这里"] }
+        empty: { use: empty, slot: 22, title: "<muted>暂无进行中的场地", lore: ["<subtle>比赛开始准备后会显示在这里"] }
         leave: { slot: 45, material: REDSTONE, title: "<danger>退出观战", lore: ["<muted>当前场地：<primary>%venue%"] }
         previous: { use: previous, slot: 48 }
         refresh: { use: refresh, slot: 49, lore: ["<subtle>场地状态每秒自动更新"] }
@@ -1650,7 +1650,7 @@ spectator:
         border: [0, 1, 2, 3, 5, 6, 7, 8, 45, 46, 47, 51]
       items:
         border: { use: border-dark }
-        summary: { slot: 4, title: "%game_color%<bold>%game% </bold><subtle>• <primary>%venue%", lore: ["<muted>请选择要前往的比赛分区"] }
+        summary: { slot: 4, title: "%game_color%<bold>%game% </bold><subtle>• <primary>%venue%", lore: ["<muted>选择要前往的比赛分区"] }
         destination:
           title: "<primary><bold>%name%</bold>"
           lore: ["<muted>点击前往该分区的比赛出生点"]
@@ -1696,7 +1696,7 @@ spectator:
       slot: 8
       material: COMPASS
       title: "<success><bold>选择玩家</bold>"
-      lore: ["<muted>右键：选择一名玩家并前往", "<muted>左键：选择一名玩家并前往"]
+      lore: ["<muted>右键：选择玩家并前往", "<muted>左键：选择玩家并前往"]
       glint: true
     night-vision:
       slot: 0
@@ -1988,27 +1988,27 @@ daily:
             - "<muted>当前游戏：<info>%game%"
             - "<muted>小队人数：<primary>%party_size%人"
             - ""
-            - "<muted>从下方选择一项功能开始"
+            - "<muted>从下方选择功能"
         statistics:
           slot: 11
           material: WRITABLE_BOOK
           title: "<special><bold>个人战绩</bold>"
-          lore: ["<muted>查看游玩场次与各游戏详细数据", "<muted>以及每种游戏的个人纪录", "", "<success><bold>点击查看</bold>"]
+          lore: ["<muted>查看各游戏的场次、数据和个人纪录", "", "<success><bold>点击查看</bold>"]
         matchmaking:
           slot: 13
           material: COMPASS
           title: "<info><bold>加入匹配</bold>"
-          lore: ["<muted>选择想参加的游戏", "<muted>实时查看人数与开赛进度", "", "<success><bold>点击加入</bold>"]
+          lore: ["<muted>选择游戏，查看排队人数", "", "<success><bold>点击加入</bold>"]
         party:
           slot: 15
           material: PLAYER_HEAD
           title: "<accent><bold>小队功能</bold>"
-          lore: ["<muted>邀请朋友一起参加匹配", "<muted>接受邀请或管理小队", "", "<success><bold>点击打开</bold>"]
+          lore: ["<muted>邀请好友组队，或管理小队", "", "<success><bold>点击打开</bold>"]
         spectate:
           slot: 17
           material: SPYGLASS
           title: "<highlight><bold>观战比赛</bold>"
-          lore: ["<muted>查看正在进行的游戏", "<muted>并选择现场场地观战", "", "<success><bold>点击打开</bold>"]
+          lore: ["<muted>选择进行中的场地观战", "", "<success><bold>点击打开</bold>"]
         close: { use: close, slot: 22 }
     game-selection-screen:
       presentation: { map-preview-limit: 3 }
@@ -2041,7 +2041,7 @@ daily:
                 - "<muted>人数：<primary>%size%人"
                 - ""
                 - "<subtle>你将以个人身份参加匹配"
-                - "<highlight>点击打开组队功能"
+                - "<highlight>点击打开小队菜单"
         overview:
           slot: 4
           material: NETHER_STAR
@@ -2115,7 +2115,7 @@ daily:
       title: "<accent><bold>排行榜</bold>"
       items:
         board-summary: { use: daily-record, lore: ["<muted>每张地图显示各指标前三名", "<primary>%maps%张地图"] }
-        map: { use: daily-record, lore: ["%records%", "", "<subtle>率类榜单需至少5场才会上榜"] }
+        map: { use: daily-record, lore: ["%records%", "", "<subtle>部分比率榜需满5场才能上榜"] }
         personal-metric:
           lore: ["<muted>%label%<primary>%value%"]
           states:
@@ -2133,21 +2133,21 @@ daily:
         player:
           slot: 1
           material: PLAYER_HEAD
-          title: "<info><bold>我的榜单名片</bold>"
-          lore: ["<muted>选择下方分类查看详细名次", "", "<subtle>计时纪录始终按游戏地图区分"]
+          title: "<info><bold>我的排名</bold>"
+          lore: ["<muted>选择下方分类查看详细名次", "", "<subtle>计时纪录按地图分开排名"]
         overview:
           slot: 4
           material: NETHER_STAR
-          title: "<accent><bold>荣誉榜</bold>"
+          title: "<accent><bold>榜单总览</bold>"
           lore:
-            - "<primary>%games%个榜单分类 <subtle>• <muted>%entries%条上榜成绩"
-            - "<subtle>各游戏的具体数据与竞速纪录彼此独立"
-            - "<highlight>计时纪录始终按游戏地图区分"
+            - "<primary>%games%个游戏 <subtle>• <muted>%entries%条上榜成绩"
+            - "<subtle>各游戏分开排名"
+            - "<highlight>计时纪录按地图分开排名"
         records:
           slot: 7
           material: CLOCK
           title: "<special><bold>我的计时纪录</bold>"
-          lore: ["%records%", "", "<highlight>不同地图的时间不会混合排名"]
+          lore: ["%records%", "", "<highlight>各地图分开排名"]
           states: { empty: { lore: ["<muted>尚未上榜"] } }
         category: { use: daily-record, lore: ["%records%", "", "<muted>%maps%张地图可查看前三榜单", "", "<success><bold>点击查看完整榜单</bold>"] }
         row: { lore: ["  <muted>第%rank%名 <primary>%player% <subtle>• <accent>%value%"] }
@@ -2156,14 +2156,14 @@ daily:
           states: { detail: { slot: 22 } }
           slot: 22
           title: "<muted>暂无上榜记录"
-          lore: ["<subtle>完成对应游戏后，你的纪录会显示在这里", "<highlight>这里只统计休闲匹配成绩"]
+          lore: ["<subtle>完成对局后，上榜成绩会显示在这里", "<highlight>仅统计自由游玩成绩"]
         back:
           use: back
           slot: 45
           title: "<primary>返回游戏选择"
           states: { board: { title: "<primary>返回榜单分类" } }
         previous: { use: previous, slot: 48 }
-        refresh: { use: refresh, slot: 49, lore: ["<subtle>排行榜使用缓存数据，不会影响游戏流畅度"] }
+        refresh: { use: refresh, slot: 49, lore: ["<subtle>数据可能稍有延迟"] }
         page:
           use: page
           states: { selection: { lore: ["<muted>%games%个游戏分类"] } }
@@ -2189,7 +2189,7 @@ daily:
           slot: 4
           title: "<info><bold>我的小队</bold>"
           states:
-            solo: { material: PLAYER_HEAD, lore: ["<muted>你目前没有加入小队", "", "<success>点击玩家列表即可发出邀请"] }
+            solo: { material: PLAYER_HEAD, lore: ["<muted>你目前没有加入小队", "", "<success>点击玩家即可邀请"] }
             party:
               material: PLAYER_HEAD
               glint: true
@@ -2197,7 +2197,7 @@ daily:
         invitation:
           slot: 7
           states:
-            none: { material: PAPER, title: "<muted>邀请状态", lore: ["<muted>暂无待处理邀请", "<muted>点击玩家列表发送邀请"] }
+            none: { material: PAPER, title: "<muted>邀请状态", lore: ["<muted>暂无待处理邀请", "<muted>点击玩家即可邀请"] }
             pending:
               material: WRITABLE_BOOK
               title: "<accent><bold>收到组队邀请</bold>"
@@ -2249,13 +2249,13 @@ daily:
         action:
           slot: 45
           states:
-            invite: { material: LIME_DYE, title: "<success><bold>邀请说明</bold>", lore: ["<muted>点击上方在线玩家发送组队邀请"] }
-            disband: { material: RED_DYE, title: "<danger><bold>解散小队</bold>", lore: ["<muted>队伍正在匹配或进行游戏时不可修改"] }
-            leave: { material: RED_DYE, title: "<danger><bold>离开小队</bold>", lore: ["<muted>队伍正在匹配或进行游戏时不可修改"] }
+            invite: { material: LIME_DYE, title: "<success><bold>邀请说明</bold>", lore: ["<muted>点击上方的在线玩家即可邀请"] }
+            disband: { material: RED_DYE, title: "<danger><bold>解散小队</bold>", lore: ["<muted>匹配或游戏中不能操作"] }
+            leave: { material: RED_DYE, title: "<danger><bold>离开小队</bold>", lore: ["<muted>匹配或游戏中不能操作"] }
         back: { use: back, slot: 47, title: "<primary>返回大厅" }
         refresh: { use: refresh, slot: 49, title: "<highlight><bold>刷新</bold>", lore: ["<muted>更新在线玩家与邀请状态"] }
         close: { use: close, slot: 53 }
-        empty: { use: empty, title: "<muted>暂无其他在线玩家", lore: ["<subtle>在线玩家会在这里显示队伍状态"] }
+        empty: { use: empty, title: "<muted>暂无其他在线玩家", lore: ["<subtle>其他玩家上线后会显示在这里"] }
     statistics-screen:
       screens:
         overview:
@@ -2334,32 +2334,32 @@ daily:
             lasershowdown-wins: { title: "<muted>胜场" }
             lasershowdown-average-kills: { title: "<muted>场均击杀" }
             lasershowdown-headshot-rate: { title: "<muted>爆头率" }
-            lasershowdown-favorite-gun: { title: "<muted>最喜欢使用的枪械" }
+            lasershowdown-favorite-gun: { title: "<muted>最常用枪械" }
             no-record: { title: "<subtle>暂无记录" }
-            bingo-max-tasks: { title: "<muted>单场最多完成物品" }
+            bingo-max-tasks: { title: "<muted>单场最多完成任务" }
             bingo-max-lines: { title: "<muted>单场最多连线" }
-            bingo-max-firsts: { title: "<muted>单场最多首个完成物品" }
+            bingo-max-firsts: { title: "<muted>单场最多率先完成任务" }
             acerace-fastest-lap: { title: "<muted>最快单圈" }
             acerace-fastest-three-laps: { title: "<muted>最快完整三圈" }
-            dragon-max-damage: { title: "<muted>单场对末影龙最多伤害" }
-            dragon-first-liberate-rate: { title: "<muted>场均首个解放末地率" }
-            dragon-first-next-gen-rate: { title: "<muted>场均首个下一世代率" }
-            dragon-first-gateway-rate: { title: "<muted>场均首个远程折跃率" }
+            dragon-max-damage: { title: "<muted>单场对末影龙最高伤害" }
+            dragon-first-liberate-rate: { title: "<muted>首个解放末地率" }
+            dragon-first-next-gen-rate: { title: "<muted>首个下一世代率" }
+            dragon-first-gateway-rate: { title: "<muted>首个远程折跃率" }
             pkw-stars-time: { title: "<muted>星数-时间", lore: ["<muted>%stars%⭐ %duration%"] }
             pkw-points-time: { title: "<muted>积分-时间", lore: ["<muted>%points%分 %duration%"] }
-            acerace-fastest-lap-best1: { title: "<muted>第一最快单圈" }
-            acerace-fastest-lap-best2: { title: "<muted>第二最快单圈" }
-            acerace-fastest-lap-best3: { title: "<muted>第三最快单圈" }
-            acerace-fastest-three-laps-best1: { title: "<muted>第一最快完整三圈" }
-            acerace-fastest-three-laps-best2: { title: "<muted>第二最快完整三圈" }
-            acerace-fastest-three-laps-best3: { title: "<muted>第三最快完整三圈" }
+            acerace-fastest-lap-best1: { title: "<muted>最快单圈" }
+            acerace-fastest-lap-best2: { title: "<muted>第二快单圈" }
+            acerace-fastest-lap-best3: { title: "<muted>第三快单圈" }
+            acerace-fastest-three-laps-best1: { title: "<muted>最快完整三圈" }
+            acerace-fastest-three-laps-best2: { title: "<muted>第二快完整三圈" }
+            acerace-fastest-three-laps-best3: { title: "<muted>第三快完整三圈" }
         map: { use: daily-record, lore: ["%records%", "<muted>参与场次：<primary>%games%", "", "<subtle>按地图独立记录"] }
         empty:
           use: empty
           states: { detail: { slot: 31 } }
           slot: 22
           title: "<muted>暂无开放游戏"
-          lore: ["<subtle>完成对局后的记录会永久保留"]
+          lore: ["<subtle>完成对局后，记录会显示在这里"]
         back:
           use: back
           slot: 45
@@ -2391,17 +2391,17 @@ games:
         slot: 11
         material: ENDER_EYE
         title: "<success>速通者"
-        lore: ["<muted>抢先出发，击败末影龙。", "<muted>优先保留小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
+        lore: ["<muted>抢先出发，击败末影龙。", "<muted>尽量不拆散小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
       random:
         slot: 13
         material: NETHER_STAR
         title: "<primary>随机"
-        lore: ["<muted>接受任一阵营，未选择时默认随机。", "<muted>优先保留小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
+        lore: ["<muted>两个阵营都可以，不选也按随机分配。", "<muted>尽量不拆散小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
       hunter:
         slot: 15
         material: COMPASS
         title: "<danger>猎人"
-        lore: ["<muted>用指南针追踪并淘汰速通者。", "<muted>优先保留小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
+        lore: ["<muted>用指南针追踪并淘汰速通者。", "<muted>尽量不拆散小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
   Bingo:
     hotbar:
       spectator:
@@ -2481,15 +2481,15 @@ voting:
       items:
         border: { use: border-dark }
         empty: { use: empty, slot: 22, title: "<muted>本轮暂无候选游戏", lore: ["<subtle>等待管理员开放候选游戏"] }
-        time: { slot: 1, material: CLOCK, title: "<highlight><bold>%time%</bold>", lore: ["<muted>投票截止倒计时", "<subtle>结果将在倒计时结束后锁定"] }
+        time: { slot: 1, material: CLOCK, title: "<highlight><bold>%time%</bold>", lore: ["<muted>距投票结束", "<subtle>结束后不能再改票"] }
         overview:
           slot: 4
           material: NETHER_STAR
-          title: "<accent><bold>下一场，由你决定</bold>"
+          title: "<accent><bold>选择下一场游戏</bold>"
           lore: ["<primary>%candidates%个候选游戏 <subtle>• %votes%张有效选票"]
           states:
             blind: { lore: ["<special>封盘 <subtle>· <muted>票数 %votes%", "<muted>仍可投票或改票"] }
-            empty: { lore: ["<primary>%candidates%个候选游戏 <subtle>• %votes%张有效选票", "<subtle>等待第一张选票"] }
+            empty: { lore: ["<primary>%candidates%个候选游戏 <subtle>• %votes%张有效选票", "<subtle>还没有人投票"] }
             leading: { lore: ["<primary>%candidates%个候选游戏 <subtle>• %votes%张有效选票", "<highlight>当前领先：<success>%leader%"] }
             tied: { lore: ["<primary>%candidates%个候选游戏 <subtle>• %votes%张有效选票", "<accent>%count%个游戏并列领先"] }
         turnout:
@@ -2503,7 +2503,7 @@ voting:
           title: "<info><bold>我的选票</bold>"
           lore: ["<success>%game%", "<success>选票已记录"]
           states:
-            empty: { material: PAPER, title: "<muted><bold>选票未填写</bold>", lore: ["<primary>从上方选择一个游戏", "<subtle>投票结束前可以随时更改"] }
+            empty: { material: PAPER, title: "<muted><bold>尚未投票</bold>", lore: ["<primary>从上方选择一个游戏", "<subtle>投票结束前可以随时更改"] }
             selected: { glint: true }
         close: { use: close, slot: 49 }
         unavailable-game: { material: GRAY_DYE, title: "<muted><bold>%game%</bold>", lore: ["<accent>暂不可投票", "<muted>%reason%"] }
@@ -2542,7 +2542,7 @@ laser:
     LaserBox:
       gun-selector: { material: COMPASS, title: "<info>%name%", lore: ["<highlight>右键使用", "<muted>出生后8秒内可换枪，开火或受伤立即锁定"], glint: false }
       grenade: { material: SLIME_BALL, title: "<info>%name%", lore: ["<highlight>右键使用", "<muted>生成烟幕"], glint: false }
-      strike: { material: BLAZE_ROD, title: "<info>%name%", lore: ["<highlight>右键使用", "<muted>打击敌人"], glint: false }
+      strike: { material: BLAZE_ROD, title: "<info>%name%", lore: ["<highlight>右键使用", "<muted>攻击附近最多两名敌人"], glint: false }
       reveal: { material: ENDER_EYE, title: "<info>%name%", lore: ["<highlight>右键使用", "<muted>显示敌方位置"], glint: false }
       shield: { material: PRISMARINE_SHARD, title: "<info>%name%", lore: ["<highlight>拾取即生效", "<muted>抵挡一次攻击"], glint: false }
     LaserShowdown:

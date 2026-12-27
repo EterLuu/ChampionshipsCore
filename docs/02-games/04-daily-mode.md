@@ -78,7 +78,7 @@ Laser Showdown 的五种枪与 LaserBox 共用枪械物品控制、射击节奏�
 
 瞬态或可恢复的数据库故障及连接类错误会重试一次。**持续失败时会记录错误，DAILY 没有持久预写日志。** 遇到战绩缺失，应按场次 ID 检查日志和明细，回到大厅不能证明已经入库。详见[日常战绩](../04-development/08-data-and-delivery.md#日常战绩)。
 
-Bingo 记录胜场以及单场最多完成物品、单场最多连线与单场最多首个完成；AceRace 按地图记录最快单圈和最快完整三圈；龙蛋狂欢记录单场对末影龙最高伤害，以及首个解放末地、下一世代与远程折跃的完成率。单局积分随该场战绩写入 `daily_match_results`，自由游玩的积分体系与正式赛事分别管理。
+Bingo 记录胜场以及单场最多完成任务、单场最多连线与单场最多率先完成任务；AceRace 按地图记录最快单圈和最快完整三圈；龙蛋狂欢记录单场对末影龙最高伤害，以及首个解放末地、下一世代与远程折跃的完成率。单局积分随该场战绩写入 `daily_match_results`，自由游玩的积分体系与正式赛事分别管理。
 
 自由游玩占位符统一使用 `%cc_daily_*%`，包括 `mode`、`party_leader`、`party_size`、`selected_game`、`queue_state`、`queue_players`、`countdown`、`active_game`、`active_map`、`match_id`、`games`。DAILY 没有累计积分或通用 best 值，使用对应玩法的统计和纪录占位符。这些占位符只读取快照或缓存，离线/空上下文返回稳定默认值，不在 PAPI 回调线程访问数据库。
 

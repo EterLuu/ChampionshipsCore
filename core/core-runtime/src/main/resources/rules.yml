@@ -51,13 +51,13 @@ games:
     announcement:
       introduction:
         - "<highlight><bold>宾果飞速 </bold><muted>•<primary> 游戏介绍"
-        - "<primary>在三维度探索、采集与合成，完成宾果卡上的目标。"
-        - "<primary>优先连成 <accent>横线/竖线/对角线<primary>，抢占先手高分。"
+        - "<primary>探索主世界、下界和末地，完成宾果卡上的目标。"
+        - "<primary>越早完成得分越高，连成 <accent>横线/竖线/对角线<primary> 另有奖励。"
         - "<muted>赛制 <accent>1轮 <muted>•<primary> 自由探索完成目标并连线"
       points:
         - "<highlight><bold>宾果飞速 </bold><muted>•<primary> 积分规则"
         - "<primary>同一目标按完成先后给 <accent>阶梯分<primary>，积分归完成者。"
-        - "<primary>每连成一条线，全队每人均可获 <accent>连线奖励<primary>。"
+        - "<primary>每连成一条线，全队每人都得 <accent>连线奖励<primary>。"
   ParkourTag:
     goal:
       - 每队选一名追击者，其余队员负责逃脱。
@@ -77,13 +77,13 @@ games:
       introduction:
         - "<highlight><bold>跑酷追击 </bold><muted>•<primary> 游戏介绍"
         - "<primary>每队派出一名追击者抓捕对手，其余队员负责逃脱。"
-        - "<primary>追击者尽快全员抓捕，逃脱者尽量坚持到结束。"
+        - "<primary>追击者尽快抓完对手，逃脱者尽量撑到时间结束。"
         - "<muted>赛制 <accent>循环对阵 <muted>•<primary> 每轮 <accent>60秒"
       points:
         - "<highlight><bold>跑酷追击 </bold><muted>•<primary> 积分规则"
         - "<primary>逃脱者存活到底每人得 <accent>20分<primary>，每 10 秒另得 <accent>2分<primary>。"
         - "<primary>追击者按速度得分，每抓一人另得 <accent>6分<primary>。"
-        - "<primary>更快完成全员抓捕的队伍，全员再获额外奖励。"
+        - "<primary>本轮存活更久的一方，全队另得奖励。"
   BattleBox:
     goal:
       - 两队争夺中央区域，填满本队羊毛或消灭对手。
@@ -138,11 +138,11 @@ games:
       - 首名每人 60 分，逐名减 5 分，最低 10 分。
       - 同分同奖，零击杀队伍也参与排名。
     tips:
-      - 熟悉手中枪械的射程，利用掩体完成装填。
+      - 留意枪的射程，换弹时躲到掩体后。
     announcement:
       introduction:
         - "<highlight><bold>激光乱斗 </bold><muted>•<primary> 游戏介绍"
-        - "<primary>选择五种激光方盒枪械交战，命中头部伤害更高。"
+        - "<primary>从五种激光枪中选一把交战，命中头部伤害更高。"
         - "<muted>赛制 <accent>3轮 <muted>•<primary> 每轮 <accent>90秒"
       points:
         - "<highlight><bold>激光乱斗 </bold><muted>•<primary> 积分规则"
@@ -151,7 +151,7 @@ games:
         - "<primary>同击杀数并列同奖，零击杀队伍也参与排名。"
   SkyWars:
     goal:
-      - 在四分钟的空岛乱斗中，与队友生存到最后。
+      - 对局限时四分钟，和队友在空岛上活到最后。
     play:
       - 从出生岛搜集物资，搭桥前往中心争夺宝箱。
       - 开局 30 秒后安全区持续收缩，最后 5 秒闭合。
@@ -171,10 +171,10 @@ games:
       points:
         - "<highlight><bold>空岛乱斗 </bold><muted>•<primary> 积分规则"
         - "<primary>每有一人先于你出局得 <accent>8分<primary>，每次击杀得 <accent>40分<primary>。"
-        - "<primary>每完整淘汰一队每人得 <accent>4分<primary>，存活到底得 <accent>50分<primary>。"
+        - "<primary>每淘汰一整队每人得 <accent>4分<primary>，存活到底得 <accent>50分<primary>。"
   SkyBlockle:
     goal:
-      - 在十六分钟的空岛纷争中发育，守住最后空域。
+      - 对局限时十六分钟，搜集资源，和队友活到最后。
     play:
       - 开局 4 分钟后，出生岛刷新仅本队可骑的乐魂。
       - 无人骑乘时乐魂缓慢移动，全队出局后消失。
@@ -184,19 +184,19 @@ games:
       - 击杀得 40 分，存活到结束另得 50 分。
       - 存活时每出局一人得 8 分，每淘汰一队得 4 分。
     tips:
-      - 善用合成、酿造与附魔，中心宝箱物资更丰富。
+      - 多用合成、酿造和附魔，中心宝箱的物资更好。
       - 乐魂容易暴露位置，出发前与队友约好落点。
       - 本局无法进入下界和末地，TNT 需手动点燃。
     announcement:
       introduction:
         - "<highlight><bold>空岛纷争 </bold><muted>•<primary> 游戏介绍"
-        - "<primary>搜集资源发育备战，善用本队专属乐魂掌控空域。"
+        - "<primary>搜集资源备战，骑上本队专属的乐魂在空中作战。"
         - "<primary>安全区分七段收缩，与队友配合生存到最后。"
         - "<muted>赛制 <accent>1轮 <muted>•<primary> 时长 <accent>16分钟"
       points:
         - "<highlight><bold>空岛纷争 </bold><muted>•<primary> 积分规则"
         - "<primary>每有一人先于你出局得 <accent>8分<primary>，每次击杀得 <accent>40分<primary>。"
-        - "<primary>每完整淘汰一队每人得 <accent>4分<primary>，存活到底得 <accent>50分<primary>。"
+        - "<primary>每淘汰一整队每人得 <accent>4分<primary>，存活到底得 <accent>50分<primary>。"
   TGTTOS:
     goal:
       - 从起点出发，和全队尽快抵达另一边。
@@ -226,10 +226,10 @@ games:
       - 支线可自由挑战，右键回溯道具返回选择点。
       - 最后 30 秒进入突然死亡，坠落后无法复活。
     score:
-      - 通过检查点得分，支线按星级累计额外收益。
+      - 通过检查点得分，支线星级越高得分越高。
       - 连过同星支线提高加成，冲线提升团队倍率。
     tips:
-      - 先看剩余时间，给主线和终点留出足够余量。
+      - 留意剩余时间，给主线和终点留够时间。
     announcement:
       introduction:
         - "<highlight><bold>跑路战士 </bold><muted>•<primary> 游戏介绍"
@@ -238,7 +238,7 @@ games:
         - "<muted>赛制 <accent>1轮 <muted>•<primary> 限时冲刺并自选终点"
       points:
         - "<highlight><bold>跑路战士 </bold><muted>•<primary> 积分规则"
-        - "<primary>通过检查点与 <accent>高星支线<primary> 得分，星级越高收益越高。"
+        - "<primary>通过检查点与 <accent>高星支线<primary> 得分，星级越高得分越高。"
         - "<primary>冲过 <accent>简单/普通/困难<primary> 终点可提高团队结算倍率。"
   HotyCodyDusky:
     goal:
@@ -301,19 +301,19 @@ games:
     announcement:
       introduction:
         - "<highlight><bold>王牌竞速 </bold><muted>•<primary> 游戏介绍"
-        - "<primary>在立体赛道高速冲刺，依次通过检查点完成全部圈数。"
+        - "<primary>依次通过检查点，尽快完成全部圈数。"
         - "<primary>经过重生点会自动存档，跌落后返回最近重生点。"
         - "<muted>赛制 <accent>1轮 <muted>•<primary> 按完赛顺序排名"
       points:
         - "<highlight><bold>王牌竞速 </bold><muted>•<primary> 积分规则"
         - "<primary>完赛基础分 <accent>500分 <primary>起，每后一名减 10 分，保底 80 分。"
-        - "<primary>前三名另得 <accent>320/260/200分<primary>，前 19 名皆有额外奖励。"
-        - "<primary>未在限时内冲线完赛则不获得积分。"
+        - "<primary>前三名另得 <accent>320/260/200分<primary>，前 19 名都有额外奖励。"
+        - "<primary>限时内未完赛不得分。"
   RiptideRush:
     goal:
       - 跟上木筏，避开沿途障碍，坚持到航程结束。
     play:
-      - 航行时穿墙、答题、过节奏门，停船迎接新挑战。
+      - 航行时穿墙、答题、过节奏门，停船时另有挑战。
       - 开局护盾可挡一次失误，航程三成时护盾破碎。
       - 失去护盾后再失误就会出局。
     score:
@@ -324,7 +324,7 @@ games:
     announcement:
       introduction:
         - "<highlight><bold>激流勇进 </bold><muted>•<primary> 游戏介绍"
-        - "<primary>跟上木筏穿墙、答题与过节奏门，停船迎接新挑战。"
+        - "<primary>跟上木筏穿墙、答题、过节奏门，停船时另有挑战。"
         - "<primary>开局带一次护盾，航程三成时破碎，再失误即出局。"
         - "<muted>赛制 <accent>3轮 <muted>•<primary> 每轮最多 <accent>5分30秒"
       points:
@@ -343,12 +343,12 @@ games:
       - 前十一名每人 60 至 10 分，其余名次不加分。
       - 击杀数相同则并列同分，后续名次顺延。
     tips:
-      - 留意快捷栏上方补给说明，保温时抢下份补给。
+      - 补给说明显示在快捷栏上方，保温时去抢下一份。
     announcement:
       introduction:
         - "<highlight><bold>霜冻决斗 </bold><muted>•<primary> 游戏介绍"
         - "<primary>每轮四场地同时乱斗，每队每个场地派出 <accent>1人<primary>。"
-        - "<primary>冻结对手使其失温，抢夺金色补给并善用热能道具。"
+        - "<primary>冻结对手使其失温，靠近金色补给可领取道具。"
         - "<muted>赛制 <accent>3轮 <muted>•<primary> 每轮 <accent>3分30秒"
       points:
         - "<highlight><bold>霜冻决斗 </bold><muted>•<primary> 积分规则"
@@ -357,41 +357,41 @@ games:
         - "<primary>同击杀数并列同奖，三轮个人积分累计入队。"
   FrostbiteConquest:
     goal:
-      - 争夺定时轮换的热点据点，保持点内唯一人数领先。
+      - 占领定时轮换的热点，让本队在点内人数最多。
     play:
-      - 普攻冻结敌人或解冻队友，被冻后可缓步移向掩体。
-      - 未获救者按每 5 秒同步波次复活，全程不淘汰。
-      - 战区宽桥中段降下，末段开启破冰船双倍甲板核心。
-      - 快捷栏前两格分别装载进攻控场与机动支援道具。
+      - 普攻可冻结敌人、解冻队友，被冻后稍候可缓慢移动。
+      - 未获救者会退场，每 5 秒复活一批，全程不淘汰。
+      - 中段放下宽桥，末段开放双倍得分的破冰船甲板。
+      - 快捷栏第 1 格放进攻道具，第 2 格放支援道具。
     score:
-      - 点内唯一人数领先满 3 秒夺权，随后持续产分。
-      - 热点附近冻结敌人、解冻队友与破障获个人加分。
-      - 每轮按目标控制与半区排名结算，三轮累计入榜。
+      - 点内人数领先满 3 秒即占领，之后持续得分。
+      - 在热点附近冻结、解冻或拆除敌方道具另有加分。
+      - 每轮按占点得分和半区排名结算，三轮累计。
     tips:
-      - 按丢弃键或潜行踩补给点可随时销毁与替换道具。
-      - 善用预置重生篝火自救，用占点雪人补足点内人数。
+      - 按丢弃键可丢掉道具，潜行踩补给点可替换道具。
+      - 提前放好重生篝火，用占点雪人补足点内人数。
     announcement:
       introduction:
         - "<highlight><bold>霜冻纷争 </bold><muted>•<primary> 游戏介绍"
-        - "<primary>争夺轮换热点，点内唯一人数领先 <accent>3秒<primary> 夺权产分。"
-        - "<primary>中段宽桥打通半区，末段开启破冰船 <accent>双倍核心<primary>。"
+        - "<primary>热点定时轮换，点内人数领先 <accent>3秒<primary> 即占领得分。"
+        - "<primary>中段放下宽桥，末段开放 <accent>双倍得分<primary> 的破冰船。"
         - "<muted>赛制 <accent>3轮 <muted>•<primary> 每轮 <accent>5分钟"
       points:
         - "<highlight><bold>霜冻纷争 </bold><muted>•<primary> 积分规则"
-        - "<primary>持续控制热点累积团队分，破冰船核心享 <accent>2倍<primary> 产能。"
-        - "<primary>热点旁冻结、救援与破障获 <accent>个人高光分<primary> 与排名奖。"
+        - "<primary>占领热点持续得团队分，破冰船甲板为 <accent>2倍<primary>。"
+        - "<primary>热点旁冻结、救援和拆除得 <accent>个人贡献分<primary>，另有排名奖。"
   LaserBox:
     goal:
-      - 双方各有 50 点进度，清空对方或限时领先获胜。
+      - 双方各 50 点进度，清空对方或到时领先即获胜。
     play:
       - 击杀夺取进度，每 30 秒升档为 5、7、10 点。
       - 阵亡 4 秒后重生，重生保护持续 4 秒。
       - 出生后 8 秒内可用指南针换枪，交战后锁定。
     score:
       - 每次击杀得 15 分，胜方每人另得 40 分。
-      - 平局每人得 15 分，所有轮次积分累计计入团队。
+      - 平局每人得 15 分，各轮积分都计入队伍总分。
     tips:
-      - 留意进度条变化，后期一次击杀即可逆转局势。
+      - 留意进度条，后期每次击杀夺取的进度更多。
     announcement:
       introduction:
         - "<highlight><bold>激光方盒 </bold><muted>•<primary> 游戏介绍"
@@ -407,13 +407,13 @@ games:
       - 分工经营餐厅，采集制作成品，及时完成订单。
     play:
       - 等顾客入座后，手持成品右键顾客即可交付。
-      - 外卖按单号放入出餐格，整批备齐享额外加成。
+      - 外卖按单号放入出餐格，整批备齐另有加成。
     score:
       - 完成订单得分，越快小费越高，连单另有加成。
       - 队伍总分由本局参赛队员平分。
     tips:
       - 顾客超时离开会断连单并降低餐厅口碑。
-      - 贵宾分值高且耐心短，建议优先安排处理。
+      - 贵宾分值高但耐心短，优先交付。
     announcement:
       introduction:
         - "<highlight><bold>合成盛宴 </bold><muted>•<primary> 游戏介绍"
@@ -423,14 +423,14 @@ games:
       points:
         - "<highlight><bold>合成盛宴 </bold><muted>•<primary> 积分规则"
         - "<primary>堂食得 <accent>基础分/小费/连单奖<primary>，流失会降口碑断连。"
-        - "<primary>外卖整批备齐享加成与口碑，队分由 <accent>全队平分<primary>。"
+        - "<primary>外卖整批备齐有加成并涨口碑，队分由 <accent>全队平分<primary>。"
   IAmNotARobot:
     goal:
       - 四人先分走独立赛道，汇合协作闯关，全员冲线。
     play:
       - 第一关两侧报材料数量，中间采集并按桶提交。
-      - 第二关隔厅指挥滑轨，双方对齐右键验证三题。
-      - 第三关按白块挖灰块，按红钮向右推滑块嵌合。
+      - 第二关两侧互相指挥，对齐滑块后右键验证三次。
+      - 第三关对照白块挖灰块，再按红钮推滑块嵌合。
       - 完成三轮嵌合后，全队越过黑白终点线完赛。
     score:
       - 各关按耗时排名，首名 100 分，逐名减 10 保底 10。
@@ -441,8 +441,8 @@ games:
     announcement:
       introduction:
         - "<highlight><bold>人机验证 </bold><muted>•<primary> 游戏介绍"
-        - "<primary>每队同跑专属赛道，先过四段跑酷再提交验证。"
-        - "<primary>协作完成滑轨三题与三轮立体拼合，全员冲线完赛。"
+        - "<primary>每人各跑一条赛道，过完四段跑酷再进入验证关。"
+        - "<primary>协作完成三次滑块对齐和三轮拼合，全员冲线即完赛。"
         - "<muted>赛制 <accent>1轮 <muted>•<primary> 限时 <accent>15分钟"
       points:
         - "<highlight><bold>人机验证 </bold><muted>•<primary> 积分规则"
@@ -475,19 +475,19 @@ games:
       - 率先完成其中两项的队伍夺得冠军。
     play:
       - 摧毁水晶为全队补末影珍珠并随机强化装备。
-      - 对龙伤害每累计两成，就会削弱对手状态。
+      - 对龙伤害每累计两成，对手会受到负面效果。
       - 阵亡后观战等待，复活时间逐次加 5 秒，上限 30 秒。
     score:
       - 三项目标为解放末地、下一世代和远程折跃。
       - 留意本队进度，及时转向尚未完成的目标。
     tips:
-      - 混凝土会自动补充，适合搭路与建造掩体。
-      - 复活后的短暂强化期适合迅速返回战场。
+      - 混凝土会自动补充，可用来搭路和建掩体。
+      - 复活后有短暂强化，趁这段时间赶回战场。
     announcement:
       introduction:
         - "<highlight><bold>龙蛋狂欢 </bold><muted>•<primary> 最终对决"
         - "<primary>对阵双方：%team% <muted>对阵 %rival%"
-        - "<primary>双方从相对平台出发，展开完整末影龙对决。"
+        - "<primary>双方从相对平台出发，在末地争夺三项进度。"
         - "<primary>率先完成 <accent>解放末地/下一世代/远程折跃 <primary>两项夺冠。"
       points:
         - "<highlight><bold>龙蛋狂欢 </bold><muted>•<primary> 对决规则"

@@ -152,7 +152,7 @@ class DailyStatsMenuTest {
     @Test
     void timedRecordsRenderAllThreeRankedTitles() {
         assertEquals(
-                List.of("第一最快单圈", "第二最快单圈", "第三最快单圈"),
+                List.of("最快单圈", "第二快单圈", "第三快单圈"),
                 List.of(
                         LegacyText.plainText(
                                 DailyStatsMenu.metricRecordLabel(
@@ -164,7 +164,7 @@ class DailyStatsMenuTest {
                                 DailyStatsMenu.metricRecordLabel(
                                         DailyMetric.ACERACE_FASTEST_LAP, 2))));
         assertEquals(
-                List.of("第一最快完整三圈", "第二最快完整三圈", "第三最快完整三圈"),
+                List.of("最快完整三圈", "第二快完整三圈", "第三快完整三圈"),
                 List.of(
                         LegacyText.plainText(
                                 DailyStatsMenu.metricRecordLabel(

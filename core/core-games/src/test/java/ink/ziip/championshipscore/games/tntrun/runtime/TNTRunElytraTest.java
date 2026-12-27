@@ -258,7 +258,7 @@ class TNTRunElytraTest {
                         public void toast(String category, Component pill) {
                             assertEquals("rain", category);
                             assertEquals(
-                                    "上方落雨将在 3秒 后开始",
+                                    "TNT 雨将在 3秒 后开始",
                                     PlainTextComponentSerializer.plainText().serialize(pill));
                             rainWarnings.add(area.second);
                         }

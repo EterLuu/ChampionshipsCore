@@ -79,7 +79,7 @@ values:
       side-math: "<primary>侧向+解题"
       color-floor: "<highlight>踩色 {round}"
       dodge: "<accent>躲避"
-      departing: "<highlight>准备启程"
+      departing: "<highlight>即将出发"
   frostbite:
     state:
       waiting: "<muted>等待开始"
@@ -97,18 +97,18 @@ values:
       chase: "<highlight>第 {wave} 趟 • 追逐"
       frenzy: "<danger><bold>第 {wave} 趟 • 冲刺</bold>"
       frozen: "<info>第 {wave} 趟 • 冻结"
-      intermission: "<success>休整换趟"
+      intermission: "<success>休整"
     state:
       waiting: "<muted>准备中"
       ended: "<muted>已结束"
       spectator: "<muted>观战者"
       eliminated: "<muted>已出局"
-      scatter: "<info>散开就位"
-      intermission: "<success>安全休整"
+      scatter: "<info>散开中"
+      intermission: "<success>休整中"
       holder: "<danger><bold>持鱼中</bold>"
       holder-frenzy: "<danger><bold>持鱼 • 冲刺</bold>"
-      runner: "<success>安全躲避"
-      runner-protected: "<accent>护身躲避"
+      runner: "<success>未持鱼"
+      runner-protected: "<accent>未持鱼 • 有护具"
   ranking:
     none: "<muted>暂无排行"
     bingo-daily-row: "{rank.team-color}{rank.position}. {rank.team} <muted>({rank.tasks}项)"
@@ -163,7 +163,7 @@ boards:
       - '<muted>小队人数：<accent>{daily.party-size}'
       - ''
       - '<muted>等候人数：<accent>{daily.queue-players}'
-      - '<muted>启程倒计时：<accent>{daily.countdown}'
+      - '<muted>开局倒计时：<accent>{daily.countdown}'
       - ''
       - '{style.footer}'
 
@@ -237,7 +237,7 @@ boards:
         - '{game.score-line}'
         - ''
         - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
-        - '<muted>本场剩余：<primary>{parkourtag.runners} <subtle>· <muted>镜像场 {parkourtag.status}'
+        - '<muted>本场剩余：<primary>{parkourtag.runners} <subtle>· <muted>另一赛道 {parkourtag.status}'
         - '<muted>本轮角色：<accent>{parkourtag.role}'
         - ''
         - '{style.footer}'
@@ -248,7 +248,7 @@ boards:
         - '<muted>场地状态：{game.status}'
         - '{game.score-line}'
         - '<muted>对阵：{match.right} <muted>对阵 {match.left}'
-        - '<muted>本场剩余：<primary>{parkourtag.runners} <subtle>· <muted>镜像场 {parkourtag.status}'
+        - '<muted>本场剩余：<primary>{parkourtag.runners} <subtle>· <muted>另一赛道 {parkourtag.status}'
         - '<muted>选手角色：<accent>{parkourtag.role}'
         - '{spectator.leaders}'
         - '{style.footer}'
