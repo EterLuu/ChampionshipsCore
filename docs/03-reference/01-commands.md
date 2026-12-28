@@ -183,7 +183,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 | `/cc admin world border <bingo\|minehunt> <主世界直径> [下界直径] [末地直径] [主世界预生成半径] [下界预生成半径] [末地预生成半径]` | 按格设置后续比赛的边界和预热范围，支持补全。参见[例子与校验](../03-operations/01-configuration-reference.md#世界游戏执行与调参) |
 | `/cc admin reload minehunt` | 只重载速通猎人三维度边界和预生成半径，对新比赛与新建世界生效，已开局的比赛继续运行 |
 | `/cc admin reload --confirm` | 在空闲时增量重载。活动赛程会停止，数据库、Redis、远程执行及部分并发副本数变化需重启，详见[热重载](../04-development/07-match-lifecycle.md#热重载与卸载) |
-| `/cc admin map-upgrade <目标> [--status\|--audit]` | 仅本服管理控制台。`--status` 查状态，`--audit` 在独立世界改建、刷盘和复验，省略标志即发布。单独传标志等于检查全部目标。单图目标 `test_kitchen` 用于第 5 版到第 6 版的厨房改建。见[正式赛九图扩容](../02-games/03-map-editing.md#正式赛九图扩容) |
+| `/cc admin map-upgrade <目标> [--status\|--audit]` | 仅本服管理控制台。`--status` 查状态，`--audit` 在独立世界改建、刷盘和复验，省略标志即发布。单独传标志等于检查全部目标。单图目标 `test_kitchen` 用于第 7 版到第 8 版的补给调整。见[正式赛九图扩容](../02-games/03-map-editing.md#正式赛九图扩容) |
 | `/cc admin set-max-player <数量>` | 修改最大玩家数 |
 | `/cc admin mute <玩家> [原因...]` | 永久禁言玩家的公共聊天 |
 | `/cc admin tempmute <玩家> <时长> [原因...]` | 限时禁言公共聊天，例如 `30m`、`2h`、`1d`、`1h30m` |
