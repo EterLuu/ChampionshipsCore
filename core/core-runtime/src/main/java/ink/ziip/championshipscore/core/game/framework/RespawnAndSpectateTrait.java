@@ -46,7 +46,7 @@ public final class RespawnAndSpectateTrait implements MechanicTrait<GameStageEnu
         plugin.getGameManager().getSpectatorManager().sideline(player, area, reason, destination);
     }
 
-    /** Sidelines on the next tick, for callers inside an event or a death. */
+    /** Revokes eligibility immediately and applies the spectator presentation on the next tick. */
     public void deferSideline(
             Player player, SidelineReason reason, Location destination, boolean respawn) {
         plugin.getGameManager()

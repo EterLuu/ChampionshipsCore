@@ -9,6 +9,7 @@ import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -41,6 +42,29 @@ public final class RiptideCourseGenerator {
             RiptideRushConfig config,
             RiptideCoursePlan plan,
             BooleanSupplier valid) {
+        return generate(plugin, config, plan, null, valid);
+    }
+
+    /**
+     * Do not leave distant levels visible between generation ticks or rescan all of them at once.
+     */
+    public static CompletableFuture<RiptideCourseReveal> generateConcealedAsync(
+            Plugin plugin,
+            RiptideRushConfig config,
+            RiptideCoursePlan plan,
+            RiptideCourseGeometry geometry,
+            BooleanSupplier valid) {
+        var reveal = new RiptideCourseReveal(config, geometry);
+        return generate(plugin, config, plan, reveal, valid)
+                .thenApply(built -> built ? reveal : null);
+    }
+
+    private static CompletableFuture<Boolean> generate(
+            Plugin plugin,
+            RiptideRushConfig config,
+            RiptideCoursePlan plan,
+            @Nullable RiptideCourseReveal reveal,
+            BooleanSupplier valid) {
         try {
             return schedule(
                     plugin,
@@ -48,6 +72,7 @@ public final class RiptideCourseGenerator {
                     plan,
                     requiredBlock(config.getRaftMaterial(), "raft material"),
                     requiredBlock(config.getObstacleMaterial(), "obstacle material"),
+                    reveal,
                     valid);
         } catch (RuntimeException failure) {
             return CompletableFuture.failedFuture(failure);
@@ -64,6 +89,7 @@ public final class RiptideCourseGenerator {
             RiptideCoursePlan plan,
             Material raft,
             Material obstacle,
+            @Nullable RiptideCourseReveal reveal,
             BooleanSupplier valid) {
         if (!Bukkit.isPrimaryThread())
             throw new IllegalStateException("generation must start on the server thread");
@@ -147,6 +173,7 @@ public final class RiptideCourseGenerator {
                                 for (int n = 0; n < 4 && levelIndex < plan.levels().size(); n++) {
                                     var level = plan.levels().get(levelIndex++);
                                     buildLevel(world, geometry, level, obstacle);
+                                    if (reveal != null) reveal.conceal(level);
                                     // An authored workspace can be much larger than a stock gate.
                                     if (level.template().blueprint() != null) break;
                                 }

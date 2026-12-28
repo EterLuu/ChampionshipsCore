@@ -7,7 +7,9 @@ import org.bukkit.Material;
 import org.bukkit.block.BlockState;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.PriorityQueue;
 
 /** Keeps upcoming buildings off the course until the raft is close. The saved map is untouched. */
 public final class RiptideCourseReveal implements AutoCloseable {
@@ -15,7 +17,8 @@ public final class RiptideCourseReveal implements AutoCloseable {
     private final RiptideCourseGeometry geometry;
     private final int side;
     private final int height;
-    private final List<HiddenLevel> hidden = new ArrayList<>();
+    private final PriorityQueue<HiddenLevel> hidden =
+            new PriorityQueue<>(Comparator.comparingInt(HiddenLevel::front));
 
     private record HiddenLevel(int front, List<BlockState> originals) {
         void restore() {
@@ -23,13 +26,18 @@ public final class RiptideCourseReveal implements AutoCloseable {
         }
     }
 
+    RiptideCourseReveal(RiptideRushConfig config, RiptideCourseGeometry geometry) {
+        this.geometry = geometry;
+        side = RiptideWorkshop.halfWidth(config, geometry);
+        height = config.getClearHeight();
+    }
+
+    /** Lessons and editor trials start with an already built course. */
     public RiptideCourseReveal(
             RiptideRushConfig config,
             RiptideCourseGeometry geometry,
             List<RiptideCoursePlan.Level> levels) {
-        this.geometry = geometry;
-        side = RiptideWorkshop.halfWidth(config, geometry);
-        height = config.getClearHeight();
+        this(config, geometry);
         try {
             for (var level : levels) conceal(level);
         } catch (RuntimeException failure) {
@@ -38,7 +46,7 @@ public final class RiptideCourseReveal implements AutoCloseable {
         }
     }
 
-    private void conceal(RiptideCoursePlan.Level level) {
+    void conceal(RiptideCoursePlan.Level level) {
         int extent = level.isSideSweep() ? 0 : level.extent();
         int front = level.step() - extent;
         var originals = new ArrayList<BlockState>();
@@ -62,12 +70,10 @@ public final class RiptideCourseReveal implements AutoCloseable {
     }
 
     public void tick(int raftStep) {
-        var iterator = hidden.iterator();
-        while (iterator.hasNext()) {
-            var level = iterator.next();
-            if (level.front() - raftStep - geometry.halfLength() > LEAD_BLOCKS) continue;
-            level.restore();
-            iterator.remove();
+        int limit = raftStep + geometry.halfLength() + LEAD_BLOCKS;
+        while (!hidden.isEmpty() && hidden.peek().front() <= limit) {
+            hidden.element().restore();
+            hidden.remove();
         }
     }
 

@@ -940,7 +940,7 @@ class SpectatorProtocolGatewayTest {
             var mate = player(UUID.randomUUID(), 3, org.bukkit.GameMode.ADVENTURE);
             gateway.onJoin(new PlayerJoinEvent(mate, (Component) null));
             snapshots
-                    .when(() -> PlayerTrackingSnapshot.hands(mate))
+                    .when(() -> PlayerTrackingSnapshot.hands(mate, target))
                     .thenReturn(List.of(new Equipment(EquipmentSlot.MAIN_HAND, item)));
             assertFalse(sound(participant, SoundCategory.PLAYER).isCancelled());
             api.packets.clear();
@@ -960,11 +960,25 @@ class SpectatorProtocolGatewayTest {
             assertTrue(worn.get(EquipmentSlot.MAIN_HAND).isEmpty());
             assertTrue(worn.get(EquipmentSlot.OFF_HAND).isEmpty());
             assertSame(item, worn.get(EquipmentSlot.BOOTS));
+            assertSame(item, worn(participant, 2, item).get(EquipmentSlot.MAIN_HAND), "own hands");
             assertSame(item, worn(participant, 99, item).get(EquipmentSlot.MAIN_HAND), "mobs");
             assertSame(item, worn(viewer, 2, item).get(EquipmentSlot.MAIN_HAND), "spectators");
 
             gateway.setDiscreet(targetId, false);
             assertEquals(List.of(3), resentHands(), "a released view shows the real hands");
+            assertFalse(sound(participant, SoundCategory.PLAYER).isCancelled());
+            assertSame(item, worn(participant, 3, item).get(EquipmentSlot.MAIN_HAND));
+
+            gateway.setDiscreet(targetId, true);
+            gateway.onQuit(
+                    new org.bukkit.event.player.PlayerQuitEvent(
+                            target,
+                            (Component) null,
+                            org.bukkit.event.player.PlayerQuitEvent.QuitReason.DISCONNECTED));
+            assertFalse(
+                    sound(participant, SoundCategory.PLAYER).isCancelled(), "retired connection");
+            var replacement = player(targetId, 4, org.bukkit.GameMode.ADVENTURE);
+            gateway.onJoin(new PlayerJoinEvent(replacement, (Component) null));
             assertFalse(sound(participant, SoundCategory.PLAYER).isCancelled());
             assertSame(item, worn(participant, 3, item).get(EquipmentSlot.MAIN_HAND));
         }

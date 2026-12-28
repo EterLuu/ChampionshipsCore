@@ -52,12 +52,6 @@ public final class MineHuntManifestFactory {
         text.put("minehunt.portal", MessageConfig.codeText("games.MineHunt.portal"));
         text.put("minehunt.live", MessageConfig.codeText("games.MineHunt.live"));
         text.put(
-                "minehunt.sidebar.runners",
-                MessageConfig.codeText("games.MineHunt.sidebar.runners"));
-        text.put(
-                "minehunt.sidebar.hunters",
-                MessageConfig.codeText("games.MineHunt.sidebar.hunters"));
-        text.put(
                 "minehunt.sidebar.freeze", MessageConfig.codeText("games.MineHunt.sidebar.freeze"));
         text.put(
                 "minehunt.sidebar.running",

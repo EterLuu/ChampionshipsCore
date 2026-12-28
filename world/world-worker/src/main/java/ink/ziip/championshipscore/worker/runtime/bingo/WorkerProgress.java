@@ -189,10 +189,7 @@ public final class WorkerProgress {
                     player,
                     completion.taskName(),
                     decision.cellPoints() + decision.linePointsPerMember(),
-                    decision.linePointsPerMember() > 0);
-            if (decision.linePointsPerMember() > 0) {
-                WorkerResultDisplay.lineCompleted(session, player, decision.linePointsPerMember());
-            }
+                    decision.linePointsPerMember());
             session.audience().requestSidebarUpdate();
         } finally {
             if (completion.end() != null) {

@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlayerProgressChecks;
+import ink.ziip.championshipscore.platform.bukkit.text.ChampionshipTabText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.protocol.MatchCommand;
@@ -521,10 +522,9 @@ public final class WorkerMatchRegistry {
     }
 
     public synchronized String resolveChampionshipPlaceholder(UUID playerId, String params) {
-        var match = session(playerId);
-        return match == null
-                ? null
-                : match.audience().resolveChampionshipPlaceholder(playerId, params);
+        var match = playerId == null ? null : session(playerId);
+        if (match == null) return ChampionshipTabText.isTabField(params) ? "" : null;
+        return match.audience().resolveChampionshipPlaceholder(playerId, params);
     }
 
     public synchronized PlayerPresentation playerPresentation(UUID playerId) {

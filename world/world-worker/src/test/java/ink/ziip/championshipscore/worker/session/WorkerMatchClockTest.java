@@ -186,8 +186,7 @@ class WorkerMatchClockTest {
                                 "bingo.task-completed", "%player% %task% %points%",
                                 "bingo.game-winner", "winner",
                                 "game.completion-title", "finished",
-                                "bingo.game-end-subtitle", "end",
-                                "game.end-action-bar", "ended"));
+                                "bingo.game-end-subtitle", "end"));
         var rules =
                 new BingoRuntimeRules(
                         new BingoStartRules(2, 5, 100, 0, 10, 10, List.of()),

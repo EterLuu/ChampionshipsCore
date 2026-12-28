@@ -11,6 +11,16 @@ import java.util.Map;
 public final class ChampionshipTabText {
     private ChampionshipTabText() {}
 
+    /**
+     * The four TAB fields are decorations. Without a player or admission they contribute no text.
+     */
+    public static boolean isTabField(String params) {
+        return switch (params) {
+            case "tab_prefix", "tab_suffix", "tab_name_color", "tab_footer_status" -> true;
+            default -> false;
+        };
+    }
+
     public static String bracketedPrefix(String coloredLabel) {
         return bracketedPrefix(PlayerTextFormat.legacy(), coloredLabel);
     }

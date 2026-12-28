@@ -1691,10 +1691,8 @@ games:
     round-preparation-action-bar: "<highlight>%game% <muted>•<primary> 第%round%轮进入场地 <accent>%time%"
     start-count-down-title: "<accent><bold>%time%</bold>"
     start-count-down-subtitle: "<highlight><bold>%game% </bold><muted>•<primary> 即将开始"
-    start-action-bar: "<highlight>%game% <muted>•<accent><bold> 开赛</bold>"
     start-title: "<accent><bold>游戏开始</bold>"
     start-subtitle: "<muted>Game Start"
-    end-action-bar: "<highlight>%game% <muted>•<primary> 结束，积分结算中"
     round-end-title: "<highlight><bold>游戏结束</bold>"
     round-complete-title: "<highlight><bold>本轮结束</bold>"
     round-complete-subtitle: "<muted>Round Complete"
@@ -1937,8 +1935,6 @@ games:
     portal: "传送门"
     live: "实时"
     sidebar:
-      runners: "速通者 %count%"
-      hunters: "猎人 %count%"
       freeze: "猎人解冻 %time%"
       running: "追逐中"
   Bingo:

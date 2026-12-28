@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.games.dodgebolt.runtime.DodgeboltSession;
 
 import org.bukkit.*;
@@ -40,7 +41,11 @@ class ParticipantRecoveryTest {
                                 team.getMembers(), Set.of(opponent), Set.of(admitted, opponent))
                         .orElseThrow());
         InstanceFixture.roster(session, Set.of(admitted, opponent));
-        new ParticipantFixture(games).claim(area, admitted);
+        var roster = new ParticipantFixture(games);
+        roster.claim(area, admitted);
+        var spectators = new SpectatorManager(core, games);
+        set(spectators, "loaded", true);
+        set(games, "spectatorManager", spectators);
         var calls = new ArrayList<String>();
         var inventory =
                 proxy(
@@ -56,6 +61,8 @@ class ParticipantRecoveryTest {
                                 switch (m.getName()) {
                                     case "getUniqueId" -> admitted;
                                     case "getInventory" -> inventory;
+                                    case "isDead" -> false;
+                                    case "getGameMode" -> GameMode.SURVIVAL;
                                     case "setGameMode", "playSound" -> {
                                         calls.add(m.getName());
                                         yield null;
@@ -83,6 +90,9 @@ class ParticipantRecoveryTest {
             area.recovery().clearInventories();
             area.audience().participantSound(null, 1F, 1F);
             assertEquals(Set.of(admitted, opponent), InstanceFixture.viewers(area));
+            assertEquals(List.of("setGameMode", "clear", "playSound"), calls);
+            roster.spectating(admitted, area, true);
+            area.audience().participantSound(null, 1F, 1F);
             assertEquals(List.of("setGameMode", "clear", "playSound"), calls);
         } finally {
             server.set(null, previous);

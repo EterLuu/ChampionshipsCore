@@ -2,6 +2,8 @@ package ink.ziip.championshipscore.platform.bukkit.hud;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile.Priority;
+
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
@@ -73,18 +75,30 @@ class ActionBarCompositorTest {
     }
 
     @Test
+    void suppressedMicroDoesNotPostponeTheNextAudibleAward() {
+        var profile = new SoundCueProfile(clock::get);
+        assertTrue(profile.claimScore(id, Priority.MICRO));
+        clock.set(799);
+        assertFalse(profile.claimScore(id, Priority.MICRO));
+        clock.set(800);
+        assertTrue(profile.claimScore(id, Priority.MICRO));
+    }
+
+    @Test
     void awardsLandingTogetherSoundOnceAtTheStrongestLevel() {
         var profile = new SoundCueProfile(clock::get);
-        assertTrue(profile.claimScore(id, 1));
-        assertFalse(profile.claimScore(id, 1));
-        assertFalse(profile.claimScore(id, 0));
-        assertTrue(profile.claimScore(UUID.randomUUID(), 0));
-        assertTrue(profile.claimScore(id, 3), "a kill still confirms over a smaller award");
-        assertFalse(profile.claimScore(id, 2), "the kill cue absorbs its own points");
+        assertTrue(profile.claimScore(id, Priority.PERSONAL));
+        assertFalse(profile.claimScore(id, Priority.PERSONAL));
+        assertFalse(profile.claimScore(id, Priority.MICRO));
+        assertTrue(profile.claimScore(UUID.randomUUID(), Priority.MICRO));
+        assertTrue(
+                profile.claimScore(id, Priority.KILL),
+                "a kill still confirms over a smaller award");
+        assertFalse(profile.claimScore(id, Priority.TEAM), "the kill cue absorbs its own points");
         clock.set(250);
-        assertTrue(profile.claimScore(id, 0));
+        assertTrue(profile.claimScore(id, Priority.MICRO));
         profile.clear(id);
-        assertTrue(profile.claimScore(id, 0));
+        assertTrue(profile.claimScore(id, Priority.MICRO));
     }
 
     @Test

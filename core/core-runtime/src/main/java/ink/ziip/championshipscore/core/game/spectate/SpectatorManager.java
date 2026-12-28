@@ -223,22 +223,27 @@ public final class SpectatorManager extends BaseManager implements Listener {
         CoreMessages.sendActionBar(player, MessageConfig.codeText("spectator.onboard-external"));
     }
 
-    private void prepareParticipant(Player player, ArenaSlot<?> area, SidelineReason reason) {
+    private SpectatorSession prepareParticipant(
+            Player player, ArenaSlot<?> area, SidelineReason reason) {
         UUID uuid = player.getUniqueId();
-        snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
+        var current = sessions.get(uuid);
+        if (current != null && (current.external() || current.area() != area)) return null;
+        if (current != null)
+            return gameManager.presence().sideline(uuid, area, reason) ? current : null;
+        var snapshot = InventorySnapshot.capture(player);
         ItemStack controlSlot =
                 player.getInventory().getItem(hotbarSlot("participant-controls", 8));
-        participantControlItems.putIfAbsent(
-                uuid, java.util.Optional.ofNullable(controlSlot).map(ItemStack::clone));
         ItemStack helmet = player.getInventory().getHelmet();
-        participantHelmets.putIfAbsent(
-                uuid, helmet == null ? new ItemStack(Material.AIR) : helmet.clone());
-        participantNoPhysics.putIfAbsent(
-                uuid, player.getGameMode() != GameMode.SPECTATOR && player.hasNoPhysics());
-        sessions.computeIfAbsent(uuid, ignored -> new SpectatorSession(uuid, area, false));
-        gameManager.presence().sideline(uuid, area, reason);
-        player.closeInventory();
-        plugin.getVisibilityManager().reconcilePlayer(uuid);
+        boolean noPhysics = player.getGameMode() != GameMode.SPECTATOR && player.hasNoPhysics();
+        if (!gameManager.presence().sideline(uuid, area, reason)) return null;
+        snapshots.put(uuid, snapshot);
+        participantControlItems.put(
+                uuid, java.util.Optional.ofNullable(controlSlot).map(ItemStack::clone));
+        participantHelmets.put(uuid, helmet == null ? new ItemStack(Material.AIR) : helmet.clone());
+        participantNoPhysics.put(uuid, noPhysics);
+        var session = new SpectatorSession(uuid, area, false);
+        sessions.put(uuid, session);
+        return session;
     }
 
     /**
@@ -256,14 +261,26 @@ public final class SpectatorManager extends BaseManager implements Listener {
         UUID uuid = player.getUniqueId();
         if (!loaded || !area.isCurrentParticipantConnection(area.captureGameGeneration(), player))
             return;
-        SpectatorSession current = sessions.get(uuid);
-        if (current != null && (current.external() || current.area() != area)) return;
-        boolean newlyEntered = current == null;
-        prepareParticipant(player, area, reason);
-        if (!applyPresentation(player)) return;
+        boolean newlyEntered = !sessions.containsKey(uuid);
+        var session = prepareParticipant(player, area, reason);
+        if (session == null) return;
+        presentParticipant(player, session, newlyEntered, destination);
+    }
+
+    private void presentParticipant(
+            Player player,
+            SpectatorSession session,
+            boolean newlyEntered,
+            @Nullable Location destination) {
+        var uuid = session.uuid();
+        var area = session.area();
+        if (newlyEntered || player.getGameMode() != GameMode.SPECTATOR) {
+            player.closeInventory();
+            if (!currentSession(uuid, session) || !applyPresentation(player)) return;
+        }
         if (newlyEntered) {
             // Titles belong to the game: a finish place or elimination must stay readable.
-            var points = area.getPlayerPointsSnapshot().getOrDefault(uuid, 0d);
+            var points = area.playerPoints(uuid);
             if (points > 0)
                 CoreMessages.pushToast(
                         player,
@@ -277,7 +294,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (destination != null) teleportManaged(player, area, destination, ignored -> {});
     }
 
-    /** Defers a death/event transition while retaining the original run and connection. */
+    /** Revoke gameplay now. Only the native changes need to wait for the event to finish. */
     public void scheduleSideline(
             Player player,
             ArenaSlot<?> area,
@@ -285,17 +302,36 @@ public final class SpectatorManager extends BaseManager implements Listener {
             @Nullable Location destination,
             boolean respawn) {
         long generation = area.captureGameGeneration();
-        org.bukkit.Location location = destination == null ? null : destination.clone();
-        Bukkit.getScheduler()
-                .runTask(
-                        plugin,
-                        () -> {
-                            if (!loaded || !area.isCurrentParticipantConnection(generation, player))
+        if (!loaded || !area.isCurrentParticipantConnection(generation, player)) return;
+        UUID id = player.getUniqueId();
+        boolean newlyEntered = !sessions.containsKey(id);
+        var session = prepareParticipant(player, area, reason);
+        if (session == null) return;
+        var location = destination == null ? null : destination.clone();
+        var expected = gameManager.presence().presenceOf(id);
+        area.scheduleParticipantRecovery(
+                player,
+                () -> {
+                    if (!currentSession(id, session)) return;
+                    if (respawn) {
+                        var previous = respawnMove;
+                        // The body returns even if a newer decision took over. onRespawn then
+                        // lands the player for that decision.
+                        if (gameManager.presence().presenceOf(id) == expected)
+                            respawnMove = session;
+                        try {
+                            if (!PlayerStateService.revive(player, plugin.getPlayerPackets()))
                                 return;
-                            if (respawn && player.isDead()) player.spigot().respawn();
-                            if (area.isCurrentParticipantConnection(generation, player))
-                                sideline(player, area, reason, location);
-                        });
+                        } finally {
+                            respawnMove = previous;
+                        }
+                    }
+                    if (!area.isCurrentParticipantConnection(generation, player)
+                            || !currentSession(id, session)
+                            || gameManager.presence().presenceOf(id) != expected) return;
+                    presentParticipant(player, session, newlyEntered, location);
+                },
+                1L);
     }
 
     /** Move the old round's internal presentation at the same boundary as the roster claim. */
@@ -361,10 +397,10 @@ public final class SpectatorManager extends BaseManager implements Listener {
     /** Keeps a reserved participant protected across reset and reconnect without a lobby detour. */
     public void prepareParticipantTransition(@NotNull Player player, @NotNull ArenaSlot<?> area) {
         if (!loaded || gameManager.getNextRoundHoldArea(player.getUniqueId()) != area) return;
-        SpectatorSession current = sessions.get(player.getUniqueId());
-        if (current != null && (current.external() || current.area() != area)) return;
-        prepareParticipant(player, area, SidelineReason.WAITING);
-        applyPresentation(player);
+        var session = prepareParticipant(player, area, SidelineReason.WAITING);
+        if (session == null) return;
+        player.closeInventory();
+        if (currentSession(session.uuid(), session)) applyPresentation(player);
     }
 
     public void openControls(@NotNull Player player) {
@@ -414,6 +450,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
     public void onRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
         SpectatorSession expected = sessions.get(player.getUniqueId());
+        // A deferred sideline owns both the presentation and the destination after native revival.
+        if (expected != null && expected == respawnMove) return;
         Bukkit.getScheduler()
                 .runTask(
                         plugin,
@@ -1187,8 +1225,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
 
     String targetBadge(UUID target, boolean teammate) {
         var sideline = gameManager.presence().presenceOf(target).sideline();
-        if (sideline != null)
-            return MessageConfig.codeText("spectator.sideline-badge", SidelineLabels.of(sideline));
+        if (sideline != null) return SidelineLabels.badge(sideline);
         if (isGameSpectator(target)) return MessageConfig.codeText("spectator.viewer-badge");
         return teammate ? MessageConfig.codeText("spectator.teammate-badge") : "";
     }

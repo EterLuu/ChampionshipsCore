@@ -6,28 +6,12 @@ import ink.ziip.championshipscore.protocol.model.ParticipantRole;
 import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.model.TeamSnapshot;
 import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation.Sideline;
 import ink.ziip.championshipscore.shared.presentation.PlayerTextFormat;
 
 /** Pure resolver kept separate from PlaceholderAPI so manifest semantics remain unit-testable. */
 public final class WorkerChampionshipPlaceholderValues {
     private WorkerChampionshipPlaceholderValues() {}
-
-    static String resolve(
-            PlayerSnapshot player,
-            TeamSnapshot team,
-            WorldMatchPresentation presentation,
-            String params) {
-        return resolve(player, team, presentation, params, false);
-    }
-
-    static String resolve(
-            PlayerSnapshot player,
-            TeamSnapshot team,
-            WorldMatchPresentation presentation,
-            String params,
-            boolean daily) {
-        return resolve(player, team, presentation, params, daily, false);
-    }
 
     public static String resolve(
             PlayerSnapshot player,
@@ -35,7 +19,10 @@ public final class WorkerChampionshipPlaceholderValues {
             WorldMatchPresentation presentation,
             String params,
             boolean daily,
-            boolean formalAdmin) {
+            boolean formalAdmin,
+            Sideline sideline) {
+        if (params.equals("tab_suffix"))
+            return sideline == null ? "" : presentation.message(sideline.tabKey());
         presentation = WorkerTheme.templates(presentation);
         PlayerTextFormat format = PlayerTextFormat.from(presentation.messages());
         String none = presentation.message("papi.none");
@@ -64,9 +51,6 @@ public final class WorkerChampionshipPlaceholderValues {
             return ChampionshipTabText.playerNameColor(
                     format, team == null ? null : team.colorCode(), activePlayer);
         }
-        // The manifest carries roles but no reason yet, so the shared Tab layout gets no status
-        // here.
-        if (params.equals("tab_suffix")) return "";
         if (params.equals("tab_footer_status")) {
             if (daily && team != null)
                 return ChampionshipTabText.dailyTeamFooter(

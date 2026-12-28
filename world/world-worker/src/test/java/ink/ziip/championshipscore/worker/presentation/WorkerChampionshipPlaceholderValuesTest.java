@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.protocol.model.ParticipantRole;
 import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.model.TeamSnapshot;
 import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation.Sideline;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,19 +29,72 @@ class WorkerChampionshipPlaceholderValuesTest {
         assertEquals(
                 "<Game 宾果时速> ",
                 WorkerChampionshipPlaceholderValues.resolve(
-                        PLAYER, TEAM, frozen, "tab_prefix", true));
+                        PLAYER, TEAM, frozen, "tab_prefix", true, false, null));
         assertEquals(
                 "<§x§f§f§f§5§6§6金队> ",
                 WorkerChampionshipPlaceholderValues.resolve(
-                        PLAYER, TEAM, frozen, "tab_prefix", false));
+                        PLAYER, TEAM, frozen, "tab_prefix", false, false, null));
         assertEquals(
                 "§7",
                 WorkerChampionshipPlaceholderValues.resolve(
-                        null, null, frozen, "tab_name_color", true));
+                        null, null, frozen, "tab_name_color", true, false, null));
         assertEquals(
                 "§x§f§f§f§5§6§6",
                 WorkerChampionshipPlaceholderValues.resolve(
-                        PLAYER, TEAM, frozen, "tab_name_color", true));
+                        PLAYER, TEAM, frozen, "tab_name_color", true, false, null));
+    }
+
+    @Test
+    void incompleteSidelineLabelsFailBeforeAMatchStarts() {
+        var fields =
+                Map.of(
+                        "spectator.viewer-badge",
+                        "[Viewer]",
+                        "spectator.waiting-badge",
+                        "[Waiting]",
+                        "spectator.eliminated-badge",
+                        "[Out]",
+                        "tab.eliminated-status",
+                        " Out",
+                        "tab.waiting-status",
+                        " Waiting",
+                        "sidebar.eliminated-status",
+                        " Out",
+                        "sidebar.waiting-status",
+                        " Waiting");
+        var presentation = new WorldMatchPresentation(fields);
+        presentation.requireSidelineLabels();
+        assertEquals(
+                "[Out]",
+                WorkerMenuService.targetBadge(presentation, SPECTATOR, Sideline.ELIMINATED));
+        assertEquals(
+                "[Waiting]", WorkerMenuService.targetBadge(presentation, PLAYER, Sideline.WAITING));
+        assertEquals("[Viewer]", WorkerMenuService.targetBadge(presentation, SPECTATOR, null));
+        assertEquals("", WorkerMenuService.targetBadge(presentation, PLAYER, null));
+        for (String missing : fields.keySet()) {
+            var partial = new HashMap<>(fields);
+            partial.remove(missing);
+            var error =
+                    assertThrows(
+                            IllegalArgumentException.class,
+                            new WorldMatchPresentation(partial)::requireSidelineLabels);
+            assertTrue(error.getMessage().contains(missing));
+        }
+    }
+
+    @Test
+    void tabSuffixUsesFrozenSidelineText() {
+        var frozen =
+                new WorldMatchPresentation(
+                        Map.of("tab.eliminated-status", " Out", "tab.waiting-status", " Waiting"));
+        assertEquals(
+                " Out",
+                WorkerChampionshipPlaceholderValues.resolve(
+                        SPECTATOR, null, frozen, "tab_suffix", true, false, Sideline.ELIMINATED));
+        assertEquals(
+                " Waiting",
+                WorkerChampionshipPlaceholderValues.resolve(
+                        PLAYER, TEAM, frozen, "tab_suffix", false, false, Sideline.WAITING));
     }
 
     @Test
@@ -48,11 +102,11 @@ class WorkerChampionshipPlaceholderValuesTest {
         assertEquals(
                 "§x§b§a§b§a§b§a[§x§f§f§6§b§2§6管理员§x§b§a§b§a§b§a]§r ",
                 WorkerChampionshipPlaceholderValues.resolve(
-                        PLAYER, TEAM, PRESENTATION, "tab_prefix", false, true));
+                        PLAYER, TEAM, PRESENTATION, "tab_prefix", false, true, null));
         assertEquals(
                 "§x§b§a§b§a§b§a[§x§f§f§f§5§6§6宾果时速§x§b§a§b§a§b§a]§r ",
                 WorkerChampionshipPlaceholderValues.resolve(
-                        PLAYER, TEAM, PRESENTATION, "tab_prefix", true, true));
+                        PLAYER, TEAM, PRESENTATION, "tab_prefix", true, true, null));
     }
 
     private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -144,6 +198,6 @@ class WorkerChampionshipPlaceholderValuesTest {
         assertEquals(
                 expected,
                 WorkerChampionshipPlaceholderValues.resolve(
-                        player, team, PRESENTATION, params, daily));
+                        player, team, PRESENTATION, params, daily, false, null));
     }
 }

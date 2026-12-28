@@ -107,7 +107,7 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 
 `spectator.hotbar` 中索引 2 供外部观众切换分区或供出局选手跟随队友。FrostbiteConquest与BuildMart在索引 4 复用本局虚拟地图通道与像素，只按查看者更新标记。切换FrostbiteConquest地图依次查看各队和总览，BuildMart左键切换基地及资源中心，右键打开地点列表。退出时清除投影和通道发送记录。Bingo 两端都按当前查看的队卡高亮排名和任务数。
 
-持续状态用 `CoreMessages.sendActionBar` 或 `ChampionshipPlayer.sendActionBar`，短提示用 `CoreMessages.pushToast`。合成器在最近 1.5 秒内有状态时并排显示，提示保留 2.2 秒。同类积分在相邻 1 秒内累加，正式赛显示加权值与原始分。离线或切换场地时清理 UUID 对应状态。场地公共音效走 `GameAudience.arenaSound`，旁观音量为参赛者的 55%。玩法提示音走 `GameAudience.participantSound`，只发给仍在局内的选手。按队伍或 UUID 逐个播放时须自行核对 `isGameplayParticipant`。
+持续状态用 `CoreMessages.sendActionBar` 或 `ChampionshipPlayer.sendActionBar`，短提示用 `CoreMessages.pushToast`。合成器在最近 1.5 秒内有状态时并排显示，提示保留 2.2 秒。同类积分在相邻 1 秒内累加，正式赛显示加权值与原始分。离线或切换场地时清理 UUID 对应状态。场地公共音效走 `GameAudience.arenaSound`，旁观音量为参赛者的 55%。玩法提示音走 `GameAudience.participantSound`，只发给仍在局内的选手。按队伍或 UUID 逐个播放时须自行核对 `isGameplayParticipant`。Bingo 的完成和成线消息在 Worker 上共用一次投递，成线只响成线音，结算后仅发文字。得分提示在 250 毫秒内只允许更高优先级打断，击杀优先于队伍或高额奖励、普通奖励和微量奖励。微量提示间隔 800 毫秒，被抑制的尝试不延长间隔。
 
 正式投票的菜单、侧栏与票数占位符共用 `VoteManager` 的计票与封盘状态。封盘期间隐藏候选票数、比例、进度条和菜单领先标记。揭晓只读截止时的结果，取消或重新投票会使旧回调失效。
 
@@ -115,7 +115,7 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 
 `CoreSidebarManager` 为每名查看者创建 `SidebarContribution`。`ArenaSlot` 转交当前 `MatchSession`，游戏通过 `<Game>Sidebar` 只读本局。重连或切场须重新取会话。大厅从排名服务读取 `{lobby.*}`，游戏使用原生 `{...}` 字段，内置模板最多 15 行。自定义模板可经 `settings.papi-fallback` 使用外部变量。新增原生字段不会自动注册外部扩展。
 
-离场选手的标签由 `SidelineLabels` 读取 `spectator.sideline.*`。侧栏模板用 `{viewer.status}` 决定位置，内置模板统一接在场地状态行，局内选手为空。文字套用 `spectator.status-tag`。Worker 的观众使用 Core 随赛局冻结的 `sidebar.viewer-status`。Tab 后缀使用 `spectator.tab-status`，传送菜单使用 `spectator.sideline-badge`。外部观众使用 `game.role-spectator` 和 `spectator.viewer-badge`。
+离场选手的标签由 `SidelineLabels` 读取 `spectator.sideline.*`。侧栏模板用 `{viewer.status}` 决定位置，内置模板统一接在场地状态行，局内选手为空。文字套用 `spectator.status-tag`。Worker 的外部观众使用 Core 随赛局冻结的 `sidebar.viewer-status`，离场选手按[离场原因](03-spectator-visibility-contract.md#离场原因)使用同版标签。Tab 后缀使用 `spectator.tab-status`，传送菜单使用 `spectator.sideline-badge`。外部观众使用 `game.role-spectator` 和 `spectator.viewer-badge`。
 
 `MapSidebarPresentation` 独立解析 `presentation.map-status`、`presentation.map-edit` 和发布提示，统一状态条目、分隔符、阶段与完成标记。编辑面板读取工作室快照。`SidebarConfiguration.bingoWorkerFields()` 导出共享字段，`WorkerSidebar` 使用本局数据渲染。
 
@@ -140,6 +140,8 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 `MineHuntManifestFactory` 冻结速通猎人的侧栏、阵营、猎人等待、追踪提示和要塞广播文案。`DailyMineHuntMenu` 在 Core 上显示 `games.MineHunt.factions` 阵营菜单，按玩家、连接与本次偏好窗口处理点击。比赛开始后，Worker 只消费冻结名册和展示文本。
 
 Core 通过 `BingoManifestFactory` 和 `MineHuntManifestFactory` 冻结本局文案与侧栏。通用展示模型 `WorldMatchPresentation` 位于 `protocol.model`。`PresentationBundle` 对按键排序、带长度的 UTF-8 数据计算 SHA-256，Worker 接收时验证摘要。运行期间不重读 Core 文件。
+
+本次升级沿用 `CCB3` v13 的字符串映射，二进制布局、角色枚举、历史 v11/v12 解码与摘要算法不变。新局清单必须包含 `tab.waiting-status`、`tab.eliminated-status`、`sidebar.waiting-status`、`sidebar.eliminated-status` 四项成品文字，以及传送菜单的 `spectator.waiting-badge`、`spectator.eliminated-badge`、`spectator.viewer-badge`。Worker 在准入时拒绝缺项清单。两端升级前先排空旧局和待重放消息，再用新 Core 生成清单。移除 `config/message.yml` 的 `games.common.start-action-bar`、`games.common.end-action-bar`、`games.MineHunt.sidebar.runners`、`games.MineHunt.sidebar.hunters`，清单同步移除 `game.start-action-bar`、`game.end-action-bar`、`minehunt.sidebar.runners`、`minehunt.sidebar.hunters`。
 
 | 冻结内容 | Worker 使用方式 |
 | --- | --- |

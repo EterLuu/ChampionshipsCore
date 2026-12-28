@@ -19,6 +19,7 @@ import ink.ziip.championshipscore.protocol.ProtocolVersion;
 import ink.ziip.championshipscore.protocol.bingo.BingoDeck;
 import ink.ziip.championshipscore.protocol.bingo.BingoTaskSpec;
 import ink.ziip.championshipscore.protocol.bingo.rules.BingoIntroductionMode;
+import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
 import ink.ziip.championshipscore.protocol.bingo.rules.BingoRuntimeRules;
 import ink.ziip.championshipscore.protocol.bingo.rules.BingoScoringRules;
 import ink.ziip.championshipscore.protocol.bingo.rules.BingoStartRules;
@@ -36,6 +37,7 @@ import ink.ziip.championshipscore.worker.runtime.bingo.WorkerObjectives;
 import ink.ziip.championshipscore.worker.runtime.bingo.WorkerProgress;
 import ink.ziip.championshipscore.worker.storage.DurableEventOutbox;
 import ink.ziip.championshipscore.worker.storage.WorkerMatchJournal;
+import ink.ziip.championshipscore.worker.support.WorkerPresentationFixture;
 
 import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
@@ -57,6 +59,34 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 class WorkerMatchRegistryTest {
+    @Test
+    void tabFieldsAreEmptyOutsideAnAdmission() throws Exception {
+        var registry = allocate(WorkerMatchRegistry.class);
+        for (String key :
+                List.of("tab_prefix", "tab_suffix", "tab_name_color", "tab_footer_status")) {
+            assertEquals("", registry.resolveChampionshipPlaceholder(null, key));
+            assertEquals("", registry.resolveChampionshipPlaceholder(UUID.randomUUID(), key));
+        }
+        assertNull(registry.resolveChampionshipPlaceholder(null, "unknown"));
+    }
+
+    @Test
+    void aReissuedViewerSeatDoesNotInheritAnElimination() throws Exception {
+        var manifest = WorkerPresentationFixture.manifest(3, BingoRemix.NONE, Map.of());
+        var session = allocate(WorkerMatchSession.class);
+        var roster = new WorkerRoster(manifest.participants());
+        set(session, "participants", roster);
+        set(session, "manifest", manifest);
+        var seats = new WorkerSeats(session);
+        var eliminated = roster.eliminate(manifest.participants().getFirst().uuid());
+        assertNotNull(eliminated);
+        assertEquals(WorldMatchPresentation.Sideline.ELIMINATED, seats.sideline(eliminated));
+        assertTrue(roster.changeSpectator(eliminated.uuid(), 1, null));
+        assertNull(seats.sideline(eliminated));
+        assertTrue(roster.changeSpectator(eliminated.uuid(), 2, eliminated));
+        assertNull(seats.sideline(eliminated));
+    }
+
     @Nested
     class TestModeAdmission {
         @Test

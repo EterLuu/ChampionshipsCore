@@ -228,6 +228,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
     public void reconcilePlayer(@NotNull UUID playerId) {
         runOnServerThread(
                 () -> {
+                    syncDiscreet(playerId);
                     for (Player online : Bukkit.getOnlinePlayers()) {
                         UUID otherId = online.getUniqueId();
                         if (otherId.equals(playerId)) continue;
@@ -241,10 +242,14 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         runOnServerThread(() -> reconcileViewerNow(viewerId));
     }
 
-    private void reconcileViewerNow(UUID viewerId) {
+    private void syncDiscreet(UUID viewerId) {
         var packets = plugin.getPlayerPackets();
         if (packets != null)
             packets.setDiscreet(viewerId, states.getOrDefault(viewerId, DEFAULT_STATE).discreet());
+    }
+
+    private void reconcileViewerNow(UUID viewerId) {
+        syncDiscreet(viewerId);
         var viewer = viewerPolicy(viewerId);
         for (Player target : Bukkit.getOnlinePlayers()) {
             UUID id = target.getUniqueId();

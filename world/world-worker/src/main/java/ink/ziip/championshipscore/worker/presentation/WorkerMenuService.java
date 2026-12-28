@@ -7,14 +7,17 @@ import ink.ziip.championshipscore.platform.bukkit.gui.BingoTaskItems;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.MatchManifest;
+import ink.ziip.championshipscore.protocol.model.ParticipantRole;
 import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.model.TeamSnapshot;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 import ink.ziip.championshipscore.shared.presentation.BingoCardPresentation;
 import ink.ziip.championshipscore.shared.presentation.BingoTaskPresentation;
 import ink.ziip.championshipscore.shared.presentation.PlayerListPresentation;
 import ink.ziip.championshipscore.worker.runtime.bingo.WorkerBoard;
 import ink.ziip.championshipscore.worker.runtime.bingo.WorkerTaskCompletion;
 import ink.ziip.championshipscore.worker.runtime.bingo.WorkerTaskDisplay;
+import ink.ziip.championshipscore.worker.session.WorkerMatchSession;
 
 import net.kyori.adventure.text.Component;
 
@@ -157,18 +160,15 @@ public final class WorkerMenuService {
 
     public static void openSpectatorTargets(
             Player player,
-            MatchManifest manifest,
-            Object owner,
+            WorkerMatchSession session,
             java.util.function.BooleanSupplier admitted,
             java.util.function.Supplier<List<PlayerSnapshot>> participants,
             java.util.function.Consumer<UUID> select) {
-        var presentation =
-                WorkerTheme.templates(
-                        new ink.ziip.championshipscore.protocol.model.WorldMatchPresentation(
-                                manifest.payload().messages()));
+        var presentation = WorkerTheme.templates(session.presentation());
+        var teams = session.manifest().teamsById();
         PlayerListMenu.open(
                 player,
-                owner,
+                session,
                 PlayerListPresentation.spectator(presentation),
                 presentation
                                 .messages()
@@ -188,8 +188,7 @@ public final class WorkerMenuService {
                                             TeamSnapshot team =
                                                     target.teamId() == null
                                                             ? null
-                                                            : manifest.teamsById()
-                                                                    .get(target.teamId());
+                                                            : teams.get(target.teamId());
                                             Component label =
                                                     team == null
                                                             ? WorkerPresentationService.message(
@@ -200,16 +199,24 @@ public final class WorkerMenuService {
                                                                     "spectator.teleport.team",
                                                                     "{0}",
                                                                     team.name());
+                                            var badge =
+                                                    targetBadge(
+                                                            presentation,
+                                                            target,
+                                                            session.seats().sideline(target));
                                             return new PlayerListMenu.Target(
                                                     target.uuid(),
                                                     Map.of(
                                                             "%player%",
-                                                            target.username(),
+                                                            badge + target.username(),
                                                             "%formatted-player%",
-                                                            LegacyText.serialize(
-                                                                    Component.text(
-                                                                            target.username(),
-                                                                            teamColor(team))),
+                                                            badge
+                                                                    + LegacyText.serialize(
+                                                                            Component.text(
+                                                                                    target
+                                                                                            .username(),
+                                                                                    teamColor(
+                                                                                            team))),
                                                             "%team-label%",
                                                             LegacyText.serialize(label),
                                                             "%click-hint%",
@@ -221,6 +228,16 @@ public final class WorkerMenuService {
                                         })
                                 .toList(),
                 select);
+    }
+
+    static String targetBadge(
+            WorldMatchPresentation presentation,
+            PlayerSnapshot target,
+            WorldMatchPresentation.Sideline sideline) {
+        if (sideline != null) return presentation.message(sideline.badgeKey());
+        return target.role() == ParticipantRole.SPECTATOR
+                ? presentation.message(WorldMatchPresentation.VIEWER_BADGE)
+                : "";
     }
 
     public static boolean isReadOnly(Inventory inventory) {

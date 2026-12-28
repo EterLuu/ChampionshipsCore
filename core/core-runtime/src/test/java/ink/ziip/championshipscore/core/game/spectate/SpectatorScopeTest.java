@@ -9,6 +9,7 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
@@ -227,6 +228,103 @@ class SpectatorScopeTest {
                     GameMode.SURVIVAL,
                     () -> fail("equipped spectator"));
             verify(f.player, never()).setGameMode(any());
+        }
+    }
+
+    @Test
+    void aNewReasonDoesNotReequipOrReopenAnExistingSpectator() throws Exception {
+        var f = new Participant(false);
+        when(f.area.captureGameGeneration()).thenReturn(7L);
+        when(f.player.getGameMode()).thenReturn(GameMode.SPECTATOR);
+        f.manager.sideline(f.player, f.area, SidelineReason.WAITING, null);
+        assertEquals(SidelineReason.WAITING, f.games.presence().presenceOf(f.id).sideline());
+        verify(f.player, never()).closeInventory();
+        verify(f.player, never()).getInventory();
+    }
+
+    @Test
+    void deferredTransitionCannotOverwriteALaterDecisionInTheSameRun() throws Exception {
+        var f = new Participant(false);
+        when(f.area.captureGameGeneration()).thenReturn(7L);
+        when(f.player.getGameMode()).thenReturn(GameMode.SPECTATOR);
+        var task = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        f.manager.scheduleSideline(f.player, f.area, SidelineReason.FINISHED, null, false);
+        assertEquals(SidelineReason.FINISHED, f.games.presence().presenceOf(f.id).sideline());
+        verify(f.area).scheduleParticipantRecovery(eq(f.player), task.capture(), eq(1L));
+        f.manager.sideline(f.player, f.area, SidelineReason.WAITING, null);
+        task.getValue().run();
+        assertEquals(SidelineReason.WAITING, f.games.presence().presenceOf(f.id).sideline());
+        verify(f.player, never()).closeInventory();
+    }
+
+    @Test
+    void aDeferredEliminationRevokesEligibilityBeforeAnyNativeChange() throws Exception {
+        var f = new Participant(false);
+        f.manager.forget(f.id);
+        when(f.area.captureGameGeneration()).thenReturn(7L);
+        when(f.player.getGameMode()).thenReturn(GameMode.ADVENTURE);
+        var helmet = mock(org.bukkit.inventory.ItemStack.class);
+        when(f.player.getInventory().getHelmet()).thenReturn(helmet);
+        when(helmet.clone()).thenReturn(helmet);
+        try (var snapshots = mockStatic(InventorySnapshot.class);
+                var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getPlayer(f.id)).thenReturn(f.player);
+            var snapshot = mock(InventorySnapshot.class);
+            snapshots.when(() -> InventorySnapshot.capture(f.player)).thenReturn(snapshot);
+            assertFalse(f.manager.isExcludedFromGameplay(f.id));
+            f.manager.scheduleSideline(f.player, f.area, SidelineReason.ELIMINATED, null, true);
+            assertTrue(f.manager.isExcludedFromGameplay(f.id));
+            assertEquals(SidelineReason.ELIMINATED, f.games.presence().presenceOf(f.id).sideline());
+            verify(f.player, never()).closeInventory();
+            verify(f.player, never()).setGameMode(any());
+            var task = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+            verify(f.area).scheduleParticipantRecovery(eq(f.player), task.capture(), eq(1L));
+            f.manager.forget(f.id);
+            task.getValue().run();
+            assertFalse(f.manager.isExcludedFromGameplay(f.id));
+            verify(f.player, never()).spigot();
+        }
+    }
+
+    @Test
+    void aSupersededDeferralStillRevivesTheBodyAndLeavesTheLandingToTheNewerDecision()
+            throws Exception {
+        for (boolean superseded : List.of(true, false)) {
+            var f = new Participant(false);
+            when(f.area.captureGameGeneration()).thenReturn(7L);
+            when(f.player.getGameMode()).thenReturn(GameMode.SPECTATOR);
+            when(f.player.isDead()).thenReturn(true);
+            when(f.player.isOnline()).thenReturn(true);
+            var server = mock(Server.class);
+            when(f.player.getServer()).thenReturn(server);
+            when(server.getPlayer(f.id)).thenReturn(f.player);
+            var body = mock(Player.Spigot.class);
+            when(f.player.spigot()).thenReturn(body);
+            var respawned = mock(org.bukkit.event.player.PlayerRespawnEvent.class);
+            when(respawned.getPlayer()).thenReturn(f.player);
+            doAnswer(
+                            call -> {
+                                when(f.player.isDead()).thenReturn(false);
+                                when(f.player.getHealth()).thenReturn(20D);
+                                f.manager.onRespawn(respawned);
+                                return null;
+                            })
+                    .when(body)
+                    .respawn();
+            var task = org.mockito.ArgumentCaptor.forClass(Runnable.class);
+            f.manager.scheduleSideline(f.player, f.area, SidelineReason.ELIMINATED, null, true);
+            verify(f.area).scheduleParticipantRecovery(eq(f.player), task.capture(), eq(1L));
+            if (superseded) f.manager.sideline(f.player, f.area, SidelineReason.WAITING, null);
+            var landings = mock(org.bukkit.scheduler.BukkitScheduler.class);
+            try (var bukkit = mockStatic(Bukkit.class)) {
+                bukkit.when(Bukkit::getScheduler).thenReturn(landings);
+                task.getValue().run();
+            }
+            verify(body).respawn();
+            verify(landings, times(superseded ? 1 : 0)).runTask(eq(f.plugin), any(Runnable.class));
+            assertEquals(
+                    superseded ? SidelineReason.WAITING : SidelineReason.ELIMINATED,
+                    f.games.presence().presenceOf(f.id).sideline());
         }
     }
 

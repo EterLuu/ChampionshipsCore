@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.protocol.MatchState;
 import ink.ziip.championshipscore.protocol.model.ParticipantRole;
 import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.model.TeamSnapshot;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation.Sideline;
 import ink.ziip.championshipscore.worker.routing.WorkerParticipantAccess;
 
 import org.bukkit.GameMode;
@@ -122,6 +123,23 @@ public final class WorkerSeats {
                                 Long.toString(revision))
                         : Map.of("playerId", id.toString(), "intent", "voluntary");
         host.events().emit(MatchEventType.PLAYER_LEFT, intent);
+    }
+
+    /**
+     * Derive presentation from this admission, including a dynamic viewer replacing an old seat.
+     */
+    public Sideline sideline(PlayerSnapshot role) {
+        synchronized (host) {
+            if (!host.current(role)) return null;
+            if (role.role() == ParticipantRole.SPECTATOR)
+                return convertedParticipant(
+                                role.uuid(), host.participants().spectatorRevision(role.uuid()))
+                        ? Sideline.ELIMINATED
+                        : null;
+            return host.isManagedSpectator(role.uuid()) || host.isEventWaitingPlayer(role.uuid())
+                    ? Sideline.WAITING
+                    : null;
+        }
     }
 
     // A dead runner still owns a Core participant seat. A later dynamic viewer with the same

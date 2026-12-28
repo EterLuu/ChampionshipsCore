@@ -102,17 +102,11 @@ public final class GameMessages {
     @ConfigOption(path = "games.common.start-count-down-subtitle")
     public static String GAME_START_COUNT_DOWN_SUBTITLE;
 
-    @ConfigOption(path = "games.common.start-action-bar")
-    public static String GAME_START_ACTION_BAR;
-
     @ConfigOption(path = "games.common.start-title")
     public static String GAME_START_TITLE;
 
     @ConfigOption(path = "games.common.start-subtitle", nullable = true)
     public static String GAME_START_SUBTITLE;
-
-    @ConfigOption(path = "games.common.end-action-bar")
-    public static String GAME_END_ACTION_BAR;
 
     @ConfigOption(path = "games.common.round-end-title")
     public static String GAME_ROUND_END_TITLE;

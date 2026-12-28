@@ -34,7 +34,8 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
         if (params == null) return null;
         if (params.startsWith("daily_"))
             return daily(offlinePlayer, params.substring("daily_".length()));
-        if (offlinePlayer == null) return ScoreMessages.PLACEHOLDER_NONE;
+        if (offlinePlayer == null)
+            return ChampionshipTabText.isTabField(params) ? "" : ScoreMessages.PLACEHOLDER_NONE;
         if (params.equals("tab_prefix")) return tabPrefix(offlinePlayer);
         if (params.equals("tab_name_color")) return tabNameColor(offlinePlayer);
         if (params.equals("tab_suffix")) return tabSuffix(offlinePlayer);
@@ -136,9 +137,7 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
     /** Only sidelined competitors carry a status. The prefix already names external viewers. */
     private String tabSuffix(OfflinePlayer player) {
         var reason = plugin.getGameManager().presence().presenceOf(player.getUniqueId()).sideline();
-        return reason == null
-                ? ""
-                : MessageConfig.legacyText("spectator.tab-status", SidelineLabels.of(reason));
+        return reason == null ? "" : SidelineLabels.tabSuffix(reason);
     }
 
     private String tabFooterStatus(OfflinePlayer player) {

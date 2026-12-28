@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.protocol.model.ParticipantRole;
 import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.model.TeamSnapshot;
 import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation.Sideline;
 import ink.ziip.championshipscore.worker.runtime.bingo.WorkerBoard;
 
 import net.kyori.adventure.text.Component;
@@ -53,46 +54,34 @@ public final class WorkerSidebar {
     }
 
     public void render(
-            Player player, PlayerSnapshot viewer, MatchState state, Map<String, Component> values) {
-        var frame = frame(viewer, state, values);
+            Player player,
+            PlayerSnapshot viewer,
+            MatchState state,
+            Map<String, Component> values,
+            Sideline sideline) {
+        var frame = frame(viewer, state, values, sideline);
         sidebar.render(player, frame.title(), frame.lines());
     }
 
-    Frame frame(PlayerSnapshot viewer, MatchState state, Map<String, Component> values) {
+    Frame frame(
+            PlayerSnapshot viewer,
+            MatchState state,
+            Map<String, Component> values,
+            Sideline sideline) {
         var fields = presentation.messages();
         var title = format.parse(fields.getOrDefault("sidebar.title", gameName()));
-        if (!fields.containsKey("sidebar.line-count")) {
-            // Older v13 manifests lacked a frozen MineHunt sidebar.
-            return new Frame(
-                    title,
-                    List.of(
-                            values.get("{hunt.elapsed}"),
-                            values.get("{hunt.phase}"),
-                            WorkerPresentationService.message(
-                                    presentation,
-                                    "minehunt.sidebar.runners",
-                                    "%count%",
-                                    net.kyori.adventure.text.serializer.plain
-                                            .PlainTextComponentSerializer.plainText()
-                                            .serialize(values.get("{hunt.runners}"))),
-                            WorkerPresentationService.message(
-                                    presentation,
-                                    "minehunt.sidebar.hunters",
-                                    "%count%",
-                                    net.kyori.adventure.text.serializer.plain
-                                            .PlainTextComponentSerializer.plainText()
-                                            .serialize(values.get("{hunt.hunters}")))));
-        }
+        // Core freezes no sidebar while its own scoreboards.yml has never loaded.
+        if (!fields.containsKey("sidebar.line-count")) return new Frame(title, List.of());
         boolean spectator = viewer.role() != ParticipantRole.PLAYER;
         String prefix =
                 spectator && fields.containsKey("sidebar.spectator-line-count")
                         ? "sidebar.spectator-line"
                         : "sidebar.line";
-        int count = Math.min(15, Integer.parseInt(fields.getOrDefault(prefix + "-count", "0")));
+        int count = Math.min(15, Integer.parseInt(presentation.message(prefix + "-count")));
         String score =
                 fields.getOrDefault(spectator ? "sidebar.overview" : "sidebar.score-line", "");
         String status = WorkerPresentationService.sidebarStatus(presentation, state);
-        String viewerStatus = spectator ? fields.getOrDefault("sidebar.viewer-status", "") : "";
+        String viewerStatus = viewerStatus(spectator, sideline);
         var tokens = new HashMap<>(values);
         var team = viewer.teamId() == null ? null : teams.get(viewer.teamId());
         tokens.put(
@@ -114,6 +103,11 @@ public final class WorkerSidebar {
         return new Frame(title, lines);
     }
 
+    private String viewerStatus(boolean spectator, Sideline sideline) {
+        if (sideline != null) return presentation.message(sideline.sidebarKey());
+        return spectator ? presentation.messages().getOrDefault("sidebar.viewer-status", "") : "";
+    }
+
     public void result(Player player, Component winner, Component duration) {
         sidebar.render(player, format.parse(plainMessage("game.name")), List.of(winner, duration));
     }
@@ -131,13 +125,15 @@ public final class WorkerSidebar {
             PlayerSnapshot viewer,
             WorkerBoard.SidebarSnapshot snapshot,
             MatchState state,
-            Integer inspected) {
-        Frame frame = frame(viewer, snapshot.result(), state, inspected, snapshot.points());
+            Integer inspected,
+            Sideline sideline) {
+        Frame frame =
+                frame(viewer, snapshot.result(), state, inspected, snapshot.points(), sideline);
         sidebar.render(player, frame.title(), frame.lines());
     }
 
     Frame frame(PlayerSnapshot viewer, BingoResult result, MatchState currentState) {
-        return frame(viewer, result, currentState, null, Map.of());
+        return frame(viewer, result, currentState, null, Map.of(), null);
     }
 
     Frame frame(
@@ -145,13 +141,14 @@ public final class WorkerSidebar {
             BingoResult result,
             MatchState currentState,
             Integer inspected,
-            Map<UUID, Integer> points) {
+            Map<UUID, Integer> points,
+            Sideline sideline) {
         Integer viewerTeamId =
                 viewer.role() == ParticipantRole.PLAYER
                         ? viewer.teamId()
                         : inspected != null && teams.containsKey(inspected) ? inspected : null;
         if (presentation.messages().containsKey("sidebar.line-count")) {
-            return configuredFrame(viewer, result, currentState, viewerTeamId, points);
+            return configuredFrame(viewer, result, currentState, viewerTeamId, points, sideline);
         }
         List<Component> lines = new ArrayList<>();
         lines.add(message("board.separator"));
@@ -195,7 +192,8 @@ public final class WorkerSidebar {
             BingoResult result,
             MatchState currentState,
             Integer viewerTeamId,
-            Map<UUID, Integer> points) {
+            Map<UUID, Integer> points,
+            Sideline sideline) {
 
         boolean spectator = viewer.role() != ParticipantRole.PLAYER;
         var fields = presentation.messages();
@@ -221,7 +219,7 @@ public final class WorkerSidebar {
             count = 0;
         }
         String status = WorkerPresentationService.sidebarStatus(presentation, currentState);
-        String viewerStatus = spectator ? fields.getOrDefault("sidebar.viewer-status", "") : "";
+        String viewerStatus = viewerStatus(spectator, sideline);
         String roundLine = presentation.messages().getOrDefault("sidebar.round-line", "");
 
         int viewerTasks =

@@ -6,7 +6,11 @@ import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.presentation.bingo.MessageService;
+import ink.ziip.championshipscore.core.presentation.text.SidelineLabels;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation.Sideline;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -48,9 +52,20 @@ public final class WorldPresentationFactory {
                         : "<muted>%game_en%");
         messages.put("game.start-countdown-title", GameMessages.GAME_START_COUNT_DOWN_TITLE);
         messages.put("game.start-countdown-subtitle", GameMessages.GAME_START_COUNT_DOWN_SUBTITLE);
-        // Current Workers no longer show these two, but older ones reject a manifest without them.
-        messages.put("game.start-action-bar", GameMessages.GAME_START_ACTION_BAR);
-        messages.put("game.end-action-bar", GameMessages.GAME_END_ACTION_BAR);
+        messages.put(
+                WorldMatchPresentation.VIEWER_BADGE,
+                MessageConfig.codeText("spectator.viewer-badge"));
+        for (var status : Sideline.values()) {
+            var reason =
+                    switch (status) {
+                        case WAITING -> SidelineReason.WAITING;
+                        case ELIMINATED -> SidelineReason.ELIMINATED;
+                    };
+            messages.put(status.badgeKey(), SidelineLabels.badge(reason));
+            messages.put(status.tabKey(), SidelineLabels.tabSuffix(reason));
+            messages.put(
+                    status.sidebarKey(), SidelineLabels.sidebarStatus(SidelineLabels.of(reason)));
+        }
         boolean hasNextRound =
                 runMode == GameRunMode.EVENT
                         && plugin.getScheduleManager() != null

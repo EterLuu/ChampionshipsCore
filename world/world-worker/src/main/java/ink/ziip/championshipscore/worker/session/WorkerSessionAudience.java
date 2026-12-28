@@ -158,7 +158,13 @@ public final class WorkerSessionAudience {
         boolean daily =
                 host.manifest().runMode() == ink.ziip.championshipscore.protocol.MatchRunMode.DAILY;
         return WorkerChampionshipPlaceholderValues.resolve(
-                participant, team, host.presentation(), params, daily, !daily && isAdmin(playerId));
+                participant,
+                team,
+                host.presentation(),
+                params,
+                daily,
+                !daily && params.equals("tab_prefix") && isAdmin(playerId),
+                params.equals("tab_suffix") ? host.seats().sideline(participant) : null);
     }
 
     PlayerPresentation playerPresentation(UUID playerId) {

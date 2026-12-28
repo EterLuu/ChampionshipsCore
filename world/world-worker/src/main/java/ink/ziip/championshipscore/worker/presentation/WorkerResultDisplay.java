@@ -2,8 +2,8 @@ package ink.ziip.championshipscore.worker.presentation;
 
 import static ink.ziip.championshipscore.worker.presentation.WorkerPresentationService.teamColor;
 
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.protocol.MatchState;
-import ink.ziip.championshipscore.protocol.model.ParticipantRole;
 import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.model.TeamSnapshot;
 import ink.ziip.championshipscore.worker.runtime.bingo.WorkerOutcome;
@@ -22,7 +22,7 @@ public final class WorkerResultDisplay {
             PlayerSnapshot player,
             Component taskName,
             int points,
-            boolean line) {
+            int linePoints) {
         TeamSnapshot team = session.manifest().teamsById().get(player.teamId());
         Component playerName = Component.text(player.username(), teamColor(team));
         Component completion =
@@ -32,66 +32,44 @@ public final class WorkerResultDisplay {
                                 builder -> builder.matchLiteral("%player%").replacement(playerName))
                         .replaceText(
                                 builder -> builder.matchLiteral("%task%").replacement(taskName));
+        Component banner = linePoints > 0 ? lineCompleted(session, team, linePoints) : null;
         session.audience()
                 .forEachOnlineParticipant(
                         (audience, participant) -> {
-                            // A region may run this callback after the last claim ended play. Chat
-                            // still belongs to that admission. The result screen owns transient
-                            // cues.
+                            // The last claim can settle the board before an entity callback runs.
                             MatchState phase = session.state();
                             if (phase != MatchState.RUNNING
                                     && phase != MatchState.SETTLING
                                     && phase != MatchState.FINISHED) return;
                             audience.sendMessage(completion);
-                            // A finished line plays its own cue for the same claim.
-                            if (!line
-                                    && phase == MatchState.RUNNING
-                                    && participant.role() == ParticipantRole.PLAYER
-                                    && player.teamId().equals(participant.teamId())) {
+                            if (banner != null) audience.sendMessage(banner);
+                            if (phase != MatchState.RUNNING
+                                    || !player.teamId().equals(participant.teamId())
+                                    || !session.isRunningPlayer(participant.uuid())
+                                    || audience.isDead()
+                                    || SpectatorStateService.isSpectatorMode(
+                                            audience.getGameMode())) return;
+                            if (banner == null)
                                 audience.playSound(
                                         audience.getLocation(),
                                         Sound.ENTITY_PLAYER_LEVELUP,
                                         .3F,
                                         1.5F);
-                            }
-                        });
-    }
-
-    public static void lineCompleted(
-            WorkerMatchSession session, PlayerSnapshot player, int linePoints) {
-        if (!session.manifest()
-                .runtimeRules()
-                .presentation()
-                .messages()
-                .containsKey("bingo.line-completed")) return;
-        TeamSnapshot team = session.manifest().teamsById().get(player.teamId());
-        Component teamName =
-                team == null
-                        ? Component.text(player.username())
-                        : Component.text(team.name(), teamColor(team));
-        Component banner =
-                session.audience()
-                        .message("bingo.line-completed", "%points%", Integer.toString(linePoints))
-                        .replaceText(
-                                builder -> builder.matchLiteral("%team%").replacement(teamName));
-        session.audience()
-                .forEachOnlineParticipant(
-                        (audience, participant) -> {
-                            MatchState phase = session.state();
-                            if (phase != MatchState.RUNNING
-                                    && phase != MatchState.SETTLING
-                                    && phase != MatchState.FINISHED) return;
-                            audience.sendMessage(banner);
-                            if (phase == MatchState.RUNNING
-                                    && participant.role() == ParticipantRole.PLAYER
-                                    && player.teamId().equals(participant.teamId())) {
+                            else
                                 audience.playSound(
                                         audience.getLocation(),
                                         Sound.UI_TOAST_CHALLENGE_COMPLETE,
                                         .4F,
                                         1.1F);
-                            }
                         });
+    }
+
+    private static Component lineCompleted(
+            WorkerMatchSession session, TeamSnapshot team, int linePoints) {
+        var teamName = Component.text(team.name(), teamColor(team));
+        return session.audience()
+                .message("bingo.line-completed", "%points%", Integer.toString(linePoints))
+                .replaceText(builder -> builder.matchLiteral("%team%").replacement(teamName));
     }
 
     public static void show(WorkerMatchSession session, WorkerOutcome outcome) {

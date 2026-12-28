@@ -28,8 +28,8 @@
 | 2.2 | [比赛启动](02-games/02-game-start.md) | 选图、选队、按队数自动分区与指定编号 |
 | 2.3 | [CC 2.0 Map Studio](02-games/03-map-editing.md) | 20 游戏入口、四页检查器、复制同步、[正式赛九图扩容](02-games/03-map-editing.md#正式赛九图扩容)、草稿与发布、Bingo 预设和 BuildMart 蓝图 |
 | 2.4 | [自由游玩](02-games/04-daily-mode.md) | DAILY 队列、同行小队、战绩和占位符 |
-| 2.5 | [积分与展示](02-games/05-presentation.md) | 权重、[正式赛投票池](02-games/05-presentation.md#投票与计分)、观战、聊天、PAPI 与侧栏 |
-| 2.6 | [Riptide 编排](02-games/06-riptide-stage-mechanics.md) | 关卡池、木筏、淘汰和地图试玩 |
+| 2.5 | [积分与展示](02-games/05-presentation.md) | 离场标签、权重、[正式赛投票池](02-games/05-presentation.md#投票与计分)、观战、聊天、PAPI 与侧栏 |
+| 2.6 | [Riptide 编排](02-games/06-riptide-stage-mechanics.md) | 关卡池、分批隐藏与整关显现、木筏、淘汰和地图试玩 |
 | 2.7 | [HITW 目录](02-games/07-riptide-hitw-catalog.md) | 资源来源、建筑快照、通行几何与难度 |
 | 2.8 | [Riptide 规则体验场地](02-games/08-riptide-introduction.md) | 教学世界、试玩入口与交互机制 |
 | 2.9 | [合成盛宴新手教学](02-games/09-crafting-feast-tutorial.md) | 规则介绍阶段的队内餐厅教学流程与配置 |
@@ -48,7 +48,7 @@
 | --- | --- | --- |
 | 4.1 | [架构总览与开发指南](04-development/01-development.md) | 依赖方向、服务装配、数据目录和源码规范 |
 | 4.2 | [测试体系与验证层次](04-development/02-testing.md) | [会话与分区测试](04-development/02-testing.md#场地会话与动态分区回归)、隔离数据库与原生服 |
-| 4.3 | [旁观、实体显隐与 Tab 契约](04-development/03-spectator-visibility-contract.md) | 角色、模式包、行为资格与[两项游戏的定位栏与增量更新](04-development/03-spectator-visibility-contract.md#烫手鳕鱼与跑酷追击定位栏) |
+| 4.3 | [旁观、实体显隐与 Tab 契约](04-development/03-spectator-visibility-contract.md) | [离场原因](04-development/03-spectator-visibility-contract.md#离场原因)、模式包、行为资格与[两项游戏的定位栏与增量更新](04-development/03-spectator-visibility-contract.md#烫手鳕鱼与跑酷追击定位栏) |
 | 4.4 | [玩家身份、登录链路与 UUID 契约](04-development/04-player-uuid-contract.md) | 代理准入、AuthMe、转发凭据与迁移 |
 | 4.5 | [地图模板、空间网格与世界虚拟化契约](04-development/05-world-templates-and-virtualization.md) | 结构版本、内容修订、世界指纹、局部坐标、[编辑会话与发布](04-development/05-world-templates-and-virtualization.md#编辑沙盒与发布)、网格、租约、地图重命名和蓝图 |
 | 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | [22 项架构矩阵](04-development/06-game-integration.md#二十二项游戏场地与会话架构矩阵)、[配置验收](04-development/06-game-integration.md#新游戏的配置与展示验收)、[接入骨架](04-development/06-game-integration.md#新游戏接入骨架)与[动态分区](04-development/06-game-integration.md#地图副本与动态分区缩放) |

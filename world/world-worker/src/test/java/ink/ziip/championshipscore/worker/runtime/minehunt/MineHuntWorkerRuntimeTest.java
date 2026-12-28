@@ -57,6 +57,13 @@ class MineHuntWorkerRuntimeTest {
     private MatchManifest manifest() {
         var messages = new HashMap<String, String>();
         messages.put("game.name", "MineHunt");
+        messages.put("spectator.viewer-badge", "[Viewer]");
+        messages.put("spectator.waiting-badge", "[Waiting]");
+        messages.put("spectator.eliminated-badge", "[Out]");
+        messages.put("tab.eliminated-status", " Out");
+        messages.put("tab.waiting-status", " Waiting");
+        messages.put("sidebar.eliminated-status", " Out");
+        messages.put("sidebar.waiting-status", " Waiting");
         for (String key :
                 List.of(
                         "teleport.name",

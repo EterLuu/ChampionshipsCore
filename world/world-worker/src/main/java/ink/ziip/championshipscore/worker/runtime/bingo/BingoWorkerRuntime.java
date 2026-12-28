@@ -272,7 +272,8 @@ public final class BingoWorkerRuntime implements WorkerGameRuntime {
                 viewer,
                 board.sidebarSnapshot(),
                 host.state(),
-                cards.selectedTeam(viewer.uuid()));
+                cards.selectedTeam(viewer.uuid()),
+                host.seats().sideline(viewer));
     }
 
     public void updateSidebar() {
@@ -289,7 +290,8 @@ public final class BingoWorkerRuntime implements WorkerGameRuntime {
                                         snapshot,
                                         result,
                                         currentState,
-                                        cards.selectedTeam(snapshot.uuid()));
+                                        cards.selectedTeam(snapshot.uuid()),
+                                        host.seats().sideline(snapshot));
                             }
                         });
     }

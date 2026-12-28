@@ -586,7 +586,9 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
             Set<UUID> scored = new HashSet<>();
             for (var award : completion.awards()) scored.add(award.playerId());
             for (Player teammate : team.getOnlinePlayers())
-                if (!scored.contains(teammate.getUniqueId()))
+                if (!scored.contains(teammate.getUniqueId())
+                        && isGameplayParticipant(teammate)
+                        && !teammate.isDead())
                     teammate.playSound(
                             teammate.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, .3F, 1.5F);
         }

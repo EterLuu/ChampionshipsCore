@@ -64,8 +64,6 @@ final class VisibilityMatrix {
                             new WrapperPlayServerEntityHeadLook(event).getEntityId();
                     case ENTITY_VELOCITY ->
                             new WrapperPlayServerEntityVelocity(event).getEntityId();
-                    case ENTITY_EQUIPMENT ->
-                            new WrapperPlayServerEntityEquipment(event).getEntityId();
                     case ENTITY_ANIMATION ->
                             new WrapperPlayServerEntityAnimation(event).getEntityId();
                     case SWING_ANIMATION ->

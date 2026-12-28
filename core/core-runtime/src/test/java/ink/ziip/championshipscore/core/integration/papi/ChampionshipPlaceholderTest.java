@@ -32,6 +32,9 @@ class ChampionshipPlaceholderTest {
         when(player.getUniqueId()).thenReturn(id);
         var placeholder = new ChampionshipPlaceholder(plugin);
 
+        for (String key :
+                List.of("tab_prefix", "tab_suffix", "tab_name_color", "tab_footer_status"))
+            assertEquals("", placeholder.onRequest(null, key));
         assertEquals("", placeholder.onRequest(player, "tab_suffix"));
         actors.watch(id, area);
         assertEquals("", placeholder.onRequest(player, "tab_suffix"));

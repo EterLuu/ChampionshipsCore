@@ -7,6 +7,18 @@ import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 public final class SidelineLabels {
     private SidelineLabels() {}
 
+    public static String badge(SidelineReason reason) {
+        return MessageConfig.codeText("spectator.sideline-badge", of(reason));
+    }
+
+    public static String tabSuffix(SidelineReason reason) {
+        return MessageConfig.legacyText("spectator.tab-status", of(reason));
+    }
+
+    public static String sidebarStatus(String role) {
+        return role.isBlank() ? "" : " " + MessageConfig.legacyText("spectator.status-tag", role);
+    }
+
     public static String of(SidelineReason reason) {
         return MessageConfig.codeText(
                 switch (reason) {

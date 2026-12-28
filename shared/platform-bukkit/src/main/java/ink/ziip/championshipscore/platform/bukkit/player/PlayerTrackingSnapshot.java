@@ -18,14 +18,16 @@ import java.util.*;
 
 /** Single-recipient packets built on the tracked player's thread, never shared across sends. */
 record PlayerTrackingSnapshot(UUID world, int entityId, List<PacketWrapper<?>> packets) {
-    static PlayerTrackingSnapshot capture(Player target, Player viewer) {
-        if (!target.isValid()) return null;
+    private static boolean tracked(Player target, Player viewer) {
+        if (!target.isValid()) return false;
         // Folia's isTrackedBy dereferences both handles. Compare identities across regions.
-        boolean tracked =
-                Bukkit.isOwnedByCurrentRegion(viewer)
-                        ? target.isTrackedBy(viewer)
-                        : target.getTrackedBy().stream().anyMatch(player -> player == viewer);
-        if (!tracked) return null;
+        return Bukkit.isOwnedByCurrentRegion(viewer)
+                ? target.isTrackedBy(viewer)
+                : target.getTrackedBy().stream().anyMatch(player -> player == viewer);
+    }
+
+    static PlayerTrackingSnapshot capture(Player target, Player viewer) {
+        if (!tracked(target, viewer)) return null;
         int id = target.getEntityId();
         var location = target.getLocation();
         var velocity = target.getVelocity();
@@ -63,7 +65,8 @@ record PlayerTrackingSnapshot(UUID world, int entityId, List<PacketWrapper<?>> p
     }
 
     /** Both hand slots, or nothing while neither holds an item. */
-    static List<Equipment> hands(Player target) {
+    static List<Equipment> hands(Player target, Player viewer) {
+        if (!tracked(target, viewer)) return List.of();
         var inventory = target.getInventory();
         ItemStack main = inventory.getItemInMainHand(), off = inventory.getItemInOffHand();
         if (main.isEmpty() && off.isEmpty()) return List.of();

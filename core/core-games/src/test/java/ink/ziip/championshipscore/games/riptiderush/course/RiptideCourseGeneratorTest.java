@@ -53,6 +53,7 @@ class RiptideCourseGeneratorTest {
                                     plan,
                                     Material.OAK_PLANKS,
                                     Material.STONE,
+                                    null,
                                     () -> true);
                     for (int tick = 0; !future.isDone() && tick < 200; tick++) scheduler.tick();
                     assertTrue(future.isDone());
@@ -182,11 +183,7 @@ class RiptideCourseGeneratorTest {
         for (int[] axis : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
             var world = new TestWorld();
             var c = config(world, axis);
-            // This fixture lays out every built-in variant, not a normal quota-limited course.
-            // Keep the growing catalogue inside the region cleared between the two generations.
-            long builtinCount = c.resolvePool().stream().filter(t -> t.blueprint() == null).count();
-            int length = Math.max(500, 40 + Math.toIntExact(builtinCount) * 15);
-            c.setFinishPoint(c.getStartPoint().clone().add(axis[0] * length, 0, axis[1] * length));
+            fitCatalogue(c, axis[0], axis[1]);
             var g = c.resolveGeometry();
             var outside = new Pos(g.blockX(90, 9), g.floorY(), g.blockZ(90, 9));
             world.blocks.put(outside, Material.DIAMOND_BLOCK);
@@ -322,6 +319,62 @@ class RiptideCourseGeneratorTest {
     }
 
     @Test
+    void generationConcealsEachBatchUntilTheRaftApproaches() throws Exception {
+        var world = new TestWorld();
+        var c = config(world, new int[] {0, 1});
+        fitCatalogue(c, 0, 1);
+        var plan = builtinPlan(c, 4);
+        var serverField = Bukkit.class.getDeclaredField("server");
+        serverField.setAccessible(true);
+        Object previousServer = serverField.get(null);
+        var scheduler = new Scheduler(world);
+        serverField.set(null, scheduler.server);
+        try {
+            Plugin plugin =
+                    (Plugin)
+                            Proxy.newProxyInstance(
+                                    Plugin.class.getClassLoader(),
+                                    new Class<?>[] {Plugin.class},
+                                    (proxy, method, args) -> {
+                                        throw new UnsupportedOperationException(method.getName());
+                                    });
+            var geometry = c.resolveGeometry(plan);
+            RiptideCourseGenerator.build(
+                    world.world, geometry, plan, Material.OAK_PLANKS, Material.STONE);
+            var generated = new HashMap<>(world.blocks);
+            clear(world, c);
+            var reveal = new RiptideCourseReveal(c, geometry);
+            var concealed =
+                    RiptideCourseGenerator.schedule(
+                            plugin,
+                            c,
+                            plan,
+                            Material.OAK_PLANKS,
+                            Material.STONE,
+                            reveal,
+                            () -> true);
+            for (int i = 0;
+                    !concealed.isDone() && i < geometry.totalSteps() + plan.levels().size() + 10;
+                    i++) {
+                scheduler.tick();
+                for (var level : plan.levels()) {
+                    for (int lateral = -geometry.halfWidth() - 1;
+                            lateral <= geometry.halfWidth() + 1;
+                            lateral++)
+                        assertEquals(Material.AIR, world.at(geometry, level.step(), lateral, 4));
+                }
+            }
+            assertTrue(concealed.isDone() && concealed.join());
+            assertNotEquals(generated, world.blocks);
+            reveal.tick(geometry.totalSteps());
+            assertEquals(generated, world.blocks);
+        } finally {
+            RiptideCourseGenerator.cancelAll();
+            serverField.set(null, previousServer);
+        }
+    }
+
+    @Test
     void scheduledGenerationUnlocksBeforeCompletionAndStopsWritingWhenCancelled() throws Exception {
         var world = new TestWorld();
         var c = config(world, new int[] {0, 1});
@@ -343,7 +396,13 @@ class RiptideCourseGeneratorTest {
             var allowed = new AtomicBoolean(true);
             var future =
                     RiptideCourseGenerator.schedule(
-                            plugin, c, plan, Material.OAK_PLANKS, Material.STONE, allowed::get);
+                            plugin,
+                            c,
+                            plan,
+                            Material.OAK_PLANKS,
+                            Material.STONE,
+                            null,
+                            allowed::get);
             assertTrue(RiptideCourseGenerator.isGenerating(world.world));
             assertTrue(
                     RiptideCourseGenerator.schedule(
@@ -352,6 +411,7 @@ class RiptideCourseGeneratorTest {
                                     plan,
                                     Material.OAK_PLANKS,
                                     Material.STONE,
+                                    null,
                                     () -> true)
                             .isCompletedExceptionally());
             var completion =
@@ -363,12 +423,19 @@ class RiptideCourseGeneratorTest {
                 scheduler.tick();
                 assertTrue(world.writes < 3500);
             }
+            assertTrue(future.isDone(), "scheduled generation did not complete in 100 ticks");
             assertTrue(future.join());
             completion.join();
             assertFalse(RiptideCourseGenerator.isGenerating(world.world));
             var cancelled =
                     RiptideCourseGenerator.schedule(
-                            plugin, c, plan, Material.OAK_PLANKS, Material.STONE, allowed::get);
+                            plugin,
+                            c,
+                            plan,
+                            Material.OAK_PLANKS,
+                            Material.STONE,
+                            null,
+                            allowed::get);
             scheduler.tick();
             RiptideCourseGenerator.cancel(world.world);
             var snapshot = new HashMap<>(world.blocks);
@@ -378,14 +445,20 @@ class RiptideCourseGeneratorTest {
             assertFalse(RiptideCourseGenerator.isGenerating(world.world));
             var invalidated =
                     RiptideCourseGenerator.schedule(
-                            plugin, c, plan, Material.OAK_PLANKS, Material.STONE, allowed::get);
+                            plugin,
+                            c,
+                            plan,
+                            Material.OAK_PLANKS,
+                            Material.STONE,
+                            null,
+                            allowed::get);
             allowed.set(false);
             scheduler.tick();
             assertFalse(invalidated.join());
             assertEquals(snapshot, world.blocks);
             var old =
                     RiptideCourseGenerator.schedule(
-                            plugin, c, plan, Material.OAK_PLANKS, Material.STONE, () -> true);
+                            plugin, c, plan, Material.OAK_PLANKS, Material.STONE, null, () -> true);
             var successor =
                     old.thenApply(
                             ignored ->
@@ -395,6 +468,7 @@ class RiptideCourseGeneratorTest {
                                             plan,
                                             Material.OAK_PLANKS,
                                             Material.STONE,
+                                            null,
                                             () -> true));
             RiptideCourseGenerator.cancelAll();
             assertFalse(old.join());
@@ -405,6 +479,14 @@ class RiptideCourseGeneratorTest {
             RiptideCourseGenerator.cancelAll();
             serverField.set(null, previousServer);
         }
+    }
+
+    private static void fitCatalogue(RiptideRushConfig c, int x, int z) {
+        // This fixture lays out every built-in variant, not a normal quota-limited course.
+        // Keep the growing catalogue inside the region cleared between the two generations.
+        long builtinCount = c.resolvePool().stream().filter(t -> t.blueprint() == null).count();
+        int length = Math.max(500, 40 + Math.toIntExact(builtinCount) * 15);
+        c.setFinishPoint(c.getStartPoint().clone().add(x * length, 0, z * length));
     }
 
     private static RiptideCoursePlan builtinPlan(RiptideRushConfig c, long seed) {

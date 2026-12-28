@@ -7,7 +7,6 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.event.SingleGameEndEvent;
 import ink.ziip.championshipscore.core.event.TeamGameEndEvent;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
@@ -124,9 +123,7 @@ class ArenaSlotSessionLifecycleTest {
 
     @Test
     void duelAttributionSurvivesRosterChangeAndSlotRelease() throws Exception {
-        var original = GameMessages.GAME_START_ACTION_BAR;
         try (var bukkit = mockStatic(Bukkit.class)) {
-            GameMessages.GAME_START_ACTION_BAR = "start";
             var plugins = setup(bukkit);
             var config = mock(BaseGameConfig.class);
             when(config.runtimeWorldName()).thenReturn("duel");
@@ -167,16 +164,12 @@ class ArenaSlotSessionLifecycleTest {
             assertSame(left, end.getValue().getLeftChampionshipTeam());
             assertSame(right, end.getValue().getRightChampionshipTeam());
             assertNull(slot.activeSession());
-        } finally {
-            GameMessages.GAME_START_ACTION_BAR = original;
         }
     }
 
     @Test
     void completionAbortAndReentryRetireOnlyTheirOwnHooksAndTasks() throws Exception {
-        var original = GameMessages.GAME_START_ACTION_BAR;
         try (var bukkit = mockStatic(Bukkit.class)) {
-            GameMessages.GAME_START_ACTION_BAR = "start";
             var plugins = setup(bukkit);
             var config = mock(BaseGameConfig.class);
             when(config.runtimeWorldName()).thenReturn("arena");
@@ -251,8 +244,6 @@ class ArenaSlotSessionLifecycleTest {
             callbacks.forEach(Runnable::run);
             assertEquals(0, first.staleTasks);
             assertEquals(WAITING, slot.getGameStageEnum());
-        } finally {
-            GameMessages.GAME_START_ACTION_BAR = original;
         }
     }
 }

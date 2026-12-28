@@ -13,7 +13,7 @@ public final class SoundCueProfile {
     /** Earlier start-countdown seconds show their title silently. */
     public static final int COUNTDOWN_BEEPS = 3;
 
-    /** Awards landing together sound once, at the strongest level. */
+    /** Within one burst only a stronger cue can interrupt the previous one. */
     private static final long BURST_MS = 250;
 
     private final Map<UUID, Long> lastMicro = new HashMap<>();
@@ -28,7 +28,14 @@ public final class SoundCueProfile {
         this.clock = clock;
     }
 
-    private record ScoreCue(long at, int level) {}
+    enum Priority {
+        MICRO,
+        PERSONAL,
+        TEAM,
+        KILL
+    }
+
+    private record ScoreCue(long at, Priority level) {}
 
     public record Cue(Sound sound, float volume, float pitch) {
         public void play(Player player) {
@@ -44,11 +51,13 @@ public final class SoundCueProfile {
         return true;
     }
 
-    boolean claimScore(UUID id, int level) {
+    boolean claimScore(UUID id, Priority level) {
         long now = clock.getAsLong();
         var previous = lastScore.get(id);
-        if (previous != null && now - previous.at() < BURST_MS && level <= previous.level())
-            return false;
+        if (previous != null
+                && now - previous.at() < BURST_MS
+                && level.compareTo(previous.level()) <= 0) return false;
+        if (level == Priority.MICRO && !allowMicro(id)) return false;
         lastScore.put(id, new ScoreCue(now, level));
         return true;
     }
@@ -64,26 +73,29 @@ public final class SoundCueProfile {
     }
 
     public List<Cue> score(UUID id, double points, boolean team) {
-        int level = team || points > 60 ? 2 : points > 10 ? 1 : 0;
+        var level =
+                team || points > 60
+                        ? Priority.TEAM
+                        : points > 10 ? Priority.PERSONAL : Priority.MICRO;
         if (!claimScore(id, level)) return List.of();
-        if (level == 2)
+        if (level == Priority.TEAM)
             return List.of(
                     new Cue(Sound.BLOCK_NOTE_BLOCK_CHIME, .30f, 1.14f),
                     new Cue(Sound.BLOCK_NOTE_BLOCK_CHIME, .32f, 1.32f));
-        if (level == 1) return List.of(new Cue(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, .24f, 1.22f));
-        if (!allowMicro(id)) return List.of();
+        if (level == Priority.PERSONAL)
+            return List.of(new Cue(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, .24f, 1.22f));
         return List.of(new Cue(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, .16f, 1.28f));
     }
 
     /** One confirmation per kill. Play it before awarding points so it absorbs their sound. */
     public List<Cue> kill(UUID id) {
-        return claimScore(id, 3)
+        return claimScore(id, Priority.KILL)
                 ? List.of(new Cue(Sound.BLOCK_NOTE_BLOCK_BIT, .34f, 1.25f))
                 : List.of();
     }
 
     public List<Cue> spectatorScore(UUID id) {
-        return claimScore(id, 1)
+        return claimScore(id, Priority.PERSONAL)
                 ? List.of(new Cue(Sound.BLOCK_NOTE_BLOCK_CHIME, .32f * SPECTATOR_SCALE, 1.14f))
                 : List.of();
     }

@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.bingo.execution;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
@@ -33,6 +34,12 @@ class BingoManifestPresentationTest {
         var vote =
                 new BingoVariantRules(BingoMode.SPEEDRUN, BingoDifficulty.LITE, 4, BingoRemix.NONE);
         for (var mode : GameRunMode.values()) {
+            document.set("spectator.sideline.waiting", "Hold");
+            document.set("spectator.sideline.eliminated", "Out");
+            document.set("spectator.sideline-badge", "[%arg1%]");
+            document.set("spectator.viewer-badge", "[Viewer]");
+            document.set("spectator.tab-status", " tab %arg1%");
+            document.set("spectator.status-tag", "status %arg1%");
             document.set("presentation.player.prefix", "custom %label%");
             document.set("games.Bingo.action-bar-count-down-pvp", "PvP %time%");
             document.set("games.Bingo.action-bar-count-down-protection", "%grace% / %time%");
@@ -54,6 +61,7 @@ class BingoManifestPresentationTest {
             document.set("games.Bingo.card.win-hint.speedrun", "Reach %arg1% lines");
             config.loadFromConfiguration(document);
             var original = factory.presentation(mode, vote);
+            document.set("spectator.sideline.waiting", "Pause");
             document.set("presentation.player.prefix", "");
             document.set("games.Bingo.action-bar-count-down-pvp", "");
             document.set("games.Bingo.action-bar-count-down-protection", "changed %time%");
@@ -68,6 +76,17 @@ class BingoManifestPresentationTest {
             document.set("games.Bingo.card.win-hint.speedrun", "New goal %arg1%");
             config.loadFromConfiguration(document);
             var newer = factory.presentation(mode, vote);
+            original.requireSidelineLabels();
+            assertEquals("[Out]", original.message("spectator.eliminated-badge"));
+            assertEquals("[Hold]", original.message("spectator.waiting-badge"));
+            assertEquals("[Viewer]", original.message("spectator.viewer-badge"));
+            assertEquals(" tab Hold", original.message("tab.waiting-status"));
+            assertEquals(" status Hold", original.message("sidebar.waiting-status"));
+            assertEquals(" tab Out", original.message("tab.eliminated-status"));
+            assertEquals(" status Out", original.message("sidebar.eliminated-status"));
+            assertEquals(" tab Pause", newer.message("tab.waiting-status"));
+            assertFalse(original.messages().containsKey("game.start-action-bar"));
+            assertFalse(original.messages().containsKey("game.end-action-bar"));
             assertEquals("Reach 4 lines", original.message("card.win_hint"));
             assertEquals("New goal 4", newer.message("card.win_hint"));
             assertEquals(

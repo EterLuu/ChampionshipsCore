@@ -88,7 +88,6 @@ public final class WorkerTravel {
                 || !session.connected(player, snapshot)) return;
         WorkerMenuService.openSpectatorTargets(
                 player,
-                session.manifest(),
                 session,
                 () -> session.currentSpectator(snapshot) && session.connected(player, snapshot),
                 () ->

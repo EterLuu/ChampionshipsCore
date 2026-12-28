@@ -17,12 +17,14 @@ import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
+import org.bukkit.GameMode;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 class WorkerResultDisplayTest {
     @Test
@@ -31,13 +33,18 @@ class WorkerResultDisplayTest {
                 WorkerPresentationFixture.manifest(
                         3,
                         BingoRemix.NONE,
-                        Map.of("bingo.task-completed", "%player% %task% +%points%"));
+                        Map.of(
+                                "bingo.task-completed",
+                                "%player% %task% +%points%",
+                                "bingo.line-completed",
+                                "%team% +%points%"));
         var source = manifest.participants().getFirst();
         var session = allocate(WorkerMatchSession.class);
         var lifecycle = new MatchStateMachine();
         var state = field(MatchStateMachine.class, "state");
         var deliveries = new ArrayDeque<Runnable>();
         var chat = new ArrayList<String>();
+        var mode = new AtomicReference<>(GameMode.ADVENTURE);
         var entity =
                 proxy(
                         EntityScheduler.class,
@@ -54,6 +61,8 @@ class WorkerResultDisplayTest {
                                     case "getUniqueId" -> source.uuid();
                                     case "getScheduler" -> entity;
                                     case "isOnline" -> true;
+                                    case "isDead" -> false;
+                                    case "getGameMode" -> mode.get();
                                     case "sendMessage" -> {
                                         chat.add(
                                                 PlainTextComponentSerializer.plainText()
@@ -72,7 +81,7 @@ class WorkerResultDisplayTest {
 
         for (var phase : List.of(MatchState.SETTLING, MatchState.FINISHED, MatchState.ABORTED)) {
             state.set(lifecycle, MatchState.RUNNING);
-            WorkerResultDisplay.completion(session, source, Component.text("Done"), 1, false);
+            WorkerResultDisplay.completion(session, source, Component.text("Done"), 1, 0);
             assertEquals(1, deliveries.size());
             state.set(lifecycle, phase);
             deliveries.remove().run();
@@ -83,7 +92,20 @@ class WorkerResultDisplayTest {
             chat.clear();
         }
         state.set(lifecycle, MatchState.RUNNING);
-        WorkerResultDisplay.completion(session, source, Component.text("Late"), 1, false);
+        WorkerResultDisplay.completion(session, source, Component.text("Line"), 5, 4);
+        assertEquals(1, deliveries.size());
+        state.set(lifecycle, MatchState.SETTLING);
+        deliveries.remove().run();
+        assertEquals(List.of("One Line +5", "Team1 +4"), chat);
+        chat.clear();
+        state.set(lifecycle, MatchState.RUNNING);
+        WorkerResultDisplay.completion(session, source, Component.text("Watching"), 2, 0);
+        mode.set(GameMode.SPECTATOR);
+        deliveries.remove().run();
+        assertEquals(List.of("One Watching +2"), chat);
+        chat.clear();
+        mode.set(GameMode.ADVENTURE);
+        WorkerResultDisplay.completion(session, source, Component.text("Late"), 1, 0);
         set(session, "released", true);
         state.set(lifecycle, MatchState.FINISHED);
         deliveries.remove().run();

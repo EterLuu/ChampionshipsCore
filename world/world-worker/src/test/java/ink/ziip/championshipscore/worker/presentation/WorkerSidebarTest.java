@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.protocol.MatchState;
 import ink.ziip.championshipscore.protocol.bingo.rules.BingoRemix;
 import ink.ziip.championshipscore.protocol.minehunt.*;
 import ink.ziip.championshipscore.protocol.model.*;
+import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation.Sideline;
 import ink.ziip.championshipscore.worker.support.WorkerPresentationFixture;
 
 import net.kyori.adventure.text.Component;
@@ -80,6 +81,7 @@ class WorkerSidebarTest {
         var fields = new HashMap<String, String>();
         fields.put("sidebar.line-count", "1");
         fields.put("sidebar.line.0", "{game.score-line}{viewer.status}");
+        fields.put("sidebar.waiting-status", " 等待中");
         fields.put("sidebar.viewer-status", " §7• §b观战");
         fields.put("sidebar.score-line", "{score.personal} • {score.team}");
         fields.put("sidebar.spectator-line-count", "3");
@@ -96,14 +98,24 @@ class WorkerSidebarTest {
         var board = sidebar(m);
         var points = Map.of(player.uuid(), 10);
         assertEquals(
+                List.of("10 • 10 等待中"),
+                lines(
+                        board.frame(
+                                player,
+                                RESULT,
+                                MatchState.COUNTDOWN,
+                                1,
+                                points,
+                                Sideline.WAITING)));
+        assertEquals(
                 List.of("10 • 10"),
-                lines(board.frame(player, RESULT, MatchState.RUNNING, 1, points)));
+                lines(board.frame(player, RESULT, MatchState.RUNNING, 1, points, null)));
         assertEquals(
                 List.of("Team2 10 • 观战", "Tasks 1", "Team1", "▶ Team2"),
-                lines(board.frame(spectator, RESULT, MatchState.RUNNING, 2, points)));
+                lines(board.frame(spectator, RESULT, MatchState.RUNNING, 2, points, null)));
         assertEquals(
                 List.of("Overview • 观战", "Team1", "Team2"),
-                lines(board.frame(spectator, RESULT, MatchState.RUNNING, -1, points)));
+                lines(board.frame(spectator, RESULT, MatchState.RUNNING, -1, points, null)));
     }
 
     @Test
@@ -220,32 +232,13 @@ class WorkerSidebarTest {
                         Map.entry("sidebar.score-line", "Score {score.team}"),
                         Map.entry("sidebar.overview", "Overview"),
                         Map.entry("sidebar.line-count", "4"),
-                        Map.entry("sidebar.line.0", "{game.name} / {game.status}"),
+                        Map.entry("sidebar.line.0", "{game.name} / {game.status}{viewer.status}"),
+                        Map.entry("sidebar.viewer-status", " Watching"),
+                        Map.entry("sidebar.eliminated-status", " Out"),
                         Map.entry("sidebar.line.1", "{game.score-line}"),
                         Map.entry("sidebar.line.2", "{hunt.elapsed} {hunt.phase}"),
                         Map.entry("sidebar.line.3", "{hunt.runners} vs {hunt.hunters}"));
-        var m =
-                new MatchManifest(
-                        ProtocolVersion.CURRENT,
-                        UUID.randomUUID(),
-                        1,
-                        1,
-                        "world-1",
-                        MatchRunMode.DAILY,
-                        0,
-                        "hash",
-                        new MineHuntManifestPayload(
-                                MineHuntSettings.defaults(),
-                                Set.of(runner),
-                                Set.of(hunter),
-                                fields),
-                        WorldBorderSpec.defaults(GameType.MINEHUNT),
-                        List.of(
-                                new TeamSnapshot(1, "R", "RED", "#FF0000", List.of(runner)),
-                                new TeamSnapshot(2, "H", "BLUE", "#0000FF", List.of(hunter))),
-                        players,
-                        null);
-        var board = sidebar(m);
+        var board = sidebar(huntManifest(players, fields));
         var values =
                 Map.<String, Component>of(
                         "{hunt.elapsed}",
@@ -256,12 +249,56 @@ class WorkerSidebarTest {
                         Component.text(1),
                         "{hunt.hunters}",
                         Component.text(2));
-        var frame = board.frame(players.getFirst(), MatchState.RUNNING, values);
+        var eliminated = new PlayerSnapshot(runner, "runner", ParticipantRole.SPECTATOR, null);
+        assertEquals(
+                "Hunt / In play Out",
+                lines(board.frame(eliminated, MatchState.RUNNING, values, Sideline.ELIMINATED))
+                        .getFirst());
+        assertEquals(
+                "Hunt / In play Watching",
+                lines(board.frame(players.getLast(), MatchState.RUNNING, values, null)).getFirst());
+        var frame = board.frame(players.getFirst(), MatchState.RUNNING, values, null);
         assertEquals("Custom", text(frame.title()));
         assertEquals(
                 List.of("Hunt / In play", "Score 0", "01:23:45 Released", "1 vs 2"), lines(frame));
         assertEquals(
                 "Overview",
-                lines(board.frame(players.getLast(), MatchState.RUNNING, values)).get(1));
+                lines(board.frame(players.getLast(), MatchState.RUNNING, values, null)).get(1));
+    }
+
+    /** Core freezes no sidebar at all while its own scoreboards.yml has never loaded. */
+    @Test
+    void mineHuntWithoutAFrozenSidebarShowsOnlyItsTitle() {
+        var players =
+                List.of(
+                        new PlayerSnapshot(UUID.randomUUID(), "runner", ParticipantRole.PLAYER, 1),
+                        new PlayerSnapshot(UUID.randomUUID(), "hunter", ParticipantRole.PLAYER, 2));
+        var frame =
+                sidebar(huntManifest(players, Map.of("game.name", "Hunt")))
+                        .frame(players.getFirst(), MatchState.RUNNING, Map.of(), null);
+        assertEquals("Hunt", text(frame.title()));
+        assertEquals(List.of(), frame.lines());
+    }
+
+    private static MatchManifest huntManifest(
+            List<PlayerSnapshot> players, Map<String, String> fields) {
+        UUID runner = players.get(0).uuid(), hunter = players.get(1).uuid();
+        return new MatchManifest(
+                ProtocolVersion.CURRENT,
+                UUID.randomUUID(),
+                1,
+                1,
+                "world-1",
+                MatchRunMode.DAILY,
+                0,
+                "hash",
+                new MineHuntManifestPayload(
+                        MineHuntSettings.defaults(), Set.of(runner), Set.of(hunter), fields),
+                WorldBorderSpec.defaults(GameType.MINEHUNT),
+                List.of(
+                        new TeamSnapshot(1, "R", "RED", "#FF0000", List.of(runner)),
+                        new TeamSnapshot(2, "H", "BLUE", "#0000FF", List.of(hunter))),
+                players,
+                null);
     }
 }

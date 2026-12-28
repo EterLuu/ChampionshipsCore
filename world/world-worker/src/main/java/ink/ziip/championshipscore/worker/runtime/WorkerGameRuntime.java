@@ -28,10 +28,13 @@ import java.util.UUID;
 /** A fresh game driver for each admission. The host owns transport and world leases. */
 public interface WorkerGameRuntime {
     static WorkerGameRuntime create(MatchManifest manifest) {
-        return switch (manifest.gameType()) {
-            case BINGO -> new BingoWorkerRuntime(manifest);
-            case MINEHUNT -> new MineHuntWorkerRuntime(manifest);
-        };
+        WorkerGameRuntime runtime =
+                switch (manifest.gameType()) {
+                    case BINGO -> new BingoWorkerRuntime(manifest);
+                    case MINEHUNT -> new MineHuntWorkerRuntime(manifest);
+                };
+        runtime.presentation().requireSidelineLabels();
+        return runtime;
     }
 
     WorldMatchPresentation presentation();

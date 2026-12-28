@@ -1,13 +1,8 @@
 package ink.ziip.championshipscore.core.game.instance;
 
-import static ink.ziip.championshipscore.support.TestObjects.set;
-
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.game.manager.GameManager;
-import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
 import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 
 import org.bukkit.Bukkit;
@@ -19,18 +14,24 @@ import java.util.*;
 
 class GameAudienceTest {
     @Test
-    void outOfPlayRosterMembersHearOnlyArenaCuesAtSpectatorVolume() throws Exception {
-        Player active = player(), waiting = player(), outside = player();
+    void outOfPlayRosterMembersHearOnlyArenaCuesAtSpectatorVolume() {
+        Player active = player(),
+                waiting = player(),
+                outside = player(),
+                nativeViewer = player(),
+                dead = player();
         UUID activeId = active.getUniqueId(), waitingId = waiting.getUniqueId();
-        var presence = mock(ActorPresenceRegistry.class);
-        when(presence.isSpectating(waitingId)).thenReturn(true);
-        var games = mock(GameManager.class);
-        when(games.presence()).thenReturn(presence);
-        var plugin = mock(RuntimePlugin.class);
-        when(plugin.getGameManager()).thenReturn(games);
         var area = mock(SlotLifecycle.class);
-        set(area, "plugin", plugin);
-        doReturn(new LinkedHashSet<>(List.of(activeId, waitingId)))
+        when(area.isGameplayParticipant(active)).thenReturn(true);
+        when(area.isGameplayParticipant(dead)).thenReturn(true);
+        when(dead.isDead()).thenReturn(true);
+        doReturn(
+                        new LinkedHashSet<>(
+                                List.of(
+                                        activeId,
+                                        waitingId,
+                                        nativeViewer.getUniqueId(),
+                                        dead.getUniqueId())))
                 .when(area)
                 .getParticipantUniqueIds();
         doReturn(List.of(outside)).when(area).getOnlineSpectators();
@@ -39,13 +40,20 @@ class GameAudienceTest {
         try (var bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(() -> Bukkit.getPlayer(activeId)).thenReturn(active);
             bukkit.when(() -> Bukkit.getPlayer(waitingId)).thenReturn(waiting);
+            bukkit.when(() -> Bukkit.getPlayer(nativeViewer.getUniqueId()))
+                    .thenReturn(nativeViewer);
+            bukkit.when(() -> Bukkit.getPlayer(dead.getUniqueId())).thenReturn(dead);
             audience.participantSound(null, 1F, 1F);
             heard(active, 1F);
             silent(waiting);
             silent(outside);
+            silent(nativeViewer);
+            silent(dead);
 
             audience.arenaSound(null, .5F, 1F);
             heard(active, .5F);
+            heard(nativeViewer, .5F * SoundCueProfile.SPECTATOR_SCALE);
+            heard(dead, .5F * SoundCueProfile.SPECTATOR_SCALE);
             heard(waiting, .5F * SoundCueProfile.SPECTATOR_SCALE);
             heard(outside, .5F * SoundCueProfile.SPECTATOR_SCALE);
         }

@@ -598,7 +598,7 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                         .replace("%team%", scoringTeam.getColoredName()));
         for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
-            if (player == null) continue;
+            if (player == null || !isGameplayParticipant(player) || player.isDead()) continue;
             boolean scored = scoringTeam.getMembers().contains(id);
             player.playSound(
                     player.getLocation(),

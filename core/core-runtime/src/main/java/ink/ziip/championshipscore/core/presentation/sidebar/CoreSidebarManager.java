@@ -154,7 +154,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         LinkedHashMap<String, String> fields = new LinkedHashMap<>(config.worldWorkerFields(game));
         fields.put(
                 "sidebar.round-line", formatRoundLine(config, runMode, currentRound, totalRounds));
-        fields.put("sidebar.viewer-status", viewerStatus(spectatorRole(config)));
+        fields.put("sidebar.viewer-status", SidelineLabels.sidebarStatus(spectatorRole(config)));
         if (game == GameTypeEnum.Bingo && runMode == GameRunMode.DAILY) {
             fields.put(
                     "sidebar.ranking-line",
@@ -412,11 +412,6 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 : session.provisionalScores().orElseGet(instance::getPlayerPointsSnapshot);
     }
 
-    /** Appended to the arena status line, so it carries its own leading space. */
-    private static String viewerStatus(String role) {
-        return role.isBlank() ? "" : " " + MessageConfig.legacyText("spectator.status-tag", role);
-    }
-
     private static String spectatorRole(SidebarConfiguration config) {
         return config.value(
                 "game.role-spectator", MessageConfig.codeText("presentation.sidebar.spectator"));
@@ -449,7 +444,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                                 : config.value(
                                         "game.role-participant",
                                         MessageConfig.codeText("presentation.sidebar.participant"));
-        values.put("viewer.status", spectator ? viewerStatus(viewerRole) : "");
+        values.put("viewer.status", spectator ? SidelineLabels.sidebarStatus(viewerRole) : "");
         values.put("game.round-line", formatRoundLine(config, instance));
         values.put("game.run-mode", instance.getRunMode().name());
         values.put("game.instance", Integer.toString(instance.getCopyIndex() + 1));

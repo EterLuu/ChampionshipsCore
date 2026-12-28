@@ -276,6 +276,7 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
         match.setFinished(true);
         for (ChampionshipTeam team : List.of(match.getRight(), match.getLeft())) {
             for (Player player : team.getOnlinePlayers()) {
+                if (!contains(player.getUniqueId())) continue;
                 if (team.equals(matchWinner))
                     player.playSound(
                             player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.4F, 1.05F);

@@ -627,6 +627,10 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         return pill;
     }
 
+    public double playerPoints(UUID id) {
+        return run.scores.points(id);
+    }
+
     /** Immutable result snapshot for non-formal settlement layers such as DAILY. */
     public Map<UUID, Double> getPlayerPointsSnapshot() {
         return run.scores.snapshot();

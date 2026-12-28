@@ -177,7 +177,7 @@ public class GameAudience {
                 player.playSound(
                         player.getLocation(),
                         sound,
-                        area.plugin.getGameManager().presence().isSpectating(id)
+                        !area.isGameplayParticipant(player) || player.isDead()
                                 ? spectatorVolume
                                 : participantVolume,
                         pitch);
@@ -190,9 +190,9 @@ public class GameAudience {
      */
     public void participantSound(Sound sound, float volume, float pitch) {
         for (UUID id : area.getParticipantUniqueIds()) {
-            if (area.plugin.getGameManager().presence().isSpectating(id)) continue;
             Player player = Bukkit.getPlayer(id);
-            if (player != null) player.playSound(player.getLocation(), sound, volume, pitch);
+            if (player != null && !player.isDead() && area.isGameplayParticipant(player))
+                player.playSound(player.getLocation(), sound, volume, pitch);
         }
     }
 }

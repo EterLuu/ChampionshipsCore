@@ -42,7 +42,7 @@ public final class WorkerChampionshipPlaceholder extends PlaceholderExpansion {
 
     @Override
     public String onRequest(OfflinePlayer player, @NotNull String params) {
-        if (player == null) return null;
-        return registry.resolveChampionshipPlaceholder(player.getUniqueId(), params);
+        return registry.resolveChampionshipPlaceholder(
+                player == null ? null : player.getUniqueId(), params);
     }
 }

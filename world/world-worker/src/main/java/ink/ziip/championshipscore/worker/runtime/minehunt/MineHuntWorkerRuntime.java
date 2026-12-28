@@ -306,7 +306,12 @@ public final class MineHuntWorkerRuntime implements WorkerGameRuntime, MineHuntM
                         (player, role) -> {
                             if (!current() || match != game) return;
                             returns.recover(player, role);
-                            sidebar.render(player, role, host.state(), values);
+                            sidebar.render(
+                                    player,
+                                    role,
+                                    host.state(),
+                                    values,
+                                    host.seats().sideline(role));
                         });
     }
 }

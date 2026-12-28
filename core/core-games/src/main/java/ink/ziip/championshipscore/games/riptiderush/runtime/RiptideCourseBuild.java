@@ -87,8 +87,8 @@ final class RiptideCourseBuild implements AutoCloseable {
                                     result.completeExceptionally(preloadFailure);
                                     return;
                                 }
-                                RiptideCourseGenerator.generateAsync(
-                                                plugin, config, coursePlan, current)
+                                RiptideCourseGenerator.generateConcealedAsync(
+                                                plugin, config, coursePlan, geometry, current)
                                         .whenComplete(
                                                 (built, failure) -> {
                                                     if (!current.getAsBoolean()) {
@@ -99,20 +99,8 @@ final class RiptideCourseBuild implements AutoCloseable {
                                                         result.completeExceptionally(failure);
                                                         return;
                                                     }
-                                                    if (!Boolean.TRUE.equals(built)) {
-                                                        result.complete(false);
-                                                        return;
-                                                    }
-                                                    try {
-                                                        courseReveal =
-                                                                new RiptideCourseReveal(
-                                                                        config,
-                                                                        geometry,
-                                                                        coursePlan.levels());
-                                                        result.complete(true);
-                                                    } catch (RuntimeException error) {
-                                                        result.completeExceptionally(error);
-                                                    }
+                                                    courseReveal = built;
+                                                    result.complete(built != null);
                                                 });
                             });
         } catch (RuntimeException exception) {
