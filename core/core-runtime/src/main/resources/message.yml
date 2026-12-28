@@ -444,7 +444,7 @@ admin:
     idle: "未加入游戏"
     participant: "游戏玩家"
     spectator: "观战者"
-    eliminated: "旁观参赛者"
+    sidelined: "旁观参赛者（%arg1%）"
     always-visible: "（最终规则：始终可见全部）"
     identity: "身份=%arg1%%arg2%"
     policy: "全局规则=游戏玩家看不到旁观者；旁观者看得到所有玩家；Tab 始终保留全部在线玩家"
@@ -1106,8 +1106,15 @@ spectator:
   map-build: "<info>建筑地图 <subtle>· <muted>左键切换区域，右键选择"
   onboard-external: "<info>观战模式 <muted>• <primary>指南针传送 / 羽毛调速 / 望远镜换场地"
   status-tag: "<muted>• <info>%arg1%"
+  sideline:
+    respawning: "待复活"
+    eliminated: "已出局"
+    finished: "已完成"
+    waiting: "等待中"
+  sideline-badge: "<muted>[<info>%arg1%</info>]</muted> "
+  tab-status: " <muted>%arg1%"
   teammate-badge: "<success>[队友] "
-  out-badge: "<prefix:spectator>"
+  viewer-badge: "<prefix:spectator>"
 
 studio:
   input:

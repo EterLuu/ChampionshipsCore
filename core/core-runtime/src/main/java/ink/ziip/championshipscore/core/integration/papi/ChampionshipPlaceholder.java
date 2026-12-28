@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.core.daily.stats.DailyLeaderboardEntry;
 import ink.ziip.championshipscore.core.daily.stats.DailyMetric;
 import ink.ziip.championshipscore.core.daily.stats.DailyStatSnapshot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.presentation.text.SidelineLabels;
 import ink.ziip.championshipscore.platform.bukkit.text.ChampionshipTabText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
@@ -36,6 +37,7 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
         if (offlinePlayer == null) return ScoreMessages.PLACEHOLDER_NONE;
         if (params.equals("tab_prefix")) return tabPrefix(offlinePlayer);
         if (params.equals("tab_name_color")) return tabNameColor(offlinePlayer);
+        if (params.equals("tab_suffix")) return tabSuffix(offlinePlayer);
         if (params.equals("tab_footer_status")) return tabFooterStatus(offlinePlayer);
         if (params.startsWith("player_team_name_no_color")) {
             ChampionshipTeam championshipTeam = visibleTeam(offlinePlayer);
@@ -129,6 +131,14 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
                 MessageConfig.playerTextFormat(),
                 team == null ? null : team.getColorCode(),
                 area != null && team != null);
+    }
+
+    /** Only sidelined competitors carry a status. The prefix already names external viewers. */
+    private String tabSuffix(OfflinePlayer player) {
+        var reason = plugin.getGameManager().presence().presenceOf(player.getUniqueId()).sideline();
+        return reason == null
+                ? ""
+                : MessageConfig.legacyText("spectator.tab-status", SidelineLabels.of(reason));
     }
 
     private String tabFooterStatus(OfflinePlayer player) {

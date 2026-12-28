@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.game.arena.GamePickup;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -116,9 +117,12 @@ class FrostbiteRecoveryTest {
     void sharedSpectatorIdentityBlocksGameplayEvenWithAdventureMode() throws Exception {
         try (var f = new Fixture()) {
             assertTrue(f.area.playing(f.player));
-            f.plugin.getGameManager().presence().participantSpectating(f.id, f.area.slot(), true);
+            f.plugin
+                    .getGameManager()
+                    .presence()
+                    .sideline(f.id, f.area.slot(), SidelineReason.RESPAWNING);
             assertFalse(f.area.playing(f.player));
-            f.plugin.getGameManager().presence().participantSpectating(f.id, f.area.slot(), false);
+            f.plugin.getGameManager().presence().returnToField(f.id, f.area.slot());
             f.mode = GameMode.SPECTATOR;
             assertFalse(f.area.playing(f.player));
             f.mode = GameMode.ADVENTURE;

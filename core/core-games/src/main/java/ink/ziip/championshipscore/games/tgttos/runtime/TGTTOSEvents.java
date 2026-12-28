@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.tgttos.runtime;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.TGTTOSMessages;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -155,10 +156,13 @@ public class TGTTOSEvents {
                     event.getEntity().remove();
                     session.playerArrivedAtEndPoint(player);
 
-                    plugin.getGameManager()
-                            .getSpectatorManager()
-                            .scheduleParticipantSpectator(
-                                    player, session.slot(), session.spectatorSpawn(), false);
+                    session.slot()
+                            .recoveryMechanic()
+                            .deferSideline(
+                                    player,
+                                    SidelineReason.FINISHED,
+                                    session.spectatorSpawn(),
+                                    false);
                 }
             }
         }

@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.BattleBoxMessages;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.ReplicatedSpatialLayout;
@@ -278,9 +279,7 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 if (team.equals(matchWinner))
                     player.playSound(
                             player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.4F, 1.05F);
-                plugin.getGameManager()
-                        .getSpectatorManager()
-                        .enterParticipantSpectator(player, slot, match.getSpectatorSpawn());
+                respawns.sideline(player, SidelineReason.WAITING, match.getSpectatorSpawn());
             }
         }
         Location spec = match.getSpectatorSpawn();
@@ -385,9 +384,7 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
                 match != null && match.getSpectatorSpawn() != null
                         ? match.getSpectatorSpawn()
                         : spectatorSpawn();
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .scheduleParticipantSpectator(event.getEntity(), slot, respawn, true);
+        respawns.deferSideline(player, SidelineReason.ELIMINATED, respawn, true);
 
         event.getDrops().clear();
         event.setDroppedExp(0);
@@ -461,9 +458,14 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .enterParticipantSpectator(player, slot, spectatorSpawn());
+        boolean fallen =
+                match != null
+                        && !match.isFinished()
+                        && eliminatedPlayers.contains(player.getUniqueId());
+        respawns.sideline(
+                player,
+                fallen ? SidelineReason.ELIMINATED : SidelineReason.WAITING,
+                spectatorSpawn());
     }
 
     void woolPlaced(Player player, Block block) {

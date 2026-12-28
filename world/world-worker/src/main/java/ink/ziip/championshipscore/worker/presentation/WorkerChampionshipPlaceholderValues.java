@@ -64,6 +64,9 @@ public final class WorkerChampionshipPlaceholderValues {
             return ChampionshipTabText.playerNameColor(
                     format, team == null ? null : team.colorCode(), activePlayer);
         }
+        // The manifest carries roles but no reason yet, so the shared Tab layout gets no status
+        // here.
+        if (params.equals("tab_suffix")) return "";
         if (params.equals("tab_footer_status")) {
             if (daily && team != null)
                 return ChampionshipTabText.dailyTeamFooter(

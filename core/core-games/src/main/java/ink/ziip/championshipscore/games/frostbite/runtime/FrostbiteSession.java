@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.FrostbiteMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
@@ -426,7 +427,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                 deathLoc != null && config.contains(deathLoc, arena(victim))
                         ? deathLoc
                         : spectatorSpawn();
-        respawns.eliminate(victimPlayer, specAt);
+        respawns.sideline(victimPlayer, SidelineReason.RESPAWNING, specAt);
         if (pendingRespawns != null) pendingRespawns.put(victim, tick + DEATH_RESPAWN_TICKS);
     }
 
@@ -797,15 +798,14 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
     public void handlePlayerJoin(@NotNull Player p) {
         if (!slot.isCurrentParticipantConnection(slot.captureGameGeneration(), p)) return;
         if (hasPreparedRound()) {
-            var spectators = plugin.getGameManager().getSpectatorManager();
             if (round.reconnect(p.getUniqueId())) {
                 collisionBefore.putIfAbsent(p.getUniqueId(), p.isCollidable());
                 p.setCollidable(false);
                 if (pendingRespawns != null && pendingRespawns.containsKey(p.getUniqueId()))
-                    spectators.enterParticipantSpectator(p, slot, spectatorSpawn());
+                    respawns.sideline(p, SidelineReason.RESPAWNING, spectatorSpawn());
                 else spawn(p, false);
             } else {
-                spectators.enterParticipantSpectator(p, slot, spectatorSpawn());
+                respawns.sideline(p, SidelineReason.ELIMINATED, spectatorSpawn());
             }
         } else {
             teleport(p, spectatorSpawn());

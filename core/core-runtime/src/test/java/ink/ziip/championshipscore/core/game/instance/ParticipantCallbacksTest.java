@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -26,7 +27,7 @@ class ParticipantCallbacksTest {
     void admissionReleasesOfflineSpectatorEvenWhenQuitAlreadyDetachedTheSession() throws Exception {
         try (var f = new Fixture()) {
             var presence = f.plugin.getGameManager().presence();
-            presence.participantSpectating(f.id, f.area, true);
+            presence.sideline(f.id, f.area, SidelineReason.ELIMINATED);
             f.current = null;
             assertTrue(
                     presence.presenceOf(f.id).role()

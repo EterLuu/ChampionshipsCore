@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.lasershowdown.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.laser.mechanics.LaserShotEngine;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
@@ -163,7 +164,7 @@ final class ShowdownCombat {
         victim.getInventory().clear();
         victim.setLevel(0);
         victim.setExp(0F);
-        area.slot().recoveryMechanic().eliminate(victim, null);
+        area.slot().recoveryMechanic().sideline(victim, SidelineReason.RESPAWNING, null);
         if (victimState.respawnAt() != null) {
             LaserCombatMessages.showDeathBeat(
                     victim,

@@ -79,10 +79,11 @@ class WorkerSidebarTest {
     void inspectedCardControlsTasksScoreAndHighlight() {
         var fields = new HashMap<String, String>();
         fields.put("sidebar.line-count", "1");
-        fields.put("sidebar.line.0", "{game.score-line}");
+        fields.put("sidebar.line.0", "{game.score-line}{viewer.status}");
+        fields.put("sidebar.viewer-status", " §7• §b观战");
         fields.put("sidebar.score-line", "{score.personal} • {score.team}");
         fields.put("sidebar.spectator-line-count", "3");
-        fields.put("sidebar.spectator-line.0", "{game.score-line}");
+        fields.put("sidebar.spectator-line.0", "<muted>{game.score-line}{viewer.status}");
         fields.put("sidebar.spectator-line.1", "Tasks {viewer.tasks}");
         fields.put("sidebar.spectator-line.2", "{ranking}");
         fields.put("sidebar.focus-line", "{viewer.team} {score.team}");
@@ -98,10 +99,10 @@ class WorkerSidebarTest {
                 List.of("10 • 10"),
                 lines(board.frame(player, RESULT, MatchState.RUNNING, 1, points)));
         assertEquals(
-                List.of("Team2 10", "Tasks 1", "Team1", "▶ Team2"),
+                List.of("Team2 10 • 观战", "Tasks 1", "Team1", "▶ Team2"),
                 lines(board.frame(spectator, RESULT, MatchState.RUNNING, 2, points)));
         assertEquals(
-                List.of("Overview", "Team1", "Team2"),
+                List.of("Overview • 观战", "Team1", "Team2"),
                 lines(board.frame(spectator, RESULT, MatchState.RUNNING, -1, points)));
     }
 

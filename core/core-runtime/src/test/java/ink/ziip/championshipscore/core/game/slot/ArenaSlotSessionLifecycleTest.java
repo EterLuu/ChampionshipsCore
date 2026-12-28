@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.flow.MultiBoutMatchFlow;
 import ink.ziip.championshipscore.core.game.manager.ScopedEventRouter;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.*;
 import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -195,7 +196,7 @@ class ArenaSlotSessionLifecycleTest {
             fire();
             assertEquals(1, first.loading);
             assertFalse(child.active());
-            assertTrue(actors.participantSpectating(id, slot, true));
+            assertTrue(actors.sideline(id, slot, SidelineReason.ELIMINATED));
             var manager = plugin.getGameManager();
             doReturn(slot).when(manager).getPlayerSpectatorStatus(id);
             var drop = new PlayerDropItemEvent(player, mock(Item.class));
@@ -203,7 +204,7 @@ class ArenaSlotSessionLifecycleTest {
             assertTrue(drop.isCancelled());
             fire();
             assertEquals(1, first.total);
-            assertTrue(actors.participantSpectating(id, slot, false));
+            assertTrue(actors.returnToField(id, slot));
             when(plugin.getGameManager().getPlayerSpectatorStatus(id)).thenReturn(null);
             callbacks.removeFirst().run();
             assertEquals(COUNTDOWN, slot.getGameStageEnum());

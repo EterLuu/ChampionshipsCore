@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.minehunt.runtime;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.*;
 import ink.ziip.championshipscore.games.minehunt.config.MineHuntConfig;
 import ink.ziip.championshipscore.games.minehunt.execution.MineHuntManifestFactory;
@@ -76,9 +77,7 @@ public final class MineHuntSession extends MultiTeamMatchSession<MineHuntConfig>
     public void eliminated(UUID id) {
         var p = Bukkit.getPlayer(id);
         if (current() && contains(id) && p != null)
-            plugin.getGameManager()
-                    .getSpectatorManager()
-                    .scheduleParticipantSpectator(p, slot, spectatorSpawn(), p.isDead());
+            respawns.deferSideline(p, SidelineReason.ELIMINATED, spectatorSpawn(), p.isDead());
     }
 
     public void broadcast(Component message) {

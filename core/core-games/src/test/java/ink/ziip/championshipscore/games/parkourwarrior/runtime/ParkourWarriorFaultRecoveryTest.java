@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.framework.RespawnAndSpectateTrait;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -38,6 +40,8 @@ class ParkourWarriorFaultRecoveryTest {
     void pendingRespawnBecomesEliminationAndReconnectCannotResurrect() throws Exception {
         doReturn(GameStageEnum.PROGRESS).when(session).stage();
         var runner = new ParkourRunner(new Location(null, 1, 2, 3));
+        var respawns = mock(RespawnAndSpectateTrait.class);
+        set(session, "respawns", respawns);
         set(session, "runners", Map.of(id, runner));
         set(session, "backConfirmUntil", new HashMap<>());
         doReturn(new Location(null, 3, 4, 5)).when(session).spectatorSpawn();
@@ -53,8 +57,27 @@ class ParkourWarriorFaultRecoveryTest {
         session.teleportPlayerToSpawnPoint(player, true);
         verify(session, times(1)).checkCompletion();
         verify(player, never()).teleport(any(Location.class));
-        verify(plugin.getGameManager().getSpectatorManager(), times(2))
-                .enterParticipantSpectator(eq(player), eq(slot), any(Location.class));
+        verify(respawns, times(2))
+                .sideline(eq(player), eq(SidelineReason.ELIMINATED), any(Location.class));
+    }
+
+    @Test
+    void finisherRejoinsAsFinishedRatherThanEliminated() throws Exception {
+        doReturn(GameStageEnum.PROGRESS).when(session).stage();
+        var runner = new ParkourRunner(new Location(null, 1, 2, 3));
+        assertTrue(
+                runner.finish(
+                        mock(
+                                ink.ziip.championshipscore.games.parkourwarrior.model.PKWCheckpoint
+                                        .class)));
+        var respawns = mock(RespawnAndSpectateTrait.class);
+        set(session, "respawns", respawns);
+        set(session, "runners", Map.of(id, runner));
+        var viewpoint = new Location(null, 3, 4, 5);
+        doReturn(viewpoint).when(session).spectatorSpawn();
+        doNothing().when(session).hideAndShowPlayer(player);
+        session.handlePlayerJoin(player);
+        verify(respawns).sideline(player, SidelineReason.FINISHED, viewpoint);
     }
 
     @Test

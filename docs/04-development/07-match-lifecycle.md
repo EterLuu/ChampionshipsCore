@@ -30,7 +30,7 @@
 
 从 `GameManager.presence().presenceOf(id)` 读取一次不可变快照。空闲玩家为 `LOBBY_IDLE`，排队和编辑分别为 `DAILY_QUEUED` 与 `EDITOR`。尚未准入的正式赛预留和测试名册仍由对应会话负责，进入编辑器前也要核对这些预留。
 
-参赛者由 `COMPETITOR_ALIVE` 转成 `COMPETITOR_SPECTATING` 时保留原场地和名册。外部观众为 `EXTERNAL_SPECTATOR`，切场时更新观赛凭据。轮间参赛者为 `HELD_INTERMISSION`，可继续由 `SpectatorManager` 维持旁观保护。暂留期间 `activeMatchOf` 返回空。下一轮接管或回滚以准入凭据为准，旧回调不能释放新局。
+参赛者由 `COMPETITOR_ALIVE` 转成 `COMPETITOR_SPECTATING` 时保留原场地和名册，并记录[离场原因](03-spectator-visibility-contract.md#离场原因)。外部观众为 `EXTERNAL_SPECTATOR`，切场时更新观赛凭据。轮间参赛者为 `HELD_INTERMISSION`，可继续由 `SpectatorManager` 维持旁观保护。暂留期间 `activeMatchOf` 返回空。下一轮接管或回滚以准入凭据为准，旧回调不能释放新局。
 
 断线时编辑器退出并恢复快照，日常队列按个人或组队规则移除。普通外部观众离场，允许重连的观众、轮间观众和等待结算的观众保留归属。参赛席位由比赛决定何时释放，避免代理转服时提前清除远程席位。
 

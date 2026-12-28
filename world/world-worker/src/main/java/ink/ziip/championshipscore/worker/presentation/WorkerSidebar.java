@@ -92,6 +92,7 @@ public final class WorkerSidebar {
         String score =
                 fields.getOrDefault(spectator ? "sidebar.overview" : "sidebar.score-line", "");
         String status = WorkerPresentationService.sidebarStatus(presentation, state);
+        String viewerStatus = spectator ? fields.getOrDefault("sidebar.viewer-status", "") : "";
         var tokens = new HashMap<>(values);
         var team = viewer.teamId() == null ? null : teams.get(viewer.teamId());
         tokens.put(
@@ -105,7 +106,9 @@ public final class WorkerSidebar {
                             .replace("{score.personal}", "0")
                             .replace("{score.team}", "0")
                             .replace("{spectator.area}", "");
-            raw = WorkerPresentationService.sidebarLine(raw, gameName(), status, 0, "");
+            raw =
+                    WorkerPresentationService.sidebarLine(
+                            raw, gameName(), status, 0, "", viewerStatus);
             lines.add(ComponentTemplates.render(format.parse(raw), tokens));
         }
         return new Frame(title, lines);
@@ -218,6 +221,7 @@ public final class WorkerSidebar {
             count = 0;
         }
         String status = WorkerPresentationService.sidebarStatus(presentation, currentState);
+        String viewerStatus = spectator ? fields.getOrDefault("sidebar.viewer-status", "") : "";
         String roundLine = presentation.messages().getOrDefault("sidebar.round-line", "");
 
         int viewerTasks =
@@ -251,7 +255,7 @@ public final class WorkerSidebar {
                             .replace("{spectator.area}", "");
             raw =
                     WorkerPresentationService.sidebarLine(
-                            raw, gameName(), status, viewerTasks, roundLine);
+                            raw, gameName(), status, viewerTasks, roundLine, viewerStatus);
             Component teamName =
                     selected == null
                             ? Component.empty()

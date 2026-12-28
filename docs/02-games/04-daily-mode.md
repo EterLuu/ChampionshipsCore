@@ -84,7 +84,7 @@ Bingo 记录胜场以及单场最多完成任务、单场最多连线与单场�
 
 DAILY 的 `player_team_name*`、`player_team_color*` 只展示当局临时队伍，不读取玩家的正式队伍；没有临时队伍时使用 `config/message.yml` 的 `papi.spectator` 或 `papi.none` 默认文本。Core 的 `player_team_points`/`player_team_rank` 返回 `0`，Worker 的队伍积分也返回 `0`。速通猎人的临时队伍为绿色速通者与红色猎人，其他游戏的临时队伍按颜色命名为“红队、绿队、蓝队”等。
 
-TAB 使用 `%cc_tab_prefix%`、`%cc_tab_name_color%` 与 `%cc_tab_footer_status%`：大厅玩家使用白色名字，活动选手使用当局队色；聊天和加入/离开提示复用 `[前缀] 玩家名` 身份格式。完整展示规则见 [积分与展示指南](05-presentation.md#tab-展示)。
+TAB 使用 `%cc_tab_prefix%`、`%cc_tab_name_color%`、`%cc_tab_suffix%` 与 `%cc_tab_footer_status%`：大厅玩家使用白色名字，活动选手使用当局队色；聊天和加入/离开提示复用 `[前缀] 玩家名` 身份格式。完整展示规则见 [积分与展示指南](05-presentation.md#tab-展示)。
 
 排行榜占位符格式为 `%cc_daily_lb_<榜单>_<名次>%`，并可追加 `_name` 或 `_value` 只取玩家名/数值。例如：`wins`、`bingo_wins`、`bingo_lines`、`bingo_completed_tasks`、`bingo_max_completed`、`acerace_fastest_lap_<地图>`、`acerace_fastest_three_laps_<地图>`。不存在累计积分榜。PAPI 将地图名转为小写下划线标识。同一榜单有多个地图对应同一个标识时，不返回其中任一地图的结果。菜单和网页按精确注册名查询。可在支持 PlaceholderAPI 的展示插件中配置这些占位符。
 

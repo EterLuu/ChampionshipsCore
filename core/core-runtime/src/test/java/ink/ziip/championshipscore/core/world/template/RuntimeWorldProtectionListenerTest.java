@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -100,7 +101,7 @@ class RuntimeWorldProtectionListenerTest {
                                 null,
                                 null,
                                 false,
-                                false));
+                                null));
         when(area.getGameStageEnum()).thenReturn(GameStageEnum.PROGRESS);
         when(area.eventWorlds()).thenReturn(Set.of("inst_track"));
         when(area.isGameplayParticipant(player)).thenReturn(true);
@@ -123,7 +124,7 @@ class RuntimeWorldProtectionListenerTest {
                                 null,
                                 null,
                                 false,
-                                true));
+                                SidelineReason.ELIMINATED));
         command("//set stone", true);
     }
 

@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.TNTRunMessages;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
@@ -586,9 +587,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                         teleportPlayerToSpawnPoint(player);
                         player.setGameMode(GameMode.ADVENTURE);
                     } else if (stage == GameStageEnum.PROGRESS) {
-                        plugin.getGameManager()
-                                .getSpectatorManager()
-                                .enterParticipantSpectator(player, slot, spectatorSpawn());
+                        respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
                     }
                 });
     }
@@ -602,9 +601,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
 
         if (stage() == GameStageEnum.PROGRESS) {
             addDeathPlayer(player);
-            plugin.getGameManager()
-                    .getSpectatorManager()
-                    .enterParticipantSpectator(player, slot, spectatorSpawn());
+            respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
             return;
         }
     }
@@ -617,9 +614,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
 
         if (stage() == GameStageEnum.PROGRESS) {
             addDeathPlayer(player);
-            plugin.getGameManager()
-                    .getSpectatorManager()
-                    .enterParticipantSpectator(player, slot, spectatorSpawn());
+            respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
             return;
         }
         if (stage() == GameStageEnum.PREPARATION || stage() == GameStageEnum.COUNTDOWN) {

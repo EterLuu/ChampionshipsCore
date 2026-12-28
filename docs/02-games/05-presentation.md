@@ -101,7 +101,10 @@ Bingo 同样支持通用的 `%bingo_area_status_[场地]%` 和 `%bingo_area_time
 | --- | --- |
 | `%cc_tab_prefix%` | 赛事队伍或 DAILY 游戏/状态标签 |
 | `%cc_tab_name_color%` | 当前游戏队色；非活动选手使用白色 |
+| `%cc_tab_suffix%` | 离场选手的状态：待复活、已出局、已完成、等待中。局内选手、外部观众和 World Worker 为空 |
 | `%cc_tab_footer_status%` | 赛事队伍积分或 DAILY 当前游戏/临时队伍信息 |
+
+`%cc_tab_suffix%` 自带前导空格，配置到 TAB 插件的 `tabsuffix`。其他选手也能由此看到谁已离场，头顶名牌不使用它。
 
 Core 与 Worker 共用这些展示规则。DAILY 临时队伍与正式队伍数据分别处理，详见 [自由游玩指南](04-daily-mode.md#数据与-papi)。
 

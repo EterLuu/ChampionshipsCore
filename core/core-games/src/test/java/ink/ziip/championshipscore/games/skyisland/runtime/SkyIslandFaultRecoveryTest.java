@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.framework.RespawnAndSpectateTrait;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -63,12 +65,13 @@ class SkyIslandFaultRecoveryTest {
         doReturn(location).when(session).spectatorSpawn();
         var inventory = mock(org.bukkit.inventory.PlayerInventory.class);
         when(player.getInventory()).thenReturn(inventory);
-        var spectators = plugin.getGameManager().getSpectatorManager();
+        var respawns = mock(RespawnAndSpectateTrait.class);
+        set(session, "respawns", respawns);
         when(slot.isCurrentParticipantConnection(0L, player)).thenReturn(true, false);
         session.handlePlayerJoin(player);
-        var order = inOrder(inventory, spectators);
+        var order = inOrder(inventory, respawns);
         order.verify(inventory).clear();
-        order.verify(spectators).enterParticipantSpectator(player, slot, location);
+        order.verify(respawns).sideline(player, SidelineReason.ELIMINATED, location);
         session.landEliminated(player);
         verify(inventory, times(1)).clear();
         verify(session, never()).addDeathPlayer(player);

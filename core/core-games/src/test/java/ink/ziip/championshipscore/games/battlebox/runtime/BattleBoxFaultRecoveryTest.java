@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.framework.RespawnAndSpectateTrait;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -79,6 +81,8 @@ class BattleBoxFaultRecoveryTest {
         when(match.getRight().getMembers()).thenReturn(Set.of(id));
         set(session, "match", match);
         set(session, "eliminatedPlayers", new HashSet<>());
+        var respawns = mock(RespawnAndSpectateTrait.class);
+        set(session, "respawns", respawns);
         set(session, "lastEnemyDamager", new HashMap<>());
         set(
                 session,
@@ -115,8 +119,11 @@ class BattleBoxFaultRecoveryTest {
             session.handlePlayerJoin(player);
             verify(session).addPlayerPoints(attacker, 15);
             verify(session, never()).setWeaponKit(player);
-            verify(plugin.getGameManager().getSpectatorManager())
-                    .enterParticipantSpectator(eq(player), eq(slot), any(Location.class));
+            verify(respawns)
+                    .sideline(eq(player), eq(SidelineReason.ELIMINATED), any(Location.class));
+            when(match.isFinished()).thenReturn(true);
+            session.handlePlayerJoin(player);
+            verify(respawns).sideline(eq(player), eq(SidelineReason.WAITING), any(Location.class));
         } finally {
             BATTLE_BOX_PLAYER_LEAVE = leave;
             BATTLE_BOX_KILL_PLAYER = kill;

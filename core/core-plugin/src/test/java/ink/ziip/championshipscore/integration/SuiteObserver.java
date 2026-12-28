@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 
 import ink.ziip.championshipscore.ChampionshipsCore;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.*;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse.Room;
 import ink.ziip.championshipscore.games.iamnotarobot.model.*;
@@ -663,7 +664,9 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
                         || area.getGameTypeEnum() != GameTypeEnum.Bingo
                         || !area.isGameplayParticipant(p))
                     throw new IllegalStateException("Local Bingo player required");
-                core.getGameManager().getSpectatorManager().enterParticipantSpectator(p, area);
+                core.getGameManager()
+                        .getSpectatorManager()
+                        .sideline(p, area, SidelineReason.WAITING, null);
                 return actor(p).spectating();
             }
             case "combat" -> {

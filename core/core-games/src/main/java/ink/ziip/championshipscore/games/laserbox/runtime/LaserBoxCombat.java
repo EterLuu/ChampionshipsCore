@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.laser.mechanics.LaserShotEngine;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
@@ -272,7 +273,7 @@ final class LaserBoxCombat {
         victim.setLevel(0);
         victim.setExp(0F);
         victim.removePotionEffect(PotionEffectType.GLOWING);
-        area.slot().recoveryMechanic().eliminate(victim, null);
+        area.slot().recoveryMechanic().sideline(victim, SidelineReason.RESPAWNING, null);
         area.loadout.clearMovementSpeed(victim);
         if (area.round.respawning(id)) {
             LaserCombatMessages.showDeathBeat(

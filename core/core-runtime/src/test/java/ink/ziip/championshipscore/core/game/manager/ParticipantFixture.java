@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.game.manager;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.schedule.ScheduleManager;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
@@ -53,7 +54,8 @@ public final class ParticipantFixture {
     }
 
     public void spectating(UUID id, ArenaSlot<?> area, boolean spectator) {
-        registry.presence.participantSpectating(id, area, spectator);
+        if (spectator) registry.presence.sideline(id, area, SidelineReason.ELIMINATED);
+        else registry.presence.returnToField(id, area);
     }
 
     public void clear() {

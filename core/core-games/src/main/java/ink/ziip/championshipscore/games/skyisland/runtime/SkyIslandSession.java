@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.SkyIslandMessages;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.player.ChampionshipPlayer;
@@ -626,9 +627,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         // A boundary elimination or combat logout need not trigger vanilla drops.
         // Remove the old kit before the spectator manager takes its snapshot.
         player.getInventory().clear();
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .enterParticipantSpectator(player, slot, spectatorSpawn());
+        respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
     }
 
     public int getPlayerBorderDistance(Player player) {

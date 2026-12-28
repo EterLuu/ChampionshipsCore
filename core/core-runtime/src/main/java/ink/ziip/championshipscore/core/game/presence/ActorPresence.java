@@ -8,7 +8,10 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import java.util.Objects;
 
-/** Immutable ownership snapshot. A hold may keep the prior spectator presentation. */
+/**
+ * Immutable ownership snapshot. A sidelined competitor always carries the reason, so role and
+ * reason cannot disagree. A hold may keep the prior spectator presentation.
+ */
 public record ActorPresence(
         Role role,
         ArenaSlot<?> area,
@@ -16,7 +19,7 @@ public record ActorPresence(
         GameTypeEnum queuedGame,
         EditorSession<SetupTarget> editor,
         boolean held,
-        boolean spectating,
+        SidelineReason sideline,
         java.util.UUID heldSchedule) {
     public ActorPresence(
             Role role,
@@ -25,8 +28,8 @@ public record ActorPresence(
             GameTypeEnum queuedGame,
             EditorSession<SetupTarget> editor,
             boolean held,
-            boolean spectating) {
-        this(role, area, mode, queuedGame, editor, held, spectating, null);
+            SidelineReason sideline) {
+        this(role, area, mode, queuedGame, editor, held, sideline, null);
     }
 
     public enum Role {
@@ -40,20 +43,20 @@ public record ActorPresence(
     }
 
     static final ActorPresence IDLE =
-            new ActorPresence(Role.LOBBY_IDLE, null, null, null, null, false, false);
+            new ActorPresence(Role.LOBBY_IDLE, null, null, null, null, false, null);
 
     public ActorPresence {
         Objects.requireNonNull(role);
         boolean valid =
                 switch (role) {
                     case LOBBY_IDLE, DAILY_QUEUED, EDITOR ->
-                            area == null && mode == null && !held && !spectating;
+                            area == null && mode == null && !held && sideline == null;
                     case COMPETITOR_ALIVE, COMPETITOR_SPECTATING ->
                             area != null
                                     && !held
-                                    && spectating == (role == Role.COMPETITOR_SPECTATING);
+                                    && (sideline != null) == (role == Role.COMPETITOR_SPECTATING);
                     case HELD_INTERMISSION -> area != null && held;
-                    case EXTERNAL_SPECTATOR -> area != null && spectating;
+                    case EXTERNAL_SPECTATOR -> area != null && sideline == null;
                 };
         if (heldSchedule != null && (!held || role != Role.EXTERNAL_SPECTATOR))
             throw new IllegalArgumentException("Only a held viewer can own a schedule");
@@ -71,12 +74,17 @@ public record ActorPresence(
         return role == Role.EXTERNAL_SPECTATOR;
     }
 
+    /** Watching rather than playing, as a guest or as a sidelined roster member. */
+    public boolean spectating() {
+        return external() || sideline != null;
+    }
+
     public ArenaSlot<?> activeMatch() {
         return held ? null : area;
     }
 
     public ArenaSlot<?> spectatorArea() {
-        return spectating && !(held && external()) ? area : null;
+        return spectating() && !(held && external()) ? area : null;
     }
 
     /**

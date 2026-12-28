@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
@@ -56,7 +57,7 @@ class LaserShowdownRecoveryTest {
                                 return null;
                             })
                     .when(respawns)
-                    .eliminate(f.player, null);
+                    .sideline(f.player, SidelineReason.RESPAWNING, null);
             f.state.die(100);
             set(f.area, "laserTick", 179);
             f.area.handlePlayerJoin(f.player);

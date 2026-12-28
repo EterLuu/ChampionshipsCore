@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorFocus;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
@@ -81,7 +82,12 @@ class DualModeSidebarTest {
         when(plugin.getTeamManager().getTeamByPlayer(player)).thenReturn(null);
         var slot = mock(ArenaSlot.class);
         when(slot.getGameTypeEnum()).thenReturn(GameTypeEnum.TNTRun);
-        var board = new CoreSidebarManager(plugin).renderGame(player, slot, true, config);
+        var board =
+                new CoreSidebarManager(plugin)
+                        .renderGame(
+                                player,
+                                new CoreSidebarManager.GameView(slot, true, SidelineReason.WAITING),
+                                config);
         assertEquals(config.lobby().lines().size(), board.lines().size());
         board.lines().forEach(DualModeSidebarTest::clean);
         verify(slot, never()).contributeSidebar(any());
@@ -151,7 +157,12 @@ class DualModeSidebarTest {
                                 mode == 1
                                         ? new SpectatorFocus(3, own, id)
                                         : SpectatorFocus.OVERVIEW);
-                var board = manager.renderGame(player, slot, mode != 0, config);
+                var reason = mode == 2 ? SidelineReason.ELIMINATED : null;
+                var board =
+                        manager.renderGame(
+                                player,
+                                new CoreSidebarManager.GameView(slot, mode != 0, reason),
+                                config);
                 clean(board.title());
                 assertTrue(board.lines().size() <= 15);
                 board.lines().forEach(DualModeSidebarTest::clean);
@@ -160,6 +171,14 @@ class DualModeSidebarTest {
                                 .map(PlainTextComponentSerializer.plainText()::serialize)
                                 .toList();
                 assertTrue(text.getLast().contains("HAMMER"), type + " " + text);
+                assertEquals(
+                        mode == 2,
+                        text.stream().anyMatch(line -> line.contains("已出局")),
+                        type + " " + text);
+                assertEquals(
+                        mode == 1,
+                        text.stream().anyMatch(line -> line.endsWith("• 观战")),
+                        type + " " + text);
                 if (mode == 0
                         && type != GameTypeEnum.SulfurSoccer
                         && type != GameTypeEnum.Dodgebolt)

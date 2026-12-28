@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.game.instance;
 
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.spatial.LobbyReturnLocations;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
@@ -172,7 +173,7 @@ public class ParticipantRecovery {
             var owner = games.getBasePlayerArea(id);
             if (owner != null && owner != area) continue;
             games.getSpectatorManager().onParticipantReleased(id, area.slot());
-            games.presence().participantSpectating(id, area.slot(), false);
+            games.presence().returnToField(id, area.slot());
         }
         forRoster(
                 player -> {
@@ -226,10 +227,7 @@ public class ParticipantRecovery {
     private void applyMode(Player player) {
         GameMode mode = area.participantIntroductionMode();
         if (SpectatorStateService.isSpectatorMode(mode)) {
-            area.plugin
-                    .getGameManager()
-                    .getSpectatorManager()
-                    .enterParticipantSpectator(player, area.slot());
+            area.slot().recoveryMechanic().sideline(player, SidelineReason.WAITING, null);
             return;
         }
         player.setGameMode(mode);

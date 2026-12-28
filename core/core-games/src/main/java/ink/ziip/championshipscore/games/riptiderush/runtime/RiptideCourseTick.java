@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.riptiderush.runtime;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideDifficulty;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideRaftBlocks;
@@ -350,7 +351,9 @@ final class RiptideCourseTick {
                         10);
                 area.stops.restoreInventory(player);
                 plugin.getMovementAuthority().setVelocity(player, new Vector(), 5);
-                area.slot().recoveryMechanic().eliminate(player, area.spectatorSpawn());
+                area.slot()
+                        .recoveryMechanic()
+                        .sideline(player, SidelineReason.ELIMINATED, area.spectatorSpawn());
             }
         }
     }

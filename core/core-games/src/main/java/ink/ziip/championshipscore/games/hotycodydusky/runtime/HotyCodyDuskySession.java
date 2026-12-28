@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.hotycodydusky.runtime;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.HotyCodyDuskyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
@@ -777,7 +778,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                     0,
                     35,
                     10);
-            respawns.eliminate(player, spectatorSpawn());
+            respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
             audience.message(
                     HotyCodyDuskyMessages.HOTY_CODY_DUSKY_PLAYER_DEATH.replace(
                             "%player%", CoreMessages.formatPlayerName(plugin, player)));
@@ -1034,7 +1035,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                                         ? slot.getPreparationTeleportLocation(playerSpawn(id))
                                         : playerSpawn(id));
                     } else if (deathPlayer.contains(id)) {
-                        respawns.eliminate(player, spectatorSpawn());
+                        respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
                     }
                 });
         if (preparation) return;
@@ -1099,7 +1100,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
 
         if (stage() == GameStageEnum.COUNTDOWN) {
             if (deathPlayer.contains(player.getUniqueId())) {
-                respawns.eliminate(player, spectatorSpawn());
+                respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
                 return;
             }
             player.teleport(playerSpawn(player.getUniqueId()));
@@ -1112,7 +1113,12 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        respawns.eliminate(player, spectatorSpawn());
+        respawns.sideline(
+                player,
+                deathPlayer.contains(player.getUniqueId())
+                        ? SidelineReason.ELIMINATED
+                        : SidelineReason.WAITING,
+                spectatorSpawn());
     }
 
     @Override

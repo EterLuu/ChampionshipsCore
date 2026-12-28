@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
 import ink.ziip.championshipscore.core.daily.stats.DailyRecordType;
 import ink.ziip.championshipscore.core.game.instance.multiteam.RaceCompletion;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
@@ -453,7 +454,7 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         player.removePotionEffect(PotionEffectType.DOLPHINS_GRACE);
         equipment.applyProgressPointEquipment(player, AceRaceEquipment.NONE);
         presentation.restoreRacerVisibility(player);
-        respawns.eliminate(player, spectatorSpawn());
+        respawns.sideline(player, SidelineReason.FINISHED, spectatorSpawn());
         checkCompletion();
     }
 
@@ -592,7 +593,7 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
             player.setGameMode(GameMode.ADVENTURE);
         } else if (stage() == GameStageEnum.COUNTDOWN || stage() == GameStageEnum.PROGRESS) {
             if (raceProgress.isFinished(player.getUniqueId())) {
-                respawns.eliminate(player, spectatorSpawn());
+                respawns.sideline(player, SidelineReason.FINISHED, spectatorSpawn());
             } else {
                 player.setGameMode(GameMode.ADVENTURE);
                 if (stage() == GameStageEnum.COUNTDOWN)

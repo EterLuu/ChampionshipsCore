@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.tntrun.runtime;
 
 import ink.ziip.championshipscore.core.game.event.EventScope;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.Location;
@@ -50,11 +51,9 @@ public class TNTRunEvents {
                 session.addDeathPlayer(player);
 
                 session.slot()
-                        .plugin()
-                        .getGameManager()
-                        .getSpectatorManager()
-                        .scheduleParticipantSpectator(
-                                player, session.slot(), session.spectatorSpawn(), false);
+                        .recoveryMechanic()
+                        .deferSideline(
+                                player, SidelineReason.ELIMINATED, session.spectatorSpawn(), false);
             }
             return;
         }

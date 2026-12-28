@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.GamePickup;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
 import ink.ziip.championshipscore.core.game.instance.RoundTasks;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.ReplicatedSpatialLayout;
@@ -851,8 +852,10 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                 return;
             }
             kits.clear(p);
-            respawns.eliminate(
-                    p, introductionRun == null ? spectatorSpawn() : introductionRespawn(p));
+            respawns.sideline(
+                    p,
+                    SidelineReason.RESPAWNING,
+                    introductionRun == null ? spectatorSpawn() : introductionRespawn(p));
             if (round.respawning(id) && round.respawnRemaining(id) == 0) spawnPlayer(p, true);
         } else if (slot.isIntroductionPhase()) {
             p.teleport(slot.getPreparationTeleportLocation(spectatorSpawn()));
@@ -885,7 +888,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                     if (isIntroductionCombat()) return;
                     if (diedLive && live()) {
                         kits.clear(player);
-                        respawns.eliminate(player, spectatorSpawn());
+                        respawns.sideline(player, SidelineReason.RESPAWNING, spectatorSpawn());
                     } else if (live()) spawnPlayer(player, false);
                     else handlePlayerJoin(player);
                 });

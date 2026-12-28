@@ -8,6 +8,7 @@ import static org.mockito.Mockito.*;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.start.ArenaSelection;
 import ink.ziip.championshipscore.core.game.start.EventRoster;
@@ -114,7 +115,7 @@ class PairedScheduleTest {
         var roster = List.of(id);
         presence.claim(first, roster, true);
         assertFalse(presence.watchBye(id, second));
-        presence.participantSpectating(id, first, true);
+        presence.sideline(id, first, SidelineReason.ELIMINATED);
         presence.release(first, roster, true, Map.of());
         assertTrue(presence.watchBye(id, second));
         assertTrue(presence.isExcludedFromGameplay(id));

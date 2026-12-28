@@ -6,10 +6,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
+import ink.ziip.championshipscore.core.game.framework.RespawnAndSpectateTrait;
 import ink.ziip.championshipscore.core.game.instance.GameAudience;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.player.PlayerManager;
@@ -223,8 +225,16 @@ class SkyIslandCountdownTest {
         new ParticipantFixture(plugin.getGameManager()).claim(arena.slot(), red, blue);
         var spectators = org.mockito.Mockito.mock(SpectatorManager.class);
         set(plugin.getGameManager(), "spectatorManager", spectators);
-        arena.handlePlayerJoin(connect(red));
+        set(arena, "respawns", new RespawnAndSpectateTrait(arena.slot(), plugin));
+        var returned = connect(red);
+        arena.handlePlayerJoin(returned);
         org.mockito.Mockito.verify(inventory).clear();
+        org.mockito.Mockito.verify(spectators)
+                .sideline(
+                        org.mockito.ArgumentMatchers.eq(returned),
+                        org.mockito.ArgumentMatchers.eq(arena.slot()),
+                        org.mockito.ArgumentMatchers.eq(SidelineReason.ELIMINATED),
+                        org.mockito.ArgumentMatchers.any(Location.class));
         assertTrue(teleports.isEmpty());
         assertEquals(1, arena.spectatorRequests);
         arena.atZero.run();

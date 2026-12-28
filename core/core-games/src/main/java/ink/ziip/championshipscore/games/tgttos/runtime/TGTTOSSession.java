@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.TGTTOSMessages;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
@@ -438,9 +439,7 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
         }
         if (stage != GameStageEnum.COUNTDOWN && stage != GameStageEnum.PROGRESS) return;
         if (arrivedPlayers.contains(player.getUniqueId())) {
-            plugin.getGameManager()
-                    .getSpectatorManager()
-                    .enterParticipantSpectator(player, slot, spectatorSpawn());
+            respawns.sideline(player, SidelineReason.FINISHED, spectatorSpawn());
             return;
         }
         if (!player.teleport(startFor(player.getUniqueId()))

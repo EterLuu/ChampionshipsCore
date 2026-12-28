@@ -44,7 +44,7 @@ public final class ActorPresenceRegistry {
 
     public synchronized boolean enterEditor(UUID id, EditorSession<SetupTarget> session) {
         if (isOccupied(id)) return false;
-        actors.put(id, new ActorPresence(Role.EDITOR, null, null, null, session, false, false));
+        actors.put(id, new ActorPresence(Role.EDITOR, null, null, null, session, false, null));
         return true;
     }
 
@@ -55,7 +55,7 @@ public final class ActorPresenceRegistry {
     public synchronized boolean queue(Collection<UUID> ids, GameTypeEnum game) {
         for (UUID id : ids)
             if (isOccupied(id) && presenceOf(id).role() != Role.DAILY_QUEUED) return false;
-        var next = new ActorPresence(Role.DAILY_QUEUED, null, null, game, null, false, false);
+        var next = new ActorPresence(Role.DAILY_QUEUED, null, null, game, null, false, null);
         for (UUID id : ids) actors.put(id, next);
         return true;
     }
@@ -91,7 +91,7 @@ public final class ActorPresenceRegistry {
                         null,
                         null,
                         true,
-                        true));
+                        null));
         return true;
     }
 
@@ -108,7 +108,7 @@ public final class ActorPresenceRegistry {
                         null,
                         null,
                         false,
-                        true));
+                        null));
         return true;
     }
 
@@ -132,7 +132,7 @@ public final class ActorPresenceRegistry {
                         null,
                         null,
                         true,
-                        true,
+                        null,
                         expected.area().isRemoteExecution()
                                 ? expected.area().getExecutionContext().ownerSessionId()
                                 : null));
@@ -174,31 +174,39 @@ public final class ActorPresenceRegistry {
         }
         for (UUID id : ids) {
             var p = presenceOf(id);
-            actors.put(id, participant(area, mode, false, p.spectating()));
+            actors.put(id, participant(area, mode, false, p.sideline()));
         }
         return Map.copyOf(previous);
     }
 
     private static ActorPresence participant(
-            ArenaSlot<?> area, GameRunMode mode, boolean held, boolean spectator) {
+            ArenaSlot<?> area, GameRunMode mode, boolean held, SidelineReason sideline) {
         return new ActorPresence(
                 held
                         ? Role.HELD_INTERMISSION
-                        : spectator ? Role.COMPETITOR_SPECTATING : Role.COMPETITOR_ALIVE,
+                        : sideline != null ? Role.COMPETITOR_SPECTATING : Role.COMPETITOR_ALIVE,
                 area,
                 mode,
                 null,
                 null,
                 held,
-                spectator);
+                sideline);
     }
 
-    public synchronized boolean participantSpectating(UUID id, ArenaSlot<?> area, boolean enabled) {
+    /** A later reason replaces an earlier one without leaving the sideline. */
+    public boolean sideline(UUID id, ArenaSlot<?> area, SidelineReason reason) {
+        return setSideline(id, area, Objects.requireNonNull(reason));
+    }
+
+    public boolean returnToField(UUID id, ArenaSlot<?> area) {
+        return setSideline(id, area, null);
+    }
+
+    private synchronized boolean setSideline(UUID id, ArenaSlot<?> area, SidelineReason reason) {
         var p = presenceOf(id);
         if (p.area() != area || (!p.competitor() && p.role() != Role.HELD_INTERMISSION))
             return false;
-        if (p.spectating() != enabled)
-            actors.put(id, participant(area, p.mode(), p.held(), enabled));
+        if (p.sideline() != reason) actors.put(id, participant(area, p.mode(), p.held(), reason));
         return true;
     }
 
@@ -212,7 +220,15 @@ public final class ActorPresenceRegistry {
             var p = presenceOf(id);
             if (!p.competitor() || p.area() != area) continue;
             released.add(id);
-            if (nextRound) actors.put(id, participant(area, p.mode(), true, p.spectating()));
+            // The settled round's outcome is over. Whoever watched it now waits for the next one.
+            if (nextRound)
+                actors.put(
+                        id,
+                        participant(
+                                area,
+                                p.mode(),
+                                true,
+                                p.sideline() == null ? null : SidelineReason.WAITING));
             else if (rollback.containsKey(id)) actors.put(id, rollback.get(id));
             else actors.remove(id);
         }

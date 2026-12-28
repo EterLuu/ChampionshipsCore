@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.game.framework.RespawnAndSpectateTrait;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
@@ -90,8 +91,7 @@ class DragonEggCarnivalRulesTest {
                                     ::currentTick)
                     .thenReturn(199L);
             area.handlePlayerJoin(player);
-            verify(plugin.getGameManager().getSpectatorManager())
-                    .enterParticipantSpectator(player, slot, destination);
+            verify(respawns).sideline(player, SidelineReason.RESPAWNING, destination);
             verify(area, never()).returnToPlatform(player, cooldown);
             clock.when(
                             ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock
@@ -101,7 +101,7 @@ class DragonEggCarnivalRulesTest {
                     .when(area)
                     .returnToPlatform(player, cooldown);
             area.handlePlayerJoin(player);
-            verify(respawns).eliminate(player, null);
+            verify(respawns).sideline(player, SidelineReason.RESPAWNING, null);
             verify(area).returnToPlatform(player, cooldown);
             assertNull(deaths.pending(id));
         }

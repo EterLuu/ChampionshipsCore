@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.stats.DailyCombatStats;
 import ink.ziip.championshipscore.core.daily.stats.LaserShowdownStats;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
@@ -319,7 +320,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
                         if (state != null
                                 && state == assignments.player(id)
                                 && state.respawnAt() != null) {
-                            respawns.eliminate(player, null);
+                            respawns.sideline(player, SidelineReason.RESPAWNING, null);
                             LaserCombatMessages.showDeathBeat(
                                     player,
                                     null,
@@ -448,8 +449,9 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (state == null) return;
         Integer deadline = state.respawnAt();
         if (deadline != null) {
-            respawns.eliminate(
+            respawns.sideline(
                     player,
+                    SidelineReason.RESPAWNING,
                     deadline > laserTick && notInPlayerArena(player, player.getLocation())
                             ? spectatorSpawn()
                             : null);

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -77,7 +78,7 @@ class LaserBoxFaultRecoveryTest {
         round.disconnect(id);
         for (int i = 0; i < 79; i++) round.advance();
         session.handlePlayerJoin(player);
-        verify(respawns).eliminate(player, spot);
+        verify(respawns).sideline(player, SidelineReason.RESPAWNING, spot);
         verify(respawns, never()).restore(any(), any(), any(), any());
         round.disconnect(id);
         round.advance();
@@ -109,7 +110,7 @@ class LaserBoxFaultRecoveryTest {
         doReturn(GameStageEnum.PROGRESS).when(session).stage();
         respawn();
         verify(kits).clear(player);
-        verify(respawns).eliminate(player, spot);
+        verify(respawns).sideline(player, SidelineReason.RESPAWNING, spot);
         for (int tick = 1; tick <= 79; tick++) {
             round.advance();
             if (tick == 45) session.handlePlayerJoin(player);

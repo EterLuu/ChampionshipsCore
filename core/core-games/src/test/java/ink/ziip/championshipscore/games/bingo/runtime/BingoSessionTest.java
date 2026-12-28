@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.game.instance.GameAudience;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.games.bingo.config.BingoConfig;
 import ink.ziip.championshipscore.games.bingo.game.BingoRound;
@@ -315,9 +316,9 @@ class BingoSessionTest {
                 mode[0] = GameMode.SPECTATOR;
                 assertFalse(area.canUseTeammateCompass(player, team, round, generation));
                 mode[0] = GameMode.SURVIVAL;
-                games.presence().participantSpectating(id, area.slot(), true);
+                games.presence().sideline(id, area.slot(), SidelineReason.WAITING);
                 assertFalse(area.canUseTeammateCompass(player, team, round, generation));
-                games.presence().participantSpectating(id, area.slot(), false);
+                games.presence().returnToField(id, area.slot());
                 for (String reason :
                         List.of(
                                 "round",

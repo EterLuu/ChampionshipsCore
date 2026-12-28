@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.core.game.event.EventScope;
 import ink.ziip.championshipscore.core.game.event.MatchProtectionTrait;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestArena;
@@ -238,7 +239,7 @@ class ScopedEventRouterTest {
         var spectator = player(UUID.randomUUID(), GameMode.ADVENTURE);
         actors.watch(spectator.getUniqueId(), area);
         fire(new ProjectileHitEvent(arrow, spectator, null, null));
-        actors.participantSpectating(id, area, true);
+        actors.sideline(id, area, SidelineReason.ELIMINATED);
         fire(new ProjectileHitEvent(arrow, null, null, null));
         fire(movement(player));
         assertEquals(1, hooks.count);

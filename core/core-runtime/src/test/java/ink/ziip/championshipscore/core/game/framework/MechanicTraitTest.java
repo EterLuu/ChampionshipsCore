@@ -7,6 +7,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.instance.GameAudience;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
@@ -116,7 +117,7 @@ class MechanicTraitTest {
     }
 
     @Test
-    void eliminationUsesManagedSpectatingAndTeleportRequiresAdmission() {
+    void sidelineUsesManagedSpectatingAndTeleportRequiresAdmission() {
         var plugin = mock(RuntimePlugin.class);
         var games = mock(GameManager.class);
         var spectators = mock(SpectatorManager.class);
@@ -128,8 +129,10 @@ class MechanicTraitTest {
         var area = mock(ArenaSlot.class);
         var at = new Location(null, 1, 2, 3);
         var trait = new RespawnAndSpectateTrait(area, plugin);
-        trait.eliminate(player, at);
-        verify(spectators).enterParticipantSpectator(player, area, at);
+        trait.sideline(player, SidelineReason.FINISHED, at);
+        verify(spectators).sideline(player, area, SidelineReason.FINISHED, at);
+        trait.deferSideline(player, SidelineReason.ELIMINATED, at, true);
+        verify(spectators).scheduleSideline(player, area, SidelineReason.ELIMINATED, at, true);
         assertFalse(trait.teleport(player, at));
         verifyNoInteractions(movement);
         when(area.isGameplayParticipant(player)).thenReturn(true);

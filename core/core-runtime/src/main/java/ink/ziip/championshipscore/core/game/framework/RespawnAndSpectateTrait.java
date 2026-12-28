@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.core.game.framework;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -40,16 +41,17 @@ public final class RespawnAndSpectateTrait implements MechanicTrait<GameStageEnu
                 .respawnParticipant(player, area, area.captureGameGeneration(), move, mode, equip);
     }
 
-    public void eliminate(Player player, Location destination) {
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .enterParticipantSpectator(player, area, destination);
+    /** Takes a competitor off the field. A null destination leaves them where they are. */
+    public void sideline(Player player, SidelineReason reason, Location destination) {
+        plugin.getGameManager().getSpectatorManager().sideline(player, area, reason, destination);
     }
 
-    public void deferElimination(Player player, Location destination, boolean respawn) {
+    /** Sidelines on the next tick, for callers inside an event or a death. */
+    public void deferSideline(
+            Player player, SidelineReason reason, Location destination, boolean respawn) {
         plugin.getGameManager()
                 .getSpectatorManager()
-                .scheduleParticipantSpectator(player, area, destination, respawn);
+                .scheduleSideline(player, area, reason, destination, respawn);
     }
 
     public boolean teleport(Player player, Location destination) {

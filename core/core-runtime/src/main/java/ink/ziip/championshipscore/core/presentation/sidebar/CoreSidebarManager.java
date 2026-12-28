@@ -9,12 +9,14 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.lobby.DailyPlayerSnapshot;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.presence.ActorPresence;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorFocus;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.presentation.text.SidelineLabels;
 import ink.ziip.championshipscore.core.vote.VoteManager;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.SharedSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
@@ -152,6 +154,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         LinkedHashMap<String, String> fields = new LinkedHashMap<>(config.worldWorkerFields(game));
         fields.put(
                 "sidebar.round-line", formatRoundLine(config, runMode, currentRound, totalRounds));
+        fields.put("sidebar.viewer-status", viewerStatus(spectatorRole(config)));
         if (game == GameTypeEnum.Bingo && runMode == GameRunMode.DAILY) {
             fields.put(
                     "sidebar.ranking-line",
@@ -271,7 +274,7 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         rendered.put(player.getUniqueId(), next);
     }
 
-    record GameView(ArenaSlot<?> instance, boolean spectator) {}
+    record GameView(ArenaSlot<?> instance, boolean spectator, SidelineReason sideline) {}
 
     GameView gameView(UUID id) {
         return gameView(plugin.getGameManager().presence().presenceOf(id));
@@ -280,7 +283,8 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
     private GameView gameView(ActorPresence actor) {
         return new GameView(
                 actor.spectating() ? actor.spectatorArea() : actor.activeMatch(),
-                actor.spectating());
+                actor.spectating(),
+                actor.sideline());
     }
 
     RenderedSidebar render(Player player, SidebarConfiguration config) {
@@ -290,11 +294,13 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             return renderGame(
                     player,
                     view.spectator()
-                            ? plugin.getGameManager()
-                                    .getSpectatorManager()
-                                    .focusArea(player, view.instance())
-                            : view.instance(),
-                    view.spectator(),
+                            ? new GameView(
+                                    plugin.getGameManager()
+                                            .getSpectatorManager()
+                                            .focusArea(player, view.instance()),
+                                    true,
+                                    view.sideline())
+                            : view,
                     config);
 
         EditorSession<SetupTarget> session = actor.editor();
@@ -406,8 +412,19 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
                 : session.provisionalScores().orElseGet(instance::getPlayerPointsSnapshot);
     }
 
-    RenderedSidebar renderGame(
-            Player player, ArenaSlot<?> instance, boolean spectator, SidebarConfiguration config) {
+    /** Appended to the arena status line, so it carries its own leading space. */
+    private static String viewerStatus(String role) {
+        return role.isBlank() ? "" : " " + MessageConfig.legacyText("spectator.status-tag", role);
+    }
+
+    private static String spectatorRole(SidebarConfiguration config) {
+        return config.value(
+                "game.role-spectator", MessageConfig.codeText("presentation.sidebar.spectator"));
+    }
+
+    RenderedSidebar renderGame(Player player, GameView view, SidebarConfiguration config) {
+        ArenaSlot<?> instance = view.instance();
+        boolean spectator = view.spectator();
         // A held spectator can still reference the previous slot between formal rounds.
         // Only a live session can supply the game-specific sidebar values.
         if (instance.activeSession() == null)
@@ -425,19 +442,15 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
         values.put("game.world", Objects.toString(instance.getWorldName(), "-"));
         values.put("game.status", formatGameStatus(config, instance));
         String viewerRole =
-                spectator
-                        ? config.value(
-                                "game.role-spectator",
-                                MessageConfig.codeText("presentation.sidebar.spectator"))
-                        : config.value(
-                                "game.role-participant",
-                                MessageConfig.codeText("presentation.sidebar.participant"));
-        String roundLine = formatRoundLine(config, instance);
-        if (spectator && !viewerRole.isBlank()) {
-            roundLine =
-                    roundLine + " " + MessageConfig.legacyText("spectator.status-tag", viewerRole);
-        }
-        values.put("game.round-line", roundLine);
+                view.sideline() != null
+                        ? SidelineLabels.of(view.sideline())
+                        : spectator
+                                ? spectatorRole(config)
+                                : config.value(
+                                        "game.role-participant",
+                                        MessageConfig.codeText("presentation.sidebar.participant"));
+        values.put("viewer.status", spectator ? viewerStatus(viewerRole) : "");
+        values.put("game.round-line", formatRoundLine(config, instance));
         values.put("game.run-mode", instance.getRunMode().name());
         values.put("game.instance", Integer.toString(instance.getCopyIndex() + 1));
         values.put("viewer.role", viewerRole);

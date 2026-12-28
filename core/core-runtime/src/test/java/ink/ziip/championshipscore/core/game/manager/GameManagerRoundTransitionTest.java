@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
 import ink.ziip.championshipscore.core.visibility.PlayerVisibilityManager;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -76,8 +77,8 @@ class GameManagerRoundTransitionTest {
         sessions.put(
                 otherParticipant, sessionConstructor.newInstance(otherParticipant, other, false));
         set(SpectatorManager.class, spectators, "sessions", sessions);
-        manager.presence().participantSpectating(participant, riptide, true);
-        manager.presence().participantSpectating(otherParticipant, other, true);
+        manager.presence().sideline(participant, riptide, SidelineReason.ELIMINATED);
+        manager.presence().sideline(otherParticipant, other, SidelineReason.ELIMINATED);
         Map<UUID, Boolean> originalPhysics = new HashMap<>(Map.of(participant, false));
         set(SpectatorManager.class, spectators, "participantNoPhysics", originalPhysics);
         var serverField = Bukkit.class.getDeclaredField("server");

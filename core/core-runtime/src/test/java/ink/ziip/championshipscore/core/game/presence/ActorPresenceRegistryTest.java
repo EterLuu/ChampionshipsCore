@@ -92,14 +92,14 @@ class ActorPresenceRegistryTest {
         var original = actors.presenceOf(id);
         assertEquals(COMPETITOR_ALIVE, original.role());
         assertFalse(original.leaveOnDisconnect());
-        assertTrue(actors.participantSpectating(id, first, true));
+        assertTrue(actors.sideline(id, first, SidelineReason.ELIMINATED));
         assertEquals(COMPETITOR_SPECTATING, actors.presenceOf(id).role());
         assertEquals(COMPETITOR_ALIVE, original.role());
         assertSame(first, actors.activeMatchOf(id));
         assertTrue(actors.isSpectating(id));
         assertFalse(actors.isAliveCompetitor(id));
-        assertFalse(actors.participantSpectating(id, second, false));
-        assertTrue(actors.participantSpectating(id, first, false));
+        assertFalse(actors.returnToField(id, second));
+        assertTrue(actors.returnToField(id, first));
         assertTrue(actors.isAliveCompetitor(id));
         assertFalse(actors.isSpectating(id));
         assertThrows(
@@ -107,9 +107,60 @@ class ActorPresenceRegistryTest {
         idle(other);
         actors.release(first, List.of(id), false, Map.of());
         actors.claim(second, List.of(id), false);
-        assertFalse(actors.participantSpectating(id, first, true));
+        assertFalse(actors.sideline(id, first, SidelineReason.ELIMINATED));
         actors.dispose(first);
         assertSame(second, actors.activeMatchOf(id));
+    }
+
+    @Test
+    void reasonFollowsTheLatestOutcomeAndNeverChangesTheRole() throws Exception {
+        var area = match(GameRunMode.EVENT);
+        actors.claim(area, List.of(id, other), false);
+        assertNull(actors.presenceOf(id).sideline());
+        assertThrows(NullPointerException.class, () -> actors.sideline(id, area, null));
+        for (var reason : SidelineReason.values()) {
+            assertTrue(actors.sideline(id, area, reason));
+            assertEquals(reason, actors.presenceOf(id).sideline());
+            assertEquals(COMPETITOR_SPECTATING, actors.presenceOf(id).role());
+            assertTrue(actors.isExcludedFromGameplay(id));
+        }
+        actors.returnToField(id, area);
+        assertNull(actors.presenceOf(id).sideline());
+
+        // A settled round leaves nobody eliminated. The player waits for the next one.
+        actors.sideline(id, area, SidelineReason.ELIMINATED);
+        actors.release(area, List.of(id, other), true, Map.of());
+        assertEquals(SidelineReason.WAITING, actors.presenceOf(id).sideline());
+        assertNull(actors.presenceOf(other).sideline());
+        var next = match(GameRunMode.EVENT);
+        actors.claim(next, List.of(id), false);
+        assertEquals(SidelineReason.WAITING, actors.presenceOf(id).sideline());
+    }
+
+    @Test
+    void guestsHaveNoReasonAndCannotBeGivenOne() throws Exception {
+        var area = match(GameRunMode.EVENT);
+        actors.watch(id, area);
+        assertTrue(actors.isSpectating(id));
+        assertNull(actors.presenceOf(id).sideline());
+        assertFalse(actors.sideline(id, area, SidelineReason.ELIMINATED));
+        assertEquals(EXTERNAL_SPECTATOR, actors.presenceOf(id).role());
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new ActorPresence(
+                                COMPETITOR_SPECTATING, area, null, null, null, false, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new ActorPresence(
+                                EXTERNAL_SPECTATOR,
+                                area,
+                                null,
+                                null,
+                                null,
+                                false,
+                                SidelineReason.WAITING));
     }
 
     @Test
@@ -117,7 +168,7 @@ class ActorPresenceRegistryTest {
         var previous = match(GameRunMode.EVENT);
         var next = match(GameRunMode.EVENT);
         actors.claim(previous, List.of(id, other), false);
-        actors.participantSpectating(id, previous, true);
+        actors.sideline(id, previous, SidelineReason.ELIMINATED);
         actors.release(previous, List.of(id, other), true, Map.of());
         var held = actors.presenceOf(id);
         assertEquals(HELD_INTERMISSION, held.role());
@@ -171,7 +222,7 @@ class ActorPresenceRegistryTest {
         actors.queue(List.of(queued), game);
         actors.watch(viewer, area);
         actors.claim(area, List.of(id, other), false);
-        actors.participantSpectating(id, area, true);
+        actors.sideline(id, area, SidelineReason.ELIMINATED);
         actors.release(area, List.of(other), true, Map.of());
         assertTrue(actors.endEvent(game).isEmpty());
         actors.dispose(area);

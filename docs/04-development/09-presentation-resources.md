@@ -115,6 +115,8 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 
 `CoreSidebarManager` 为每名查看者创建 `SidebarContribution`。`ArenaSlot` 转交当前 `MatchSession`，游戏通过 `<Game>Sidebar` 只读本局。重连或切场须重新取会话。大厅从排名服务读取 `{lobby.*}`，游戏使用原生 `{...}` 字段，内置模板最多 15 行。自定义模板可经 `settings.papi-fallback` 使用外部变量。新增原生字段不会自动注册外部扩展。
 
+离场选手的标签由 `SidelineLabels` 读取 `spectator.sideline.*`。侧栏模板用 `{viewer.status}` 决定位置，内置模板统一接在场地状态行，局内选手为空。文字套用 `spectator.status-tag`。Worker 的观众使用 Core 随赛局冻结的 `sidebar.viewer-status`。Tab 后缀使用 `spectator.tab-status`，传送菜单使用 `spectator.sideline-badge`。外部观众使用 `game.role-spectator` 和 `spectator.viewer-badge`。
+
 `MapSidebarPresentation` 独立解析 `presentation.map-status`、`presentation.map-edit` 和发布提示，统一状态条目、分隔符、阶段与完成标记。编辑面板读取工作室快照。`SidebarConfiguration.bingoWorkerFields()` 导出共享字段，`WorkerSidebar` 使用本局数据渲染。
 
 ## 世界文字与玩法道具

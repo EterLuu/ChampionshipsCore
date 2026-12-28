@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.core.game.presence.ActorPresenceRegistry;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.papi.ChampionshipPlaceholder;
 import ink.ziip.championshipscore.core.integration.papi.SchedulePlaceholder;
@@ -179,12 +180,14 @@ class CoreSidebarManagerTest {
         new ParticipantFixture(games).claim(area, id);
         var manager = new CoreSidebarManager(plugin);
         assertFalse(manager.gameView(id).spectator());
-        games.presence().participantSpectating(id, area, true);
+        games.presence().sideline(id, area, SidelineReason.ELIMINATED);
         assertSame(area, games.getBasePlayerArea(id));
-        assertEquals(new CoreSidebarManager.GameView(area, true), manager.gameView(id));
+        assertEquals(
+                new CoreSidebarManager.GameView(area, true, SidelineReason.ELIMINATED),
+                manager.gameView(id));
 
-        games.presence().participantSpectating(id, area, false);
-        assertEquals(new CoreSidebarManager.GameView(area, false), manager.gameView(id));
+        games.presence().returnToField(id, area);
+        assertEquals(new CoreSidebarManager.GameView(area, false, null), manager.gameView(id));
     }
 
     @Test

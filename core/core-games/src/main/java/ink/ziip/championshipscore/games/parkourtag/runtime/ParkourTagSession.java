@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ParkourTagMessages;
 import ink.ziip.championshipscore.core.game.instance.RoundTasks;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.ReplicatedSpatialLayout;
@@ -676,7 +677,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                             MessageConfig.codeText(
                                     "games.common.elimination.caught-sub",
                                     CoreMessages.formatPlayerName(plugin, assailant))));
-            respawns.deferElimination(victim, spectatorSpawn(), false);
+            respawns.deferSideline(victim, SidelineReason.ELIMINATED, spectatorSpawn(), false);
             CoreMessages.killCue(assailant);
             addPlayerPoints(
                     assailant.getUniqueId(), config.games().parkourTag().scoring().tagKill());
@@ -880,7 +881,12 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                 return;
             }
         }
-        respawns.eliminate(player, spectatorSpawn());
+        respawns.sideline(
+                player,
+                stage() == GameStageEnum.PROGRESS
+                        ? SidelineReason.ELIMINATED
+                        : SidelineReason.WAITING,
+                spectatorSpawn());
     }
 
     @Override
@@ -935,7 +941,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
             player.setGameMode(GameMode.ADVENTURE);
             return;
         }
-        respawns.eliminate(player, spectatorSpawn());
+        respawns.sideline(player, SidelineReason.WAITING, spectatorSpawn());
     }
 
     @Override

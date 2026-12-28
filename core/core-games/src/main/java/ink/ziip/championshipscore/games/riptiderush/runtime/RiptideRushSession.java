@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
 import ink.ziip.championshipscore.core.game.flow.MultiBoutMatchFlow;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
@@ -612,7 +613,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                         teleportPlayerToSpawnPoint(player);
                         player.setGameMode(GameMode.ADVENTURE);
                     } else if (current == GameStageEnum.PROGRESS) {
-                        slot.recoveryMechanic().eliminate(player, spectatorSpawn());
+                        respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
                     } else {
                         recovery.returnToLobby(player);
                     }
@@ -638,7 +639,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
             // Reconnect is never an admission path, even if a quit callback was missed.
             if (stage == GameStageEnum.PROGRESS && !roundLedger.out(player.getUniqueId()))
                 eliminateBatch(List.of(player.getUniqueId()), EliminationCause.DISCONNECTED, false);
-            slot.recoveryMechanic().eliminate(player, spectatorSpawn());
+            respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
         } else if (stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN) {
             teleportPlayerToSpawnPoint(player);
             player.setGameMode(GameMode.ADVENTURE);

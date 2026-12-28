@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.frostbiteconquest.runtime;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorFocus;
@@ -899,8 +900,12 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         clearIce(p);
         kits.clear(p);
         Location target = deathLoc != null ? deathLoc : spectatorSpawn();
-        pendingRespawns.put(p.getUniqueId(), round.seat(p.getUniqueId()).waveRespawnAt());
-        slot.recoveryMechanic().eliminate(p, target);
+        var seat = round.seat(p.getUniqueId());
+        pendingRespawns.put(p.getUniqueId(), seat.waveRespawnAt());
+        respawns.sideline(
+                p,
+                seat.state() == State.OUT ? SidelineReason.ELIMINATED : SidelineReason.RESPAWNING,
+                target);
     }
 
     private void spectate(Player p) {
@@ -1176,7 +1181,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         boolean waiting = seat.state() == State.QUEUED;
         round.connect(id, true, tick);
         if (seat.state() == State.ACTIVE) {
-            if (waiting && inProgress()) respawns.eliminate(p, null);
+            if (waiting && inProgress()) respawns.sideline(p, SidelineReason.RESPAWNING, null);
             spawn(p);
         } else spectate(p);
     }

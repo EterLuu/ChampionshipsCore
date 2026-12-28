@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.finale.FinaleOutcome;
 import ink.ziip.championshipscore.core.finale.FinaleResolution;
 import ink.ziip.championshipscore.core.game.flow.MultiBoutMatchFlow;
 import ink.ziip.championshipscore.core.game.instance.RoundTasks;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
@@ -639,7 +640,7 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     }
 
     public void teleportToSpectatorArea(@NotNull Player player) {
-        slot.recoveryMechanic().eliminate(player, spectatorSpawn());
+        respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
     }
 
     @Override

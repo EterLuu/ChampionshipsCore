@@ -104,6 +104,8 @@ class WorkerChampionshipPlaceholderValuesTest {
                         "tab_prefix",
                         "§x§b§a§b§a§b§a[§x§f§f§f§5§6§6金队§x§b§a§b§a§b§a]§r "),
                 Arguments.of(PLAYER, TEAM, false, "player_rank", null),
+                Arguments.of(PLAYER, TEAM, false, "tab_suffix", ""),
+                Arguments.of(SPECTATOR, null, true, "tab_suffix", ""),
                 // Championship spectator: Core fallback text and zero points.
                 Arguments.of(SPECTATOR, null, false, "player_team_name", "旁观"),
                 Arguments.of(SPECTATOR, null, false, "player_team_color", "无"),

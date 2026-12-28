@@ -9,9 +9,11 @@ import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.gui.PlayerListMenuConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.presentation.text.SidelineLabels;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
@@ -55,6 +57,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.projectiles.ProjectileSource;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
 import java.util.List;
@@ -131,9 +134,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
             SpectatorSession session = sessions.get(player.getUniqueId());
             if (session != null) {
                 sessions.remove(player.getUniqueId(), session);
-                gameManager
-                        .presence()
-                        .participantSpectating(player.getUniqueId(), session.area(), false);
+                gameManager.presence().returnToField(player.getUniqueId(), session.area());
                 clearOverlay(player, session);
                 clearPresentation(player, session.external());
                 projectionChanged(player);
@@ -142,9 +143,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 player.closeInventory();
         }
         routes.reset();
-        sessions.forEach(
-                (id, session) ->
-                        gameManager.presence().participantSpectating(id, session.area(), false));
+        sessions.forEach((id, session) -> gameManager.presence().returnToField(id, session.area()));
         sessions.clear();
         teleportRequests.clear();
         snapshots.clear();
@@ -170,7 +169,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 || player != null && player.getGameMode() == GameMode.SPECTATOR;
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public ArenaSlot<?> areaOf(@NotNull UUID uuid) {
         return gameManager.presence().presenceOf(uuid).spectatorArea();
     }
@@ -224,8 +223,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         CoreMessages.sendActionBar(player, MessageConfig.codeText("spectator.onboard-external"));
     }
 
-    /** Called when a game internally turns a participant into an eliminated spectator. */
-    private void prepareParticipant(@NotNull Player player, @NotNull ArenaSlot<?> area) {
+    private void prepareParticipant(Player player, ArenaSlot<?> area, SidelineReason reason) {
         UUID uuid = player.getUniqueId();
         snapshots.putIfAbsent(uuid, InventorySnapshot.capture(player));
         ItemStack controlSlot =
@@ -238,31 +236,30 @@ public final class SpectatorManager extends BaseManager implements Listener {
         participantNoPhysics.putIfAbsent(
                 uuid, player.getGameMode() != GameMode.SPECTATOR && player.hasNoPhysics());
         sessions.computeIfAbsent(uuid, ignored -> new SpectatorSession(uuid, area, false));
-        gameManager.presence().participantSpectating(uuid, area, true);
+        gameManager.presence().sideline(uuid, area, reason);
         player.closeInventory();
         plugin.getVisibilityManager().reconcilePlayer(uuid);
     }
 
     /**
-     * Enters an eliminated participant into the shared spectator lifecycle.
+     * Moves a competitor into the shared spectator lifecycle, or only updates the reason of one
+     * already there. Games call it through their recovery mechanic.
      *
-     * <p>Game areas decide when elimination occurs, but this manager owns the session, real server
-     * mode, passive protection, controls, inventory snapshot and visibility reconciliation.
+     * <p>They decide when and why, but this manager owns the session, real server mode, passive
+     * protection, controls, inventory snapshot and visibility reconciliation.
      */
-    public void enterParticipantSpectator(@NotNull Player player, @NotNull ArenaSlot<?> area) {
-        enterParticipantSpectator(player, area, null);
-    }
-
-    /** Enters a participant into spectator mode and applies the area's spectator destination. */
-    public void enterParticipantSpectator(
-            @NotNull Player player, @NotNull ArenaSlot<?> area, org.bukkit.Location destination) {
+    public void sideline(
+            @NotNull Player player,
+            @NotNull ArenaSlot<?> area,
+            @NotNull SidelineReason reason,
+            @Nullable Location destination) {
         UUID uuid = player.getUniqueId();
         if (!loaded || !area.isCurrentParticipantConnection(area.captureGameGeneration(), player))
             return;
         SpectatorSession current = sessions.get(uuid);
         if (current != null && (current.external() || current.area() != area)) return;
         boolean newlyEntered = current == null;
-        prepareParticipant(player, area);
+        prepareParticipant(player, area, reason);
         if (!applyPresentation(player)) return;
         if (newlyEntered) {
             // Titles belong to the game: a finish place or elimination must stay readable.
@@ -281,8 +278,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     /** Defers a death/event transition while retaining the original run and connection. */
-    public void scheduleParticipantSpectator(
-            Player player, ArenaSlot<?> area, org.bukkit.Location destination, boolean respawn) {
+    public void scheduleSideline(
+            Player player,
+            ArenaSlot<?> area,
+            SidelineReason reason,
+            @Nullable Location destination,
+            boolean respawn) {
         long generation = area.captureGameGeneration();
         org.bukkit.Location location = destination == null ? null : destination.clone();
         Bukkit.getScheduler()
@@ -293,7 +294,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                 return;
                             if (respawn && player.isDead()) player.spigot().respawn();
                             if (area.isCurrentParticipantConnection(generation, player))
-                                enterParticipantSpectator(player, area, location);
+                                sideline(player, area, reason, location);
                         });
     }
 
@@ -308,7 +309,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         var player = Bukkit.getPlayer(id);
         if (player == null || !player.isOnline()) {
             // The quit handler already restored this connection. A later join takes its new role.
-            gameManager.presence().participantSpectating(id, to, false);
+            gameManager.presence().returnToField(id, to);
             forget(id);
             return;
         }
@@ -338,7 +339,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         SpectatorSession session = sessions.get(uuid);
         if (session == null || session.area() != area || session.external()) return;
         if (!sessions.remove(uuid, session)) return;
-        gameManager.presence().participantSpectating(uuid, area, false);
+        gameManager.presence().returnToField(uuid, area);
         teleportRequests.remove(uuid);
         Player player = Bukkit.getPlayer(uuid);
         if (player != null) {
@@ -362,7 +363,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (!loaded || gameManager.getNextRoundHoldArea(player.getUniqueId()) != area) return;
         SpectatorSession current = sessions.get(player.getUniqueId());
         if (current != null && (current.external() || current.area() != area)) return;
-        prepareParticipant(player, area);
+        prepareParticipant(player, area, SidelineReason.WAITING);
         applyPresentation(player);
     }
 
@@ -642,7 +643,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         teleportRequests.remove(uuid);
         SpectatorSession session = sessions.remove(uuid);
         if (session != null && !session.external())
-            gameManager.presence().participantSpectating(uuid, session.area(), false);
+            gameManager.presence().returnToField(uuid, session.area());
         if (session == null) {
             plugin.getVisibilityManager().clearManualOverrides(uuid);
             return;
@@ -778,7 +779,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         UUID uuid = player.getUniqueId();
         var area = session.area();
         if (!sessions.remove(uuid, session)) return false;
-        gameManager.presence().participantSpectating(uuid, area, false);
+        gameManager.presence().returnToField(uuid, area);
         if (publish) area.publishTestState(player);
         clearOverlay(player, session);
         inventoryRefresh.forget(uuid);
@@ -819,7 +820,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         teleportRequests.remove(uuid);
         var removed = sessions.remove(uuid);
         if (removed != null && !removed.external())
-            gameManager.presence().participantSpectating(uuid, removed.area(), false);
+            gameManager.presence().returnToField(uuid, removed.area());
         snapshots.remove(uuid);
         participantControlItems.remove(uuid);
         participantHelmets.remove(uuid);
@@ -1163,21 +1164,14 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                                         String.CASE_INSENSITIVE_ORDER))
                                 .map(
                                         target -> {
-                                            boolean spec = isGameSpectator(target.getUniqueId());
                                             ChampionshipTeam targetTeam =
                                                     plugin.getTeamManager().getTeamByPlayer(target);
-                                            boolean teammate =
-                                                    !spec
-                                                            && viewerTeam != null
-                                                            && viewerTeam.equals(targetTeam);
                                             String badge =
-                                                    spec
-                                                            ? MessageConfig.codeText(
-                                                                    "spectator.out-badge")
-                                                            : teammate
-                                                                    ? MessageConfig.codeText(
-                                                                            "spectator.teammate-badge")
-                                                                    : "";
+                                                    targetBadge(
+                                                            target.getUniqueId(),
+                                                            viewerTeam != null
+                                                                    && viewerTeam.equals(
+                                                                            targetTeam));
                                             String coloredName =
                                                     targetTeam != null
                                                             ? targetTeam.getColorCode()
@@ -1189,6 +1183,14 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                         })
                                 .toList(),
                 targetId -> selectPlayerTarget(player, expected, targetId));
+    }
+
+    String targetBadge(UUID target, boolean teammate) {
+        var sideline = gameManager.presence().presenceOf(target).sideline();
+        if (sideline != null)
+            return MessageConfig.codeText("spectator.sideline-badge", SidelineLabels.of(sideline));
+        if (isGameSpectator(target)) return MessageConfig.codeText("spectator.viewer-badge");
+        return teammate ? MessageConfig.codeText("spectator.teammate-badge") : "";
     }
 
     private int spectatorTargetPriority(Player target, ChampionshipTeam viewerTeam) {

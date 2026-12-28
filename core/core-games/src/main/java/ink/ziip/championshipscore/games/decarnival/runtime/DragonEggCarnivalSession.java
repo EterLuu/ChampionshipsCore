@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.message.DragonEggCarnivalMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.finale.FinaleOutcome;
 import ink.ziip.championshipscore.core.finale.FinaleResolution;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.PairedMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
@@ -593,9 +594,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             releaseRespawn(cooldown);
             return;
         }
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .enterParticipantSpectator(player, slot, getCentralCooldownLocation());
+        respawns.sideline(player, SidelineReason.RESPAWNING, getCentralCooldownLocation());
         refreshCooldownActionBar(player, cooldown);
     }
 
@@ -712,7 +711,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             var cooldown = dragonRespawns.pending(player.getUniqueId());
             if (cooldown != null) {
                 if (cooldown.ticksLeft(ServerTickClock.currentTick()) == 0) {
-                    respawns.eliminate(player, null);
+                    respawns.sideline(player, SidelineReason.RESPAWNING, null);
                     releaseRespawn(cooldown);
                 } else {
                     showCooldown(player, cooldown);
@@ -738,9 +737,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
             return;
         }
 
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .scheduleParticipantSpectator(player, slot, spectatorSpawn(), false);
+        respawns.deferSideline(player, SidelineReason.WAITING, spectatorSpawn(), false);
     }
 
     public void replenishTeamConcrete(@NotNull Player player, @NotNull ItemStack placedStack) {
@@ -769,9 +766,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                     1L);
             return;
         }
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .scheduleParticipantSpectator(player, slot, spectatorSpawn(), false);
+        respawns.deferSideline(player, SidelineReason.WAITING, spectatorSpawn(), false);
     }
 
     private boolean teleportTeamsToPlatforms() {

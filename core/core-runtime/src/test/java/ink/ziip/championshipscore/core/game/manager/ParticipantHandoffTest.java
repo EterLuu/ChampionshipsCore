@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.spectate.SpectatorManager;
@@ -244,7 +245,7 @@ class ParticipantHandoffTest {
         var sessions =
                 (Map<UUID, Object>) field(SpectatorManager.class, "sessions").get(spectators);
         assertNull(sessions.putIfAbsent(id, constructor.newInstance(id, area, false)));
-        games.presence().participantSpectating(id, area, true);
+        games.presence().sideline(id, area, SidelineReason.ELIMINATED);
     }
 
     private Player connection() {

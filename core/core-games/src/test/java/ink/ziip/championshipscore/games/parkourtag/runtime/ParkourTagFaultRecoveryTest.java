@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -71,8 +72,8 @@ class ParkourTagFaultRecoveryTest {
         respawn();
         var order = inOrder(session, respawns);
         order.verify(session).handleEscapeeQuit(player);
-        order.verify(respawns).eliminate(player, spot);
-        verify(respawns, never()).deferElimination(any(), any(), anyBoolean());
+        order.verify(respawns).sideline(player, SidelineReason.ELIMINATED, spot);
+        verify(respawns, never()).deferSideline(any(), any(), any(), anyBoolean());
         verify(session, never()).giveItemToPlayer(player);
     }
 }

@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ParkourWarriorMessages;
 import ink.ziip.championshipscore.core.game.instance.multiteam.RaceCompletion;
+import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.PresentationLease;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
@@ -73,9 +74,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         var runner = runners.get(id);
         if (runner != null && runner.eliminate()) {
             backConfirmUntil.remove(id);
-            plugin.getGameManager()
-                    .getSpectatorManager()
-                    .enterParticipantSpectator(player, slot, spectatorSpawn());
+            respawns.sideline(player, SidelineReason.ELIMINATED, spectatorSpawn());
             hideAndShowPlayer(player);
             checkCompletion();
         }
@@ -261,9 +260,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                 gamePointsMultiplier.merge(
                         team, checkpoint.getPointMultiplier(config), Double::sum);
         }
-        plugin.getGameManager()
-                .getSpectatorManager()
-                .enterParticipantSpectator(player, slot, spectatorSpawn());
+        respawns.sideline(player, SidelineReason.FINISHED, spectatorSpawn());
         hideAndShowPlayer(player);
         announceCheckpoint(
                 player,
@@ -628,9 +625,12 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         if (slot.notAreaPlayer(player)) return;
         GameStageEnum stage = stage();
         if (shouldRestoreFinishedPlayerAsSpectator(stage, terminal(player.getUniqueId()))) {
-            plugin.getGameManager()
-                    .getSpectatorManager()
-                    .enterParticipantSpectator(player, slot, spectatorSpawn());
+            respawns.sideline(
+                    player,
+                    runners.get(player.getUniqueId()).finished()
+                            ? SidelineReason.FINISHED
+                            : SidelineReason.ELIMINATED,
+                    spectatorSpawn());
             hideAndShowPlayer(player);
             return;
         }

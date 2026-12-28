@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.core.presentation.text.SidelineLabels;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -255,6 +256,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         PlayerVisibilityState state = states.getOrDefault(playerId, DEFAULT_STATE);
         ArenaSlot<?> participant = plugin.getGameManager().getBasePlayerArea(playerId);
         ArenaSlot<?> spectator = plugin.getGameManager().getPlayerSpectatorStatus(playerId);
+        var sideline = plugin.getGameManager().presence().presenceOf(playerId).sideline();
         boolean forcedAll =
                 plugin.getGameManager().getSpectatorManager().isGameSpectator(playerId)
                         || spectator != null
@@ -273,8 +275,10 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
                 MessageConfig.codeText(
                         "admin.visibility.identity",
                         (plugin.getGameManager().getSpectatorManager().isGameSpectator(playerId)
-                                ? participant != null && spectator == null
-                                        ? MessageConfig.codeText("admin.visibility.eliminated")
+                                ? sideline != null
+                                        ? MessageConfig.codeText(
+                                                "admin.visibility.sidelined",
+                                                SidelineLabels.of(sideline))
                                         : MessageConfig.codeText("admin.visibility.spectator")
                                 : participant != null
                                         ? MessageConfig.codeText("admin.visibility.participant")
