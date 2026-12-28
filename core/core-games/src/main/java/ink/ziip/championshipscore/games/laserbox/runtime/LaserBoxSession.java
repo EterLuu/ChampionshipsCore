@@ -22,6 +22,7 @@ import ink.ziip.championshipscore.games.laser.presentation.LaserNameTags;
 import ink.ziip.championshipscore.games.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.games.laserbox.geometry.LaserBoxGeometry;
+import ink.ziip.championshipscore.games.laserbox.presentation.LaserBoxOutlines;
 import ink.ziip.championshipscore.games.laserbox.presentation.LaserBoxSidebar;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
@@ -68,6 +69,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     private final int copyIndex;
     private LaserBoxGeometry geometry;
     private LaserNameTags nameTags;
+    private final LaserBoxOutlines outlines;
 
     record Grenade(Snowball entity, UUID owner, int expires) {}
 
@@ -86,6 +88,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         introductionEnabled = request.introductionEnabled();
         itemKey = new NamespacedKey(plugin, "laserbox-item");
         loadout = new LaserBoxLoadout(this, plugin, itemKey);
+        outlines = new LaserBoxOutlines(plugin);
     }
 
     private final boolean introductionEnabled;
@@ -203,6 +206,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
 
     @Override
     public void onIntroductionStopped() {
+        outlines.clear();
         for (Player player : players()) kits.clear(player);
         if (introductionRun != null) introductionRun.close();
         introductionRun = null;
@@ -413,18 +417,14 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         player.setFireTicks(0);
         player.getInventory().setHeldItemSlot(0);
         loadout.spawn(player, isIntroductionCombat());
-        if (!isIntroductionCombat()) {
-            if (live()) round.beginLife(id);
-            ChampionshipTeam team = right(id) ? rightTeam() : leftTeam();
-            kits.armor(player, team, KitAndEquipmentTrait.Armor.PRESERVE_LEGGINGS);
-        } else {
-            kits.armor(player, null, KitAndEquipmentTrait.Armor.NONE);
-        }
+        if (!isIntroductionCombat() && live()) round.beginLife(id);
+        // Leather boots would let players walk on the powder-snow smoke, so they stay off.
+        kits.armor(player, team(id), KitAndEquipmentTrait.Armor.HELMET_AND_LEGGINGS);
+        syncChestplate(player);
         player.setLevel(100);
         player.setExp(1.0F);
         loadout.syncMovementSpeed(player);
         if (protect && round != null) {
-            if (!isIntroductionCombat()) syncChestplate(player);
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.3F, 1.35F);
             LaserCombatMessages.showRespawned(player);
         }
@@ -576,21 +576,36 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                 round.tick());
     }
 
+    /** Protection and shields replace the team chestplate; helmet and leggings stay in colour. */
     void syncChestplate(Player player) {
         UUID id = player.getUniqueId();
         Material material =
                 round != null && round.protectedFromHits(id)
                         ? Material.DIAMOND_CHESTPLATE
-                        : round != null && round.shield(id) > 0 ? Material.IRON_CHESTPLATE : null;
+                        : round != null && round.shield(id) > 0
+                                ? Material.IRON_CHESTPLATE
+                                : Material.LEATHER_CHESTPLATE;
         ItemStack chestplate = player.getInventory().getChestplate();
-        if (material != null) {
-            if (chestplate == null || chestplate.getType() != material)
-                player.getInventory().setChestplate(new ItemStack(material));
-        } else if (chestplate != null
-                && (chestplate.getType() == Material.IRON_CHESTPLATE
-                        || chestplate.getType() == Material.DIAMOND_CHESTPLATE)) {
-            player.getInventory().setChestplate(null);
-        }
+        if (chestplate != null && chestplate.getType() == material) return;
+        player.getInventory()
+                .setChestplate(
+                        material == Material.LEATHER_CHESTPLATE
+                                ? team(id).getChestPlate()
+                                : new ItemStack(material));
+    }
+
+    private ChampionshipTeam team(UUID id) {
+        return right(id) ? rightTeam() : leftTeam();
+    }
+
+    /** Runs twice a second so respawned or newly tracked teammates regain their outline. */
+    private void syncOutlines(Collection<Player> players) {
+        if (round.tick() % 10 != 0) return;
+        outlines.sync(
+                players,
+                (viewer, target) ->
+                        right(viewer.getUniqueId()) == right(target.getUniqueId())
+                                && active(target));
     }
 
     private void tick() {
@@ -600,6 +615,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         for (Player player : players()) {
             if (!tickPlayer(player, false)) return;
         }
+        syncOutlines(players());
         for (Grenade g : List.copyOf(grenades.values()))
             if (g.expires() <= round.tick() || !g.entity().isValid()) {
                 grenades.remove(g.entity().getUniqueId());
@@ -637,6 +653,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         for (Player player : introductionRun.participants()) {
             if (!tickPlayer(player, true)) return;
         }
+        syncOutlines(players());
     }
 
     private boolean tickPlayer(Player player, boolean teaching) {
@@ -653,6 +670,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
             if (introductionRun == null || introductionRun.needsSpawn(player)) return true;
         }
         if (!isGameplayParticipant(player)) return true;
+        round.stance().sample(player, round.tick());
         loadout.syncGunSelection(player);
         combat.cancelReloadIfNotHolding(player);
         loadout.syncAiming(player);
@@ -667,7 +685,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
             playReloadCompleteSound(player);
         } else if (reloadingGun != null && reloadingGun == gun && round.tick() % 10 == 0)
             combat.startReload(player, reloadingGun);
-        if (!teaching) syncChestplate(player);
+        syncChestplate(player);
         loadout.syncMovementSpeed(player);
         if (teaching) {
             if (!introductionRun.contains(player) && !round.respawning(id))
@@ -745,6 +763,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     }
 
     private void cleanup() {
+        outlines.clear();
         if (round != null) round.finish();
         if (introductionTick != null) introductionTick.cancel();
         introductionTick = null;
@@ -825,6 +844,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         UUID id = event.getPlayer().getUniqueId();
         pickupHints.clear(id);
         if (nameTags != null) nameTags.remove(id);
+        outlines.forget(id);
         if (introductionRun != null) introductionRun.disconnected(id);
         loadout.endAiming(event.getPlayer());
         if (combatLive()) round.disconnect(id);

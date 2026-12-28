@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.games.laser.presentation;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import net.kyori.adventure.text.format.NamedTextColor;
+
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.Scoreboard;
@@ -201,6 +203,19 @@ class LaserNameTagsTest {
             tags.close();
             assertSame(other.proxy, current.get());
         }
+    }
+
+    @Test
+    void privateBoardsCarryTheTeamColourWithoutRepeatingUnchangedWrites() {
+        Team team = mock(Team.class);
+        LaserNameTags.mirrorColor(team, null);
+        verify(team, never()).color(any());
+        LaserNameTags.mirrorColor(team, NamedTextColor.RED);
+        verify(team).color(NamedTextColor.RED);
+        when(team.hasColor()).thenReturn(true);
+        when(team.color()).thenReturn(NamedTextColor.RED);
+        LaserNameTags.mirrorColor(team, NamedTextColor.RED);
+        verify(team, times(1)).color(NamedTextColor.RED);
     }
 
     private static final class Board {

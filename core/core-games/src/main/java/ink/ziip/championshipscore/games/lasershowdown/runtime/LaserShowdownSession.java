@@ -634,6 +634,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
                 clearLaserEffects(player);
                 continue;
             }
+            weapons.stance().sample(player, laserTick);
             syncGunSelection(player);
             cancelReloadIfNotHolding(player);
             if (!holdsSniper(player) || weapons.reloading(id) || !aiming(player)) endAiming(player);

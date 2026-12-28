@@ -12,24 +12,71 @@ import java.util.List;
 class LaserGunTest {
     @Test
     void rifleKeepsThreeBodyHitsThroughMidrangeAndFallsOffBeyondIt() {
-        for (double distance : new double[] {0, 15, 16, 30}) {
+        for (double distance : new double[] {0, 10, 20}) {
             assertEquals(34D, LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, distance));
-            assertEquals(
-                    3D, Math.ceil(100 / LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, distance)));
+            assertEquals(3, hitsToKill(LaserGun.RIFLE, LaserGun.HitRegion.BODY, distance));
         }
-        assertEquals(3D, Math.ceil(100 / LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, 39)));
-        assertEquals(4D, Math.ceil(100 / LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, 40)));
-        assertEquals(30.6D, LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, 80), 1e-9);
-        assertEquals(99D, LaserGun.RIFLE.damage(LaserGun.HitRegion.HEAD, 80), 1e-9);
+        assertEquals(4, hitsToKill(LaserGun.RIFLE, LaserGun.HitRegion.BODY, 24));
+        assertEquals(18.7D, LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, 80), 1e-9);
+    }
+
+    @Test
+    void onlyTheSniperEliminatesAFullHealthPlayerWithOneHeadshot() {
+        for (double distance : new double[] {0, 24, 48}) {
+            assertEquals(1, hitsToKill(LaserGun.SNIPER, LaserGun.HitRegion.HEAD, distance));
+            assertEquals(2, hitsToKill(LaserGun.SNIPER, LaserGun.HitRegion.BODY, distance));
+            for (LaserGun gun : List.of(LaserGun.RIFLE, LaserGun.SMG, LaserGun.MACHINE))
+                assertTrue(
+                        hitsToKill(gun, LaserGun.HitRegion.HEAD, distance) >= 2,
+                        gun + " at " + distance);
+        }
+        assertEquals(2, hitsToKill(LaserGun.RIFLE, LaserGun.HitRegion.HEAD, 0));
+    }
+
+    /** Players are tracked for 48 blocks, so every band has to be decided inside that distance. */
+    @Test
+    void eachWeaponLeadsInItsOwnBand() {
+        double machine = LaserGun.MACHINE.crouchedSpread(LaserGun.MACHINE.spreadDegrees());
+        assertTrue(sustained(LaserGun.SHOTGUN, 4) > sustained(LaserGun.SMG, 4));
+        assertTrue(sustained(LaserGun.SMG, 8) > sustained(LaserGun.SHOTGUN, 8));
+        for (LaserGun gun : List.of(LaserGun.RIFLE, LaserGun.MACHINE, LaserGun.SNIPER))
+            assertTrue(sustained(LaserGun.SMG, 8) > sustained(gun, 8), gun.id());
+        for (double distance : new double[] {24, 34}) {
+            assertTrue(sustained(LaserGun.RIFLE, distance) > sustained(LaserGun.SMG, distance));
+            assertTrue(
+                    sustained(LaserGun.MACHINE, distance, machine)
+                            > sustained(LaserGun.SMG, distance));
+        }
+        for (LaserGun gun : List.of(LaserGun.RIFLE, LaserGun.SMG, LaserGun.SHOTGUN))
+            assertTrue(sustained(LaserGun.SNIPER, 45, 0.0D) > sustained(gun, 45), gun.id());
+    }
+
+    private static double sustained(LaserGun gun, double distance) {
+        return sustained(gun, distance, gun.spreadDegrees());
+    }
+
+    /** Body damage per second scaled by the share of the spread square covering a player. */
+    private static double sustained(LaserGun gun, double distance, double spread) {
+        if (distance > gun.range()) return 0.0D;
+        double radius = Math.max(1.0E-9, distance * Math.tan(Math.toRadians(spread)));
+        double landed = Math.min(1.0D, 0.45D / radius) * Math.min(1.0D, 1.05D / radius);
+        return gun.damage(LaserGun.HitRegion.BODY, distance)
+                * gun.pellets()
+                * gun.shotsPerSecond()
+                * landed;
+    }
+
+    private static int hitsToKill(LaserGun gun, LaserGun.HitRegion region, double distance) {
+        return (int) Math.ceil(100 / gun.damage(region, distance));
     }
 
     @ParameterizedTest
     @CsvSource({
-        "SNIPER, GOLDEN_SHOVEL, 2, 80, 2.75, 1, 80, 160, 90, 75",
-        "RIFLE, COPPER_HOE, 12, 50, 5.25, 1, 80, 110, 34, 22",
-        "SMG, IRON_SPEAR, 35, 40, 15.0, 1, 80, 45, 18, 11",
-        "MACHINE, STONE_SPEAR, 60, 70, 15.0, 1, 80, 45, 22, 14",
-        "SHOTGUN, DIAMOND_AXE, 7, 50, 3.5, 8, 16, 26, 18, 10"
+        "SNIPER, GOLDEN_SHOVEL, 3, 60, 1.5, 1, 80, 150, 85, 55",
+        "RIFLE, COPPER_HOE, 12, 50, 5.25, 1, 80, 55, 34, 22",
+        "SMG, IRON_SPEAR, 35, 40, 15.0, 1, 80, 27, 18, 11",
+        "MACHINE, STONE_SPEAR, 60, 70, 10.0, 1, 80, 30, 20, 14",
+        "SHOTGUN, DIAMOND_AXE, 6, 50, 2.5, 8, 20, 21, 17, 12"
     })
     void weaponsUseRequestedTransportMagazineCadenceAndPointBlankDamage(
             LaserGun gun,
@@ -80,12 +127,12 @@ class LaserGunTest {
                 LaserGun.MACHINE.damage(LaserGun.HitRegion.BODY, 80)
                         / LaserGun.MACHINE.damage(LaserGun.HitRegion.BODY, 0);
         assertTrue(sniperLoss > rifleLoss);
-        assertTrue(rifleLoss > machineLoss);
+        assertTrue(rifleLoss > smgLoss);
         assertTrue(machineLoss > smgLoss);
-        assertEquals(0.50D, smgLoss, 1.0E-9);
-        assertEquals(0.75D, machineLoss, 1.0E-9);
-        assertEquals(16.5D, LaserGun.MACHINE.damage(LaserGun.HitRegion.BODY, 80), 1.0E-9D);
-        assertEquals(86.4D, LaserGun.SNIPER.damage(LaserGun.HitRegion.BODY, 80), 1.0E-9D);
+        assertEquals(0.30D, smgLoss, 1.0E-9);
+        assertEquals(0.70D, machineLoss, 1.0E-9);
+        assertEquals(14D, LaserGun.MACHINE.damage(LaserGun.HitRegion.BODY, 80), 1.0E-9D);
+        assertEquals(81.6D, LaserGun.SNIPER.damage(LaserGun.HitRegion.BODY, 80), 1.0E-9D);
         assertTrue(LaserGun.SNIPER.damage(LaserGun.HitRegion.HEAD, 80) > 100.0D);
     }
 
@@ -103,11 +150,11 @@ class LaserGunTest {
     void burstSpreadStartsAccurateAndReachesWeaponMaximum() {
         assertEquals(0.0D, LaserGun.SNIPER.spreadDegrees(0));
         assertEquals(0.0D, LaserGun.RIFLE.spreadDegrees(0));
-        assertEquals(0.75D, LaserGun.RIFLE.spreadDegrees(3));
+        assertEquals(0.9D, LaserGun.RIFLE.spreadDegrees(3));
         assertTrue(
                 LaserGun.SMG.spreadDegrees(0) < LaserGun.SMG.spreadDegrees(1)
                         && LaserGun.SMG.spreadDegrees(1) < LaserGun.SMG.spreadDegrees(3));
-        assertEquals(7.0D, LaserGun.SHOTGUN.spreadDegrees(0));
+        assertEquals(4.5D, LaserGun.SHOTGUN.spreadDegrees(0));
     }
 
     @Test
@@ -115,14 +162,10 @@ class LaserGunTest {
         double machineStanding = LaserGun.MACHINE.spreadDegrees();
         double rifleStanding = LaserGun.RIFLE.spreadDegrees();
 
-        assertEquals(1.375D, LaserGun.MACHINE.crouchedSpread(machineStanding, false));
-        assertEquals(3.5D, LaserGun.MACHINE.crouchedSpread(machineStanding, true));
+        assertEquals(1.21D, LaserGun.MACHINE.crouchedSpread(machineStanding), 1.0E-9);
         assertEquals(
-                0.55D,
-                LaserGun.MACHINE.crouchedSpread(machineStanding, false) / machineStanding,
-                1.0E-9);
-        assertEquals(
-                0.70D, LaserGun.RIFLE.crouchedSpread(rifleStanding, false) / rifleStanding, 1.0E-9);
+                0.55D, LaserGun.MACHINE.crouchedSpread(machineStanding) / machineStanding, 1.0E-9);
+        assertEquals(0.70D, LaserGun.RIFLE.crouchedSpread(rifleStanding) / rifleStanding, 1.0E-9);
     }
 
     @Test

@@ -377,7 +377,7 @@ class LaserBoxRoundTest {
             assertEquals(0.0D, round.spreadDegrees(player, LaserGun.RIFLE));
             for (int tick = 0; tick < 5; tick++) round.advance();
             assertEquals(LaserWeaponState.FireResult.FIRED, round.shoot(player, LaserGun.RIFLE));
-            assertEquals(0.25D, round.spreadDegrees(player, LaserGun.RIFLE));
+            assertEquals(0.3D, round.spreadDegrees(player, LaserGun.RIFLE), 1.0E-9);
             for (int tick = 0; tick < 8; tick++) round.advance();
             assertEquals(LaserWeaponState.FireResult.FIRED, round.shoot(player, LaserGun.RIFLE));
             assertEquals(0.0D, round.spreadDegrees(player, LaserGun.RIFLE));

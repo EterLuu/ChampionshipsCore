@@ -3070,9 +3070,9 @@ games:
     game-start-title: "<accent><bold>游戏开始</bold>"
     game-start-subtitle: "<muted>Game Start"
     boss-bar: "<highlight>激光方盒 <muted>•<primary> %right_team% <accent>%right% <muted>: <accent>%left% %left_team% <muted>• <accent>%time%"
-    hit: "<muted>[<highlight>%game%<muted>]<primary> %attacker% <accent>→<primary> %victim%"
+    hit: "%attacker% <accent>→ %victim%"
     special-attack-name: "特殊攻击"
-    headshot: "<muted>[<highlight>%game%<muted>]<primary> %attacker% <accent>爆头→<primary> %victim%"
+    headshot: "%attacker% <accent>爆头→ %victim%"
     respawn-title: "<highlight><bold>重新出发</bold>"
     respawn-subtitle: "<primary>%seconds% 秒后重生"
     winner: "<muted>[<highlight>激光方盒<muted>] %team% <highlight>获胜"
@@ -3098,7 +3098,7 @@ games:
         description: "<primary>精准点射 • 爆头致命，开镜更稳"
       rifle:
         name: "<accent>戍卫 • 步枪"
-        description: "<primary>中距精准点射 • 30格内身体三枪击倒"
+        description: "<primary>中距精准点射 • 20格内身体三枪击倒"
       smg:
         name: "<muted>骇灵 • 冲锋枪"
         description: "<primary>近距连射 • 轻装快速推进"
@@ -3107,7 +3107,7 @@ games:
         description: "<primary>大弹匣压制 • 蹲伏射击更稳"
       shotgun:
         name: "<info>判官 • 霰弹枪"
-        description: "<primary>近距霰弹 • 快速连续爆发"
+        description: "<primary>近距霰弹 • 贴身一两枪击倒"
     reload-cancelled: "<accent>换弹已中断"
     strike-cooldown: "<accent>定点爆破冷却中，请稍候"
     strike-no-target: "<accent>没有可攻击的敌人"

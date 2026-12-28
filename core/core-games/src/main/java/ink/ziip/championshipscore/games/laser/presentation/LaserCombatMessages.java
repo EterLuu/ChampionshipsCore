@@ -1,23 +1,43 @@
 package ink.ziip.championshipscore.games.laser.presentation;
 
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
+import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
+import java.util.UUID;
 
 /** Both laser games use the same configured combat feedback and one-pass interpolation. */
 public final class LaserCombatMessages {
     private LaserCombatMessages() {}
+
+    /** Team-coloured name without the team label, so a kill fits on one default-width chat row. */
+    public static String combatant(RuntimePlugin plugin, UUID player) {
+        return combatant(
+                plugin.getPlayerManager().getPlayerName(player),
+                plugin.getTeamManager().getTeamByPlayer(player));
+    }
+
+    static String combatant(String name, @Nullable ChampionshipTeam team) {
+        TextColor color = team == null ? null : TeamColors.parse(team.getColorCode());
+        return color == null
+                ? CoreMessages.formatPlayerNameOnly(name)
+                : LegacyText.serialize(Component.text(name, color));
+    }
 
     public static String elimination(
             LaserGun.HitRegion region, String attacker, String victim, String weapon) {

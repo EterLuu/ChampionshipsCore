@@ -111,12 +111,14 @@ final class LaserBoxCombat {
                         shotEye.getDirection(),
                         gun.range(),
                         ids.stream().map(Bukkit::getPlayer).filter(Objects::nonNull).toList());
+        Color beamColor = teamColor(onRight);
         LaserBoxRound shootingRound = area.round;
         long generation = area.slot().captureGameGeneration();
         LaserShotEngine.fire(
                 shooter,
                 gun,
                 area.round.burstShot(shooter.getUniqueId()),
+                area.round.stance().read(shooter, area.round.tick()),
                 area.loadout.aiming(shooter),
                 new LaserShotEngine.Context() {
 
@@ -137,7 +139,7 @@ final class LaserBoxCombat {
                     }
 
                     public void beam(World world, Location eye, Vector direction, double distance) {
-                        LaserBeam.draw(world, eye, direction, distance, viewers);
+                        LaserBeam.draw(world, eye, direction, distance, viewers, beamColor);
                     }
 
                     public void intercept(Entity entity, Vector point) {
@@ -177,6 +179,11 @@ final class LaserBoxCombat {
                             LaserImpact.draw(shotEye.getWorld(), point, viewers);
                     }
                 });
+    }
+
+    private Color teamColor(boolean right) {
+        ChampionshipTeam team = right ? area.rightTeam() : area.leftTeam();
+        return TeamColors.fromHex(team.getColorCode());
     }
 
     void hit(Player victim, UUID owner, boolean onRight, boolean gas, boolean strike) {
@@ -250,11 +257,8 @@ final class LaserBoxCombat {
                             0.03);
         }
         if (killer != null && !introduction) {
-            ChampionshipTeam killerTeam = area.right(killer) ? area.rightTeam() : area.leftTeam();
             LaserKillFeedback.burst(
-                    victim,
-                    TeamColors.fromHex(killerTeam.getColorCode()),
-                    hitRegion == LaserGun.HitRegion.HEAD);
+                    victim, teamColor(area.right(killer)), hitRegion == LaserGun.HitRegion.HEAD);
         }
         if (!introduction) {
             for (ItemStack stack : victim.getInventory().getContents()) {
@@ -278,7 +282,7 @@ final class LaserBoxCombat {
         if (area.round.respawning(id)) {
             LaserCombatMessages.showDeathBeat(
                     victim,
-                    killer == null ? null : CoreMessages.formatPlayerName(plugin, killer),
+                    killer == null ? null : LaserCombatMessages.combatant(plugin, killer),
                     hitRegion == LaserGun.HitRegion.HEAD,
                     Math.max(1, area.round.respawnRemaining(id)));
         }
@@ -298,14 +302,14 @@ final class LaserBoxCombat {
         String attackerName =
                 owner == null
                         ? MessageConfig.logText("logs.games.LaserBox.session.venue")
-                        : CoreMessages.formatPlayerName(plugin, owner);
+                        : LaserCombatMessages.combatant(plugin, owner);
         area.slot()
                 .audience()
                 .message(
                         LaserCombatMessages.elimination(
                                 hitRegion,
                                 attackerName,
-                                CoreMessages.formatPlayerName(plugin, victim),
+                                LaserCombatMessages.combatant(plugin, id),
                                 weaponName));
         if (!introduction && (area.round.right() == 0 || area.round.left() == 0)) area.finishBout();
         return true;

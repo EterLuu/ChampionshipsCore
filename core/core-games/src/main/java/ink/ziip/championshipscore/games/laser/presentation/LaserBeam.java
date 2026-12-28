@@ -12,8 +12,8 @@ import java.util.List;
 
 /** Native laser trail rendered only to the current game's chosen viewers in the shot's world. */
 public final class LaserBeam {
-    private static final Particle.DustOptions DUST =
-            new Particle.DustOptions(Color.fromRGB(0xE8FFFF), 0.35F);
+    private static final float SIZE = 0.35F;
+    private static final Color NEUTRAL = Color.fromRGB(0xE8FFFF);
 
     private LaserBeam() {}
 
@@ -45,7 +45,19 @@ public final class LaserBeam {
 
     public static void draw(
             World world, Location eye, Vector direction, double distance, List<Player> viewers) {
+        draw(world, eye, direction, distance, viewers, NEUTRAL);
+    }
+
+    /** Colours the trail so both sides can tell whose shot it is. */
+    public static void draw(
+            World world,
+            Location eye,
+            Vector direction,
+            double distance,
+            List<Player> viewers,
+            Color color) {
         if (viewers.isEmpty()) return;
+        var dust = new Particle.DustOptions(color, SIZE);
         for (double d = 0; d <= distance; d = Math.min(distance, d + (d < 24 ? 1.25D : 2.25D))) {
             world.spawnParticle(
                     Particle.DUST,
@@ -59,7 +71,7 @@ public final class LaserBeam {
                     0,
                     0,
                     0,
-                    DUST,
+                    dust,
                     false);
             if (d == distance) break;
         }

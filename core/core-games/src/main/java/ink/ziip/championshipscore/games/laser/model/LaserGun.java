@@ -7,17 +7,19 @@ import org.bukkit.Material;
 import java.util.Locale;
 
 /**
- * Shared laser weapons. Damage is expressed against a 100 point combat pool; a normal body shot
- * therefore makes the rifle a three-shot weapon and the SMG/LMG six-shot weapons. The values are
- * deliberately independent of Minecraft attack damage so that every weapon uses the same ray-trace
- * and damage model.
+ * Shared laser weapons. Damage is expressed against a 100 point combat pool, independent of
+ * Minecraft attack damage, so that every weapon uses the same ray-trace and damage model.
+ *
+ * <p>Players are only tracked within 48 blocks, so each weapon owns one band inside that distance:
+ * shotgun point blank, SMG close, rifle and machine gun midrange, sniper long. Only a sniper
+ * headshot eliminates a full-health player with a single ray.
  */
 public enum LaserGun {
-    SNIPER(LaserEquipment.SNIPER, 2, 80, 2.75, 80, 0.1, 0.0, 90, 160, 75, 0.96),
-    RIFLE(LaserEquipment.RIFLE, 12, 50, 5.25, 80, 0.75, 0.0, 34, 110, 22, 0.90),
-    SMG(LaserEquipment.SMG, 35, 40, 15, 80, 1.8, 0.45, 18, 45, 11, 0.50),
-    MACHINE(LaserEquipment.MACHINE, 60, 70, 15, 80, 2.5, 0.625, 22, 45, 14, 0.75),
-    SHOTGUN(LaserEquipment.SHOTGUN, 7, 50, 3.5, 16, 7.0, 7.0, 18, 26, 10, 0.25);
+    SNIPER(LaserEquipment.SNIPER, 3, 60, 1.5, 80, 0.1, 0.0, 85, 150, 55, 0, 0.96, 2.0, 10.0),
+    RIFLE(LaserEquipment.RIFLE, 12, 50, 5.25, 80, 0.9, 0.0, 34, 55, 22, 20, 0.55, 1.8, 8.0),
+    SMG(LaserEquipment.SMG, 35, 40, 15, 80, 1.8, 0.45, 18, 27, 11, 10, 0.30, 0.9, 6.0),
+    MACHINE(LaserEquipment.MACHINE, 60, 70, 10, 80, 2.2, 0.6, 20, 30, 14, 20, 0.70, 3.0, 10.0),
+    SHOTGUN(LaserEquipment.SHOTGUN, 6, 50, 2.5, 20, 4.5, 4.5, 17, 21, 12, 6, 0.30, 1.0, 18.0);
 
     private final String id;
     private final Material material;
@@ -30,7 +32,10 @@ public enum LaserGun {
     private final double bodyDamage;
     private final double headDamage;
     private final double legDamage;
+    private final double falloffStart;
     private final double minimumFalloff;
+    private final double movingSpread;
+    private final double airborneSpread;
 
     LaserGun(
             LaserEquipment equipment,
@@ -43,7 +48,10 @@ public enum LaserGun {
             double bodyDamage,
             double headDamage,
             double legDamage,
-            double minimumFalloff) {
+            double falloffStart,
+            double minimumFalloff,
+            double movingSpread,
+            double airborneSpread) {
         this.id = equipment.id();
         this.material = equipment.material();
         this.magazine = magazine;
@@ -55,7 +63,10 @@ public enum LaserGun {
         this.bodyDamage = bodyDamage;
         this.headDamage = headDamage;
         this.legDamage = legDamage;
+        this.falloffStart = falloffStart;
         this.minimumFalloff = minimumFalloff;
+        this.movingSpread = movingSpread;
+        this.airborneSpread = airborneSpread;
     }
 
     public String id() {
@@ -106,11 +117,18 @@ public enum LaserGun {
      * Returns the spread while crouching. The machine gun is intentionally steadier in this stance
      * so that crouching gives it a stronger sustained-fire role than the other weapons.
      */
-    public double crouchedSpread(double burstSpread, boolean moving) {
-        if (this == MACHINE) {
-            return moving ? burstSpread * 0.65D + spreadDegrees * 0.75D : burstSpread * 0.55D;
-        }
-        return moving ? burstSpread * 0.75D + spreadDegrees : burstSpread * 0.70D;
+    public double crouchedSpread(double burstSpread) {
+        return burstSpread * (this == MACHINE ? 0.55D : 0.70D);
+    }
+
+    /** Degrees added while moving; absolute, so precise weapons cannot shrug it off. */
+    public double movingSpreadDegrees() {
+        return movingSpread;
+    }
+
+    /** Degrees added while jumping or falling. */
+    public double airborneSpreadDegrees() {
+        return airborneSpread;
     }
 
     /** Deterministic upward kick applied after the first shot in a burst. */
@@ -167,8 +185,8 @@ public enum LaserGun {
                     case LEGS -> legDamage;
                     case BODY -> bodyDamage;
                 };
-        double start = this == RIFLE ? 30.0D : 0.0D;
-        double fraction = Math.clamp((distance - start) / (range - start), 0.0D, 1.0D);
+        double fraction =
+                Math.clamp((distance - falloffStart) / (range - falloffStart), 0.0D, 1.0D);
         double falloff = 1.0D - (1.0D - minimumFalloff) * fraction;
         return base * falloff;
     }

@@ -3,6 +3,9 @@ package ink.ziip.championshipscore.games.laser.presentation;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
+import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
+
+import net.kyori.adventure.text.format.NamedTextColor;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -29,6 +32,7 @@ public final class LaserNameTags implements AutoCloseable {
     private final Plugin plugin;
     private final ArenaSlot<?> slot;
     private final Map<UUID, String> groups = new HashMap<>();
+    private final Map<UUID, NamedTextColor> colors = new HashMap<>();
     private final Map<UUID, Scoreboard> originalBoards = new HashMap<>();
     private Scoreboard spectatorBoard;
     private Scoreboard contestantBoard;
@@ -42,9 +46,13 @@ public final class LaserNameTags implements AutoCloseable {
 
     public LaserNameTags(Plugin plugin, ArenaSlot<?> slot, Collection<ChampionshipTeam> teams) {
         this.slot = slot;
-        for (var team : teams)
-            for (var id : team.getMembers())
+        for (var team : teams) {
+            var color = TeamColors.parse(team.getColorCode());
+            for (var id : team.getMembers()) {
                 groups.put(id, "ls" + Integer.toUnsignedString(team.getId()));
+                if (color != null) colors.put(id, NamedTextColor.nearestTo(color));
+            }
+        }
         this.plugin = plugin;
         scheduler = new PlatformScheduler(plugin);
     }
@@ -127,7 +135,11 @@ public final class LaserNameTags implements AutoCloseable {
     }
 
     private void syncMirror(Scoreboard board, boolean spectator) {
-        names.forEach((id, name) -> mirrorEntry(board, group(id), name, spectator));
+        names.forEach(
+                (id, name) -> {
+                    mirrorEntry(board, group(id), name, spectator);
+                    mirrorColor(board.getTeam(group(id)), colors.get(id));
+                });
     }
 
     static void mirrorEntry(Scoreboard board, String group, String name, boolean spectator) {
@@ -140,6 +152,11 @@ public final class LaserNameTags implements AutoCloseable {
         if (team.getOption(Team.Option.NAME_TAG_VISIBILITY) != rule)
             team.setOption(Team.Option.NAME_TAG_VISIBILITY, rule);
         if (!team.equals(board.getEntryTeam(name))) team.addEntry(name);
+    }
+
+    /** Private boards need the team colour too: it tints name tags and glowing outlines. */
+    static void mirrorColor(Team team, NamedTextColor color) {
+        if (color != null && (!team.hasColor() || !color.equals(team.color()))) team.color(color);
     }
 
     public synchronized void showSpectator(Player viewer) {

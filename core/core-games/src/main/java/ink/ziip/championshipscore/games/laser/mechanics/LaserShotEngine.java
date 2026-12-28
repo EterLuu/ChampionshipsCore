@@ -41,12 +41,21 @@ public final class LaserShotEngine {
         void damage(Player player, double damage, LaserGun.HitRegion region, Vector point);
     }
 
-    private record Hit(double damage, LaserGun.HitRegion region, Vector point) {
+    private record Hit(
+            double damage, LaserGun.HitRegion first, int pellets, int heads, Vector point) {
         Hit add(double amount, LaserGun.HitRegion next, Vector nextPoint) {
+            boolean head = next == LaserGun.HitRegion.HEAD;
             return new Hit(
                     damage + amount,
-                    next == LaserGun.HitRegion.HEAD ? next : region,
-                    next == LaserGun.HitRegion.HEAD ? nextPoint.clone() : point);
+                    first == LaserGun.HitRegion.HEAD ? next : first,
+                    pellets + 1,
+                    heads + (head ? 1 : 0),
+                    head ? nextPoint.clone() : point);
+        }
+
+        /** One stray pellet does not make a shotgun blast a headshot; most of them must land. */
+        LaserGun.HitRegion region() {
+            return heads * 2 > pellets ? LaserGun.HitRegion.HEAD : first;
         }
     }
 
@@ -54,13 +63,19 @@ public final class LaserShotEngine {
 
     /** Runs synchronously on the game's existing combat thread; never schedules delayed hits. */
     public static void fire(
-            Player shooter, LaserGun gun, int burst, boolean aiming, Context context) {
+            Player shooter,
+            LaserGun gun,
+            int burst,
+            LaserStance.Reading stance,
+            boolean aiming,
+            Context context) {
         if (gun == null || !context.current()) return;
         Location eye = shooter.getEyeLocation();
         World world = eye.getWorld();
         if (world == null) return;
         Vector direction = eye.getDirection().normalize();
-        double spread = LaserGunMechanics.combatSpread(shooter, gun, burst, aiming);
+        double spread =
+                LaserGunMechanics.combatSpread(gun, burst, stance, shooter.isSneaking(), aiming);
         Map<Player, Hit> hits = new LinkedHashMap<>();
         Set<UUID> intercepted = new HashSet<>();
         for (int pellet = 0; pellet < gun.pellets() && context.current(); pellet++) {
@@ -87,14 +102,20 @@ public final class LaserShotEngine {
             if (target instanceof Player victim) {
                 if (!context.enemy(victim)) continue;
                 LaserGun.HitRegion region =
-                        LaserGunMechanics.hitRegion(victim, hit.getHitPosition());
+                        LaserGunMechanics.hitRegion(
+                                victim, eye.toVector(), shot, hit.getHitPosition());
                 context.pelletHit(victim, region);
                 double amount = gun.damage(region, distance);
                 hits.compute(
                         victim,
                         (ignored, previous) ->
                                 previous == null
-                                        ? new Hit(amount, region, hit.getHitPosition().clone())
+                                        ? new Hit(
+                                                amount,
+                                                region,
+                                                1,
+                                                region == LaserGun.HitRegion.HEAD ? 1 : 0,
+                                                hit.getHitPosition().clone())
                                         : previous.add(amount, region, hit.getHitPosition()));
             } else if (target != null && intercepted.add(target.getUniqueId())) {
                 context.intercept(target, hit.getHitPosition());

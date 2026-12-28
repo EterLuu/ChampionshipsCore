@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.laser.runtime;
 
 import ink.ziip.championshipscore.games.laser.mechanics.LaserGunMechanics;
+import ink.ziip.championshipscore.games.laser.mechanics.LaserStance;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 
 import java.util.HashMap;
@@ -30,7 +31,13 @@ public final class LaserWeaponState implements AutoCloseable {
     }
 
     private final Map<UUID, State> players = new HashMap<>();
+    private final LaserStance stance = new LaserStance();
     private boolean closed;
+
+    /** Shares this match's lifetime: a new life starts steady and a closed match keeps nothing. */
+    public LaserStance stance() {
+        return stance;
+    }
 
     public synchronized FireResult shoot(UUID player, LaserGun gun, int tick, boolean eligible) {
         if (closed || !eligible || gun == null) return FireResult.NOT_READY;
@@ -126,6 +133,7 @@ public final class LaserWeaponState implements AutoCloseable {
     /** A new life or departed player must not retain a reload, burst or shot deadline. */
     public synchronized void forget(UUID player) {
         players.remove(player);
+        stance.forget(player);
     }
 
     /** Terminal for this match; late calls cannot recreate weapon state. */
@@ -133,5 +141,6 @@ public final class LaserWeaponState implements AutoCloseable {
     public synchronized void close() {
         closed = true;
         players.clear();
+        stance.close();
     }
 }

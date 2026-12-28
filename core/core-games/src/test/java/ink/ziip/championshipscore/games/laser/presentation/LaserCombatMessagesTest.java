@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @ExtendWith(ConfigurationStateExtension.class)
 class LaserCombatMessagesTest {
@@ -87,6 +89,31 @@ class LaserCombatMessagesTest {
         overrides.set("games.LaserBox.item-strike", "Uncoloured");
         config.loadFromConfiguration(overrides);
         assertNull(LaserCombatMessages.itemHint("strike", Component.text("定点爆破 · 右键打击敌人")).color());
+    }
+
+    @Test
+    void killLinesUseShortTeamColouredNamesAndFitOneDefaultChatRow() throws Exception {
+        config();
+        String longest = "W".repeat(16);
+        var red = new ChampionshipTeam(1, "很长很长的队伍名", "red", "#FF5555", Set.of(), null) {};
+        var blue = new ChampionshipTeam(2, "另一支很长的队伍", "blue", "#5555FF", Set.of(), null) {};
+        String attacker = LaserCombatMessages.combatant(longest, red);
+        String victim = LaserCombatMessages.combatant(longest, blue);
+        assertEquals(longest, LegacyText.plainText(attacker));
+        assertEquals(
+                net.kyori.adventure.text.format.TextColor.color(0xFF5555),
+                LegacyText.legacyComponent(attacker).color());
+        for (LaserGun.HitRegion region :
+                List.of(LaserGun.HitRegion.BODY, LaserGun.HitRegion.HEAD)) {
+            String line =
+                    LegacyText.plainText(
+                            LaserCombatMessages.elimination(region, attacker, victim, "G"));
+            assertFalse(line.contains("队"));
+            // Six pixels per ASCII glyph and nine per wide glyph; the default row is 320.
+            int width = line.codePoints().map(c -> c < 128 ? 6 : 9).sum();
+            assertTrue(width <= 240, line + " is " + width);
+        }
+        assertEquals("Solo", LegacyText.plainText(LaserCombatMessages.combatant("Solo", null)));
     }
 
     @Test

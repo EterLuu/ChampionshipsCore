@@ -134,6 +134,15 @@ public class GlowingEntities implements Listener {
         if (ids != null && ids.remove(entity.getEntityId())) sendFlags(receiver, entity);
     }
 
+    /**
+     * Repeats an active glow. Spawn metadata omits default flags, so a client that re-tracks the
+     * entity loses the glow until its flags are sent again.
+     */
+    public void refreshGlowing(@NotNull Entity entity, @NotNull Player receiver) {
+        Set<Integer> ids = glowing.get(receiver.getUniqueId());
+        if (ids != null && ids.contains(entity.getEntityId())) sendFlags(receiver, entity);
+    }
+
     /** Renders {@code entity} as an invisible glowing outline for {@code receiver} only. */
     public void setInvisibleGlowing(@NotNull Entity entity, @NotNull Player receiver) {
         if (invisibleGlowing

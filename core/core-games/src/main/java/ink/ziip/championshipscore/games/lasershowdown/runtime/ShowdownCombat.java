@@ -74,6 +74,7 @@ final class ShowdownCombat {
                 shooter,
                 weapon,
                 area.weapons.burstShot(id),
+                area.weapons.stance().read(shooter, area.laserTick),
                 scopedShot,
                 new LaserShotEngine.Context() {
 
@@ -168,7 +169,7 @@ final class ShowdownCombat {
         if (victimState.respawnAt() != null) {
             LaserCombatMessages.showDeathBeat(
                     victim,
-                    CoreMessages.formatPlayerName(plugin, attacker),
+                    LaserCombatMessages.combatant(plugin, attacker.getUniqueId()),
                     region == LaserGun.HitRegion.HEAD,
                     Math.max(1, victimState.respawnAt() - area.laserTick));
         }
@@ -189,8 +190,8 @@ final class ShowdownCombat {
                         LaserCombatMessages.elimination(
                                 area.slot().getGameTypeEnum().toString(),
                                 region,
-                                CoreMessages.formatPlayerName(plugin, attacker),
-                                CoreMessages.formatPlayerName(plugin, victim),
+                                LaserCombatMessages.combatant(plugin, attacker.getUniqueId()),
+                                LaserCombatMessages.combatant(plugin, victimId),
                                 LaserGunItems.gunName(weapon)));
         if (reachedKillTarget(kills, area.getTeamScore(attackerTeam))) area.finishBout();
         return true;

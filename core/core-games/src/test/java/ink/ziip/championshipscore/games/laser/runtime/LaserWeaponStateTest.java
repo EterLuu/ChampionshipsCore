@@ -49,7 +49,7 @@ class LaserWeaponStateTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"SNIPER,11", "RIFLE,21", "SMG,60", "MACHINE,60", "SHOTGUN,14"})
+    @CsvSource({"SNIPER,6", "RIFLE,21", "SMG,60", "MACHINE,40", "SHOTGUN,10"})
     void uninterruptedFourSecondsUseRequestedRateWithoutWholeTickRounding(
             LaserGun gun, int expected) {
         var weapons = new LaserWeaponState();

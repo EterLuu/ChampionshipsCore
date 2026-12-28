@@ -24,8 +24,9 @@ class LaserShotEngineTest {
     void shotgunCountsEveryPelletAndAppliesOneAggregatedHeadshot() {
         var fixture = new Fixture();
         fixture.target = fixture.victim;
-        fixture.headshot = true;
-        LaserShotEngine.fire(fixture.shooter, LaserGun.SHOTGUN, 0, false, fixture);
+        fixture.headPellets = 8;
+        LaserShotEngine.fire(
+                fixture.shooter, LaserGun.SHOTGUN, 0, LaserStance.Reading.STEADY, false, fixture);
         assertEquals(8, fixture.pellets);
         assertEquals(8, fixture.beams);
         assertEquals(1, fixture.hits.size());
@@ -37,10 +38,31 @@ class LaserShotEngineTest {
     }
 
     @Test
+    void shotgunBlastIsAHeadshotOnlyWhenMostPelletsHitTheHead() {
+        for (int heads : new int[] {1, 4, 5, 8}) {
+            var fixture = new Fixture();
+            fixture.target = fixture.victim;
+            fixture.headPellets = heads;
+            LaserShotEngine.fire(
+                    fixture.shooter,
+                    LaserGun.SHOTGUN,
+                    0,
+                    LaserStance.Reading.STEADY,
+                    false,
+                    fixture);
+            assertEquals(
+                    heads > 4 ? LaserGun.HitRegion.HEAD : LaserGun.HitRegion.BODY,
+                    fixture.hits.getFirst().region(),
+                    heads + " head pellets");
+        }
+    }
+
+    @Test
     void friendlyPlayersBlockTheRayWithoutDamageOrEnemyHitStatistics() {
         var fixture = new Fixture();
         fixture.target = fixture.friend;
-        LaserShotEngine.fire(fixture.shooter, LaserGun.RIFLE, 0, false, fixture);
+        LaserShotEngine.fire(
+                fixture.shooter, LaserGun.RIFLE, 0, LaserStance.Reading.STEADY, false, fixture);
         assertEquals(1, fixture.beams);
         assertEquals(0, fixture.pellets);
         assertTrue(fixture.hits.isEmpty());
@@ -51,7 +73,8 @@ class LaserShotEngineTest {
         var fixture = new Fixture();
         for (Entity ignored : List.of(fixture.spectator, fixture.shooter)) {
             fixture.target = ignored;
-            LaserShotEngine.fire(fixture.shooter, LaserGun.RIFLE, 0, false, fixture);
+            LaserShotEngine.fire(
+                    fixture.shooter, LaserGun.RIFLE, 0, LaserStance.Reading.STEADY, false, fixture);
         }
         assertEquals(2, fixture.beams);
         assertEquals(0, fixture.pellets);
@@ -62,7 +85,8 @@ class LaserShotEngineTest {
     void solidBlockLimitsEntityRayAndParticleLength() {
         var fixture = new Fixture();
         fixture.wallDistance = 2;
-        LaserShotEngine.fire(fixture.shooter, LaserGun.RIFLE, 0, false, fixture);
+        LaserShotEngine.fire(
+                fixture.shooter, LaserGun.RIFLE, 0, LaserStance.Reading.STEADY, false, fixture);
         assertEquals(2, fixture.entityRange);
         assertEquals(2, fixture.beamDistance);
         assertTrue(fixture.hits.isEmpty());
@@ -72,7 +96,8 @@ class LaserShotEngineTest {
     void gameSpecificEntitiesUseInterceptionWithoutWeaponDamage() {
         var fixture = new Fixture();
         fixture.target = fixture.grenade;
-        LaserShotEngine.fire(fixture.shooter, LaserGun.SHOTGUN, 0, false, fixture);
+        LaserShotEngine.fire(
+                fixture.shooter, LaserGun.SHOTGUN, 0, LaserStance.Reading.STEADY, false, fixture);
         assertEquals(1, fixture.interceptions);
         assertEquals(0, fixture.pellets);
         assertTrue(fixture.hits.isEmpty());
@@ -83,11 +108,13 @@ class LaserShotEngineTest {
         var fixture = new Fixture();
         fixture.target = fixture.victim;
         fixture.invalidateOnPellet = true;
-        LaserShotEngine.fire(fixture.shooter, LaserGun.SHOTGUN, 0, false, fixture);
+        LaserShotEngine.fire(
+                fixture.shooter, LaserGun.SHOTGUN, 0, LaserStance.Reading.STEADY, false, fixture);
         assertEquals(1, fixture.pellets);
         assertTrue(fixture.hits.isEmpty());
         int beams = fixture.beams;
-        LaserShotEngine.fire(fixture.shooter, LaserGun.RIFLE, 0, false, fixture);
+        LaserShotEngine.fire(
+                fixture.shooter, LaserGun.RIFLE, 0, LaserStance.Reading.STEADY, false, fixture);
         assertEquals(beams, fixture.beams);
     }
 
@@ -103,7 +130,7 @@ class LaserShotEngineTest {
         final List<Damage> hits = new ArrayList<>();
         Entity target;
         boolean live = true;
-        boolean headshot;
+        int headPellets;
         boolean invalidateOnPellet;
         int pellets;
         int beams;
@@ -161,17 +188,20 @@ class LaserShotEngineTest {
                                         case "getWorld" -> world;
                                         case "getEyeLocation", "getLocation" ->
                                                 new Location(world, 0, 65, 0);
-                                        case "getVelocity" -> new Vector();
-                                        case "isOnGround" -> true;
                                         case "isSneaking" -> false;
                                         case "getBoundingBox" ->
-                                                new BoundingBox(
-                                                        0,
-                                                        headshot ? 63.5 : 64,
-                                                        3.5,
-                                                        0.6,
-                                                        headshot ? 65.3 : 65.8,
-                                                        4.5);
+                                                BoundingBox.of(
+                                                        // Close enough that no pellet's spread
+                                                        // leaves the intended region.
+                                                        new Vector(
+                                                                0,
+                                                                pellets < headPellets
+                                                                        ? 64.28
+                                                                        : 64.9,
+                                                                1),
+                                                        0.3,
+                                                        0.9,
+                                                        0.3);
                                         case "equals" -> proxy == args[0];
                                         case "hashCode" -> System.identityHashCode(proxy);
                                         default -> null;

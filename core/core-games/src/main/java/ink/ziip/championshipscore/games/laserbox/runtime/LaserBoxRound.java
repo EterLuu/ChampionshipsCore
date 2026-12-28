@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.laserbox.runtime;
 
 import ink.ziip.championshipscore.core.config.GamesConfig;
+import ink.ziip.championshipscore.games.laser.mechanics.LaserStance;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponSelection;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponState;
@@ -115,6 +116,10 @@ final class LaserBoxRound {
 
     double spreadDegrees(UUID player, LaserGun gun) {
         return gun.spreadDegrees(weapons.burstShot(player));
+    }
+
+    LaserStance stance() {
+        return weapons.stance();
     }
 
     int burstShot(UUID player) {

@@ -13,6 +13,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -21,6 +22,15 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class LaserGunMechanics {
     public static final int AIM_INPUT_GRACE_TICKS = 7;
     private static final double SNIPER_HIP_FIRE_SPREAD_DEGREES = 6.0D;
+    private static final double SNIPER_SCOPED_FACTOR = 0.25D;
+
+    /** Lower edge of the critical head box, as a fraction of the current bounding-box height. */
+    private static final double HEAD_BASE = 0.80D;
+
+    /** Slightly narrower than the drawn 0.47 block head, and well inside the 0.6 block hitbox. */
+    private static final double HEAD_HALF_WIDTH = 0.20D;
+
+    private static final double LEG_TOP = 0.35D;
 
     private LaserGunMechanics() {}
 
@@ -61,30 +71,27 @@ public final class LaserGunMechanics {
         return current < 0 ? 0 : current + 1;
     }
 
-    public static double combatSpread(Player player, LaserGun gun, int burstShot, boolean aiming) {
-        Vector velocity = player.getVelocity();
-        boolean moving =
-                velocity.getX() * velocity.getX() + velocity.getZ() * velocity.getZ() > 0.0025D;
-        return combatSpread(
-                gun, burstShot, player.isOnGround(), player.isSneaking(), moving, aiming);
-    }
-
+    /**
+     * Total spread for one shot. Stance penalties are added after the weapon's own accuracy, so
+     * neither a scope nor a perfect first shot cancels them.
+     */
     public static double combatSpread(
             LaserGun gun,
             int burstShot,
-            boolean grounded,
+            LaserStance.Reading stance,
             boolean sneaking,
-            boolean moving,
             boolean aiming) {
+        boolean crouched = sneaking && stance.airborne() <= 0.0D;
         double spread = gun.spreadDegrees(burstShot);
-        double maximum = gun.spreadDegrees();
-        if (!grounded) spread += maximum * (gun == LaserGun.SMG ? 2.25D : 4.0D);
-        else if (sneaking) spread = gun.crouchedSpread(spread, moving);
-        else if (moving) spread += maximum * (gun == LaserGun.SMG ? 1.0D : 1.6D);
-        if (aiming && gun == LaserGun.SNIPER) spread *= !grounded ? 0.85D : moving ? 0.65D : 0.25D;
-        // Unscoped shots remain inaccurate even on the first shot and while crouched.
-        if (!aiming && gun == LaserGun.SNIPER) spread += SNIPER_HIP_FIRE_SPREAD_DEGREES;
-        return spread;
+        if (crouched) spread = gun.crouchedSpread(spread);
+        if (gun == LaserGun.SNIPER)
+            spread =
+                    aiming
+                            ? spread * SNIPER_SCOPED_FACTOR
+                            : spread + SNIPER_HIP_FIRE_SPREAD_DEGREES;
+        double moving =
+                stance.moving() ? gun.movingSpreadDegrees() * (crouched ? 0.5D : 1.0D) : 0.0D;
+        return spread + Math.max(moving, gun.airborneSpreadDegrees() * stance.airborne());
     }
 
     public static void configureGunItem(ItemStack result, NamespacedKey fireRateKey) {
@@ -177,13 +184,27 @@ public final class LaserGunMechanics {
                 .normalize();
     }
 
-    public static LaserGun.HitRegion hitRegion(Player victim, Vector point) {
-        double min = victim.getBoundingBox().getMinY();
-        double max = victim.getBoundingBox().getMaxY();
-        double height = Math.max(0.1D, max - min);
-        double relative = (point.getY() - min) / height;
-        if (relative >= 0.72D) return LaserGun.HitRegion.HEAD;
-        if (relative <= 0.35D) return LaserGun.HitRegion.LEGS;
-        return LaserGun.HitRegion.BODY;
+    /**
+     * Classifies an accepted hit. The entity ray is deliberately forgiving, so a headshot needs the
+     * exact ray to cross a head box smaller than the model; shoulder and near-miss hits are body
+     * hits.
+     */
+    public static LaserGun.HitRegion hitRegion(
+            Player victim, Vector eye, Vector direction, Vector point) {
+        BoundingBox box = victim.getBoundingBox();
+        double height = Math.max(0.1D, box.getHeight());
+        BoundingBox head =
+                new BoundingBox(
+                        box.getCenterX() - HEAD_HALF_WIDTH,
+                        box.getMinY() + height * HEAD_BASE,
+                        box.getCenterZ() - HEAD_HALF_WIDTH,
+                        box.getCenterX() + HEAD_HALF_WIDTH,
+                        box.getMaxY(),
+                        box.getCenterZ() + HEAD_HALF_WIDTH);
+        if (head.rayTrace(eye, direction, eye.distance(point) + 2.0D) != null)
+            return LaserGun.HitRegion.HEAD;
+        return (point.getY() - box.getMinY()) / height <= LEG_TOP
+                ? LaserGun.HitRegion.LEGS
+                : LaserGun.HitRegion.BODY;
     }
 }
