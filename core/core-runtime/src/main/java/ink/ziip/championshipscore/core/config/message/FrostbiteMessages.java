@@ -30,9 +30,6 @@ public final class FrostbiteMessages {
     @ConfigOption(path = "games.FrostbiteShowdown.respawn-title")
     public static String FROSTBITE_RESPAWN_TITLE;
 
-    @ConfigOption(path = "games.FrostbiteShowdown.respawn-subtitle")
-    public static String FROSTBITE_RESPAWN_SUBTITLE;
-
     @ConfigOption(path = "games.FrostbiteShowdown.boss-bar")
     public static String FROSTBITE_BOSS_BAR;
 

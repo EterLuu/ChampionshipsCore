@@ -2733,7 +2733,8 @@ games:
     status-actionbar: "<primary>击杀 <accent>%kills% <muted>• <primary>场地 %arena%%heated%"
     kill: "<muted>[<highlight>霜冻决斗<muted>]<primary> %killer% <accent>→<primary> %victim%"
     respawn-title: "<highlight><bold>重新出发</bold>"
-    respawn-subtitle: "<primary>失温重生，获得短暂保温保护"
+    respawn-after-kill: "<primary>被 %arg1% <primary>击败 <muted>• <highlight>保温 %arg2% 秒"
+    respawn-after-fall: "<primary>失温倒下 <muted>• <highlight>保温 %arg1% 秒"
     boss-bar: "<highlight>霜冻决斗 <muted>•<primary> 剩余 <accent>%time%"
     end-title: "<highlight><bold>本轮结束</bold>"
     end-subtitle: "<muted>Round Complete"
@@ -2842,9 +2843,6 @@ games:
     no-safe-spawn: "场地没有安全重生点"
     inventory-full: "<highlight>已有道具，用掉后才能领取补给"
     environment-death: "<muted>[<highlight>霜冻决斗<muted>]<info> %arg1% <primary>失温倒下"
-    death-title: "<danger><bold>已被淘汰</bold>"
-    death-sub-killer: "<primary>被 %arg1% <primary>击败 <muted>• <highlight>即将重生"
-    death-sub-env: "<primary>失温倒下 <muted>• <highlight>即将重生"
     ground-only: "<accent>该道具需站在地面上放置"
     axe-charge: "<accent>冰镐需蓄满攻击条再挥击"
 
@@ -3679,6 +3677,7 @@ logs:
         roster-tag: "参赛"
         invalid-roster: "霜冻决斗需要2–16支队伍，每队需要1–4人"
         preparation-tag: "准备"
+        respawn-deferred: "未能安全回场，等待重试"
       round:
         invalid-arenas: "霜冻子场地编号须为 1–4 且不重复"
         invalid-team-count-or-round: "需要 2–16 支队伍，轮次须为 1–4"

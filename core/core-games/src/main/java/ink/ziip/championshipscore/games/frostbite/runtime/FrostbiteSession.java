@@ -265,27 +265,31 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                 .toList();
     }
 
-    private final Map<UUID, Integer> pendingRespawns = new HashMap<>();
-    private static final int DEATH_RESPAWN_TICKS = 30;
+    // Victim to killer, or null for an environmental death. Survives reconnects.
+    private final Map<UUID, UUID> pendingRespawns = new HashMap<>();
+    private final Map<UUID, Integer> ignoreLiquidsThrough = new HashMap<>();
 
     private void tickRound() {
-        if (stage() != GameStageEnum.PROGRESS || round == null) return;
+        if (stage() != GameStageEnum.PROGRESS || round == null || ending) return;
+        var expected = round;
         tick++;
         pickups.forEach(point -> point.display().tick(tick));
-        if (pendingRespawns != null && !pendingRespawns.isEmpty()) {
-            for (var entry : Map.copyOf(pendingRespawns).entrySet()) {
-                if (entry.getValue() > tick) continue;
-                respawn(entry.getKey());
+        if (tick % 10 == 0 && !pendingRespawns.isEmpty()) {
+            for (UUID id : List.copyOf(pendingRespawns.keySet())) {
+                Player p = Bukkit.getPlayer(id);
+                if (p == null || !round.active(id) || p.isDead()) continue;
+                respawn(p, pendingRespawns.get(id));
+                if (!roundRunning(expected)) return;
             }
         }
         for (UUID id : round.expired(tick)) {
             if (!isGameplayParticipant(id)) continue;
             UUID killer = round.die(id);
             handleElimination(killer, id);
+            if (!roundRunning(expected)) return;
         }
         for (UUID id : round.seats().keySet()) {
-            if (!round.active(id)) continue;
-            if (pendingRespawns != null && pendingRespawns.containsKey(id)) continue;
+            if (!round.active(id) || pendingRespawns.containsKey(id)) continue;
             Player p = Bukkit.getPlayer(id);
             if (p == null) {
                 disconnectPlayer(id);
@@ -295,9 +299,10 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             Location location = p.getLocation();
             if (!config.contains(location, arena(id))
                     || triggers.below(location, config.getArenaMin().getY() + 1)
-                    || p.isInWater()
-                    || p.isInLava()) {
+                    || (tick > ignoreLiquidsThrough.getOrDefault(id, -1)
+                            && (p.isInWater() || p.isInLava()))) {
                 handleElimination(round.die(id), id);
+                if (!roundRunning(expected)) return;
                 continue;
             }
             if (invisibleUntil.getOrDefault(id, Integer.MAX_VALUE) <= tick) reveal(p);
@@ -388,6 +393,10 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         }
     }
 
+    private boolean roundRunning(FrostbiteRound expected) {
+        return round == expected && !ending && current() && stage() == GameStageEnum.PROGRESS;
+    }
+
     void handleElimination(UUID killer, UUID victim) {
         Player victimPlayer = Bukkit.getPlayer(victim);
         Location deathLoc = victimPlayer != null ? victimPlayer.getLocation() : null;
@@ -410,25 +419,18 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         abilities().removeOwnedProps(victim);
         if (victimPlayer == null) return;
         clearCombat(victimPlayer);
-        String killerLabel =
-                killer == null
-                        ? MessageConfig.codeText("games.FrostbiteShowdown.death-sub-env")
-                        : MessageConfig.codeText(
-                                "games.FrostbiteShowdown.death-sub-killer",
-                                CoreMessages.formatPlayerName(plugin, killer));
-        victimPlayer.sendTitle(
-                LegacyText.translateColorCodes(
-                        MessageConfig.codeText("games.FrostbiteShowdown.death-title")),
-                LegacyText.translateColorCodes(killerLabel),
-                0,
-                30,
-                5);
+        var expected = round;
+        if (respawn(victimPlayer, killer) || !roundRunning(expected)) return;
+        pendingRespawns.put(victim, killer);
+        slot.log(
+                Level.WARNING,
+                MessageConfig.logText("logs.games.FrostbiteShowdown.session.respawn-deferred"),
+                victim.toString());
         Location specAt =
                 deathLoc != null && config.contains(deathLoc, arena(victim))
                         ? deathLoc
                         : spectatorSpawn();
         respawns.sideline(victimPlayer, SidelineReason.RESPAWNING, specAt);
-        if (pendingRespawns != null) pendingRespawns.put(victim, tick + DEATH_RESPAWN_TICKS);
     }
 
     private void awardKill(UUID killer, UUID victim) {
@@ -451,26 +453,43 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                         .replace("%victim%", victimName));
     }
 
-    private void respawn(UUID id) {
-        Player p = Bukkit.getPlayer(id);
-        if (p == null) return;
+    private boolean respawn(Player p, UUID killer) {
         var expected = round;
-        if (!spawn(p, true)) return;
-        if (round == expected
-                && p.getGameMode() == GameMode.ADVENTURE
-                && isGameplayParticipant(p)
-                && !slot.isManagedSpectator(p)) pendingRespawns.remove(id);
+        if (!spawn(p, true)
+                || !roundRunning(expected)
+                || !playing(p)
+                || p.getGameMode() != GameMode.ADVENTURE
+                || slot.isManagedSpectator(p)) return false;
+        UUID id = p.getUniqueId();
+        pendingRespawns.remove(id);
+        // Bukkit's liquid flags can still describe the death location until the next entity tick.
+        ignoreLiquidsThrough.put(id, tick + 1);
+        int seconds = config.games().frostbiteShowdown().rules().heatSeconds();
+        round.heat(id, tick + seconds * 20);
+        updateHeatState(p);
+        p.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 20, 0, false, false, false));
+        announceRespawn(p, killer, seconds);
+        return true;
     }
 
-    private void announceRespawn(Player p) {
+    private void announceRespawn(Player p, UUID killer, int seconds) {
+        String subtitle =
+                killer == null
+                        ? MessageConfig.codeText(
+                                "games.FrostbiteShowdown.respawn-after-fall", seconds)
+                        : MessageConfig.codeText(
+                                "games.FrostbiteShowdown.respawn-after-kill",
+                                CoreMessages.formatPlayerName(plugin, killer),
+                                seconds);
         showRespawnGlow(p.getUniqueId());
+        p.playSound(p.getLocation(), Sound.BLOCK_GLASS_BREAK, .5F, .7F);
         p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.3f, 1.35f);
         p.sendTitle(
                 LegacyText.translateColorCodes(FrostbiteMessages.FROSTBITE_RESPAWN_TITLE),
-                LegacyText.translateColorCodes(FrostbiteMessages.FROSTBITE_RESPAWN_SUBTITLE),
+                LegacyText.translateColorCodes(subtitle),
                 0,
-                20,
-                5);
+                30,
+                10);
     }
 
     /**
@@ -496,13 +515,13 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         respawnGlow.show(viewer, targets, 60L);
     }
 
-    private boolean spawn(Player p, boolean heat) {
-        return spawn(p, heat, null);
+    private boolean spawn(Player p, boolean respawn) {
+        return spawn(p, respawn, null);
     }
 
-    private boolean spawn(Player p, boolean heat, Set<org.bukkit.util.Vector> reserved) {
+    private boolean spawn(Player p, boolean respawn, Set<org.bukkit.util.Vector> reserved) {
         int a = arena(p.getUniqueId());
-        List<Location> candidates = new ArrayList<>(roundSpawns.get(a));
+        List<Location> candidates = new ArrayList<>(roundSpawns.getOrDefault(a, List.of()));
         Collections.shuffle(candidates, random);
         List<Location> enemies =
                 round.seats().keySet().stream()
@@ -529,43 +548,30 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                 selected = candidate;
             }
         }
-        if (selected == null && reserved != null && slot.hasCapacityOverride()) {
-            return spawn(p, heat);
-        }
-        if (selected == null)
+        if (selected == null) {
+            if (reserved != null && slot.hasCapacityOverride()) return spawn(p, respawn);
+            if (respawn) return false;
             throw new IllegalStateException(
                     MessageConfig.codeText("games.FrostbiteShowdown.no-safe-spawn"));
+        }
         Location destination = selected.clone();
         if (reserved != null) reserved.add(selected.toVector().toBlockVector());
+        var expected = round;
         var equipped = new java.util.concurrent.atomic.AtomicBoolean();
         respawns.restore(
                 p,
-                () -> {
-                    return teleport(p, destination);
-                },
+                () -> teleport(p, destination),
                 GameMode.ADVENTURE,
                 () -> {
-                    equipSpawn(p, heat);
+                    if (respawn && !roundRunning(expected)) return;
+                    p.setCollidable(false);
+                    p.setHealth(20);
+                    p.setFoodLevel(20);
+                    equipTeamArmor(p);
+                    if (!respawn) updateHeatState(p);
                     equipped.set(true);
                 });
         return equipped.get();
-    }
-
-    private void equipSpawn(Player p, boolean heat) {
-        if (heat) {
-            clearCombat(p);
-            abilities().removeOwnedProps(p.getUniqueId());
-        }
-        p.setCollidable(false);
-        p.setHealth(20);
-        p.setFoodLevel(20);
-        if (heat)
-            round.heat(
-                    p.getUniqueId(),
-                    tick + config.games().frostbiteShowdown().rules().heatSeconds() * 20);
-        equipTeamArmor(p);
-        updateHeatState(p);
-        if (heat) announceRespawn(p);
     }
 
     private boolean safe(Location l) {
@@ -718,6 +724,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             collisionBefore.remove(id);
         }
         abilities().removeOwnedProps(id);
+        ignoreLiquidsThrough.remove(id);
         meleeCooldown.remove(id);
         useCooldown.remove(id);
         supplyHints.clear(id);
@@ -728,7 +735,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         return round != null
                 && round.active(id)
                 && isGameplayParticipant(id)
-                && (pendingRespawns == null || !pendingRespawns.containsKey(id));
+                && !pendingRespawns.containsKey(id);
     }
 
     private void stopRuntime() {
@@ -753,7 +760,8 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
         invisibleUntil.clear();
         supplyHints.clear();
         fullPickupHintAt.clear();
-        if (pendingRespawns != null) pendingRespawns.clear();
+        pendingRespawns.clear();
+        ignoreLiquidsThrough.clear();
         if (respawnGlow != null) respawnGlow.clear();
     }
 
@@ -801,7 +809,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
             if (round.reconnect(p.getUniqueId())) {
                 collisionBefore.putIfAbsent(p.getUniqueId(), p.isCollidable());
                 p.setCollidable(false);
-                if (pendingRespawns != null && pendingRespawns.containsKey(p.getUniqueId()))
+                if (pendingRespawns.containsKey(p.getUniqueId()))
                     respawns.sideline(p, SidelineReason.RESPAWNING, spectatorSpawn());
                 else spawn(p, false);
             } else {

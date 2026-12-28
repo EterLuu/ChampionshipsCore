@@ -319,6 +319,12 @@ final class FrostbiteAbilities {
     }
 
     void removeOwnedProps(UUID id) {
+        for (var entry : Map.copyOf(area.shots).entrySet()) {
+            if (!entry.getValue().owner().equals(id)) continue;
+            area.shots.remove(entry.getKey());
+            Entity shot = Bukkit.getEntity(entry.getKey());
+            if (shot != null) shot.remove();
+        }
         for (var zone : List.copyOf(area.zones)) if (zone.owner().equals(id)) removeZone(zone);
         for (var cloud : List.copyOf(area.avalancheClouds.values()))
             if (cloud.owner().equals(id)) {

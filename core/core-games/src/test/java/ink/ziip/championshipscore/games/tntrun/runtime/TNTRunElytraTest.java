@@ -185,10 +185,11 @@ class TNTRunElytraTest {
     @Test
     void rainWarnsExactlyOnceThreeSecondsBeforeEachWave() throws Exception {
         try (var f = new Fixture(180)) {
-            f.addPlayer(true);
+            Person player = f.addPlayer(true);
             f.start();
             f.advance(159);
             assertEquals(List.of(57, 117, 157), f.rainWarnings);
+            assertEquals(3, Collections.frequency(player.sounds, Sound.BLOCK_NOTE_BLOCK_BELL));
         }
     }
 
@@ -330,6 +331,7 @@ class TNTRunElytraTest {
     private static final class Person {
         final UUID id;
         final Player player;
+        final List<Sound> sounds = new ArrayList<>();
         final ItemStack[] items = new ItemStack[41], crafting = new ItemStack[5];
         ItemStack cursor = new Stack(Material.ELYTRA);
         GameMode mode = GameMode.ADVENTURE;
@@ -358,6 +360,12 @@ class TNTRunElytraTest {
                                     switch (m.getName()) {
                                         case "getUniqueId" -> id;
                                         case "getGameMode" -> mode;
+                                        case "isDead" -> false;
+                                        case "getLocation" -> new Location(null, 0, 64, 0);
+                                        case "playSound" -> {
+                                            sounds.add((Sound) a[1]);
+                                            yield null;
+                                        }
                                         case "getInventory" -> {
                                             inventoryReads++;
                                             yield inventory;
