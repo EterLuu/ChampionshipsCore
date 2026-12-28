@@ -265,7 +265,8 @@ public final class RiptideIntroductionSession implements AutoCloseable {
                                     });
             labels.add(display);
         }
-        // Mechanic volumes are rebuilt too: a crash may have saved a facade or closed rhythm gate.
+        // Mechanic volumes are rebuilt too: a crash may have saved a hidden building or rhythm
+        // gate.
         for (var level : RiptideIntroductionLesson.plan().levels())
             for (int f = level.step() - level.extent(); f <= level.step() + level.extent(); f++)
                 for (int x = -7; x <= 7; x++)

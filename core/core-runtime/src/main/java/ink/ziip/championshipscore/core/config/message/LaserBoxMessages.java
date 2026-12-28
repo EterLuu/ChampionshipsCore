@@ -72,9 +72,6 @@ public final class LaserBoxMessages {
     @ConfigOption(path = "games.LaserBox.reload", nullable = true)
     public static String LASER_BOX_RELOAD;
 
-    @ConfigOption(path = "games.LaserBox.reload-complete", nullable = true)
-    public static String LASER_BOX_RELOAD_COMPLETE;
-
     @ConfigOption(path = "games.LaserBox.ammo-item", nullable = true)
     public static String LASER_BOX_AMMO_ITEM;
 

@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.core.game.instance;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 import ink.ziip.championshipscore.shared.presentation.RuleIntroductionTimeline;
@@ -154,6 +155,10 @@ final class GamePreparation {
                                                 "%game_en%",
                                                 instance.getGameTypeEnum().englishName())),
                                 100);
+            } else {
+                List<String> scoring = instance.getScoringSummary();
+                if (scoring != null && !scoring.isEmpty())
+                    instance.audience().message(CoreMessages.getMessage(scoring));
             }
             schedule(run, () -> tickIntroduction(run, rules, interactive, onComplete));
         } catch (Throwable error) {
@@ -259,7 +264,7 @@ final class GamePreparation {
                                 instance.getFinalCountdownTitle(run.remaining),
                                 instance.getFinalCountdownSubtitle(gameTitle, run.remaining),
                                 null,
-                                start == null
+                                start == null || run.remaining > SoundCueProfile.COUNTDOWN_BEEPS
                                         ? null
                                         : () -> instance.audience().countdownNote(run.remaining),
                                 () -> currentCountdown(run));

@@ -273,7 +273,8 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
                                 }
                                 if (config.getTimer() >= 90 && timer == DINE_IN_CLOSING_SECONDS) {
                                     audience.actionBar(FeastKitchen.text("last-call"));
-                                    audience.participantSound(Sound.BLOCK_BELL_USE, 0.65f, 1.25f);
+                                    audience.participantSound(
+                                            Sound.BLOCK_NOTE_BLOCK_COW_BELL, 0.5f, 1f);
                                 }
                                 int elapsed = config.getTimer() - timer;
                                 int percent = pace.percent(elapsed);
@@ -287,8 +288,6 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
                                 if (percent > flowPercent) {
                                     flowPercent = percent;
                                     nextArrival = Math.min(nextArrival, pace.interval(elapsed));
-                                    if (!rush)
-                                        audience.actionBar(FeastKitchen.text("flow-up", percent));
                                 }
                                 String formattedTime =
                                         ink.ziip.championshipscore.core.presentation.text

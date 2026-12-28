@@ -51,9 +51,6 @@ public final class ParkourWarriorMessages {
     @ConfigOption(path = "games.ParkourWarrior.kits.back-tool")
     public static String PARKOUR_WARRIOR_KITS_BACK_TOOL_NAME;
 
-    @ConfigOption(path = "games.ParkourWarrior.start-sudden-death")
-    public static String PARKOUR_WARRIOR_START_SUDDEN_DEATH;
-
     @ConfigOption(path = "games.ParkourWarrior.start-sudden-death-title", nullable = true)
     public static String PARKOUR_WARRIOR_START_SUDDEN_DEATH_TITLE;
 

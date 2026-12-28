@@ -96,7 +96,6 @@ final class SulfurScoreDisplay {
                     penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE)
                             + MessageConfig.codeText("games.SulfurSoccer.penalty-separator")
                             + getStateText();
-            area.slot().audience().actionBar(bar);
             if (Bukkit.getServer() != null) {
                 timerBar.show(
                         bar,
@@ -118,7 +117,9 @@ final class SulfurScoreDisplay {
                                         "%time%", warmupTime())
                                 : SulfurSoccerMessages.SULFUR_SOCCER_SCORE;
         String rendered = scoreText(text);
-        area.slot().audience().actionBar(rendered);
+        // The boss bar already carries the score in open play; leave the action bar to players.
+        if (area.paused || area.isWarmingUp() || area.stage() != GameStageEnum.PROGRESS)
+            area.slot().audience().actionBar(rendered);
         if (Bukkit.getServer() == null) return;
         if (area.isWarmingUp()) {
             timerBar.show(

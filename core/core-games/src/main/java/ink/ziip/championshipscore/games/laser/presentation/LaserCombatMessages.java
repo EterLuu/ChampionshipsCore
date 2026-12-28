@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.laser.presentation;
 
 import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -95,16 +94,6 @@ public final class LaserCombatMessages {
                 0,
                 20,
                 5);
-    }
-
-    public static void showReloadComplete(Player player, LaserGun gun) {
-        CoreMessages.pushToast(
-                player,
-                "reload",
-                LegacyText.component(
-                        MessageTemplate.render(
-                                LaserGunItems.text(LaserBoxMessages.LASER_BOX_RELOAD_COMPLETE),
-                                Map.of("%gun%", LaserGunItems.gunName(gun)))));
     }
 
     public static Component itemHint(String type, Component heldName) {

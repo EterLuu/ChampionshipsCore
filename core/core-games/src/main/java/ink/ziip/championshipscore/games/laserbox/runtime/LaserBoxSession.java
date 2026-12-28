@@ -17,7 +17,6 @@ import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.presentation.LaserCombatMessages;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunMenu;
-import ink.ziip.championshipscore.games.laser.presentation.LaserKillFeedback;
 import ink.ziip.championshipscore.games.laser.presentation.LaserNameTags;
 import ink.ziip.championshipscore.games.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
@@ -425,7 +424,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         loadout.syncMovementSpeed(player);
         if (protect && round != null) {
             if (!isIntroductionCombat()) syncChestplate(player);
-            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.35F);
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.3F, 1.35F);
             LaserCombatMessages.showRespawned(player);
         }
     }
@@ -483,7 +482,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                     strikes.add(
                             new Strike(
                                     enemy.getLocation().clone(), id, right(id), round.tick() + 15));
-                    enemy.playSound(enemy.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1, 2);
+                    enemy.playSound(enemy.getLocation(), Sound.ENTITY_TNT_PRIMED, .8F, 1.2F);
                 }
                 strikeCooldown = round.tick() + 15;
                 player.setCooldown(held.getType(), 15);
@@ -547,8 +546,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
 
     boolean owns(Entity entity) {
         return grenades.containsKey(entity.getUniqueId())
-                || (supplies != null && supplies.owns(entity))
-                || LaserKillFeedback.isKillFirework(entity, itemKey);
+                || (supplies != null && supplies.owns(entity));
     }
 
     void pickup(Player player, Item item, int remaining) {
@@ -647,7 +645,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
             int remaining = round.respawnRemaining(id);
             if (remaining > 0 && remaining % 20 == 0 && remaining <= 60) {
                 LaserCombatMessages.showRespawn(player, remaining);
-                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.20F, 1.2F);
+                SoundCueProfile.timer().play(player);
             }
         } else if (teaching && introductionRun.needsSpawn(player)) {
             spawnPlayer(player, false);
@@ -666,7 +664,6 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
             player.setCooldown(reloadingGun.material(), 0);
             loadout.syncAmmoItem(player, reloadingGun);
             playReloadCompleteSound(player);
-            LaserCombatMessages.showReloadComplete(player, reloadingGun);
         } else if (reloadingGun != null && reloadingGun == gun && round.tick() % 10 == 0)
             combat.startReload(player, reloadingGun);
         if (!teaching) syncChestplate(player);

@@ -109,6 +109,7 @@ final class DodgeboltPlatform implements AutoCloseable {
         shrinkWarningSeconds = 3;
         shrinkWarningVisible = false;
         sendShrinkWarningActionBar(shrinkWarningSeconds);
+        area.slot().audience().participantSound(Sound.BLOCK_ANVIL_USE, 0.45F, 1.0F);
         shrinkTask =
                 tasks.get()
                         .repeat(
@@ -197,7 +198,6 @@ final class DodgeboltPlatform implements AutoCloseable {
                 .actionBar(
                         DodgeboltMessages.DODGEBOLT_SHRINK_WARNING.replace(
                                 "%time%", String.valueOf(seconds)));
-        area.slot().audience().participantSound(Sound.BLOCK_ANVIL_USE, 0.9F, 1.0F);
     }
 
     private void completeShrinkWarning() {
@@ -232,8 +232,9 @@ final class DodgeboltPlatform implements AutoCloseable {
                                 "%max%",
                                 String.valueOf(area.slot().getGameConfig().getMaxShrinkLevels()));
         area.slot().audience().actionBar(text);
-        area.slot().audience().message(text);
-        area.slot().audience().participantSound(Sound.BLOCK_ANVIL_USE, 1.0F, 0.8F);
+        // A queued shrink warns again in this same tick with its own cue.
+        if (shrinkQueue.isEmpty())
+            area.slot().audience().participantSound(Sound.BLOCK_ANVIL_LAND, 0.25F, 0.8F);
         area.updateScoreBar();
         if (shrinkQueue.isEmpty()
                 || shrinkLevel >= area.slot().getGameConfig().getMaxShrinkLevels()) {

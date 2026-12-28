@@ -124,7 +124,6 @@ final class FeastDeliveryDesk implements AutoCloseable {
             if (first != null && filled(first)) delivery.approachEarly(walkSeconds);
         } else if (complete() && delivery.approachEarly(walkSeconds)) {
             restaurant.teamActionBar(FeastKitchen.text("delivery-hurried", delivery.countdown()));
-            restaurant.teamSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1.8f);
         }
         if (delivery.phase() == FeastDelivery.Phase.DISPATCHED
                 && rider == null
@@ -321,12 +320,12 @@ final class FeastDeliveryDesk implements AutoCloseable {
         creditPreppers(batch);
         clearSlots();
         delivered += batch.size();
-        restaurant.onDeliveryBatchCompleted();
         restaurant.award(points);
         if (!slots.isEmpty() && batch.getFirst().slot() < slots.size()) {
             restaurant.orderDone(
                     points, slots.get(batch.getFirst().slot()).getLocation().add(.5, 0, .5));
         }
+        restaurant.onDeliveryBatchCompleted();
     }
 
     private void returnClueSurpluses(List<FeastDelivery.Order> settled) {
@@ -367,7 +366,6 @@ final class FeastDeliveryDesk implements AutoCloseable {
                 restaurant.teamActionBar(
                         FeastKitchen.text(
                                 "delivery-partial", ready.size(), salvagePoints, missedCount));
-                restaurant.teamSound(Sound.BLOCK_NOTE_BLOCK_CHIME, 0.95f);
                 if (rider != null) rider.leave(true);
                 return;
             }

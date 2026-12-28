@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.games.laser.presentation.LaserKillFeedback;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponState;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
-import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -147,9 +146,6 @@ final class ShowdownCombat {
         Location deathLoc = victim.getLocation();
         if (deathLoc != null && deathLoc.getWorld() != null) {
             deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.7F, 1.0F);
-            if (region == LaserGun.HitRegion.HEAD) {
-                victim.playSound(deathLoc, Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.7F, 0.95F);
-            }
             deathLoc.getWorld()
                     .spawnParticle(
                             Particle.CLOUD,
@@ -180,19 +176,12 @@ final class ShowdownCombat {
             LaserKillFeedback.burst(
                     victim,
                     TeamColors.fromHex(killerTeam.getColorCode()),
-                    area.laserItemKey,
                     region == LaserGun.HitRegion.HEAD);
         int kills = area.scores.elimination(attacker.getUniqueId(), killerTeam);
+        CoreMessages.killCue(attacker);
         area.addPlayerPoints(
                 attacker.getUniqueId(),
                 area.slot().getGameConfig().games().laserShowdown().scoring().kill());
-        long feedbackGeneration = area.slot().captureGameGeneration();
-        UUID attackerId = attacker.getUniqueId();
-        LaserKillFeedback.play(
-                attacker,
-                kills,
-                plugin,
-                () -> isKillFeedbackCurrent(feedbackGeneration, attackerId));
         area.slot()
                 .audience()
                 .message(
@@ -204,14 +193,6 @@ final class ShowdownCombat {
                                 LaserGunItems.gunName(weapon)));
         if (reachedKillTarget(kills, area.getTeamScore(attackerTeam))) area.finishBout();
         return true;
-    }
-
-    boolean isKillFeedbackCurrent(long generation, UUID player) {
-        GameStageEnum stage = area.stage();
-        return area.slot().captureGameGeneration() == generation
-                && !area.slot().isDisposed()
-                && (stage == GameStageEnum.PROGRESS || stage == GameStageEnum.END)
-                && area.participants().contains(player);
     }
 
     boolean reachedKillTarget(int individualKills, int teamKills) {
@@ -232,6 +213,5 @@ final class ShowdownCombat {
         World world = player.getWorld();
         if (world != null)
             world.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.28F, 1.05F);
-        LaserCombatMessages.showReloadComplete(player, gun);
     }
 }

@@ -18,7 +18,6 @@ import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
@@ -478,7 +477,6 @@ public class ScheduleManager extends BaseManager {
             return;
         }
 
-        CoreMessages.playSoundToAllPlayers(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1, 1F);
         plugin.getRankManager().broadcastFinalRankings(gameType);
     }
 

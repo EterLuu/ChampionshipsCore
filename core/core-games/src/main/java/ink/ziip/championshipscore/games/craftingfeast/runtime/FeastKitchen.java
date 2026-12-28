@@ -198,7 +198,7 @@ final class FeastKitchen {
         int requested = stack.getAmount();
         var leftover = player.getInventory().addItem(stack);
         if (!leftover.isEmpty()) {
-            tell(player, "full");
+            actionBar(player, "full");
             int remaining = leftover.values().stream().mapToInt(ItemStack::getAmount).sum();
             return remaining < requested;
         }

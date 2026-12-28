@@ -346,9 +346,10 @@ final class RobotSampling {
                             player.getLocation(),
                             Sound.BLOCK_NOTE_BLOCK_CHIME,
                             SoundCategory.PLAYERS,
-                            0.8f,
-                            1.0f + 0.15f * reached);
-                    RobotSession.tell(player, "checkpoint");
+                            0.3f,
+                            1.2f);
+                    CoreMessages.sendActionBar(
+                            player, LegacyText.component(RobotSession.text("checkpoint")));
                 }
                 if (track.atFinish(x, y, z) && lane.run().arrive(slot, tick)) {
                     if (lane.run().room() != Room.WAREHOUSE)

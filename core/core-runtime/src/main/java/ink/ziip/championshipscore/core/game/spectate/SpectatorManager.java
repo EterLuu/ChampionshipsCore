@@ -13,7 +13,6 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.gui.PlayerListMenuConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
-import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
@@ -266,19 +265,17 @@ public final class SpectatorManager extends BaseManager implements Listener {
         prepareParticipant(player, area);
         if (!applyPresentation(player)) return;
         if (newlyEntered) {
+            // Titles belong to the game: a finish place or elimination must stay readable.
             var points = area.getPlayerPointsSnapshot().getOrDefault(uuid, 0d);
-            player.showTitle(
-                    net.kyori.adventure.title.Title.title(
-                            Component.empty(),
-                            ComponentTemplates.render(
-                                    MessageConfig.codeText("spectator.onboard-participant"),
-                                    Map.of(
-                                            "%points%",
-                                            Component.text(LegacyText.formatPoints(points)))),
-                            net.kyori.adventure.title.Title.Times.times(
-                                    java.time.Duration.ofMillis(150),
-                                    java.time.Duration.ofMillis(2250),
-                                    java.time.Duration.ofMillis(250))));
+            if (points > 0)
+                CoreMessages.pushToast(
+                        player,
+                        "spectator-onboard",
+                        ComponentTemplates.render(
+                                MessageConfig.codeText("spectator.onboard-participant"),
+                                Map.of(
+                                        "%points%",
+                                        Component.text(LegacyText.formatPoints(points)))));
         }
         if (destination != null) teleportManaged(player, area, destination, ignored -> {});
     }
@@ -1415,6 +1412,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 MessageConfig.codeText("spectator.focus-status"), Map.of("%focus%", label));
     }
 
+    /** Tells focused viewers about an award; its recipients already have their own feedback. */
     public void notifyScore(ArenaSlot<?> area, ChampionshipTeam team, UUID earner, double points) {
         var match = area.activeSession();
         if (match == null) return;
@@ -1423,6 +1421,8 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 area,
                 focus -> team.equals(focus.team()) || (arena >= 0 && arena == focus.arena()),
                 viewer -> {
+                    UUID id = viewer.getUniqueId();
+                    if (earner == null ? team.getMembers().contains(id) : earner.equals(id)) return;
                     CoreMessages.pushToast(
                             viewer,
                             "spectator-score",
@@ -1433,7 +1433,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                             LegacyText.legacyComponent(team.getColoredName()),
                                             "%points%",
                                             Component.text(LegacyText.formatPoints(points)))));
-                    SoundCueProfile.spectatorScore().play(viewer);
+                    CoreMessages.spectatorScoreCues(id).forEach(cue -> cue.play(viewer));
                 });
     }
 

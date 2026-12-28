@@ -138,7 +138,6 @@ final class FrostbiteAbilities {
             }
             case MYSTERY -> {
                 giveRandom(p, FrostbiteItem.MYSTERY);
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 1.4f);
             }
             case BEACON, FROST_TRAP -> {
                 createZone(

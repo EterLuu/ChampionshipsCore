@@ -33,9 +33,6 @@ public final class AceRaceMessages {
     @ConfigOption(path = "games.AceRace.received-dolphins-grace")
     public static String ACE_RACE_RECEIVED_DOLPHINS_GRACE;
 
-    @ConfigOption(path = "games.AceRace.lap-completed")
-    public static String ACE_RACE_LAP_COMPLETED;
-
     @ConfigOption(path = "games.AceRace.finished")
     public static String ACE_RACE_FINISHED;
 

@@ -122,7 +122,7 @@ flowchart TD
 4. `GamePreload.begin()` 等待 `worldReadiness()`，复核请求、原局和阶段。场地执行挂载及世界需求钩子，再经 `prepareMountedRun()` 调用 `session.worldsReady()`。先 `onWorldsReady()`，再用 `createVenue()` 固定本局几何。`ArenaChunkPreloader` 按 `session.preloadLocations()` 预热，重叠票据引用计数。整批启动还要等共同放行。
 5. `prepareAfterPreload()` 显式解除本轮在线选手的托管旁观并关闭飞行，重置选手状态后由 `startGamePreparation()` 转入 `PREPARATION`，调用 `session.prepareArena()`。复核阶段和代次后进入可选介绍。`GamePreparation` 管理规则展示与跳过，实际介绍开始和停止时回调 `onIntroductionStarted()`、`onIntroductionStopped()`。交互教学可委托 `LaserBoxIntroductionSession`、`RiptideIntroductionSession` 或 `FeastLesson`，不另开一局。
 6. `startFormalPreparation()` → `session.prepare()` → `flow.prepare(session)` → `prepareBout(0)`。标准路径用 `countdownToBout(index, seconds)` 委托 `startFinalCountdown`，进入 `COUNTDOWN`，转到 `PROGRESS` 后调用 `onProgress(index)`。自定义准备可先选人、布置或传送，再传入自己的开赛回调。准备失败按无成绩中止处理。
-7. 首次入场没有完成介绍、没有独立准备时钟或热身时，正数开赛倒计时默认至少 17 秒。剩余 17 至 6 秒仅显示准备计时条，剩余 5 秒时撤下计时条、启动 TGTTOS 起点方块消失并逐秒显示标题与提示音。局内重开沿用玩法时长，龙蛋狂欢后续分局等待龙就绪后倒计时 15 秒。
+7. 首次入场没有完成介绍、没有独立准备时钟或热身时，正数开赛倒计时默认至少 17 秒。剩余 17 至 6 秒仅显示准备计时条，剩余 5 秒时撤下计时条、启动 TGTTOS 起点方块消失并逐秒显示标题。提示音只在最后 3 秒响起，三声音高一致，开赛瞬间再响一声高八度。局内重开沿用玩法时长，龙蛋狂欢后续分局等待龙就绪后倒计时 15 秒。
 
 ### 先传送后设模式
 

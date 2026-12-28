@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.parkourtag.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 
@@ -51,6 +52,15 @@ class ParkourTagEliminationTest {
         assertEquals(List.of(right), match.updateTeamSurviveTimes(12));
         assertTrue(match.updateTeamSurviveTimes(59).isEmpty());
         assertEquals(12, match.getRightTeamSurviveTime());
+    }
+
+    @Test
+    void caughtRunnersDoNotReceiveTheSharedEnderEyeFeedback() {
+        var session = mock(ParkourTagSession.class, CALLS_REAL_METHODS);
+        var caught = mock(org.bukkit.entity.Player.class);
+        doReturn(false).when(session).isGameplayParticipant(caught);
+        session.showEnderEye(List.of(caught));
+        verifyNoInteractions(caught);
     }
 
     @Test

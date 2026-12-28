@@ -105,7 +105,7 @@ class ParkourWarriorMovementTest {
     }
 
     @Test
-    void mainCheckpointAdvancesOnceAndUsesOneMessageForRunnerAndAudience() throws Exception {
+    void mainCheckpointAdvancesOnceAndAudienceOnlyHearsItsCompletion() throws Exception {
         try (var f = new Fixture(directory)) {
             f.move(0);
             f.move(0);
@@ -118,12 +118,12 @@ class ParkourWarriorMovementTest {
             f.move(2);
             assertEquals(1, f.area.getPlayerProgress(f.runner.id).completedMain());
             assertEquals(2, f.area.getPlayerProgress(f.runner.id).mainSections());
-            assertEquals(f.runner.messages, f.slot.messages);
-            assertEquals(4, f.runner.messages.size());
+            assertEquals(2, f.runner.messages.size());
+            assertEquals(List.of(f.runner.messages.getLast()), f.slot.messages);
             assertTrue(
                     f.runner.messages.stream()
                             .allMatch(message -> message.contains("runner%checkpoint%")));
-            assertEquals(List.of(false, false, false, true), f.area.soundEvents);
+            assertEquals(List.of(false, false, true), f.area.soundEvents);
             assertEquals(0, f.runner.teleports.size());
             assertEquals(0, f.slot.ends);
         }

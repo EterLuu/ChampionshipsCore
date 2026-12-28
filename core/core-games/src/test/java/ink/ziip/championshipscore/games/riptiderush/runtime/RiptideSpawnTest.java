@@ -4,8 +4,11 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.game.framework.RespawnAndSpectateTrait;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -43,6 +46,8 @@ class RiptideSpawnTest {
         set(games, "spectatorManager", new SpectatorManager(plugin, games));
         set(area, "respawns", new RespawnAndSpectateTrait(area.slot(), plugin));
         InstanceFixture.stage(area.slot(), GameStageEnum.PREPARATION);
+        set(plugin, "teamManager", mock(TeamManager.class));
+        var disguised = new HashSet<UUID>();
         var config = RiptideTestFixtures.config();
         var g = config.resolveGeometry();
         var players = new LinkedHashMap<UUID, Player>();
@@ -146,7 +151,14 @@ class RiptideSpawnTest {
                             if (method.getName().equals("getPlayer")) return online.get(args[0]);
                             throw new AssertionError(method.getName());
                         }));
-        try {
+        try (var disguise = mockStatic(RiptideDisguise.class)) {
+            disguise.when(() -> RiptideDisguise.wear(any(), any(), any()))
+                    .thenAnswer(
+                            call -> {
+                                Player worn = call.getArgument(0);
+                                disguised.add(worn.getUniqueId());
+                                return null;
+                            });
             var assign = RiptideRushSession.class.getDeclaredMethod("assignAndTeleportSpawns");
             assign.setAccessible(true);
             assign.invoke(area);
@@ -161,6 +173,7 @@ class RiptideSpawnTest {
             assign.invoke(area);
             assertEquals(expected, targets, "Roster iteration order must not change assignments");
             assertEquals(targets, spawns);
+            assertEquals(players.keySet(), disguised);
             assertEquals(
                     original,
                     saved,

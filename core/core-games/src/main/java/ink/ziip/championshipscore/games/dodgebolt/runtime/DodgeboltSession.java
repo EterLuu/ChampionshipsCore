@@ -233,8 +233,8 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
                         "games.Dodgebolt.arrow-taken", Map.of("player", player.getName()));
         for (var member :
                 (side == DodgeboltSide.RIGHT ? rightTeam() : leftTeam()).getOnlinePlayers())
-            if (contains(member.getUniqueId())) CoreMessages.pushToast(member, "arrow", pill);
-        player.playSound(player.getLocation(), "minecraft:entity.item.pickup", .20f, 1.25f);
+            if (member != player && contains(member.getUniqueId()))
+                CoreMessages.pushToast(member, "arrow", pill);
     }
 
     void clearDroppedTokens() {
@@ -339,7 +339,6 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
                                 ? DodgeboltMessages.DODGEBOLT_HIT
                                 : DodgeboltMessages.DODGEBOLT_ELIMINATED)
                         .replace("%player%", CoreMessages.formatPlayerName(plugin, player)));
-        audience.participantSound(Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.9F, 1.2F);
 
         if (roundWon()) {
             finishRound(
@@ -529,9 +528,6 @@ public final class DodgeboltSession extends PairedMatchSession<DodgeboltConfig> 
     protected void publishResult() {
         if (champion != null) {
             timerBar.clear();
-            audience.actionBar(
-                    ink.ziip.championshipscore.core.config.message.GameMessages.GAME_END_ACTION_BAR
-                            .replace("%game%", slot.getGameTypeEnum().toString()));
             celebration.show(this, roundTasks(), champion, rightWins, leftWins);
         } else {
             CoreMessages.sendMessageToAllPlayers(DodgeboltMessages.DODGEBOLT_STOPPED);

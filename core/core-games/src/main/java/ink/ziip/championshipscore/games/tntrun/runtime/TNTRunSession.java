@@ -16,6 +16,7 @@ import ink.ziip.championshipscore.core.util.Enchants;
 import ink.ziip.championshipscore.games.tntrun.config.TNTRunConfig;
 import ink.ziip.championshipscore.games.tntrun.geometry.TNTRunRainPattern;
 import ink.ziip.championshipscore.games.tntrun.presentation.TNTRunSidebar;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -282,12 +283,10 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                     TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_WARNING.replace(
                             "%time%", String.valueOf(remaining));
             audience.message(warning);
-            playCue(() -> Sound.BLOCK_NOTE_BLOCK_PLING, 0.65F, 1.1F);
+            playCue(() -> Sound.BLOCK_NOTE_BLOCK_PLING, 0.35F, 1.1F);
             return null;
         } else if (remaining > 0 && remaining <= EVENT_WARNING_SECONDS) {
-            if (remaining <= 5) {
-                playCue(() -> Sound.BLOCK_NOTE_BLOCK_HAT, 0.5F, remaining <= 3 ? 1.35F : 1.05F);
-            }
+            if (remaining <= SoundCueProfile.COUNTDOWN_BEEPS) audience.timerNote();
             return TNTRunMessages.TNT_RUN_ELYTRA_REMOVAL_COUNT_DOWN.replace(
                     "%time%", String.valueOf(remaining));
         } else if (remaining == 0) {
@@ -303,8 +302,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                 }
                 if (player.isGliding()) player.setGliding(false);
             }
-            audience.message(TNTRunMessages.TNT_RUN_ELYTRA_REMOVED);
-            playCue(() -> Sound.ENTITY_ITEM_BREAK, 0.9F, 0.9F);
+            playCue(() -> Sound.ENTITY_ITEM_BREAK, 0.4F, 0.9F);
             return TNTRunMessages.TNT_RUN_ELYTRA_REMOVED;
         }
         return null;

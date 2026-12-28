@@ -10,7 +10,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Disables client-predicted pushing without replacing players' native team identities. */
+/**
+ * Disables client-predicted pushing and the translucent view of invisible teammates without
+ * replacing players' native team identities.
+ */
 final class RiptideTeamCollisions implements AutoCloseable {
     private final Map<UUID, Team> playerTeams = new HashMap<>();
     private final Map<Team, OriginalRule> originalRules = new HashMap<>();
@@ -24,9 +27,11 @@ final class RiptideTeamCollisions implements AutoCloseable {
 
         playerTeams.put(player.getUniqueId(), team);
         Team.OptionStatus rule = team.getOption(Team.Option.COLLISION_RULE);
-        originalRules.putIfAbsent(team, new OriginalRule(scoreboard, team.getName(), rule));
+        boolean ghosts = team.canSeeFriendlyInvisibles();
+        originalRules.putIfAbsent(team, new OriginalRule(scoreboard, team.getName(), rule, ghosts));
         if (rule != Team.OptionStatus.NEVER)
             team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
+        if (ghosts) team.setCanSeeFriendlyInvisibles(false);
     }
 
     void restore(UUID playerId) {
@@ -38,9 +43,10 @@ final class RiptideTeamCollisions implements AutoCloseable {
         OriginalRule original = originalRules.remove(team);
         if (original == null) return;
         // An old arena must not mutate a replacement team or a later collision policy.
-        if (team.equals(original.scoreboard().getTeam(original.name()))
-                && team.getOption(Team.Option.COLLISION_RULE) == Team.OptionStatus.NEVER)
+        if (!team.equals(original.scoreboard().getTeam(original.name()))) return;
+        if (team.getOption(Team.Option.COLLISION_RULE) == Team.OptionStatus.NEVER)
             team.setOption(Team.Option.COLLISION_RULE, original.rule());
+        if (original.ghosts()) team.setCanSeeFriendlyInvisibles(true);
     }
 
     @Override
@@ -49,5 +55,6 @@ final class RiptideTeamCollisions implements AutoCloseable {
         for (Team team : new ArrayList<>(originalRules.keySet())) restoreIfUnused(team);
     }
 
-    private record OriginalRule(Scoreboard scoreboard, String name, Team.OptionStatus rule) {}
+    private record OriginalRule(
+            Scoreboard scoreboard, String name, Team.OptionStatus rule, boolean ghosts) {}
 }

@@ -438,6 +438,7 @@ final class PurpleArenaRun {
         corruption.tick(now, groups);
     }
 
+    /** One heartbeat whose tempo tells a blinded player how close a holder is. */
     private void tickInkProximityPulse(Map<Integer, List<Player>> groups) {
         if (inkBlinded.isEmpty()) return;
         for (UUID victimId : List.copyOf(inkBlinded.keySet())) {
@@ -463,17 +464,12 @@ final class PurpleArenaRun {
             }
             if (closestSq <= 64.0) {
                 victim.playSound(victim, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 0.95f, 0.75f);
-                victim.playSound(victim, Sound.BLOCK_CONDUIT_ATTACK_TARGET, 0.75f, 1.35f);
-                victim.playSound(victim, Sound.ENTITY_COD_FLOP, 0.8f, 1.2f);
                 nextInkPulse.put(victimId, now + 10);
             } else if (closestSq <= 256.0) {
                 victim.playSound(victim, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 0.75f, 0.6f);
-                victim.playSound(victim, Sound.BLOCK_CONDUIT_AMBIENT_SHORT, 0.75f, 1.15f);
-                victim.playSound(victim, Sound.ENTITY_COD_FLOP, 0.45f, 0.95f);
                 nextInkPulse.put(victimId, now + 18);
             } else if (closestSq <= 676.0) {
-                victim.playSound(victim, Sound.BLOCK_CONDUIT_AMBIENT_SHORT, 0.55f, 0.9f);
-                victim.playSound(victim, Sound.BLOCK_BUBBLE_COLUMN_WHIRLPOOL_AMBIENT, 0.5f, 0.85f);
+                victim.playSound(victim, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 0.5f, 0.5f);
                 nextInkPulse.put(victimId, now + 28);
             } else {
                 nextInkPulse.put(victimId, now + 20);

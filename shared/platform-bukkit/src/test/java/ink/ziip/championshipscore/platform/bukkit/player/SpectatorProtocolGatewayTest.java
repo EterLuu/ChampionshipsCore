@@ -15,8 +15,12 @@ import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.entity.EntityPositionData;
 import com.github.retrooper.packetevents.protocol.entity.data.*;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.*;
 import com.github.retrooper.packetevents.protocol.player.*;
+import com.github.retrooper.packetevents.protocol.sound.SoundCategory;
+import com.github.retrooper.packetevents.protocol.sound.Sounds;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.dimension.DimensionTypeRef;
 import com.github.retrooper.packetevents.util.Vector3d;
@@ -918,6 +922,97 @@ class SpectatorProtocolGatewayTest {
                             .allMatch(WrapperPlayServerDestroyEntities.class::isInstance));
             assertSuppressed(true);
         }
+    }
+
+    @Test
+    void discreetPlayersHearNoFootstepsAndSeeEmptyHandsWhileSpectatorsMissNothing() {
+        var participant =
+                new User(
+                        null,
+                        ConnectionState.PLAY,
+                        ClientVersion.V_26_3,
+                        new UserProfile(targetId, "target"));
+        var item = ItemStack.builder().type(ItemTypes.LEATHER_BOOTS).build();
+        try (var bukkit = mockStatic(Bukkit.class);
+                var snapshots = mockStatic(PlayerTrackingSnapshot.class)) {
+            bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(any(org.bukkit.entity.Entity.class)))
+                    .thenReturn(true);
+            var mate = player(UUID.randomUUID(), 3, org.bukkit.GameMode.ADVENTURE);
+            gateway.onJoin(new PlayerJoinEvent(mate, (Component) null));
+            snapshots
+                    .when(() -> PlayerTrackingSnapshot.hands(mate))
+                    .thenReturn(List.of(new Equipment(EquipmentSlot.MAIN_HAND, item)));
+            assertFalse(sound(participant, SoundCategory.PLAYER).isCancelled());
+            api.packets.clear();
+            gateway.setDiscreet(targetId, true);
+            assertEquals(List.of(3), resentHands(), "hands already shown must be replaced");
+            gateway.setDiscreet(targetId, true);
+            gateway.setDiscreet(viewerId, true);
+            assertEquals(List.of(), resentHands(), "nothing changed for either view");
+            for (var category : SoundCategory.values()) {
+                assertEquals(
+                        category == SoundCategory.PLAYER,
+                        sound(participant, category).isCancelled(),
+                        category.name());
+                assertFalse(sound(viewer, category).isCancelled(), "spectators hear everything");
+            }
+            var worn = worn(participant, 3, item);
+            assertTrue(worn.get(EquipmentSlot.MAIN_HAND).isEmpty());
+            assertTrue(worn.get(EquipmentSlot.OFF_HAND).isEmpty());
+            assertSame(item, worn.get(EquipmentSlot.BOOTS));
+            assertSame(item, worn(participant, 99, item).get(EquipmentSlot.MAIN_HAND), "mobs");
+            assertSame(item, worn(viewer, 2, item).get(EquipmentSlot.MAIN_HAND), "spectators");
+
+            gateway.setDiscreet(targetId, false);
+            assertEquals(List.of(3), resentHands(), "a released view shows the real hands");
+            assertFalse(sound(participant, SoundCategory.PLAYER).isCancelled());
+            assertSame(item, worn(participant, 3, item).get(EquipmentSlot.MAIN_HAND));
+        }
+    }
+
+    private List<Integer> resentHands() {
+        var ids =
+                api.packets.stream()
+                        .filter(WrapperPlayServerEntityEquipment.class::isInstance)
+                        .map(packet -> ((WrapperPlayServerEntityEquipment) packet).getEntityId())
+                        .toList();
+        api.packets.clear();
+        return ids;
+    }
+
+    private Sent sound(User receiver, SoundCategory category) {
+        var event =
+                new Sent(
+                        Server.SOUND_EFFECT,
+                        receiver,
+                        new WrapperPlayServerSoundEffect(
+                                Sounds.BLOCK_WOOD_STEP,
+                                category,
+                                new Vector3d(0, 64, 0),
+                                .15F,
+                                1F));
+        gateway.onPacketSend(event);
+        return event;
+    }
+
+    private Map<EquipmentSlot, ItemStack> worn(User receiver, int entity, ItemStack item) {
+        var event =
+                new Sent(
+                        Server.ENTITY_EQUIPMENT,
+                        receiver,
+                        new WrapperPlayServerEntityEquipment(
+                                entity,
+                                List.of(
+                                        new Equipment(EquipmentSlot.MAIN_HAND, item),
+                                        new Equipment(EquipmentSlot.OFF_HAND, item),
+                                        new Equipment(EquipmentSlot.BOOTS, item))));
+        gateway.onPacketSend(event);
+        assertFalse(event.isCancelled());
+        Map<EquipmentSlot, ItemStack> result = new HashMap<>();
+        ((WrapperPlayServerEntityEquipment) event.getLastUsedWrapper())
+                .getEquipment()
+                .forEach(piece -> result.put(piece.getSlot(), piece.getItem()));
+        return result;
     }
 
     @Test

@@ -26,6 +26,7 @@ import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponState;
 import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.games.lasershowdown.mechanics.LaserSpawnSelector;
 import ink.ziip.championshipscore.games.lasershowdown.presentation.LaserShowdownSidebar;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -513,7 +514,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     void presentRespawn(Player player) {
         givePlayerItem(player);
         syncGunSelection(player);
-        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.35F);
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.3F, 1.35F);
         LaserCombatMessages.showRespawned(player);
         if (respawnGlow == null) respawnGlow = new TimedPlayerGlow(plugin);
         respawnGlow.show(
@@ -623,7 +624,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
                 if (remaining <= 0) respawnPlayer(player);
                 else if (remaining % 20 == 0 && remaining <= 60) {
                     LaserCombatMessages.showRespawn(player, remaining);
-                    player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.35F, 1.2F);
+                    SoundCueProfile.timer().play(player);
                 }
                 continue;
             }
@@ -930,10 +931,6 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     }
 
     /** The decisive kill's four notes may finish in settlement, but never in a later run. */
-    boolean isKillFeedbackCurrent(long generation, UUID player) {
-        return combat().isKillFeedbackCurrent(generation, player);
-    }
-
     int matchDurationSeconds() {
         return slot.getRunMode() == GameRunMode.DAILY
                 ? config.games().laserShowdown().rules().dailyTimer()

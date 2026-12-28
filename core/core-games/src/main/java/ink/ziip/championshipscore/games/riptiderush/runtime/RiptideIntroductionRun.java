@@ -173,6 +173,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                 player.getInventory().clear();
                 for (var effect : player.getActivePotionEffects())
                     player.removePotionEffect(effect.getType());
+                area.disguise(player);
 
                 var run = new RiptideMathRun(geometry, mathGates, player.getLocation());
                 run.followCourse(player.getLocation());
@@ -346,7 +347,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
             area.slot().audience().message(text("shield-expired"));
             for (Player player : players)
                 if (admitted(player))
-                    player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1F, 1F);
+                    player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, .4F, 1F);
         }
         int next = RiptideDifficulty.speedStage(step / (double) geometry.totalSteps());
         if (next <= speedStage) return;
@@ -417,13 +418,12 @@ final class RiptideIntroductionRun implements AutoCloseable {
         falls.remove(uuid);
         boolean shield = shields.remove(uuid);
         player.sendMessage(LegacyText.component(text(reason)));
-        player.sendMessage(LegacyText.component(text(shield ? "shield-used" : "retry")));
         if (shield) {
             shieldNoticeUntil.put(uuid, tick + 40);
-            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1F, 1F);
+            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, .4F, 1F);
             player.sendActionBar(
                     LegacyText.component(RiptideRushMessages.RIPTIDE_RUSH_SHIELD_BROKEN));
-        }
+        } else CoreMessages.sendActionBar(player, LegacyText.component(text("retry")));
         teleport(player, respawn());
         var math = mathRuns.get(uuid);
         if (math != null) math.recoverAt(player.getLocation());

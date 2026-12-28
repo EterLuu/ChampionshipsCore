@@ -114,12 +114,13 @@ final class CodyFishPass {
                         1,
                         false,
                         false));
-        area.slot()
-                .audience()
-                .actionBar(
-                        HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GIVE_CODY_TO_PLAYER
-                                .replace("%from%", CoreMessages.formatPlayerName(plugin, from))
-                                .replace("%to%", CoreMessages.formatPlayerName(plugin, to)));
+        // The receiver gets the holder prompt, and the sidebar lists holders for everyone else.
+        String passed =
+                HotyCodyDuskyMessages.HOTY_CODY_DUSKY_GIVE_CODY_TO_PLAYER
+                        .replace("%from%", CoreMessages.formatPlayerName(plugin, from))
+                        .replace("%to%", CoreMessages.formatPlayerName(plugin, to));
+        CoreMessages.sendActionBar(from, passed);
+        area.slot().audience().spectatorActionBar(passed);
         equipFish(to, true);
         area.invalidateSidebar();
     }

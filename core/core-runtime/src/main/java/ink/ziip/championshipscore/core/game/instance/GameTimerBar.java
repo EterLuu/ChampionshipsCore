@@ -31,7 +31,7 @@ public class GameTimerBar {
                 || area.getGameStageEnum() != GameStageEnum.PROGRESS
                 || remaining == lastCueSecond) return;
         lastCueSecond = remaining;
-        if (remaining > 0 && remaining <= 5) area.audience().timerNote(remaining);
+        if (remaining > 0 && remaining <= 5) area.audience().timerNote();
     }
 
     static BarColor defaultColor(int remaining, int duration) {

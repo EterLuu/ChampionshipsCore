@@ -214,13 +214,6 @@ final class BuildMartSubmission {
             playerManager
                     .getPlayer(player.getUniqueId())
                     .sendMessage(
-                            BuildMartMessages.BUILD_MART_SUBMIT_INCOMPLETE
-                                    .replace("%blueprint%", blueprint.getDisplayName())
-                                    .replace("%matched%", String.valueOf(matched))
-                                    .replace("%total%", String.valueOf(blueprint.blockCount())));
-            playerManager
-                    .getPlayer(player.getUniqueId())
-                    .sendMessage(
                             BuildMartMessages.BUILD_MART_SUBMIT_DIFFERENCES
                                     .replace("%missing%", String.valueOf(comparison.missing()))
                                     .replace(
@@ -236,15 +229,19 @@ final class BuildMartSubmission {
                                     .replace("%blueprint%", blueprint.getDisplayName())
                                     .replace("%matched%", String.valueOf(matched))
                                     .replace("%total%", String.valueOf(blueprint.blockCount())));
-            playerManager
-                    .getPlayer(player.getUniqueId())
-                    .sendMessage(
-                            BuildMartMessages.BUILD_MART_SUBMIT_DIFFERENCES
-                                    .replace("%missing%", String.valueOf(comparison.missing()))
-                                    .replace(
-                                            "%material%",
-                                            String.valueOf(comparison.wrongMaterial()))
-                                    .replace("%state%", String.valueOf(comparison.wrongState())));
+            // Missing blocks alone are already covered by the completion count.
+            if (comparison.wrongMaterial() + comparison.wrongState() > 0)
+                playerManager
+                        .getPlayer(player.getUniqueId())
+                        .sendMessage(
+                                BuildMartMessages.BUILD_MART_SUBMIT_DIFFERENCES
+                                        .replace("%missing%", String.valueOf(comparison.missing()))
+                                        .replace(
+                                                "%material%",
+                                                String.valueOf(comparison.wrongMaterial()))
+                                        .replace(
+                                                "%state%",
+                                                String.valueOf(comparison.wrongState())));
             if (!comparison.positions().isEmpty() && buildOrigin.getWorld() != null) {
                 Particle.DustOptions marker =
                         new Particle.DustOptions(Color.fromRGB(0xFF, 0x55, 0x55), 1.0F);
@@ -302,10 +299,6 @@ final class BuildMartSubmission {
                         .replace("%stars%", String.valueOf(blueprint.getStars()))
                         .replace("%points%", String.valueOf(points));
         area.slot().audience().message(completion);
-        for (Player player : team.getOnlinePlayers()) {
-            CoreMessages.sendActionBar(player, completion);
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .24f, 1.25f);
-        }
     }
 
     void rotateGoldenBlueprint() {
@@ -316,14 +309,19 @@ final class BuildMartSubmission {
         if (announce && area.stage() != GameStageEnum.PROGRESS) return;
         area.goldenConfirmation.clear();
         area.goldenGeneration++;
-        expireCurrentGolden();
+        boolean expired = expireCurrentGolden();
 
         BuildMartBlueprint next =
                 plugin.getGameManager()
                         .manager(GameModule.BUILD_MART)
                         .getOrderPool()
                         .randomGolden(activeNormalBlueprintIds());
-        if (next == null) return;
+        if (next == null) {
+            // Otherwise the replacement's own announcement says it all.
+            if (expired)
+                area.slot().audience().message(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
+            return;
+        }
         area.currentGolden = next;
 
         for (TeamBuildState state : area.teamStates.values()) {
@@ -335,16 +333,16 @@ final class BuildMartSubmission {
         }
         if (announce) {
             area.slot().audience().message(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
-            area.slot().audience().actionBar(BuildMartMessages.BUILD_MART_GOLDEN_REFRESHED);
             area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_BELL, .24f, 1.16f);
         }
     }
 
     /**
      * Penalises unfinished golden builds: clears their zones, the team slots, and the hub display.
+     * Returns whether any team lost an unfinished order.
      */
-    private void expireCurrentGolden() {
-        if (area.currentGolden == null) return;
+    private boolean expireCurrentGolden() {
+        if (area.currentGolden == null) return false;
         boolean anyUnfinished = false;
         for (TeamBuildState state : area.teamStates.values()) {
             BuildSlot golden = state.getGoldenSlot();
@@ -360,11 +358,8 @@ final class BuildMartSubmission {
         if (display != null) {
             ReferenceBuilder.clear(area.currentGolden, display);
         }
-        if (anyUnfinished) {
-            area.slot().audience().message(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
-            area.slot().audience().actionBar(BuildMartMessages.BUILD_MART_GOLDEN_EXPIRED);
-        }
         area.currentGolden = null;
+        return anyUnfinished;
     }
 
     private void completeGoldenBuild(
@@ -394,10 +389,6 @@ final class BuildMartSubmission {
                         .replace("%blueprint%", blueprint.getDisplayName())
                         .replace("%points%", String.valueOf(points));
         area.slot().audience().message(completion);
-        for (Player player : team.getOnlinePlayers()) {
-            CoreMessages.sendActionBar(player, completion);
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .28f, 1.35f);
-        }
     }
 
     int pointsForCompletion(int stars) {

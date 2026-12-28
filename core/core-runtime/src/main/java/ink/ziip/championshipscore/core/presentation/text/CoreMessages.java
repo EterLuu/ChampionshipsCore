@@ -195,6 +195,15 @@ public final class CoreMessages {
         return SOUNDS.score(id, amount, team);
     }
 
+    /** Call before awarding the kill points, whose own sound then stays silent. */
+    public static void killCue(@org.jetbrains.annotations.Nullable Player killer) {
+        if (killer != null) SOUNDS.kill(killer.getUniqueId()).forEach(cue -> cue.play(killer));
+    }
+
+    public static List<SoundCueProfile.Cue> spectatorScoreCues(UUID id) {
+        return SOUNDS.spectatorScore(id);
+    }
+
     public static void pushScoreToast(
             Player player,
             String category,

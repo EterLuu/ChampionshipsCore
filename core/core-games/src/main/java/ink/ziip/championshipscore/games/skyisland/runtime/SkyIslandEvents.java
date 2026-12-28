@@ -327,15 +327,8 @@ public class SkyIslandEvents {
                                                         plugin, assailantUuid));
 
                         session.slot().audience().message(message);
+                        CoreMessages.killCue(Bukkit.getPlayer(assailantUuid));
                         session.addPlayerPoints(assailantUuid, session.getKillPoints());
-                        Player killerPlayer = Bukkit.getPlayer(assailantUuid);
-                        if (killerPlayer != null && killerPlayer.isOnline()) {
-                            killerPlayer.playSound(
-                                    killerPlayer.getLocation(),
-                                    Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
-                                    0.85F,
-                                    1.3F);
-                        }
 
                     } else {
 
@@ -380,13 +373,11 @@ public class SkyIslandEvents {
             }
 
             if (session.stage() == GameStageEnum.PROGRESS) {
-                session.slot()
-                        .audience()
-                        .message(
-                                session.message(SkyIslandMessages.PLAYER_CREATE_PORTAL)
-                                        .replace(
-                                                "%player%",
-                                                CoreMessages.formatPlayerName(plugin, player)));
+                CoreMessages.sendActionBar(
+                        player,
+                        session.message(SkyIslandMessages.PLAYER_CREATE_PORTAL)
+                                .replace(
+                                        "%player%", CoreMessages.formatPlayerName(plugin, player)));
             }
         }
 

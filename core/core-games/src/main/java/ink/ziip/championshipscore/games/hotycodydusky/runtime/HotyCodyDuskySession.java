@@ -550,7 +550,7 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
                 clearScatterSpeed();
                 audience.participantActionBar(
                         MessageConfig.codeText("games.HotyCodyDusky.items.scatter-ended"));
-                startWave();
+                if (startWave()) audience.countdownNote(0);
                 return;
             }
             if (wave.intermission()) {
@@ -768,8 +768,6 @@ public class HotyCodyDuskySession extends MultiTeamMatchSession<HotyCodyDuskyCon
             player.getWorld()
                     .spawnParticle(
                             Particle.SPLASH, player.getLocation().add(0, 1, 0), 30, 0.4, 0.5, 0.4);
-            player.getWorld()
-                    .playSound(player.getLocation(), Sound.ENTITY_FISHING_BOBBER_SPLASH, 1, 0.85f);
             player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_DEATH, 0.8f, 1f);
             player.sendTitle(
                     LegacyText.translateColorCodes(

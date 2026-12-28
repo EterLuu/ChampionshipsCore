@@ -241,6 +241,9 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
     }
 
     private void reconcileViewerNow(UUID viewerId) {
+        var packets = plugin.getPlayerPackets();
+        if (packets != null)
+            packets.setDiscreet(viewerId, states.getOrDefault(viewerId, DEFAULT_STATE).discreet());
         var viewer = viewerPolicy(viewerId);
         for (Player target : Bukkit.getOnlinePlayers()) {
             UUID id = target.getUniqueId();

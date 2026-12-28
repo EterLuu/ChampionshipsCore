@@ -58,7 +58,7 @@ class GamePreparationTest {
             assertEquals(1, starts.get());
             assertTrue(f.area.currentRun().hasStarted());
             assertEquals(1, f.area.startAnnouncements);
-            assertEquals(6, f.area.notes);
+            assertEquals(List.of(3, 2, 1, 0), f.area.notes);
             assertTrue(task.cancelled);
         }
     }
@@ -77,13 +77,13 @@ class GamePreparationTest {
             assertEquals("17/17", f.area.bars.getFirst());
             assertEquals("6/17", f.area.bars.getLast());
             assertTrue(f.area.titles.isEmpty());
-            assertEquals(0, f.area.notes);
+            assertTrue(f.area.notes.isEmpty());
             org.mockito.Mockito.verifyNoInteractions(blocks);
             task.tick.run();
             org.mockito.Mockito.verify(blocks).start(5);
             f.ticks(task, 4);
             assertEquals(List.of("5", "4", "3", "2", "1"), f.area.titles);
-            assertEquals(5, f.area.notes);
+            assertEquals(List.of(3, 2, 1), f.area.notes);
             assertEquals(0, starts.get());
             task.tick.run();
             assertEquals(1, starts.get());
@@ -121,7 +121,7 @@ class GamePreparationTest {
             assertNotSame(selection, actual);
             assertEquals(GameStageEnum.COUNTDOWN, f.area.getGameStageEnum());
             assertEquals(0, starts.get());
-            assertEquals(0, f.area.notes);
+            assertTrue(f.area.notes.isEmpty());
             selection.tick.run();
             assertFalse(actual.cancelled);
             f.ticks(actual, 6);
@@ -705,8 +705,8 @@ class GamePreparationTest {
                         }
 
                         @Override
-                        void countdownNote(int seconds) {
-                            area.notes++;
+                        public void countdownNote(int seconds) {
+                            area.notes.add(seconds);
                         }
 
                         @Override
@@ -805,7 +805,8 @@ class GamePreparationTest {
         final List<String> titles = new ArrayList<>();
         final List<String> sections = new ArrayList<>();
         final List<String> bars = new ArrayList<>();
-        int starts, stops, teleports, titleStay, startAnnouncements, notes, aborts, barClears;
+        final List<Integer> notes = new ArrayList<>();
+        int starts, stops, teleports, titleStay, startAnnouncements, aborts, barClears;
         boolean interactive, blocks;
         int duration = 90;
         Runnable teleportHook = () -> {},

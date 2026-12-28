@@ -22,7 +22,6 @@ public final class ConquestRound {
     public static final int TAKEOVER_TICKS = 60;
     public static final int PRODUCTION_INTERVAL_TICKS = 20;
     public static final int PREVIEW_TICKS = 160;
-    public static final int PULSE_SECONDS_STEP = 10;
 
     public static final int SOLID_FREEZE_TICKS = 24;
     public static final int FROST_CRAWL_TICKS = 56;
@@ -202,8 +201,7 @@ public final class ConquestRound {
             boolean producing,
             boolean tied,
             int claimingTeam,
-            int claimRemainingTicks,
-            int pulsedTeam) {}
+            int claimRemainingTicks) {}
 
     public record Control(int team, int rate) {}
 
@@ -218,14 +216,12 @@ public final class ConquestRound {
         int claimTeam = -1;
         int claimTicks;
         int productionTicks;
-        int ownerProductionSeconds;
 
         void reset() {
             ownerTeam = -1;
             claimTeam = -1;
             claimTicks = 0;
             productionTicks = 0;
-            ownerProductionSeconds = 0;
         }
     }
 
@@ -606,7 +602,7 @@ public final class ConquestRound {
         SiteState state = sites[point];
         if (!open(point, tick)) {
             state.reset();
-            return new SiteStatus(false, -1, 0, false, false, false, -1, 0, -1);
+            return new SiteStatus(false, -1, 0, false, false, false, -1, 0);
         }
 
         int first = 0;
@@ -629,7 +625,7 @@ public final class ConquestRound {
         int rate = siteRate(point);
         if (total == 0) {
             state.reset();
-            return new SiteStatus(true, -1, rate, false, false, false, -1, 0, -1);
+            return new SiteStatus(true, -1, rate, false, false, false, -1, 0);
         }
 
         // An owner with zero effective votes on site immediately loses residual ownership.
@@ -638,17 +634,15 @@ public final class ConquestRound {
                         || Math.max(0, effectiveVotes[state.ownerTeam]) == 0)) {
             state.ownerTeam = -1;
             state.productionTicks = 0;
-            state.ownerProductionSeconds = 0;
         }
 
         // Top tie interrupts any incomplete 60-tick takeover and pauses production.
         if (first == second) {
             state.claimTeam = -1;
             state.claimTicks = 0;
-            return new SiteStatus(true, state.ownerTeam, rate, true, false, true, -1, 0, -1);
+            return new SiteStatus(true, state.ownerTeam, rate, true, false, true, -1, 0);
         }
 
-        int pulsedTeam = -1;
         if (state.ownerTeam == leader) {
             state.claimTeam = -1;
             state.claimTicks = 0;
@@ -656,13 +650,9 @@ public final class ConquestRound {
             while (state.productionTicks >= PRODUCTION_INTERVAL_TICKS) {
                 state.productionTicks -= PRODUCTION_INTERVAL_TICKS;
                 scores[leader] += rate;
-                state.ownerProductionSeconds++;
-                if (state.ownerProductionSeconds % PULSE_SECONDS_STEP == 0) {
-                    pulsedTeam = leader;
-                }
             }
             boolean contested = total > first;
-            return new SiteStatus(true, leader, rate, contested, true, false, -1, 0, pulsedTeam);
+            return new SiteStatus(true, leader, rate, contested, true, false, -1, 0);
         }
 
         if (state.claimTeam != leader) {
@@ -675,18 +665,13 @@ public final class ConquestRound {
             state.ownerTeam = leader;
             state.claimTeam = -1;
             state.claimTicks = 0;
-            state.ownerProductionSeconds = 0;
             state.productionTicks = overflow;
             while (state.productionTicks >= PRODUCTION_INTERVAL_TICKS) {
                 state.productionTicks -= PRODUCTION_INTERVAL_TICKS;
                 scores[leader] += rate;
-                state.ownerProductionSeconds++;
-                if (state.ownerProductionSeconds % PULSE_SECONDS_STEP == 0) {
-                    pulsedTeam = leader;
-                }
             }
             boolean contested = total > first;
-            return new SiteStatus(true, leader, rate, contested, true, false, -1, 0, pulsedTeam);
+            return new SiteStatus(true, leader, rate, contested, true, false, -1, 0);
         }
 
         return new SiteStatus(
@@ -697,8 +682,7 @@ public final class ConquestRound {
                 false,
                 false,
                 leader,
-                Math.max(0, TAKEOVER_TICKS - state.claimTicks),
-                -1);
+                Math.max(0, TAKEOVER_TICKS - state.claimTicks));
     }
 
     public Control capture(int point, int[] counts, int tick) {
@@ -710,7 +694,7 @@ public final class ConquestRound {
 
     public SiteStatus siteStatus(int point, int tick) {
         SiteState s = sites[point];
-        if (!open(point, tick)) return new SiteStatus(false, -1, 0, false, false, false, -1, 0, -1);
+        if (!open(point, tick)) return new SiteStatus(false, -1, 0, false, false, false, -1, 0);
         int rem = s.claimTeam >= 0 ? Math.max(0, TAKEOVER_TICKS - s.claimTicks) : 0;
         boolean producing = s.ownerTeam >= 0 && s.claimTeam < 0;
         return new SiteStatus(
@@ -721,8 +705,7 @@ public final class ConquestRound {
                 producing,
                 false,
                 s.claimTeam,
-                rem,
-                -1);
+                rem);
     }
 
     public int siteOwner(int point) {

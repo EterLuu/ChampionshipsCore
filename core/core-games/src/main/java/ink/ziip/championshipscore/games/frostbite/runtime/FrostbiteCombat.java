@@ -21,6 +21,7 @@ import java.util.*;
 final class FrostbiteCombat {
     private final FrostbiteSession area;
     private final RuntimePlugin plugin;
+    private final Map<UUID, Integer> freezeCues = new HashMap<>();
 
     FrostbiteCombat(FrostbiteSession area, RuntimePlugin plugin) {
         this.area = area;
@@ -77,7 +78,9 @@ final class FrostbiteCombat {
             area.round.thaw(victim.getUniqueId());
             area.equipTeamArmor(victim);
             area.updateHeatState(victim);
-            victim.sendActionBar(
+            CoreMessages.pushToast(
+                    victim,
+                    "phoenix",
                     LegacyText.component(FrostbiteMessages.FROSTBITE_PHOENIX_CONSUMED));
             return true;
         }
@@ -91,36 +94,30 @@ final class FrostbiteCombat {
             thaw(victim);
             area.teleport(victim, returnLocation);
             victim.setFallDistance(0);
-            victim.sendActionBar(
+            CoreMessages.pushToast(
+                    victim,
+                    "campfire",
                     LegacyText.component(FrostbiteMessages.FROSTBITE_CAMPFIRE_RETURNED));
             return true;
         }
         Player attackerPlayer = Bukkit.getPlayer(attacker);
         if (attackerPlayer != null) {
-            attackerPlayer.playSound(
-                    attackerPlayer.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 1F, 1.25F);
-            attackerPlayer.sendActionBar(
+            // An area item may freeze several rivals in one tick.
+            if (!Objects.equals(freezeCues.put(attacker, area.tick), area.tick))
+                attackerPlayer.playSound(
+                        attackerPlayer.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, .5F, 1.25F);
+            CoreMessages.pushToast(
+                    attackerPlayer,
+                    "freeze",
                     LegacyText.component(
                             FrostbiteMessages.FROSTBITE_FREEZE_SUCCESS.replace(
                                     "%player%", CoreMessages.formatPlayerName(plugin, victim))));
         }
-        area.slot()
-                .audience()
-                .message(
-                        FrostbiteMessages.FROSTBITE_FREEZE
-                                .replace(
-                                        "%attacker%",
-                                        CoreMessages.formatPlayerName(plugin, attacker))
-                                .replace(
-                                        "%victim%", CoreMessages.formatPlayerName(plugin, victim)));
         return true;
     }
 
     private void playPhoenixEffect(Player player) {
         player.playEffect(EntityEffect.TOTEM_RESURRECT);
-        new NearbyParticles(player.getWorld(), player.getX(), player.getY(), player.getZ())
-                .emit(Particle.TOTEM_OF_UNDYING, 1, 80, .7, 1, .7, .1);
-        player.playSound(player.getLocation(), Sound.ITEM_TOTEM_USE, 1F, 1F);
     }
 
     void applyFrozenState(Player victim) {
@@ -144,7 +141,7 @@ final class FrostbiteCombat {
         victim.setFreezeTicks(130);
         new NearbyParticles(victim.getWorld(), victim.getX(), victim.getY(), victim.getZ())
                 .emit(Particle.SNOWFLAKE, 1, 25, .4, .7, .4, .02);
-        victim.playSound(victim.getLocation(), Sound.BLOCK_GLASS_BREAK, 1, .7F);
+        victim.playSound(victim.getLocation(), Sound.BLOCK_GLASS_BREAK, .5F, .7F);
         victim.sendActionBar(LegacyText.component(FrostbiteMessages.FROSTBITE_FROZEN));
     }
 

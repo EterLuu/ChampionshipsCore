@@ -471,9 +471,8 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
         for (Player member : team.getOnlinePlayers()) {
             if (!isGameplayParticipant(member)) continue;
             syncCrystalRewards(member, team);
-            member.playSound(member.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9F, 1.25F);
+            member.playSound(member.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.35F, 1.25F);
         }
-        audience.participantSound(Sound.ENTITY_GENERIC_EXPLODE, 0.55F, 1.3F);
 
         audience.message(
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_CRYSTAL_REWARD
@@ -514,17 +513,22 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
 
         applyDragonPressure(opponent);
         for (Player member : team.getOnlinePlayers()) {
-            member.playSound(member.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.35F);
+            if (isGameplayParticipant(member))
+                member.playSound(member.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.35F, 1.35F);
         }
         String pressureHit = MessageConfig.codeText("games.DragonEggCarnival.pressure-hit");
         for (Player rival : opponent.getOnlinePlayers()) {
-            rival.playSound(rival.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.5F, 1.1F);
+            if (isGameplayParticipant(rival))
+                rival.playSound(rival.getLocation(), Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.4F, 1.1F);
             CoreMessages.sendActionBar(rival, pressureHit);
         }
-        audience.message(
+        // The rivals already read their own warning above.
+        String pressure =
                 DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_DRAGON_PRESSURE
                         .replace("%team%", team.getColoredName())
-                        .replace("%rival%", opponent.getColoredName()));
+                        .replace("%rival%", opponent.getColoredName());
+        team.sendMessageToAll(pressure);
+        audience.spectatorMessage(pressure);
     }
 
     static int crossedDragonDamageThresholds(double before, double after, double maxHealth) {
@@ -650,7 +654,7 @@ public class DragonEggCarnivalSession extends PairedMatchSession<DragonEggCarniv
                     if (tagged) player.addScoreboardTag("final");
                     if (cooldown == null) return;
                     applyRespawnBuffs(player);
-                    player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6F, 1.3F);
+                    player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.3F, 1.3F);
                     CoreMessages.sendActionBar(
                             player, DragonEggCarnivalMessages.DRAGON_EGG_CARNIVAL_RESPAWNED);
                 });

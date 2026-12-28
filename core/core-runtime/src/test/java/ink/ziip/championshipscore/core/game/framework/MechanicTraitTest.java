@@ -80,6 +80,23 @@ class MechanicTraitTest {
     }
 
     @Test
+    void bootsOnlyArmorLeavesEveryOtherPieceEmpty() {
+        var player = mock(Player.class);
+        var inv = mock(PlayerInventory.class);
+        var boots = mock(ItemStack.class);
+        var copy = mock(ItemStack.class);
+        var team = mock(ChampionshipTeam.class);
+        when(player.getInventory()).thenReturn(inv);
+        when(boots.clone()).thenReturn(copy);
+        when(team.getBoots()).thenReturn(boots);
+        new KitAndEquipmentTrait().armor(player, team, KitAndEquipmentTrait.Armor.BOOTS);
+        verify(inv).setHelmet(null);
+        verify(inv).setChestplate(null);
+        verify(inv).setLeggings(null);
+        verify(inv).setBoots(copy);
+    }
+
+    @Test
     void respawnRechecksConnectionAfterSynchronousListeners() {
         var area = mock(ArenaSlot.class);
         var player = mock(Player.class);

@@ -51,9 +51,6 @@ public final class FrostbiteMessages {
     @ConfigOption(path = "games.FrostbiteShowdown.freeze-success")
     public static String FROSTBITE_FREEZE_SUCCESS;
 
-    @ConfigOption(path = "games.FrostbiteShowdown.freeze")
-    public static String FROSTBITE_FREEZE;
-
     @ConfigOption(path = "games.FrostbiteShowdown.frozen")
     public static String FROSTBITE_FROZEN;
 

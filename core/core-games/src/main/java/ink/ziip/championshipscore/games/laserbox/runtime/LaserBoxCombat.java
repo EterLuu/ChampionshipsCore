@@ -238,9 +238,6 @@ final class LaserBoxCombat {
         Location deathLoc = victim.getLocation();
         if (deathLoc != null && deathLoc.getWorld() != null) {
             deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.7F, 1.0F);
-            if (hitRegion == LaserGun.HitRegion.HEAD) {
-                victim.playSound(deathLoc, Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.7F, 0.95F);
-            }
             deathLoc.getWorld()
                     .spawnParticle(
                             Particle.CLOUD,
@@ -256,7 +253,6 @@ final class LaserBoxCombat {
             LaserKillFeedback.burst(
                     victim,
                     TeamColors.fromHex(killerTeam.getColorCode()),
-                    area.itemKey,
                     hitRegion == LaserGun.HitRegion.HEAD);
         }
         if (!introduction) {
@@ -286,21 +282,9 @@ final class LaserBoxCombat {
                     Math.max(1, area.round.respawnRemaining(id)));
         }
         if (killer != null && !introduction) {
+            CoreMessages.killCue(Bukkit.getPlayer(killer));
             area.addPlayerPoints(
                     killer, area.slot().getGameConfig().games().laserBox().scoring().kill());
-            Player player = Bukkit.getPlayer(killer);
-            LaserBoxRound feedbackRound = area.round;
-            long feedbackGeneration = area.slot().captureGameGeneration();
-            if (player != null)
-                LaserKillFeedback.play(
-                        player,
-                        feedbackRound.kills(killer),
-                        plugin,
-                        () ->
-                                area.slot().captureGameGeneration() == feedbackGeneration
-                                        && area.current()
-                                        && area.round == feedbackRound
-                                        && !area.slot().notAreaPlayer(player));
         }
         String weaponName =
                 weapon == null

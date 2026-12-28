@@ -12,7 +12,7 @@ import java.util.List;
 
 class RiptideCourseRevealTest {
     @Test
-    void everyStationaryTypeHasTheSameFacadeAndRestoresAtTenBlocksOnEveryAxis() throws Exception {
+    void everyBuildingStaysAbsentUntilTenBlocksAwayOnEveryAxis() throws Exception {
         for (int[] axis : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
             for (var type : RiptideLevelType.values()) {
                 var world = new RiptideTestFixtures.TestWorld();
@@ -34,22 +34,9 @@ class RiptideCourseRevealTest {
                 var original = new HashMap<>(world.blocks);
                 int front = level.step() - level.extent();
                 try (var reveal = new RiptideCourseReveal(config, g, plan.levels())) {
-                    for (int lateral = -7; lateral <= 7; lateral++)
-                        for (int y = 1; y <= 12; y++)
-                            assertEquals(
-                                    Material.STRIPPED_SPRUCE_WOOD, world.at(g, front, lateral, y));
-                    if (type == RiptideLevelType.PASS)
-                        assertEquals(
-                                Material.AIR,
-                                world.at(g, 103, -1, 2),
-                                "rear building must also be hidden");
-                    assertEquals(
-                            15 * 12,
-                            world.blocks.values().stream()
-                                    .filter(m -> m == Material.STRIPPED_SPRUCE_WOOD)
-                                    .count());
+                    assertNothingStands(world, g, level);
                     reveal.tick(front - g.halfLength() - 11);
-                    assertEquals(Material.STRIPPED_SPRUCE_WOOD, world.at(g, front, 0, 1));
+                    assertNothingStands(world, g, level);
                     reveal.tick(front - g.halfLength() - 10);
                     assertEquals(
                             original,
@@ -62,6 +49,18 @@ class RiptideCourseRevealTest {
                 assertEquals(original, world.blocks);
             }
         }
+    }
+
+    private static void assertNothingStands(
+            RiptideTestFixtures.TestWorld world,
+            RiptideCourseGeometry g,
+            RiptideCoursePlan.Level level) {
+        for (int step = level.step() - level.extent();
+                step <= level.step() + level.extent();
+                step++)
+            for (int lateral = -7; lateral <= 7; lateral++)
+                for (int y = 1; y <= 12; y++)
+                    assertEquals(Material.AIR, world.at(g, step, lateral, y));
     }
 
     @Test
@@ -79,7 +78,7 @@ class RiptideCourseRevealTest {
         world.set(g, 108, 7, 12, Material.DIAMOND_BLOCK);
         var original = new HashMap<>(world.blocks);
         var reveal = new RiptideCourseReveal(config, g, List.of(level));
-        assertEquals(Material.STRIPPED_SPRUCE_WOOD, world.at(g, 93, 7, 12));
+        assertEquals(Material.AIR, world.at(g, 93, -7, 1));
         assertEquals(Material.AIR, world.at(g, 107, 7, 12));
         assertEquals(Material.OAK_PLANKS, world.at(g, 100, 0, 0));
         assertEquals(Material.DIAMOND_BLOCK, world.at(g, 108, 7, 12));
@@ -107,18 +106,36 @@ class RiptideCourseRevealTest {
                                         1, 100, template, "DOUBLE", 0, false, 1)),
                         500);
         RiptideCourseGenerator.build(world.world, g, plan, Material.OAK_PLANKS, Material.STONE);
+        var original = new RiptideTestFixtures.TestWorld();
+        original.blocks.putAll(world.blocks);
         var reveal = new RiptideCourseReveal(config, g, plan.levels());
         reveal.tick(94 - g.halfLength() - 10);
-        assertEquals(Material.AIR, world.at(g, 94, 1, 1));
-        assertEquals(Material.STRIPPED_SPRUCE_WOOD, world.at(g, 106, 1, 1));
+        assertGate(original, world, g, 94, true);
+        assertGate(original, world, g, 106, false);
         world.set(g, 94, 1, 1, Material.IRON_BLOCK);
         reveal.close();
-        assertEquals(Material.AIR, world.at(g, 106, 1, 1));
+        assertGate(original, world, g, 106, true);
         assertEquals(Material.IRON_BLOCK, world.at(g, 94, 1, 1));
     }
 
+    private static void assertGate(
+            RiptideTestFixtures.TestWorld original,
+            RiptideTestFixtures.TestWorld world,
+            RiptideCourseGeometry g,
+            int step,
+            boolean shown) {
+        int solid = 0;
+        for (int lateral = -7; lateral <= 7; lateral++)
+            for (int y = 1; y <= 12; y++) {
+                var expected = original.at(g, step, lateral, y);
+                if (expected != Material.AIR) solid++;
+                assertEquals(shown ? expected : Material.AIR, world.at(g, step, lateral, y));
+            }
+        assertTrue(solid > 0, "the generated gate must contain blocks");
+    }
+
     @Test
-    void sideStagesHaveAForwardPlaceholderWithoutLeavingASolidWallOnTheRaft() throws Exception {
+    void sideStagesLeaveTheCourseEmpty() throws Exception {
         var world = new RiptideTestFixtures.TestWorld();
         var config = RiptideTestFixtures.config(world, new int[] {0, 1});
         var g = config.resolveGeometry();
@@ -128,8 +145,7 @@ class RiptideCourseRevealTest {
                 new RiptideCoursePlan.Level(
                         1, 200, template, "WEAVE", 0, false, 1, 0, 0, "SIDE", 1, walls);
         try (var reveal = new RiptideCourseReveal(config, g, List.of(level))) {
-            assertEquals(Material.STRIPPED_SPRUCE_WOOD, world.at(g, 200, 0, 1));
-            assertEquals(15 * 12, world.blocks.size());
+            assertTrue(world.blocks.isEmpty());
             reveal.tick(200 - g.halfLength() - 10);
             assertTrue(world.blocks.isEmpty());
         }

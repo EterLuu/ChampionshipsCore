@@ -416,7 +416,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         return false;
     }
 
-    void grantHighlight(Player actor, UUID target, Location eventLoc, HighlightKind kind) {
+    boolean grantHighlight(Player actor, UUID target, Location eventLoc, HighlightKind kind) {
         int half = round.halfOfTeam(team(actor));
         double range =
                 kind == HighlightKind.SPAWNFIRE_BREAK
@@ -424,10 +424,10 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                         : ConquestRound.HIGHLIGHT_SITE_RANGE;
         if (!nearOpenSiteInHalf(eventLoc, half, range)
                 && !nearOpenSiteInHalf(actor.getLocation(), half, range)) {
-            return;
+            return false;
         }
         int granted = round.recordHighlight(actor.getUniqueId(), target, kind, tick);
-        if (granted <= 0) return;
+        if (granted <= 0) return false;
         String key =
                 switch (kind) {
                     case FREEZE -> "games.FrostbiteConquest.highlight-freeze";
@@ -435,9 +435,12 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                     case SPAWNFIRE_BREAK, SNOWMAN_BREAK ->
                             "games.FrostbiteConquest.highlight-sabotage";
                 };
-        CoreMessages.sendActionBar(
-                actor, LegacyText.component(MessageConfig.codeText(key, granted)));
-        actor.playSound(actor.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.75f, 1.45f);
+        CoreMessages.pushToast(
+                actor, "highlight", LegacyText.component(MessageConfig.codeText(key, granted)));
+        // Freezing and rescuing already have a confirmation of their own.
+        if (kind != HighlightKind.FREEZE && kind != HighlightKind.RESCUE)
+            actor.playSound(actor.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.35f, 1.45f);
+        return true;
     }
 
     void hit(Player from, Player to) {
@@ -507,9 +510,6 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             supplies.consumeSlot(to, ConquestSupply.EMBER.slot);
             round.warm(to.getUniqueId(), tick + ConquestRound.EMBER_HEAT_TICKS);
             to.playEffect(EntityEffect.TOTEM_RESURRECT);
-            new NearbyParticles(to.getWorld(), to.getX(), to.getY(), to.getZ())
-                    .emit(Particle.TOTEM_OF_UNDYING, 1, 28, 0.5, 0.7, 0.5, 0.1);
-            to.getWorld().playSound(to.getLocation(), Sound.ITEM_TOTEM_USE, 0.65f, 1.1f);
             CoreMessages.sendActionBar(
                     to,
                     LegacyText.component(
@@ -527,13 +527,13 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                 new StashedKit(s0 == null ? null : s0.clone(), s1 == null ? null : s1.clone()));
 
         from.playSound(from.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.75f, 1.35f);
-        CoreMessages.sendActionBar(
-                from,
-                LegacyText.component(
-                        MessageConfig.codeText(
-                                "games.FrostbiteConquest.freeze-hit", to.getName())));
-
-        grantHighlight(from, to.getUniqueId(), to.getLocation(), HighlightKind.FREEZE);
+        // A scoring freeze shows its contribution instead of the plain confirmation.
+        if (!grantHighlight(from, to.getUniqueId(), to.getLocation(), HighlightKind.FREEZE))
+            CoreMessages.sendActionBar(
+                    from,
+                    LegacyText.component(
+                            MessageConfig.codeText(
+                                    "games.FrostbiteConquest.freeze-hit", to.getName())));
 
         clearSpeed(to);
         FrostbiteFrozenEquipment.apply(to.getInventory());
@@ -598,7 +598,8 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             Player ally = Bukkit.getPlayer(allyId);
             if (ally != null && ally.isOnline()) {
                 ally.sendMessage(component);
-                ally.playSound(ally.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.6F, 1.35F);
+                if (isGameplayParticipant(ally))
+                    ally.playSound(ally.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.6F, 1.35F);
             }
         }
     }
@@ -820,10 +821,14 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             particles.emit(Particle.SNOWFLAKE, 1, 18, 0.45, 0.6, 0.45, 0.04);
             w.playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.65f, 0.95f);
             w.playSound(deathLoc, Sound.BLOCK_GLASS_BREAK, 0.55f, 0.75f);
-            audience.message(
-                    MessageConfig.codeText(
-                            "games.FrostbiteConquest.downed-chat",
-                            CoreMessages.formatPlayerName(plugin, p)));
+            int side = team(p);
+            var downed =
+                    LegacyText.component(
+                            MessageConfig.codeText(
+                                    "games.FrostbiteConquest.downed-chat",
+                                    CoreMessages.formatPlayerName(plugin, p)));
+            // The other half and the spectators cannot act on it.
+            if (side >= 0) forTeam(teams.get(side), ally -> ally.sendMessage(downed));
             p.sendTitle(
                     LegacyText.translateColorCodes(
                             MessageConfig.codeText("games.FrostbiteConquest.downed-title")),

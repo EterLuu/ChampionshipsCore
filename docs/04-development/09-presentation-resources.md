@@ -107,7 +107,7 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 
 `spectator.hotbar` 中索引 2 供外部观众切换分区或供出局选手跟随队友。FrostbiteConquest与BuildMart在索引 4 复用本局虚拟地图通道与像素，只按查看者更新标记。切换FrostbiteConquest地图依次查看各队和总览，BuildMart左键切换基地及资源中心，右键打开地点列表。退出时清除投影和通道发送记录。Bingo 两端都按当前查看的队卡高亮排名和任务数。
 
-持续状态用 `CoreMessages.sendActionBar` 或 `ChampionshipPlayer.sendActionBar`，短提示用 `CoreMessages.pushToast`。合成器在最近 1.5 秒内有状态时并排显示，提示保留 2.2 秒。同类积分在相邻 1 秒内累加，正式赛显示加权值与原始分。离线或切换场地时清理 UUID 对应状态。场地公共音效走 `GameAudience.arenaSound`，旁观音量为参赛者的 55%。
+持续状态用 `CoreMessages.sendActionBar` 或 `ChampionshipPlayer.sendActionBar`，短提示用 `CoreMessages.pushToast`。合成器在最近 1.5 秒内有状态时并排显示，提示保留 2.2 秒。同类积分在相邻 1 秒内累加，正式赛显示加权值与原始分。离线或切换场地时清理 UUID 对应状态。场地公共音效走 `GameAudience.arenaSound`，旁观音量为参赛者的 55%。玩法提示音走 `GameAudience.participantSound`，只发给仍在局内的选手。按队伍或 UUID 逐个播放时须自行核对 `isGameplayParticipant`。
 
 正式投票的菜单、侧栏与票数占位符共用 `VoteManager` 的计票与封盘状态。封盘期间隐藏候选票数、比例、进度条和菜单领先标记。揭晓只读截止时的结果，取消或重新投票会使旧回调失效。
 

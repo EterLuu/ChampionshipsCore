@@ -19,6 +19,7 @@ final class AceRaceTrackState {
     private Location lastMove;
     Location respawn;
     int fallY;
+    private boolean inSpeedStation;
 
     AceRaceTrackState(Location start, int fallY) {
         reset(start, fallY, start);
@@ -27,6 +28,7 @@ final class AceRaceTrackState {
     void reset(Location start, int fallY, Location baseline) {
         captured.clear();
         contact = null;
+        inSpeedStation = false;
         this.fallY = fallY;
         this.respawn = start == null ? null : start.clone();
         lastMove = baseline.clone();
@@ -43,6 +45,18 @@ final class AceRaceTrackState {
         if (next.equals(contact)) return false;
         contact = next;
         return true;
+    }
+
+    /** Whether the racer is moving along one continuous strip rather than arriving on it. */
+    boolean on(Material material) {
+        return contact != null && contact.material() == material;
+    }
+
+    /** True once per visit to a speed station. */
+    boolean enterSpeedStation(boolean inside) {
+        boolean entered = inside && !inSpeedStation;
+        inSpeedStation = inside;
+        return entered;
     }
 
     void clearContact() {

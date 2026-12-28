@@ -1,9 +1,6 @@
 package ink.ziip.championshipscore.games.sulfursoccer.runtime;
 
-import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.SulfurSoccerMessages;
-import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import io.papermc.paper.event.entity.EntityCollideWithEntityEvent;
 import io.papermc.paper.event.entity.EntityKnockbackEvent;
@@ -12,7 +9,6 @@ import io.papermc.paper.event.entity.SulfurCubeSwallowItemEvent;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -136,11 +132,6 @@ public final class SulfurSoccerEvents {
                 && session.isGameplayParticipant(player)
                 && session.canUsePearl(player)) {
             session.recordPearlLaunch(player, pearl);
-            CoreMessages.pushToast(
-                    player,
-                    "pearl",
-                    LegacyText.component(MessageConfig.codeText("games.SulfurSoccer.pearl-used")));
-            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, .20f, 1.18f);
         }
     }
 

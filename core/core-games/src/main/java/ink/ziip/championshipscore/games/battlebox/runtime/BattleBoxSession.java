@@ -87,12 +87,12 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
 
     private void creditKill(Player victim, Player killer) {
         if (!opponents(victim, killer)) return;
-        addPlayerPoints(killer.getUniqueId(), config.games().battleBox().scoring().kill());
         announceKill(victim, killer);
+        addPlayerPoints(killer.getUniqueId(), config.games().battleBox().scoring().kill());
     }
 
     void announceKill(Player victim, Player killer) {
-        killer.playSound(killer, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1, 1F);
+        CoreMessages.killCue(killer);
         audience.message(
                 BattleBoxMessages.BATTLE_BOX_KILL_PLAYER
                         .replace("%player%", CoreMessages.formatPlayerName(plugin, victim))
@@ -275,13 +275,13 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
         match.setFinished(true);
         for (ChampionshipTeam team : List.of(match.getRight(), match.getLeft())) {
             for (Player player : team.getOnlinePlayers()) {
-                player.playSound(
-                        player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9F, 1.05F);
+                if (team.equals(matchWinner))
+                    player.playSound(
+                            player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.4F, 1.05F);
                 plugin.getGameManager()
                         .getSpectatorManager()
                         .enterParticipantSpectator(player, slot, match.getSpectatorSpawn());
             }
-            team.sendMessageToAll(BattleBoxMessages.BATTLE_BOX_GAME_END);
         }
         Location spec = match.getSpectatorSpawn();
         if (spec != null && spec.getWorld() != null) {
@@ -501,11 +501,16 @@ public class BattleBoxSession extends PairedMatchSession<BattleBoxConfig> {
         java.util.function.Consumer<Player> send =
                 viewer -> {
                     CoreMessages.pushToast(viewer, "wool", pill);
+                    // Only a nearly full centre is worth hearing, and rivals hear it as a warning.
+                    if (own < 7 || own > 8) return;
+                    boolean rival =
+                            isGameplayParticipant(viewer)
+                                    && !team.getMembers().contains(viewer.getUniqueId());
                     viewer.playSound(
                             viewer.getLocation(),
-                            Sound.BLOCK_NOTE_BLOCK_CHIME,
-                            .22f,
-                            1.04f + own * .04f);
+                            rival ? Sound.BLOCK_NOTE_BLOCK_BASS : Sound.BLOCK_NOTE_BLOCK_CHIME,
+                            .3f,
+                            rival ? .8f : 1.25f);
                 };
         for (UUID id : participants()) {
             Player viewer = Bukkit.getPlayer(id);

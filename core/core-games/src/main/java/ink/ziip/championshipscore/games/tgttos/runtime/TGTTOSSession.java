@@ -211,15 +211,13 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
 
             var scoring = config.games().tgttos().scoring();
             int placement = arrivedPlayers.size();
-            addPlayerPoints(uuid, Math.max(0, scoring.individualBase() - placement));
-
-            if (placement < scoring.topBonusPlaces()) {
-                addPlayerPoints(
-                        uuid,
+            int points = Math.max(0, scoring.individualBase() - placement);
+            if (placement < scoring.topBonusPlaces())
+                points +=
                         Math.max(
                                 0,
-                                scoring.topBonusBase() - scoring.topBonusDecrement() * placement));
-            }
+                                scoring.topBonusBase() - scoring.topBonusDecrement() * placement);
+            addPlayerPoints(uuid, points);
 
             arrivedPlayers.add(uuid);
 
@@ -236,7 +234,6 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
                                 0.6,
                                 0.4,
                                 0.12);
-                player.playSound(loc, Sound.ENTITY_PLAYER_LEVELUP, 0.32F, 1.25F);
             }
             player.sendTitle(
                     LegacyText.translateColorCodes(
@@ -247,9 +244,12 @@ public class TGTTOSSession extends MultiTeamMatchSession<TGTTOSConfig> {
                     35,
                     10);
 
-            audience.message(
+            String arrival =
                     TGTTOSMessages.TGTTOS_ARRIVED_AT_POINT.replace(
-                            "%player%", CoreMessages.formatPlayerName(plugin, player)));
+                            "%player%", CoreMessages.formatPlayerName(plugin, player));
+            // Only the podium is news to everyone; the sidebar counts the rest.
+            if (placement < 3) audience.message(arrival);
+            else championshipTeam.sendMessageToAll(arrival);
         }
     }
 

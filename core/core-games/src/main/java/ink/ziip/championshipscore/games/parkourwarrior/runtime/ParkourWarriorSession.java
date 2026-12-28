@@ -151,12 +151,13 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
 
     private void enterCheckpoint(Player player, PKWCheckpoint checkpoint, ParkourRunner runner) {
         runner.enter(checkpoint, checkpoint.getEnter().getLocation(checkpointYaw(checkpoint)));
-        announceCheckpoint(
-                player,
-                checkpoint,
-                ParkourWarriorMessages.PARKOUR_WARRIOR_SUB_CHECKPOINT_ENTERED,
-                -1);
         if (checkpoint.getType() == PKWCheckPointTypeEnum.main) {
+            player.sendMessage(
+                    checkpointMessage(
+                            player,
+                            checkpoint,
+                            ParkourWarriorMessages.PARKOUR_WARRIOR_SUB_CHECKPOINT_ENTERED,
+                            -1));
             player.getInventory().remove(Material.BARRIER);
             backConfirmUntil.remove(player.getUniqueId());
         } else {
@@ -176,6 +177,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                 index,
                 checkpoint.getSubCheckpoints().get(index).getLocation(checkpointYaw(checkpoint)));
         recordDailyProgress(uuid, false);
+        boolean last = index == checkpoint.getSubCheckpoints().size() - 1;
         if (checkpoint.getType() != PKWCheckPointTypeEnum.fin
                 && runner.firstClear(checkpoint, index)) {
             CoreMessages.pushToast(
@@ -184,14 +186,17 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                     CoreMessages.pill(
                             "games.ParkourWarrior.stage-cleared",
                             Map.of("stage", checkpoint.getName(), "part", index + 1)));
-            checkpointSound.play(player, false);
-        }
-        announceCheckpoint(
-                player,
-                checkpoint,
-                ParkourWarriorMessages.PARKOUR_WARRIOR_SUB_CHECKPOINT_ARRIVED,
-                index);
-        if (index != checkpoint.getSubCheckpoints().size() - 1) return;
+            // Completing the whole checkpoint has its own sound below.
+            if (!last) checkpointSound.play(player, false);
+        } else if (!last)
+            CoreMessages.sendActionBar(
+                    player,
+                    checkpointMessage(
+                            player,
+                            checkpoint,
+                            ParkourWarriorMessages.PARKOUR_WARRIOR_SUB_CHECKPOINT_ARRIVED,
+                            index));
+        if (!last) return;
         if (checkpoint.getType() == PKWCheckPointTypeEnum.fin) {
             finishRun(player, checkpoint);
             return;
@@ -203,8 +208,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         announceCheckpoint(
                 player,
                 checkpoint,
-                ParkourWarriorMessages.PARKOUR_WARRIOR_SUB_CHECKPOINT_COMPLETED,
-                -1);
+                ParkourWarriorMessages.PARKOUR_WARRIOR_SUB_CHECKPOINT_COMPLETED);
         checkpointSound.play(player, true);
         player.getInventory().remove(Material.BARRIER);
     }
@@ -213,18 +217,22 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         return checkpoint.getType() == PKWCheckPointTypeEnum.sub ? 90f : 0f;
     }
 
-    private void announceCheckpoint(
+    private String checkpointMessage(
             Player player, PKWCheckpoint checkpoint, String template, int index) {
-        String message =
-                MessageTemplate.render(
-                        template,
-                        Map.of(
-                                "%player%",
-                                        CoreMessages.formatPlayerName(
-                                                player.getName(),
-                                                plugin.getTeamManager().getTeamByPlayer(player)),
-                                "%checkpoint%", checkpoint.getName(),
-                                "%sub-checkpoint%", String.valueOf(index + 1)));
+        return MessageTemplate.render(
+                template,
+                Map.of(
+                        "%player%",
+                                CoreMessages.formatPlayerName(
+                                        player.getName(),
+                                        plugin.getTeamManager().getTeamByPlayer(player)),
+                        "%checkpoint%", checkpoint.getName(),
+                        "%sub-checkpoint%", String.valueOf(index + 1)));
+    }
+
+    /** Whole checkpoints are worth rereading, for the runner and for spectators alike. */
+    private void announceCheckpoint(Player player, PKWCheckpoint checkpoint, String template) {
+        String message = checkpointMessage(player, checkpoint, template, -1);
         audience.spectatorMessage(message);
         player.sendMessage(message);
     }
@@ -260,8 +268,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         announceCheckpoint(
                 player,
                 checkpoint,
-                ParkourWarriorMessages.PARKOUR_WARRIOR_END_CHECKPOINT_COMPLETED,
-                -1);
+                ParkourWarriorMessages.PARKOUR_WARRIOR_END_CHECKPOINT_COMPLETED);
         checkpointSound.play(player, true);
         checkCompletion();
     }
@@ -304,7 +311,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
             backConfirmUntil.put(uuid, now + 60L);
             CoreMessages.sendActionBar(
                     player, MessageConfig.codeText("games.ParkourWarrior.back-confirm"));
-            playCue(player, () -> Sound.UI_BUTTON_CLICK, 0.65F, 1.0F);
+            playCue(player, () -> Sound.UI_BUTTON_CLICK, 0.35F, 1.0F);
             return;
         }
         backToMainSpawnPoint(player);
@@ -321,7 +328,7 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
         player.teleport(runner.spawn());
         CoreMessages.sendActionBar(
                 player, MessageConfig.codeText("games.ParkourWarrior.back-returned"));
-        playCue(player, () -> Sound.BLOCK_NOTE_BLOCK_PLING, 0.65F, 1.15F);
+        playCue(player, () -> Sound.BLOCK_NOTE_BLOCK_PLING, 0.35F, 1.15F);
     }
 
     private static void playCue(
@@ -466,14 +473,12 @@ public class ParkourWarriorSession extends MultiTeamMatchSession<ParkourWarriorC
                             if (!suddenDeath && suddenDeathWarning <= 0 && seconds > 0) {
                                 suddenDeath = true;
                                 backConfirmUntil.clear();
-                                audience.actionBar(
-                                        ParkourWarriorMessages.PARKOUR_WARRIOR_START_SUDDEN_DEATH);
                                 audience.title(
                                         ParkourWarriorMessages
                                                 .PARKOUR_WARRIOR_START_SUDDEN_DEATH_TITLE,
                                         ParkourWarriorMessages
                                                 .PARKOUR_WARRIOR_START_SUDDEN_DEATH_SUBTITLE);
-                                audience.participantSound(Sound.BLOCK_BELL_USE, 1, 1.2F);
+                                audience.participantSound(Sound.BLOCK_BELL_USE, .5F, 1.2F);
                             }
 
                             String timerTemplate =

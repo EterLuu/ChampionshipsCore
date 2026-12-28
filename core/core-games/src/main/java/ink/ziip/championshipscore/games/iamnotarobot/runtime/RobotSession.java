@@ -295,7 +295,6 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                     p -> jointPlayer(lane, p),
                     () -> ejectJoint(lane),
                     message -> {
-                        teamMessage(lane, message);
                         for (UUID id : lane.members) {
                             Player p = Bukkit.getPlayer(id);
                             if (p != null && jointPlayer(lane, p))
@@ -675,7 +674,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         var pill =
                 CoreMessages.pill(
                         "games.IAmNotARobot.room-cleared",
-                        Map.of("room", cleared.ordinal() + 1, "order", order));
+                        Map.of("room", cleared.ordinal(), "order", order));
         forTeam(
                 lane.team,
                 player -> {

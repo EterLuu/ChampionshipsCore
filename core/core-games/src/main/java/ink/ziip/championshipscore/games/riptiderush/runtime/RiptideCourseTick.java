@@ -42,6 +42,7 @@ final class RiptideCourseTick {
     }
 
     private final Random random = new Random();
+    private String departureText;
 
     void checkFallenPlayers() {
         if (area.stage() != GameStageEnum.PROGRESS || area.geometry == null) return;
@@ -106,7 +107,7 @@ final class RiptideCourseTick {
                         CoreMessages.sendActionBar(
                                 player, RiptideRushMessages.RIPTIDE_RUSH_MATH_CORRECT);
                         player.playSound(
-                                player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.7F, 1.3F);
+                                player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.35F, 1.3F);
                     }
                 }
             }
@@ -165,14 +166,18 @@ final class RiptideCourseTick {
         if (!area.stops.floor() && !area.stops.dodging())
             area.notices.showShields(area.slot().audience()::actionBar);
         area.stops.showDodge();
-        if (area.departure.active() || waitingToDepart)
-            area.slot()
-                    .audience()
-                    .actionBar(
-                            area.departure.active()
-                                    ? RiptideRushMessages.RIPTIDE_RUSH_DEPARTURE_ACTIONBAR
-                                    : "");
+        showDeparture(waitingToDepart);
         if (!stopped && area.completedSteps >= area.geometry.totalSteps()) area.finishBout();
+    }
+
+    /** Static text needs sending once when it appears and once when it clears. */
+    private void showDeparture(boolean waitingToDepart) {
+        String text =
+                area.departure.active()
+                        ? RiptideRushMessages.RIPTIDE_RUSH_DEPARTURE_ACTIONBAR
+                        : waitingToDepart ? "" : null;
+        if (text != null && !text.equals(departureText)) area.slot().audience().actionBar(text);
+        departureText = text;
     }
 
     double currentSpeed() {
@@ -186,9 +191,14 @@ final class RiptideCourseTick {
     private void announceMilestones() {
         double progress = area.completedSteps / (double) area.geometry.totalSteps();
         int speedStage = RiptideDifficulty.speedStage(progress);
+        boolean showingQuestion = area.notices.hasQuestion() || area.stops.floor();
         if (speedStage > area.announcedSpeedStage) {
             area.announcedSpeedStage = speedStage;
-            area.slot().audience().actionBar(RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
+            boolean titled = !area.boostAnnounced || speedStage == RiptideDifficulty.SPRINT_STAGE;
+            if (showingQuestion || !titled)
+                area.slot()
+                        .audience()
+                        .actionBar(RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
         }
         if (area.completedSteps == RiptideDifficulty.shieldBreakStep(area.geometry.totalSteps())) {
             area.raftShields.clear();
@@ -198,12 +208,11 @@ final class RiptideCourseTick {
                 if (player != null
                         && !area.roundLedger.out(uuid)
                         && area.isGameplayParticipant(player)) {
-                    player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1F, 1F);
+                    player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 0.4F, 1F);
                 }
             }
             area.slot().audience().actionBar(RiptideRushMessages.RIPTIDE_RUSH_SPEED_SHIELD_BREAK);
         }
-        boolean showingQuestion = area.notices.hasQuestion() || area.stops.floor();
         if (!area.boostAnnounced && speedStage >= 1) {
             area.boostAnnounced = true;
             if (!showingQuestion)
@@ -212,7 +221,7 @@ final class RiptideCourseTick {
                         .title(
                                 RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_TITLE,
                                 RiptideRushMessages.RIPTIDE_RUSH_SPEED_BOOST_SUBTITLE);
-            area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1F, 1.4F);
+            area.slot().audience().participantSound(Sound.BLOCK_BEACON_POWER_SELECT, 0.4F, 1.4F);
         }
         if (!area.finalSprintAnnounced && speedStage == RiptideDifficulty.SPRINT_STAGE) {
             area.finalSprintAnnounced = true;
@@ -222,7 +231,7 @@ final class RiptideCourseTick {
                         .title(
                                 RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_TITLE,
                                 RiptideRushMessages.RIPTIDE_RUSH_FINAL_SPRINT_SUBTITLE);
-            area.slot().audience().participantSound(Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.2F);
+            area.slot().audience().participantSound(Sound.ENTITY_PLAYER_LEVELUP, 0.4F, 1.2F);
         }
     }
 
@@ -283,6 +292,7 @@ final class RiptideCourseTick {
         if (newlyEliminated.isEmpty()) return;
         area.raftShields.removeAll(newlyEliminated);
         area.roundLedger.eliminate(newlyEliminated);
+        boolean sounded = false;
         for (UUID uuid : newlyEliminated) {
             area.math.forget(uuid);
             area.fallChecks.remove(uuid);
@@ -324,7 +334,11 @@ final class RiptideCourseTick {
                                     0.45,
                                     0.35,
                                     0.03);
-                    deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.85F, 1.0F);
+                    // A batch falls together on one raft, so one sound covers it.
+                    if (!sounded)
+                        deathLoc.getWorld()
+                                .playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.7F, 1.0F);
+                    sounded = true;
                 }
                 player.sendTitle(
                         LegacyText.translateColorCodes(

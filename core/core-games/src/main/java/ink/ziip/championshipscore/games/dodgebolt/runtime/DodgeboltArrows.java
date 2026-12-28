@@ -93,7 +93,7 @@ final class DodgeboltArrows {
                 side == DodgeboltSide.RIGHT ? area.rightTeam() : area.leftTeam();
         if (receiving != null) {
             for (Player receiver : receiving.getOnlinePlayers()) {
-                if (!area.contains(receiver.getUniqueId())) continue;
+                if (!area.isGameplayParticipant(receiver)) continue;
                 receiver.playSound(
                         receiver.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.55F, 1.35F);
             }

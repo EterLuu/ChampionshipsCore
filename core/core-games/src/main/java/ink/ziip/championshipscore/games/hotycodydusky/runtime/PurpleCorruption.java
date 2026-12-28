@@ -386,20 +386,9 @@ final class PurpleCorruption {
                     forget(id);
                 } else {
                     exposure.put(id, level);
-                    if (patch != null && level % 2 == 0) {
+                    if (patch != null && level % 5 == 0) {
                         float pitch = 0.65f + (1.35f * level / EXPOSURE_LIMIT);
-                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.55f, pitch);
-                    }
-                    if (patch != null && level % 4 == 0) {
-                        p.getWorld()
-                                .spawnParticle(
-                                        Particle.BUBBLE_POP,
-                                        p.getLocation().add(0, 0.15, 0),
-                                        3,
-                                        0.25,
-                                        0.08,
-                                        0.25,
-                                        0.02);
+                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.35f, pitch);
                     }
                     if (now % 3 == 0 || level == 1 || level == EXPOSURE_LIMIT - 1)
                         showFrost(p, level);

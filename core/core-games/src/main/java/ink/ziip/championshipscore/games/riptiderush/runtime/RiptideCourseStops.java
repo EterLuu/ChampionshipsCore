@@ -157,7 +157,7 @@ final class RiptideCourseStops implements AutoCloseable {
                         + " ticks="
                         + colorFloorRun.remainingTicks());
         refreshColorFloorPresentation();
-        area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.4F);
+        area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.4F, 1.4F);
     }
 
     private void tickColorFloor() {
@@ -202,12 +202,11 @@ final class RiptideCourseStops implements AutoCloseable {
             else {
                 finishColorFloor();
                 departure.begin();
-                area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.8F, 1.4F);
             }
         } else if (colorFloorRun.remainingTicks() % 5 == 0) {
             refreshColorFloorPresentation();
             if (colorFloorRun.remainingTicks() <= 60 && colorFloorRun.remainingTicks() % 20 == 0)
-                area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_HAT, 0.7F, 1.2F);
+                area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_HAT, 0.35F, 1.2F);
         }
     }
 
@@ -240,7 +239,7 @@ final class RiptideCourseStops implements AutoCloseable {
                 .title(
                         RiptidePresentation.dodgeTitle(dodgeRun),
                         MessageConfig.codeText("games.RiptideRush.dodge-subtitle"));
-        area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.75F, 1.25F);
+        area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.4F, 1.25F);
     }
 
     private void tickDodge() {
@@ -256,14 +255,14 @@ final class RiptideCourseStops implements AutoCloseable {
         }
         if (area.stage() != GameStageEnum.PROGRESS) return;
         if (dodgeRun.complete()) {
-            area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.75F, 1.45F);
             clearDodgeRun();
             departure.begin();
         }
     }
 
     void showDodge() {
-        if (!dodging()) return;
+        // Twice a second keeps the clock readable without resending it every tick.
+        if (!dodging() || dodgeRun.remainingTicks() % 10 != 0) return;
         Component base =
                 LegacyText.component(RiptidePresentation.dodgeActionbar(dodgeRun.remainingTicks()));
         for (Player player : area.coursePlayers()) {

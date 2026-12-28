@@ -799,7 +799,8 @@ final class ConquestPowerUps {
             owner.sendMessage(
                     LegacyText.component(
                             MessageConfig.codeText("games.FrostbiteConquest.spawnfire-broken")));
-            owner.playSound(owner.getLocation(), Sound.BLOCK_FIRE_EXTINGUISH, 0.8f, 0.85f);
+            if (area.isGameplayParticipant(owner))
+                owner.playSound(owner.getLocation(), Sound.BLOCK_FIRE_EXTINGUISH, 0.8f, 0.85f);
         }
         area.grantHighlight(attacker, fire.owner, loc, HighlightKind.SPAWNFIRE_BREAK);
     }

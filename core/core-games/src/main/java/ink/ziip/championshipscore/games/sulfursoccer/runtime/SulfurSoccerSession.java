@@ -596,7 +596,16 @@ public final class SulfurSoccerSession extends PairedMatchSession<SulfurSoccerCo
                 SulfurSoccerMessages.SULFUR_SOCCER_GOAL_TITLE,
                 scoreText(SulfurSoccerMessages.SULFUR_SOCCER_GOAL_SUBTITLE)
                         .replace("%team%", scoringTeam.getColoredName()));
-        audience.participantSound(Sound.ENTITY_PLAYER_LEVELUP, 1F, 1F);
+        for (UUID id : participants()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null) continue;
+            boolean scored = scoringTeam.getMembers().contains(id);
+            player.playSound(
+                    player.getLocation(),
+                    scored ? Sound.ENTITY_PLAYER_LEVELUP : Sound.BLOCK_NOTE_BLOCK_BASS,
+                    0.4F,
+                    scored ? 1F : 0.75F);
+        }
     }
 
     private void resetLostBall() {

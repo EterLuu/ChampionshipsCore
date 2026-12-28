@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.message.HotyCodyDuskyMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.hotycodydusky.mechanics.CodyWave;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -180,31 +181,11 @@ final class CodyWaveDisplay {
                                     .collect(java.util.stream.Collectors.joining("、")));
         }
         timerBar.show(title, area.wave.remaining(), duration, color);
-        if (area.wave.scattering() && area.wave.remaining() <= 3 && area.wave.remaining() > 0) {
-            float pitch =
-                    switch (area.wave.remaining()) {
-                        case 3 -> 1.2f;
-                        case 2 -> 1.4f;
-                        default -> 1.6f;
-                    };
-            for (UUID id : area.participants()) {
-                Player player = Bukkit.getPlayer(id);
-                if (player != null) player.playSound(player, Sound.UI_BUTTON_CLICK, 0.8f, pitch);
-            }
-        } else if (area.wave.active()
-                && area.wave.frozenRemaining() == 0
-                && area.wave.remaining() <= 3) {
-            float pitch =
-                    switch (area.wave.remaining()) {
-                        case 3 -> 2.0f;
-                        case 2 -> 1.75f;
-                        default -> 1.5f;
-                    };
-            for (UUID id : area.participants()) {
-                Player player = Bukkit.getPlayer(id);
-                if (player != null) player.playSound(player, Sound.UI_BUTTON_CLICK, 1, pitch);
-            }
-        }
+        int remaining = area.wave.remaining();
+        if (remaining < 1 || remaining > SoundCueProfile.COUNTDOWN_BEEPS) return;
+        if (area.wave.scattering()) area.slot().audience().countdownNote(remaining);
+        else if (area.wave.active() && area.wave.frozenRemaining() == 0)
+            area.slot().audience().timerNote();
     }
 
     void showSkill(Player player, PurpleArenaRun.Ability skill) {

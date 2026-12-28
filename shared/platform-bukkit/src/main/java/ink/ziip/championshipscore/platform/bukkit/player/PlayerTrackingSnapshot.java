@@ -62,6 +62,18 @@ record PlayerTrackingSnapshot(UUID world, int entityId, List<PacketWrapper<?>> p
         return new PlayerTrackingSnapshot(location.getWorld().getUID(), id, List.copyOf(packets));
     }
 
+    /** Both hand slots, or nothing while neither holds an item. */
+    static List<Equipment> hands(Player target) {
+        var inventory = target.getInventory();
+        ItemStack main = inventory.getItemInMainHand(), off = inventory.getItemInOffHand();
+        if (main.isEmpty() && off.isEmpty()) return List.of();
+        return List.of(
+                new Equipment(
+                        EquipmentSlot.MAIN_HAND, SpigotConversionUtil.fromBukkitItemStack(main)),
+                new Equipment(
+                        EquipmentSlot.OFF_HAND, SpigotConversionUtil.fromBukkitItemStack(off)));
+    }
+
     private static void passengers(List<PacketWrapper<?>> packets, Entity vehicle) {
         var riders = vehicle.getPassengers();
         if (!riders.isEmpty())

@@ -13,6 +13,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -82,7 +83,10 @@ public final class RiptideRushEvents {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInventoryClick(InventoryClickEvent event) {
         if (event.getWhoClicked() instanceof Player player
-                && session.isColorFloorParticipant(player)) event.setCancelled(true);
+                && (session.isColorFloorParticipant(player)
+                        // The boots are all that teammates can see of each other.
+                        || event.getSlotType() == InventoryType.SlotType.ARMOR
+                                && activeParticipant(player))) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

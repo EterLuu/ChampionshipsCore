@@ -14,6 +14,7 @@ public final class KitAndEquipmentTrait implements MechanicTrait<GameStageEnum> 
         HELMET,
         HELMET_AND_LEGGINGS,
         PRESERVE_LEGGINGS,
+        BOOTS,
         NONE
     }
 
@@ -57,11 +58,12 @@ public final class KitAndEquipmentTrait implements MechanicTrait<GameStageEnum> 
 
     public void armor(Player player, ChampionshipTeam team, Armor armor) {
         var inventory = player.getInventory();
-        inventory.setHelmet(armor == Armor.NONE ? null : team.getHelmet().clone());
+        inventory.setHelmet(
+                armor == Armor.NONE || armor == Armor.BOOTS ? null : team.getHelmet().clone());
         inventory.setChestplate(null);
         if (armor != Armor.PRESERVE_LEGGINGS)
             inventory.setLeggings(
                     armor == Armor.HELMET_AND_LEGGINGS ? team.getLeggings().clone() : null);
-        inventory.setBoots(null);
+        inventory.setBoots(armor == Armor.BOOTS ? team.getBoots().clone() : null);
     }
 }

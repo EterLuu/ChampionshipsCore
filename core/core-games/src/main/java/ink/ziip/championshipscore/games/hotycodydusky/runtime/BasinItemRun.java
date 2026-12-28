@@ -144,7 +144,6 @@ final class BasinItemRun {
                         0.22,
                         0,
                         BasinParticles.SEA_FOAM);
-        player.playSound(burstAt, Sound.ENTITY_ITEM_PICKUP, 0.55f, 1.35f);
         hints.announce(
                 player,
                 LegacyText.component(

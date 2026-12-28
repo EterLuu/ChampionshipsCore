@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.games.riptiderush.runtime;
 import static ink.ziip.championshipscore.support.TestObjects.proxy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.Scoreboard;
@@ -104,6 +106,27 @@ class RiptideTeamCollisionsTest {
         assertEquals(1, changed.updates);
     }
 
+    @Test
+    void invisibleTeammatesAreNotShownAsGhostsUntilTheRaftIsReleased() {
+        Board board = new Board();
+        NativeTeam ghosts = board.team("red", Team.OptionStatus.ALWAYS);
+        NativeTeam already = board.team("blue", Team.OptionStatus.ALWAYS);
+        already.friendlyInvisibles = false;
+        UUID firstId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+        var collisions = new RiptideTeamCollisions();
+        collisions.disable(board.player(firstId, "First", ghosts));
+        collisions.disable(board.player(secondId, "Second", ghosts));
+        collisions.disable(board.player(UUID.randomUUID(), "Third", already));
+        assertFalse(ghosts.friendlyInvisibles);
+        collisions.restore(firstId);
+        assertFalse(ghosts.friendlyInvisibles);
+        collisions.restore(secondId);
+        assertTrue(ghosts.friendlyInvisibles);
+        collisions.close();
+        assertFalse(already.friendlyInvisibles);
+    }
+
     private static final class Board {
         final Map<String, Team> teams = new HashMap<>();
         final Map<String, Team> entries = new HashMap<>();
@@ -141,6 +164,7 @@ class RiptideTeamCollisionsTest {
         final String name;
         final Team team;
         Team.OptionStatus rule;
+        boolean friendlyInvisibles = true;
         int updates;
 
         NativeTeam(String name, Team.OptionStatus rule) {
@@ -162,6 +186,11 @@ class RiptideTeamCollisionsTest {
                                             assertEquals(Team.Option.COLLISION_RULE, args[0]);
                                             this.rule = (Team.OptionStatus) args[1];
                                             updates++;
+                                            yield null;
+                                        }
+                                        case "canSeeFriendlyInvisibles" -> friendlyInvisibles;
+                                        case "setCanSeeFriendlyInvisibles" -> {
+                                            friendlyInvisibles = (boolean) args[0];
                                             yield null;
                                         }
                                         default ->

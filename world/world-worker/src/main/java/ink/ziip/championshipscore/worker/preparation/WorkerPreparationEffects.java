@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.worker.preparation;
 
 import ink.ziip.championshipscore.platform.bukkit.bingo.world.BingoWorldRules;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
@@ -20,9 +21,7 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.text.Component;
 
 import org.bukkit.GameMode;
-import org.bukkit.Instrument;
 import org.bukkit.Location;
-import org.bukkit.Note;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -156,7 +155,7 @@ public final class WorkerPreparationEffects implements WorkerPreparation.Host {
                         WorkerPresentationService.sendSection(
                                 player, lines, manifest.runtimeRules().presentation());
                         player.playSound(
-                                player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1F, 1F);
+                                player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, .26F, 1F);
                     });
         }
         if (elapsedSeconds >= duration) return;
@@ -289,8 +288,8 @@ public final class WorkerPreparationEffects implements WorkerPreparation.Host {
                 current,
                 (player, snapshot) -> {
                     WorkerSessionAudience.showTitle(player, title, subtitle, 1, 20, 1);
-                    player.playNote(
-                            player.getLocation(), Instrument.BIT, Note.natural(0, Note.Tone.C));
+                    if (remaining <= SoundCueProfile.COUNTDOWN_BEEPS)
+                        SoundCueProfile.countdown(remaining).play(player);
                 });
     }
 

@@ -78,9 +78,6 @@ public final class SkyIslandMessages {
     @ConfigOption(path = "games.SkyBlockle.happy-ghast-count-down")
     public static String HAPPY_GHAST_COUNT_DOWN;
 
-    @ConfigOption(path = "games.SkyBlockle.happy-ghast-spawned-action-bar")
-    public static String HAPPY_GHAST_SPAWNED_ACTION_BAR;
-
     @ConfigOption(path = "games.common.sky-island.deduct-food-level")
     public static String DEDUCT_FOOD_LEVEL;
 

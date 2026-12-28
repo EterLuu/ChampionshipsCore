@@ -9,10 +9,9 @@ import org.bukkit.block.BlockState;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Temporary solid facades owned by a round or trial, never by the saved building. */
+/** Keeps upcoming buildings off the course until the raft is close. The saved map is untouched. */
 public final class RiptideCourseReveal implements AutoCloseable {
     public static final int LEAD_BLOCKS = 10;
-    static final Material MATERIAL = Material.STRIPPED_SPRUCE_WOOD;
     private final RiptideCourseGeometry geometry;
     private final int side;
     private final int height;
@@ -53,12 +52,10 @@ public final class RiptideCourseReveal implements AutoCloseable {
                                     geometry.blockX(forward, lateral),
                                     geometry.floorY() + y,
                                     geometry.blockZ(forward, lateral));
-                    // Retain tile state as well as block data; only the facade needs saved air
-                    // cells.
-                    if (forward == front || !block.isEmpty()) {
-                        originals.add(block.getState());
-                        block.setType(forward == front ? MATERIAL : Material.AIR, false);
-                    }
+                    if (block.isEmpty()) continue;
+                    // Retain tile state as well as block data.
+                    originals.add(block.getState());
+                    block.setType(Material.AIR, false);
                 }
             }
         }

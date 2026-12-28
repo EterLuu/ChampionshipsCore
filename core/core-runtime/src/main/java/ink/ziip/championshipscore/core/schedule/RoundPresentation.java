@@ -74,9 +74,6 @@ class RoundPresentation {
                             round == 1
                                     ? introductions.get().scheduleIntroduction(gameType)
                                     : introductions.get().nextRoundSoon()));
-        if (round == 1 && seconds == Math.min(5, duration))
-            CoreMessages.sendMessageToAllPlayers(
-                    CoreMessages.getMessage(introductions.get().schedulePoints(gameType)));
     }
 
     /** Ordinary rounds and finales share clocks but have different announcement policies. */

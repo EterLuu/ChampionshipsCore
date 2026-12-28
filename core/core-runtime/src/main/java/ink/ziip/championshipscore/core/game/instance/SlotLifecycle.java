@@ -1088,6 +1088,14 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
         return plugin.getConfigurationManager().introductions().sections(getGameTypeEnum());
     }
 
+    /** Interactive lessons replace the rule sections, so scoring is announced once beside them. */
+    protected List<String> getScoringSummary() {
+        var manager = plugin.getConfigurationManager();
+        return manager == null
+                ? List.of()
+                : manager.introductions().schedulePoints(getGameTypeEnum());
+    }
+
     /** Duration is captured by the shared preparation request, including interactive lessons. */
     public final int introductionSeconds() {
         return getIntroductionDurationSeconds();
@@ -1293,10 +1301,6 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
     }
 
     protected void announceGameStart(String title, String subtitle) {
-        audience()
-                .actionBar(
-                        GameMessages.GAME_START_ACTION_BAR.replace(
-                                "%game%", gameTypeEnum.toString()));
         audience().title(title, subtitle);
         logGame(
                 Level.INFO,
@@ -1313,10 +1317,6 @@ public abstract class SlotLifecycle<C extends BaseGameConfig>
                     MessageConfig.logText("logs.games.common.session.voided"));
             return;
         }
-        audience()
-                .actionBar(
-                        GameMessages.GAME_END_ACTION_BAR.replace(
-                                "%game%", gameTypeEnum.toString()));
         boolean hasNextRound =
                 isFormalEventRun()
                         && plugin.getScheduleManager() != null

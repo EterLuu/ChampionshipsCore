@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.core.game.venue.ProceduralCourseVenue;
 import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.visibility.PlayerVisibilityState;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCoursePlan;
@@ -162,14 +163,25 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
         if (!slot.isIntroductionPhase()) return;
         for (UUID uuid : participants()) {
             if (plugin.getGameManager().getBasePlayerArea(uuid) != slot) continue;
-            plugin.getVisibilityManager()
-                    .seeTeammates(
-                            uuid,
-                            visibilityOwner,
-                            MessageConfig.logText(
-                                    "logs.games.RiptideRush.session.teammates-visible"));
+            showTeammates(uuid);
             plugin.getVisibilityManager().reconcilePlayer(uuid);
         }
+    }
+
+    private void showTeammates(UUID uuid) {
+        plugin.getVisibilityManager()
+                .setState(
+                        uuid,
+                        PlayerVisibilityState.teammates(
+                                        visibilityOwner,
+                                        MessageConfig.logText(
+                                                "logs.games.RiptideRush.session.teammates-visible"))
+                                .discreetly());
+    }
+
+    void disguise(Player player) {
+        RiptideDisguise.wear(
+                player, plugin.getTeamManager().getTeamByPlayer(player.getUniqueId()), kits);
     }
 
     @Override
@@ -215,11 +227,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
     private void applyIntroductionVisibility(UUID uuid) {
         if (!slot.isIntroductionPhase() || plugin.getGameManager().getBasePlayerArea(uuid) != slot)
             return;
-        plugin.getVisibilityManager()
-                .seeTeammates(
-                        uuid,
-                        visibilityOwner,
-                        MessageConfig.logText("logs.games.RiptideRush.session.teammates-visible"));
+        showTeammates(uuid);
         plugin.getVisibilityManager().reconcilePlayer(uuid);
     }
 
@@ -298,13 +306,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
     private void finishFormalPreparation() {
         resolveGeneratedLevels();
         recovery.resetParticipants();
-        for (UUID uuid : participants())
-            plugin.getVisibilityManager()
-                    .seeTeammates(
-                            uuid,
-                            visibilityOwner,
-                            MessageConfig.logText(
-                                    "logs.games.RiptideRush.session.teammates-visible"));
+        participants().forEach(this::showTeammates);
         assignAndTeleportSpawns();
         audience.preparation(RiptideRushMessages.RIPTIDE_RUSH_START_PREPARATION);
         startFinalCountdown(
@@ -427,14 +429,18 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
 
     @Override
     protected void publishResult() {
-        for (UUID winner : roundLedger.winners()) {
+        var winners =
+                roundLedger.winners().stream()
+                        .map(
+                                winner ->
+                                        Objects.toString(
+                                                plugin.getPlayerManager().getPlayerName(winner),
+                                                winner.toString().substring(0, 8)))
+                        .toList();
+        if (!winners.isEmpty())
             audience.message(
                     RiptideRushMessages.RIPTIDE_RUSH_WINNER.replace(
-                            "%player%",
-                            Objects.toString(
-                                    plugin.getPlayerManager().getPlayerName(winner),
-                                    winner.toString().substring(0, 8))));
-        }
+                            "%player%", String.join(", ", winners)));
         audience.message(slot.getTeamPointsRank());
         audience.end(
                 RiptideRushMessages.RIPTIDE_RUSH_GAME_END_TITLE,
@@ -557,7 +563,10 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                             return player.teleport(location);
                         },
                         GameMode.ADVENTURE,
-                        () -> disableSpawnCollision(player));
+                        () -> {
+                            disableSpawnCollision(player);
+                            disguise(player);
+                        });
             }
         }
     }
@@ -569,7 +578,10 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
                         : playerSpawnLocations.getOrDefault(
                                 player.getUniqueId(), config.getStartPoint());
         if (target != null) {
-            if (!slot.isIntroductionPhase()) disableSpawnCollision(player);
+            if (!slot.isIntroductionPhase()) {
+                disableSpawnCollision(player);
+                disguise(player);
+            }
             player.teleport(target);
         }
         player.setFallDistance(0F);
@@ -635,13 +647,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
             player.setGameMode(GameMode.ADVENTURE);
         }
         if ((stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN)
-                && !roundLedger.out(player.getUniqueId()))
-            plugin.getVisibilityManager()
-                    .seeTeammates(
-                            player.getUniqueId(),
-                            visibilityOwner,
-                            MessageConfig.logText(
-                                    "logs.games.RiptideRush.session.teammates-visible"));
+                && !roundLedger.out(player.getUniqueId())) showTeammates(player.getUniqueId());
         else plugin.getVisibilityManager().release(player.getUniqueId(), visibilityOwner);
         plugin.getVisibilityManager().reconcilePlayer(player.getUniqueId());
     }

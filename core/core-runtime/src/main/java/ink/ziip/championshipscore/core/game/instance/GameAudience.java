@@ -145,12 +145,14 @@ public class GameAudience {
                             });
     }
 
-    void timerNote(int seconds) {
-        var cue = SoundCueProfile.timer(seconds);
+    /** One steady tick, shared by every closing-seconds clock. */
+    public void timerNote() {
+        var cue = SoundCueProfile.timer();
         arenaSound(cue.sound(), cue.volume(), cue.pitch());
     }
 
-    void countdownNote(int seconds) {
+    /** Racing-style start cue: a beep per second, then the high one on zero. */
+    public void countdownNote(int seconds) {
         if (Bukkit.getOnlinePlayers().isEmpty()) return;
         var cue = SoundCueProfile.countdown(seconds);
         arenaSound(cue.sound(), cue.volume(), cue.pitch());
@@ -182,9 +184,13 @@ public class GameAudience {
         }
     }
 
-    /** Gameplay sounds are for roster members only. */
+    /**
+     * Gameplay sounds are for roster members still in play. Anyone eliminated or waiting to respawn
+     * watches like an outside viewer and only hears {@link #arenaSound}.
+     */
     public void participantSound(Sound sound, float volume, float pitch) {
         for (UUID id : area.getParticipantUniqueIds()) {
+            if (area.plugin.getGameManager().presence().isSpectating(id)) continue;
             Player player = Bukkit.getPlayer(id);
             if (player != null) player.playSound(player.getLocation(), sound, volume, pitch);
         }

@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.util.glow.GlowingEntities;
 import ink.ziip.championshipscore.games.hotycodydusky.mechanics.BasinLoot;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 
 import org.bukkit.*;
 import org.bukkit.attribute.*;
@@ -457,7 +458,6 @@ final class BasinTools {
         Location burst = targetLoc.clone().add(0, 1.0, 0);
         world.playSound(targetLoc, Sound.ENTITY_FISHING_BOBBER_SPLASH, 0.95f, 1.2f);
         world.playSound(targetLoc, Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 1.1f);
-        world.playSound(targetLoc, Sound.ENTITY_COD_FLOP, 0.9f, 1.3f);
         world.spawnParticle(Particle.SPLASH, burst, 18, 0.35, 0.4, 0.35);
         world.spawnParticle(Particle.BUBBLE_POP, burst, 10, 0.3, 0.35, 0.3, 0.03);
         world.spawnParticle(
@@ -553,7 +553,6 @@ final class BasinTools {
             Location burst = entity.getLocation().add(0, 1.0, 0);
             var world = burst.getWorld();
             world.playSound(burst, Sound.ENTITY_SQUID_SQUIRT, 1.0f, 1.1f);
-            world.playSound(burst, Sound.ENTITY_COD_FLOP, 1.0f, 0.85f);
             world.spawnParticle(Particle.SQUID_INK, burst, 14, 0.3, 0.4, 0.3, 0.04);
             world.spawnParticle(Particle.SPLASH, burst, 16, 0.35, 0.4, 0.35);
             world.spawnParticle(
@@ -569,7 +568,7 @@ final class BasinTools {
                     attacker, MessageConfig.codeText("games.HotyCodyDusky.items.decoy-tricked"));
             Player owner = Bukkit.getPlayer(decoy.lifetime.owner());
             if (owner != null && !owner.equals(attacker) && area.canUseBasinItem(owner)) {
-                owner.playSound(owner, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.35f);
+                SoundCueProfile.step().play(owner);
                 CoreMessages.sendActionBar(
                         owner,
                         MessageConfig.codeText(
@@ -736,7 +735,6 @@ final class BasinTools {
                 area.refreshLocatorForPlayer(player);
                 player.playSound(player, Sound.ITEM_LODESTONE_COMPASS_LOCK, 1, 1);
                 target.playSound(target, Sound.BLOCK_CONDUIT_ATTACK_TARGET, 0.85f, 1.35f);
-                target.playSound(target, Sound.ENTITY_COD_FLOP, 0.6f, 1.5f);
                 CoreMessages.sendActionBar(
                         target, MessageConfig.codeText("games.HotyCodyDusky.items.compass-warn"));
                 player.setCooldown(stack, kind.cooldownTicks());

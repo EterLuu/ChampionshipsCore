@@ -93,7 +93,8 @@ final class BingoCountdown implements WorkerGameRuntime.Countdown {
                         remaining,
                         graceRemaining);
         clock.show(title, remaining, manifest.durationSeconds());
-        if (!pvpEnabled && graceRemaining >= 1 && graceRemaining <= 10) {
+        // The boss bar carries the grace clock; only the last moments interrupt.
+        if (!pvpEnabled && graceRemaining >= 1 && graceRemaining <= 3) {
             Component warning =
                     session.audience()
                             .message(

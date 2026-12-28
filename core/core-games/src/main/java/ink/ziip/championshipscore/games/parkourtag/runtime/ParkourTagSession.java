@@ -567,23 +567,20 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         }
         ChampionshipTeam team = plugin.getTeamManager().getTeamByPlayer(uuid);
         if (team == null) return;
-        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7F, 1.3F);
+        // Pressing again changes nothing, so it must not announce the same chaser twice.
+        if (uuid.equals(
+                team.equals(match.getRight())
+                        ? match.getRightAreaChaser()
+                        : match.getLeftAreaChaser())) return;
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.35F, 1.3F);
         String message =
                 chaserAnnouncement(CoreMessages.formatPlayerName(plugin, player), remaining - 1);
-        String bar =
-                MessageConfig.codeText(
-                        "games.ParkourTag.chaser-selected-bar",
-                        CoreMessages.formatPlayerName(plugin, player));
         if (team.equals(match.getRight())) {
             match.setRightAreaChaser(uuid);
             match.getRight().sendMessageToAll(message);
-            for (Player mate : match.getRight().getOnlinePlayers())
-                CoreMessages.sendActionBar(mate, bar);
         } else if (team.equals(match.getLeft())) {
             match.setLeftAreaChaser(uuid);
             match.getLeft().sendMessageToAll(message);
-            for (Player mate : match.getLeft().getOnlinePlayers())
-                CoreMessages.sendActionBar(mate, bar);
         }
     }
 
@@ -631,22 +628,22 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
         Player chaser = null;
         if (team.equals(match.getRight())) {
             chaser = match.getLeftAreaChaserPlayer();
-            for (Player escapee : match.getLeftAreaEscapees()) {
-                escapee.sendMessage(ParkourTagMessages.PARKOUR_TAG_KITS_USE_ENDER_EYE);
-                escapee.setCooldown(Material.ENDER_EYE, 200);
-                escapee.playSound(
-                        escapee.getLocation(), Sound.ENTITY_ENDER_EYE_LAUNCH, 0.8F, 1.15F);
-            }
+            showEnderEye(match.getLeftAreaEscapees());
         } else if (team.equals(match.getLeft())) {
             chaser = match.getRightAreaChaserPlayer();
-            for (Player escapee : match.getRightAreaEscapees()) {
-                escapee.sendMessage(ParkourTagMessages.PARKOUR_TAG_KITS_USE_ENDER_EYE);
-                escapee.setCooldown(Material.ENDER_EYE, 200);
-                escapee.playSound(
-                        escapee.getLocation(), Sound.ENTITY_ENDER_EYE_LAUNCH, 0.8F, 1.15F);
-            }
+            showEnderEye(match.getRightAreaEscapees());
         }
         if (chaser != null) glows().revealChaser(chaser);
+    }
+
+    /** Caught escapees already watch the round, so the shared use no longer concerns them. */
+    void showEnderEye(List<Player> escapees) {
+        for (Player escapee : escapees) {
+            if (!isGameplayParticipant(escapee)) continue;
+            CoreMessages.sendActionBar(escapee, ParkourTagMessages.PARKOUR_TAG_KITS_USE_ENDER_EYE);
+            escapee.setCooldown(Material.ENDER_EYE, 200);
+            escapee.playSound(escapee.getLocation(), Sound.ENTITY_ENDER_EYE_LAUNCH, 0.4F, 1.15F);
+        }
     }
 
     /** Resolves player-vs-player damage. Returns true if the event should be cancelled. */
@@ -680,7 +677,7 @@ public class ParkourTagSession extends PairedMatchSession<ParkourTagConfig> {
                                     "games.common.elimination.caught-sub",
                                     CoreMessages.formatPlayerName(plugin, assailant))));
             respawns.deferElimination(victim, spectatorSpawn(), false);
-            assailant.playSound(assailant, Sound.BLOCK_NOTE_BLOCK_CHIME, .22f, 1.18f);
+            CoreMessages.killCue(assailant);
             addPlayerPoints(
                     assailant.getUniqueId(), config.games().parkourTag().scoring().tagKill());
 

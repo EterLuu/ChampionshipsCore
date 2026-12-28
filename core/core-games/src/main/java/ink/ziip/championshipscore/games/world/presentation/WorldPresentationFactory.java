@@ -48,6 +48,7 @@ public final class WorldPresentationFactory {
                         : "<muted>%game_en%");
         messages.put("game.start-countdown-title", GameMessages.GAME_START_COUNT_DOWN_TITLE);
         messages.put("game.start-countdown-subtitle", GameMessages.GAME_START_COUNT_DOWN_SUBTITLE);
+        // Current Workers no longer show these two, but older ones reject a manifest without them.
         messages.put("game.start-action-bar", GameMessages.GAME_START_ACTION_BAR);
         messages.put("game.end-action-bar", GameMessages.GAME_END_ACTION_BAR);
         boolean hasNextRound =

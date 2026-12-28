@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.Si
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.State;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan.SiteOverlay;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 import ink.ziip.championshipscore.shared.presentation.DurationText;
@@ -305,13 +306,6 @@ final class ConquestObjectives {
                 }
             }
 
-            if (status.pulsedTeam() >= 0) {
-                area.milestone(
-                        status.pulsedTeam(),
-                        "games.FrostbiteConquest.pulse-notice",
-                        Map.of("site", name));
-            }
-
             if (!visualBeat) continue;
 
             area.works.showBeacon(site, center, owner);
@@ -354,16 +348,7 @@ final class ConquestObjectives {
                                     "games.FrostbiteConquest.site-claiming-action", name, sec));
                     occupant.playSound(
                             occupant.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.25f, 1.25f);
-                } else if (ownerTeam == occTeam && producingNow) {
-                    float pitch = site >= 12 ? 1.8f : 1.45f;
-                    occupant.playSound(
-                            occupant.getLocation(),
-                            Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
-                            0.22f,
-                            pitch);
                 } else if (status.tied() && totalVotes > 0) {
-                    occupant.playSound(
-                            occupant.getLocation(), Sound.BLOCK_NOTE_BLOCK_SNARE, 0.28f, 0.95f);
                     personalActions.put(
                             occupant.getUniqueId(),
                             MessageConfig.codeText(
@@ -453,29 +438,17 @@ final class ConquestObjectives {
         String action = "";
 
         if (t == timing.rollout()) {
-            action = MessageConfig.codeText("games.FrostbiteConquest.phase-sector");
-            area.slot().audience().title(MessageConfig.codeText(phase.boss), action);
-            area.slot().audience().participantSound(Sound.BLOCK_BEACON_ACTIVATE, 0.75f, 1.0f);
+            announcePhase(phase, "games.FrostbiteConquest.phase-sector");
+            area.slot().audience().participantSound(Sound.BLOCK_BEACON_ACTIVATE, 0.4f, 1.0f);
         } else if (t == timing.seal()) {
-            area.slot()
-                    .audience()
-                    .message(MessageConfig.codeText("games.FrostbiteConquest.chat-harbor"));
-            action = MessageConfig.codeText("games.FrostbiteConquest.phase-harbor");
-            area.slot().audience().title(MessageConfig.codeText(phase.boss), action);
-            area.slot().audience().participantSound(Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.05f);
+            announcePhase(phase, "games.FrostbiteConquest.phase-harbor");
+            area.slot().audience().participantSound(Sound.BLOCK_BEACON_ACTIVATE, 0.4f, 1.05f);
         } else if (t == timing.core()) {
-            area.slot()
-                    .audience()
-                    .message(MessageConfig.codeText("games.FrostbiteConquest.chat-overdrive"));
-            action = MessageConfig.codeText("games.FrostbiteConquest.phase-overdrive");
-            area.slot().audience().title(MessageConfig.codeText(phase.boss), action);
-            area.slot().audience().participantSound(Sound.EVENT_RAID_HORN, 0.8f, 1.0f);
+            announcePhase(phase, "games.FrostbiteConquest.phase-overdrive");
+            area.slot().audience().participantSound(Sound.EVENT_RAID_HORN, 0.5f, 1.0f);
         } else if (t == timing.p1Mid() || t == timing.p2Mid() || t == timing.p3Mid()) {
-            area.slot()
-                    .audience()
-                    .message(MessageConfig.codeText("games.FrostbiteConquest.chat-rotate"));
             action = MessageConfig.codeText("games.FrostbiteConquest.phase-rotate");
-            area.slot().audience().participantSound(Sound.BLOCK_BEACON_POWER_SELECT, 0.75f, 1.15f);
+            area.slot().audience().participantSound(Sound.BLOCK_BEACON_POWER_SELECT, 0.4f, 1.15f);
         } else {
             int nextTick = nextTransitionTick();
             if (nextTick < timing.limit() && nextTick - t == ConquestRound.PREVIEW_TICKS) {
@@ -486,14 +459,9 @@ final class ConquestObjectives {
                 action =
                         MessageConfig.codeText(
                                 "games.FrostbiteConquest.countdown", nextEventName(), seconds);
-                area.slot()
-                        .audience()
-                        .participantSound(
-                                seconds <= 3
-                                        ? Sound.BLOCK_NOTE_BLOCK_PLING
-                                        : Sound.BLOCK_NOTE_BLOCK_HAT,
-                                0.35f,
-                                seconds <= 3 ? 1.3f : 1.0f);
+                // The shared match clock already ticks the final seconds.
+                if (nextTick < timing.limit() && seconds <= SoundCueProfile.COUNTDOWN_BEEPS)
+                    area.slot().audience().timerNote();
             }
         }
 
@@ -512,6 +480,13 @@ final class ConquestObjectives {
             }
         }
         if (!action.isEmpty()) area.slot().audience().spectatorActionBar(action);
+    }
+
+    /** A phase change is one title; repeating it in chat or the action bar adds nothing. */
+    private void announcePhase(ConquestSession.Phase phase, String subtitle) {
+        area.slot()
+                .audience()
+                .title(MessageConfig.codeText(phase.boss), MessageConfig.codeText(subtitle));
     }
 
     private void broadcastHalfPreviews() {
@@ -535,7 +510,12 @@ final class ConquestObjectives {
                     Player p = Bukkit.getPlayer(id);
                     if (p != null && p.isOnline()) {
                         p.sendMessage(msg);
-                        p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.25f);
+                        if (area.isGameplayParticipant(p))
+                            p.playSound(
+                                    p.getLocation(),
+                                    Sound.BLOCK_AMETHYST_BLOCK_CHIME,
+                                    0.35f,
+                                    1.25f);
                     }
                 }
             }
@@ -602,7 +582,8 @@ final class ConquestObjectives {
         if (teamIndex < 0 || teamIndex >= area.members.size()) return;
         for (UUID id : area.members.get(teamIndex)) {
             Player p = Bukkit.getPlayer(id);
-            if (p != null && p.isOnline()) p.playSound(p.getLocation(), sound, volume, pitch);
+            if (p != null && area.isGameplayParticipant(p))
+                p.playSound(p.getLocation(), sound, volume, pitch);
         }
     }
 

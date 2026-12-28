@@ -34,7 +34,6 @@ class DodgeboltPickupTest {
             token = UUID.randomUUID();
     private final List<UUID> removed = new ArrayList<>();
     private final List<String> confirmations = new ArrayList<>();
-    private final List<Float> volumes = new ArrayList<>();
     private Object previous;
     private DodgeboltSession owner, idle;
     private DodgeboltEvents first, second;
@@ -56,11 +55,6 @@ class DodgeboltPickupTest {
                                         confirmations.add(
                                                 PlainTextComponentSerializer.plainText()
                                                         .serialize((Component) a[0]));
-                                        yield null;
-                                    }
-                                    case "playSound" -> {
-                                        assertEquals("minecraft:entity.item.pickup", a[1]);
-                                        volumes.add((Float) a[2]);
                                         yield null;
                                     }
                                     case "getGameMode" -> GameMode.SURVIVAL;
@@ -138,8 +132,8 @@ class DodgeboltPickupTest {
         assertTrue(annotation.ignoreCancelled());
         handlers.forEach(handler -> handler.onPickupComplete(event));
         assertNull(owner.droppedTokenSide(item));
-        assertEquals(List.of("Archer 捡起了箭"), confirmations);
-        assertEquals(List.of(.20f), volumes);
+        // Vanilla already shows and sounds the pickup for the picker.
+        assertTrue(confirmations.isEmpty());
         owner.clearDroppedTokens();
         assertTrue(removed.isEmpty());
     }

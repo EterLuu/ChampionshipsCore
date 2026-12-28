@@ -124,7 +124,7 @@ final class TNTRunFloorTracker implements AutoCloseable {
             world.playSound(
                     new Location(world, owner.x, owner.y, owner.z),
                     "minecraft:block.sand.break",
-                    3,
+                    0.6F,
                     1);
             block.setType(Material.AIR, false);
             if (removal.cell.y > world.getMinHeight()) {

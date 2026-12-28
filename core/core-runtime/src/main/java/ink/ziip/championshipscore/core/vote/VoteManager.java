@@ -219,7 +219,7 @@ public class VoteManager extends BaseManager {
 
     private void tickSound() {
         if (timer > 5 || Bukkit.getOnlinePlayers().isEmpty()) return;
-        var cue = SoundCueProfile.timer(timer);
+        var cue = SoundCueProfile.timer();
         CoreMessages.playSoundToAllPlayers(cue.sound(), cue.volume(), cue.pitch());
     }
 

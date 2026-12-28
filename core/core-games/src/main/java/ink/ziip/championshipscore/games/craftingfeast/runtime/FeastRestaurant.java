@@ -558,8 +558,14 @@ final class FeastRestaurant implements AutoCloseable {
         int oldStars = reputation.stars();
         reputation.lost();
         customer.angry = true;
-        teamActionBar(FeastKitchen.text("lost", customer.ticket()));
-        announceRatingChange(oldStars);
+        String lost = FeastKitchen.text("lost", customer.ticket());
+        // Both facts share the bar; sent separately, the rating would hide the lost customer.
+        teamActionBar(
+                reputation.stars() < oldStars && !isLesson()
+                        ? lost
+                                + " <muted>• "
+                                + FeastKitchen.text("rating-down", stars(), reputation.tipPercent())
+                        : lost);
         teamSound(Sound.ENTITY_VILLAGER_NO, 0.8f);
         customer.particles(Particle.ANGRY_VILLAGER, 6);
         customer.depart();
@@ -578,7 +584,6 @@ final class FeastRestaurant implements AutoCloseable {
         if (now == oldStars || isLesson()) return;
         if (now > oldStars) {
             teamActionBar(FeastKitchen.text("rating-up", stars(), reputation.tipPercent()));
-            teamSound(Sound.ENTITY_PLAYER_LEVELUP, 1.35f);
         } else {
             teamActionBar(FeastKitchen.text("rating-down", stars(), reputation.tipPercent()));
         }
@@ -923,7 +928,8 @@ final class FeastRestaurant implements AutoCloseable {
                 if (position == 0) {
                     order.reachCounter();
                     label();
-                    teamSound(Sound.BLOCK_BELL_USE, 1.4f);
+                    entity.getWorld()
+                            .playSound(entity.getLocation(), Sound.ENTITY_VILLAGER_TRADE, 0.4f, 1f);
                 }
                 return;
             }

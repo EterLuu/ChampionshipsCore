@@ -232,11 +232,7 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
                                 if (spawnTeamHappyGhasts() > 0) {
                                     audience.message(
                                             message(SkyIslandMessages.HAPPY_GHAST_SPAWNED));
-                                    audience.actionBar(
-                                            message(
-                                                    SkyIslandMessages
-                                                            .HAPPY_GHAST_SPAWNED_ACTION_BAR));
-                                    audience.participantSound(Sound.BLOCK_BELL_USE, 1, 1.2F);
+                                    audience.participantSound(Sound.BLOCK_BELL_USE, 0.5F, 1.2F);
                                 }
                             }
 
@@ -244,9 +240,8 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
                             if (stage() != GameStageEnum.PROGRESS) return;
                             if (seconds
                                     == settings().rules().disableHealthRegainAtRemainingSeconds()) {
-                                audience.message(message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
                                 audience.actionBar(message(SkyIslandMessages.DEDUCT_FOOD_LEVEL));
-                                audience.participantSound(Sound.ENTITY_WITHER_SPAWN, 0.45F, 1.2F);
+                                audience.participantSound(Sound.ENTITY_WITHER_SPAWN, 0.35F, 1.2F);
                             }
 
                             if (seconds
@@ -304,19 +299,20 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
         var center = mapGeometry().getBoundaryCenter();
         double distance =
                 Math.hypot(center.getX() - location.getX(), center.getZ() - location.getZ());
-        if (Math.min(
-                        Math.abs(bounds.radius() - distance),
+        double margin =
+                Math.min(
+                        bounds.radius() - distance,
                         Math.min(
-                                Math.abs(bounds.top() - location.getY()),
-                                Math.abs(location.getY() - bounds.bottom())))
-                > 5) return;
+                                bounds.top() - location.getY(), location.getY() - bounds.bottom()));
+        // Outside the border has its own warning.
+        if (margin < 0 || margin > 5) return;
         borderWarnings.put(id, now + 4000);
         CoreMessages.pushToast(
                 player,
                 "border",
                 LegacyText.component(
                         MessageConfig.codeText("games.common.sky-island.border-near")));
-        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, .18f, 1.16f);
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, .3f, 1.2f);
     }
 
     private void updateBorder() {
@@ -327,10 +323,8 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
                             border.begins()
                                     ? SkyIslandMessages.BOARD_SHRINK
                                     : SkyIslandMessages.STOP_BOARD_SHRINK);
-            audience.message(announcement);
             audience.actionBar(announcement);
-            audience.participantSound(
-                    border.begins() ? Sound.BLOCK_ANVIL_USE : Sound.BLOCK_BELL_USE, 1, 1.2F);
+            if (border.begins()) audience.participantSound(Sound.BLOCK_ANVIL_USE, 0.45F, 1.2F);
         }
         var bounds = border.bounds();
         Location center = mapGeometry().getBoundaryCenter();
@@ -552,15 +546,8 @@ public class SkyIslandSession extends MultiTeamMatchSession<SkyIslandConfig> {
 
             audience.message(message);
 
+            CoreMessages.killCue(Bukkit.getPlayer(assailantUuid));
             addPlayerPoints(assailantUuid, settings().scoring().kill());
-            Player killerPlayer = Bukkit.getPlayer(assailantUuid);
-            if (killerPlayer != null && killerPlayer.isOnline()) {
-                killerPlayer.playSound(
-                        killerPlayer.getLocation(),
-                        Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
-                        0.85F,
-                        1.3F);
-            }
         } else {
 
             String message = message(SkyIslandMessages.PLAYER_DEATH);

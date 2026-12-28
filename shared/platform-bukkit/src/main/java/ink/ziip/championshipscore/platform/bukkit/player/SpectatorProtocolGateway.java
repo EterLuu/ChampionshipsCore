@@ -4,8 +4,12 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.*;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Server;
+import com.github.retrooper.packetevents.protocol.player.Equipment;
+import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
+import com.github.retrooper.packetevents.protocol.sound.SoundCategory;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.*;
 
@@ -90,6 +94,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     // Never wait for a region or call packet/Bukkit code while holding this lock.
     private final Object lifecycle = new Object();
     private final VisibilityMatrix visibility = new VisibilityMatrix();
+    private final Set<UUID> discreet = ConcurrentHashMap.newKeySet();
     private final Set<Connection> changed = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean queued = new AtomicBoolean();
     private volatile boolean closed;
@@ -185,6 +190,13 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                 packet.setPreviousGameMode(clientMode(packet.getPreviousGameMode(), scope));
             }
             case ENTITY_METADATA -> metadata(viewer, event);
+            case SOUND_EFFECT -> {
+                // Native movement sounds carry coordinates but no entity, so the matrix cannot
+                // match them to a hidden player.
+                if (discreet(viewer)
+                        && new WrapperPlayServerSoundEffect(event).getSoundCategory()
+                                == SoundCategory.PLAYER) event.setCancelled(true);
+            }
             default -> {
                 var connection = connections.get(viewer);
                 if ((visibility.filtering(viewer)
@@ -192,8 +204,27 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                         && VisibilityMatrix.suppress(
                                 type, event, id -> blocked(viewer, connection, id)))
                     event.setCancelled(true);
+                else if (type == Server.ENTITY_EQUIPMENT && discreet(viewer)) emptyHands(event);
             }
         }
+    }
+
+    private boolean discreet(UUID viewer) {
+        return discreet.contains(viewer) && !isProjectedSpectator(viewer);
+    }
+
+    private void emptyHands(PacketSendEvent event) {
+        var packet = new WrapperPlayServerEntityEquipment(event);
+        if (!entities.containsKey(packet.getEntityId())) return;
+        packet.setEquipment(
+                packet.getEquipment().stream()
+                        .map(
+                                worn ->
+                                        worn.getSlot() == EquipmentSlot.MAIN_HAND
+                                                        || worn.getSlot() == EquipmentSlot.OFF_HAND
+                                                ? new Equipment(worn.getSlot(), ItemStack.EMPTY)
+                                                : worn)
+                        .toList());
     }
 
     private boolean blocked(UUID viewer, Connection connection, int id) {
@@ -424,6 +455,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                             WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE,
                             projected ? 2F : 3F));
         refresh(connection);
+        if (discreet.contains(connection.id)) resendHands(connection);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -531,6 +563,41 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                 viewer,
                 new WrapperPlayServerEntityMetadata(
                         entityId, List.of(new EntityData<>(0, EntityDataTypes.BYTE, flags))));
+    }
+
+    /** A discreet viewer hears no native player sounds and sees other players empty-handed. */
+    public void setDiscreet(UUID viewer, boolean enabled) {
+        boolean changed = enabled && !closed ? discreet.add(viewer) : discreet.remove(viewer);
+        var connection = connections.get(viewer);
+        if (changed && connection != null && !connection.mode.projected()) resendHands(connection);
+    }
+
+    /** Equipment is only sent when it changes, so a new view must replace what is already shown. */
+    private void resendHands(Connection viewer) {
+        for (var target : connections.values()) {
+            if (target == viewer) continue;
+            owned(
+                    scheduler,
+                    target.player,
+                    () -> {
+                        if (!current(target)) return;
+                        int id = target.entityId;
+                        var hands = PlayerTrackingSnapshot.hands(target.player);
+                        if (hands.isEmpty()) return;
+                        owned(
+                                scheduler,
+                                viewer.player,
+                                () -> {
+                                    if (current(viewer)
+                                            && current(target)
+                                            && target.entityId == id
+                                            && !visibility.hidden(viewer.id, id))
+                                        send(
+                                                viewer.player,
+                                                new WrapperPlayServerEntityEquipment(id, hands));
+                                });
+                    });
+        }
     }
 
     /** Called by visibility policy owners on the viewer thread. */
@@ -817,6 +884,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     }
 
     public void restoreVisibility() {
+        discreet.clear();
         for (var viewer : connections.values())
             owned(
                     scheduler,
@@ -856,6 +924,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         connections.clear();
         entities.clear();
         joining.clear();
+        discreet.clear();
     }
 
     @Override

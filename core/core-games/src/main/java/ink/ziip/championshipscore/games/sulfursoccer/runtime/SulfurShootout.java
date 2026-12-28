@@ -155,7 +155,7 @@ final class SulfurShootout {
         if (area.shootout.tick()) finishPenalty(false);
         else {
             if (wasPreparing && !area.shootout.preparing()) {
-                area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.85F, 1.5F);
+                area.slot().audience().participantSound(Sound.BLOCK_NOTE_BLOCK_PLING, 0.4F, 1.5F);
                 Player shooter = Bukkit.getPlayer(area.shootout.shooter());
                 if (shooter != null && shooter.isOnline()) {
                     CoreMessages.sendActionBar(
@@ -176,9 +176,6 @@ final class SulfurShootout {
         area.slot().audience().message(result);
         area.slot()
                 .audience()
-                .message(area.penaltyText(SulfurSoccerMessages.SULFUR_SOCCER_PENALTY_SCORE));
-        area.slot()
-                .audience()
                 .title(
                         MessageConfig.codeText(
                                 scored
@@ -189,7 +186,7 @@ final class SulfurShootout {
                 .audience()
                 .participantSound(
                         scored ? Sound.ENTITY_PLAYER_LEVELUP : Sound.BLOCK_NOTE_BLOCK_BASS,
-                        0.9F,
+                        0.4F,
                         scored ? 1.25F : 0.75F);
         if (area.ball != null && area.ball.isValid() && area.ball.getWorld() != null) {
             area.ball

@@ -1853,7 +1853,6 @@ games:
     received-elytra: "<muted>[<highlight>王牌竞速<muted>]<primary> 已装备<accent>鞘翅"
     received-trident: "<muted>[<highlight>王牌竞速<muted>]<primary> 已装备<accent>激流三叉戟"
     received-dolphins-grace: "<muted>[<highlight>王牌竞速<muted>]<primary> 已获得<accent>海豚的恩惠"
-    lap-completed: "<muted>[<highlight>王牌竞速<muted>]<primary> %player%<highlight>完成第%lap%/%total%圈"
     finished: "<muted>[<highlight>王牌竞速<muted>]<primary> %player%<accent>第%place%名完成比赛"
     returned-to-respawn-point: "<highlight>王牌竞速 <muted>•<subtle> 已返回最近重生点"
     launch-pad: "<highlight>王牌竞速 <muted>•<accent> 发射！"
@@ -1876,7 +1875,6 @@ games:
     game-start-soon-title: "<highlight><bold>斗战方框</bold>"
     game-start-title: "<accent><bold>游戏开始</bold>"
     game-start-subtitle: "<muted>Game Start"
-    game-end: "<muted>[<highlight>斗战方框<muted>]<primary> 本场结束，正在结算积分"
     game-end-title: "<highlight><bold>游戏结束</bold>"
     game-end-subtitle: "<muted>Game Over"
     win: "<muted>[<highlight>斗战方框<muted>] %team%<primary>赢下本场"
@@ -2356,7 +2354,6 @@ games:
     line-complete: "<muted>[<highlight>宾果飞速<muted>] %arg1% <success>完成一条 Bingo 连线！<highlight>+%arg2% 分"
 
   BuildMart:
-    rocket-added: "<info>飞行补给 <subtle>· <primary>烟花火箭 ×1"
     rocket-dropped: "<highlight>背包已满 <subtle>· <primary>补给火箭已落在脚下"
     submission-closing: "<muted>提交通道将在 <accent>%sec%秒 <muted>后关闭"
     submission-closed: "<muted>提交通道已关闭"
@@ -2476,7 +2473,6 @@ games:
     rating-down: "<muted>[<highlight>合成盛宴<muted>] <danger>▼ 口碑下降 %arg1% <muted>· 小费倍率 <primary>%arg2%%"
     rush-title: "<danger><bold>晚高峰</bold>"
     rush-subtitle: "<primary>客流已达峰值"
-    flow-up: "<highlight>客流上升 <primary>%arg1%%"
     summary: "<muted>[<highlight>合成盛宴<muted>]<primary> 营业总结 <muted>•<primary> 营业额 <highlight>%arg7% <muted>•<primary> 完成 <success>%arg1% <muted>•<primary> 流失 <danger>%arg2% <muted>•<primary> 外卖 <info>%arg5%<muted>/<danger>%arg6% <muted>•<primary> 连单 <highlight>%arg3% <muted>•<primary> 口碑 %arg4%"
     personal-summary: "<muted>[<highlight>合成盛宴<muted>]<primary> 个人分工 <muted>•<primary> 堂食上菜 <success>%arg1% <muted>•<primary> 外卖备餐 <info>%arg2% <muted>•<primary> 采集备料 <highlight>%arg3%"
     preparing: "<highlight><bold>合成盛宴</bold>"
@@ -2540,7 +2536,7 @@ games:
     game-start-soon-title: "<highlight><bold>龙蛋狂欢</bold>"
     game-start-title: "<accent><bold>游戏开始</bold>"
     game-start-subtitle: "<muted>Game Start"
-    action-bar-count-down: "<highlight>龙蛋狂欢 <muted>•<primary> 已进行 <accent>%time%"
+    action-bar-count-down: "<highlight>龙蛋狂欢 <muted>•<primary> 剩余 <accent>%time%"
     game-end-title: "<highlight><bold>游戏结束</bold>"
     game-end-subtitle: "<muted>Champion"
     kill-player: "<muted>[<highlight>龙蛋狂欢<muted>] %killer%<accent> →<primary> %player%"
@@ -2640,9 +2636,6 @@ games:
     phase-rotate: "<highlight>热点已轮换 <muted>•<primary> 前往新热点"
     phase-harbor: "<highlight>宽桥已放下 <muted>•<primary> 每半区开放两个热点"
     phase-overdrive: "<accent>破冰船已开放 <muted>•<primary> 甲板热点双倍得分"
-    chat-rotate: "<muted>[<highlight>霜冻纷争<muted>]<highlight> 热点已轮换 <muted>•<primary> 新位置见副手地图和光束"
-    chat-harbor: "<muted>[<highlight>霜冻纷争<muted>]<highlight> 宽桥已放下 <muted>•<primary> 每半区同时开放两个热点"
-    chat-overdrive: "<muted>[<highlight>霜冻纷争<muted>]<accent> 破冰船已开放 <muted>•<primary> 甲板热点双倍得分，补给刷新加快"
     preview-notice: "<muted>下一个热点 <subtle>· <highlight>%arg1%"
     district-oil: "北岸油井 %arg1%"
     district-boiler: "蒸汽锅炉 %arg1%"
@@ -2657,7 +2650,6 @@ games:
     contested: "人数持平"
     claiming: "占领中 %arg1%s"
     capture-notice: "<primary>已占领热点 <subtle>· <highlight>%site%"
-    pulse-notice: "<accent>占点持续得分 <subtle>· <highlight>%site%"
     score-milestone: "<muted>本队得分达到 <subtle>· <highlight>%score%"
     capturing: "<success>得分中 <muted>• <primary>%arg1%"
     site-lost: "<muted>[<highlight>霜冻纷争<muted>]<danger> %arg1% <primary>已被 %arg2% <primary>夺走！"
@@ -2745,7 +2737,6 @@ games:
     phoenix-consumed: "<accent>凤凰余烬生效 <muted>• <primary>抵挡一次冻结"
     campfire-returned: "<accent>营火生效 <muted>• <primary>已返回营火位置"
     freeze-success: "<info>冻结成功 <muted>• <primary>%player%"
-    freeze: "<muted>[<highlight>霜冻决斗<muted>]<primary> %attacker% <info>冻结了 <primary>%victim%"
     frozen: "<info>已被冻结"
     item:
       avalanche:
@@ -2981,7 +2972,7 @@ games:
     timer: "<highlight>人机验证 <muted>•<primary> 剩余 <accent>%arg1%"
     team-size: "%arg1% 有 %arg2% 名参赛队员，人机验证每队最多四人。"
     entry: "第零关 • 请开始验证"
-    checkpoint: "<muted>[<highlight>人机验证<muted>]<success> 通过检查点 <muted>•<primary> 继续前进"
+    checkpoint: "<success>通过检查点 <muted>•<primary> 继续前进"
     arrival: "<muted>[<highlight>人机验证<muted>]<success> %arg1% <primary>到达个人终点 <muted>（%arg2%/%arg3%）"
     unoccupied-material-console: "<muted>[<highlight>人机验证<muted>]<primary> 无人值守控制台（材质）："
     unoccupied-count-console: "<muted>[<highlight>人机验证<muted>]<primary> 无人值守控制台（数量）："
@@ -3096,7 +3087,6 @@ games:
     gun-selection-chosen: "<success>已装备 %gun%"
     ammo: "<highlight>%gun% <muted>• <accent>%ammo%<primary>/%magazine%"
     reload: "<highlight>%gun% <muted>• <primary>正在换弹"
-    reload-complete: "<success>%gun% <muted>• <primary>换弹完成"
     ammo-item: "<highlight>弹药"
     gun-magazine: "<muted>弹匣 %magazine% 发 • 换弹 %seconds% 秒"
     gun-fire-rate: "<muted>射速 %rate% 发/秒"
@@ -3158,12 +3148,11 @@ games:
     kits:
       ender-eye: "<info>显示追击者轮廓三秒。"
       feather: "<special>获得6秒的速度II效果。"
-      use-ender-eye: "<muted>[<highlight>跑酷追击<muted>]<primary> 追击者轮廓<accent>3秒"
-      use-feather: "<muted>[<highlight>跑酷追击<muted>]<primary> 速度II<accent> 6秒"
+      use-ender-eye: "<primary>追击者轮廓<accent>3秒"
+      use-feather: "<primary>速度II<accent> 6秒"
     no-chaser: "队伍 %arg1% 的登记名册可用追击次数不足以完成赛程，请检查队员人数及次数上限。"
     chaser-suffix: "%arg1% <muted>• <primary>追击者 <highlight>%arg2%"
     chaser-pending: "待定"
-    chaser-selected-bar: "<highlight>当前追击者：%arg1%"
     role-chaser-sub: "<accent>你是追击者 <muted>• <primary>右键羽毛加速"
     role-escapee-sub: "<success>你是逃脱者 <muted>• <primary>右键末影之眼透视追击者"
     ender-eye-cd: "<accent>末影之眼冷却中（剩余 %arg1% 秒）"
@@ -3180,11 +3169,10 @@ games:
     game-end-title: "<highlight><bold>游戏结束</bold>"
     game-end-subtitle: "<muted>Game Over"
     arrived-at-checkpoint: "<muted>[<highlight>跑路战士<muted>]<primary> %player% <muted>•<highlight> %checkpoint%"
-    arrived-at-sub-checkpoint: "<muted>[<highlight>跑路战士<muted>]<primary> %player% <muted>•<highlight> %checkpoint%<subtle>/%sub-checkpoint%"
+    arrived-at-sub-checkpoint: "<primary>到达 <highlight>%checkpoint%<subtle>/%sub-checkpoint%"
     complete-sub-checkpoint: "<muted>[<highlight>跑路战士<muted>]<primary> %player%<accent>完成<highlight>%checkpoint%"
     arrived-at-end-point: "<muted>[<highlight>跑路战士<muted>]<primary> %player%<accent>到达终点"
     fall-into-void: "<highlight>跑路战士 <muted>•<subtle> 返回检查点"
-    start-sudden-death: "<muted>[<highlight>跑路战士<muted>]<accent> 突然死亡 <muted>•<primary> 坠落后无法复活"
     start-sudden-death-title: "<accent><bold>突然死亡</bold>"
     start-sudden-death-subtitle: "<highlight>跑路战士 <muted>•<primary> 坠落后无法复活"
     kits:
@@ -3265,8 +3253,7 @@ games:
       wrong-answer: "<muted>[<highlight>激流勇进<muted>]<accent> 答案选错了，先读题再选择对应门洞。"
       correct-answer: "<muted>[<highlight>激流勇进<muted>]<success> 答案正确！"
       hit: "<muted>[<highlight>激流勇进<muted>]<accent> 被撞到了，注意来向提前避开。"
-      shield-used: "<muted>[<highlight>激流勇进<muted>]<info> 护盾已消耗。"
-      retry: "<muted>[<highlight>激流勇进<muted>]<highlight> 回到木筏，继续前进！"
+      retry: "<highlight>回到木筏，继续前进！"
       departure: "<highlight>%arg1%秒后出发 <muted>•<primary> 站稳在木筏上"
       coach: "<highlight><bold>%arg1% </bold><muted>%arg2%/%arg3%\n<primary>%arg4%"
       zone:
@@ -3366,14 +3353,12 @@ games:
   SkyBlockle:
     happy-ghast-spawned: "<muted>[<highlight>%game%<muted>]<primary> 各存活队伍的乐魂已在出生岛生成"
     happy-ghast-count-down: "<highlight>%game% <muted>•<primary> 乐魂将在 <accent>%time%秒 <primary>后生成"
-    happy-ghast-spawned-action-bar: "<highlight>%game% <muted>•<accent> 乐魂已生成"
     wrong-team-ghast: "<highlight>%game% <muted>• <accent>这不是你们队的乐魂"
 
   SkyWars:
     player-create-portal: "<muted>[<highlight>%game%<muted>]<primary> %player%<subtle>无法创建传送门"
 
   SulfurSoccer:
-    pearl-used: "<info>瞬移珍珠 <subtle>· <primary>已投出"
     opening-title: "<accent><bold>游戏开始</bold>"
     restart-title: "<accent><bold>重新开球</bold>"
     warmup-start: "<muted>[<highlight>硫方足球<muted>]<primary> 开始 3 分钟试踢热身，不计分；结束后进入正式比赛。"
@@ -3563,7 +3548,6 @@ logs:
     FrostbiteConquest:
       preset:
         tag: "预置地图"
-        unavailable: "预置地图不可用"
         published: "已发布 | 地图=%arg1% 据点=%arg2%"
     Bingo:
       remote-content:

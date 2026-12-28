@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.parkourtag.runtime;
 
 import ink.ziip.championshipscore.core.config.message.ParkourTagMessages;
 import ink.ziip.championshipscore.core.game.event.EventScope;
+import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import org.bukkit.*;
@@ -166,8 +167,8 @@ record ParkourTagEvents(ParkourTagSession session) {
                     && session.currentMatch() != null
                     && session.currentMatch().useFeather(player.getUniqueId())) {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 120, 1));
-                player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.8F, 1.35F);
-                player.sendMessage(ParkourTagMessages.PARKOUR_TAG_KITS_USE_FEATHER);
+                player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.4F, 1.35F);
+                CoreMessages.sendActionBar(player, ParkourTagMessages.PARKOUR_TAG_KITS_USE_FEATHER);
                 if (mainHandItem.getType() == Material.FEATHER) mainHandItem.setAmount(0);
                 if (offHandItem.getType() == Material.FEATHER) offHandItem.setAmount(0);
             }

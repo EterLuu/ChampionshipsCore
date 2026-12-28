@@ -398,7 +398,6 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                     Particle.BLOCK, 1, 16, .35, .55, .35, 0, Material.PACKED_ICE.createBlockData());
             particles.emit(Particle.SNOWFLAKE, 1, 18, .45, .6, .45, .04);
             w.playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.65f, 0.95f);
-            w.playSound(deathLoc, Sound.BLOCK_GLASS_BREAK, 0.55f, .75F);
         }
         awardKill(killer, victim);
         if (killer == null && victimPlayer != null) {
@@ -433,6 +432,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
 
     private void awardKill(UUID killer, UUID victim) {
         if (killer == null) return;
+        CoreMessages.killCue(Bukkit.getPlayer(killer));
         addPlayerPoints(killer, config.games().frostbiteShowdown().scoring().kill());
         Player victimPlayer = Bukkit.getPlayer(victim);
         String victimName =
@@ -448,9 +448,6 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
                 FrostbiteMessages.FROSTBITE_KILL
                         .replace("%killer%", killerName)
                         .replace("%victim%", victimName));
-        if (killerPlayer != null)
-            killerPlayer.playSound(
-                    killerPlayer.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1F, 1.2F);
     }
 
     private void respawn(UUID id) {
@@ -466,7 +463,7 @@ public final class FrostbiteSession extends MultiTeamMatchSession<FrostbiteConfi
 
     private void announceRespawn(Player p) {
         showRespawnGlow(p.getUniqueId());
-        p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.55f, 1.35f);
+        p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.3f, 1.35f);
         p.sendTitle(
                 LegacyText.translateColorCodes(FrostbiteMessages.FROSTBITE_RESPAWN_TITLE),
                 LegacyText.translateColorCodes(FrostbiteMessages.FROSTBITE_RESPAWN_SUBTITLE),

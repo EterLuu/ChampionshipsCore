@@ -4,6 +4,7 @@ import ink.ziip.championshipscore.platform.bukkit.bingo.kit.BingoPermanentEffect
 import ink.ziip.championshipscore.platform.bukkit.bingo.kit.BingoStarterKitService;
 import ink.ziip.championshipscore.platform.bukkit.bingo.presentation.BingoMilestones;
 import ink.ziip.championshipscore.platform.bukkit.hud.ActionBarCompositor;
+import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.protocol.MatchManifest;
@@ -32,9 +33,7 @@ import ink.ziip.championshipscore.worker.world.WorkerTeamScatterService;
 
 import net.kyori.adventure.text.Component;
 
-import org.bukkit.Instrument;
 import org.bukkit.NamespacedKey;
-import org.bukkit.Note;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerMoveEvent;
 
@@ -204,18 +203,9 @@ public final class BingoWorkerRuntime implements WorkerGameRuntime {
                 .forEachOnlineParticipant(
                         (player, snapshot) -> {
                             if (host.state() != MatchState.RUNNING) return;
-                            player.sendActionBar(
-                                    host.audience()
-                                            .message(
-                                                    "game.start-action-bar",
-                                                    "%game%",
-                                                    host.audience().gameName()));
                             WorkerSessionAudience.showTitle(
                                     player, startTitle, startSubtitle, 1, 20, 1);
-                            player.playNote(
-                                    player.getLocation(),
-                                    Instrument.BIT,
-                                    Note.natural(1, Note.Tone.C));
+                            SoundCueProfile.countdown(0).play(player);
                         });
     }
 

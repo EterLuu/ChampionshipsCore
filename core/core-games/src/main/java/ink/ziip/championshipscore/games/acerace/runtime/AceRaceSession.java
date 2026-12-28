@@ -265,7 +265,6 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
         equipment.handleTrackBlockFeature(player);
 
         int before = raceProgress.nextPoint(uuid);
-        int markers = track.captured.size();
         var startLine = getStartLine();
         var finishLine = getFinishLine();
         if (startLine == null || finishLine == null) return;
@@ -298,22 +297,18 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
                                                 .point()
                                                 .destination(current.getWorld()));
         int reached = raceProgress.nextPoint(uuid);
-        // A single movement may cross several gates and a respawn marker together.
-        if (reached > before || track.captured.size() > markers) {
-            boolean gate = reached > before;
+        // Respawn markers save silently; their count would read like a second checkpoint total.
+        if (reached > before) {
             CoreMessages.pushToast(
                     player,
                     "race",
                     CoreMessages.pill(
                             "games.AceRace.checkpoint-progress",
-                            Map.of(
-                                    "cp",
-                                    gate ? reached : track.captured.size(),
-                                    "total",
-                                    gate
-                                            ? course.progressPoints().size()
-                                            : course.respawns().size())));
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .22f, 1.24f);
+                            Map.of("cp", reached, "total", course.progressPoints().size())));
+            var received = course.progressPoints().get(reached - 1).equipment();
+            // Elytra and trident gates already sound when the item is equipped.
+            if (received != AceRaceEquipment.ELYTRA && received != AceRaceEquipment.TRIDENT)
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .22f, 1.24f);
         }
         if (completed) completeLap(player, current);
     }
@@ -355,16 +350,12 @@ public class AceRaceSession extends MultiTeamMatchSession<AceRaceConfig> {
                         DailyRecordType.ACERACE_FASTEST_THREE_LAPS,
                         result.raceMillis());
         }
-        if (lap < config.getLaps()) {
-            resetLapProgress(player, current);
-            presentation.updateAceRaceTimerBossBars(slot.getTimer());
-            String message =
-                    AceRaceMessages.ACE_RACE_LAP_COMPLETED
-                            .replace("%player%", CoreMessages.formatPlayerName(plugin, player))
-                            .replace("%lap%", String.valueOf(lap))
-                            .replace("%total%", String.valueOf(config.getLaps()));
-            audience.message(message);
-        } else finishPlayer(player);
+        if (lap >= config.getLaps()) {
+            finishPlayer(player);
+            return;
+        }
+        resetLapProgress(player, current);
+        presentation.updateAceRaceTimerBossBars(slot.getTimer());
         long tenths = (Math.max(0L, result.lapMillis()) + 50) / 100;
         String split =
                 String.format(

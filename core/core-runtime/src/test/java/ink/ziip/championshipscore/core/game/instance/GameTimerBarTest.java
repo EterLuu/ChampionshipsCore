@@ -32,12 +32,12 @@ class GameTimerBarTest {
             timer.show("", second, 90);
             timer.show("", second, 90);
         }
-        for (int second = 5; second > 0; second--) verify(audience).timerNote(second);
+        verify(audience, times(5)).timerNote();
         verifyNoMoreInteractions(audience);
         timer.show("", 1, 90);
         timer.clear();
         timer.show("", 1, 90);
-        verify(audience, times(2)).timerNote(1);
+        verify(audience, times(6)).timerNote();
     }
 
     @Test

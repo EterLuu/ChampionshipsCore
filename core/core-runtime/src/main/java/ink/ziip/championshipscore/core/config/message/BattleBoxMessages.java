@@ -24,9 +24,6 @@ public final class BattleBoxMessages {
     @ConfigOption(path = "games.BattleBox.game-start-subtitle")
     public static String BATTLE_BOX_GAME_START_SUBTITLE;
 
-    @ConfigOption(path = "games.BattleBox.game-end")
-    public static String BATTLE_BOX_GAME_END;
-
     @ConfigOption(path = "games.BattleBox.game-end-title")
     public static String BATTLE_BOX_GAME_END_TITLE;
 

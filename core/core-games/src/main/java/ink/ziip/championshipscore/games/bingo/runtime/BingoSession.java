@@ -348,7 +348,9 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
                                                             CoreMessages.bossBarTime(
                                                                     graceRemaining));
                             timerBar.show(timerTitle, seconds, activeDuration);
-                            if (pvpSuppressed && graceRemaining >= 1 && graceRemaining <= 10) {
+                            // The boss bar carries the grace clock; only the last moments
+                            // interrupt.
+                            if (pvpSuppressed && graceRemaining >= 1 && graceRemaining <= 3) {
                                 audience.actionBar(
                                         BingoMessages.BINGO_PVP_START_COUNT_DOWN.replace(
                                                 "%time%", String.valueOf(graceRemaining)));
@@ -580,10 +582,13 @@ public class BingoSession extends MultiTeamMatchSession<BingoConfig> {
             if (audience != null) audience.sendMessage(message);
         }
         if (team != null) {
-            for (Player teammate : team.getOnlinePlayers()) {
-                teammate.sendActionBar(message);
-                teammate.playSound(teammate.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1F, 1.5F);
-            }
+            // Anyone who earned points already heard their score cue.
+            Set<UUID> scored = new HashSet<>();
+            for (var award : completion.awards()) scored.add(award.playerId());
+            for (Player teammate : team.getOnlinePlayers())
+                if (!scored.contains(teammate.getUniqueId()))
+                    teammate.playSound(
+                            teammate.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, .3F, 1.5F);
         }
         if (completion.end() != null) {
             BingoRound completedRound = round;

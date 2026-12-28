@@ -38,7 +38,6 @@ class LaserCombatMessagesTest {
         var override = new YamlConfiguration();
         override.set("games.LaserBox.hit", "%attacker% -> %victim% [%gun%]");
         override.set("games.LaserBox.headshot", "HEAD %attacker% -> %victim% [%gun%]");
-        override.set("games.LaserBox.reload-complete", "Reload %gun%");
         override.set("games.LaserBox.guns.rifle.name", "Rifle %gun% $\\");
         config.loadFromConfiguration(override);
         String expected = "A %victim% -> V %gun% [G %attacker% $\\]";
@@ -50,22 +49,11 @@ class LaserCombatMessagesTest {
                 "HEAD " + expected,
                 LaserCombatMessages.elimination(
                         LaserGun.HitRegion.HEAD, "A %victim%", "V %gun%", "G %attacker% $\\"));
-        var sent = new ArrayList<String>();
-        var id = java.util.UUID.randomUUID();
-        Player player =
-                proxy(
-                        Player.class,
-                        (p, m, a) -> {
-                            if (m.getName().equals("getUniqueId")) return id;
-                            assertEquals("sendActionBar", m.getName());
-                            sent.add(LegacyText.plainText(LegacyText.serialize((Component) a[0])));
-                            return null;
-                        });
-        LaserCombatMessages.showReloadComplete(player, LaserGun.RIFLE);
-        override.set("games.LaserBox.reload-complete", "Changed %gun%");
+        override.set("games.LaserBox.headshot", "Changed %victim%");
         config.loadFromConfiguration(override);
-        LaserCombatMessages.showReloadComplete(player, LaserGun.RIFLE);
-        assertEquals(List.of("Reload Rifle %gun% $\\", "Changed Rifle %gun% $\\"), sent);
+        assertEquals(
+                "Changed %gun%",
+                LaserCombatMessages.elimination(LaserGun.HitRegion.HEAD, "A", "%gun%", "G"));
     }
 
     @Test

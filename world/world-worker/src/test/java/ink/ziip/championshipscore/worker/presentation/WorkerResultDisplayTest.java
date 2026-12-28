@@ -72,7 +72,7 @@ class WorkerResultDisplayTest {
 
         for (var phase : List.of(MatchState.SETTLING, MatchState.FINISHED, MatchState.ABORTED)) {
             state.set(lifecycle, MatchState.RUNNING);
-            WorkerResultDisplay.completion(session, source, Component.text("Done"), 1);
+            WorkerResultDisplay.completion(session, source, Component.text("Done"), 1, false);
             assertEquals(1, deliveries.size());
             state.set(lifecycle, phase);
             deliveries.remove().run();
@@ -83,7 +83,7 @@ class WorkerResultDisplayTest {
             chat.clear();
         }
         state.set(lifecycle, MatchState.RUNNING);
-        WorkerResultDisplay.completion(session, source, Component.text("Late"), 1);
+        WorkerResultDisplay.completion(session, source, Component.text("Late"), 1, false);
         set(session, "released", true);
         state.set(lifecycle, MatchState.FINISHED);
         deliveries.remove().run();

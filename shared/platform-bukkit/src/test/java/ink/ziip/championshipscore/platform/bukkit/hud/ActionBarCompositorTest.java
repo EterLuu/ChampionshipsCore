@@ -73,6 +73,21 @@ class ActionBarCompositorTest {
     }
 
     @Test
+    void awardsLandingTogetherSoundOnceAtTheStrongestLevel() {
+        var profile = new SoundCueProfile(clock::get);
+        assertTrue(profile.claimScore(id, 1));
+        assertFalse(profile.claimScore(id, 1));
+        assertFalse(profile.claimScore(id, 0));
+        assertTrue(profile.claimScore(UUID.randomUUID(), 0));
+        assertTrue(profile.claimScore(id, 3), "a kill still confirms over a smaller award");
+        assertFalse(profile.claimScore(id, 2), "the kill cue absorbs its own points");
+        clock.set(250);
+        assertTrue(profile.claimScore(id, 0));
+        profile.clear(id);
+        assertTrue(profile.claimScore(id, 0));
+    }
+
+    @Test
     void focusYieldsToGameplayAndKeepsScorePills() {
         var focus = Component.text("focus");
         assertEquals("focus", plain(bars.fallback(id, focus)));

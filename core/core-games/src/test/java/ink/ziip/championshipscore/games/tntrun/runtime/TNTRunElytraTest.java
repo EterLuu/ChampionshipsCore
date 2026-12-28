@@ -57,8 +57,11 @@ class TNTRunElytraTest {
                             "84:bar:countdown 6",
                             "85:bar:countdown 5",
                             "86:bar:countdown 4",
+                            "87:tick",
                             "87:bar:countdown 3",
+                            "88:tick",
                             "88:bar:countdown 2",
+                            "89:tick",
                             "89:bar:countdown 1"));
             assertEquals(expected, f.area.messages);
             f.advance(1);
@@ -67,7 +70,7 @@ class TNTRunElytraTest {
             assertEquals(Material.AIR, player.cursor.getType());
             assertEquals(Material.LEATHER_BOOTS, player.items[36].getType());
             assertFalse(player.gliding);
-            expected.addAll(List.of("90:chat:removed", "90:bar:removed"));
+            expected.add("90:bar:removed");
             f.advance(10);
             assertEquals(expected, f.area.messages);
         }
@@ -155,7 +158,7 @@ class TNTRunElytraTest {
             assertEquals(0, player.inventoryReads);
             f.advance(1);
             assertNull(player.items[38]);
-            assertEquals("90:chat:removed", f.area.messages.get(f.area.messages.size() - 2));
+            assertEquals("90:bar:removed", f.area.messages.getLast());
         }
     }
 
@@ -261,6 +264,11 @@ class TNTRunElytraTest {
                                     "TNT 雨将在 3秒 后开始",
                                     PlainTextComponentSerializer.plainText().serialize(pill));
                             rainWarnings.add(area.second);
+                        }
+
+                        @Override
+                        public void timerNote() {
+                            area.messages.add(area.second + ":tick");
                         }
 
                         @Override

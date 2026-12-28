@@ -213,14 +213,12 @@ class ConquestRoundTest {
         assertEquals(0, mustRecapture.claimingTeam());
         assertEquals(40, mustRecapture.claimRemainingTicks());
 
-        // 4. Deck Core produces +2/s and pulses every 10 production seconds (not every 5s!).
+        // 4. Deck Core produces +2/s.
         r.stepSite(12, new int[] {3, 1}, CORE, 60);
-        for (int sec = 1; sec <= 9; sec++) {
-            SiteStatus st = r.stepSite(12, new int[] {3, 1}, CORE + 60 + sec * 20, 20);
-            assertEquals(-1, st.pulsedTeam());
-        }
-        SiteStatus pulse10 = r.stepSite(12, new int[] {3, 1}, CORE + 260, 20);
-        assertEquals(0, pulse10.pulsedTeam());
+        int beforeCore = r.score(0);
+        for (int sec = 1; sec <= 10; sec++)
+            r.stepSite(12, new int[] {3, 1}, CORE + 60 + sec * 20, 20);
+        assertEquals(beforeCore + 20, r.score(0));
     }
 
     @Test

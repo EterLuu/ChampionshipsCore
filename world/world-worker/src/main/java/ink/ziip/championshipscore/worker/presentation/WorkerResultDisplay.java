@@ -18,7 +18,11 @@ public final class WorkerResultDisplay {
     private WorkerResultDisplay() {}
 
     public static void completion(
-            WorkerMatchSession session, PlayerSnapshot player, Component taskName, int points) {
+            WorkerMatchSession session,
+            PlayerSnapshot player,
+            Component taskName,
+            int points,
+            boolean line) {
         TeamSnapshot team = session.manifest().teamsById().get(player.teamId());
         Component playerName = Component.text(player.username(), teamColor(team));
         Component completion =
@@ -39,14 +43,15 @@ public final class WorkerResultDisplay {
                                     && phase != MatchState.SETTLING
                                     && phase != MatchState.FINISHED) return;
                             audience.sendMessage(completion);
-                            if (phase == MatchState.RUNNING
+                            // A finished line plays its own cue for the same claim.
+                            if (!line
+                                    && phase == MatchState.RUNNING
                                     && participant.role() == ParticipantRole.PLAYER
                                     && player.teamId().equals(participant.teamId())) {
-                                audience.sendActionBar(completion);
                                 audience.playSound(
                                         audience.getLocation(),
                                         Sound.ENTITY_PLAYER_LEVELUP,
-                                        1F,
+                                        .3F,
                                         1.5F);
                             }
                         });
@@ -80,11 +85,10 @@ public final class WorkerResultDisplay {
                             if (phase == MatchState.RUNNING
                                     && participant.role() == ParticipantRole.PLAYER
                                     && player.teamId().equals(participant.teamId())) {
-                                audience.sendActionBar(banner);
                                 audience.playSound(
                                         audience.getLocation(),
                                         Sound.UI_TOAST_CHALLENGE_COMPLETE,
-                                        0.85F,
+                                        .4F,
                                         1.1F);
                             }
                         });
@@ -118,9 +122,6 @@ public final class WorkerResultDisplay {
                                 .containsKey("game.completion-subtitle")
                         ? session.audience().message("game.completion-subtitle")
                         : session.audience().message("bingo.game-end-subtitle");
-        Component bar =
-                session.audience()
-                        .message("game.end-action-bar", "%game%", session.audience().gameName());
         session.audience()
                 .forEachOnlineParticipant(
                         (player, snapshot) -> {
@@ -128,7 +129,6 @@ public final class WorkerResultDisplay {
                             // Announce the phase before its sidebar diff on this same connection.
                             try {
                                 if (winnerMessage != null) player.sendMessage(winnerMessage);
-                                player.sendActionBar(bar);
                                 WorkerSessionAudience.showTitle(
                                         player, endTitle, endSubtitle, 1, 20, 1);
                             } finally {

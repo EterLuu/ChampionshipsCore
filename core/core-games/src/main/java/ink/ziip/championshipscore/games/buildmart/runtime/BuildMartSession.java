@@ -428,14 +428,12 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
             var overflow = player.getInventory().addItem(rocket);
             for (ItemStack item : overflow.values())
                 player.getWorld().dropItem(player.getLocation(), item);
+            // Routine refills stay silent; only a full inventory needs attention.
+            if (overflow.isEmpty()) continue;
             CoreMessages.pushToast(
                     player,
                     "fireworks",
-                    LegacyText.component(
-                            MessageConfig.codeText(
-                                    overflow.isEmpty()
-                                            ? "games.BuildMart.rocket-added"
-                                            : "games.BuildMart.rocket-dropped")));
+                    LegacyText.component(MessageConfig.codeText("games.BuildMart.rocket-dropped")));
             player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, .18f, 1.25f);
         }
     }

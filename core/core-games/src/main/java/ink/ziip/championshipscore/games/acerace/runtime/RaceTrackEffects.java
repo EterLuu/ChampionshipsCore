@@ -66,7 +66,9 @@ final class RaceTrackEffects {
             return;
         }
         Material material = block.getType();
-        if (!area.tracks.get(uuid).enter(block)) return;
+        var track = area.tracks.get(uuid);
+        boolean continuing = track.on(material);
+        if (!track.enter(block)) return;
         if (!AceRaceLaunchPads.isLaunchPad(material)) area.launchPads.cancelPending(uuid);
 
         switch (material) {
@@ -80,7 +82,8 @@ final class RaceTrackEffects {
                                 true,
                                 false,
                                 false));
-                player.playSound(player.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 0.6F, 1.5F);
+                if (continuing) return;
+                player.playSound(player.getLocation(), Sound.BLOCK_BEACON_POWER_SELECT, 0.4F, 1.5F);
                 CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_SPEED_BOOST);
             }
             case LIME_GLAZED_TERRACOTTA -> {
@@ -93,7 +96,8 @@ final class RaceTrackEffects {
                                 true,
                                 false,
                                 false));
-                player.playSound(player.getLocation(), Sound.BLOCK_SLIME_BLOCK_FALL, 0.8F, 1.2F);
+                if (continuing) return;
+                player.playSound(player.getLocation(), Sound.BLOCK_SLIME_BLOCK_FALL, 0.4F, 1.2F);
                 CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_JUMP_PAD);
             }
             case RED_WOOL, ORANGE_WOOL -> area.launchPads.arm(player, material);
@@ -153,7 +157,9 @@ final class RaceTrackEffects {
             @NotNull Player player, @NotNull Location previous, @NotNull Location current) {
         // A pad launch can enter a pool before isInWater reflects the new feet block.
         boolean inWater = player.isInWater() || isWaterAt(previous) || isWaterAt(current);
-        if (AceRaceSpeedStations.crossed(previous, current, inWater)) {
+        boolean inside = AceRaceSpeedStations.crossed(previous, current, inWater);
+        boolean entered = area.tracks.get(player.getUniqueId()).enterSpeedStation(inside);
+        if (inside) {
             plugin.getMovementAuthority().notifySpeedBoost(player, RED_SPEED_DURATION_TICKS);
             player.addPotionEffect(
                     new PotionEffect(
@@ -175,8 +181,9 @@ final class RaceTrackEffects {
             // immediately rescale away the first accelerated movement after a pad sends the racer
             // here.
             area.launchPads.releaseFlight(player.getUniqueId());
+            if (!entered) return;
             CoreMessages.sendActionBar(player, MessageConfig.codeText("games.AceRace.red-boost"));
-            player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.6F, 1.45F);
+            player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_FLAP, 0.4F, 1.45F);
         }
     }
 
@@ -328,11 +335,11 @@ final class RaceTrackEffects {
             if (chestplate == null || chestplate.getType() != Material.ELYTRA) {
                 plugin.getMovementAuthority().grantTemporaryFlightExemption(player, 20);
                 inventory.setChestplate(createCourseElytra());
-                player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_ELYTRA, 1F, 1F);
+                player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_ELYTRA, 0.4F, 1F);
             }
         } else if (equipment == AceRaceEquipment.TRIDENT && !hasTrident(player)) {
             inventory.addItem(createRiptideTrident());
-            player.playSound(player.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.7F, 1.25F);
+            player.playSound(player.getLocation(), Sound.ITEM_TRIDENT_RETURN, 0.4F, 1.25F);
         } else if (equipment == AceRaceEquipment.DOLPHINS_GRACE) {
             player.addPotionEffect(
                     new PotionEffect(
@@ -364,13 +371,10 @@ final class RaceTrackEffects {
     void announceProgressPointEquipment(
             @NotNull Player player, @NotNull AceRaceEquipment equipment) {
         if (equipment == AceRaceEquipment.ELYTRA) {
-            player.sendMessage(AceRaceMessages.ACE_RACE_RECEIVED_ELYTRA);
             CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_RECEIVED_ELYTRA);
         } else if (equipment == AceRaceEquipment.TRIDENT) {
-            player.sendMessage(AceRaceMessages.ACE_RACE_RECEIVED_TRIDENT);
             CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_RECEIVED_TRIDENT);
         } else if (equipment == AceRaceEquipment.DOLPHINS_GRACE) {
-            player.sendMessage(AceRaceMessages.ACE_RACE_RECEIVED_DOLPHINS_GRACE);
             CoreMessages.sendActionBar(player, AceRaceMessages.ACE_RACE_RECEIVED_DOLPHINS_GRACE);
         }
     }
