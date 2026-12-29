@@ -54,15 +54,33 @@ class LaserBoxMeleeTest {
     }
 
     @Test
-    void swordTakesHalfHealthAtItsOwnCadenceWithoutPushingOrSlowing() {
+    void swordHitsAtItsOwnCadenceWithoutPushingOrSlowing() {
         combat.melee(red, redMate);
         combat.melee(red, blue);
         combat.melee(red, blue);
-        assertEquals(50D, round.health(blue.getUniqueId()));
+        assertEquals(66D, round.health(blue.getUniqueId()));
         assertEquals(100D, round.health(redMate.getUniqueId()));
         verify(blue, never()).setVelocity(any());
         verify(loadout, never()).slow(any(), anyInt());
         verify(loadout).syncGunSelection(red);
+    }
+
+    @Test
+    void thirdSwingEliminatesAFullHealthPlayer() {
+        for (double left : new double[] {66D, 32D}) {
+            combat.melee(red, blue);
+            assertEquals(left, round.health(blue.getUniqueId()));
+            for (int tick = 0; tick < LaserWeaponState.MELEE_INTERVAL_TICKS; tick++)
+                round.advance();
+        }
+        assertEquals(
+                LaserBoxRound.DamageResult.ELIMINATED,
+                round.damage(
+                        blue.getUniqueId(),
+                        false,
+                        false,
+                        red.getUniqueId(),
+                        LaserWeaponState.MELEE_DAMAGE));
     }
 
     @Test

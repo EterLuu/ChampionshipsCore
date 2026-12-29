@@ -113,7 +113,7 @@ class ShowdownReloadAndMeleeTest {
         combat.melee(red, blue);
         combat.melee(red, blue);
         var victim = session.assignments.player(blue.getUniqueId());
-        assertEquals(50D, victim.health());
+        assertEquals(66D, victim.health());
         assertFalse(victim.slowed(session.laserTick));
         assertEquals(100D, session.assignments.player(redMate.getUniqueId()).health());
         verify(blue, never()).setVelocity(any());
@@ -143,7 +143,7 @@ class ShowdownReloadAndMeleeTest {
         var withSword = new PrePlayerAttackEntityEvent(red, blue, true);
         events.melee(withSword);
         assertTrue(withSword.isCancelled());
-        assertEquals(50D, session.assignments.player(blue.getUniqueId()).health());
+        assertEquals(66D, session.assignments.player(blue.getUniqueId()).health());
         var outsider = new PrePlayerAttackEntityEvent(blue, red, true);
         events.melee(outsider);
         assertFalse(outsider.isCancelled());

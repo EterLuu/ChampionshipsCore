@@ -169,7 +169,8 @@ class LaserWeaponStateTest {
         for (int tick = 0; tick < 40; tick++) if (weapons.melee(player, tick, true)) hits.add(tick);
         assertEquals(List.of(0, 12, 24, 36), hits);
         assertFalse(weapons.melee(player, 100, false));
-        assertTrue(LaserWeaponState.MELEE_DAMAGE < 100 && LaserWeaponState.MELEE_DAMAGE * 2 >= 100);
+        assertTrue(LaserWeaponState.MELEE_DAMAGE * 2 < 100);
+        assertTrue(LaserWeaponState.MELEE_DAMAGE * 3 >= 100);
         weapons.close();
         assertFalse(weapons.melee(player, 200, true));
     }

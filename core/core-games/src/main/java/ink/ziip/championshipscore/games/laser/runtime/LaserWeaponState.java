@@ -14,8 +14,8 @@ import java.util.UUID;
  * Callers must still use their existing entity-thread and current-session guards for Bukkit IO.
  */
 public final class LaserWeaponState implements AutoCloseable {
-    /** Two sword hits eliminate a full-health player. */
-    public static final double MELEE_DAMAGE = 50.0D;
+    /** Three sword hits eliminate a full-health player. */
+    public static final double MELEE_DAMAGE = 34.0D;
 
     /** One hit per native diamond sword recharge, however fast the player clicks. */
     public static final int MELEE_INTERVAL_TICKS = 12;
