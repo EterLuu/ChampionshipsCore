@@ -1,30 +1,91 @@
 # Bingo 容量与性能验证
 
-正式容量基线为 16 队 × 4 人（64 个真实连接）。建议先在隔离环境跑通 [Bingo 功能回归](07-bingo-regression.md) 确保无功能或交还缺陷，再用逻辑压测定位区块和实体瓶颈，最后执行 64 人满编多轮及双槽并发验证。跨服拓扑见 [worker 跨服架构](../01-getting-started/02-world-remote-architecture.md) 与 [World Worker 说明](../../world/world-worker/README.md)。
+Bingo 的正式容量基线是 16 支队伍、每队 4 人，共 64 个真实参赛连接。开展容量验证时，建议按“功能回归 → 小规模基线 → 64 人满编多轮 → 双槽并发热换代”的顺序推进。
+
+开始性能压测前，请先在隔离环境完整跑通 [Bingo 回归与排障](07-bingo-regression.md)，确认判题、计分和世界交还都没有逻辑缺陷或遗留占用；跨服拓扑和部署要求可先参考 [worker 跨服架构](../01-getting-started/02-world-remote-architecture.md) 与 [World Worker 说明](../../world/world-worker/README.md)。
+
+## 压测准备与环境记录
+
+为了保证多次调优结果可横向对比，每次压测前必须固定并记录以下环境信息：
+
+- Core、World Worker 和代理的构建提交号、Java 与 Folia 版本、已加载插件列表以及脱敏后的服务端配置。
+- 宿主机或容器的 CPU 配额、JVM 堆内存与 GC 参数、磁盘类型和网络带宽。
+- 当前测试世界的边界尺寸和三维度预生成范围。
+
+压测一律使用可丢弃的独立世界，并提前准备好停止与清理流程。正式比赛世界必须在开赛前完成三维度预生成；一旦世界重置换代，新生成的一代世界也需要重新准备，不能依赖上一局残留的区块缓存。Worker 世界边界默认为 16000×16000 格，预生成范围应覆盖允许活动区域、视距边缘和维度传送落点，按实际 world border 核对，不要照搬其他部署的半径。
 
 ## 两层压测分工
 
-| 层次 | 工具 | 验证目标 |
-| --- | --- | --- |
-| 区块与实体压力 | [World LoadTest](../../world/world-loadtest/README.md) 逻辑加载者（8 / 32 / 64 阶梯，4000 / 8000 / 16000 实体目标） | 定位单 region 热点、区块加载 P95/P99、磁盘 I/O 与实体 AI 负载 |
-| 64 人端到端比赛 | `harness/protocol-client` 或真人连接（满编后叠加 [双槽速通猎人](06-lifecycle-regression.md#速通猎人与双槽轮换)） | 验证真实网络追踪、背包/统计扫描、UI 合并、代理转服、Redis、数据库和双槽热换代 |
+性能验证拆分为两个层次，每一层只解决自己擅长的问题，低层压测不能替代高层验收：
 
-逻辑加载者不产生真实网络发包和任务扫描，不能代替 64 连接端到端验收。每次调优只改一类参数，从同一干净预热世界起跑并记录硬件、Folia 版本、JVM/GC 和脱敏配置。
+| 验证层次 | 使用工具 | 验证目标与覆盖范围 |
+| --- | --- | --- |
+| 区块与实体压力 | [World LoadTest](../../world/world-loadtest/README.md) 的逻辑加载者 | 验证区块加载窗口、高速移动、大量 AI 实体、单 region 热点与赛后清理 |
+| 64 人端到端比赛 | `harness/protocol-client` 或真实玩家连接 | 验证真实网络发包与实体追踪、背包与统计扫描、UI 合并、代理转服、Redis 队列、数据库落盘、结算和世界换代 |
+
+需要注意，LoadTest 的逻辑加载者并不是真实玩家，不会产生真实的协议发包和完整的任务观察开销，因此无法直接代表 64 人真机比赛的容量上限。调优时从低压力阶梯起步，每轮都从同一份干净预热世界启动，且每次只调整一类参数，同时对照 [会话与实体线程](../04-development/10-bingo-development.md#会话与实体线程) 观察跨区域移动、重连和退场时是否出现调度拒绝或迟到回调。
+
+仓库内 LoadTest 默认配置为 8 个宏观锚点、8 / 32 / 64 加载者阶梯以及 4000 / 8000 / 16000 世界实体目标，这些数值仅用于压测摸底，并非正式比赛的推荐实体数。
 
 ## 关键调优方向
 
-- **世界与视距**：开赛前完成三维度预生成（Bingo 默认边界 16000×16000），比赛期间不跑预生成；在玩法可接受范围内对比 `view-distance` 和 `simulation-distance`（例如视距从 10 降到 8 理论窗口区块从 441 降至 289，减少约 34.5%）。
-- **Folia 线程与空间分布**：按可用 CPU 合理划分 tick、chunk、I/O、网络和 GC 线程；注意 Folia 并行收益依赖玩家空间分散，单 region 扎堆热点无法靠单纯加 tick 线程解决。
-- **采集指标**：同步采集 Folia 各 region 的 TPS/MSPT/chunks/entities、区块加载 P95/P99 与 pending、Worker 观察合并率与 outbox 序号、Redis pending/DLQ、数据库事务耗时、JVM GC 与堆外内存，以及 Node 客户端的 RSS、`detachChunkBytes` 和 `WorkerChunkPool` 引用数（每轮开局前、到达后、峰值、回厅后和换代后同口径对比）。
-
-## 满编端到端验收标准
-
-| 指标 | 验收目标 |
+| 调优方向 | 操作方法与判断依据 |
 | --- | --- |
-| 规模与时长 | 16 队 × 4 人完整连接跑完默认 15 分钟（`games.Bingo.rules.default-timer`）加准备、结算和回收 |
-| 服务端帧率 | 活跃 region 保持接近 20 TPS，无 Watchdog、Folia ownership 报错或区块加载失败 |
-| 区块加载 | 预生成范围内 P95 < 1 秒、P99 < 3 秒，pending 队列不持续堆积 |
-| 客户端与协议 | `moved too quickly` 和载具控制重置均为 0，多轮回厅后 Node 内存与共享块池无持续泄漏 |
-| 完整性与双槽 | 完成序号连续、结果哈希一致、重投不重复加分；一槽换代时另一槽比赛流畅无卡顿，旧三维度排空回收、第二局干净启动 |
+| 世界预生成 | 开赛前完成三维度预生成，检查安全散布落点和边界外生成；比赛进行期间绝不运行预生成工具 |
+| 视距与模拟距离 | 在玩法和飞行体验可接受的范围内对比 `view-distance` 和 `simulation-distance`。例如视距从 10 降到 8 时，理想方形加载窗口会从 441 块降到 289 块（理论面积减少约 34.5%），实际加载量还受队伍重叠、服务端规则和区块票据影响，以实测采样为准 |
+| 区块 I/O | 重点观察区块加载 P95、P99、pending 队列和磁盘延迟；如果 pending 队列持续攀升，优先排查磁盘吞吐与预生成覆盖，而非盲目拉高线程数 |
+| Folia 线程预算 | 按宿主机可用 CPU 合理划分 tick、chunk、I/O、网络和 GC 线程。只有多 region 并发且出现 tick 饱和时，增加 tick 线程才有实际收益 |
+| 空间布局与热点 | Folia 的并行能力依赖玩家在空间上分散；压测时应按真实队伍布局模拟队友传送、集中采集和重新分散，重点排查多个队伍扎堆触发 region 合并的帧率波动 |
+| 实体负载 | 按单个 region 统计实体数、AI 开销、掉落物和投射物，不能只看全服实体总数来掩盖局部热点 |
+| Worker 任务观察 | 核对每玩家每 tick 的扫描合并率、已完成任务跳过、UI 刷新合并和心跳开销 |
 
-完成压测后从服务器卸载 LoadTest JAR。更多性能调优参考 [Folia FAQ](https://docs.papermc.io/folia/faq/)、[Folia region overview](https://docs.papermc.io/folia/reference/overview/)、[Paper global configuration](https://docs.papermc.io/paper/reference/global-configuration/)、[Paper world configuration](https://docs.papermc.io/paper/reference/world-configuration/) 与 [Paper profiling](https://docs.papermc.io/paper/profiling/)。
+## 必须采集的指标
+
+压测过程中同步采集服务端、中间件和客户端五类数据，LoadTest 会把压测结果追加到插件数据目录的 `results.jsonl`，并在日志输出 `CHUNK_STRESS`：
+
+- **Folia 区域指标**：region 总数、活跃玩家所在 region 的 TPS 和 MSPT、已加载区块数、实体数与 CPU 利用率。
+- **区块指标**：区块加载和生成速率、P95/P99 耗时、失败次数、pending 数量、过期请求和区块票据数。
+- **Worker 指标**：任务观察合并率、UI 更新频率、心跳状态、outbox 积压、事件序号与 completion 序号。
+- **Redis 与数据库指标**：流消费组的 pending、reclaim、死信队列（DLQ）、事件重放耗时、数据库事务延迟与重复积分拦截数。
+- **宿主机与 JVM 指标**：CPU 配额使用率、GC 停顿时间、堆内存与堆外直接内存、磁盘延迟和网络吞吐。
+
+请完整保存每次运行的配置、结果文件和 profiler 报告，只在同一代码版本和同一测试场景下横向比较重复运行的差异。
+
+## 多轮运行与回厅后的资源对照
+
+单轮峰值容易掩盖慢性泄漏。进行多轮压测时，每一轮都应在“开局前 → 全员到达 → 赛中峰值 → 回厅后 → 旧代交还后”五个固定节点同口径采样，对比多轮回厅后的稳定值：
+
+| 进程 | 核心观测量 | 异常排查方向 |
+| --- | --- | --- |
+| Folia Worker | 各 region 耗时、已加载区块、实体数、区块票据、旧代世界 UUID 和堆内存 | 玩家全部离服后旧代世界无法退役时，优先检查残留区块票据和未完成的待传送请求 |
+| Node 24 队伍进程 | RSS、堆外缓冲区、`WorkerChunkPool` 引用计数与缓存条目数 | 核对 `detachChunkBytes` 是否正常分离切片、换维度是否释放区块列、回厅后是否清空无引用缓存 |
+| Core 与 Redis | pending 积压、消费滞后、重试间隔、消费恢复速度和交还延迟 | 将控制命令超时与阻塞读超时分开采样，确认短暂抖动不会导致日志刷屏或重复入账 |
+| 协议客户端 | 移动纠正日志、载具控制重置、投票点击和分批退场 | 要求 `moved too quickly` 和载具控制重置严格为 0，同一投票窗口修订不能反复点击 |
+
+## 双槽并发与满编端到端验收
+
+单槽基线达标后，按 [速通猎人与双槽轮换](06-lifecycle-regression.md#速通猎人与双槽轮换) 在同一 Worker 上叠加一场速通猎人，让两个槽位交替结赛换代。按世界 UUID 分别记录玩家、区块、实体、预生成进度和磁盘 I/O 峰值，确认一槽换代时不会拖慢另一槽的比赛时钟和玩家登录。
+
+满编 64 人端到端验收必须逐项核对以下指标（性能目标为基线参考，实际阈值按部署硬件和赛事标准最终冻结）：
+
+| 验收项 | 通过标准 |
+| --- | --- |
+| 比赛规模与时长 | 16 队 × 4 人真实连接跑完完整配置时长（地图未覆盖时默认取 `games.Bingo.rules.default-timer` 的 15 分钟，DAILY 按难度与奇遇取值），外加准备、结算和世界回收；外部观众单独统计 |
+| 服务端帧率 | 活跃玩家所在 region 保持接近 20 TPS，任何持续低于 18 TPS 的窗口都必须记录原因并分析 |
+| 区块加载延迟 | 预生成范围内 P95 < 1 秒、P99 < 3 秒，pending 队列不持续堆积 |
+| 稳定性与线程安全 | 全程零 Watchdog 警告、零 Folia ownership 异常、零区块加载或生成失败 |
+| 开局与到达语义 | 分别覆盖名册制开局（允许成员缺席或晚到入场）以及日常/测试局（必到成员缺失触发到达超时并干净释放） |
+| 玩法与客户端健康 | 卡片、菜单、散布、队友传送、进度判定、死亡重生、跨维度、旁观与完整 Tab 均正常；`moved too quickly` 和载具控制重置均为 0 |
+| 计分完整性 | completion 序号连续、结果哈希一致、消息重投不重复加分 |
+| 故障与回收 | Redis、Worker、Core、数据库和代理故障均能按设计中止或恢复；赛后全员返回 Core，临时任务、实体和票据完全释放，本槽在进程内完成热换代，旧三维度排空后异步回收 |
+| 第二局洁净度 | 紧接开启的第二局无旧 ownership、旧回调、残留资源或脏世界污染 |
+
+全部压测结束后，务必从服务端卸载 LoadTest JAR，并冻结正式发布版本与配置。协议包、实体线程与旁观细节另按 [旁观、实体显隐与 Tab 契约](../04-development/03-spectator-visibility-contract.md) 验收。
+
+## 参考资料
+
+- [Folia FAQ](https://docs.papermc.io/folia/faq/)
+- [Folia region overview](https://docs.papermc.io/folia/reference/overview/)
+- [Paper global configuration](https://docs.papermc.io/paper/reference/global-configuration/)
+- [Paper world configuration](https://docs.papermc.io/paper/reference/world-configuration/)
+- [Paper profiling](https://docs.papermc.io/paper/profiling/)

@@ -1,40 +1,70 @@
 # 游戏行为脚本（Action Profiles）
 
-`src/profiles/` 根据客户端当前阶段和收到的服务端状态生成操作包（统一走 `src/packets.js`）。阶段识别优先读取 `cc:test_telemetry`，缺少遥测时由 `src/phase.js` 根据标题、ActionBar、聊天和窗口推断。所有规则判定、胜负和计分均归服务端，脚本从不编造坐标或伪造分数。
+`harness/protocol-client/src/profiles/` 根据每名协议客户端所处的比赛阶段和已收到的服务端状态生成操作包，所有发包统一走 `src/packets.js`。阶段识别优先读取 `cc:test_telemetry` 遥测帧；当尚未收到有效遥测时，再由 `src/phase.js` 结合标题、ActionBar、系统消息和窗口包进行推断。游戏规则、胜负判定和计分始终归 Core 与 World Worker，动作脚本从不编造坐标，也不伪造任何分数。
 
 ## 可用运行模式
 
-- `idle`：完成登录、AuthMe 认证和保活，用于常驻连接基线。
-- `look`：周期发送视角包测试实体线程与包通道，不移动位置。
-- `bingo-walk`：兼容旧脚本，在受限路径发带 `onGround` 的移动包。
-- `game`：自动识别或由 `CC_TEST_GAME` 锁定具体游戏，与 `src/matrix.js` 契约合并后执行对应动作（`phaseActions`、`phaseMechanisms`、`signatureActions`）。
+- **`idle`**：完成协议登录、AuthMe 认证对话和保活心跳，不主动发送玩法输入，适合作为常驻连接基线。
+- **`look`**：周期发送视角包用于检查动作包链路和实体线程，不改变玩家坐标。
+- **`bingo-walk`**：保留兼容旧测试脚本，在受限路径上发送带 `onGround` 标志的移动包。
+- **`game`**：默认按遥测或开赛提示自动选择玩法，也可以通过 `CC_TEST_GAME` 锁定单个游戏；综合驱动移动、跳跃、冲刺、投票窗口点击、物品使用、实体交互、攻击、瞄准视角和机制记录。
 
-## 通用输入与内存边界
+## 通用输入纪律与内存边界
 
-- 严格 20 Hz 物理步进：登录未完成、服务端传送未确认、换服或旧连接退休期间绝不发移动包；双座载具只由驾驶者发控制包。
-- 只在契约允许的阶段操作；投票按窗口 ID 和 `window.revision` 去重；死亡、冷却和淘汰转旁观立刻停止战斗与改块。
-- 正确响应服务端 Blink-Cut（旧实体销毁后从新位置重建，不当作玩家下线）；换世界和回厅及时释放区块引用并清空无引用缓存，结束时错峰退服（正式 Bot 运维见 [协议客户端指南](../../README.md#正式赛纯-bot-参赛守护进程competition-supervisor)）。
+所有脚本共同遵守以下运行红线：
+
+1. **20 Hz 确定性物理**：登录未完成、服务端传送未确认、跨服切换中或旧连接退休期间严禁发送移动包；双座载具只有驾驶者具备控制权。
+2. **契约阶段边界**：只在可执行矩阵允许的阶段发送对应操作；投票严格按窗口 ID 与 `window.revision` 去重；一旦死亡、进入冷却或淘汰转旁观，立即停止战斗与世界修改，等待角色和落点重新确认。
+3. **正确响应 Blink-Cut**：服务端执行 Blink-Cut 时会先销毁旧实体再从新位置重建，客户端应清理过期目标并重新读取元数据和装备，不能把实体移除误判为玩家下线。
+4. **及时释放区块内存**：切换世界时释放旧世界区块引用，回厅时核对无引用缓存已收缩清空，结束时分批错峰退服（正式赛 Bot 监督与排空见 [正式赛纯 Bot 参赛守护进程](../../README.md#正式赛纯-bot-参赛守护进程competition-supervisor)）。
+
+每个行为脚本都会与 `src/matrix.js` 中的可执行契约合并：`phaseActions` 与 `phaseMechanisms` 分别限定各阶段允许的动作和机制标签，`actions` 是 `PROGRESS` 的合法动作词表，`signatureActions` 是报告校验默认要求实际触发的特征子集，契约同时声明掉线阶段、重连保留项、服务端证据、积分信号和生命周期检查点，全部 23 项离线场景测试会逐阶段核对这些记录。
 
 ## 游戏行为脚本
 
-`PROGRESS` 阶段所有目标完全取自服务端包（实体取自 `spawn_entity`/`sync_entity_position`/`rel_entity_move`/`entity_move_look`/`entity_teleport`，方块取自 `block_change`，物品取自 `window_items`/`set_slot`/`set_player_inventory`）：交互前先查 ≤ 4.5 格距离并计算目标 `yaw/pitch` 瞄准，战斗先切背包 36–44 槽的真实武器，移动按有界步幅与跳跃节奏推进。
+进入 `PROGRESS` 阶段后，动作脚本完全依据服务端已下发的状态做决策：
 
-| 游戏 | 脚本核心行为 |
+- **目标来源真实**：实体位置取自 `spawn_entity`、`sync_entity_position`、`rel_entity_move`、`entity_move_look`、`entity_teleport`，方块状态取自 `block_change`，物品栏取自 `window_items`、`set_slot`、`set_player_inventory`。
+- **先测距再交互**：超出 4.5 格时不原地挥空，改为先转向并向目标移动，进入有效距离后才发 `attack` 或 `use_entity`。
+- **出手前精确瞄准**：按目标实际三维坐标计算 `yaw` 和 `pitch` 并先发送 `look`，而不是随机扫视角。
+- **战斗前切换真实武器**：从快捷栏 36–44 槽挑选剑、斧、弓或三叉戟并发送 `held_item_slot`，背包尚未同步时安全跳过。
+- **有界移动节奏**：跑酷和移动类按各脚本的 `stride` 与 `jumpEvery` 做有界奔跑、冲刺和跳跃，追击类则沿目标三维位置持续推进。
+
+### 逐游戏动作与确认要点
+
+| 游戏 | 脚本核心行为与确认条件 |
 | --- | --- |
-| BattleBox | 准备期点套件告示牌；开赛选武器、近战和拆放羊毛 |
-| LaserShowdown / LaserBox | 从菜单选枪，按枪型瞄准射击与近战 |
-| Dodgebolt | 寻箭、瞄准、拉弓蓄力并放箭 |
-| SkyWars / SkyBlockle | 开箱核对容量（未确认槽等 12 tick 最多重试一次）、近战与投掷 |
-| BuildMart | 按队伍清单分批搜缓存传送门（单次决策最多查 384 块）并采集摆放提交 |
-| SulfurSoccer | 锁定 `sulfur_cube` 踢球或掷珍珠 |
-| DragonEggCarnival | 走近目标交互，向折跃门掷珍珠等待服务端传送 |
-| ParkourTag | 准备期点选人按钮；按羽毛/末影之眼识别追逃角色 |
-| TNTRun | 确认胸甲槽有鞘翅才起滑，服务端已确认滑翔后停发 |
-| FrostHunter | 和平期出生点附近走动；持弓/冰镐后按侧栏「追猎目标」、队甲和 `spawn_position` 指南针追踪；先救冰壳队友（`ice`）再补刀，拉弓预瞄且遇挡线收弓；逐 tick 算个人边界留 ≥ 4 格余量，奇数组周期停步埋伏。`mechanismPackets` 记 `hunt-shot`/`ice-rescue`/`ice-finish`/`border-retreat`/`wrong-shot`（编号 `%16==14`）/`border-linger`（`%16==15`）；`serverEvidence` 记 `freeze`/`thaw`/`elimination`/`border` |
-| FrostbiteConquest | 优先救冰冻队友，按双槽空位与距离认领补给箱，赴开放热点争夺 |
-| IAmNotARobot | 通过 [VerificationPickaxe](verification-pickaxe.js) 控制仓库镐与工地刻刀（每连接独立实例，`start` → 每 tick 调用 `tick` → 结束 `cancel`）；工地不可及方块沿叉车楼梯登顶开挖 |
-| Bingo | 交互间隙保持走动并节拍用物；优先 4.5 格内实体，无合适实体且获准改世界时才挖可达方块，步骤见 [Bingo 回归](../../../../docs/05-validation/07-bingo-regression.md#受管测试会话) |
-| HotyCodyDusky | 看第 5 格判持鱼；逃跑远离持鱼者并顺路拾两格空位道具，持鱼持续追击、打替身并用技能 |
-| CraftingFeast | 找点餐顾客右键接单；配菜单且允许改世界时自动备料、制作、上菜与交外卖（详见 [合成盛宴整厨](../../README.md#合成盛宴整厨与运行中发指令)） |
+| BattleBox | 准备期右键套件告示牌；开赛后选武器、近战攻击并拆放羊毛 |
+| LaserShowdown / LaserBox | 准备或开赛后从菜单选枪，按枪型瞄准射击与近战 |
+| Dodgebolt | 寻找掉落箭矢、瞄准目标、拉弓蓄力并松手放箭 |
+| SkyWars / SkyBlockle | 开箱后检查背包容量（未确认槽位等待 12 tick 后最多重试一次），执行近战与投掷 |
+| BuildMart | 按队伍清单采集，分批搜索并缓存传送门（单次决策最多查询 384 个候选方块），完成摆放与提交；仅非竞赛合成夹具对最近方块变化交替挖放 |
+| SulfurSoccer | 只锁定 `sulfur_cube` 实体执行踢球或投掷末影珍珠 |
+| DragonEggCarnival | 走近目标实体交互，向折跃门投掷珍珠后等待服务端传送或切世界 |
+| ParkourTag | 准备期右键选人按钮；按羽毛或末影之眼识别追逃角色，追击者拍人、逃生者远离追击者 |
+| TNTRun | 确认胸甲槽持有鞘翅后才起滑，收到服务端滑翔确认后停止重复发送 |
+| FrostHunter | 和平期出生点附近走动；快捷栏 0 收到弓、2 收到钻石镐后进入追猎，优先用冰镐救人或补刀再拉弓预瞄，加时收镐后继续射箭 |
+| FrostbiteConquest | 优先救援冰冻队友，再按双槽道具空位、换装条件与距离认领补给箱，并赴开放据点争夺 |
 
-新增或调整游戏脚本时，同步更新 [无人测试游戏矩阵](../../../../docs/06-unattended-testing/02-game-test-matrix.md) 和对应 Harness 单元测试。
+### 复杂机制游戏的专项说明
+
+- **人机验证（`iamnotarobot`）**：通过 [VerificationPickaxe](verification-pickaxe.js) 控制仓库镐与工地刻刀。每个连接持有独立实例：选定目标后调用 `start(方块坐标, 'WAREHOUSE' 或 'JOINT')`，每个客户端 tick 在移动结算前调用 `tick(位置和视角)`，场景结束调用 `cancel()`。工地目标不可见或超出距离时，Bot 沿实际碰撞面换位，并可经灰块叉车正面楼梯登上车顶挖掘；自动游戏模式在工地看板显示当前轮次、持有刻刀且获准改世界时，从灰块与白块重合处选块。仓库连续采掘保留进度并以背包材料增长确认，分组投桶逐次核对来源槽与桶内总数、多余材料退回背包，工地挖掘以服务端发回的灰块变空气为准。
+- **冰霜猎手（`frosthunter`）**：仅按当前侧栏「追猎目标」的队名、计分板队伍和染色队甲确认猎物，`spawn_position` 指南针只用于寻路；队友或其他队伍挡住视线时收弓。玩家位置的 `ice` 展示实体表示冻结，`blue_ice` 表示出局残冰，背包变冰或转旁观后立即停手。客户端按个人边界包逐 tick 计算方形边界并保持至少 4 格安全余量，缩圈时前往目标圈内各自落脚点避免扎堆中心；每 4 个编号为一组，奇数组每 400 tick 停步 200 tick 埋伏以制造同速相遇。`mechanismPackets` 分别统计 `hunt-shot`、`ice-rescue`、`ice-finish`、`border-retreat`，编号对 16 取余为 14 的 Bot 每轮尝试一次 `wrong-shot`（因猎手队身份隐藏，若碰巧命中猎手需以服务端冷却或警告确认处罚），余数为 15 的 Bot 停在墙内等缩圈越过自己记录 `border-linger`；`serverEvidence` 分别统计 `freeze`（冰壳或背包变冰）、`thaw`（冰冻背包恢复弓）、`elimination`（残冰或转旁观）和 `border`（边界包），实际击杀与计分以服务端为准。
+- **Bingo（`bingo`）**：交互间隙保持走动并按节拍使用物品，优先交互 4.5 格内可达实体；仅在没有合适实体、已获准修改世界且服务端给出可达方块时尝试挖掘。回归时可让队友整场停在附近，确认 `PROGRESS` 仍产生 `move-ground`、`entity-interact` 和 `use-item` 并核对服务端物品与计分板反馈（完整步骤见 [受管测试会话](../../../../docs/05-validation/07-bingo-regression.md#受管测试会话)）。
+- **烫手鳕鱼（`hotycodydusky`）**：结合第 5 格物品、其他玩家与替身的头盔、道具展示物及交互实体做决策。空闲时分散跑动，靠近持鱼者时逃跑，持鱼后持续追人并释放第 5 格技能；拾取前先检查两格道具空位（已穿戴背心标记占一格）。
+- **合成盛宴（`craftingfeast`）**：走近正在点餐的顾客右键接单；提供菜单且允许修改世界后，按服务端下发的配方依次完成备料、制作、上菜与交外卖。同场次、队伍和场地的厨师重连后自动复用订单状态；转移材料时逐步核对槽位与光标，超时则关闭窗口重新同步（配置方法见 [合成盛宴整厨与运行中发指令](../../README.md#合成盛宴整厨与运行中发指令)）。
+
+## 准备阶段交互与断线注入
+
+准备阶段的方块交互同样基于服务端已观察到的坐标（例如 BattleBox 套件告示牌和 ParkourTag 追逐按钮）；赛中挖掘和放置权限严格按游戏、阶段和授权开关控制。纯等待不累计动作数，客户端动作计数与按阶段的 `serverEvidence` 分开统计，服务端证据用于印证机制已真实触发。
+
+CI 场景可通过 `CC_TEST_DISCONNECT_PHASE` 在阶段切换后注入断线，配合 `CC_TEST_RECONNECT_ATTEMPTS` 验证重连后的身份、队伍、模式、装备与当前回合，报告自动记录 `phaseTransitions`、`mechanismPackets`、`injectedDisconnects` 以及死亡和重生计数：
+
+```bash
+CC_TEST_ACTION=game \
+CC_TEST_GAME=buildmart \
+CC_TEST_DISCONNECT_PHASE=PROGRESS \
+npm run connect
+```
+
+新增或调整任何游戏行为脚本时，务必同步更新 [无人测试游戏矩阵](../../../../docs/06-unattended-testing/02-game-test-matrix.md) 和对应的 Harness 单元测试。

@@ -1,13 +1,13 @@
 # Bingo 任务图像来源与图集说明
 
-本目录的图标资源由 ChampionshipsCore 和 World Worker 打包共用，映射索引位于 `item_atlas.json`，全部物品图标统一打包在 `items.png` 中（按命名空间 ID 字母序排列）。
+本目录的图标资源由 ChampionshipsCore 和 World Worker 打包共用：所有物品与方块图标统一打包在 `items.png` 中，映射索引记录在 `item_atlas.json` 中，物品与生物索引及对应图像均按命名空间 ID 字母序排列。
 
 ## 图像处理规格
 
-- **事件徽标（`stat_event.png`）**：绿色对勾轮廓改编自 Kenney **Game Icons**（CC0 许可），已按 Minecraft 地图调色板缩减像素并加描边阴影。
-- **常规方块与物品图标**：保留原图像素风格和透明通道，使用最近邻算法缩放至 22×22（原木、去皮原木和木板为不透明平面纹理）。
-- **栅栏、栅栏门与置物架**：保持原始 16×16 像素不缩放，居中放置在 22×22 图格的 `(3, 3)` 偏移处，与图集中原有栅栏、栅栏门和置物架的透明轮廓一致。
-- **杨木变体（`minecraft:poplar_wood`、`minecraft:stripped_poplar_wood`）**：沿用其余 18 组原木/木头的存储方式，在图集中各自占用独立槽位并复用对应原木图标像素。
+- **事件徽标（`stat_event.png`）**：绿色对勾徽标改编自 Kenney **Game Icons** 图包中的对勾轮廓，采用 Creative Commons CC0 许可（许可本身不要求署名，本文件保留来源记录）。打包图像已按 Minecraft 地图调色板缩减像素、重新着色并添加描边与阴影。
+- **常规方块与物品图标**：保留原图像素风格和透明通道，使用最近邻算法缩放至 22×22；原木、去皮原木和木板原图为不透明平面纹理。
+- **栅栏、栅栏门与置物架**：保持原始 16×16 像素不缩放，居中放置在 22×22 图格的 `(3, 3)` 偏移处，与图集中原有栅栏、栅栏门和置物架的透明轮廓逐像素一致。
+- **杨木变体（`minecraft:poplar_wood`、`minecraft:stripped_poplar_wood`）**：沿用图集中其余 18 组原木与木头的存储约定，各自占用独立槽位并复用对应原木图标像素。
 
 ## 图像来源清单
 
@@ -62,7 +62,7 @@
 
 ### 16 色羊毛与混凝土楼梯、台阶
 
-来自中文 Minecraft Wiki 的 [羊毛楼梯](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F)、[羊毛台阶](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E5%8F%B0%E9%98%B6#%E7%A0%B4%E5%9D%8F)、[混凝土楼梯](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F) 与 [混凝土半砖](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E5%8D%8A%E7%A0%96#%E7%A0%B4%E5%9D%8F) 页面：
+来自中文 Minecraft Wiki 的 [羊毛楼梯](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F)、[羊毛台阶](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E5%8F%B0%E9%98%B6#%E7%A0%B4%E5%9D%8F)、[混凝土楼梯](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F) 与 [混凝土半砖](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E5%8D%8A%E7%A0%96#%E7%A0%B4%E5%9D%8F) 页面，共 64 张 BlockSprite 图像：
 
 | 物品 ID | 原始图像 |
 | --- | --- |
@@ -124,7 +124,7 @@
 | `minecraft:yellow_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_yellow-concrete-slab.png?02be9) |
 | `minecraft:lime_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_lime-concrete-slab.png?d4a0a) |
 | `minecraft:green_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_green-concrete-slab.png?20d10) |
-| `minecraft:cyan_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_cyan-concrete-slab.png?20d10) |
+| `minecraft:cyan_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_cyan-concrete-slab.png?b7857) |
 | `minecraft:light_blue_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_light-blue-concrete-slab.png?20d10) |
 | `minecraft:blue_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_blue-concrete-slab.png?d8ed4) |
 | `minecraft:purple_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_purple-concrete-slab.png?e10a1) |
@@ -133,7 +133,7 @@
 
 ### 16 色坐垫
 
-来自中文 Minecraft Wiki [坐垫页面](https://zh.minecraft.wiki/w/%E5%9D%90%E5%9E%AB#ID)：
+来自中文 Minecraft Wiki [坐垫页面](https://zh.minecraft.wiki/w/%E5%9D%90%E5%9E%AB#ID)，共 16 张 ItemSprite 图像：
 
 | 物品 ID | 原始图像 |
 | --- | --- |
@@ -156,4 +156,4 @@
 
 ## 版权说明
 
-[Minecraft Wiki 文件页](https://zh.minecraft.wiki/w/File:BlockSprite_red-poplar-leaves.png) 将上述游戏图标标注为 Mojang Studios 著作权内容，不属于 Wiki 文本 CC 协议或本仓库 MIT 协议范围。新增或替换第三方图标时，请同步核对许可并更新本文件。
+[Minecraft Wiki 文件页](https://zh.minecraft.wiki/w/File:BlockSprite_red-poplar-leaves.png) 将上述游戏图标标注为 Mojang Studios 著作权内容，不属于 Wiki 文本的 CC 许可协议，也不属于本仓库的 MIT 开源许可范围。后续新增或替换第三方图标时，请先核对其使用许可并同步更新本文件。
