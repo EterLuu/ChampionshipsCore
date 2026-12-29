@@ -1,38 +1,48 @@
 # 可选认证组件部署
 
-AuthBridge 和 AuthProxy 是 ChampionshipsCore 的可选认证组件，用于把游戏服接入统一的外部账号平台（例如 cc-web）。其中 AuthBridge 安装在 Paper 主服上，负责同步 AuthMe 账号、BCrypt 密码和身份维护控制任务；AuthProxy 安装在 BungeeCord 代理上，负责在玩家预登录阶段决定是否放行，并向后端注入权威 UUID。
+如果玩家要先在网站（例如 cc-web）注册和审核，再用同一个账号进服，就需要安装 AuthProxy 和 AuthBridge。只搭单服、不接外部账号平台时，可以跳过本页。
 
-两个插件都需要对接实现了 [认证同步协议](../03-reference/03-auth-bridge-protocol.md) 的身份平台。如果只是搭建单机或单服 Core，不需要安装它们。
+两个插件配合工作：
 
-## 运行要求与构建
+- **AuthProxy** 装在 BungeeCord 代理上。玩家连接代理时，它检查账号是否绑定、是否被封禁，并把平台登记的 UUID 交给后端。
+- **AuthBridge** 装在 Paper 主服上。它把平台上的账号和密码同步到 AuthMe，在账号维护期间锁住登录，并再次核对玩家实际使用的 UUID。
 
-- **Java**：构建和运行均要求 Java 25。
-- **AuthBridge**：需要 Paper 26.3、ChampionshipsCore、PacketEvents 2.14.0 和 AuthMe。项目编译依赖 AuthMe 5.7.0，运行环境已验证兼容 Paper 端的 AuthMe 6.0.1-b2770。
-- **AuthProxy**：需要 BungeeCord（项目编译 API 为 `26.1-R0.1-SNAPSHOT`），不支持 Velocity。
-- **身份平台与密钥**：准备一台可连通的身份平台服务，以及一把长度不少于 32 个 UTF-8 字节的 AUTH 域随机密钥。
+玩家进服时会依次经过代理准入、后端 UUID 核对和 AuthMe 密码登录。任何一步不通过，都会看到对应的提示。身份平台需要实现 [认证同步协议](../03-reference/03-auth-bridge-protocol.md)。
 
-在仓库根目录一次构建两个模块：
+## 准备与安装
+
+| 组件 | 要求 |
+| --- | --- |
+| Java | 25，构建和运行都需要 |
+| AuthBridge | Paper 26.3，并已安装 ChampionshipsCore、PacketEvents 2.14.0 和 AuthMe。编译使用 AuthMe 5.7.0，Paper 端可以搭配 AuthMe 6.0.1-b2770 运行 |
+| AuthProxy | BungeeCord，编译 API 为 `26.1-R0.1-SNAPSHOT`，不支持 Velocity |
+| 身份平台 | 代理和 Paper 都能访问，并准备好一把至少 32 个 UTF-8 字节的 AUTH 随机密钥 |
+
+在仓库根目录构建两个插件：
 
 ```bash
 mvn -B -ntp -pl auth/auth-bridge,auth/auth-proxy -am clean package
 ```
 
-首次安装时，把两个模块 `target/` 下生成的 JAR 分别放进 Paper 和 BungeeCord 的 `plugins/` 目录，先启动一次让插件生成默认配置，随后停服再填写实际参数。
+首次安装按下面的顺序进行：
 
-后续升级按 [插件升级](../../README.md#插件升级) 流程执行：AuthBridge 的同名 JAR 放入 Paper 的 `plugins/update/` 目录等待重启消费；AuthProxy 则直接替换 BungeeCord `plugins/` 根目录下的同名 JAR，完整重启代理后检查 `proxy.log.0` 中的启用日志和端口监听状态。
+1. 从 `auth/auth-bridge/target/` 和 `auth/auth-proxy/target/` 取出插件，分别放进 Paper 和 BungeeCord 的 `plugins/` 目录。
+2. 各启动一次，生成 `ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml`，然后停服。默认密钥只是占位值，两个插件在填好有效密钥之前都不会正常工作，AuthProxy 初始化失败时还会直接关闭代理。
+3. 按下一节填写平台地址、密钥和提示文字。
+4. 启动并完成 [身份一致性检查](#上线前的身份一致性检查)，再开放玩家进入。
 
-## 配置文件说明
+以后升级时，AuthBridge 放进 Paper 的 `plugins/update/`，AuthProxy 直接替换 BungeeCord `plugins/` 里的同名文件，具体步骤见 [插件升级](../../README.md#插件升级)。
 
-`ChampionshipsAuthBridge/config.yml` 和 `ChampionshipsAuthProxy/config.yml` 都带有整数结构版本头 `dont-edit-this.version`。两端的 `migrateIfNeeded` 会在合并默认配置前调用 `ConfigUpgrade` 校验版本头并按需顺序转换，转换过程会完整保留各端凭据和管理员自定义消息。如果版本头缺失或超出支持范围，插件会直接拒绝加载，避免带着残缺配置上线；不要通过手工修改版本号来跳过转换。
+## 填写配置
 
-两端共用的接口连接段写法如下，部署时分别填入各自能连通的身份平台地址和同一把 AUTH 密钥，其余节点保持结构不变：
+### 连接身份平台
+
+两个插件的 `api` 段写法相同，填写各自能访问的平台地址和同一把 AUTH 密钥。保留文件顶部自动生成的版本头，不要改动：
 
 ```yaml
-dont-edit-this:
-  version: 2
 api:
   base-url: https://identity.example.com
-  hmac-secret: ""  # 部署时填入与身份平台一致的 AUTH 密钥
+  hmac-secret: ""  # 填写与身份平台相同的 AUTH 密钥
   allow-insecure-private-http: false
   poll-seconds: 10
   long-poll-seconds: 20
@@ -40,76 +50,135 @@ api:
   request-timeout-seconds: 10
 ```
 
-几项关键连接与展示参数的说明如下：
+- **地址**：建议使用 HTTPS。通过明文 HTTP 访问本机以外的地址时，必须把 `allow-insecure-private-http` 设为 `true`，这只适合受信任的内网。
+- **同步方式**：插件追上最新进度后会使用长轮询，平台有新事件就立即返回。`long-poll-seconds` 默认 20 秒，最多 25 秒，设为 0 则按 `poll-seconds` 定时查询。中间有反向代理时，它的读取超时要比长轮询时间更长。
+- **请求身份**：平台把两个插件分别识别为 `auth-proxy` 和 `auth-bridge`，名称由程序固定，不需要填写。
 
-- **长轮询机制**：`AuthSyncLoop` 追平积压的增量事件后会自动切入长轮询。`api.long-poll-seconds` 默认 20 秒、上限 25 秒；如果有新事件到达会立即返回，设为 0 则回退到 `api.poll-seconds` 定时轮询。如果前面有反向代理，网关的读取超时必须大于完整的长轮询等待时间。
-- **客户端身份与协议安全**：AuthProxy 默认以 `auth-proxy` 身份发起请求，AuthBridge 默认以 `auth-bridge` 身份发起请求，两端与 cc-web 使用同一把 AUTH 密钥。AuthBridge 缺少有效密钥时会直接停止加载。远端地址建议使用 HTTPS；非回环地址的明文 HTTP 只有在显式设置 `allow-insecure-private-http: true` 后才会被允许。
-- **玩家提示文案**：默认配置里带有示例性的账号绑定提示，上线前务必替换成自己的真实地址和群号。两端统一使用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance` 和 `messages.unavailable`（AuthBridge 另外包含 `messages.uuid-mismatch` 和 `messages.username-updated`），通过内置 `ThemePalette` 和 `BanPresentation` 单次插值渲染。封禁默认原因、时间格式和时区由 `ban-presentation` 控制，转发票据被拒绝时的提示文案位于 `forwarding-ticket.rejected-message`。更多细节见 [配套插件配置](../03-operations/01-configuration-reference.md#配套插件)。
+### 修改玩家提示
+
+默认提示里带有示例群号，上线前要换成自己的联系方式。两边都有 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance` 和 `messages.unavailable`，AuthBridge 另外还有 `messages.uuid-mismatch` 和 `messages.username-updated`。封禁原因、到期时间和时区的显示方式在 `ban-presentation` 中设置，详细说明见 [配套插件](../03-operations/01-configuration-reference.md#配套插件)。
+
+### 限制 Bot 的登录来源
+
+身份平台会告诉两个插件哪些账号是 Bot，以及它们可以从哪些网段登录。平台没有提供这项资料时，插件才使用本地的 `bot.username-prefix` 和 `bot.allowed-cidrs` 判断：名字以该前缀开头的账号只能从列表中的网段登录。列表默认为空，这时会拒绝所有匹配前缀的账号。
+
+名字前缀只会带来限制，不会给账号任何豁免。
 
 ### AuthBridge 准入模式
 
-AuthBridge 的 `access` 段提供 `fail-closed-before-first-sync`（首次同步完成前是否拒绝进入）和 `admission-owner` 两个核心开关。`admission-owner` 决定由哪一层拦截未绑定、已撤销或已封禁的玩家：
+未绑定、已撤销和被封禁的玩家只需要在一个地方拦截。`access.admission-owner` 决定由谁来做：
 
-| `admission-owner` 取值 | 适用场景与分工 |
-| --- | --- |
-| `PROXY` | 前端已部署 AuthProxy，由代理在进入后端前拦截未绑定、撤销和封禁玩家；AuthBridge 专心负责 AuthMe 账号同步、维护锁控制和后端实际 UUID 核验 |
-| `BRIDGE` | 没有前端 AuthProxy，需要由 AuthBridge 直接在 Paper 侧拒绝未绑定、撤销或封禁玩家 |
+| 取值 | 什么时候使用 | AuthBridge 的工作 |
+| --- | --- | --- |
+| `PROXY`（默认） | 前面有 AuthProxy | 同步 AuthMe 账号、执行维护锁、核对后端实际 UUID，由 AuthProxy 负责拦截 |
+| `BRIDGE` | 没有 AuthProxy | 除上述工作外，还直接在 Paper 上拒绝不符合条件的玩家 |
+
+`access.fail-closed-before-first-sync` 默认开启，只在 `BRIDGE` 模式下起作用。第一次完整同步完成之前，AuthBridge 会拒绝玩家进入，避免在资料不全时误放行。
 
 ### AuthProxy 离线缓存与动态后端解析
 
-- **离线缓存回退**：当身份平台短暂不可达时，AuthProxy 会根据 `offline-cache.enabled` 和 `offline-cache.max-stale-hours` 决定是否继续使用本地已同步的准入档案（`max-stale-hours: 0` 表示不按时间过期）。离线回退只针对已经同步过的已知玩家；未知玩家、密钥鉴权失败和非法响应永远不会触发回退放行。
-- **Docker 容器动态后端解析**：如果后端 Core 或 World Worker 跑在重建后会更换 IP 的 Docker 容器里，可以在 AuthProxy 配置中设置 `backend-routing.resolve-on-connect: [cc, bingo]`（数组里填写 BungeeCord `servers` 中实际的后端服务名）。AuthProxy 会在代理启动完成、开始接收玩家之前保留这些后端的主机名，让 Netty 在每次新建连接时实时解析地址，从而避免 BungeeCord 长期缓存容器重建前的旧 IP。
+**平台暂时连不上时**，AuthProxy 可以使用本地保存的账号资料继续放行。`offline-cache.enabled` 控制是否启用，`offline-cache.max-stale-hours` 限制缓存能用多久，设为 0 表示不按时间过期。缓存只对成功同步过的玩家有效。陌生玩家、密钥校验失败和平台返回异常内容时，都不会因为有缓存而放行。
 
-使用动态后端解析时有几点边界需要注意：DNS 解析本身仍遵循 JVM 的 DNS 缓存策略，短时间缓存过期后重试即可连上新地址；该功能完整保留后端名称、端口、MOTD、访问限制和转发协议，不改变任何身份校验行为。因为不支持在线替换已有玩家所属的 ServerInfo，修改列表或后端地址后必须完整重启代理，不能用代理配置热重载生效。开启该配置只需要更新 AuthProxy，Core 和 World Worker 不需要同步改动。
+**后端运行在 Docker 容器里时**，容器重建后 IP 可能会变，而 BungeeCord 会一直使用启动时解析到的地址。把这些后端的名称写进 `backend-routing.resolve-on-connect`，代理就会在每次新建连接时重新解析主机名：
+
+```yaml
+backend-routing:
+  resolve-on-connect: [cc, bingo]
+```
+
+列表里填写的是 BungeeCord `servers` 下的名称，例子中的两个名称要换成自己的。使用时注意：
+
+- 修改列表或后端地址后，必须完整重启代理，热重载不会生效。
+- DNS 结果仍受 JVM 缓存影响，容器刚重建时可能要稍等片刻再重连。
+- 这项设置只影响地址解析，不改变端口、访问限制和身份检查，也不需要更新 Core 或 World Worker。
 
 ## 上线前的身份一致性检查
 
-接入外部账号平台后，最容易出问题的是“代理、Paper、Core 和 AuthMe 拿到的 UUID 不一致”。建议在开放玩家进入前逐项核对：
+接入外部账号后，最常见的问题是各个环节拿到的 UUID 不一致。玩家看起来能正常进服，成绩和队伍却记在另一个身份下面。开放之前请逐项确认：
 
-1. 根据登录链路正确设置 Core 的 `identity.mode`：独立离线服填 `OFFLINE`，通过正版或统一档案链路登录的服务器填 `PROFILE_UUID`。
-2. 如果部署中开启了代理 UUID 转发或 authlib-injector，确认链路里的每一个环节返回的都是同一个 UUID（具体转发选项按所用代理和服务端配置）。
-3. 拿一个测试账号完整进服一次，横向比对五个位置的 UUID 是否完全一致：身份平台档案接口返回的 UUID、AuthProxy 注入的登录 UUID、Paper 侧 `Player#getUniqueId()`、Core 队伍成员表记录的 UUID，以及 AuthMe 本地资料中的 UUID。
-4. 在开放前把异常分支全部跑一遍：未绑定账号、已撤销资格、已封禁账号、维护锁开启期间、身份平台断网、错误 HMAC 密钥以及赛中或登录后的断线重连。
-5. 如果需要对已有玩家切换 UUID，必须严格走 [UUID 迁移规范](../04-development/04-player-uuid-contract.md#5-uuid-迁移规范)。单纯改配置文件不会迁移数据库里的历史成绩和队伍记录。
+1. 设置 Core 的 `identity.mode`。独立离线服使用 `OFFLINE`，通过正版或统一档案登录的服务器使用 `PROFILE_UUID`。
+2. 使用代理 UUID 转发或 authlib-injector 时，确认整条链路上的每个环节都返回相同的 UUID。
+3. 用一个测试账号进服，对比五个位置的 UUID：平台档案接口、AuthProxy 登录结果、Paper 的 `Player#getUniqueId()`、Core 的队伍记录和 AuthMe 资料。
+4. 逐个测试异常情况：未绑定、已撤销、已封禁、维护中、平台断网、密钥错误，以及登录后和比赛中的断线重连。
+
+已有玩家的 UUID 需要更换时，按 [UUID 迁移规范](../04-development/04-player-uuid-contract.md#5-uuid-迁移规范) 操作。只改配置文件，不会迁移数据库里的成绩和队伍。
 
 ## 正式 Bot 与测试席位
 
-正式赛 Bot 和自动化测试 Bot 虽然都运行在客户端侧，但授权边界完全分开：
+正式赛 Bot 和测试 Bot 使用同一把 BOT 密钥 `CC_BOT_HMAC_SECRET`，但它们的授权方式完全不同。
 
-- **正式赛纯 Bot 队伍**：只接受管理员在 cc-web 审核并确认的分队名单，由 `bot` 上的守护进程按队控制登录和退场。代理和后端会核验账号状态、来源网段（CIDR）和当前有效 UUID，绝不靠玩家名前缀直接豁免；每次重连都会重新校验，赛事结束后应核对临时凭据已停用。操作方式见 [正式 Bot 守护进程](../../harness/protocol-client/README.md#正式赛纯-bot-参赛守护进程competition-supervisor)。
-- **自动化测试 Bot**：测试客户端和正式守护进程共用 BOT 域的环境变量 `CC_BOT_HMAC_SECRET`（固定身份 `cc-bot`），测试客户端向 cc-web 预配专用测试账号，不自行上报 UUID，仍由 AuthProxy 和 AuthBridge 核验网段、状态和实际身份。Core 侧则在自己的配置里填写 CORE 域密钥，开启 `test.enabled` 后执行 `/cc game test lease web`，以固定身份 `cc-core` 向平台申请当前档案 UUID 和带签名的测试租约（租约验签密钥由 CORE 密钥自动派生）：
+| 类型 | 谁来授权 | 怎样运行 |
+| --- | --- | --- |
+| 正式赛 Bot | 管理员在 cc-web 审核并确认纯 Bot 队伍 | Bot 主机上的守护进程按队登录和退出 |
+| 测试 Bot | Core 在开启测试后向 cc-web 申请租约 | 协议客户端使用 cc-web 预先创建的专用测试账号 |
+
+两类 Bot 每次登录和重连，都会重新核对账号状态、来源网段和 UUID。赛事结束后，要确认正式 Bot 的临时凭据已经停用。守护进程的操作方法见 [正式 Bot 守护进程](../../harness/protocol-client/README.md#正式赛纯-bot-参赛守护进程competition-supervisor)。
+
+需要运行自动化测试时，在 Core 中填写 CORE 密钥并打开测试开关：
 
 ```yaml
 leaderboard-sync:
   base-url: https://identity.example.com
-  hmac-secret: ""  # 部署时填入 CORE 密钥
+  hmac-secret: ""  # 填写 CORE 密钥
 test:
   enabled: true
 ```
 
-Core 和 World Worker 的 `test.enabled` 默认均为 `false`，仅在确实需要运行受管测试的环境中显式打开。后端使用 `online-mode=false` 只是说明玩家经由代理进入，不能把后端传输模式当成 UUID 来源；Bot 的真实 UUID 依然由 AuthProxy、Paper、AuthBridge 和 Core 逐环确认。需要自动调度测试会话时另需配置 RCON 密码，仅登录或常驻的 Bot 不需要 RCON。完整流程见 [无人测试设计](../06-unattended-testing/01-game-test-research.md)，三域密钥对照见 [签名密钥](../03-operations/01-configuration-reference.md#签名密钥)。
+然后执行 `/cc game test lease web`，Core 会取得测试账号的当前 UUID 和带签名的租约。测试客户端自己不能指定 UUID。Core 和 World Worker 的 `test.enabled` 都默认关闭，只在确实要跑测试的环境里打开。自动调度测试比赛还需要 RCON 密码，Bot 只登录或挂机时不需要。
+
+后端设置了 `online-mode=false`，只表示玩家经由代理进入，不能据此判断应该使用哪种 UUID。完整的测试流程见 [无人测试设计](../06-unattended-testing/01-game-test-research.md)，三把密钥的用途见 [签名密钥](../03-operations/01-configuration-reference.md#签名密钥)。
 
 ### 测试登录联调
 
-Core 与 AuthBridge 共享测试登录确认回调接口，因此两端必须从同一提交配套构建，保持各自已安装的精确文件名，并在同一个维护窗口通过 Paper 的 `plugins/update/` 目录同时生效。
+测试 Bot 要等 AuthMe 确认登录之后，才能从 Core 转去世界服。Core 和 AuthBridge 通过共用接口传递这个确认结果，所以两个插件要来自同一次构建，并在同一个维护窗口更新。
 
-联调时请在隔离环境里让一名已占席的测试 Bot 重新进入 Core，观察并核对每次连接都严格按三阶段顺序推进：先进入 Core，再收到 AuthMe 登录确认，最后才允许离开 Core 转服到 Worker。客户端单方面发了登录聊天命令并不代表服务端已经确认通过；如果在等待确认期间玩家退出、租约被撤销、等待超时或收到旧连接的延迟回调，一律不能触发转服。普通玩家依然沿用原有登录策略。详细验证步骤见 [Bingo 三阶段重连](../05-validation/07-bingo-regression.md#三阶段重连)。
+联调时，在隔离环境里让一个已有席位的测试 Bot 重新进入 Core，确认每次连接都按以下顺序发生：
+
+1. Bot 进入 Core。
+2. AuthMe 确认登录成功。
+3. Bot 离开 Core，转往 World Worker。
+
+客户端发出了登录命令，不等于服务端已经确认。等待期间如果玩家退出、租约被撤销、等待超时，或者收到的是旧连接的回调，都不应该触发转服。普通玩家不受这套等待规则影响。验证步骤见 [三阶段重连](../05-validation/07-bingo-regression.md#三阶段重连)。
 
 ## 持久状态文件
 
-AuthProxy 会把已同步的准入快照、封禁缓存和消费游标持久化在 `state.properties` 中，AuthBridge 则把本地同步状态持久化在 `state.yml` 中。日常升级插件时务必保留这两份状态文件，否则会丢失已确认的游标位置和离线封禁缓存。涉及身份迁移时，按 [认证同步协议](../03-reference/03-auth-bridge-protocol.md) 单独执行。
+| 插件 | 文件 | 保存的内容 |
+| --- | --- | --- |
+| AuthProxy | `state.properties` | 账号准入资料、封禁缓存和同步进度 |
+| AuthBridge | `state.yml` | 本地账号状态和同步进度 |
+
+升级插件时要保留这两个文件。删除后会丢失同步进度，平台离线时也没有缓存可用。需要迁移身份数据时，按 [认证同步协议](../03-reference/03-auth-bridge-protocol.md) 单独处理。
 
 ## 代理转发凭据
 
-`ProxyForwardingTicket` 用于防止有人绕过 BungeeCord 直接连接后端 Paper 或 Folia 节点。开启后，AuthProxy 会在每次发起后端握手前清除客户端自行传入的 `;cct=` 标记，并现场签发一张一次性票据，把玩家 UUID、用户名、客户端 IP 和 Bot 标志一起签名绑定；AuthBridge 和 World Worker 收到连接后各自校验签名、有效期以及本机内存中的随机数防重放记录。
+如果后端端口能从外部直接访问，别人就可能绕过代理，伪造身份连接 Paper 或 Folia。转发凭据用来堵住这个缺口：AuthProxy 每次连接后端时签发一张一次性票据，AuthBridge 和 World Worker 验证通过后才允许登录。
 
-默认状态下，代理端 `forwarding-ticket.enabled: false`，后端 `forwarding-ticket.mode: DISABLED`。密钥配置很简单：World Worker 在自己的 `forwarding-ticket.hmac-secret` 中填入 AUTH 密钥；AuthProxy 和 AuthBridge 会自动复用各自配置里的 `api.hmac-secret`。
+票据绑定了 UUID、用户名、客户端 IP 和 Bot 标记，不能换给别人用，也不能重复使用。无论是否启用这项功能，代理都会清除客户端自己带来的票据标记。
 
-建议把转发凭据的切换与插件版本升级分开安排，避免一次变更叠加太多变量。下面每一步重启前，都要按 [三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级) 核实三服在线人数全部为 0：
+### 选择验证模式
 
-1. 先把 `worker`（World Worker）和 `paper`（AuthBridge）的 `forwarding-ticket.mode` 设为 `OPTIONAL` 并重启。这个过渡模式允许未带票据的连接先通过，但只要携带了票据就必须验签成功。
-2. 再把 `proxy` 上 AuthProxy 的 `forwarding-ticket.enabled` 设为 `true` 并重启代理。
-3. 在隔离环境完整验证一遍全链路：玩家首次进服、从 Core 转入 Bingo 和速通猎人、比赛结束后返回 Core，以及中途断线重连。确认两端验票日志全部正常。
-4. 全部验证通过后，再把 `worker` 和 `paper` 的 `forwarding-ticket.mode` 收紧为 `REQUIRED` 并重启。
+代理端用 `forwarding-ticket.enabled` 控制是否签发，后端用 `forwarding-ticket.mode` 控制怎样验证：
 
-开启转发凭据后，各节点之间要保持系统时钟同步（默认 `forwarding-ticket.ttl-seconds` 为 60 秒，允许签发时间最多超前 30 秒）。各后端在内存中独立保存已使用过的随机数，服务端重启后会清空该记录。此外，转发凭据不能替代网络隔离，生产环境仍应通过防火墙禁止外部直接访问后端端口；在 `REQUIRED` 模式下，如果密钥为空或长度不合规，后端会直接拒绝玩家登录。
+| 后端模式 | 没有票据 | 有票据 |
+| --- | --- | --- |
+| `DISABLED`（默认） | 允许 | 不检查 |
+| `OPTIONAL` | 允许 | 必须验证通过 |
+| `REQUIRED` | 拒绝 | 必须验证通过 |
+
+密钥使用同一把 AUTH 密钥。AuthProxy 和 AuthBridge 自动使用各自的 `api.hmac-secret`，World Worker 要在 `forwarding-ticket.hmac-secret` 里单独填写。
+
+### 分步启用
+
+先让后端能够识别票据，再让代理开始签发，最后才强制要求。这样中间任何一步出问题，玩家都还能进服。不要把这项切换和插件升级放在同一次操作里。每次重启前，先按 [三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级) 确认三处在线人数全部为 0。
+
+1. 把世界服和主服的 `forwarding-ticket.mode` 设为 `OPTIONAL`，重启这两台服务器。
+2. 把 AuthProxy 的 `forwarding-ticket.enabled` 设为 `true`，重启代理。
+3. 在隔离环境走一遍完整流程：首次进服、转入宾果飞速和速通猎人、返回 Core、断线重连。
+4. 确认两端都能正常验票后，把后端模式改为 `REQUIRED` 并重启。
+
+### 使用要求
+
+- 各服务器的时钟要保持同步。票据默认 60 秒内有效，由 `forwarding-ticket.ttl-seconds` 控制，签发时间最多允许比后端时钟快 30 秒。
+- 后端在内存里记录用过的票据，重启后会清空。
+- `REQUIRED` 模式下，密钥为空或长度不足时，后端会拒绝所有玩家登录。
+- 转发凭据不能代替防火墙，生产环境仍要禁止外部直接访问后端端口。

@@ -1,114 +1,199 @@
 # 配置参考
 
-修改配置前，先按生效范围找对文件可以省去很多排查成本：数据库连接、运行模式和跨服路由影响整个进程，写在 `config.yml`；单个游戏的开关、正式地图池、玩法规则和分值写在 `config/games.yml`；场地坐标、边界和结构随地图模板发布；远程世界对局则沿用开局时冻结的展示与规则快照。例如只想换一个游戏的图标，改 `config/message.yml` 的展示目录即可；如果要调倒计时，则要先分清它是赛程公共倒计时还是某张地图的局内时限。
+本页说明每个配置文件管什么、常用字段怎么填，以及修改后什么时候生效。完整的字段和默认值以首次启动生成的文件为准，文件里也带有注释。
 
-## 配置文件归属
+## 先找到要改的文件
 
-所有受管 YAML 配置文件都在文件开头固定使用两行整数结构版本头：
+Core 的配置都在 `plugins/ChampionshipsCore/` 下：
+
+| 想改的内容 | 文件 |
+| --- | --- |
+| 数据库、身份模式、大厅、队伍人数、轮次权重、Redis 和跨服连接 | `config.yml` |
+| 某个游戏的开关、地图池、自由游玩人数、玩法参数和分值 | `config/games.yml` |
+| 规则介绍、赛程公告、倒计时和投票时长 | `config/rules.yml` |
+| 游戏名称、图标、颜色、提示文字和日志文字 | `config/message.yml` |
+| 菜单布局、按钮和快捷栏物品 | `config/gui.yml` |
+| 大厅、投票、地图编辑和游戏侧栏 | `config/scoreboards.yml` |
+| 激流勇进教学场地 | `games/riptiderush/introduction.yml` |
+| 某张地图的出生点、边界和专属参数 | 在 [地图工作室](../02-games/03-map-editing.md) 中修改，不直接编辑文件 |
+
+其他插件的配置在各自服务器的 `plugins/` 目录下：
+
+| 插件 | 文件 | 内容 |
+| --- | --- | --- |
+| AuthBridge | `ChampionshipsAuthBridge/config.yml` | 账号同步、准入方式、Bot 网段和转发凭据验证 |
+| AuthProxy | `ChampionshipsAuthProxy/config.yml` | 代理准入、离线缓存、后端地址解析和转发凭据签发 |
+| World Worker | `ChampionshipsWorldWorker/config.yml` | Worker 编号、Redis、返回服务器、世界参数和种子筛选 |
+
+每份受管 YAML 的开头都有两行版本头：
 
 ```yaml
 dont-edit-this:
   version: 2
 ```
 
-下表中 Core 的文件路径均相对于 `paper` 上的 `plugins/ChampionshipsCore/`；`T` 代表本地模板根目录 `templates/<game-slug>/<map>/`，`R` 代表其下的只读发布修订目录 `revisions/rev_<N>/`。AuthBridge、World Worker 和 AuthProxy 的配置文件位于各自服务端的 `plugins/` 下：
+它由程序维护，用来判断文件结构是否需要升级，不要手动修改或删除。宾果题库、标签、难度表和建筑蓝图使用自己的格式，不需要添加版本头。
 
-| 节点 | 插件 | 配置文件 | 管理内容 |
-| --- | --- | --- | --- |
-| `paper` | Core | `config.yml` | 运行模式、数据库、玩家身份、队伍容量、大厅位置、轮次权重、Redis、远端路由和世界策略 |
-| `paper` | Core | `config/games.yml` | 23 项游戏的开关、正式地图池、日常榜同步、自由游玩参数、玩法规则和分值 |
-| `paper` | Core | `config/rules.yml` | 四节规则介绍、开场与轮间倒计时、正式投票时长、规则公告和计分简报 |
-| `paper` | Core | `config/scoreboards.yml` | 大厅、地图状态、地图工作室和 23 项游戏的内置侧栏模板 |
-| `paper` | Core | `config/message.yml` | 九种语义色板、品牌渐变、场景前缀、游戏展示目录、领域文案、展示样式和运维日志 |
-| `paper` | Core | `config/gui.yml` | 共享按钮模板、声明式菜单布局、物品配置、快捷栏和交互状态 |
-| `paper` | Core | `config/message.yml`（`games.Bingo`） | Bingo 题面、胜利条件与日常投票文案 |
-| `paper` | Core | `config/games.yml`（`games.Bingo.presets`） | 本地与远程共用的具名 Bingo 比赛预设 |
-| `paper` | Core | `games/riptiderush/introduction.yml` | 激流勇进教学航线参数与局部点位 |
-| `paper` | Core | `T/manifest.yml`、`R/revision.yml` | 当前与上一修订指针、世界格式指纹和消费模式 |
-| `paper` | Core | `T/draft/map.yml`、`R/map.yml` | 可编辑地图草稿配置与只读发布配置 |
-| `paper` | Core | `T/draft/draft-meta.yml` | 草稿基于的修订号和最近保存时间 |
-| `paper` | Core | `draft` 或 `R` 下的 `assets/material-manifest.yml` | BuildMart 资源大厅材料清单与审查结果 |
-| `paper` | AuthBridge | `ChampionshipsAuthBridge/config.yml` | 账号同步、后端准入模式、Bot 网段策略和代理转发票据验签 |
-| `worker` | World Worker | `ChampionshipsWorldWorker/config.yml` | Worker 身份、Redis 连接、回程服务名、双槽世界参数、种子筛选和票据验签 |
-| `proxy` | AuthProxy | `ChampionshipsAuthProxy/config.yml` | 前端准入控制、离线缓存、容器动态后端解析和转发票据签发 |
+地图模板目录里还有 `manifest.yml`、`revision.yml`、`draft-meta.yml` 和 BuildMart 的 `material-manifest.yml`，都由工作室和发布流程写入，各自的作用见 [本地模板的目录结构](01-deployment-and-migration.md#本地模板的目录结构)。
 
-插件 JAR 内置的 21 份本地模板 `<game_slug>/map.yml` 和 `riptiderush/introduction.yml` 同样采用这套结构版本头。至于插件描述文件、测试场景文件、Bingo 题库、标签、难度表以及 BuildMart 蓝图源文件，它们按各自专用格式读取，不要给它们批量添加 `dont-edit-this` 版本头。
+### 修改后什么时候生效
 
-## 签名密钥
+在没有比赛和地图编辑的时候，执行 `/cc admin reload --confirm`。这条命令会停止正在进行的赛程和比赛，重新读取配置，然后检查正式地图池。有人正在编辑地图时，命令会拒绝执行。
 
-与 cc-web 联调时，系统划分了 AUTH、CORE、BOT 三个彼此隔离的安全域，每个域各使用一把独立的随机密钥（去掉首尾空白后至少 32 个 UTF-8 字节）。部署时只给每个组件填写它所属域的那一把密钥，对应的客户端 ID 由程序固定补齐。真实密钥只保存在部署环境配置或环境变量里，绝不写进仓库、日志或工单：
+下面这些内容只在启动时读取，修改后要重启 Core。除身份设置外，命令结束时会列出已经改动但尚未生效的项目：
 
-| 安全域 | 使用组件 | 密钥配置项或环境变量 | 固定客户端 ID |
-| --- | --- | --- | --- |
-| AUTH | AuthProxy | `api.hmac-secret` | `auth-proxy` |
-| AUTH | AuthBridge | `api.hmac-secret` | `auth-bridge` |
-| AUTH | World Worker | `forwarding-ticket.hmac-secret`（仅启用验票时填写） | 不发起 HTTP 请求 |
-| CORE | ChampionshipsCore | `leaderboard-sync.hmac-secret` | `cc-core` |
-| BOT | 正式 Bot 守护进程与 cc-web 测试客户端 | 环境变量 `CC_BOT_HMAC_SECRET` | `cc-bot` |
+- 全部数据库和 Redis 设置
+- `identity.mode`
+- 两款世界游戏的执行模式，以及 Worker 编号、服务名和代理通道
+- 王牌竞速与跑酷战士的自由游玩并发副本数
 
-几条需要留意的跨组件密钥约定：
+只改了速通猎人的世界边界或预生成半径时，可以执行 `/cc admin reload minehunt`。它不会中断比赛。
 
-- **代理转发票据**：默认关闭。AuthProxy 打开 `forwarding-ticket.enabled: true` 时直接复用自身的 `api.hmac-secret` 签发票据；AuthBridge 将 `forwarding-ticket.mode` 设为 `OPTIONAL` 或 `REQUIRED` 时同样复用自身的 `api.hmac-secret` 验票；World Worker 因为不直接请求身份平台 HTTP 接口，所以在自己的 `forwarding-ticket.hmac-secret` 中单独填入同一把 AUTH 密钥。
-- **赛事同步、日常榜与测试租约**：这三项功能共用 Core 的 `leaderboard-sync.base-url` 和 `leaderboard-sync.hmac-secret`，其中 `leaderboard-sync.enabled` 开关只控制日常榜的定时上报，不影响手动同步赛事阵容或上报冠军。开启 `test.enabled` 后，Core 以固定身份 `cc-core` 申请并校验测试租约。如果 `test.identity.base-url` 留空，则直接继承榜单同步的地址和内网 HTTP 策略；指定了独立地址后，改由 `test.identity.allow-insecure-private-http` 控制，连接与请求超时设为 0 时各自继承榜单同步的超时值。
-- **租约验签密钥派生**：Core 使用 CORE 密钥对 UTF-8 字符串 `cc-test-lease-v1` 计算 HMAC-SHA256，取 64 位小写十六进制结果作为测试租约的验签密钥。离线隔离沙箱测试套件只需向协调进程注入隔离环境的 `CC_CORE_HMAC_SECRET` 即可派生出同一把密钥，详见 [无人测试运行配置](../06-unattended-testing/01-game-test-research.md#运行模式与数据)。
-- **Web 端环境变量对照**：cc-web 侧对应的环境变量分别为 `AUTH_HMAC_SECRET`、`CORE_HMAC_SECRET` 和 `BOT_HMAC_SECRET`。Bot 运行端的密钥必须与 Web 的 `BOT_HMAC_SECRET` 保持一致，Bot 独立主机部署见 [协议客户端主机部署](../../harness/protocol-client/README.md#主机部署)。
+## 服务器配置
 
-## 服务器配置与游戏总表
+`config.yml` 管理整台服务器的行为。跨服相关的 `world-games` 在 [世界游戏执行与调参](#世界游戏执行与调参) 中单独说明。
 
-`config.yml` 控制整个 Core 进程的运行行为。数据库连接支持通过 `database.ssl-mode` 指定 TLS 策略（默认 `disable`），必要时通过 `ssl-root-cert` 指定证书或信任库，PostgreSQL 支持 `database.schema`（默认 `public`），连接和读取超时默认分别为 20 秒和 30 秒。任何数据库连接参数变更都需要重启 Core 生效，操作前建议对照 [部署、世界升级与回滚](01-deployment-and-migration.md)。
+### 运行模式、身份和人数
 
-在 [games.yml](../../core/core-runtime/src/main/resources/games.yml) 和 [rules.yml](../../core/core-runtime/src/main/resources/rules.yml) 中，所有按游戏分组的配置键都严格使用 `GameTypeEnum.configurationName()` 的 PascalCase 写法（保留 `TGTTOS`、`TNTRun` 等大写缩写），完整对照表见 [游戏指南](../02-games/01-games.md) 第三列。以激流勇进为例，配置文件里写 `RiptideRush`，聊天命令里写 `riptide`，模板目录名则是 `riptiderush`。
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `mode` | `CHAMPIONSHIP` | 大厅提供的公共功能，可选 `CHAMPIONSHIP` 或 `DAILY`。它不会改变已经开始的比赛 |
+| `identity.mode` | `OFFLINE` | 添加离线玩家时怎样取得 UUID。`OFFLINE` 按离线规则计算，`PROFILE_UUID` 查询档案接口。在线玩家始终使用登录时的 UUID |
+| `identity.profile-api-base-url` | Mojang 接口 | `PROFILE_UUID` 使用的查询地址，返回的 UUID 必须与代理登录时一致 |
+| `max-players` | 100 | 普通玩家的在线人数上限 |
+| `whitelist` | 空 | 满员时仍可进入的玩家名。已加入队伍的玩家同样不受人数上限限制 |
+| `team.max-members` | 4 | 一支队伍平时最多有多少人 |
+| `team.max-event-roster-members` | 16 | 赛事名册的单队人数上限，可以包含替补 |
+| `lobby.location` | 主世界 `0, 60, 0` | 大厅位置，写法见 [坐标、时限与资产](#坐标时限与资产) |
+| `weighted-score.enabled` | `false` | 正式赛是否按轮次给分数加权 |
+| `weighted-score.round-multipliers` | 1.0、1.2、1.2、1.5、1.5、1.8 | 每轮的倍率。轮次超出列表长度时，该轮的加权分为 0 |
+| `strict-spectator-rule` | `false` | 开启后，参赛队员在完成六轮之前不能观看其他比赛，决赛除外。`cc.admin` 和 `cc.refuge` 不受限制，自由游玩大厅不启用这条规则 |
+| `test.enabled` | `false` | 是否允许自动化测试。测试会使用当前的数据库和世界，只在需要时打开 |
 
-`games.<PascalCase>` 下的主要子键含义如下：
+### 数据库
 
-| 子键 | 作用说明 |
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `database.type` | `MARIADB` | 可选 `MARIADB`、`MYSQL`、`POSTGRESQL` 或 `SQLITE` |
+| `database.sqlite-file` | `state/championships.db` | SQLite 文件，相对于插件数据目录，也可以写绝对路径 |
+| `database.schema` | `public` | 只用于 PostgreSQL，需要提前创建 |
+| `database.ssl-mode` | `disable` | 可选 `disable`、`prefer`、`require`、`verify-ca` 或 `verify-full` |
+| `database.ssl-root-cert` | 空 | PostgreSQL 和 MariaDB 填写 CA 证书，MySQL 填写 PKCS12 信任库 |
+| `database.connect-timeout-seconds` | 20 | 建立连接的等待时间 |
+| `database.socket-timeout-seconds` | 30 | 读取数据的等待时间 |
+| `database.pool-size` | 12 | 连接池大小 |
+
+地址、端口、库名、用户名和密码也在 `database` 段。端口默认是 3306，使用 PostgreSQL 时要改成 5432。启动时程序会自动升级表结构，所以账号除了读写权限，还要能修改表结构。更换数据库之前，先读 [部署、世界升级与回滚](01-deployment-and-migration.md)。
+
+### Redis
+
+只有把世界游戏放到远端，或者多个 Core 共用数据库时，才需要打开 `redis.enabled`。
+
+- `redis.uri` 和 `redis.namespace` 要与 World Worker 保持一致。
+- `redis.instance-id` 默认是 `auto`，会在数据目录里保存一个唯一编号。复制目录搭建第二台 Core 时，必须改成不同的值。
+- 其余的积压长度、重试次数和对账间隔一般保持默认。
+
+### 地图世界的加载方式
+
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `world-virtualization.lazy-arena-loading` | `false` | 关闭时启动就加载场地。打开后用到时才加载，可以节省内存，但首次开局要多等一会儿 |
+| `world-virtualization.idle-unload-seconds` | 300 | 按需加载的世界和比赛用的临时副本，空闲多少秒后卸载 |
+| `world-virtualization.ephemeral-cow-cloning` | `true` | 创建一次性世界时，用硬链接复用没有变化的区块文件，减少复制时间 |
+
+## 游戏设置
+
+`config/games.yml` 和 `config/rules.yml` 按游戏分组，键名使用 [游戏指南](../02-games/01-games.md) 第三列的名称，大小写必须一致。同一个游戏在不同地方的写法可能不一样，例如激流勇进：
+
+| 使用位置 | 写法 |
 | --- | --- |
-| `enabled` | 是否允许该游戏进入可用游戏目录 |
-| `formal-maps` | 正式赛地图注册名列表与候选顺序。默认空列表通常回退到全部已登记地图，但烫手鳕鱼必须显式指定地图池 |
-| `leaderboard-sync` | 该游戏哪些战绩指标参与网页日常榜同步（连接地址、密钥和总开关仍在 `config.yml` 中配置） |
-| `daily` | 自由游玩开关、最小和最大开赛人数、单队人数、排队倒计时与并发副本数（需要该游戏支持日常适配器） |
-| `rules` | 玩法规则参数和默认局时长，例如 `games.ParkourTag.rules.max-chaser-times` |
-| `scoring` | 基础分值与系数（正式赛的轮次权重倍率在 `config.yml` 中单独配置和计算） |
+| 配置文件 | `RiptideRush` |
+| 命令 | `riptide` |
+| 模板目录 | `riptiderush` |
 
-其中 `games.Bingo.rules` 控制卡池选择（例如 `cards.selected: default` 对应读取 `games/bingo/cards/default.yml`）、难度权重、过滤条件、日常投票和奇遇设置；`games.Bingo.scoring` 控制单格名次分和连线奖励。题库文件、具名预设和题面文案均由 Core 统一管理。
+每个游戏在 `games.<PascalCase>` 下有这些设置：
+
+| 子项 | 作用 |
+| --- | --- |
+| `enabled` | 是否启用这个游戏 |
+| `formal-maps` | 正式赛使用的地图和先后顺序。留空时使用全部已登记的地图，但烫手鳕鱼必须填写 |
+| `leaderboard-sync` | 日常成绩是否上传到网页排行榜 |
+| `daily` | 自由游玩的开关、人数、队伍规模、倒计时和同时进行的场数 |
+| `rules` | 玩法参数和默认时长，例如 `games.ParkourTag.rules.max-chaser-times` |
+| `scoring` | 分值和系数。轮次倍率在 `config.yml` 中另行设置 |
+
+宾果飞速的 `games.Bingo.rules` 还可以选择题库、难度权重、过滤条件、日常投票和奇遇概率。`cards.selected` 设为 `default` 时，读取 `games/bingo/cards/default.yml`。修改分值后，要一并检查规则介绍里的数字，两处不会自动同步。
 
 ### 调整正式赛地图池
 
-变更正式赛候选地图池时，按下面三步操作可以提前发现容量不足或未发布的问题：
+1. 在 `games.<PascalCase>.formal-maps` 中填写地图的注册名。本地地图必须已经发布，宾果填写预设名称。
+2. 确认地图能容纳 16 队、每队 4 人。分别检查能放下多少支队伍、每队最多多少人，以及总席位数。决赛按两队检查，速通猎人不参加正式赛。
+3. 执行 `/cc admin reload --confirm`，处理控制台里关于地图缺失、未发布和容量不足的警告。
 
-1. 在 `config/games.yml` 的 `games.<PascalCase>.formal-maps` 中填入已发布地图的注册名（Bingo 填写 `presets` 中的具名预设）。本地模板要先确认 `current-revision` 指向的发布目录完整可读；严禁通过手工修改已发布目录来硬凑容量。
-2. 常规正式赛地图的满编验收标准是 16 队 × 4 人（共 64 席），需分别核对可容纳队数（按副本数、独占赛道数或启用分区的安全点计算）、单队人数上限和总席位。决赛项目按 2 队核对，速通猎人不进入正式地图池。
-3. 在空闲窗口执行 `/cc admin reload --confirm`，观察控制台 `FormalMapAudit` 输出的诊断结果。如果服务器里已经登记了正式名册，诊断会按实际名册规模核查；如果名册为空，系统会自动按 16×4 模拟校验。逐项处理缺失、未发布或容量不足的告警；当前名册较小时，上线前还应另做一次 [满编启动验证](../05-validation/01-game-start-validation.md)。自动选图绝不会选用容量不足的地图，管理员显式点名地图的覆盖例外见 [比赛启动指南](../02-games/02-game-start.md)。
+已经登记队伍时，这项检查按当前名册计算；没有队伍时，才按 16 队满编计算。所以小规模名册下没有警告，不代表地图能承载满编比赛，仍要单独做一次 [满编启动验证](../05-validation/01-game-start-validation.md)。
+
+自动选图会跳过容量不足的地图。管理员写明地图名时可以超额使用，具体限制见 [比赛启动指南](../02-games/02-game-start.md)。
 
 ## 世界游戏执行与调参
 
-宾果飞速和速通猎人两款动态世界游戏可以独立决定在本地还是在远端 Folia 节点运行：
+宾果飞速和速通猎人可以分别在 Core 本地或远端 Folia 上运行。远端部署的完整步骤和样例见 [配置示例](../01-getting-started/02-world-remote-architecture.md#配置示例)。
 
-| 配置项 | 位置与生效说明 |
-| --- | --- |
-| 执行模式 | 在 `config.yml` 中分别设置 `world-games.bingo.execution-mode` 和 `world-games.minehunt.execution-mode`，可选 `LOCAL`（默认）或 `REMOTE` |
-| 远端路由 | 任一项设为 `REMOTE` 都必须开启 Redis。`world-games.worker-id` 默认 `world-1`（必须与 Worker 一致），`world-games.worker-server` 默认 `world`（按 BungeeCord 实际注册名填写），`world-games.proxy-channel` 默认 `BungeeCord` |
-| 变更与重启 | 切换执行模式前先排空两个槽位，再按 [三服滚动升级](01-deployment-and-migration.md#三服滚动升级) 重启 Core。服务器目录名、control panel 昵称和代理后端名彼此独立，修改时不要误改现有代理路由名；完整跨服样例见 [配置示例](../01-getting-started/02-world-remote-architecture.md#配置示例) |
+### 执行位置和超时
 
-管理员可以直接在 Core 控制台或游戏内通过命令调整并持久化两款世界游戏的三维度世界边界直径和预生成半径。六个数字依次对应主世界、下界、末地的边界直径，以及主世界、下界、末地的预生成半径，单位均为格；省略尾部参数则保留原有配置：
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `world-games.bingo.execution-mode` | `LOCAL` | 宾果飞速的运行位置，可选 `LOCAL` 或 `REMOTE` |
+| `world-games.minehunt.execution-mode` | `LOCAL` | 速通猎人的运行位置，可选 `LOCAL` 或 `REMOTE` |
+| `world-games.worker-id` | `world-1` | 必须与 Worker 的 `worker-id` 相同 |
+| `world-games.worker-server` | `world` | Worker 在 BungeeCord 中登记的服务名 |
+| `world-games.proxy-channel` | `BungeeCord` | 转服使用的插件消息通道 |
+| `world-games.ready-timeout-seconds` | 30 | 等待 Worker 准备世界的时间 |
+| `world-games.arrival-timeout-seconds` | 45 | 自由游玩和测试局等待玩家到齐的时间 |
+| `world-games.heartbeat-timeout-seconds` | 20 | 比赛中多久收不到 Worker 的消息就中止 |
+
+任意一项设为 `REMOTE` 都需要启用 Redis。切换之前，先等两个槽位的比赛结束，再按 [三服滚动升级](01-deployment-and-migration.md#三服滚动升级) 重启 Core。服务器目录名、面板名称和代理服务名是三个独立的设置，不要因为名字相似就一起修改。
+
+### 正式名册的转服节奏
+
+手动局和正式赛按队分批转服，下面的设置都在 `world-games.formal-transfer` 下。开局条件的完整说明见 [跨服架构](../01-getting-started/02-world-remote-architecture.md)。
+
+| 子项 | 默认值 | 允许范围 | 说明 |
+| --- | --- | --- | --- |
+| `max-in-flight` | 8 | 1 至 64 | 同时处于转服途中的人数。代理或 Worker 登录较慢时可以调小 |
+| `attempt-timeout-seconds` | 35 | 5 至 300 | 每次尝试等待多久。要大于代理的读取超时，BungeeCord 默认是 30 秒 |
+| `max-attempts` | 3 | 1 至 10 | 每名玩家最多尝试几次 |
+| `stall-timeout-seconds` | 45 | 大于单次尝试的等待时间 | 连续多久没有新玩家到场就停止等待 |
+| `hard-timeout-seconds` | 240 | 不小于上一项，最多 1800 | 整个转服过程的最长时间 |
+| `min-arrival-share` | 0.9 | 大于 0，最多 1 | 人没到齐也能开局的最低到场率，同时每支队伍至少要有一人到场 |
+
+### 世界边界和预生成
+
+推荐直接用命令调整，参数会检查后保存：
 
 ```text
 /cc admin world border minehunt 6000 2000 4000 384 192 0
 /cc admin world border bingo 16000 16000 16000 384 192 0
 ```
 
-参数校验规则如下：边界直径必须是正整数，上限为 `59999968`，末地直径至少为 `206` 以容纳末地落地平台；预生成半径必须是非负整数且不能超过对应维度边界直径的一半（设为 `0` 仍会预热中心区块）。调小边界前请一并检查出生散布范围、要塞可达性和磁盘空间，如果缩小边界导致旧预生成半径超限，必须同时传入新的预生成半径。保存后，新边界从下一场开局生效，新预生成半径从下一次新建世界代次生效，正在进行的比赛和已经排队的预热任务保持原参数不变。
+前三个数字依次是主世界、下界和末地的边界直径，后三个是同样顺序的预生成半径，单位都是格。后面的参数可以省略，省略的部分保持原值。
 
-Core 中的 `games.Bingo.world`、`games.MineHunt.world` 与 Worker 中的 `slots.bingo.world`、`slots.minehunt.world` 采用完全相同的三维度结构。Worker 启动预热默认世界时读取自己的本地配置，接到新对局后则以 Core 清单下发的参数为准。下面是 `config/games.yml` 中 Bingo 预设与世界参数的配置示例（正式赛 `formal-maps` 填写预设名，可以在 `presets` 下增加多个具名预设，它们共用同一个 Bingo 槽位）：
+- 边界直径必须是正整数，最大 59999968。末地至少为 206，要留出落地平台的空间。
+- 预生成半径不能超过对应直径的一半。设为 0 时，仍会加载中心区块。
+- 缩小边界时，如果原来的预生成半径超出范围，要在同一条命令里给出新的半径。
+- 调小之前，先确认出生点散布、要塞位置和剩余磁盘空间仍然合适。
+
+新的边界从下一场比赛开始使用，新的预生成半径从下一代世界开始使用。正在进行的比赛和已经开始的预生成不受影响。
+
+这些参数保存在 Core 的 `games.Bingo.world` 和 `games.MineHunt.world` 中。Worker 的 `slots.bingo.world` 和 `slots.minehunt.world` 结构相同，只在预热第一代世界时使用，正式开局以 Core 发来的参数为准。
+
+### 宾果预设
+
+预设决定一场宾果的时长和出生方式。正式赛的 `formal-maps` 填写预设名称，可以准备多个预设，它们共用同一个槽位：
 
 ```yaml
 games:
   Bingo:
     formal-maps: [bingo]
-    world:
-      overworld: {border: 16000, pregen-radius: 384}
-      nether: {border: 16000, pregen-radius: 192}
-      end: {border: 16000, pregen-radius: 0}
     presets:
       bingo:
         timer: 900
@@ -120,73 +205,110 @@ games:
 
 ## 速通猎人参数
 
-速通猎人仅在自由游玩模式（DAILY）开放，不进入正式赛程与决赛，也不使用 `/cc map` 创建或发布本地模板。玩法规则写在 `config/games.yml` 的 `games.MineHunt.rules`，三维度世界参数写在同级的 `games.MineHunt.world`。
+速通猎人只在自由游玩模式开放，不参加正式赛和决赛，也不使用地图工作室。下面的参数都在 `config/games.yml` 的 `games.MineHunt.rules` 下：
 
-重载时可以按改动范围选择不同的命令：如果只修改了三维度边界或预生成半径，执行 `/cc admin reload minehunt` 即可只校验并重载这六项数值，不会打断正在进行的比赛（新边界下局生效，新预热半径下次建代生效）；如果修改了其他玩法参数，在空闲窗口执行完整重载 `/cc admin reload --confirm`（注意完整重载会重置活动比赛）；如果切换 `LOCAL` 和 `REMOTE`，则需要重启 Core。
-
-| 配置键 | 默认值 | 说明 |
+| 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `preference-seconds` | 15 | 日常排队倒计时结束之后、正式分组之前留给玩家的阵营偏好选择时长（秒） |
-| `world.{overworld,nether,end}.border` | 6000、2000、4000 | 主世界、下界和末地以原点为中心的世界边界直径（格） |
-| `world.{overworld,nether,end}.pregen-radius` | 384、192、0 | 三维度预生成半径（格），上限为对应边界直径的一半，`0` 仍会预热中心区块 |
-| `hunters-per-runner` | 3 | 每名速通者对应的猎人数量 |
-| `hunter-freeze-seconds`、`disconnect-grace-seconds` | 30、60 | 开局猎人原地等待时长和赛中断线重连宽限时长（秒） |
-| `runner-ring-radius`、`runner-ring-jitter`、`hunter-center-scatter-radius` | 180、24、8 | 速通者出生环半径、抖动范围以及猎人中心集结散布半径。选点优先干燥陆地，连续 40 次找不到合适陆地时允许在上方净空的水面放置单块石头作为落脚点 |
-| `compass-interval-ticks`、`vertical-threshold` | 20、12 | 猎人指南针的刷新周期（tick）和垂直高低差提示阈值（格） |
-| `bed-explosion-multiplier`、`lava-damage-multiplier` | 0.3、0.7 | 床与重生锚爆炸伤害倍率以及岩浆接触伤害倍率 |
-| `piglin-pearl-chance` | 0.15 | 猪灵以物易物改为掉落 2 至 4 颗末影珍珠的概率 |
+| `preference-seconds` | 15 | 排队倒计时结束后，玩家选择阵营偏好的时间 |
+| `hunters-per-runner` | 3 | 每名速通者对应几名猎人 |
+| `hunter-freeze-seconds` | 30 | 开局时猎人原地等待的时间 |
+| `disconnect-grace-seconds` | 60 | 掉线后保留席位的时间 |
+| `runner-ring-radius` | 180 | 速通者出生环的半径 |
+| `runner-ring-jitter` | 24 | 出生环半径的随机波动范围 |
+| `hunter-center-scatter-radius` | 8 | 猎人在中心集合时的分散范围 |
+| `compass-interval-ticks` | 20 | 指南针的更新间隔 |
+| `vertical-threshold` | 12 | 高度相差多少格时提示目标在上方或下方 |
+| `bed-explosion-multiplier` | 0.3 | 床和重生锚的爆炸伤害倍率 |
+| `lava-damage-multiplier` | 0.7 | 接触岩浆的伤害倍率 |
+| `piglin-pearl-chance` | 0.15 | 与猪灵交易时，得到 2 至 4 颗末影珍珠的概率 |
 
-远端运行状态下，对局参数由 Core 在开局清单中冻结。在 Worker 侧执行 `/cc world reload` 会校验配置并立即更新空闲槽位的世界边界，预热半径从下一次新建世界代次生效，开赛时仍以 Core 清单为准（详见 [Worker 配置说明](../../world/world-worker/README.md#配置)）。
+出生点优先选择干燥的陆地。连续 40 次找不到时，可以在上方有足够空间的水面放一块石头作为落脚点。
+
+世界参数在同级的 `games.MineHunt.world`，主世界、下界和末地的默认边界直径依次为 6000、2000 和 4000 格，默认预生成半径为 384、192 和 0 格。只改世界参数时，使用 `/cc admin reload minehunt`；改了其他玩法参数时，要执行完整重载。
+
+远端比赛使用开局时固定的参数。在 Worker 上执行 `/cc world reload`，只会更新 Worker 本地的设置和空闲世界的边界，见 [Worker 配置说明](../../world/world-worker/README.md#配置)。
 
 ## 介绍、公告和侧栏
 
-[rules.yml](../../core/core-runtime/src/main/resources/rules.yml) 的 `titles` 定义了 `goal`、`play`、`score`、`tips` 四个固定小节标题，每项游戏在各自条目下为这四个小节各写 1 至 4 行纯文本，单行不超过 30 个 Unicode 码点。`announcement.introduction` 和 `announcement.points` 各至少要包含一个 `<accent>` 高亮标签，`schedule.border` 会自动包裹在公告和 `schedule.next-round-soon` 的上下两端。如果调整了游戏分值，记得同步核对规则介绍里的数值和行宽，详见 [游戏介绍的统一格式](../04-development/06-game-integration.md#游戏介绍的统一格式)。
+### 规则介绍
 
-赛程与投票时钟参数如下：
+[rules.yml](../../core/core-runtime/src/main/resources/rules.yml) 为每个游戏提供目标、玩法、计分和提示四节介绍，键名依次是 `goal`、`play`、`score` 和 `tips`。
 
-| 配置键 | 默认秒数 | 规则与触发时机 |
+- 每节写 1 至 4 行纯文本，每行不超过 30 个字符。
+- `announcement.introduction` 和 `announcement.points` 是聊天栏公告，可以使用颜色标签，每项至少包含一个 `<accent>`。
+- 公告上下的分隔线由 `schedule.border` 统一添加，不用自己写。
+
+写作要求和示例见 [游戏介绍的统一格式](../04-development/06-game-integration.md#游戏介绍的统一格式)。
+
+### 赛程和投票时间
+
+| 配置项 | 默认秒数 | 说明 |
 | --- | ---: | --- |
-| `schedule.opening-countdown-seconds` | 10 | 正整数。首轮和决赛开场时播报游戏介绍，倒计时剩余 5 秒时播报计分或决赛规则；如果总时长短于 5 秒则合并播报 |
-| `schedule.inter-round-countdown-seconds` | 5 | 正整数。后续轮次播报下一轮提示并等待目标场地准备就绪 |
-| `schedule.arena-preparation-seconds` | 12 | 本地游戏入场没有独立准备计时阶段时，在最后 5 秒倒计时前为规则介绍预留的时间；设为 `0` 表示沿用玩法默认倒计时 |
-| `voting.duration-seconds` | 90 | 正式赛投票总时长，至少 5 秒，缺失或非法值自动回退到默认值 |
-| `voting.blind-final-seconds` | 15 | 投票末段封盘时长，至少 0 秒（`0` 表示关闭封盘），非法值回退默认值。封盘期间玩家仍可改票，菜单和侧栏保留已投票人数与本人选择，各游戏得票数显示为问号；截止后经过 50 tick 揭晓结果，出现平票只在并列第一的游戏间抽选 |
+| `schedule.opening-countdown-seconds` | 10 | 首轮和决赛的开场倒计时。开始时播报介绍，剩 5 秒时播报计分规则。总时长不足 5 秒时一起播报 |
+| `schedule.inter-round-countdown-seconds` | 5 | 后续每轮的倒计时，同时等待下一块场地准备好 |
+| `schedule.arena-preparation-seconds` | 12 | 游戏自己没有准备阶段时，给规则介绍预留的时间。设为 0 则使用玩法默认值 |
+| `voting.duration-seconds` | 90 | 正式赛投票时长，至少 5 秒 |
+| `voting.blind-final-seconds` | 15 | 最后多少秒隐藏票数，设为 0 可以关闭 |
 
-[scoreboards.yml](../../core/core-runtime/src/main/resources/scoreboards.yml) 负责管理全部内置 FastBoard 侧栏：`boards` 选择对应场景模板，`settings` 控制刷新策略，`style`、`presentation` 和 `values` 管理公共样式与格式化取值。默认模板全部采用原生 `{...}` 占位符，每个面板上限为 15 行，支持通过 `boards.games.<PascalCase>.maps.<地图>` 为单张地图覆盖侧栏。
+两个倒计时都必须是正整数。投票设置填写错误时，会使用默认值。
 
-- **投票期间侧栏**：正式投票与揭晓期间，`boards.voting` 会临时替换大厅和地图状态侧栏（进行中的游戏、地图工作室和日常大厅保持原侧栏）。模板里的 `{vote.top-entries}` 独占一行，按 `boards.voting.entry` 最多展开 4 行；配置加载时会按展开后的最大行数检验是否超出 15 行上限。
-- **选手与观战双视图**：游戏模板和地图覆盖都可以选填 `spectator-lines`，未填写时默认沿用 `lines`。选手视图里的 `{game.score-line}` 组合展示本局 `{score.personal}` 和 `{score.team}`，观战视图则展示所选选手或队伍的得分。总览中的 `{spectator.leaders}` 最多显示前三名队伍；`{ranking}`、`{hoty.holders}` 和榜首列表各自独占一行，按剩余行数动态展开。远端 Bingo 会在开局清单里一并冻结这两套模板。
-- **PAPI 回退**：Core 的 `settings.papi-fallback` 默认开启，方便运营方在自定义侧栏模板里继续引用外部表达式；其他插件也可以照常查询 Core 暴露的 [PlaceholderAPI 扩展](../02-games/05-presentation.md#placeholderapi)。
+隐藏票数期间，玩家仍然可以改票，也能看到自己的选择和总投票人数，只是各游戏的票数显示为问号。投票结束 50 tick 后公布结果，出现平票时，只在并列第一的游戏中抽选。
+
+### 侧栏
+
+[scoreboards.yml](../../core/core-runtime/src/main/resources/scoreboards.yml) 用 `boards` 定义各场景的侧栏，用 `settings` 控制刷新方式。每个侧栏最多 15 行，默认模板使用 `{...}` 占位符。
+
+- **单独设置某张地图**：写在 `boards.games.<PascalCase>.maps.<地图>` 下。
+- **给观众单独的内容**：填写 `spectator-lines`。不填时，观众和选手看到相同的模板。
+- **投票侧栏**：投票和公布结果期间，大厅会改用 `boards.voting`。正在比赛、编辑地图或处于自由游玩大厅的玩家，仍看原来的侧栏。
+- **会展开成多行的内容**：`{vote.top-entries}` 最多展开 4 行，`{spectator.leaders}` 最多展开 3 行。它们以及 `{ranking}` 和 `{hoty.holders}` 都要独占一行，投票侧栏会按最大行数检查是否超出 15 行。
+- **使用其他插件的变量**：`settings.papi-fallback` 默认开启，可以在自定义模板中使用 PlaceholderAPI。Core 提供的变量见 [PlaceholderAPI](../02-games/05-presentation.md#placeholderapi)。
+
+`{game.score-line}` 会显示选手本局的个人和队伍得分，观众看到的则是当前观看对象的得分。远端宾果使用开局时保存的模板，中途修改侧栏从下一场开始生效。
 
 ## 消息、色板与游戏目录
 
-[message.yml](../../core/core-runtime/src/main/resources/message.yml) 的顶层固定包含 15 个分区。调整文案时先按使用场景确定顶层分区，再找具体消息键：
+[message.yml](../../core/core-runtime/src/main/resources/message.yml) 按使用场景分组，找文字时先看它出现在哪里：
 
-| 顶层键 | 职责范围 |
+| 分组 | 内容 |
 | --- | --- |
-| `dont-edit-this` | 配置文件结构版本头 |
-| `palette` | 九种语义主题色定义 |
-| `brand` | 站点或赛事品牌渐变组件 |
-| `prefixes` | 各场景的完整聊天前缀与间距 |
-| `catalog` | 23 项游戏的统一展示资料 |
-| `presentation` | 身份标签、聊天格式、时长、世界悬浮文字和材料展示样式 |
-| `server` | 服务器通用提示、登录和全局通知 |
-| `admin` | 管理命令执行结果、权限拦截和审计反馈 |
-| `event` | 正式赛程、投票、轮次结算和决赛通知 |
-| `team` | 队伍创建、成员变动和队内聊天文案 |
-| `daily` | 自由游玩队列、同行小队和日常投票提示 |
-| `spectator` | 观战切换、焦点跟随和传送反馈 |
-| `studio` | Map Studio 会话、模板管理、校验与逐游戏采点提示 |
-| `games` | `common` 共享玩法文案以及 23 项游戏各自的局内提示 |
-| `logs` | 按服务和游戏分组的运维诊断日志模板 |
+| `dont-edit-this` | 文件版本，由程序维护 |
+| `palette` | 九种主题颜色 |
+| `brand` | 品牌名称和渐变色 |
+| `prefixes` | 聊天消息前缀 |
+| `catalog` | 每个游戏的名称、图标、颜色和简介 |
+| `presentation` | 身份标签、聊天格式、时长和悬浮文字 |
+| `server` | 登录、权限和通用提示 |
+| `admin` | 管理命令的结果 |
+| `event` | 赛程、投票、结算和决赛 |
+| `team` | 队伍创建、成员变动和队内聊天 |
+| `daily` | 自由游玩排队、小队和日常投票 |
+| `spectator` | 观战切换和传送 |
+| `studio` | 地图工作室和各游戏的采点提示 |
+| `games` | 各游戏的局内提示，公用文字在 `common` 下 |
+| `logs` | 控制台日志 |
 
-样式与文案编写需要遵守三条约定：
+### 修改颜色
 
-- **语义色板与 MiniMessage**：`ThemePalette` 提供九种语义标签——正文、次要和辅助文字使用 `<primary>`、`<muted>`、`<subtle>`，重点和强调使用 `<highlight>`、`<accent>`，状态与提示使用 `<success>`、`<info>`、`<danger>`、`<special>`。`palette` 和 `catalog.games.<PascalCase>.color` 中的自定义颜色写带引号的 `"#RRGGBB"`，`brand` 显式定义渐变，世界文字背景写带引号的 `"#AARRGGBB"` 或 `native`。同时支持 `<bold>`、`<brand>` 以及 `<prefix:cc|admin|daily|team|spectator|event|studio>`。配置文件和生产 Java 代码一律禁用传统颜色码。
-- **单次安全插值**：所有消息和菜单模板中的 `%player%`、`%arg1%` 参数都按原始模板执行单次替换，参数内容本身不会再被二次解析，外部玩家输入一律作为普通文本组件插入，杜绝模板注入，也不要使用位置格式串。
-- **语义化消息键**：消息键统一使用小写连字符表达业务含义（例如 `studio.session.start-failure.unpublished`），任何层级都不要以数字结尾（例如 `-1`、`-2`），也不要用类名、方法名或调用顺序来命名。
+文字使用含义明确的标签，不直接写死颜色。修改 `palette` 中的一种颜色，所有使用它的地方都会一起变化：
 
-`GameDisplayCatalog` 从 `catalog.games.<PascalCase>` 读取每项游戏的六项基础展示资料，供投票、自由游玩选择、日常战绩、观战菜单和 Map Studio 共同引用。中英文名必须非空，材质必须是有效的非空气物品，分类和简介支持受信任的主题标签。运行配置中可以只覆盖想改的单个字段，其余字段自动继承内置默认值：
+| 用途 | 标签 |
+| --- | --- |
+| 正文、次要文字、辅助文字 | `<primary>`、`<muted>`、`<subtle>` |
+| 重点、强调 | `<highlight>`、`<accent>` |
+| 成功、信息、危险、特殊 | `<success>`、`<info>`、`<danger>`、`<special>` |
+
+还可以使用 `<bold>`、`<brand>` 和 `<prefix:cc>` 一类的前缀标签，可用的前缀有 `cc`、`admin`、`daily`、`team`、`spectator`、`event` 和 `studio`。颜色值写成带引号的 `"#RRGGBB"`，悬浮文字背景写成 `"#AARRGGBB"` 或 `native`。传统颜色码不受支持。
+
+### 使用参数
+
+`%player%`、`%arg1%` 一类的参数会被替换成实际内容。替换只进行一次，玩家输入的文字按原样显示，所以玩家无法借名字或聊天内容插入颜色和指令。
+
+新增消息键时，按含义命名，使用小写字母和连字符，例如 `studio.session.start-failure.unpublished`。任何一级都不要以数字结尾。
+
+### 修改游戏资料
+
+`catalog.games.<PascalCase>` 中的资料会用于投票、自由游玩、战绩、观战和地图工作室。可以只写要改的字段，其余沿用默认值：
 
 ```yaml
 catalog:
@@ -195,14 +317,16 @@ catalog:
       name: "王牌竞速"
       english-name: "Ace Race"
       material: ELYTRA
-      color: "<success>"
-      category: "<subtle>竞速 个人赛</subtle>"
+      color: "#31e061"
+      category: "<subtle>竞速，个人赛</subtle>"
       summary: "<muted>用鞘翅和三叉戟跑完多圈赛道</muted>"
 ```
 
+中英文名称不能为空，`material` 必须是可以拿在手里的物品，`color` 只接受 `"#RRGGBB"` 格式。分类和简介可以使用主题标签。
+
 ## 菜单与覆盖
 
-[gui.yml](../../core/core-runtime/src/main/resources/gui.yml) 采用声明式菜单配置，通过 `use:` 复用 `buttons.*` 中的公共按钮模板。引用后只需覆写差异字段，如果需要彻底隐藏某个按钮的说明行，显式写 `lore: []` 即可。槽位编号从 0 开始，按渲染顺序写成紧凑数组：
+[gui.yml](../../core/core-runtime/src/main/resources/gui.yml) 把常用按钮放在 `buttons` 下，菜单通过 `use` 引用，再覆盖自己需要的字段。写上 `lore: []`，可以去掉原来的说明文字。槽位从 0 开始编号：
 
 ```yaml
 items:
@@ -211,26 +335,30 @@ layout:
   content: [0, 1, 2, 3, 4, 5, 6, 7, 8]
 ```
 
-三类高频定制界面的共享模板与逐游戏覆盖路径如下：
+游戏卡片的图标、名称和颜色默认来自游戏目录。通常只要修改目录，就能更新所有菜单。需要单独调整某个菜单里的某个游戏时，使用下面的位置：
 
-| 界面场景 | 共享按钮模板 | 逐游戏覆盖路径 |
+| 菜单 | 公共按钮 | 单个游戏的覆盖位置 |
 | --- | --- | --- |
-| 自由游玩游戏选择 | `daily-game-card` | `daily.menus.game-selection-screen.items.games.<PascalCase>` |
-| 正式赛投票选图 | `voting-game-card` | `voting.menus.ballot.items.games.<PascalCase>` |
-| 日常战绩与榜单 | `daily-record` | `buttons.daily-record.states.<PascalCase>` |
+| 自由游玩选择 | `daily-game-card` | `daily.menus.game-selection-screen.items.games.<PascalCase>` |
+| 正式赛投票 | `voting-game-card` | `voting.menus.ballot.items.games.<PascalCase>` |
+| 日常战绩和排行榜 | `daily-record` | `buttons.daily-record.states.<PascalCase>` |
 
-游戏卡片的图标、名称和颜色默认继承自 `catalog.games.<PascalCase>`。前两种卡片会自动继承对应模板，可以只覆盖某个状态下的标题或说明；普通按钮则必须引用已经存在的模板。`map-editor.games.FourArena` 是四分区类地图共用的编辑界面布局，工作室和观战菜单同样复用游戏目录。修改完菜单配置后，建议实际检查热重载日志、分页切换、空列表状态和按钮点击目标是否准确，详见 [声明式菜单](../04-development/09-presentation-resources.md#声明式菜单)。
+前两种卡片会自动使用对应的公共按钮，可以只覆盖某个状态的标题或说明。其他按钮的 `use` 必须指向已经存在的模板。四分区地图共用 `map-editor.games.FourArena` 中的编辑布局。
+
+修改后重载配置，检查翻页、空列表和按钮点击是否正常。菜单的完整写法见 [声明式菜单](../04-development/09-presentation-resources.md#声明式菜单)。
 
 ## 坐标、时限与资产
 
-所有坐标和向量都必须写成有序的 YAML 映射，列表和嵌套点位遵守同样格式。坐标数值最多保留 4 位小数，朝向角度（`yaw`、`pitch`）最多保留 2 位小数，不出现 `-0`，严禁使用冒号拼接的字符串坐标或 Bukkit 自动序列化类型标签：
+坐标写成有顺序的映射。位置最多保留 4 位小数，角度最多 2 位：
 
 ```yaml
-# config.yml 中的大厅位置（唯一包含 world 字段的配置位置）
+# config.yml 中的大厅位置
 lobby:
   location: {world: world, x: 0.5, y: 80, z: 0.5, yaw: 0, pitch: 0}
+```
 
-# 本地地图模板中的局部点位与方块向量
+```yaml
+# 地图配置中的位置和边界
 spawn-points:
   - {x: 43.1234, y: 115, z: 186.5, yaw: -178.64, pitch: -2.25}
 bounds:
@@ -238,19 +366,79 @@ bounds:
   max: {x: 63, y: 128, z: 63}
 ```
 
-- **世界名省略规则**：只有主配置 `config.yml` 中的 `lobby.location` 在首位保存 Bukkit 世界名。21 个本地模板游戏的地图配置、激流教学场地和 BuildMart 材料清单均不写世界名，由 Core 在运行时绑定实际场地世界并一次性平移 X/Z 网格偏移；方块边界和向量只写三轴坐标。玩家返厅返回点由 `LobbyReturnLocations` 独立保存在玩家 PDC 中。
-- **按需声明与时限继承**：本地地图可以按需声明 `bounds`、`spawns` 和 `replication`（其中只有 TGTTOS 使用 `countdown-block-disappearance`）。地图里省略 `timer` 时会自动继承 `config/games.yml` 中的游戏默认时长——大多数游戏取 `default-timer`，霜冻纷争、合成盛宴、龙蛋狂欢和硫方足球分别对应 `round-limit-seconds`、`default-service-seconds`、`default-round-timer` 和 `regulation-seconds`。在 Map Studio 的 [地图参数覆盖](../02-games/03-map-editing.md#地图参数覆盖) 中用 Shift + 右键即可清除地图自定义覆盖，恢复继承游戏规则默认值。
-- **BuildMart 蓝图资产**：蓝图源文件存放在 `games/buildmart/blueprints/`，编译后的缓存存放在 `state/cache/buildmart-blueprints/`，保留仅含二进制格式的蓝图资产。
+- **只有大厅位置填写世界名。** 地图每次开局都可能加载到不同的世界和位置，所以地图里只保存相对坐标，由 Core 在开局时换算。
+- 方块和边界只写 `x`、`y`、`z`，不写朝向。
+- 不要使用字符串坐标，也不要粘贴 Bukkit 自动生成的位置格式。
+
+地图配置没有写 `timer` 时，会使用游戏的默认时长。大多数游戏对应 `rules.default-timer`，下面四个游戏的键名不同：
+
+| 游戏 | 默认时长 |
+| --- | --- |
+| 霜冻纷争 | `round-limit-seconds` |
+| 合成盛宴 | `default-service-seconds` |
+| 龙蛋狂欢 | `default-round-timer` |
+| 硫方足球 | `regulation-seconds` |
+
+在地图工作室的 [地图参数覆盖](../02-games/03-map-editing.md#地图参数覆盖) 页，按 Shift 加右键可以清除单张地图的设置，恢复默认值。
+
+BuildMart 蓝图放在 `games/buildmart/blueprints/`，编译缓存放在 `state/cache/buildmart-blueprints/`。清理缓存前要先检查蓝图是否都有对应的源文件，只有二进制版本的蓝图必须保留。
+
+## 签名密钥
+
+接入 cc-web 时，不同用途使用不同的密钥。即使其中一把泄露，也不能冒充其他服务。三把密钥都要随机生成，互不相同，去掉首尾空格后至少 32 个 UTF-8 字节：
+
+| 密钥 | 使用者 | 填写位置 | 固定的请求身份 |
+| --- | --- | --- | --- |
+| AUTH | AuthProxy | `api.hmac-secret` | `auth-proxy` |
+| AUTH | AuthBridge | `api.hmac-secret` | `auth-bridge` |
+| AUTH | World Worker | `forwarding-ticket.hmac-secret`，只在验证转发凭据时填写 | 不发送 HTTP 请求 |
+| CORE | Core | `leaderboard-sync.hmac-secret` | `cc-core` |
+| BOT | 正式 Bot 和 cc-web 测试客户端 | 环境变量 `CC_BOT_HMAC_SECRET` | `cc-bot` |
+
+cc-web 一侧对应的环境变量是 `AUTH_HMAC_SECRET`、`CORE_HMAC_SECRET` 和 `BOT_HMAC_SECRET`，值要与上表一致。请求身份由程序固定，不需要设置。真实密钥只放在部署环境中，不要写进仓库、日志或工单。
+
+### Core 与 cc-web 的连接
+
+赛事阵容、冠军上报、日常榜和测试租约都使用 `leaderboard-sync.base-url` 与 CORE 密钥。`leaderboard-sync.enabled` 只控制日常榜是否定时上传，关闭它不会影响阵容和冠军同步。
+
+测试租约还需要打开 `test.enabled`。`test.identity.base-url` 留空时，沿用 `leaderboard-sync` 的地址和内网 HTTP 设置。单独填写地址后，改由 `test.identity.allow-insecure-private-http` 决定能否使用明文 HTTP。两个超时设为 0，表示沿用 `leaderboard-sync` 的值。
+
+### 测试租约的签名
+
+Core 不需要另外配置租约密钥。它用 CORE 密钥对字符串 `cc-test-lease-v1` 计算 HMAC-SHA256，得到 64 位小写十六进制文本，用来验证租约。离线测试只要给协调进程设置隔离环境的 `CC_CORE_HMAC_SECRET`，就能得到相同的结果，见 [无人测试运行配置](../06-unattended-testing/01-game-test-research.md#运行模式与数据)。
+
+### 代理转发凭据
+
+转发凭据默认关闭。AuthProxy 和 AuthBridge 直接使用自己的 `api.hmac-secret`，只有 World Worker 需要单独填写密钥。启用顺序见 [可选认证组件部署](../01-getting-started/01-auth-deployment.md)，Bot 主机的部署方法见 [主机部署](../../harness/protocol-client/README.md#主机部署)。
 
 ## 配套插件
 
-AuthBridge 和 AuthProxy 共用 `messages.unbound`、`messages.banned`、`messages.revoked`、`messages.maintenance` 和 `messages.unavailable` 五条基础提示文案，AuthBridge 另外提供 `messages.uuid-mismatch` 和 `messages.username-updated`。封禁默认原因、到期时间格式与时区由 `ban-presentation` 控制，代理转发票据验签失败的提示文案位于 `forwarding-ticket.rejected-message`。AUTH 密钥与转发模式的分步启用方式见 [可选认证组件部署](../01-getting-started/01-auth-deployment.md)。World Worker 不维护独立的游戏文案库，每局直接消费 Core 随清单冻结下发的主题、题面、控件和侧栏快照。
+AuthProxy 和 AuthBridge 有相同的一组玩家提示：
+
+| 配置项 | 什么时候显示 |
+| --- | --- |
+| `messages.unbound` | 账号没有绑定或还没有取得资格 |
+| `messages.banned` | 账号被封禁 |
+| `messages.revoked` | 资格已被撤销 |
+| `messages.maintenance` | 正在维护账号资料 |
+| `messages.unavailable` | 身份平台暂时不可用 |
+
+AuthBridge 另外提供两条：`messages.uuid-mismatch` 用于身份不一致，`messages.username-updated` 用于玩家改名。
+
+封禁提示可以使用 `%reason%` 和 `%expires%`，默认原因、时间格式和时区在 `ban-presentation` 中设置。转发凭据验证失败时，显示 `forwarding-ticket.rejected-message`。默认提示里的群号只是示例，上线前要替换。
+
+World Worker 没有自己的游戏文案。菜单、侧栏和题目文字都随开局清单从 Core 发来，所以修改文字只需要在 Core 上进行。
 
 ## 配置升级与原子落盘
 
-Core 和配套插件通过统一机制保证配置结构平顺演进，避免出现半截写入或静默覆盖管理员自定义项的情况：
+更新插件后，配置文件的结构可能需要跟着变化。Core 和三个配套插件都会在启动时自动处理，不需要手动搬动字段：
 
-1. **启动预检与目录规整**：`PluginLayoutMigrator` 在服务装配前预检可写目录与关键文件，本地模板配置由 `TemplateConfigNormalizer` 在内存中完成规范化。
-2. **按版本步进转换**：`ConfigUpgrade` 以整数版本 2 为基线，通过 `dont-edit-this.version` 识别当前文件结构，在内存中按 `v -> v+1` 依次执行每一步迁移，完整保留管理员自定义的业务数值、文案和密钥。如果文件缺少版本头、版本号不是整数，或者低于基线、高于程序支持的上限，插件会直接拒绝加载并报错。
-3. **单文件原子替换**：整份文件的全部迁移步骤在内存中都成功后，`ConfigUpgrade.replace` 才会在目标文件同目录下先写临时文件，再执行原子重命名替换原文件；如果落盘过程中发生错误，会清理临时文件并保持原配置完好无损。原子性以单个文件为单位。
-4. **验证与边界**：升级完成后建议核对自定义参数、菜单继承、规则介绍和侧栏显示，并再重启一次确认重复启动幂等且不会产生多余改写。遇到版本报错时应恢复匹配版本的配置，严禁手工篡改 `dont-edit-this.version` 来绕过转换。已发布的地图修订始终只读，结构或内容变更都通过草稿和新修订落盘，具体见 [部署、世界升级与回滚](01-deployment-and-migration.md)。
+1. **检查版本。** 读取 `dont-edit-this.version`。缺少版本头、内容不是整数，或者版本超出支持范围时，插件会拒绝加载并报错。
+2. **逐步转换。** `ConfigUpgrade` 在内存里按 `v -> v+1` 的顺序转换，保留管理员设置的数值、文字和密钥。
+3. **一次替换。** 全部步骤都成功后，才写入同目录的临时文件，再用它替换原文件。中途失败时，原文件保持不变。
+
+Core 会在加载其他服务之前，由 `PluginLayoutMigrator` 完成检查。每个文件单独替换，因此一个文件出错，不会损坏另一个。地图草稿也会一起处理，已发布的地图始终只读，加载时由 `TemplateConfigNormalizer` 在内存中整理。
+
+升级后建议做三件事：核对自定义的参数、文字和菜单；检查规则介绍与侧栏；再重启一次，确认文件没有被重复改写。
+
+如果遇到版本错误，应恢复与当前插件匹配的配置备份。不要通过修改版本号绕过检查，这样程序会按错误的结构读取文件，可能丢失设置。地图修订和世界区块另有自己的版本，见 [部署、世界升级与回滚](01-deployment-and-migration.md)。

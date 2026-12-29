@@ -1,12 +1,19 @@
 # AuthBridge 与 AuthProxy 同步协议
 
-ChampionshipsCore 支持独立运行；当接入外部身份平台（如 cc-web）时，BungeeCord 上的 AuthProxy 负责代理预登录准入与有效 UUID 注入，Paper 上的 AuthBridge 负责后端 AuthMe 账号同步、Bukkit UUID 核验以及维护控制任务。两端各自独立维护同步游标，单次处理失败按原事件身份重试。
+ChampionshipsCore 可以独立运行。接入 cc-web 等身份平台时，AuthProxy 和 AuthBridge 负责把平台的账号、准入和封禁状态带到游戏服。
 
-两端的 `config.yml` 以 `dont-edit-this.version: 2` 为基线，启动时通过 `migrateIfNeeded` 调用 `ConfigUpgrade` 完成结构校验与平滑升级；本地准入提示归 `messages` 节点，封禁原因与到期时间由 `BanPresentation` 执行单次插值（详见 [配套插件](../03-operations/01-configuration-reference.md#配套插件)）。配置文件结构版本与网络传输协议彼此独立，配置迁移不改变本文定义的接口字段与签名方式。
+| 组件 | 位置 | 职责 |
+| --- | --- | --- |
+| AuthProxy | BungeeCord | 在玩家登录前检查准入资格，并写入正确的 UUID |
+| AuthBridge | 每台 Paper 后端 | 同步 AuthMe 账号，核对玩家的实际 UUID，执行账号维护任务 |
 
-## 1. 客户端鉴权、角色域与长轮询
+两端分别保存同步进度，一端暂停不会影响另一端。本文说明它们与身份平台之间的接口，以及失败、重试和恢复的规则。插件配置见 [配套插件](../03-operations/01-configuration-reference.md#配套插件)，部署步骤见 [可选认证组件部署](../01-getting-started/01-auth-deployment.md)。
 
-所有内部接口统一按以下五行顺序使用单个换行符 `\n` 拼接规范字符串（末尾不追加换行），再以对应域密钥计算 HMAC-SHA256 小写十六进制签名：
+## 1. 请求签名与长轮询
+
+### 签名方式
+
+所有内部接口使用 HMAC-SHA256 签名。待签名文本由下面五行组成，行间用一个 `\n` 分隔，末尾不加换行：
 
 ```text
 METHOD
@@ -16,129 +23,293 @@ REQUEST_ID
 SHA256_BODY
 ```
 
-签名请求必须携带四个请求头：`X-CC-Timestamp`（Unix 毫秒时间戳，允许 ±60 秒偏差）、`X-CC-Request-Id`（重放窗口内唯一）、`X-CC-Signature` 以及固定客户端标识 `X-CC-Key-Id`。`PATH` 仅包含不含查询串的路由路径，查询参数由各接口单独定义；`SHA256_BODY` 为请求体 UTF-8 字节的 SHA-256 摘要，空请求体同样计算哈希。
+`PATH` 不包含查询参数。`SHA256_BODY` 是请求体 UTF-8 字节的 SHA-256 摘要，请求体为空时也要计算。签名结果使用小写十六进制。
 
-`X-CC-Key-Id` 仅用于标识请求来源，不参与规范字符串计算。AuthProxy 和 AuthBridge 在 `api.hmac-secret` 中填写同一把 AUTH 域密钥，共享同一信任域。各信任域密钥必须彼此独立且至少 32 个 UTF-8 字节，详见 [签名密钥](../03-operations/01-configuration-reference.md#签名密钥)：
+请求必须带有以下四个请求头：
 
-| 密钥域 | 固定客户端 ID | 接口访问范围 |
-| --- | --- | --- |
-| AUTH | `auth-bridge` | 账号变更拉取、全量快照、写端 ACK 与维护控制任务 |
-| AUTH | `auth-proxy` | 实时登录档案查询、代理准入快照与代理增量流 |
-| CORE | `cc-core` | 正式赛事同步、日常排行榜快照推送与测试租约申请 |
-| BOT | `cc-bot` | 正式 Bot 调度与测试账号预配、停用 |
-
-正式 Bot 的调度接口统一位于 `/api/internal/bot-runtime/` 下：清单拉取使用 `GET manifest`，凭据签发、写端同步查询、停用与心跳分别使用 `POST credentials`、`outbox-status`、`deactivate` 和 `heartbeat`。
-
-两端的增量拉取均由 `AuthSyncLoop` 驱动。追平积压事件后，长轮询通过毫秒级查询参数 `waitMs` 等待新事件（由 `api.long-poll-seconds` 控制，默认 20 秒、上限 25 秒；设为 0 时不携带 `waitMs`，退回 `api.poll-seconds` 定时轮询）。`SignedRequests.changesGet` 会自动在基础读取超时之上叠加等待时长和 2 秒余量。身份平台应在新事件到达时立即返回，超时则返回空页；当 Bridge 收到满页或仍有待提交 ACK，或 Proxy 刚完成初次快照或收到新变更时，循环会不带等待立即翻读下一页。维护控制任务通过独立接口读取，如果平台没有同时唤醒增量流，任务可能需要等到本轮长轮询返回后才会被发现。
-
-## 2. 账号同步事件字段
-
-`GET /api/internal/bridge/changes`、全量快照 `/snapshot` 以及非迁移类控制任务中的每名玩家对象都必须携带以下字段：
-
-| 字段 | 格式与校验约束 |
+| 请求头 | 内容 |
 | --- | --- |
-| `username` / `authmeUsername` | 匹配 `[A-Za-z0-9_]{3,16}`，用于离线 UUID 算法和 AuthMe 账号名 |
-| `uuidSource` | 固定三选一：`UUID`、`OFFLINE`、`ONLINE`；缺失或未知值必须拒绝整条需要 UUID 的事件 |
-| `minecraftUuid` | 仅 `uuidSource=UUID` 时必填，须为合法 UUID（支持带连字符或不带连字符） |
-| `passwordHash` | 仅密码下发类事件必填，必须为合法 BCrypt 哈希 |
+| `X-CC-Key-Id` | 客户端标识，例如 `auth-bridge` |
+| `X-CC-Timestamp` | Unix 毫秒时间戳，允许 60 秒误差 |
+| `X-CC-Request-Id` | 请求编号，在时间窗口内不能重复 |
+| `X-CC-Signature` | 签名结果 |
 
-三种 `uuidSource` 的语义严格区分，不能混用，也绝不能把身份平台内部状态（如 `SERVER_UUID` 或 `CUSTOM_UUID`）直接下发给 Bridge：
+`X-CC-Key-Id` 只说明请求来自谁，不参与签名计算。平台根据它选择密钥，并限制可访问的接口。
 
-- `UUID`：直接校验并使用事件携带的 `minecraftUuid`，代表身份平台已经确定的当前有效身份（例如统一 UUID）。
-- `OFFLINE`：按事件中的 `username` 在本地计算 `UUID.nameUUIDFromBytes("OfflinePlayer:" + username)`，对应原本按离线模式运行的服务器原始身份。
-- `ONLINE`：仅向 Mojang 官方 `/users/profiles/minecraft/<username>` 查询并核对返回用户名与 UUID；遇到 404、网络故障、格式异常或名称不一致一律判定失败，绝不回退计算离线 UUID。
+### 密钥域
 
-## 3. 写端应用、ACK 与备份回退重同步
+| 密钥域 | 客户端标识 | 可访问的接口 |
+| --- | --- | --- |
+| AUTH | `auth-bridge` | 账号变更、快照、同步确认和维护任务 |
+| AUTH | `auth-proxy` | 登录档案、准入快照和代理变更 |
+| CORE | `cc-core` | 赛事同步、成绩上传、日常排行榜和测试租约 |
+| BOT | `cc-bot` | 正式参赛 Bot 的清单、凭据、状态和心跳 |
 
-每个启用的 AuthBridge 写端按 outbox 事件 ID 递增顺序逐条应用变更：
+AuthProxy 和 AuthBridge 使用同一把 AUTH 密钥。不同密钥域不能共用密钥，每把密钥至少为 32 个 UTF-8 字节。生成与填写方法见 [签名密钥](../03-operations/01-configuration-reference.md#签名密钥)。
 
-- `PROVISION`、`PASSWORD_UPDATED`、`USERNAME_UPDATED` 和 `WHITELISTED` 必须先完成 UUID 解析。其中 `PASSWORD_UPDATED` 只按已有 AuthMe 账号名更新 BCrypt 密码，不会自动新建缺失账号。
-- `REVOKED`、封禁（`BANNED`）与解封（`UNBANNED`）事件不需要重新解析 UUID。
-- 如果一页事件处理到中途失败，Bridge 只会把本地游标推进到最后一条成功事件的数字 ID，并将已生效的身份、密码版本、封禁记录与待确认游标一起原子写入 `state.yml`；完整处理完一页后同样先落盘 `nextCursor`，再向平台确认。
+### 接口一览
 
-写端确认接口 `POST /api/internal/bridge/ack` 仅接受 `{ "through": "<cursor>" }`，只推进当前 `X-CC-Key-Id` 在服务端的独立游标。Bridge 在本地持久化待确认游标并在网络恢复后幂等重试；身份平台对 `sync_outbox` 的全局 `ACKNOWLEDGED` 进度严格取所有启用写端游标的最小值，因此单个落后写端不会跳过缺口。
+| 调用方 | 接口 | 用途 |
+| --- | --- | --- |
+| AuthBridge | `GET /api/internal/bridge/snapshot` | 取得完整账号快照 |
+| AuthBridge | `GET /api/internal/bridge/changes` | 按 `after` 和 `limit` 取得后续变更 |
+| AuthBridge | `POST /api/internal/bridge/ack` | 确认已经处理的变更 |
+| AuthBridge | `GET /api/internal/bridge/control-job` | 领取维护任务 |
+| AuthBridge | `POST /api/internal/bridge/control-jobs/<id>/complete` | 上报维护任务结果 |
+| AuthProxy | `GET /api/internal/bridge/login-profile/<username>` | 登录时查询玩家档案 |
+| AuthProxy | `GET /api/internal/bridge/proxy-ban-snapshot` | 取得准入与封禁快照 |
+| AuthProxy | `GET /api/internal/bridge/proxy-changes` | 取得后续准入变更 |
+| Core | `POST /api/internal/bridge/leaderboards` | 推送日常排行榜 |
 
-如果平台对 ACK 或拉取返回 `409 CURSOR_AHEAD_OF_OUTBOX`（本地游标大于平台已发出的最大事件 ID）或 `400 INVALID_CURSOR`（响应体 `message` 为对应错误码），通常说明身份平台数据库刚从较早的备份恢复，继续重试原游标永远无法成功。此时 AuthBridge 会自动进入全量重同步流程：
+正式 Bot 使用 `/api/internal/bot-runtime/` 下的独立接口：`GET manifest`，以及 `POST credentials`、`outbox-status`、`deactivate` 和 `heartbeat`。
 
-1. 丢弃待确认游标，将本地游标归零，清空密码版本和“快照已导入”标记，并持久化 `resynchronizing: true`。
-2. 下一轮重新拉取绑定快照，仅保留快照中存在的身份，并以快照中的有效封禁整批替换本地封禁缓存（若旧版平台响应缺少 `bans` 字段，则由随后的 outbox 重放补齐）。
-3. 从游标 0 开始重放 outbox：重放期间照常写入 AuthMe 和本地状态，但不主动踢出当前在线玩家，直到某一页返回的事件数小于每页上限即判定追平，清除 `resynchronizing` 标记。
+### 长轮询
 
-如果被拒绝的是游标 `0`，或者遇到鉴权失败等其他错误，Bridge 不会重置本地状态。
+两端处理完积压变更后，会在请求中加入 `waitMs`，等待平台返回新事件。有事件时平台立即返回，到时仍没有事件则返回空页。
 
-## 4. 身份迁移控制任务
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `api.long-poll-seconds` | 20 | 每次等待的秒数，最大 25。设为 0 时关闭长轮询 |
+| `api.poll-seconds` | 10 | 关闭长轮询后的请求间隔，也是连续失败时的最长重试间隔 |
 
-`IDENTITY_MODE_MIGRATION` 用于在保持数据完整的前提下执行全服 UUID 切换。任务创建时，身份平台将每位玩家的 `fromUuid` 与 `toUuid` 冻结在任务载荷中，并为当前每一个启用的写端生成独立 target。每个写端只能领取自己的 target，并严格按顺序执行：
+客户端会在普通读取超时之外，加上等待时间和 2 秒余量，所以长轮询不会被误判为超时。请求失败后依次等待 1 秒、2 秒和 5 秒，之后按 `api.poll-seconds` 重试。
 
-1. 确认本服务器当前 0 人在线，立即开启后端维护锁阻止新连接进入。
-2. 完整校验每条记录的 `accountId`、`username`、`fromUuid` 和 `toUuid`，若发现重复目标 UUID 直接拒绝执行。
-3. 将冻结映射原样交给 Core 在数据库事务内完成迁移，再同步更新 AuthMe 与本地状态。
-4. 全部步骤成功后提交本节点 target；任意一步失败则上报失败明细并保留原任务状态供排查重试。
+还有数据没有处理完时，下一次请求不会等待。例如 AuthBridge 收到满页事件，或仍有确认没有送达。AuthProxy 完成首次快照或刚收到变更后也会立即继续。
 
-只要任意一个写端 target 失败，父任务保持 `FAILED`，身份平台不会切换自身的 `SERVER_UUID` / `CUSTOM_UUID` 模式，且代理端维持维护拦截。任务重试时严格复用最初冻结的映射，只重置或补齐未完成写端的 target，绝不会按玩家后来改过的用户名重新推导 UUID。
+维护任务使用单独的接口。平台创建任务时如果没有同时唤醒变更请求，AuthBridge 可能要等当前长轮询结束后才能发现任务。
+
+## 2. 账号事件
+
+### 事件类型
+
+| 事件 | AuthBridge 的处理 | 需要 UUID |
+| --- | --- | --- |
+| `PROVISION` | 创建或更新账号并写入密码 | 是 |
+| `PASSWORD_UPDATED` | 更新已有 AuthMe 账号的密码，不会创建缺失的账号 | 是 |
+| `USERNAME_UPDATED` | 更新玩家名 | 是 |
+| `WHITELISTED` | 记录准入资格 | 是 |
+| `REVOKED` | 撤销准入资格 | 否 |
+| `BANNED` | 记录封禁原因和到期时间 | 否 |
+| `UNBANNED` | 解除封禁 | 否 |
+
+每个账号带有递增的 `version`。收到比本地更旧的版本时，AuthBridge 会跳过，避免重放覆盖新数据。
+
+### 身份字段
+
+| 字段 | 要求 |
+| --- | --- |
+| `username`、`authmeUsername` | 匹配 `[A-Za-z0-9_]{3,16}`，用于身份解析和 AuthMe 账号 |
+| `uuidSource` | 取 `UUID`、`OFFLINE` 或 `ONLINE`。需要 UUID 的事件缺少它，或填了其他值时会被拒绝 |
+| `minecraftUuid` | `uuidSource` 为 `UUID` 时必填，可以省略连字符 |
+| `passwordHash` | 下发密码时必填，必须是 BCrypt 哈希 |
+
+`uuidSource` 决定 AuthBridge 如何得到有效 UUID：
+
+| 取值 | 解析方式 |
+| --- | --- |
+| `UUID` | 直接使用事件中的 `minecraftUuid` |
+| `OFFLINE` | 对 `OfflinePlayer:<username>` 使用原版离线算法 |
+| `ONLINE` | 向 Mojang 查询，并核对返回的玩家名 |
+
+`ONLINE` 默认使用 Mojang 官方服务，也可以通过 AuthBridge 的 `mojang-profile-base-url` 指定其他地址。查询返回 404、网络失败、格式错误或名称不符时，事件处理失败，不会改用离线 UUID。
+
+身份平台内部可能还有 `SERVER_UUID`、`CUSTOM_UUID` 等状态。下发事件前必须先转换成上表中的一种，因为 AuthBridge 不知道平台的内部规则。
+
+## 3. 应用变更与恢复
+
+### 处理顺序
+
+AuthBridge 按事件编号从小到大处理。一页事件全部成功后，会依次执行：
+
+1. 把账号状态、下一页游标和待确认游标写入 `state.yml`。
+2. 调用确认接口，内容为 `{ "through": "<cursor>" }`。
+3. 确认成功后，清除待确认游标。
+
+先落盘再确认，可以保证进程崩溃后不会丢失已经确认的变更。确认请求没有送达时会自动重试，重复确认不会改变结果。
+
+一页中途失败时，进度停在最后一条成功的事件，下次从失败的事件继续。
+
+身份平台分别记录每个客户端的游标。只有所有已启用的 AuthBridge 都处理完某条事件，平台才认为它已经完成。某台后端落后时，平台不会跳过它尚未收到的事件。
+
+### 平台回退后的重新同步
+
+身份平台从较早的备份恢复后，游戏服保存的游标可能大于平台已有的事件编号。平台会返回 `409 CURSOR_AHEAD_OF_OUTBOX` 或 `400 INVALID_CURSOR`。继续重试没有意义，AuthBridge 会按以下步骤重新同步：
+
+1. 清除待确认游标，把进度归零，并在 `state.yml` 中记录 `resynchronizing: true`。
+2. 取得完整快照，只保留快照中的账号，并用快照替换本地封禁列表。快照不含封禁时，由后续事件补齐。
+3. 从头重放事件，直到返回的事件少于一页。
+4. 清除同步标记，再检查在线玩家，移出不再具备资格的人。
+
+重放过程中不会踢出玩家，因为旧事件可能包含已经过期的撤销或封禁。本地游标格式损坏时也使用这套流程。
+
+游标本来就是 `0`，或错误来自鉴权等其他原因时，不会重新同步。这类问题需要先排查平台或密钥。
+
+AuthBridge 自行负责准入，并开启 `access.fail-closed-before-first-sync` 时，重新同步期间会拒绝新登录。
+
+## 4. 维护任务
+
+维护任务用于批量修改账号。身份平台为每台启用的 AuthBridge 生成独立目标，每台后端只领取和上报自己的部分。
+
+### 共同流程
+
+1. AuthBridge 开启维护锁，拒绝新连接。
+2. 等待在线人数归零，并且没有正在处理的登录。在此之前任务保持等待。
+3. 校验完整任务内容，然后修改数据。
+4. 保存执行结果并上报。上报失败时重发结果，不会重复执行任务。
+
+AuthBridge 等待 Core 完成数据库操作的时间上限为 60 秒。失败时上报具体原因，由管理员处理后在平台重试。
+
+身份迁移失败后，后端会继续保持维护锁，防止玩家以错误的 UUID 进入。其他两种任务失败后会解除维护锁。
+
+### 任务类型
+
+| 任务 | 作用 |
+| --- | --- |
+| `IDENTITY_MODE_MIGRATION` | 把全部玩家数据从旧 UUID 迁移到新 UUID |
+| `AUTHME_IMPORT_MISSING` | 只补建 AuthMe 中缺少的账号，不修改已有账号 |
+| `AUTHME_REMOVE_UNKNOWN` | 删除未获准账号及其游戏数据 |
+
+### 身份迁移
+
+创建 `IDENTITY_MODE_MIGRATION` 时，平台会记录每名玩家的 `fromUuid` 和 `toUuid`。之后即使玩家改名，重试也使用同一份映射，不会重新推导。
+
+1. AuthBridge 检查每条记录的 `accountId`、`username`、`fromUuid` 和 `toUuid`。账号或目标 UUID 重复时拒绝整个任务。
+2. Core 在一个数据库事务内迁移游戏数据，具体规则见 [UUID 迁移规范](../04-development/04-player-uuid-contract.md#5-uuid-迁移规范)。
+3. AuthBridge 更新 AuthMe 和本地状态，然后上报成功。
+
+所有后端都成功后，平台才会切换身份模式。任何一台失败，整个任务都会标记为 `FAILED`，代理继续拦截登录。重试时只处理尚未完成的后端。
+
+### 补建缺失账号
+
+`AUTHME_IMPORT_MISSING` 使用平台提供的 BCrypt 哈希创建缺失账号，并上报检查和导入的数量。已有账号的密码不会改变。
 
 ## 5. 未获准账号清理
 
-`AUTHME_REMOVE_UNKNOWN` 以身份平台当前全部未撤销绑定作为权威白名单，为每个启用写端下发同一份账号集合（包含 `accountId`、`username`、`uuidSource` 及必需的 `minecraftUuid`）。写端必须先完整解析并校验整份名单——只要出现重复用户名、重复账户 ID、重复有效 UUID，或任意一条 UUID 解析失败，就立刻中止任务，不触碰任何数据。
+`AUTHME_REMOVE_UNKNOWN` 以平台中所有未撤销的绑定作为保留名单。AuthBridge 会先检查整份名单。出现重复的玩家名、账号编号或有效 UUID，或任何一个 UUID 无法解析时，任务立即停止，不会删除数据。
 
-校验全部通过后，每个写端独立按序执行清理：
+名单通过后，按以下顺序清理：
 
-1. 通知 Core 在单个数据库事务内按有效 UUID 白名单精确删除多余玩家行，范围固定为 8 张表：`players`、`team_members`、`player_points`、`daily_player_stats`、`daily_match_results`、`daily_player_records`、`daily_map_player_stats`、`daily_pkw_records`。
-2. 删除 AuthMe 中不在用户名白名单内的账号。
-3. 清理 AuthBridge 本地状态中不在白名单内的条目，并向自身 target 上报 AuthMe 与 Core 的检查和删除明细。
+1. Core 在一个数据库事务内，删除不在 UUID 名单中的玩家数据。
+2. AuthMe 删除不在玩家名名单中的账号。
+3. AuthBridge 清理本地状态，并上报各部分的检查和删除数量。
 
-Core 数据库事务若失败会整体回滚；AuthMe 与本地状态清理位于其后，失败时允许通过重试任务最终收敛。身份平台的账号资料和审计日志不受此任务影响。务必注意：如果已获准玩家的旧 UUID 尚未先通过身份迁移任务转到当前有效 UUID，这些旧 UUID 会被视作未获准数据一并清除。
+Core 只清理以下 8 张表：
 
-## 6. AuthProxy 与 AuthBridge 准入边界
+| 类别 | 数据表 |
+| --- | --- |
+| 玩家与队伍 | `players`、`team_members` |
+| 正式赛积分 | `player_points` |
+| 日常数据 | `daily_player_stats`、`daily_match_results`、`daily_player_records`、`daily_map_player_stats`、`daily_pkw_records` |
 
-### AuthProxy 准入、缓存与备份恢复
+数据库操作失败会整体回滚。AuthMe 或本地状态清理失败时，可以重试任务继续处理。平台中的账号资料和审计日志不受影响。
 
-AuthProxy 服务于启用统一 UUID 的 BungeeCord 链路。启动时先调用 `/api/internal/bridge/proxy-ban-snapshot` 拉取全部当前获准玩家的 `username`、`status`、`uuid`、有效封禁、显式 `maintenance` 状态和当前 outbox 游标；随后持续消费 `/api/internal/bridge/proxy-changes?after=<cursor>`，同步 `PROVISION`、`WHITELISTED`、`USERNAME_UPDATED`、`REVOKED`、`BANNED`、`UNBANNED` 的最终准入状态。改名事件会附带 `previousUsername`，Proxy 必须据此移除旧名称缓存。代理增量流不包含密码哈希，代理也不提交写端 ACK，仅在服务端独立推进只读游标。
+> [!WARNING]
+> 已获准玩家如果还在使用旧 UUID，必须先完成身份迁移。清理任务只按当前有效 UUID 判断，会把旧 UUID 下的数据当作未获准数据删除。
 
-玩家发起预登录时，AuthProxy 优先实时查询 `/api/internal/bridge/login-profile/<username>` 并将有效 UUID 写入代理连接，同时立即刷新内存档案并在 250 毫秒内合并原子写入本地 `state.properties`（快照同步、游标切换和插件关闭时则同步落盘）。离线缓存回退边界如下：
+## 6. 登录准入
 
-- **允许按 `offline-cache` 回退的场景**：仅限网络连接失败、DNS 解析失败、请求超时、HTTP 429 或 5xx。`max-stale-hours: 0` 表示档案不按时间自动失效，设置正数则限制允许缓存的最长陈旧时长；维护锁与未到期封禁绝不会因缓存过期而被绕过。
-- **必须直接拒绝的场景**：鉴权失败（401/403）、其他 4xx、响应校验错误、未知玩家、缺少或非法 UUID、已撤销、已封禁以及维护中。Proxy 绝不在缺少 UUID 时生成离线 UUID。
+### AuthProxy
 
-若 `proxy-changes` 返回 `409 CURSOR_AHEAD_OF_OUTBOX` 或 `400 INVALID_CURSOR`（身份平台从备份恢复后旧游标超前），服务端不推进代理只读游标；Proxy 记录警告后立刻丢弃本地游标并重拉 `proxy-ban-snapshot`，用最新快照整体替换本地档案和封禁缓存，同时踢出快照中仍在线的被封禁玩家。若快照请求暂时失败，代理保持未初始化状态并在下一轮重试，期间旧缓存仍可继续服务离线回退；其他 HTTP 错误不会触发游标重置。
+AuthProxy 启动后先取得 `proxy-ban-snapshot`，再持续读取 `proxy-changes`。数据包含准入状态、有效 UUID、封禁和维护标记，不包含密码哈希。AuthProxy 只读取变更，不提交同步确认。
 
-### AuthBridge 准入模式
+玩家改名时，事件中的 `previousUsername` 用来清除旧名称的缓存。在线玩家被封禁、撤销资格或解除绑定后，代理会断开连接。
 
-AuthProxy 只要启用在 BungeeCord 上，就固定作为前端准入决策点，没有额外的准入切换开关。Paper 侧的 AuthBridge 则通过 `access.admission-owner` 明确协作分工：
+玩家登录时，AuthProxy 实时查询登录档案。查询期间账号状态如果发生变化，会再查询一次，避免使用刚刚过期的结果。成功的档案会写入本地缓存。
+
+身份平台暂时不可用时，是否使用缓存取决于失败原因：
+
+| 情况 | 处理方式 |
+| --- | --- |
+| 网络中断、DNS 失败、超时、HTTP 429 或 5xx | 开启 `offline-cache.enabled` 时，允许使用已同步的档案 |
+| HTTP 401、403 或其他 4xx | 拒绝登录 |
+| 响应内容不完整或 UUID 无效 | 拒绝登录 |
+| 玩家未知、已撤销、已封禁，或平台正在维护 | 拒绝登录 |
+
+`offline-cache.max-stale-hours` 设为 `0` 时，缓存不会按时间失效。设置正数可以限制缓存时间。缓存过期不会解除本地已知的维护锁和封禁。AuthProxy 缺少 UUID 时只会拒绝登录，不会自行生成。
+
+平台回退导致游标失效时，AuthProxy 会丢弃旧游标并重新取得快照，整体替换缓存，再断开快照中已被封禁的在线玩家。取得新快照前，旧缓存仍可用于短暂断网。
+
+### AuthBridge
+
+`access.admission-owner` 决定由谁判断普通玩家的准入资格：
 
 ```yaml
 access:
-  admission-owner: PROXY # PROXY 或 BRIDGE
+  admission-owner: PROXY
+  fail-closed-before-first-sync: true
 ```
 
-| `admission-owner` | AuthBridge 在连接链路中的职责 |
+| 取值 | 适用情况 | AuthBridge 的行为 |
+| --- | --- | --- |
+| `PROXY` | 已部署 AuthProxy，默认使用 | 不重复检查普通玩家的绑定和封禁，避免两端同步时间不同造成误拦 |
+| `BRIDGE` | 由 Paper 后端负责准入 | 根据本地状态拒绝未绑定或已封禁的玩家，并移出刚失去资格的在线玩家 |
+
+`access.fail-closed-before-first-sync` 只在 `BRIDGE` 模式下控制首次同步完成前是否拒绝登录。
+
+无论使用哪种模式，以下检查都不会关闭：
+
+- 正在维护或本地状态损坏时，拒绝登录。
+- 玩家在 Paper 中的 UUID 必须与平台记录一致。
+- Bot 必须来自允许的网络地址。
+- 开启转发票据后，必须通过票据检查。
+
+两种模式都会保存封禁状态，日后切换时不会丢失。平台存在等待中或失败的身份迁移时，登录档案返回 `MAINTENANCE`，快照和代理变更也必须明确带有 `maintenance: true`。插件不会猜测缺失的维护字段，而会拒绝不完整的响应。
+
+### Bot 账号
+
+`bot.username-prefix` 用来识别 Bot，默认是 `autobot`。`bot.allowed-cidrs` 是允许的来源网段，留空时拒绝全部 Bot。AuthProxy 和 AuthBridge 都会检查来源。Bot 被撤销后，无论使用哪种准入模式都会断开。
+
+正式参赛 Bot 的名单和临时凭据由 cc-web 与 `fleet-supervisor` 管理，测试 Bot 使用单独的签名租约，两者不能互相代替。
+
+### 代理转发票据
+
+BungeeCord 与后端之间需要确认连接确实来自受信任的代理。AuthProxy 为每次后端连接签发一张短期票据，由 AuthBridge 和 World Worker 验证。
+
+| 校验内容 | 规则 |
 | --- | --- |
-| `PROXY`（默认） | 负责 AuthMe 账号与密码同步、显式 UUID 解析、后端实际 Bukkit UUID 校验、维护锁与迁移保护；普通未绑定与封禁准入交给 AuthProxy 判定，避免平台短暂同步延迟导致双重拦截 |
-| `BRIDGE` | 除上述同步与校验外，直接使用本地白名单和 `state.yml` 封禁缓存拒绝未绑定或被封禁玩家，并在同步到撤销或封禁事件后主动踢出在线玩家；首次同步完成前是否拒绝连接由 `access.fail-closed-before-first-sync` 控制 |
+| 签名 | 覆盖玩家 UUID、规范化的玩家名、来源 IP、签发时间、随机数和 Bot 标记 |
+| 有效期 | 由 `forwarding-ticket.ttl-seconds` 控制，默认 60 秒，最多允许签发时间超前 30 秒 |
+| 重放 | 每台后端记录用过的随机数，不接受重复票据 |
 
-两种模式都必须执行维护锁和 Bukkit UUID 一致性检查，绝不自行生成离线 UUID；两者都会将 `BANNED` / `UNBANNED` 持久化到 `state.yml`，确保日后切换模式或重启时不会丢失封禁状态。只要身份平台存在处于 `PENDING` 或 `FAILED` 状态的 `IDENTITY_MODE_MIGRATION`，预登录接口就会返回 `MAINTENANCE`，且快照与代理增量流必须显式携带 `maintenance: true`（缺少该字段时插件按响应不完整拒绝处理）。
+票据附加在握手主机名中，标记为 `;cct=`，原有的 IP、UUID 和属性字段保持不变。AuthProxy 签发前会清除客户端自带的同名标记。
 
-### 代理转发票据与连接更替
+签发由 AuthProxy 的 `forwarding-ticket.enabled` 开启。后端通过 `forwarding-ticket.mode` 决定如何检查：
 
-`ProxyForwardingTicket` 用于保护 BungeeCord 到 Paper 和 Folia 后端的握手过程。AuthProxy 会先清除客户端自带的 `;cct=` 标记，再为每次后端连接按需签发新票据：票据头部包含协议版本、签发时间、12 字节随机数与 Bot 标志，HMAC-SHA256 覆盖头部、有效 UUID、规范化用户名与客户端 IP，并以无填充 Base64URL 附加在首个 NUL 之前的主机名上（保持后续 IP、UUID 与属性字段不变）。
+| 模式 | 没有票据 | 票据无效 |
+| --- | --- | --- |
+| `DISABLED`，默认 | 允许 | 不检查 |
+| `OPTIONAL` | 允许 | 拒绝 |
+| `REQUIRED` | 拒绝 | 拒绝 |
 
-AuthProxy 默认关闭签发；启用 `forwarding-ticket.enabled` 后与 AuthBridge 共用 AUTH 域密钥，World Worker 通过 `forwarding-ticket.hmac-secret` 读取同一密钥。AuthBridge 和 World Worker 各自独立校验时效、签名和本机随机数重放，`forwarding-ticket.mode` 默认 `DISABLED`，设为 `OPTIONAL` 允许缺票但拒绝无效票，设为 `REQUIRED` 则必须持有有效票据（平滑切换步骤见 [代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)）。转发票据只证明连接确实经由受信任代理转发，不能替代游戏内 AuthMe 密码登录。
+AuthBridge 使用已有的 AUTH 密钥验证，World Worker 从自己的 `forwarding-ticket.hmac-secret` 读取同一把密钥。密钥配置错误时，后端会拒绝带票据的登录，不会悄悄关闭检查。安全切换步骤见 [代理转发凭据](../01-getting-started/01-auth-deployment.md#代理转发凭据)。
 
-每次转服或重连都会建立新连接并独立签发新票据。两端核对当前 UUID、目标后端及已验证的 Bot 标志，旧连接的断开事件不得清理已经生效的替代连接，未核验身份也不能继承任何豁免。正式参赛 Bot 的部署清单与临时凭据由 cc-web 和 `fleet-supervisor` 协同管理，测试租约、正式身份和维护控制任务彼此独立审计，日志只记录结果、时间与脱敏关联信息。
+票据只证明连接经过受信任的代理，不能代替 AuthMe 登录。转服和重连都会产生新连接和新票据，旧连接随后断开时，不能清理已经接替它的新连接。
 
 ## 7. 联调与验收要点
 
-接入或修改身份同步链路时，应逐项验证以下边界：
+修改身份平台或同步插件后，至少检查以下场景：
 
-- 离线 UUID 算法与原版一致；`uuidSource=UUID` 缺失或非法时整条事件被拒；`ONLINE` 遇到 Mojang 404 或名称不匹配时直接失败，绝不回退离线算法。
-- 写端 ACK 重试幂等，落后写端不会提前推进全局确认游标；代理同步流不含密码哈希，且代理不提交写端 ACK。
-- 多写端场景下各节点独立领取和上报控制任务 target；任意节点迁移失败时平台不切换模式；未获准账号清理先完成整份白名单校验，Core 删除在单事务内原子回滚。
-- 维护锁期间拒绝登录；AuthProxy 全量快照、改名旧缓存清理、撤销与封禁持久化正常，平台网络故障按策略回退，鉴权错误及其他 4xx 严格拒签。
-- 同一账号在 AuthProxy、Yggdrasil 档案查询以及 Paper 后端 `Player#getUniqueId()` 中的 UUID 始终完全一致。
+| 场景 | 预期结果 |
+| --- | --- |
+| 玩家经过代理登录 | 平台档案、AuthProxy 和 Paper 的 `Player#getUniqueId()` 完全一致 |
+| `UUID` 来源缺少有效 UUID | 事件失败，进度停在前一条 |
+| `ONLINE` 查询失败或名称不符 | 事件失败，不生成离线 UUID |
+| 确认请求丢失 | 自动重试，不会重复修改账号 |
+| 一台后端落后 | 平台不会提前完成该事件 |
+| 平台恢复旧备份 | 两端重新取得快照，封禁和准入状态正确 |
+| 玩家改名 | 旧名称不能继续使用缓存登录 |
+| 平台短暂断网 | 仅已同步玩家可以按缓存策略登录 |
+| 平台拒绝签名 | 不使用缓存，直接拒绝登录 |
+| 一台后端迁移失败 | 平台不切换身份模式，维护锁保持开启 |
+| 清理名单存在重复或无效 UUID | 不删除任何数据 |
+
+还要检查代理变更和日志，确认其中没有密码哈希、密钥或完整票据。
 
 ## 8. 日常排行榜快照推送
 
-Core 开启 `leaderboard-sync.enabled` 后（默认关闭；启用后首次推送延迟 30 秒，推送周期不低于 60 秒），会使用 CORE 域密钥 `leaderboard-sync.hmac-secret` 与固定客户端 ID `cc-core`，按第 1 节相同的 HMAC 签名规则向 `POST /api/internal/bridge/leaderboards` 上报日常排行榜快照。请求体声明当前启用的日常游戏、非空榜单及每榜最多 100 名玩家：
+Core 开启 `leaderboard-sync.enabled` 后，会把日常排行榜推送到 `POST /api/internal/bridge/leaderboards`。请求使用 CORE 密钥和第 1 节的签名方式，客户端标识为 `cc-core`。这项功能默认关闭。
+
+启动 30 秒后进行首次推送，之后的间隔不少于 60 秒。每个榜单最多包含 100 名玩家：
 
 ```json
 {
@@ -160,4 +331,15 @@ Core 开启 `leaderboard-sync.enabled` 后（默认关闭；启用后首次推�
 }
 ```
 
-身份平台收到快照后会依次校验游戏键、指标、格式与排序方向（`lowerBetter`）是否与注册表一致，并拒绝重复榜单、重复玩家或未来的生成时间戳。成绩按当前有效 UUID 关联未撤销的注册账号（未绑定账号不进入公开榜）。每个来源 `X-CC-Key-Id` 的最新快照会整批替换自身在所声明游戏下的旧提交；面对多来源数据时，公开榜按账号合并最优成绩（时间类取更短值，计数类取更大值，复合指标先取更大主值再取更短用时）。所有榜单快照持久化在平台数据库中，确保 Core 离线维护期间网页排行榜仍可正常访问。
+| 字段 | 含义 |
+| --- | --- |
+| `games` | 本次快照覆盖的游戏，没有成绩的游戏也会列出 |
+| `boards` | 有成绩的榜单 |
+| `metric`、`format`、`lowerBetter` | 指标、显示格式和排序方向 |
+| `map` | 地图名，不区分地图时为 `null` |
+| `tieDurationMs` | 主成绩相同时比较的用时，不使用时为 `-1` |
+| `generatedAt` | 快照生成时间，使用 Unix 毫秒 |
+
+平台会检查游戏、指标、格式和排序方向，并拒绝重复榜单、重复玩家和来自未来的时间戳。每次推送会替换同一来源在 `games` 所列游戏中的旧数据。
+
+公开榜单只显示已绑定且未撤销的账号。有多个来源时，按账号保留最好的一项成绩。计时项目取较短用时，计数项目取较大数值，主成绩相同时再比较用时。快照保存在平台数据库中，因此 Core 停机时网页仍能显示最近一次数据。
