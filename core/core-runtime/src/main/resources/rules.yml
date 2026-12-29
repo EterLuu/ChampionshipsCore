@@ -110,10 +110,10 @@ games:
       - 脚下的方块会陆续消失，尽量留在平台上。
     play:
       - 掉出最后一层平台就会出局，留意头顶 TNT 雨。
-      - 前期可用鞘翅滑翔，倒计时结束后鞘翅收回。
+      - 开局 60 秒内可用鞘翅滑翔，到时收回。
     score:
       - 每有一人先于你出局，你得 4 分。
-      - 存活排名前三的奖励依次为 100、70、30 分。
+      - 前三名奖励为 100、70、30 分，并列者平分。
     tips:
       - 提前看好下一段路线，遇到断路就找下层落点。
     announcement:
@@ -125,7 +125,7 @@ games:
       points:
         - "<highlight><bold>TNT飞跃 </bold><muted>•<primary> 积分规则"
         - "<primary>每有一名选手先于你坠落，你获得 <accent>4分<primary>。"
-        - "<primary>存活前三名额外获得 <accent>100/70/30分<primary>。"
+        - "<primary>存活前三名额外获得 <accent>100/70/30分<primary>，并列平分。"
   LaserShowdown:
     goal:
       - 与队友配合，在限时内尽量多地淘汰对手。

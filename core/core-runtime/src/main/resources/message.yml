@@ -3537,7 +3537,7 @@ games:
     boss-bar: "<highlight>TNT飞跃 <muted>•<primary> 剩余<accent>%time%"
     boss-bar-tnt-rain: "<highlight>TNT飞跃 <muted>•<primary> 剩余<accent>%time% <muted>•<accent> TNT雨进行中<primary>%rain-time%"
     elytra-name: "<info>滑翔鞘翅"
-    elytra-lore: "<muted>右键穿戴滑翔 · 开局 90 秒后自动收回"
+    elytra-lore: "<muted>右键穿戴滑翔 · 开局 %time% 秒后自动收回"
 
 logs:
   games:
@@ -3850,6 +3850,8 @@ logs:
         reset-failed: "局部恢复失败，地图保持禁用 | %arg1%"
         player-tag: "玩家"
         offline-elimination: "玩家=%arg1% uuid=%arg2% 状态=离线，计入淘汰"
+        eliminated: "玩家=%arg1% uuid=%arg2% 状态=出局 | 用时=%arg3%秒 副本=%arg4% 高度=%arg5% 落雨=%arg6% 剩余存活=%arg7%"
+        survived: "玩家=%arg1% uuid=%arg2% 状态=存活 | 用时=%arg3%秒 副本=%arg4% 高度=%arg5% 落雨=%arg6% 剩余存活=%arg7%"
   bootstrap:
     dependency-tag: "依赖"
     missing-plugin: "缺少必要插件=%arg1%，ChampionshipsCore 已关闭"

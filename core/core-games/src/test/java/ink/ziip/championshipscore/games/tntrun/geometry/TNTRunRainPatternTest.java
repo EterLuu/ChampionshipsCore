@@ -8,14 +8,18 @@ import java.util.*;
 
 class TNTRunRainPatternTest {
     @Test
-    void waveUsesTwelveRoundRobinOriginsAndFifteenBlockHeight() {
+    void everyTowerGetsSixPointsFifteenBlocksAboveItsOwnOrigin() {
         var origins =
                 List.of(
                         new TNTRunRainPattern.Point(-80, 50, 20),
                         new TNTRunRainPattern.Point(80, 70, 20));
-        var boxes = List.of(new TNTRunRainPattern.Bounds(-200, 0, -200, 200, 100, 200));
+        var boxes =
+                List.of(
+                        new TNTRunRainPattern.Bounds(-200, 0, -200, 0, 100, 200),
+                        new TNTRunRainPattern.Bounds(0, 0, -200, 200, 100, 200));
         var points = TNTRunRainPattern.select(origins, boxes, new Random(48));
         assertEquals(12, points.size());
+        for (var box : boxes) assertEquals(6, points.stream().filter(box::contains).count());
         for (int i = 0; i < 12; i++) {
             var p = points.get(i);
             var origin = origins.get(i % 2);
@@ -34,7 +38,7 @@ class TNTRunRainPatternTest {
 
                     @Override
                     public int nextInt(int origin, int bound) {
-                        assertTrue(++calls <= 12 * 64 * 2);
+                        assertTrue(++calls <= 6 * 64 * 2);
                         return origin;
                     }
                 };

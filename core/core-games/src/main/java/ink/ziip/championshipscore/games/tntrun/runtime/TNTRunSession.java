@@ -45,16 +45,23 @@ import java.util.logging.Level;
 
 public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     private static final int EVENT_WARNING_SECONDS = 10;
-    private static final int ELYTRA_REMOVAL_SECONDS = 90;
+    private static final int ELYTRA_REMOVAL_SECONDS = 60;
     private static final int ELYTRA_WARNING_SECONDS = 30;
 
-    private static final int[] TNT_RAIN_START_TIMES = {120, 60, 20};
+    /** Seconds left on the clock when each rain starts, in the order they happen. */
+    private static final int[] TNT_RAIN_START_TIMES = {135, 90, 50, 20};
+
+    /** Before the start, a player this far below their spawn has left the top floor. */
+    private static final int TOP_FLOOR_DROP = 4;
+
     @Getter private final Map<UUID, Location> playerSpawnLocations = new ConcurrentHashMap<>();
     @Getter private final List<UUID> deathPlayer = new CopyOnWriteArrayList<>();
     private TNTRunFloorTracker floorTracker;
     private TNTRunRain rain;
     private final Set<UUID> nonStarters = new HashSet<>();
     private int terrainGeneration;
+    private int roundSeconds;
+    private boolean endCheckScheduled;
 
     private List<ConfiguredLocation> selectedSpawnPoints() {
         List<ConfiguredLocation> configured = config.getPlayerSpawnPoints();
@@ -98,6 +105,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         playerSpawnLocations.clear();
         deathPlayer.clear();
         nonStarters.clear();
+        endCheckScheduled = false;
 
         if (slot.usesConsumableWorld()) return;
         // Only unmigrated arenas need an in-place reset.
@@ -210,7 +218,9 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         if (offlinePlayers > 0)
             addPointsToAllSurvivePlayers(
                     offlinePlayers * config.games().tntRun().scoring().survivalStep());
+        returnStrays();
         int duration = config.getTimer();
+        roundSeconds = duration;
         if (!roundClock()
                 .start(
                         duration,
@@ -247,6 +257,41 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                         this::finishBout)) return;
 
         startFloorTracking();
+    }
+
+    /** Everyone starts from the top floor, even if the countdown ended while they were falling. */
+    private void returnStrays() {
+        for (UUID uuid : participants()) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null
+                    || deathPlayer.contains(uuid)
+                    || !playerSpawnLocations.containsKey(uuid)
+                    || !isGameplayParticipant(player)) continue;
+            if (player.isGliding() || leftTopFloor(player) || !hasFloorBelow(player.getLocation()))
+                returnToSpawn(player);
+        }
+    }
+
+    boolean leftTopFloor(Player player) {
+        Location spawn = playerSpawnLocations.get(player.getUniqueId());
+        return spawn != null && player.getLocation().getY() < spawn.getY() - TOP_FLOOR_DROP;
+    }
+
+    /** A jump stays above its floor, while stepping off the edge leaves nothing underneath. */
+    private boolean hasFloorBelow(Location location) {
+        Location probe = location.clone();
+        // Each probe already covers the feet and the block below them.
+        for (int depth = 0; depth <= TOP_FLOOR_DROP; depth += 2) {
+            if (getBlockUnderLocation(probe, .3) != null) return true;
+            probe.subtract(0, 2, 0);
+        }
+        return false;
+    }
+
+    void returnToSpawn(Player player) {
+        if (player.isGliding()) player.setGliding(false);
+        teleportPlayerToSpawnPoint(player);
+        player.setFallDistance(0f);
     }
 
     private void startFloorTracking() {
@@ -429,6 +474,15 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         return 0;
     }
 
+    /** Seconds until the next rain, or -1 outside play and once the last rain has started. */
+    public int secondsUntilRain() {
+        if (stage() != GameStageEnum.PROGRESS) return -1;
+        for (int start : TNT_RAIN_START_TIMES) {
+            if (remainingSeconds() >= start) return remainingSeconds() - start;
+        }
+        return -1;
+    }
+
     private boolean isTntRainStart(int remainingSeconds) {
         for (int start : TNT_RAIN_START_TIMES) {
             if (remainingSeconds == start) return true;
@@ -457,7 +511,11 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
                                     net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
             meta.lore(
                     List.of(
-                            LegacyText.component(MessageConfig.codeText("games.TNTRun.elytra-lore"))
+                            LegacyText.component(
+                                            MessageConfig.codeText("games.TNTRun.elytra-lore")
+                                                    .replace(
+                                                            "%time%",
+                                                            String.valueOf(ELYTRA_REMOVAL_SECONDS)))
                                     .decoration(
                                             net.kyori.adventure.text.format.TextDecoration.ITALIC,
                                             false)));
@@ -496,25 +554,66 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     protected void calculatePoints() {
         var bonuses = config.games().tntRun().scoring().placementBonuses();
         if (bonuses.isEmpty()) return;
-        int survivedPlayerNum = 0;
-
-        for (UUID uuid : participants()) {
-            if (!deathPlayer.contains(uuid)) {
-                addPlayerPoints(uuid, bonuses.getFirst());
-                survivedPlayerNum++;
-            }
+        List<UUID> survivors = survivors();
+        int share = survivorShare(bonuses, survivors.size());
+        for (UUID uuid : survivors) {
+            addPlayerPoints(uuid, share);
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) logOutcome("logs.games.TNTRun.session.survived", player);
         }
 
-        if (survivedPlayerNum >= bonuses.size()) return;
-        int rank = survivedPlayerNum;
+        int rank = survivors.size();
         for (int i = deathPlayer.size() - 1; i >= 0 && rank < bonuses.size(); i--)
             if (!nonStarters.contains(deathPlayer.get(i)))
                 addPlayerPoints(deathPlayer.get(i), bonuses.get(rank++));
     }
 
+    /** Survivors tie for the leading places and split those bonuses, rounded to whole points. */
+    static int survivorShare(List<Integer> bonuses, int survivors) {
+        if (survivors < 1) return 0;
+        int pool = bonuses.stream().limit(survivors).mapToInt(Integer::intValue).sum();
+        return Math.round((float) pool / survivors);
+    }
+
+    private List<UUID> survivors() {
+        return participants().stream().filter(uuid -> !deathPlayer.contains(uuid)).toList();
+    }
+
+    /** One line per player for balance reviews: when, in which tower and at what height. */
+    private void logOutcome(String key, Player player) {
+        Location at = player.getLocation();
+        slot.log(
+                Level.INFO,
+                MessageConfig.logText("logs.games.TNTRun.session.player-tag"),
+                MessageConfig.logText(
+                        key,
+                        player.getName(),
+                        player.getUniqueId(),
+                        roundSeconds - remainingSeconds(),
+                        towerNumber(at),
+                        at.getBlockY(),
+                        activeTntRainSeconds() > 0,
+                        getSurvivedPlayerNums()));
+    }
+
+    /** Physical tower number as used by {@code --arena}, or 0 outside every selected tower. */
+    private int towerNumber(Location at) {
+        List<BoundingBox> boxes = config.getCopyBoxes();
+        for (int index : activeSubArenas) {
+            if (index >= boxes.size()) continue;
+            BoundingBox box = boxes.get(index);
+            if (at.getX() >= box.getMinX()
+                    && at.getX() < box.getMaxX()
+                    && at.getZ() >= box.getMinZ()
+                    && at.getZ() < box.getMaxZ()) return index + 1;
+        }
+        return 0;
+    }
+
     public void addDeathPlayer(Player player) {
         UUID uuid = player.getUniqueId();
         if (addDeathPlayer(uuid)) {
+            logOutcome("logs.games.TNTRun.session.eliminated", player);
             player.playHurtAnimation(0F);
             Location loc = player.getLocation();
             if (loc != null && loc.getWorld() != null) {
@@ -542,7 +641,20 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
 
         deathPlayer.add(uuid);
         addPointsToAllSurvivePlayers();
+        checkCompletion();
         return true;
+    }
+
+    /**
+     * Once at most one player is left the clock decides nothing. Checking a tick later lets
+     * everyone who falls together be ranked before settlement.
+     */
+    @Override
+    protected void checkCompletion() {
+        if (endCheckScheduled || stage() != GameStageEnum.PROGRESS || getSurvivedPlayerNums() > 1)
+            return;
+        endCheckScheduled = true;
+        laterInGame(1L, this::finishBout);
     }
 
     private void addPointsToAllSurvivePlayers() {
@@ -628,7 +740,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     }
 
     public int getSurvivedPlayerNums() {
-        return participants().size() - deathPlayer.size();
+        return survivors().size();
     }
 
     public void teleportPlayerToSpawnPoint(Player player) {
@@ -683,7 +795,10 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
         for (int arena : activeSubArenas) groups.put(arena, new ArrayList<>());
         int offset = 0, total = 0;
         for (var team : teams()) {
-            for (var id : team.getMembers().stream().sorted().toList()) {
+            // A fresh order each round keeps the same opponents from sharing a tower all match.
+            var members = new ArrayList<>(team.getMembers());
+            Collections.shuffle(members, ThreadLocalRandom.current());
+            for (var id : members) {
                 if (!contains(id)) continue;
                 groups.get(activeSubArenas.get(offset++ % groups.size())).add(id);
                 total++;

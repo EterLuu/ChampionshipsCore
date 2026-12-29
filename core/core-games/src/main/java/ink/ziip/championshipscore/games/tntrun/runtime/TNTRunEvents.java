@@ -41,12 +41,11 @@ public class TNTRunEvents {
                 stage == GameStageEnum.PROGRESS
                         ? session.notInPlayerArea(location)
                         : session.slot().notInArea(location);
+        if (stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN) {
+            if (outside || session.leftTopFloor(player)) session.returnToSpawn(player);
+            return;
+        }
         if (outside) {
-            if (stage == GameStageEnum.PREPARATION || stage == GameStageEnum.COUNTDOWN) {
-                session.teleportPlayerToSpawnPoint(player);
-                player.setFallDistance(0f);
-                return;
-            }
             if (stage == GameStageEnum.PROGRESS) {
                 session.addDeathPlayer(player);
 

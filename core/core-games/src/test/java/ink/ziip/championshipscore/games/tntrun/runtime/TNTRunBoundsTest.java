@@ -264,6 +264,7 @@ class TNTRunBoundsTest {
                                     switch (method.getName()) {
                                         case "getLocation" -> location;
                                         case "setFallDistance" -> null;
+                                        case "isGliding" -> false;
                                         case "teleport" -> {
                                             teleports.incrementAndGet();
                                             yield true;

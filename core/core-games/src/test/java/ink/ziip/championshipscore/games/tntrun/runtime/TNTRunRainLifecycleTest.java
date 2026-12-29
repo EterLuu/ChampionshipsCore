@@ -39,21 +39,21 @@ class TNTRunRainLifecycleTest {
             f.async();
             f.commits.getFirst().run();
             assertEquals(0, f.spawned);
-            for (int i = 1; i <= 3; i++) {
-                f.trackers.getFirst().run();
-                assertEquals(i * 4, f.spawned);
-            }
+            f.trackers.getFirst().run();
+            assertEquals(4, f.spawned);
+            f.trackers.getFirst().run();
+            assertEquals(6, f.spawned);
             assertEquals(1, f.trackers.size());
             f.async();
             f.commits.getLast().run();
             for (int i = 0; i < 3; i++) f.trackers.getFirst().run();
-            assertEquals(24, f.spawned);
+            assertEquals(12, f.spawned);
             assertEquals(1, f.trackers.size());
             f.trackers.getFirst().run();
             f.stop();
-            assertEquals(24, f.removed);
+            assertEquals(12, f.removed);
             f.trackers.getFirst().run();
-            assertEquals(24, f.removed);
+            assertEquals(12, f.removed);
         }
     }
 
@@ -101,9 +101,9 @@ class TNTRunRainLifecycleTest {
             f.commits.getFirst().run();
             var tick = f.trackers.getFirst();
             for (int i = 0; i < 3; i++) tick.run();
-            assertEquals(12, f.spawned);
+            assertEquals(6, f.spawned);
             f.area.floor = proxy(Block.class, (p, m, a) -> null);
-            for (int i = 1; i <= 4; i++) {
+            for (int i = 1; i <= 2; i++) {
                 tick.run();
                 assertEquals(i * 3, f.detonated);
                 f.area.floor = null;

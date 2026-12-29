@@ -33,36 +33,36 @@ import java.util.*;
 class TNTRunElytraTest {
     @ParameterizedTest
     @ValueSource(ints = {180, 240})
-    void warnsAtSixtyCountsDownLastTenAndRemovesAtNinety(int duration) throws Exception {
+    void warnsAtThirtyCountsDownLastTenAndRemovesAtSixty(int duration) throws Exception {
         try (var f = new Fixture(duration)) {
             Person player = f.addPlayer(true);
             f.start();
-            f.advance(59);
+            f.advance(29);
             assertTrue(f.area.messages.isEmpty());
             assertEquals(0, player.inventoryReads);
             f.advance(1);
-            assertEquals(List.of("60:chat:warning 30"), f.area.messages);
+            assertEquals(List.of("30:chat:warning 30"), f.area.messages);
             // A mutable map configuration cannot move the deadline of an already running round.
             f.area.slot().getGameConfig().setTimer(duration + 60);
             f.advance(29);
             assertEquals(Material.ELYTRA, player.items[38].getType());
             assertTrue(player.gliding);
-            List<String> expected = new ArrayList<>(List.of("60:chat:warning 30"));
+            List<String> expected = new ArrayList<>(List.of("30:chat:warning 30"));
             expected.addAll(
                     List.of(
-                            "80:bar:countdown 10",
-                            "81:bar:countdown 9",
-                            "82:bar:countdown 8",
-                            "83:bar:countdown 7",
-                            "84:bar:countdown 6",
-                            "85:bar:countdown 5",
-                            "86:bar:countdown 4",
-                            "87:tick",
-                            "87:bar:countdown 3",
-                            "88:tick",
-                            "88:bar:countdown 2",
-                            "89:tick",
-                            "89:bar:countdown 1"));
+                            "50:bar:countdown 10",
+                            "51:bar:countdown 9",
+                            "52:bar:countdown 8",
+                            "53:bar:countdown 7",
+                            "54:bar:countdown 6",
+                            "55:bar:countdown 5",
+                            "56:bar:countdown 4",
+                            "57:tick",
+                            "57:bar:countdown 3",
+                            "58:tick",
+                            "58:bar:countdown 2",
+                            "59:tick",
+                            "59:bar:countdown 1"));
             assertEquals(expected, f.area.messages);
             f.advance(1);
             for (int slot : List.of(0, 12, 38, 40)) assertNull(player.items[slot], "slot " + slot);
@@ -70,15 +70,15 @@ class TNTRunElytraTest {
             assertEquals(Material.AIR, player.cursor.getType());
             assertEquals(Material.LEATHER_BOOTS, player.items[36].getType());
             assertFalse(player.gliding);
-            expected.add("90:bar:removed");
+            expected.add("60:bar:removed");
             f.advance(10);
             assertEquals(expected, f.area.messages);
         }
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {60, 89})
-    void roundsEndingBeforeNinetySecondsDoNotAnnounceAnUnreachableRemoval(int duration)
+    @ValueSource(ints = {30, 59})
+    void roundsEndingBeforeSixtySecondsDoNotAnnounceAnUnreachableRemoval(int duration)
             throws Exception {
         try (var f = new Fixture(duration)) {
             Person player = f.addPlayer(true);
@@ -104,7 +104,7 @@ class TNTRunElytraTest {
             Person offline = f.addPlayer(true);
             f.online.remove(offline.id);
             f.start();
-            f.advance(89);
+            f.advance(59);
             Person replacement = new Person(first.id);
             f.online.put(first.id, replacement.player);
             f.advance(1);
@@ -124,7 +124,7 @@ class TNTRunElytraTest {
         try (var f = new Fixture(180)) {
             Person player = f.addPlayer(true);
             f.start();
-            f.advance(89);
+            f.advance(59);
             f.area.messages.clear();
             switch (state) {
                 case "end" -> InstanceFixture.stage(f.area.slot(), GameStageEnum.END);
@@ -133,7 +133,7 @@ class TNTRunElytraTest {
                 case "cancel" -> f.invoke("cancelTerrainTasks");
             }
             // Deliberately execute the cancelled callback, including its final onEnd.
-            f.advance(91);
+            f.advance(121);
             assertTrue(f.area.messages.isEmpty());
             assertEquals(0, player.inventoryReads);
             assertEquals(0, f.area.ends);
@@ -141,11 +141,11 @@ class TNTRunElytraTest {
     }
 
     @Test
-    void replacementRoundGetsItsOwnFullNinetySeconds() throws Exception {
+    void replacementRoundGetsItsOwnFullSixtySeconds() throws Exception {
         try (var f = new Fixture(180)) {
             Person player = f.addPlayer(true);
             f.start();
-            f.advance(89);
+            f.advance(59);
             Runnable oldClock = f.clock;
             f.invoke("cancelTerrainTasks");
             f.area.second = 0;
@@ -154,11 +154,11 @@ class TNTRunElytraTest {
             oldClock.run();
             assertEquals(180, f.area.remainingSeconds());
             assertTrue(f.area.messages.isEmpty());
-            f.advance(89);
+            f.advance(59);
             assertEquals(0, player.inventoryReads);
             f.advance(1);
             assertNull(player.items[38]);
-            assertEquals("90:bar:removed", f.area.messages.getLast());
+            assertEquals("60:bar:removed", f.area.messages.getLast());
         }
     }
 
@@ -188,8 +188,8 @@ class TNTRunElytraTest {
             Person player = f.addPlayer(true);
             f.start();
             f.advance(159);
-            assertEquals(List.of(57, 117, 157), f.rainWarnings);
-            assertEquals(3, Collections.frequency(player.sounds, Sound.BLOCK_NOTE_BLOCK_BELL));
+            assertEquals(List.of(42, 87, 127, 157), f.rainWarnings);
+            assertEquals(4, Collections.frequency(player.sounds, Sound.BLOCK_NOTE_BLOCK_BELL));
         }
     }
 
@@ -248,6 +248,7 @@ class TNTRunElytraTest {
             InstanceFixture.roster(area, new ArrayList<UUID>());
             set(area, "deathPlayer", new ArrayList<UUID>());
             set(area, "nonStarters", new java.util.HashSet<UUID>());
+            set(area, "playerSpawnLocations", new HashMap<UUID, Location>());
             area.messages = new ArrayList<>();
             set(
                     area,

@@ -20,13 +20,17 @@ public final class TNTRunRainPattern {
         }
     }
 
+    /** Every selected tower gets the same rain, however many towers the match uses. */
+    public static final int POINTS_PER_TOWER = 6;
+
     private TNTRunRainPattern() {}
 
     public static List<Point> select(
             List<Point> origins, List<Bounds> bounds, RandomGenerator random) {
         if (origins.isEmpty() || bounds.isEmpty()) return List.of();
-        List<Point> result = new ArrayList<>(12);
-        for (int i = 0; i < 12; i++) {
+        int count = POINTS_PER_TOWER * bounds.size();
+        List<Point> result = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
             Point origin = origins.get(i % origins.size());
             for (int attempt = 0; attempt < 64; attempt++) {
                 Point point =

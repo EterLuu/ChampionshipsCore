@@ -67,7 +67,8 @@ final class TNTRunRain implements AutoCloseable {
                         var points =
                                 TNTRunRainPattern.select(
                                         order, bounds, ThreadLocalRandom.current());
-                        java.util.Collections.rotate(order, -12);
+                        java.util.Collections.rotate(
+                                order, -TNTRunRainPattern.POINTS_PER_TOWER * bounds.size());
                         try {
                             scheduler.runTask(plugin, () -> commit(worldName, points));
                         } catch (IllegalPluginAccessException stopping) {
