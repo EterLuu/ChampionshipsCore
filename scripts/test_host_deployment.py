@@ -47,9 +47,7 @@ class BotDeployToolTests(unittest.TestCase):
         env.update(self.env)
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True, cwd=self.base)
         if (proc.returncode == 0) != success:
-            self.fail(
-                f"Unexpected exit {proc.returncode} from {Path(cmd[0]).name}: {proc.stderr}"
-            )
+            self.fail(f"Unexpected exit {proc.returncode} from {Path(cmd[0]).name}: {proc.stderr}")
         self.assertFalse(re.search(r"[0-9a-f]{64}|old-sensitive", proc.stdout + proc.stderr))
         return proc.stdout
 
