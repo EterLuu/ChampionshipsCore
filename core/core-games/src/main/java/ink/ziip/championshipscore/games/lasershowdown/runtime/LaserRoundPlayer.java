@@ -55,8 +55,13 @@ final class LaserRoundPlayer {
         return life != null && respawnAt == null;
     }
 
+    /** A laser hit also slows its target for a second; the sword only deals damage. */
     double takeHit(int tick, double amount) {
         slowedUntil = tick + 20;
+        return takeDamage(amount);
+    }
+
+    double takeDamage(double amount) {
         health = Math.max(0, health - amount);
         return health;
     }

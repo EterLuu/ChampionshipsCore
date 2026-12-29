@@ -155,6 +155,13 @@ public final class LaserGunMechanics {
         if (world != null) world.playSound(shooter.getLocation(), sound, volume, pitch);
     }
 
+    /** The vanilla attack is cancelled together with its sounds, so a landed hit needs its own. */
+    public static void playMeleeSound(Player victim) {
+        World world = victim.getWorld();
+        if (world != null)
+            world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_STRONG, 0.9F, 1.05F);
+    }
+
     public static Vector spread(Vector direction, double degrees) {
         if (degrees <= 0.0D) return direction.clone();
         double radians = Math.toRadians(degrees);

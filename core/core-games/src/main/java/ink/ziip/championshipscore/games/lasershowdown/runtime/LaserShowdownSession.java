@@ -3,7 +3,6 @@ package ink.ziip.championshipscore.games.lasershowdown.runtime;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.message.LaserShowdownMessages;
-import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.stats.DailyCombatStats;
 import ink.ziip.championshipscore.core.daily.stats.LaserShowdownStats;
 import ink.ziip.championshipscore.core.game.framework.KitAndEquipmentTrait;
@@ -20,6 +19,7 @@ import ink.ziip.championshipscore.games.laser.presentation.LaserEquipmentItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunMenu;
 import ink.ziip.championshipscore.games.laser.presentation.LaserNameTags;
+import ink.ziip.championshipscore.games.laser.presentation.LaserReloadFeedback;
 import ink.ziip.championshipscore.games.laser.presentation.LaserZoom;
 import ink.ziip.championshipscore.games.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponSelection;
@@ -80,7 +80,6 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     private boolean firstRoundGunSelectionWindow;
     final NamespacedKey laserItemKey;
     private static final int GUN_SELECTOR_SLOT = 8;
-    private static final int AMMO_SLOT = 4;
     private static final String GUN_SELECTOR_TYPE = "gun-selector";
 
     @Override
@@ -599,6 +598,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         player.setFallDistance(0);
         LaserGun gun = choices.selected(player.getUniqueId());
         equipGun(player, gun);
+        playerInventory.setItem(LaserGunItems.MELEE_SLOT, LaserGunItems.meleeItem(laserItemKey));
         playerInventory.setItem(
                 GUN_SELECTOR_SLOT, LaserEquipmentItems.showdownSelector(laserItemKey));
 
@@ -636,31 +636,20 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
             }
             weapons.stance().sample(player, laserTick);
             syncGunSelection(player);
-            cancelReloadIfNotHolding(player);
-            if (!holdsSniper(player) || weapons.reloading(id) || !aiming(player)) endAiming(player);
             LaserGun gun = gun(player.getInventory().getItemInMainHand());
+            syncReload(player, gun);
+            if (!holdsSniper(player) || weapons.reloading(id) || !aiming(player)) endAiming(player);
             if (LaserGunMechanics.automatic(gun)
                     && player.isHandRaised()
                     && player.getActiveItemHand() == EquipmentSlot.HAND
                     && !weapons.reloading(id)) combat().fireGun(player, gun);
             if (stage() != GameStageEnum.PROGRESS) return;
-            if (weapons.reloading(id) && weapons.reloadRemaining(id, laserTick) == 0)
-                combat().completeReload(player);
-            if (gun != null) {
-                syncAmmoItem(player, gun);
-                if (weapons.reloading(id) && laserTick % 10 == 0) showReload(player, gun);
-            }
+            if (gun != null) syncAmmoItem(player, gun);
             syncMovementEffects(player, gun);
             double currentHp = state.health();
             player.setLevel((int) Math.ceil(currentHp));
             player.setExp((float) Math.clamp(currentHp / 100.0, 0.0, 1.0));
-            if (laserTick % 10 == 0)
-                LaserGunItems.showCombatStatus(
-                        player,
-                        gun,
-                        gun == null ? 0 : weapons.ammo(id, gun),
-                        weapons.reloadRemaining(id, laserTick),
-                        assignments.player(id).protection(laserTick));
+            if (laserTick % 10 == 0) showStatus(player, gun);
         }
     }
 
@@ -675,12 +664,9 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
 
     void syncMovementEffects(Player player, LaserGun gun) {
         UUID id = player.getUniqueId();
-        ItemStack held = player.getInventory().getItemInMainHand();
-        ItemStack offHand = player.getInventory().getItemInOffHand();
-        boolean empty =
-                ("ammo".equals(type(held)) || held == null || held.getType().isAir())
-                        && (offHand == null || offHand.getType().isAir());
-        int speed = LaserGunMechanics.speedAmplifier(gun, empty);
+        int speed =
+                LaserGunMechanics.speedAmplifier(
+                        gun, LaserGunItems.freeHands(player, laserItemKey));
         int slow = LaserGunMechanics.slownessAmplifier(gun, aiming(player));
         var state = assignments.player(id);
         if (state.slowed(laserTick)) {
@@ -851,53 +837,55 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (!active(player)) return;
         LaserGun gun = gun(player.getInventory().getItemInMainHand());
         if (gun == null) return;
-        cancelReloadIfNotHolding(player);
+        syncReload(player, gun);
+        if (weapons.requestReload(player.getUniqueId(), gun, laserTick, true))
+            reloadStarted(player, gun);
+        else showStatus(player, gun);
+    }
+
+    /** Keeps the reload in step with the gun in hand; {@code held} is null for anything else. */
+    void syncReload(Player player, LaserGun held) {
         UUID id = player.getUniqueId();
-        if (weapons.reloading(id)) showReload(player, gun);
-        else if (weapons.requestReload(id, gun, laserTick, active(player)))
-            showReloadStarted(player, gun);
-    }
-
-    void showReloadStarted(Player player, LaserGun gun) {
-        endAiming(player);
-        World world = player.getWorld();
-        if (world != null)
-            world.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 0.85F, 0.9F);
-        showReload(player, gun);
-    }
-
-    void showReload(Player player, LaserGun gun) {
-        endAiming(player);
-        int remaining = weapons.reloadRemaining(player.getUniqueId(), laserTick);
-        player.setCooldown(gun.material(), remaining);
-        LaserGunItems.showCombatStatus(
-                player,
-                gun,
-                weapons.ammo(player.getUniqueId(), gun),
-                remaining,
-                assignments.player(player.getUniqueId()).protection(laserTick));
-    }
-
-    private void cancelReload(Player player) {
-        LaserGun gun = weapons.cancelReload(player.getUniqueId());
-        if (gun != null) {
-            player.setCooldown(gun.material(), 0);
-            CoreMessages.sendActionBar(
-                    player, MessageConfig.codeText("games.LaserBox.reload-cancelled"));
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.45F, 0.75F);
+        LaserGun reloading = weapons.reloadGun(id);
+        switch (weapons.hold(id, held, laserTick, active(player))) {
+            case STARTED -> reloadStarted(player, held);
+            case STOPPED -> LaserReloadFeedback.stopped(player, reloading);
+            case COMPLETED -> {
+                LaserReloadFeedback.completed(player, held);
+                syncAmmoItem(player, held);
+                showStatus(player, held);
+            }
+            case NONE -> {}
         }
     }
 
-    void cancelReloadIfNotHolding(Player player) {
-        LaserGun gun = weapons.reloadGun(player.getUniqueId());
-        if (gun != null && gun != gun(player.getInventory().getItemInMainHand()))
-            cancelReload(player);
+    void reloadStarted(Player player, LaserGun gun) {
+        endAiming(player);
+        LaserReloadFeedback.started(
+                player, gun, weapons.reloadRemaining(player.getUniqueId(), laserTick));
+        showStatus(player, gun);
+    }
+
+    void showStatus(Player player, LaserGun gun) {
+        UUID id = player.getUniqueId();
+        LaserGunItems.showCombatStatus(
+                player,
+                gun,
+                gun == null ? 0 : weapons.ammo(id, gun),
+                weapons.reloadRemaining(id, laserTick),
+                assignments.player(id).protection(laserTick));
+    }
+
+    /** The slot-three sword; false leaves the swing to the guns. */
+    boolean melee(Player attacker, Entity target) {
+        if (!LaserGunItems.holdsMelee(attacker, laserItemKey)) return false;
+        if (target instanceof Player victim) combat().melee(attacker, victim);
+        return true;
     }
 
     void heldItemChanged(Player player, int newSlot) {
         LaserGun next = gun(player.getInventory().getItem(newSlot));
-        LaserGun reload = weapons.reloadGun(player.getUniqueId());
-        if (reload != null && reload != next) cancelReload(player);
+        syncReload(player, next);
         if (next != LaserGun.SNIPER) endAiming(player);
     }
 
@@ -918,19 +906,21 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     private void equipGun(Player player, LaserGun gun) {
         player.clearActiveItem();
         endAiming(player);
-        cancelReload(player);
+        syncReload(player, null);
         player.setCooldown(gun.material(), 0);
         choices.select(player.getUniqueId(), gun);
-        player.getInventory().setItem(0, LaserGunItems.gunItem(plugin, laserItemKey, gun, null));
+        player.getInventory()
+                .setItem(
+                        LaserGunItems.GUN_SLOT,
+                        LaserGunItems.gunItem(plugin, laserItemKey, gun, null));
         player.getInventory().setItemInOffHand(null);
-        player.getInventory().setHeldItemSlot(0);
+        player.getInventory().setHeldItemSlot(LaserGunItems.GUN_SLOT);
         weapons.equip(player.getUniqueId(), gun);
         syncAmmoItem(player, gun);
     }
 
     void syncAmmoItem(Player player, LaserGun gun) {
-        LaserGunItems.syncAmmo(
-                player, laserItemKey, AMMO_SLOT, weapons.ammo(player.getUniqueId(), gun));
+        LaserGunItems.syncAmmo(player, laserItemKey, weapons.ammo(player.getUniqueId(), gun));
     }
 
     /** The decisive kill's four notes may finish in settlement, but never in a later run. */

@@ -319,9 +319,11 @@ function playLaser(ctx, profile) {
     ctx.memory.laserGun = gunItem;
     ctx.memory.nextShot = ctx.memory.scopeAt = 0;
   }
-  const ammoCount = ctx.hotbar?.[4]?.name === 'spectral_arrow' ? (ctx.hotbar[4].itemCount ?? 0) : null;
+  // Slot 1 counts rounds as poppies; one wither rose stands for an empty magazine.
+  const ammo = ctx.hotbar?.[1];
+  const ammoCount = ammo?.name === 'poppy' ? (ammo.itemCount ?? 0) : ammo?.name === 'wither_rose' ? 0 : null;
 
-  // Reload with Swap-Hand (F) when low/empty and never switch away from slot 0 while reloading!
+  // An empty gun reloads by itself while slot 0 is held; Swap-Hand (F) covers a missed start.
   if (gun && ammoCount != null && ammoCount === 0 && tick >= (ctx.memory.reloadUntil ?? 0)) {
     releaseTrigger(ctx);
     selectSlot(ctx, 0);
@@ -331,8 +333,8 @@ function playLaser(ctx, profile) {
     ctx.record('mechanismPackets', profile.mechanism);
     return 1;
   }
-  if (tick < (ctx.memory.reloadUntil ?? 0)) {
-    // Keep slot 0 held while evading so reload is not cancelled!
+  if (tick < (ctx.memory.reloadUntil ?? 0) && !(ammoCount > 0)) {
+    // Keep slot 0 held while evading: the reload only advances with the gun in hand.
     const selected = ctx.heldSlot !== 0 && selectSlot(ctx, 0);
     const threat = selectFocusTarget(ctx, 32, game);
     if (threat) {
@@ -344,7 +346,7 @@ function playLaser(ctx, profile) {
 
   // LaserBox tactical supplies (visible ONLY as ItemDisplay entities!).
   if (game === 'laserbox') {
-    // Use held utility items in slots 1..3 (strike, reveal, grenade).
+    // Use held utility items from slot 3 on (strike, reveal, grenade); slot 2 is the sword.
     const enemy = selectFocusTarget(ctx, 64, game);
     const strikeSlot = findHotbar(ctx, i => i.name === 'blaze_rod');
     if (strikeSlot >= 0 && enemy && tick >= (ctx.memory.utilReady ?? 0)) {

@@ -94,3 +94,18 @@ test('long range closing goes straight toward the target or a stable hotspot wit
     Math.abs(w.data.x - ctx.position.x) < 1e-8 && w.data.z > ctx.position.z));
   assert.ok(!ctx.writes.some(w => ['punch','use_item'].includes(w.name)));
 });
+
+test('a wither rose in slot 1 means empty: hold the gun, reload once and resume on the first poppy', () => {
+  const ctx = armed('copper_hoe');
+  ctx.hotbar[1] = { name: 'wither_rose', itemCount: 1 };
+  for (; ctx.tick < 20; ctx.tick++) {
+    play(ctx);
+    ctx.flush();
+  }
+  assert.ok(!ctx.writes.some(w => ['punch', 'use_item'].includes(w.name)));
+  assert.equal(ctx.writes.filter(w => w.name === 'block_dig').length, 1);
+  ctx.hotbar[1] = { name: 'poppy', itemCount: 12 };
+  play(ctx);
+  ctx.flush();
+  assert.ok(ctx.writes.some(w => w.name === 'use_item'));
+});

@@ -30,8 +30,11 @@ final class LaserBoxLoadout {
     private static final int AIM_INPUT_GRACE_TICKS = LaserGunMechanics.AIM_INPUT_GRACE_TICKS;
 
     private static final int GUN_SELECTOR_SLOT = 8;
-    private static final int AMMO_SLOT = 4;
     private static final String GUN_SELECTOR_TYPE = "gun-selector";
+
+    /** Supplies kept in the hotbar until used; they are the only items a death leaves behind. */
+    private static final Set<String> CONSUMABLES = Set.of("grenade", "strike", "reveal");
+
     private LaserChoices choices;
 
     /** Players currently receiving LaserBox's movement speed effect. */
@@ -58,25 +61,35 @@ final class LaserBoxLoadout {
 
     void spawn(Player player, boolean teaching) {
         if (teaching) {
-            int slot = 0;
+            int slot = LaserGunItems.GUN_SLOT;
             for (var gun : LaserGun.values()) {
-                if (slot == AMMO_SLOT) slot++;
                 player.getInventory()
-                        .setItem(slot++, LaserGunItems.gunItem(plugin, itemKey, gun, null));
+                        .setItem(slot, LaserGunItems.gunItem(plugin, itemKey, gun, null));
                 player.setCooldown(gun.material(), 0);
+                slot = slot == LaserGunItems.GUN_SLOT ? LaserGunItems.MELEE_SLOT + 1 : slot + 1;
             }
+            giveMelee(player);
             var first = LaserGun.values()[0];
             area.round().practiceGun(player.getUniqueId(), first);
             syncAmmoItem(player, first);
             return;
         }
-        equipGun(player, choices.selected(player.getUniqueId()), area.round());
+        equipGun(player, choices.selected(player.getUniqueId()));
+        giveMelee(player);
         player.getInventory()
                 .setItem(GUN_SELECTOR_SLOT, LaserEquipmentItems.box(GUN_SELECTOR_TYPE, itemKey));
     }
 
+    private void giveMelee(Player player) {
+        player.getInventory().setItem(LaserGunItems.MELEE_SLOT, LaserGunItems.meleeItem(itemKey));
+    }
+
     boolean selector(String type) {
         return GUN_SELECTOR_TYPE.equals(type);
+    }
+
+    boolean consumable(String type) {
+        return type != null && CONSUMABLES.contains(type);
     }
 
     void slow(UUID id, int tick) {
@@ -114,7 +127,7 @@ final class LaserBoxLoadout {
                 player,
                 choices.selected(player.getUniqueId()),
                 () -> canSelectGun(player, generation, selectionRound, life),
-                gun -> equipGun(player, gun, null),
+                gun -> equipGun(player, gun),
                 () -> closeGunMenu(player, generation, selectionRound, life));
     }
 
@@ -165,6 +178,10 @@ final class LaserBoxLoadout {
         return gun(player.getInventory().getItemInMainHand()) != null;
     }
 
+    boolean holdsMelee(Player player) {
+        return LaserGunItems.holdsMelee(player, itemKey);
+    }
+
     boolean holdsGunSelector(Player player) {
         return GUN_SELECTOR_TYPE.equals(type(player.getInventory().getItemInMainHand()));
     }
@@ -201,18 +218,15 @@ final class LaserBoxLoadout {
             zoom.setAiming(player, false);
     }
 
-    private void equipGun(Player player, LaserGun gun, LaserBoxRound state) {
+    private void equipGun(Player player, LaserGun gun) {
         if (gun == null) gun = LaserGun.RIFLE;
         player.clearActiveItem();
         endAiming(player);
         choices.select(player.getUniqueId(), gun);
-        player.getInventory().setItem(0, LaserGunItems.gunItem(plugin, itemKey, gun, null));
+        player.getInventory()
+                .setItem(LaserGunItems.GUN_SLOT, LaserGunItems.gunItem(plugin, itemKey, gun, null));
         player.getInventory().setItemInOffHand(null);
-        if (state != null) {
-            state.completeReload(player.getUniqueId(), gun);
-
-            player.setCooldown(gun.material(), 0);
-        }
+        player.setCooldown(gun.material(), 0);
         syncAmmoItem(player, gun);
     }
 
@@ -223,7 +237,7 @@ final class LaserBoxLoadout {
                 area.round() == null
                         ? gun.magazine()
                         : area.round().ammo(player.getUniqueId(), gun);
-        LaserGunItems.syncAmmo(player, itemKey, AMMO_SLOT, ammo);
+        LaserGunItems.syncAmmo(player, itemKey, ammo);
     }
 
     /** Gun-specific movement trade-offs keep the Transport sight lines meaningful. */
@@ -233,14 +247,9 @@ final class LaserBoxLoadout {
             clearMovementSpeed(player);
             return;
         }
-        ItemStack held = player.getInventory().getItemInMainHand();
-        ItemStack offHand = player.getInventory().getItemInOffHand();
-        LaserGun gun = gun(held);
-        boolean ammo = "ammo".equals(type(held));
-        boolean empty =
-                (ammo || held == null || held.getType().isAir())
-                        && (offHand == null || offHand.getType().isAir());
-        int amplifier = LaserGunMechanics.speedAmplifier(gun, empty);
+        LaserGun gun = gun(player.getInventory().getItemInMainHand());
+        int amplifier =
+                LaserGunMechanics.speedAmplifier(gun, LaserGunItems.freeHands(player, itemKey));
         boolean bulletSlow = bulletSlowUntil.getOrDefault(id, 0) > area.round().tick();
         if (!bulletSlow) bulletSlowUntil.remove(id);
         if (bulletSlow) amplifier = LaserGunMechanics.hitSpeedAmplifier(amplifier);

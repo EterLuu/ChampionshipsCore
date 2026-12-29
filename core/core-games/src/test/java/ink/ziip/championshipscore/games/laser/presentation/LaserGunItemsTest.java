@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.laser.presentation;
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
 import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
@@ -14,8 +15,10 @@ import ink.ziip.championshipscore.support.TestPlugin;
 
 import net.kyori.adventure.text.Component;
 
+import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -53,6 +56,74 @@ class LaserGunItemsTest {
             assertFalse(values.get("magazine-summary").contains("%seconds%"));
             assertFalse(values.get("fire-rate-summary").contains("%rate%"));
         }
+    }
+
+    @Test
+    void bundledGunsUseThePlainWeaponClassAsTheirWholeName() {
+        var bundled = BundledYaml.load("message.yml");
+        for (var name :
+                java.util.Map.of(
+                                "sniper", "狙击枪",
+                                "rifle", "步枪",
+                                "smg", "冲锋枪",
+                                "machine", "机枪",
+                                "shotgun", "霰弹枪")
+                        .entrySet())
+            assertEquals(
+                    name.getValue(),
+                    LegacyText.plainText(
+                            LegacyText.serialize(
+                                    LegacyText.component(
+                                            bundled.getString(
+                                                    "games.LaserBox.guns."
+                                                            + name.getKey()
+                                                            + ".name")))));
+    }
+
+    @Test
+    void secondSlotCountsRoundsAsPoppiesAndMarksAnEmptyMagazineWithOneWitherRose() {
+        var key = new org.bukkit.NamespacedKey("test", "item");
+        var player = mock(Player.class);
+        var inventory = mock(org.bukkit.inventory.PlayerInventory.class);
+        when(player.getInventory()).thenReturn(inventory);
+        List<List<?>> made = new ArrayList<>();
+        try (var stacks =
+                mockConstruction(
+                        ItemStack.class,
+                        (item, context) -> {
+                            made.add(context.arguments());
+                            when(item.getType()).thenReturn((Material) context.arguments().get(0));
+                        })) {
+            LaserGunItems.syncAmmo(player, key, 12);
+            LaserGunItems.syncAmmo(player, key, 0);
+            assertEquals(
+                    List.of(List.of(Material.POPPY, 12), List.of(Material.WITHER_ROSE, 1)), made);
+            verify(inventory).setItem(1, stacks.constructed().get(0));
+            verify(inventory).setItem(1, stacks.constructed().get(1));
+        }
+    }
+
+    @Test
+    void countingDownReusesTheSamePoppyStack() {
+        var key = new org.bukkit.NamespacedKey("test", "item");
+        var player = mock(Player.class);
+        var inventory = mock(org.bukkit.inventory.PlayerInventory.class);
+        var meta = mock(org.bukkit.inventory.meta.ItemMeta.class);
+        var data = mock(org.bukkit.persistence.PersistentDataContainer.class);
+        var poppies = mock(ItemStack.class);
+        when(player.getInventory()).thenReturn(inventory);
+        when(inventory.getItem(1)).thenReturn(poppies);
+        when(poppies.getType()).thenReturn(Material.POPPY);
+        when(poppies.getAmount()).thenReturn(12);
+        when(poppies.hasItemMeta()).thenReturn(true);
+        when(poppies.getItemMeta()).thenReturn(meta);
+        when(meta.getPersistentDataContainer()).thenReturn(data);
+        when(data.get(key, org.bukkit.persistence.PersistentDataType.STRING)).thenReturn("ammo");
+        LaserGunItems.syncAmmo(player, key, 12);
+        verify(poppies, never()).setAmount(anyInt());
+        LaserGunItems.syncAmmo(player, key, 11);
+        verify(poppies).setAmount(11);
+        verify(inventory, never()).setItem(anyInt(), any());
     }
 
     @Test

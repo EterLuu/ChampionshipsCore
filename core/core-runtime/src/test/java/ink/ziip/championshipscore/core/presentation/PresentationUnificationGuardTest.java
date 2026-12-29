@@ -158,7 +158,8 @@ class PresentationUnificationGuardTest {
                         && (path.equals("games") || path.equals("logs.games")))
                     keys.remove("common");
                 if (path.equals("map-editor.games")) keys.remove("FourArena");
-                if (path.equals("laser.equipment")) keys.removeAll(List.of("guns", "ammo"));
+                if (path.equals("laser.equipment"))
+                    keys.removeAll(List.of("guns", "ammo", "melee"));
                 assertTrue(names.containsAll(keys), resource + ":" + path + " " + keys);
                 if (List.of("games.yml", "rules.yml", "scoreboards.yml").contains(resource)
                         || path.equals("catalog.games")

@@ -11,7 +11,10 @@ import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -24,6 +27,14 @@ import java.util.Map;
 
 /** Shared weapon items; existing laser-box message keys preserve installed custom translations. */
 public final class LaserGunItems {
+    /** Shooter hotbar shared by every laser game: gun, rounds left, sword, then supplies. */
+    public static final int GUN_SLOT = 0;
+
+    public static final int AMMO_SLOT = 1;
+    public static final int MELEE_SLOT = 2;
+    public static final String AMMO_TYPE = "ammo";
+    public static final String MELEE_TYPE = "melee";
+
     private LaserGunItems() {}
 
     /** Reads only this game's item marker; unrelated item metadata never identifies a weapon. */
@@ -158,33 +169,83 @@ public final class LaserGunItems {
         CoreMessages.sendActionBar(player, LegacyText.component(text));
     }
 
-    public static void syncAmmo(Player player, NamespacedKey itemKey, int slot, int ammo) {
-        ItemStack current = player.getInventory().getItem(slot);
-        boolean tagged =
-                current != null
-                        && current.hasItemMeta()
-                        && "ammo"
-                                .equals(
-                                        current.getItemMeta()
-                                                .getPersistentDataContainer()
-                                                .get(itemKey, PersistentDataType.STRING));
-        if (ammo <= 0) {
-            if (tagged) player.getInventory().setItem(slot, null);
+    /** Slot two shows the rounds left as poppies; a single wither rose marks an empty magazine. */
+    public static void syncAmmo(Player player, NamespacedKey itemKey, int ammo) {
+        Material material = ammo > 0 ? Material.POPPY : Material.WITHER_ROSE;
+        int amount = Math.max(1, ammo);
+        ItemStack current = player.getInventory().getItem(AMMO_SLOT);
+        if (current != null
+                && current.getType() == material
+                && AMMO_TYPE.equals(type(current, itemKey))) {
+            if (current.getAmount() != amount) current.setAmount(amount);
             return;
         }
-        if (!tagged || current.getType() != Material.SPECTRAL_ARROW) {
-            ItemStack stack = new ItemStack(Material.SPECTRAL_ARROW, ammo);
-            ItemMeta meta = stack.getItemMeta();
-            if (meta != null) {
-                applyPresentation(
-                        meta,
-                        "laser.equipment.ammo",
-                        null,
-                        Map.of("name", text(LaserBoxMessages.LASER_BOX_AMMO_ITEM)));
-                meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, "ammo");
-                stack.setItemMeta(meta);
-            }
-            player.getInventory().setItem(slot, stack);
-        } else if (current.getAmount() != ammo) current.setAmount(ammo);
+        ItemStack stack = new ItemStack(material, amount);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null) {
+            applyPresentation(
+                    meta,
+                    "laser.equipment.ammo",
+                    null,
+                    Map.of(
+                            "name",
+                            text(
+                                    ammo > 0
+                                            ? LaserBoxMessages.LASER_BOX_AMMO_ITEM
+                                            : LaserBoxMessages.LASER_BOX_AMMO_EMPTY_ITEM)));
+            meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, AMMO_TYPE);
+            stack.setItemMeta(meta);
+        }
+        player.getInventory().setItem(AMMO_SLOT, stack);
+    }
+
+    /**
+     * The slot-three sword. Games deal its damage themselves, so the item carries none: otherwise
+     * the client predicts a vanilla hit and brakes the sprinting attacker. Attack speed stays
+     * native so that the charge indicator matches the sword's cadence.
+     */
+    public static ItemStack meleeItem(NamespacedKey itemKey) {
+        ItemStack stack = new ItemStack(Material.DIAMOND_SWORD);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) return stack;
+        applyPresentation(
+                meta,
+                "laser.equipment.melee",
+                null,
+                Map.of("name", LaserEquipmentItems.name(MELEE_TYPE)));
+        meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, MELEE_TYPE);
+        meta.addAttributeModifier(
+                Attribute.ATTACK_DAMAGE, meleeModifier(itemKey, "laser-melee-damage", -1.0D));
+        meta.addAttributeModifier(
+                Attribute.ATTACK_SPEED, meleeModifier(itemKey, "laser-melee-speed", -2.4D));
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+        meta.setUnbreakable(true);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    private static AttributeModifier meleeModifier(
+            NamespacedKey itemKey, String name, double amount) {
+        return new AttributeModifier(
+                new NamespacedKey(itemKey.getNamespace(), name),
+                amount,
+                AttributeModifier.Operation.ADD_NUMBER,
+                EquipmentSlotGroup.MAINHAND);
+    }
+
+    public static boolean holdsMelee(Player player, NamespacedKey itemKey) {
+        return MELEE_TYPE.equals(type(player.getInventory().getItemInMainHand(), itemKey));
+    }
+
+    /** Ammunition and the sword weigh nothing, so carrying them moves like empty hands. */
+    public static boolean freeHands(Player player, NamespacedKey itemKey) {
+        ItemStack held = player.getInventory().getItemInMainHand();
+        ItemStack offHand = player.getInventory().getItemInOffHand();
+        String type = type(held, itemKey);
+        return (held == null
+                        || held.getType().isAir()
+                        || AMMO_TYPE.equals(type)
+                        || MELEE_TYPE.equals(type))
+                && (offHand == null || offHand.getType().isAir());
     }
 }

@@ -4,10 +4,12 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.games.laser.mechanics.LaserGunMechanics;
 import ink.ziip.championshipscore.games.laser.mechanics.LaserShotEngine;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.presentation.LaserBeam;
 import ink.ziip.championshipscore.games.laser.presentation.LaserCombatMessages;
+import ink.ziip.championshipscore.games.laser.presentation.LaserEquipmentItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserImpact;
 import ink.ziip.championshipscore.games.laser.presentation.LaserKillFeedback;
@@ -33,30 +35,19 @@ final class ShowdownCombat {
     void fireGun(Player shooter, LaserGun weapon) {
         if (weapon == null || !area.active(shooter)) return;
         UUID id = shooter.getUniqueId();
-        area.cancelReloadIfNotHolding(shooter);
-        if (area.weapons.reloading(id) && area.weapons.reloadRemaining(id, area.laserTick) == 0)
-            completeReload(shooter);
+        area.syncReload(shooter, weapon);
         boolean scopedShot = area.aiming(shooter);
-        boolean wasReloading = area.weapons.reloading(id);
         LaserWeaponState.FireResult result =
                 area.weapons.shoot(id, weapon, area.laserTick, area.active(shooter));
         if (result == LaserWeaponState.FireResult.RELOADING) {
-            if (!wasReloading) area.showReloadStarted(shooter, weapon);
-            else area.showReload(shooter, weapon);
+            area.showStatus(shooter, weapon);
             return;
         }
         if (result != LaserWeaponState.FireResult.FIRED) return;
         area.lockGunSelection(shooter);
         area.syncAmmoItem(shooter, weapon);
-        if (!wasReloading && area.weapons.reloading(id)) area.showReloadStarted(shooter, weapon);
-        else {
-            LaserGunItems.showCombatStatus(
-                    shooter,
-                    weapon,
-                    area.weapons.ammo(id, weapon),
-                    0,
-                    area.assignments.player(id).protection(area.laserTick));
-        }
+        if (area.weapons.reloading(id)) area.reloadStarted(shooter, weapon);
+        else area.showStatus(shooter, weapon);
         Set<Player> candidates = new LinkedHashSet<>();
         for (Player viewer : area.players())
             if (area.sameArena(shooter, viewer)) candidates.add(viewer);
@@ -105,10 +96,20 @@ final class ShowdownCombat {
 
                     public void damage(
                             Player player, double amount, LaserGun.HitRegion region, Vector point) {
-                        if (applyLaserHit(shooter, player, amount, weapon, region))
+                        if (applyHit(shooter, player, amount, weapon, region))
                             LaserImpact.draw(eye.getWorld(), point, viewers);
                     }
                 });
+    }
+
+    /** Sword swings deal flat damage; the vanilla attack is cancelled, so nobody is pushed. */
+    void melee(Player attacker, Player victim) {
+        if (!enemy(attacker, victim)
+                || !area.weapons.melee(attacker.getUniqueId(), area.laserTick, true)) return;
+        area.lockGunSelection(attacker);
+        if (applyHit(
+                attacker, victim, LaserWeaponState.MELEE_DAMAGE, null, LaserGun.HitRegion.BODY))
+            LaserGunMechanics.playMeleeSound(victim);
     }
 
     boolean enemy(Player attacker, Player victim) {
@@ -123,7 +124,8 @@ final class ShowdownCombat {
         area.scores.hit(attacker, region == LaserGun.HitRegion.HEAD);
     }
 
-    private boolean applyLaserHit(
+    /** {@code weapon} is null for the sword. */
+    private boolean applyHit(
             Player attacker,
             Player victim,
             double damage,
@@ -134,7 +136,10 @@ final class ShowdownCombat {
         UUID victimId = victim.getUniqueId();
         var victimState = area.assignments.player(victimId);
         if (victimState.protection(area.laserTick) > 0) return false;
-        double health = victimState.takeHit(area.laserTick, damage);
+        double health =
+                weapon == null
+                        ? victimState.takeDamage(damage)
+                        : victimState.takeHit(area.laserTick, damage);
         area.syncMovementEffects(victim, area.gun(victim.getInventory().getItemInMainHand()));
         area.lockGunSelection(victim);
         if (health > 0) {
@@ -192,7 +197,9 @@ final class ShowdownCombat {
                                 region,
                                 LaserCombatMessages.combatant(plugin, attacker.getUniqueId()),
                                 LaserCombatMessages.combatant(plugin, victimId),
-                                LaserGunItems.gunName(weapon)));
+                                weapon == null
+                                        ? LaserEquipmentItems.name(LaserGunItems.MELEE_TYPE)
+                                        : LaserGunItems.gunName(weapon)));
         if (reachedKillTarget(kills, area.getTeamScore(attackerTeam))) area.finishBout();
         return true;
     }
@@ -201,19 +208,5 @@ final class ShowdownCombat {
         return area.slot().getRunMode() == GameRunMode.DAILY
                 ? individualKills >= LaserShowdownSession.DAILY_KILL_TARGET
                 : teamKills >= 100;
-    }
-
-    void completeReload(Player player) {
-        UUID id = player.getUniqueId();
-        LaserGun gun = area.weapons.reloadGun(id);
-        if (!area.active(player)
-                || gun == null
-                || gun != area.gun(player.getInventory().getItemInMainHand())
-                || !area.weapons.completeReload(id, gun, area.laserTick)) return;
-        player.setCooldown(gun.material(), 0);
-        area.syncAmmoItem(player, gun);
-        World world = player.getWorld();
-        if (world != null)
-            world.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.28F, 1.05F);
     }
 }

@@ -1744,6 +1744,7 @@ games:
       strike: "定点爆破"
       reveal: "追踪脉冲"
       shield: "护盾"
+      melee: "近战剑"
     laser-gun-controls:
       single: "右键开火 · F 换弹"
       sniper: "左键开火 · 右键瞄准 · F 换弹"
@@ -3087,28 +3088,28 @@ games:
     gun-selection-subtitle: "<primary>选择一件武器"
     gun-selection-chosen: "<success>已装备 %gun%"
     ammo: "<highlight>%gun% <muted>• <accent>%ammo%<primary>/%magazine%"
-    reload: "<highlight>%gun% <muted>• <primary>正在换弹"
-    ammo-item: "<highlight>弹药"
+    reload: "<highlight>%gun% <muted>• <primary>换弹中 <accent>%seconds% <primary>秒"
+    ammo-item: "<highlight>剩余子弹"
+    ammo-empty-item: "<accent>弹匣已空"
     gun-magazine: "<muted>弹匣 %magazine% 发 • 换弹 %seconds% 秒"
     gun-fire-rate: "<muted>射速 %rate% 发/秒"
     gun-selected: "<success>✓ 当前装备"
     guns:
       sniper:
-        name: "<highlight>莽侠 • 狙击枪"
+        name: "<highlight>狙击枪"
         description: "<primary>精准点射 • 爆头致命，开镜更稳"
       rifle:
-        name: "<accent>戍卫 • 步枪"
+        name: "<accent>步枪"
         description: "<primary>中距精准点射 • 20格内身体三枪击倒"
       smg:
-        name: "<muted>骇灵 • 冲锋枪"
+        name: "<muted>冲锋枪"
         description: "<primary>近距连射 • 轻装快速推进"
       machine:
-        name: "<muted>战神 • 机枪"
+        name: "<muted>机枪"
         description: "<primary>大弹匣压制 • 蹲伏射击更稳"
       shotgun:
-        name: "<info>判官 • 霰弹枪"
+        name: "<info>霰弹枪"
         description: "<primary>近距霰弹 • 贴身一两枪击倒"
-    reload-cancelled: "<accent>换弹已中断"
     strike-cooldown: "<accent>定点爆破冷却中，请稍候"
     strike-no-target: "<accent>没有可攻击的敌人"
     strike-launched: "<highlight>定点爆破已锁定 %arg1% 名敌人"

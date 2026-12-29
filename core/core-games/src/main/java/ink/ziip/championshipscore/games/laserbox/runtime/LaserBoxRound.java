@@ -126,8 +126,15 @@ final class LaserBoxRound {
         return weapons.burstShot(player);
     }
 
-    boolean completeReload(UUID player, LaserGun gun) {
-        return ready(player) && weapons.completeReload(player, gun, tick);
+    LaserWeaponState.ReloadChange hold(UUID player, LaserGun held) {
+        return weapons.hold(player, held, tick, ready(player));
+    }
+
+    /** A sword hit commits the player to this life's gun, exactly as a shot does. */
+    boolean melee(UUID player) {
+        boolean landed = weapons.melee(player, tick, ready(player));
+        if (landed) lockSelection(player);
+        return landed;
     }
 
     boolean requestReload(UUID player, LaserGun gun) {
@@ -140,10 +147,6 @@ final class LaserBoxRound {
 
     LaserGun reloadGun(UUID player) {
         return weapons.reloadGun(player);
-    }
-
-    LaserGun cancelReload(UUID player) {
-        return weapons.cancelReload(player);
     }
 
     int reloadRemaining(UUID player) {
@@ -268,5 +271,10 @@ final class LaserBoxRound {
 
     void practiceGun(UUID player, LaserGun gun) {
         weapons.equip(player, gun);
+    }
+
+    /** The gun being tried out in the lesson; picking up another one starts a full magazine. */
+    LaserGun practicing(UUID player) {
+        return weapons.equipped(player);
     }
 }

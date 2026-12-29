@@ -16,7 +16,6 @@ import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.presentation.LaserCombatMessages;
-import ink.ziip.championshipscore.games.laser.presentation.LaserGunItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunMenu;
 import ink.ziip.championshipscore.games.laser.presentation.LaserNameTags;
 import ink.ziip.championshipscore.games.laser.runtime.LaserChoices;
@@ -312,14 +311,16 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         if (!active(player)) return;
         LaserGun gun = loadout.gun(player.getInventory().getItemInMainHand());
         if (gun == null) return;
-        if (round.reloading(player.getUniqueId())) {
-            combat.startReload(player, gun);
-            return;
-        }
-        if (round.requestReload(player.getUniqueId(), gun)) {
-            combat.playReloadStartSound(player);
-            combat.startReload(player, gun);
-        }
+        combat.syncReload(player, gun);
+        if (round.requestReload(player.getUniqueId(), gun)) combat.reloadStarted(player, gun);
+        else combat.showStatus(player, gun);
+    }
+
+    /** The slot-three sword; false leaves the swing to the guns. */
+    boolean melee(Player attacker, Entity target) {
+        if (!loadout.holdsMelee(attacker)) return false;
+        if (target instanceof Player victim) combat.melee(attacker, victim);
+        return true;
     }
 
     private void fireHeldRightClick(Player player) {
@@ -446,7 +447,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5F, 0.8F);
             return;
         }
-        if (!Set.of("grenade", "strike", "reveal").contains(type)) return;
+        if (!loadout.consumable(type)) return;
         switch (type) {
             case "grenade" -> {
                 held.setAmount(held.getAmount() - 1);
@@ -511,30 +512,21 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         }
     }
 
-    private void playReloadCompleteSound(Player player) {
-        World world = player.getWorld();
-        if (world != null)
-            world.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.28F, 1.05F);
-    }
-
     /** Called from the hotbar event before Bukkit applies the new selected slot. */
     void heldItemChanged(Player player, int newSlot) {
         if (round == null) return;
         UUID id = player.getUniqueId();
-        if (isIntroductionCombat() && active(player)) {
-            var gun = loadout.gun(player.getInventory().getItem(newSlot));
-            if (gun != null) {
-                round.practiceGun(id, gun);
-                loadout.syncAmmoItem(player, gun);
-            }
-        }
-        LaserGun reloadingGun = round.reloadGun(id);
-        if (reloadingGun == null) return;
-        ItemStack next = player.getInventory().getItem(newSlot);
-        if (reloadingGun != loadout.gun(next)) {
-            round.cancelReload(id);
-            player.setCooldown(reloadingGun.material(), 0);
-        }
+        LaserGun next = loadout.gun(player.getInventory().getItem(newSlot));
+        boolean another =
+                next != null
+                        && isIntroductionCombat()
+                        && active(player)
+                        && next != round.practicing(id);
+        // Another practice gun arrives full, so the old reload only has to stop.
+        combat.syncReload(player, another ? null : next);
+        if (!another) return;
+        round.practiceGun(id, next);
+        loadout.syncAmmoItem(player, next);
     }
 
     void landed(Entity projectile) {
@@ -672,33 +664,22 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         if (!isGameplayParticipant(player)) return true;
         round.stance().sample(player, round.tick());
         loadout.syncGunSelection(player);
-        combat.cancelReloadIfNotHolding(player);
+        LaserGun gun = loadout.gun(player.getInventory().getItemInMainHand());
+        combat.syncReload(player, gun);
         loadout.syncAiming(player);
         fireHeldRightClick(player);
 
         if (teaching ? !isIntroductionCombat() : !live()) return false;
-        LaserGun gun = loadout.gun(player.getInventory().getItemInMainHand());
-        LaserGun reloadingGun = round.reloadGun(id);
-        if (reloadingGun != null && reloadingGun == gun && round.completeReload(id, gun)) {
-            player.setCooldown(reloadingGun.material(), 0);
-            loadout.syncAmmoItem(player, reloadingGun);
-            playReloadCompleteSound(player);
-        } else if (reloadingGun != null && reloadingGun == gun && round.tick() % 10 == 0)
-            combat.startReload(player, reloadingGun);
         syncChestplate(player);
         loadout.syncMovementSpeed(player);
         if (teaching) {
+            if (round.reloading(id) && round.tick() % 10 == 0) combat.showStatus(player, gun);
             if (!introductionRun.contains(player) && !round.respawning(id))
                 combat.hit(player, null, !right(id), true, false);
             return isIntroductionCombat();
         }
         if (active(player) && round.tick() % 10 == 0 && !pickupHints.refresh(player, round.tick()))
-            LaserGunItems.showCombatStatus(
-                    player,
-                    gun,
-                    gun == null ? 0 : round.ammo(id, gun),
-                    round.reloadRemaining(id),
-                    round.protectionRemaining(id));
+            combat.showStatus(player, gun);
         return true;
     }
 

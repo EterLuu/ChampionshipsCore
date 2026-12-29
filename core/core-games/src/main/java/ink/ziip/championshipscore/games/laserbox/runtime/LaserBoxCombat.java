@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.games.laser.mechanics.LaserGunMechanics;
 import ink.ziip.championshipscore.games.laser.mechanics.LaserShotEngine;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.presentation.LaserBeam;
@@ -14,6 +15,7 @@ import ink.ziip.championshipscore.games.laser.presentation.LaserEquipmentItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserImpact;
 import ink.ziip.championshipscore.games.laser.presentation.LaserKillFeedback;
+import ink.ziip.championshipscore.games.laser.presentation.LaserReloadFeedback;
 import ink.ziip.championshipscore.games.laser.runtime.LaserWeaponState;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 
@@ -37,66 +39,67 @@ final class LaserBoxCombat {
     void fireGun(Player player, LaserGun gun) {
         if (area.round == null || gun == null || !area.active(player)) return;
         UUID id = player.getUniqueId();
-        cancelReloadIfNotHolding(player);
-        boolean wasReloading = area.round.reloading(id);
+        syncReload(player, gun);
         LaserWeaponState.FireResult result = area.round.shoot(id, gun);
         if (result == LaserWeaponState.FireResult.FIRED) {
             fire(player, gun, id, area.right(id), true);
             area.loadout.syncAmmoItem(player, gun);
             area.loadout.syncGunSelection(player);
-            showAmmo(player, gun);
-            if (!wasReloading && area.round.reloading(id)) playReloadStartSound(player);
-        } else if (result == LaserWeaponState.FireResult.RELOADING) {
-            if (!wasReloading) playReloadStartSound(player);
-            startReload(player, gun);
-        }
+            if (area.round.reloading(id)) reloadStarted(player, gun);
+            else showStatus(player, gun);
+        } else if (result == LaserWeaponState.FireResult.RELOADING) showStatus(player, gun);
     }
 
-    void playReloadStartSound(Player player) {
-        area.loadout.endAiming(player);
-        World world = player.getWorld();
-        if (world != null)
-            world.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_START, 0.85F, 0.9F);
+    /** Sword swings deal flat damage; the vanilla attack is cancelled, so nobody is pushed. */
+    void melee(Player attacker, Player victim) {
+        if (area.round == null || !area.active(attacker) || !area.active(victim)) return;
+        UUID id = attacker.getUniqueId();
+        boolean onRight = area.right(id);
+        if (area.right(victim.getUniqueId()) == onRight || !area.round.melee(id)) return;
+        area.loadout.syncGunSelection(attacker);
+        if (hit(
+                victim,
+                id,
+                onRight,
+                false,
+                false,
+                LaserWeaponState.MELEE_DAMAGE,
+                LaserEquipmentItems.name(LaserGunItems.MELEE_TYPE),
+                LaserGun.HitRegion.BODY,
+                false)) LaserGunMechanics.playMeleeSound(victim);
     }
 
-    void startReload(Player player, LaserGun gun) {
-        area.loadout.endAiming(player);
-        int remaining = area.round.reloadRemaining(player.getUniqueId());
-        player.setCooldown(gun.material(), remaining);
-        LaserGunItems.showCombatStatus(
-                player,
-                gun,
-                area.round.ammo(player.getUniqueId(), gun),
-                remaining,
-                area.round.protectionRemaining(player.getUniqueId()));
-    }
-
-    /** Reloads are interrupted as soon as the reloading gun leaves the player's main hand. */
-    void cancelReloadIfNotHolding(Player player) {
+    /** Keeps the reload in step with the gun in hand; {@code held} is null for anything else. */
+    void syncReload(Player player, LaserGun held) {
         if (area.round == null) return;
         UUID id = player.getUniqueId();
-        LaserGun reloadingGun = area.round.reloadGun(id);
-        if (reloadingGun == null
-                || reloadingGun == area.loadout.gun(player.getInventory().getItemInMainHand()))
-            return;
-        area.round.cancelReload(id);
-        player.setCooldown(reloadingGun.material(), 0);
-        CoreMessages.sendActionBar(
-                player, MessageConfig.codeText("games.LaserBox.reload-cancelled"));
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.45F, 0.75F);
+        LaserGun reloading = area.round.reloadGun(id);
+        switch (area.round.hold(id, held)) {
+            case STARTED -> reloadStarted(player, held);
+            case STOPPED -> LaserReloadFeedback.stopped(player, reloading);
+            case COMPLETED -> {
+                LaserReloadFeedback.completed(player, held);
+                area.loadout.syncAmmoItem(player, held);
+                showStatus(player, held);
+            }
+            case NONE -> {}
+        }
     }
 
-    private void showAmmo(Player player, LaserGun gun) {
-        if (area.round.reloading(player.getUniqueId())) {
-            startReload(player, gun);
-            return;
-        }
+    void reloadStarted(Player player, LaserGun gun) {
+        area.loadout.endAiming(player);
+        LaserReloadFeedback.started(player, gun, area.round.reloadRemaining(player.getUniqueId()));
+        showStatus(player, gun);
+    }
+
+    void showStatus(Player player, LaserGun gun) {
+        UUID id = player.getUniqueId();
         LaserGunItems.showCombatStatus(
                 player,
                 gun,
-                area.round.ammo(player.getUniqueId(), gun),
-                0,
-                area.round.protectionRemaining(player.getUniqueId()));
+                gun == null ? 0 : area.round.ammo(id, gun),
+                area.round.reloadRemaining(id),
+                area.round.protectionRemaining(id));
     }
 
     private void fire(
@@ -168,15 +171,23 @@ final class LaserBoxCombat {
                                                                 LaserGun.HitRegion.BODY,
                                                                 location.distance(
                                                                         p.getEyeLocation())),
-                                                        gun,
+                                                        LaserGunItems.gunName(gun),
                                                         LaserGun.HitRegion.BODY,
                                                         false));
                     }
 
                     public void damage(
                             Player player, double amount, LaserGun.HitRegion region, Vector point) {
-                        if (hit(player, owner, onRight, false, false, amount, gun, region, true))
-                            LaserImpact.draw(shotEye.getWorld(), point, viewers);
+                        if (hit(
+                                player,
+                                owner,
+                                onRight,
+                                false,
+                                false,
+                                amount,
+                                LaserGunItems.gunName(gun),
+                                region,
+                                true)) LaserImpact.draw(shotEye.getWorld(), point, viewers);
                     }
                 });
     }
@@ -197,7 +208,7 @@ final class LaserBoxCombat {
             boolean gas,
             boolean strike,
             double amount,
-            LaserGun weapon,
+            String weapon,
             LaserGun.HitRegion hitRegion,
             boolean bullet) {
         boolean introduction = area.isIntroductionCombat();
@@ -261,15 +272,9 @@ final class LaserBoxCombat {
                     victim, teamColor(area.right(killer)), hitRegion == LaserGun.HitRegion.HEAD);
         }
         if (!introduction) {
-            for (ItemStack stack : victim.getInventory().getContents()) {
-                String kind = area.loadout.type(stack);
-                if (kind != null
-                        && !kind.equals("ammo")
-                        && !area.loadout.selector(kind)
-                        && stack.getType() != Material.SPECTRAL_ARROW
-                        && area.loadout.gun(stack) == null)
+            for (ItemStack stack : victim.getInventory().getContents())
+                if (area.loadout.consumable(area.loadout.type(stack)))
                     area.supplies.drop(victim.getLocation(), stack.clone());
-            }
         }
         area.pickupHints.clear(id);
         victim.getInventory().clear();
@@ -298,7 +303,7 @@ final class LaserBoxCombat {
                                 : owner == null
                                         ? MessageConfig.logText("logs.games.LaserBox.session.venue")
                                         : LaserBoxMessages.LASER_BOX_SPECIAL_ATTACK_NAME
-                        : LaserGunItems.gunName(weapon);
+                        : weapon;
         String attackerName =
                 owner == null
                         ? MessageConfig.logText("logs.games.LaserBox.session.venue")

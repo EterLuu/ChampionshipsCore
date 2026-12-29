@@ -113,7 +113,7 @@ GAME_SECTIONS = {
         "map-editor.menus.step-list.games": set(),
         "games": set(),
         "buttons.daily-record.states": set(),
-        "laser.equipment": {"guns", "ammo"},
+        "laser.equipment": {"guns", "ammo", "melee"},
         "daily.menus.game-selection-screen.items.games": set(),
         "voting.menus.ballot.items.games": set(),
         "spectator.styles.games": set(),

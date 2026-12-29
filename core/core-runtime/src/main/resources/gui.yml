@@ -2538,7 +2538,8 @@ laser:
       smg: { use: laser-gun, material: IRON_SPEAR }
       machine: { use: laser-gun, material: STONE_SPEAR }
       shotgun: { use: laser-gun, material: DIAMOND_AXE }
-    ammo: { material: SPECTRAL_ARROW, title: "%name%", lore: [], glint: false }
+    ammo: { title: "%name%", lore: [], glint: false }
+    melee: { title: "<info>%name%", lore: ["<highlight>左键攻击", "<muted>两剑击倒，只造成伤害，不会击退"], glint: false }
     LaserBox:
       gun-selector: { material: COMPASS, title: "<info>%name%", lore: ["<highlight>右键使用", "<muted>出生后8秒内可换枪，开火或受伤立即锁定"], glint: false }
       grenade: { material: SLIME_BALL, title: "<info>%name%", lore: ["<highlight>右键使用", "<muted>生成烟幕"], glint: false }

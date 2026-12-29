@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
 import io.papermc.paper.event.entity.EntityLungeEvent;
 import io.papermc.paper.event.player.PlayerArmSwingEvent;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -22,6 +23,7 @@ record LaserBoxEvents(LaserBoxSession session) {
     void open(EventScope events) {
         events.on(PlayerInteractEvent.class, EventPriority.HIGHEST, false, this::interact);
         events.on(EntityDamageEvent.class, EventPriority.HIGHEST, false, this::damage);
+        events.on(PrePlayerAttackEntityEvent.class, EventPriority.HIGHEST, false, this::melee);
         events.on(EntityDamageByEntityEvent.class, EventPriority.HIGHEST, false, this::attack);
         events.on(EntityPickupItemEvent.class, EventPriority.HIGHEST, false, this::pickup);
         events.on(PlayerDropItemEvent.class, EventPriority.NORMAL, false, this::drop);
@@ -147,6 +149,12 @@ record LaserBoxEvents(LaserBoxSession session) {
     private void damage(EntityDamageEvent event) {
         if (event.getEntity() instanceof Player p && participant(p)
                 || session.owns(event.getEntity())) event.setCancelled(true);
+    }
+
+    /** Cancelled before vanilla resolves the swing: no knockback, sweep or attacker slowdown. */
+    private void melee(PrePlayerAttackEntityEvent event) {
+        if (participant(event.getPlayer()) && session.melee(event.getPlayer(), event.getAttacked()))
+            event.setCancelled(true);
     }
 
     private void attack(EntityDamageByEntityEvent event) {

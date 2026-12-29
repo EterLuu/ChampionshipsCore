@@ -487,7 +487,7 @@ class GuiConfigParsingTest {
         var rows = new ArrayList<Arguments>();
         rows.add(row("bundled gui", values()));
 
-        // Weapon materials are gameplay constraints; menu icons, ammunition and grenades are not.
+        // Gun materials are gameplay constraints; menu icons, ammunition and grenades are not.
         var cosmetic = new ArrayList<Object>();
         for (LaserEquipment gun : LaserEquipment.values()) {
             String path = "laser.equipment.guns." + gun.id();
@@ -510,16 +510,12 @@ class GuiConfigParsingTest {
                             "laser.menus.gun-selection.items.guns." + gun.id() + ".material",
                             "DIAMOND"));
         }
+        // Installed files still name the retired arrow; the game no longer reads that material.
         var arrow = new ArrayList<>(cosmetic);
-        arrow.addAll(List.of("laser.equipment.ammo.material", "ARROW"));
-        rows.add(row("ammunition must stay an arrow", values(arrow.toArray()), "ammunition"));
+        arrow.addAll(List.of("laser.equipment.ammo.material", "SPECTRAL_ARROW"));
+        rows.add(row("retired ammunition material", values(arrow.toArray())));
         var utility = new ArrayList<>(cosmetic);
-        utility.addAll(
-                List.of(
-                        "laser.equipment.ammo.material",
-                        "SPECTRAL_ARROW",
-                        "laser.equipment.LaserBox.grenade.material",
-                        "EMERALD"));
+        utility.addAll(List.of("laser.equipment.LaserBox.grenade.material", "EMERALD"));
         rows.add(row("cosmetic and utility materials", values(utility.toArray())));
 
         // Team empty overlays cannot cover controls; every list accepts centred layouts.

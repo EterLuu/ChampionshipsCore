@@ -75,6 +75,9 @@ public final class LaserBoxMessages {
     @ConfigOption(path = "games.LaserBox.ammo-item", nullable = true)
     public static String LASER_BOX_AMMO_ITEM;
 
+    @ConfigOption(path = "games.LaserBox.ammo-empty-item", nullable = true)
+    public static String LASER_BOX_AMMO_EMPTY_ITEM;
+
     @ConfigOption(path = "games.LaserBox.gun-magazine", nullable = true)
     public static String LASER_BOX_GUN_MAGAZINE;
 

@@ -39,7 +39,7 @@
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
 | 3.1 | [命令参考](03-reference/01-commands.md) | 权限、队伍、管理、[Map Studio](03-reference/01-commands.md#map-studio) 与赛事命令 |
-| 3.2 | [Laser 枪械接入](03-reference/02-laser-weapons.md) | 枪械数值分段、[移动与跳跃散布](03-reference/02-laser-weapons.md#生命周期与换弹)、[爆头判定](03-reference/02-laser-weapons.md#命中反馈与轨迹)、[敌我识别](03-reference/02-laser-weapons.md#敌我识别)、连射与选枪菜单 |
+| 3.2 | [Laser 枪械接入](03-reference/02-laser-weapons.md) | 枪械数值分段、[移动与跳跃散布](03-reference/02-laser-weapons.md#生命周期)、[快捷栏与近战](03-reference/02-laser-weapons.md#快捷栏与近战)、[换弹规则](03-reference/02-laser-weapons.md#换弹规则)、[爆头判定](03-reference/02-laser-weapons.md#命中反馈与轨迹)、[敌我识别](03-reference/02-laser-weapons.md#敌我识别)、连射与选枪菜单 |
 | 3.3 | [认证同步协议](03-reference/03-auth-bridge-protocol.md) | HMAC、账号事件、ACK 与控制任务 |
 
 ## 4. 开发与契约（04-development）

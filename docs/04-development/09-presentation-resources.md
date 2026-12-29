@@ -129,7 +129,7 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 | BuildMart 材料牌 | `MaterialDisplayFormat` 读取 `presentation.material-display` 的 `columns`、`style`、`entry`、`separator`。按正整数列数换行，`%material%` 插入翻译组件，`%count%` 取机制统计 |
 | 拾取物 | `GamePickup` 统一静止或旋转展示。场地拥有资格、奖励、冷却及回收。持有说明由 `games.common.game-pickup.held-name` 组合 |
 | 霜冻道具 | `FrostbiteItemPresentation` 读取 `games.FrostbiteShowdown` 的名称、描述与多行说明，保留材质、PDC、不可破坏属性和独立 UUID |
-| 激光玩法菜单与物品 | `LaserGunMenu` 渲染 `laser.menus.gun-selection`，按实际槽位分页。`LaserEquipmentItems` 使用 `laser.equipment` 和 `buttons.laser-gun`。菜单外观独立覆盖，机制绑定的材质须通过校验。异步回调绑定本轮、角色和当前生命 |
+| 激光玩法菜单与物品 | `LaserGunMenu` 渲染 `laser.menus.gun-selection`，按实际槽位分页。`LaserEquipmentItems` 使用 `laser.equipment` 和 `buttons.laser-gun`。菜单外观独立覆盖，枪械材质须通过校验，子弹与近战剑的材质固定在 `LaserGunItems`。异步回调绑定本轮、角色和当前生命 |
 
 ### 追踪实体与资料分离
 

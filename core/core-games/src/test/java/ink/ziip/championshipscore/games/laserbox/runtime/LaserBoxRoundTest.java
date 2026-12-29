@@ -275,7 +275,8 @@ class LaserBoxRoundTest {
             assertEquals(
                     LaserWeaponState.FireResult.NOT_READY, round.shoot(player, LaserGun.RIFLE));
             for (int tick = 0; tick < 80; tick++) round.advance();
-            assertFalse(round.completeReload(player, LaserGun.RIFLE));
+            assertEquals(LaserWeaponState.ReloadChange.NONE, round.hold(player, LaserGun.RIFLE));
+            assertFalse(round.melee(player));
             assertTrue(round.respawn(player));
             assertEquals(LaserWeaponState.FireResult.FIRED, round.shoot(player, LaserGun.RIFLE));
             assertEquals(0, round.burstShot(player));
@@ -336,7 +337,8 @@ class LaserBoxRoundTest {
             assertTrue(round.reloading(player));
             assertFalse(round.requestReload(player, LaserGun.RIFLE));
             for (int tick = 0; tick < LaserGun.RIFLE.reloadTicks(); tick++) round.advance();
-            assertTrue(round.completeReload(player, LaserGun.RIFLE));
+            assertEquals(
+                    LaserWeaponState.ReloadChange.COMPLETED, round.hold(player, LaserGun.RIFLE));
             assertEquals(LaserGun.RIFLE.magazine(), round.ammo(player, LaserGun.RIFLE));
         }
 
@@ -348,10 +350,10 @@ class LaserBoxRoundTest {
             assertEquals(LaserWeaponState.FireResult.FIRED, round.shoot(player, LaserGun.RIFLE));
             assertTrue(round.requestReload(player, LaserGun.RIFLE));
             assertEquals(LaserGun.RIFLE, round.reloadGun(player));
-            assertEquals(LaserGun.RIFLE, round.cancelReload(player));
+            assertEquals(LaserWeaponState.ReloadChange.STOPPED, round.hold(player, null));
 
             for (int tick = 0; tick < LaserGun.RIFLE.reloadTicks(); tick++) round.advance();
-            assertFalse(round.completeReload(player, LaserGun.RIFLE));
+            assertEquals(LaserWeaponState.ReloadChange.NONE, round.hold(player, LaserGun.RIFLE));
             assertEquals(LaserGun.RIFLE.magazine() - 1, round.ammo(player, LaserGun.RIFLE));
         }
 
@@ -364,9 +366,19 @@ class LaserBoxRoundTest {
             assertTrue(round.requestReload(player, LaserGun.RIFLE));
             for (int tick = 0; tick < LaserGun.RIFLE.reloadTicks(); tick++) round.advance();
 
-            assertFalse(round.completeReload(player, LaserGun.SMG));
-            assertEquals(LaserGun.RIFLE, round.reloadGun(player));
+            assertEquals(LaserWeaponState.ReloadChange.STOPPED, round.hold(player, LaserGun.SMG));
+            assertNull(round.reloadGun(player));
             assertEquals(LaserGun.RIFLE.magazine() - 1, round.ammo(player, LaserGun.RIFLE));
+        }
+
+        @Test
+        void aSwordHitCommitsTheGunChoiceForThisLife() {
+            LaserBoxRound round = new LaserBoxRound();
+            UUID player = UUID.randomUUID();
+            round.beginLife(player);
+            assertFalse(round.selection(player).locked());
+            assertTrue(round.melee(player));
+            assertTrue(round.selection(player).locked());
         }
 
         @Test

@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /** Configurable text used by inventory menus, hotbar controls and map-preparation screens. */
@@ -270,6 +271,9 @@ public final class GuiConfig extends BaseConfigurationFile {
         return errors;
     }
 
+    /** Items every laser game hands out; the other sections belong to one game each. */
+    private static final Set<String> SHARED_LASER_EQUIPMENT = Set.of("guns", "ammo", "melee");
+
     private static void validateGameSections(List<String> errors, YamlConfiguration document) {
         var roots = new HashSet<>(GAME_CARDS.keySet());
         roots.addAll(
@@ -286,7 +290,7 @@ public final class GuiConfig extends BaseConfigurationFile {
                 continue;
             }
             for (String key : sectionKeys(document, root)) {
-                if (root.equals("laser.equipment") && (key.equals("guns") || key.equals("ammo")))
+                if (root.equals("laser.equipment") && SHARED_LASER_EQUIPMENT.contains(key))
                     continue;
                 String path = root + "." + key;
                 var game = GameTypeEnum.fromCommand(key);
@@ -328,10 +332,6 @@ public final class GuiConfig extends BaseConfigurationFile {
                     errors.add(path + " must keep " + gun.material() + " for weapon mechanics");
             }
         }
-        String ammo = "laser.equipment.ammo";
-        if (document.isConfigurationSection(ammo)
-                && !itemTemplate(document, ammo, null).material().equals("SPECTRAL_ARROW"))
-            errors.add(ammo + " must keep SPECTRAL_ARROW for ammunition mechanics");
     }
 
     private static void validateSlots(

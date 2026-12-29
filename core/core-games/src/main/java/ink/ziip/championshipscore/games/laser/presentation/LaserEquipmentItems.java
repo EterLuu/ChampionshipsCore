@@ -55,6 +55,7 @@ public final class LaserEquipmentItems {
                     case "strike" -> "games.common.laser-equipment.strike";
                     case "reveal" -> "games.common.laser-equipment.reveal";
                     case "shield" -> "games.common.laser-equipment.shield";
+                    case LaserGunItems.MELEE_TYPE -> "games.common.laser-equipment.melee";
                     default ->
                             throw new IllegalArgumentException("Unknown laser equipment: " + type);
                 });
