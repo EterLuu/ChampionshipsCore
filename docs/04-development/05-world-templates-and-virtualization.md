@@ -44,7 +44,7 @@ world:
 
 ## 地图配置结构与模板局部坐标
 
-本地模板使用 `<game_slug>/map.yml` v2，按需声明 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`（仅 TGTTOS 使用 `countdown-block-disappearance`）。展示资源归 `config/message.yml`、`config/gui.yml` 和 `config/rules.yml`，不写进地图快照。
+本地模板使用 `<game_slug>/map.yml`，按需声明 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`（仅 TGTTOS 使用 `countdown-block-disappearance`）。展示资源归 `config/message.yml`、`config/gui.yml` 和 `config/rules.yml`，不写进地图快照。
 
 所有模板草稿、发布版、激流教学点和 BuildMart 材料清单均保存局部坐标（`{x, y, z, yaw, pitch}` 或 `{x, y, z}`，位置 4 位小数、角度 2 位），严禁写世界名或网格偏移。`BaseGameConfig.runtimeView(world, dx, dz)` 在挂载时绑定目标世界并平移一次 X/Z；编辑沙盒用 `bindActiveRuntimeWorld` 零偏移绑定临时世界。`config.yml` 的 `lobby.location` 是唯一包含 `world` 字段的配置位置，`LobbyReturnLocations` 独立保存玩家 PDC 返回点。
 
@@ -99,4 +99,4 @@ Bingo 和速通猎人在本地（`ManagedWorldService`）和远程 `worker`（`M
 
 ## 模板规范化与蓝图缓存
 
-`TemplateConfigNormalizer` 以 v2 为基线在内存中校验和规范化发布版配置。匹配赛建蓝图源文件存放在 `games/buildmart/blueprints/*.yml`，编译缓存存放在 `state/cache/buildmart-blueprints/*.ccbp`（`BinaryBlueprintCodec` 使用 `CCBP001` 头部 + GZIP 压缩的方块调色板与 ZigZag/VarInt 相对坐标）。`BuildMartBlueprint` 优先加载不早于 YAML 的 `.ccbp` 缓存，同时兼容独立二进制蓝图文件。
+`TemplateConfigNormalizer` 在内存中校验和规范化发布版配置。匹配赛建蓝图源文件存放在 `games/buildmart/blueprints/*.yml`，编译缓存存放在 `state/cache/buildmart-blueprints/*.ccbp`（`BinaryBlueprintCodec` 使用 `CCBP001` 头部 + GZIP 压缩的方块调色板与 ZigZag/VarInt 相对坐标）。`BuildMartBlueprint` 优先加载不早于 YAML 的 `.ccbp` 缓存，同时兼容独立二进制蓝图文件。

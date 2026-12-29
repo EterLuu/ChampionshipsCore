@@ -4,7 +4,7 @@
 
 ## 游戏接入表
 
-23 项游戏在 `config/games.yml` v2 和 `config/rules.yml` v2 的 `games` 下统一使用 `GameTypeEnum.configurationName()` 的 PascalCase 名称，命令使用 `commandName()`，模板目录由 `MapTemplateId.gameDirectory` 决定，中文显示名见 [游戏指南](../02-games/01-games.md)。
+23 项游戏在 `config/games.yml` 和 `config/rules.yml` 的 `games` 下统一使用 `GameTypeEnum.configurationName()` 的 PascalCase 名称，命令使用 `commandName()`，模板目录由 `MapTemplateId.gameDirectory` 决定，中文显示名见 [游戏指南](../02-games/01-games.md)。
 
 | 枚举 | 命令 | 启动类型 | 内部分区 | 正式轮次 | DAILY 适配器 | 主要入口与注意事项 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -67,7 +67,7 @@
 ## 新增游戏的完整步骤
 
 1. **定义枚举与模块**：在 `GameTypeEnum` 注册新项（确定命令名、配置名和拓扑类型），在 `GameModule` 添加类型化构造项；如果是决赛接入 `FinaleGameRegistry`，双队并发接入 `GameStartRules` 的 `PAIRED_COPIES`。
-2. **创建地图定义与包结构**：在 `core/core-games/src/main/resources/` 添加 `<game_slug>/map.yml` v2，按 `games/<game>/` 根 Manager + `config/`、`runtime/`、`mechanics/`、`geometry/`、`model/`、`presentation/` 拆包，接入 `PrepareFlowDefinition` 与 Map Studio 四页检查器。
+2. **创建地图定义与包结构**：在 `core/core-games/src/main/resources/` 添加 `<game_slug>/map.yml`，按 `games/<game>/` 根 Manager + `config/`、`runtime/`、`mechanics/`、`geometry/`、`model/`、`presentation/` 拆包，接入 `PrepareFlowDefinition` 与 Map Studio 四页检查器。
 3. **接入开局、生命周期与能力接口**：复用 `GameStartArguments`、`GameStartRules`、`GameAdmission`；按需实现 `spi/game/` 下的 `MatchDriver`、`SubArenaCapable`、`CustomAdmissionRules`、`FinaleGameAdapter`、`SidebarContributor`、`SpectateMenuDescriptor`、`LocatorBarProvider`、`InteractiveArenaListener`。
 4. **完善配置、展示、文档与测试**：补齐 `games.yml`、`rules.yml`、`scoreboards.yml`、`message.yml`（含 `catalog.games.<PascalCase>`）和 `gui.yml`；更新 [游戏指南](../02-games/01-games.md)、本页两张表、[逐游戏重连表](11-engineering-constraints-and-standards.md#逐游戏重连表) 以及 [无人测试能力边界](../06-unattended-testing/03-game-test-progress.md)，最后跑通 [开发检查](../../scripts/README.md#开发检查) 和启动验证。
 
@@ -204,7 +204,7 @@ public final class ExampleSidebar {
 
 ## 游戏介绍的统一格式
 
-`config/rules.yml` v2 由 `titles`（每标题 1–10 码点）、`schedule`（含 `border` 与 `next-round-soon`）和 `games.<PascalCase>` 组成。每个游戏写 `goal`、`play`、`score`、`tips`（每节 1–4 行纯文本，单行 1–30 码点，不写颜色码或装饰线），加上各含至少一个 `<accent>` 的 `announcement.introduction` 和 `announcement.points`：
+`config/rules.yml` 由 `titles`（每标题 1–10 码点）、`schedule`（含 `border` 与 `next-round-soon`）和 `games.<PascalCase>` 组成。每个游戏写 `goal`、`play`、`score`、`tips`（每节 1–4 行纯文本，单行 1–30 码点，不写颜色码或装饰线），加上各含至少一个 `<accent>` 的 `announcement.introduction` 和 `announcement.points`：
 
 ```yaml
 dont-edit-this:

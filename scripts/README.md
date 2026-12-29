@@ -7,7 +7,7 @@
 | 脚本 | 作用 | 运行依赖 |
 | --- | --- | --- |
 | `format-java.sh` | 使用 Google Java Format 1.33.0（AOSP 四空格）格式化或检查全部 Maven Java 源码 | Bash、Git、ripgrep、curl、JDK 25、Python 3.11+ |
-| `check-source-layout.py` | 校验两级 Maven 模块依赖方向、包归属（`DOMAIN_ROOTS`）、测试目录、生产 Java 零汉字、禁用单例与退役类型、禁止会话直接调 Bukkit 任务、YAML v2 规范，并禁止仓库根残留 `target/`、`logs/`、`paper.pid` 或 ZIP 文件 | Python 3.11+、PyYAML 6.0.2 |
+| `check-source-layout.py` | 校验两级 Maven 模块依赖方向、包归属（`DOMAIN_ROOTS`）、测试目录、生产 Java 零汉字、禁用单例与退役类型、禁止会话直接调 Bukkit 任务、受管 YAML 规范，并禁止仓库根残留 `target/`、`logs/`、`paper.pid` 或 ZIP 文件 | Python 3.11+、PyYAML 6.0.2 |
 | `check-docs.py` | 校验全仓 Markdown 的索引覆盖、相对链接、标题锚点、表格列数、仓库路径、Java/JS 类型、配置键、退役写法以及游戏三张核心表 | Python 3.11+ 标准库 |
 | `check-spectator-contract.py` | 检查旁观模式常量归属和玩家直接显隐调用（`--strict` 发现违规返回非零） | Python 3.11+ 标准库 |
 | [world-reset-loop.sh](world-reset-loop.sh) | `worker` Folia 监督启动脚本：子进程退出后每槽保留最新完整空闲代并清理多余受管维度与遗留 Chunky 任务，仅在收到监督重启标记且全服空闲时拉起新进程，兼容旧版硬链接交接，详见 [世界重置接入](../world/world-worker/README.md#世界重置接入) | Linux、Bash、支持 `mv -nT` 的 coreutils 与硬链接文件系统 |
@@ -39,7 +39,7 @@ git diff --check
 | --- | --- |
 | Java 格式 | 去掉 `--check` 即可原地自动格式化（会自动下载并校验 SHA-256 缓存 GJF） |
 | 源码布局与生产 Java | 运行时只能通过 SPI 调具体游戏；移动类同步迁测试；文案放 YAML，任务归 `PhaseGraph`/`RoundTasks`；退役类型列表见 [check-source-layout.py](check-source-layout.py) |
-| YAML 结构 | 基于 PyYAML 6.0.2 节点树保留重复键与行号，对照 [配置参考](../docs/03-operations/01-configuration-reference.md) 修复 v2 头、坐标、语义色、消息键和紧凑槽位 |
+| YAML 结构 | 基于 PyYAML 6.0.2 节点树保留重复键与行号，对照 [配置参考](../docs/03-operations/01-configuration-reference.md) 修复版本头、坐标、语义色、消息键和紧凑槽位 |
 | 旁观契约 | 收回旁观模式和显隐调用到统一所有者，再按 [旁观验证](../docs/05-validation/02-spectator-visibility-validation.md) 实测 |
 | 文档校验 | 新指南必须直接链入 [docs/README.md](../docs/README.md)；同步维护 `GameTypeEnumTest` 读取的 [游戏指南](../docs/02-games/01-games.md) 三列表、`FormalEventMapResolverTest` 读取的 [游戏接入表](../docs/04-development/06-game-integration.md#游戏接入表) 七列表以及 [逐游戏重连表](../docs/04-development/11-engineering-constraints-and-standards.md#逐游戏重连表) |
 

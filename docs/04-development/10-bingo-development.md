@@ -148,4 +148,4 @@ Worker 侧由 `WorkerMatchSession`、`WorkerRoster`、`WorkerProgress`、`Worker
 
 ## 语言与配置迁移
 
-Core 与 Worker 配置均为 v2（`WorkerConfig.migrateIfNeeded` 管 Worker 槽升级）。`config/message.yml` 的 `games.Bingo` 保存五种模式胜利提示和难度列表（`MessageService` 读取），`config/gui.yml` 的 `games.Bingo.menus.card.items.info.lore` 保留 `%win-hint%`，`config/rules.yml` 的 `games.Bingo.announcement.points` 描述单格与连线分，`BingoRuleText.winHint` 在 Core 渲染后随清单传给 Worker。修改共享文案或协议结构时需成对测试并按 [三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级) 交付。
+Core 与 Worker 配置均受统一结构校验管理（`WorkerConfig.migrateIfNeeded` 管 Worker 槽升级）。`config/message.yml` 的 `games.Bingo` 保存五种模式胜利提示和难度列表（`MessageService` 读取），`config/gui.yml` 的 `games.Bingo.menus.card.items.info.lore` 保留 `%win-hint%`，`config/rules.yml` 的 `games.Bingo.announcement.points` 描述单格与连线分，`BingoRuleText.winHint` 在 Core 渲染后随清单传给 Worker。修改共享文案或协议结构时需成对测试并按 [三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级) 交付。

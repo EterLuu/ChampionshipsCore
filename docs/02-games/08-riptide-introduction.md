@@ -29,7 +29,7 @@
 
 ## 配置与建筑区域
 
-教学配置位于 `plugins/ChampionshipsCore/games/riptiderush/introduction.yml`（v2）：
+教学配置位于 `plugins/ChampionshipsCore/games/riptiderush/introduction.yml`：
 
 - `enabled: false` 时退回普通聊天规则介绍，地图的 `spawns.introduction` 同时作为教学不可用或赛道生成期间的等待点。
 - `spawn` 写局部坐标 `{x, y, z, yaw, pitch}`（默认 `(0.5, 80, 0.5)`，向 +Z 延伸）。空闲时世界保持晴天正午（6000 tick），开场时同步所选正式地图的时间并锁住时间流逝。

@@ -10,7 +10,7 @@
 
 ## 目录规格与来源
 
-内置目录 [hitw-walls.json](../../core/core-games/src/main/resources/riptiderush/hitw-walls.json) 的目录格式为 v6（与地图 YAML 的 v2 和模板修订号相互独立），共收录 **379 面墙体**：
+内置目录 [hitw-walls.json](../../core/core-games/src/main/resources/riptiderush/hitw-walls.json) 使用独立目录格式版本（与地图配置版本和模板修订号相互独立），共收录 **379 面墙体**：
 
 - 354 面改编自 [MCC Island Wiki Hole in the Wall](https://mccisland.wiki/Hole_in_the_Wall)（修订 32764，涵盖 13 个子地图，保留 E/D/X 来源标签）。
 - 25 面 ChampionshipsCore 原创墙体。

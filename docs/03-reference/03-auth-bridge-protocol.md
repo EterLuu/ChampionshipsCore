@@ -1,6 +1,6 @@
 # AuthBridge 与 AuthProxy 同步协议
 
-当 ChampionshipsCore 接入外部身份平台（如 cc-web）时，BungeeCord 上的 AuthProxy 负责预登录准入与 UUID 注入，Paper 上的 AuthBridge 负责 AuthMe 账号同步和身份维护控制任务。两端各自维护同步游标，配置文件均为 v2（结构与升级见 [配套插件](../03-operations/01-configuration-reference.md#配套插件)）。
+当 ChampionshipsCore 接入外部身份平台（如 cc-web）时，BungeeCord 上的 AuthProxy 负责预登录准入与 UUID 注入，Paper 上的 AuthBridge 负责 AuthMe 账号同步和身份维护控制任务。两端各自维护同步游标，配置文件结构与升级见 [配套插件](../03-operations/01-configuration-reference.md#配套插件)。
 
 ## 1. HMAC 鉴权与长轮询
 

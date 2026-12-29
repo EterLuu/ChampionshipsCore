@@ -79,11 +79,11 @@ Core 的全部运行文件位于 `plugins/ChampionshipsCore/`，完整字段说�
 
 | 文件或目录 | 用途 |
 | --- | --- |
-| `config.yml` v2 | 运行模式、数据库、玩家身份、队伍、大厅、赛事权重、榜单同步和跨服选项 |
-| `config/games.yml` v2 | 23 项游戏的开关、正式地图池、榜单同步、自由游玩参数、玩法规则和分值 |
-| `config/rules.yml` v2 | 赛程公告、投票时长以及每个游戏的目标、玩法、计分和提示，详见 [游戏介绍格式](docs/04-development/06-game-integration.md#游戏介绍的统一格式) |
-| `config/scoreboards.yml` v2 | 大厅、地图编辑和 23 项游戏的原生 `{...}` 侧栏模板（支持自定义模板回退 PAPI） |
-| `config/message.yml` v2 / `config/gui.yml` v2 | 语义色板、游戏展示目录、消息文案和声明式菜单配置 |
+| `config.yml` | 运行模式、数据库、玩家身份、队伍、大厅、赛事权重、榜单同步和跨服选项 |
+| `config/games.yml` | 23 项游戏的开关、正式地图池、榜单同步、自由游玩参数、玩法规则和分值 |
+| `config/rules.yml` | 赛程公告、投票时长以及每个游戏的目标、玩法、计分和提示，详见 [游戏介绍格式](docs/04-development/06-game-integration.md#游戏介绍的统一格式) |
+| `config/scoreboards.yml` | 大厅、地图编辑和 23 项游戏的原生 `{...}` 侧栏模板（支持自定义模板回退 PAPI） |
+| `config/message.yml`、`config/gui.yml` | 语义色板、游戏展示目录、消息文案和声明式菜单配置 |
 | `games/` | Bingo 题库、BuildMart 共享蓝图、人机验证结构文件和激流教学配置 |
 | `templates/` | 本地游戏的地图草稿、不可变发布修订和同版资产 |
 | `state/` 与 `logs/` | 持久化状态、积分日志、赛事导出和运行日志，目录说明见 [资源目录](docs/02-games/03-map-editing.md#资源目录) |

@@ -132,7 +132,7 @@ Bingo 和速通猎人按代动态生成三维度世界，均不进入 Map Studio
 
 ## 赛前规则介绍配置
 
-规则文案按游戏集中维护在 `config/rules.yml` v2 的 `games.<PascalCase>`（四节各 1–4 行、单行 ≤ 30 码点纯文本，加上带 `<accent>` 的两段公告，见 [游戏介绍的统一格式](../04-development/06-game-integration.md#游戏介绍的统一格式)）。地图本身只配参观点 `spawns.introduction`、参观模式 `spawns.introduction-game-mode` 和交互教学开关。
+规则文案按游戏集中维护在 `config/rules.yml` 的 `games.<PascalCase>`（四节各 1–4 行、单行 ≤ 30 码点纯文本，加上带 `<accent>` 的两段公告，见 [游戏介绍的统一格式](../04-development/06-game-integration.md#游戏介绍的统一格式)）。地图本身只配参观点 `spawns.introduction`、参观模式 `spawns.introduction-game-mode` 和交互教学开关。
 
 空岛两项游戏的 `shrink-time` 按剩余秒数降序配置，每条格式为 `"开始秒数:结束秒数:目标半径:目标上界高度"`，下界按比例同步收拢，两段之间边界静止。激流勇进关卡编辑和性能说明分别见 [激流勇进关卡与编排](06-riptide-stage-mechanics.md) 与 [编辑性能检查](../05-validation/05-riptide-editor-performance.md)。
 
@@ -160,7 +160,7 @@ Bingo 和速通猎人按代动态生成三维度世界，均不进入 Map Studio
 
 ## 世界兼容性与升级
 
-YAML 结构版本（v2）、内容修订（`current-revision`）和世界区块格式（`world` 指纹）互相独立。升级 Paper 后先跑 `/cc map upgrade-world --all --dry-run`，再按 [升级 Paper 世界](../03-operations/01-deployment-and-migration.md#升级-paper-世界) 逐图转换发布，需要恢复时执行 `/cc map rollback <游戏> <地图>`。
+YAML 结构版本、内容修订（`current-revision`）和世界区块格式（`world` 指纹）互相独立。升级 Paper 后先跑 `/cc map upgrade-world --all --dry-run`，再按 [升级 Paper 世界](../03-operations/01-deployment-and-migration.md#升级-paper-世界) 逐图转换发布，需要恢复时执行 `/cc map rollback <游戏> <地图>`。
 
 ## 资源目录
 

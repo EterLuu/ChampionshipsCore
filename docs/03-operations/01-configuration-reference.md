@@ -32,7 +32,7 @@ dont-edit-this:
 | `worker` | World Worker | `ChampionshipsWorldWorker/config.yml` | Worker 身份、Redis、回程服务名、双槽世界配置、种子筛选与票据验签 |
 | `proxy` | AuthProxy | `ChampionshipsAuthProxy/config.yml` | 前端准入、离线缓存、动态后端解析与转发票据签发 |
 
-插件内置的本地游戏模板 `<game_slug>/map.yml` 和 `riptiderush/introduction.yml` 同样使用 v2 结构；而插件描述文件、Bingo 题库/标签/难度表和 BuildMart 蓝图源文件各自独立，不加 `dont-edit-this` 版本头。
+插件内置的本地游戏模板 `<game_slug>/map.yml` 和 `riptiderush/introduction.yml` 同样受统一版本头管理；而插件描述文件、Bingo 题库/标签/难度表和 BuildMart 蓝图源文件各自独立，不加 `dont-edit-this` 版本头。
 
 ## 签名密钥
 

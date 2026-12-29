@@ -95,7 +95,7 @@ world:
 | --- | --- | --- |
 | `proxy` | 直接替换 `proxy/plugins/` 下的同名 AuthProxy JAR，重启代理 | `proxy.log.0` 记录本次 AuthProxy 正常启用、监听成功且后端路由有效 |
 | `worker` | 将同名 Worker JAR 放入 `worker/plugins/update/`，重启 Folia | 更新包被消费，双槽分别输出 `World slot ready`，三维度世界与监督进程正常 |
-| `paper` | 将受影响的同名 Core、AuthBridge JAR 放入 `paper/plugins/update/`，重启 Paper | 更新包被消费，数据库迁移到 v25、正式地图诊断、Redis、回程就绪和身份同步全部通过 |
+| `paper` | 将受影响的同名 Core、AuthBridge JAR 放入 `paper/plugins/update/`，重启 Paper | 更新包被消费，数据库迁移、正式地图诊断、Redis、回程就绪和身份同步全部通过 |
 
 注意：不要直接覆盖、移动或删除正在运行的 Paper / Folia JAR，不要在插件目录留备份 JAR，也不要动无关的待更新文件。任何一台验收失败都应保持准入关闭先排查根因；若需要回退，必须先确认旧版本兼容当前数据库、协议快照、outbox 和世界凭据。
 

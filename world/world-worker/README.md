@@ -27,7 +27,7 @@ mvn -B -ntp -pl world/world-worker -am package
 
 ## 配置
 
-完整默认文件见 [config.yml](src/main/resources/config.yml)（v2 结构，由 `ConfigUpgrade` 校验升级）：
+完整默认文件见 [config.yml](src/main/resources/config.yml)（由 `ConfigUpgrade` 自动校验与升级）：
 
 - `worker-id` 默认 `world-1`（须与 Core 的 `world-games.worker-id` 一致），`proxy.return-server` 默认 `cc`（填代理注册的 Core 服务名）。确认需要远程执行的游戏已在 Core 的 `world-games` 下设为 `REMOTE`。
 - `slots.bingo.world` 和 `slots.minehunt.world` 与 Core 使用相同的三维度结构（`overworld`、`nether`、`end` 各自配置 `border` 直径与 `pregen-radius` 预生成半径）。启动挂载读本地设置，开赛以 Core 清单为准。`cc.admin` 执行 `/cc world reload` 可立即更新空闲槽边界（预热半径从下次建代生效），推荐直接在 Core 用 `/cc admin world border` 统一调整，见 [世界游戏执行与调参](../../docs/03-operations/01-configuration-reference.md#世界游戏执行与调参)。

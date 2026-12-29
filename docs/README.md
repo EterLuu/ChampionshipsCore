@@ -18,9 +18,9 @@
 | [Core 快速上手](../README.md#快速开始) | 运行环境要求、数据库准备、Maven 构建与首次启动 |
 | [World Worker 说明](../world/world-worker/README.md) | Folia 远程世界节点、双槽运行、Redis 接入和世界换代 |
 | [可选认证组件部署](01-getting-started/01-auth-deployment.md) | AuthBridge 与 AuthProxy 安装配置、代理转发票据和 [Bot 主机部署](../harness/protocol-client/README.md#主机部署) |
-| [worker 跨服架构](01-getting-started/02-world-remote-architecture.md) | 远程 Bingo 与速通猎人双槽机制、协议 v13、Redis 流和故障恢复 |
+| [worker 跨服架构](01-getting-started/02-world-remote-architecture.md) | 远程 Bingo 与速通猎人双槽机制、跨服协议、Redis 流和故障恢复 |
 | [部署、世界升级与回滚](03-operations/01-deployment-and-migration.md) | 模板三维版本模型、硬链接回退、[Paper 世界升级](03-operations/01-deployment-and-migration.md#升级-paper-世界)和三服滚动升级 |
-| [配置参考](03-operations/01-configuration-reference.md) | 全量 v2 配置文件归属、[三域签名密钥](03-operations/01-configuration-reference.md#签名密钥)、[语义色板与游戏目录](03-operations/01-configuration-reference.md#消息色板与游戏目录)、赛程投票与坐标格式 |
+| [配置参考](03-operations/01-configuration-reference.md) | 全部配置文件归属、[三域签名密钥](03-operations/01-configuration-reference.md#签名密钥)、[语义色板与游戏目录](03-operations/01-configuration-reference.md#消息色板与游戏目录)、赛程投票与坐标格式 |
 
 ## 2. 游戏玩法与地图制作
 
@@ -55,7 +55,7 @@
 | [地图模板、空间网格与世界虚拟化](04-development/05-world-templates-and-virtualization.md) | 不可变发布修订、世界指纹、局部坐标、[编辑沙盒与发布](04-development/05-world-templates-and-virtualization.md#编辑沙盒与发布)、空间网格、地图改名与蓝图缓存 |
 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | [游戏接入表](04-development/06-game-integration.md#游戏接入表)、[23 项架构矩阵](04-development/06-game-integration.md#二十三项游戏场地与会话架构矩阵)、[新游戏接入骨架](04-development/06-game-integration.md#新游戏接入骨架)和[动态分区算法](04-development/06-game-integration.md#地图副本与动态分区缩放) |
 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | [场地阶段](04-development/07-match-lifecycle.md#场地阶段)、事件作用域、时钟调度、结算恢复与远程执行细节 |
-| [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库 v25 迁移、积分预写日志、日常战绩、跨主机赛事同步和发布回退 |
+| [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库迁移、积分预写日志、日常战绩、跨主机赛事同步和发布回退 |
 | [展示资源与渲染契约](04-development/09-presentation-resources.md) | 配置快照、MiniMessage 安全插值、[消息键规范](04-development/09-presentation-resources.md#消息键命名与迁移)、声明式菜单、侧栏与[跨服展示快照](04-development/09-presentation-resources.md#跨服任务与卡片资源) |
 | [Bingo 共享引擎与 Folia Worker 开发准则](04-development/10-bingo-development.md) | 本地与远端执行、题库扩展、事件判题、计分规则、实体线程与世界交还 |
 | [开发规范与约束](04-development/11-engineering-constraints-and-standards.md) | 依赖红线、不可变修订、满编几何标准、先传后设模式、23 项重连表和发布检查 |
