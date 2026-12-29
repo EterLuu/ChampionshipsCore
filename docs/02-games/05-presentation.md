@@ -119,7 +119,7 @@ Core 和 World Worker 上，每位玩家的 Tab 都保留当前服务器的所�
 
 ChampionshipsCore 内置基于 FastBoard 的统一侧栏。按玩家上下文依次选择参赛/旁观游戏板、地图 prepare 编辑板、DAILY 大厅板、管理员地图状态板和赛事大厅板；管理员地图状态板在所在世界有地图定义时显示。远程 Bingo 的模板由 Core 随比赛 manifest 下发，Worker 复用同一份配置。
 
-`config/scoreboards.yml` v2 的默认模板只使用原生 `{...}`。22 个游戏的本地侧栏均由 `<Game>Sidebar` 按当前会话和查看者提供模板值，使用 `config/scoreboards.yml` 即可展示。既有 PAPI 扩展继续供外部插件调用，模板字段与 PAPI 变量分别维护。远程 Bingo 由 `WorkerSidebar` 在 Worker 生成对应内容。
+`config/scoreboards.yml` v2 的默认模板只使用原生 `{...}`。23 个游戏的本地侧栏均由 `<Game>Sidebar` 按当前会话和查看者提供模板值，使用 `config/scoreboards.yml` 即可展示。既有 PAPI 扩展继续供外部插件调用，模板字段与 PAPI 变量分别维护。远程 Bingo 由 `WorkerSidebar` 在 Worker 生成对应内容。
 
 赛事大厅的 `{lobby.round-total}`、`{lobby.round-max}`、`{lobby.round-weight}` 分别显示已赛轮数、总轮数和下轮倍率。`{lobby.player-points}`、`{lobby.player-rank}`、`{lobby.team-points}`、`{lobby.team-rank}` 按查看者计算，未上榜显示 `-`。
 

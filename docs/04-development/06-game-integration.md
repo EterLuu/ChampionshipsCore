@@ -4,7 +4,7 @@
 
 ## 游戏接入表
 
-22 项游戏在 `config/games.yml` v2 和 `config/rules.yml` v2 的 `games` 下统一使用 `GameTypeEnum.configurationName()` 返回的 PascalCase 枚举名。`GamesConfig` 读取各项的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring`。例如跑酷追击次数上限从 `games.ParkourTag.rules.max-chaser-times` 读取。命令与补全用 `commandName()`，模板目录由 `MapTemplateId.gameDirectory` 决定。显示名称见[游戏指南](../02-games/01-games.md)。
+23 项游戏在 `config/games.yml` v2 和 `config/rules.yml` v2 的 `games` 下统一使用 `GameTypeEnum.configurationName()` 返回的 PascalCase 枚举名。`GamesConfig` 读取各项的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring`。例如跑酷追击次数上限从 `games.ParkourTag.rules.max-chaser-times` 读取。命令与补全用 `commandName()`，模板目录由 `MapTemplateId.gameDirectory` 决定。显示名称见[游戏指南](../02-games/01-games.md)。
 
 | 枚举 | 命令 | 启动类型 | 内部分区 | 正式轮次 | DAILY 适配器 | 主要入口与注意事项 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -24,6 +24,7 @@
 | `AceRace` | `acerace` | 多队 | 否 | 按序 | 有 | `AceRaceManager`、`AceRaceSession`。同图副本独立计圈、跳板和显隐，日常可单人 |
 | `RiptideRush` | `riptide` | 多队 | 否 | 循环三轮 | 无 | `RiptideRushManager`、`RiptideRushSession`。按赛程和轮次接管预建赛道，连续过段 |
 | `FrostbiteShowdown` | `frostbite-showdown` | 多队 | 是 | 循环三轮 | 无 | `FrostbiteManager`、`FrostbiteSession`。按轮次交叉分席，各区共用结果 |
+| `FrostHunter` | `frosthunter` | 多队 | 否 | 循环三轮 | 无 | `FrostHunterManager`、`FrostHunterSession`。2 至 16 队同场，按存活人数与出局时刻排名，并列均分 |
 | `FrostbiteConquest` | `frostbite-conquest` | 多队 | 否 | 循环三轮 | 无 | `ConquestManager`、`ConquestSession`。2 至 16 队，每队至多四个登记席位 |
 | `LaserBox` | `laserbox` | 双队副本 | 否 | 配对 | 无 | `LaserBoxManager`、`LaserBoxSession`。赛程内保留选择，换副本仍可读取 |
 | `SulfurSoccer` | `sulfursoccer` | 决赛 | 否 | 决赛 | 无 | `SulfurSoccerManager`、`SulfurSoccerSession`。每队一至四人，按冠军判定推进 |
@@ -35,7 +36,7 @@
 
 表内的 DAILY 表示已有程序入口。实际开放还要满足游戏开关、`daily.enabled`、模式、排队条件和可用场地，见[自由游玩](../02-games/04-daily-mode.md)。`FormalEventMapResolverTest` 对照枚举、命令、启动类型、分区、两图轮换和日常适配器检查此表。
 
-## 二十二项游戏场地与会话架构矩阵
+## 二十三项游戏场地与会话架构矩阵
 
 按 `GameTypeEnum` 顺序列出本地装配。场地列写实际构造的类型，含匿名覆写。布局列写会话使用的几何与分区策略。`BoutFlow` 只管一次准入内的推进，和上表的正式轮次分别选取。
 
@@ -58,6 +59,7 @@
 | `RiptideRush` | `RiptideRushManager`、`RiptideRushSlot` | `ProceduralCourseVenue` / `NONE` | `MultiBoutMatchFlow` | `RiptideRushSession`、`RiptideRushEvents`、`RiptideIntroductionSession` | `RiptideRushSidebar`，进度、存活、挑战 |
 | `FrostbiteShowdown` | `FrostbiteManager`、`ArenaSlot` | `PartitionedGridVenue` / `PARTITIONED_GRID` | `SingleBoutFlow` | `FrostbiteSession`、`FrostbiteEvents` | `FrostbiteSidebar`，击杀、冻结状态 |
 | `FrostbiteConquest` | `ConquestManager`、`ArenaSlot` | `SingleArenaVenue` / `NONE` | `SingleBoutFlow` | `ConquestSession`、`ConquestEvents` | `ConquestSidebar`，分数、状态、轮号 |
+| `FrostHunter` | `FrostHunterManager`、`ArenaSlot` | `SingleArenaVenue` / `NONE` | `SingleBoutFlow` | `FrostHunterSession`、`FrostHunterEvents` | `FrostHunterSidebar`，追猎目标、热量、存活、追猎环 |
 | `LaserBox` | `LaserBoxManager`、`ArenaSlot` | `PairedCopyVenue` / `NONE` | `PairedDuelBoutFlow` | `LaserBoxSession`、`LaserBoxEvents`、`LaserBoxIntroductionSession` | `LaserBoxSidebar`，双方进度、击杀 |
 | `SulfurSoccer` | `SulfurSoccerManager`、`SulfurSoccerSlot` | `SingleArenaVenue` / `NONE` | `MultiBoutMatchFlow` | `SulfurSoccerSession`、`SulfurSoccerEvents` | `SulfurSoccerSidebar`，进球数、目标和状态 |
 | `CraftingFeast` | `CraftingFeastManager`、`ArenaSlot` | `TeamLaneVenue` / `TEAM_LANE` | `SingleBoutFlow` | `CraftingFeastSession`、`CraftingFeastEvents`、`FeastLesson` | `CraftingFeastSidebar`，订单、评价、连击 |

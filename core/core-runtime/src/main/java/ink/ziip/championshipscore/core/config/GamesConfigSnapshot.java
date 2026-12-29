@@ -24,6 +24,7 @@ public record GamesConfigSnapshot(
         AceRace aceRace,
         RiptideRush riptideRush,
         FrostbiteShowdown frostbiteShowdown,
+        FrostHunter frostHunter,
         FrostbiteConquest frostbiteConquest,
         LaserBox laserBox,
         CraftingFeast craftingFeast,
@@ -223,6 +224,43 @@ public record GamesConfigSnapshot(
 
     public record FrostbiteShowdown(
             FrostbiteShowdownRules rules, FrostbiteShowdownScoring scoring) {}
+
+    public record FrostHunterRules(
+            int defaultTimer,
+            int peaceSeconds,
+            int overtimeSeconds,
+            int overtimeShrinkSeconds,
+            int overtimeInset,
+            int finalShowdownSeconds,
+            int initialHeat,
+            int heatDecayPerSecond,
+            int icePickCooldownSeconds,
+            int wrongTargetCooldownSeconds,
+            int thawImmunitySeconds,
+            int borderColdSeconds,
+            int upperFloorColdSeconds,
+            int meleeRescueHeat,
+            int meleeChillHeat) {}
+
+    public record FrostHunterScoring(
+            int freezeKill,
+            int finisher,
+            int survive,
+            int accuracy,
+            List<Integer> placementTeamTotals) {
+        public FrostHunterScoring {
+            placementTeamTotals = List.copyOf(placementTeamTotals);
+            int previous = Integer.MAX_VALUE;
+            for (int total : placementTeamTotals) {
+                if (total < 0 || total > previous)
+                    throw new IllegalArgumentException(
+                            "Invalid games.FrostHunter.scoring.placement-team-totals");
+                previous = total;
+            }
+        }
+    }
+
+    public record FrostHunter(FrostHunterRules rules, FrostHunterScoring scoring) {}
 
     public record FrostbiteConquestRules(
             int roundLimitSeconds,

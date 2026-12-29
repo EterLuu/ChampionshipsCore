@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
 import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
+import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
@@ -100,6 +101,7 @@ class GameManagerStartupTest {
                     List.of(
                             GameTypeEnum.SkyWars,
                             GameTypeEnum.FrostbiteConquest,
+                            GameTypeEnum.FrostHunter,
                             GameTypeEnum.BuildMart,
                             GameTypeEnum.IAmNotARobot);
             for (var game : GameTypeEnum.values())
@@ -137,6 +139,11 @@ class GameManagerStartupTest {
                         0,
                         null);
             }
+            var hunt = new MapTemplateId(GameTypeEnum.FrostHunter, "hunt");
+            assertTrue(
+                    new FrostHunterConfig(plugin, "hunt")
+                            .createTemplateDraft(
+                                    store.draftConfigFile(hunt), store.draftAssetsDir(hunt), ""));
             var fort = new MapTemplateId(GameTypeEnum.FrostbiteConquest, "fort");
             assertTrue(
                     new ConquestConfig(plugin, "fort")
@@ -188,6 +195,9 @@ class GameManagerStartupTest {
                 }
             }
 
+            var hunters = games.manager(GameModule.FROST_HUNTER);
+            assertEquals(store.activeConfigFile(hunt), hunters.getMapConfig("hunt").configFile());
+            assertEquals(180, hunters.getMapConfig("hunt").getTimer());
             assertNotNull(games.manager(GameModule.SKY_WARS).getMapConfig("island"));
             assertNull(games.manager(GameModule.SKY_WARS).getMapConfig("ignored"));
             assertEquals(
@@ -216,11 +226,11 @@ class GameManagerStartupTest {
                     summaries
                             .getFirst()
                             .contains(
-                                    "启用=4 停用="
-                                            + (GameTypeEnum.values().length - 4)
+                                    "启用=5 停用="
+                                            + (GameTypeEnum.values().length - 5)
                                             + (lazy
-                                                    ? " | 就绪地图=2 草稿或待配置=1 | 挂载=LAZY"
-                                                    : " | 就绪地图=1 草稿或待配置=2 | 挂载=EAGER")
+                                                    ? " | 就绪地图=2 草稿或待配置=2 | 挂载=LAZY"
+                                                    : " | 就绪地图=1 草稿或待配置=3 | 挂载=EAGER")
                                             + " 已加载场地世界=0"),
                     lines::toString);
         } finally {

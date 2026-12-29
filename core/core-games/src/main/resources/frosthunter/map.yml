@@ -1,0 +1,33 @@
+dont-edit-this:
+  version: 2
+name: area
+prepare:
+  published: false
+  dirty: true
+  revision: 0
+  published-at: null
+  world-built: false
+timer: null
+bounds:
+  min: null
+  max: null
+spawns:
+  spectator: null
+  introduction: null
+  introduction-game-mode: ADVENTURE
+team-spawn-points: []
+border:
+  center: null
+  initial-size: 168
+  stages:
+    - {size: 102, trigger-teams: 4, trigger-remaining: 120, delay-seconds: 20, duration-seconds: 20, not-before-remaining: 0}
+    - {size: 34, trigger-teams: 2, trigger-remaining: 80, delay-seconds: 20, duration-seconds: 20, not-before-remaining: 90}
+    - {size: 24, trigger-teams: 0, trigger-remaining: 30, delay-seconds: 0, duration-seconds: 5, not-before-remaining: 0}
+gates:
+  center-open-remaining: 90
+  outer: []
+  center: []
+upper-floor:
+  enabled: false
+  min-y: null
+  active-size: 34

@@ -1507,6 +1507,15 @@ map-editor:
           items:
             track-boundary: { title: "<info>跑酷赛道", lore: ["<muted>用WorldEdit框选整条跑酷赛道"] }
             player-spawn: { title: "<info>玩家出生点", lore: ["<muted>站到赛道起点后点击"] }
+        FrostHunter:
+          items:
+            bounds: { title: "<info>狩猎场边界", lore: ["<muted>用 WorldEdit 框选整个狩猎场"] }
+            center: { title: "<info>收缩中心", lore: ["<muted>站在安全区中心后点击"] }
+            teams: { title: "<info>队伍出生点", lore: ["<muted>每队记录一个位置，共 2 至 16 个"] }
+            outer: { title: "<info>外围冰门", lore: ["<muted>用 WorldEdit 框选一扇外围冰门，可留空"] }
+            inner: { title: "<info>中心冰门", lore: ["<muted>用 WorldEdit 框选一扇中心冰门，可留空"] }
+            add-gate: { title: "<success>添加冰门", lore: ["<muted>记录当前 WorldEdit 选区"] }
+            gate: { title: "<info>第 %number% 扇冰门" }
         SkyWars:
           items:
             map-borders: { title: "<info>地图边界", lore: ["<muted>用WorldEdit框选整张空岛地图"] }

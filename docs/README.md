@@ -51,12 +51,12 @@
 | 4.3 | [旁观、实体显隐与 Tab 契约](04-development/03-spectator-visibility-contract.md) | [离场原因](04-development/03-spectator-visibility-contract.md#离场原因)、模式包、行为资格与[两项游戏的定位栏与增量更新](04-development/03-spectator-visibility-contract.md#烫手鳕鱼与跑酷追击定位栏) |
 | 4.4 | [玩家身份、登录链路与 UUID 契约](04-development/04-player-uuid-contract.md) | 代理准入、AuthMe、转发凭据与迁移 |
 | 4.5 | [地图模板、空间网格与世界虚拟化契约](04-development/05-world-templates-and-virtualization.md) | 结构版本、内容修订、世界指纹、局部坐标、[编辑会话与发布](04-development/05-world-templates-and-virtualization.md#编辑沙盒与发布)、网格、租约、地图重命名和蓝图 |
-| 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | [22 项架构矩阵](04-development/06-game-integration.md#二十二项游戏场地与会话架构矩阵)、[配置验收](04-development/06-game-integration.md#新游戏的配置与展示验收)、[接入骨架](04-development/06-game-integration.md#新游戏接入骨架)与[动态分区](04-development/06-game-integration.md#地图副本与动态分区缩放) |
+| 4.6 | [游戏接入、机制组合与地图开发](04-development/06-game-integration.md) | [23 项架构矩阵](04-development/06-game-integration.md#二十三项游戏场地与会话架构矩阵)、[配置验收](04-development/06-game-integration.md#新游戏的配置与展示验收)、[接入骨架](04-development/06-game-integration.md#新游戏接入骨架)与[动态分区](04-development/06-game-integration.md#地图副本与动态分区缩放) |
 | 4.7 | [比赛生命周期、阶段任务与并发准则](04-development/07-match-lifecycle.md) | [场地阶段](04-development/07-match-lifecycle.md#场地阶段)、事件作用域、游戏时钟、结算与跨轮交接 |
 | 4.8 | [四方言数据库、积分 WAL 与交付准则](04-development/08-data-and-delivery.md) | 数据库 v25 迁移、投票池同步、积分重放、赛事同步与发布 |
 | 4.9 | [CC 2.0 展示资源与渲染契约](04-development/09-presentation-resources.md) | 配置版本、游戏展示目录、[消息键命名与迁移](04-development/09-presentation-resources.md#消息键命名与迁移)、MiniMessage 参数安全、共享按钮、世界文字、观战焦点、虚拟地图、双模式侧栏与[跨服展示快照](04-development/09-presentation-resources.md#跨服任务与卡片资源) |
 | 4.10 | [Bingo 共享引擎与 Folia Worker 开发准则](04-development/10-bingo-development.md) | 本地会话与远端场次、题库、判题、赛果、重放与世界交还 |
-| 4.11 | [工程约束、红线限制与开发规范](04-development/11-engineering-constraints-and-standards.md) | 依赖、发布、满编容量、教学并发、Blink-Cut、22 项重连裁定、正式 Bot 和发布检查 |
+| 4.11 | [工程约束、红线限制与开发规范](04-development/11-engineering-constraints-and-standards.md) | 依赖、发布、满编容量、教学并发、Blink-Cut、23 项重连裁定、正式 Bot 和发布检查 |
 
 ## 5. 检查与验证（05-validation）
 
@@ -75,7 +75,7 @@
 | 编号 | 文档 | 内容 |
 | --- | --- | --- |
 | 6.1 | [无人测试设计](06-unattended-testing/01-game-test-research.md) | 身份、结构化遥测、客户端显示验证、观察会话与自动开赛 |
-| 6.2 | [无人测试游戏矩阵](06-unattended-testing/02-game-test-matrix.md) | 九组多场套件（含十六队满编）、[奇数队与非满员队伍](06-unattended-testing/02-game-test-matrix.md#队伍规模与轮空回归)、旁观矩阵与 22 项重连与故障恢复矩阵 |
+| 6.2 | [无人测试游戏矩阵](06-unattended-testing/02-game-test-matrix.md) | 九组多场套件（含十六队满编）、[奇数队与非满员队伍](06-unattended-testing/02-game-test-matrix.md#队伍规模与轮空回归)、旁观矩阵与 23 项重连与故障恢复矩阵 |
 | 6.3 | [无人测试支持范围](06-unattended-testing/03-game-test-progress.md) | 按证据层次验收旁观、重连、非满编阵容与正式 Bot |
 
 ## 相关入口

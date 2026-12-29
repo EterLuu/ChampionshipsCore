@@ -349,6 +349,40 @@ games:
     scoring:
       kill: 6
       rank-points-per-player: [60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10]
+  FrostHunter:
+    enabled: true
+    formal-maps: []
+    leaderboard-sync: false
+    daily:
+      enabled: false
+      min-players: 2
+      max-players: 16
+      team-size: 4
+      teams: 4
+      countdown-seconds: 60
+      concurrent-instances: 1
+    rules:
+      default-timer: 180
+      peace-seconds: 30
+      overtime-seconds: 20
+      overtime-shrink-seconds: 5
+      overtime-inset: 5
+      final-showdown-seconds: 60
+      initial-heat: 50
+      heat-decay-per-second: 5
+      ice-pick-cooldown-seconds: 15
+      wrong-target-cooldown-seconds: 5
+      thaw-immunity-seconds: 2
+      border-cold-seconds: 5
+      upper-floor-cold-seconds: 10
+      melee-rescue-heat: 0
+      melee-chill-heat: 0
+    scoring:
+      freeze-kill: 28
+      finisher: 12
+      survive: 20
+      accuracy: 16
+      placement-team-totals: [320, 272, 236, 204, 180, 160, 140, 124, 108, 92, 76, 64, 52, 40, 28, 16]
   FrostbiteConquest:
     enabled: true
     formal-maps: []

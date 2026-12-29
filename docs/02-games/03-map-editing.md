@@ -236,7 +236,7 @@ logs/                           # championshipscore.log 和 archive/
 
 20 个模板游戏的内置资源均为 `<game_slug>/map.yml` v2。按玩法使用 `bounds.min`、`bounds.max`、`spawns.spectator`、介绍点与 `replication.*`。向量直接写成 `{x, y, z}`。仅 TGTTOS 配置 `countdown-block-disappearance`。
 
-速通猎人使用[动态三维度](../03-operations/01-configuration-reference.md#速通猎人参数)，不在工作室中编辑。其余 20 个游戏按模板目录名登记，跳过以下划线开头的系统模板。启动优先加载当前发布版的 `map.yml` 与同版 `assets/`，尚未发布时使用草稿。Map Studio 优先恢复草稿，在 `state/.edit-*` 编辑配置和资产。请通过工作室发布和回滚，勿直接编辑历史版本。未发布草稿不能开赛。
+速通猎人使用[动态三维度](../03-operations/01-configuration-reference.md#速通猎人参数)，不在工作室中编辑。其余 21 个游戏按模板目录名登记，跳过以下划线开头的系统模板。启动优先加载当前发布版的 `map.yml` 与同版 `assets/`，尚未发布时使用草稿。Map Studio 优先恢复草稿，在 `state/.edit-*` 编辑配置和资产。请通过工作室发布和回滚，勿直接编辑历史版本。未发布草稿不能开赛。
 
 首次发布前，`draft/map.yml` 的 `prepare.revision` 为 `0`。编辑 `rev_1` 并保存草稿时，该值与 `draft/draft-meta.yml` 的 `based-on-revision` 均为 `1`。发布为 `rev_2` 后，`revisions/rev_2/map.yml` 的 `prepare.revision` 和 `manifest.yml` 的 `current-revision` 均为 `2`。
 

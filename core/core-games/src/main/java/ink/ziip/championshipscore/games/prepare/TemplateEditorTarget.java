@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.games.decarnival.config.DragonEggCarnivalConfi
 import ink.ziip.championshipscore.games.dodgebolt.config.DodgeboltConfig;
 import ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig;
 import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
+import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
 import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
@@ -535,6 +536,7 @@ final class TemplateEditorTarget implements StudioTarget {
             case DragonEggCarnival -> new DragonEggCarnivalConfig(plugin, name);
             case Dodgebolt -> new DodgeboltConfig(plugin, name);
             case FrostbiteShowdown -> new FrostbiteConfig(plugin, name);
+            case FrostHunter -> new FrostHunterConfig(plugin, name);
             case FrostbiteConquest -> new ConquestConfig(plugin, name);
             case HotyCodyDusky -> new HotyCodyDuskyConfig(plugin, name);
             case IAmNotARobot -> new RobotConfig(plugin, name);

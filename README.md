@@ -1,6 +1,6 @@
 # ChampionshipsCore
 
-ChampionshipsCore 为 Minecraft 团队锦标赛提供 22 个游戏项目。Paper 上的 Core 管理报名名册、排程、地图、计分和旁观。20 项游戏使用版本化模板。宾果飞速与速通猎人可在本机运行，也可各占 `worker` 上的一个 Folia 槽并发运行。速通猎人只开放 DAILY。
+ChampionshipsCore 为 Minecraft 团队锦标赛提供 23 个游戏项目。Paper 上的 Core 管理报名名册、排程、地图、计分和旁观。21 项游戏使用版本化模板。宾果飞速与速通猎人可在本机运行，也可各占 `worker` 上的一个 Folia 槽并发运行。速通猎人只开放 DAILY。
 
 | 我要做什么 | 从这里开始 | 完成条件 |
 | --- | --- | --- |
@@ -76,11 +76,11 @@ Core 的配置位于 `plugins/ChampionshipsCore/`。完整字段和升级核对�
 | 文件或键 | 用途 |
 | --- | --- |
 | `config.yml` v2 | 模式、数据库、身份、队伍、大厅、赛事权重、榜单连接与跨服选项 |
-| `config/games.yml` v2 | 22 项游戏各自的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring` |
+| `config/games.yml` v2 | 23 项游戏各自的 `enabled`、`formal-maps`、`leaderboard-sync`、`daily`、`rules`、`scoring` |
 | `games/bingo/` | 卡池、标签与难度表。预设与世界参数在 `config/games.yml`，文案在 `config/message.yml` |
 | `config/message.yml` v2 / `config/gui.yml` v2 | 主题、游戏展示目录、领域消息与声明式菜单 |
 | `config/rules.yml` v2 | 统一赛程公告及每个游戏的目标、玩法、计分和提示，详见[介绍格式](docs/04-development/06-game-integration.md#游戏介绍的统一格式) |
-| `config/scoreboards.yml` v2 | 大厅、地图和 22 项游戏默认侧栏全部用原生 `{...}`，自定义模板可选 PAPI 回退 |
+| `config/scoreboards.yml` v2 | 大厅、地图和 23 项游戏默认侧栏全部用原生 `{...}`，自定义模板可选 PAPI 回退 |
 | `games/` | 共享蓝图、题库、房间结构与教学配置 |
 | `templates/` | 20 个本地游戏的地图定义、资产、草稿和发布版 |
 | `state/` / `logs/` | 持久状态、按需导出和运行日志，详见[资源目录](docs/02-games/03-map-editing.md#资源目录) |

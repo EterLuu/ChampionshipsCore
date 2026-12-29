@@ -28,6 +28,8 @@ public final class HeadlessRegistryAccess implements RegistryAccess {
     @SuppressWarnings("unchecked")
     public <T extends Keyed> Registry<T> getRegistry(RegistryKey<T> key) {
         if (key == RegistryKey.SOUND_EVENT) return (Registry<T>) getRegistry(Sound.class);
+        if (key == RegistryKey.ATTRIBUTE)
+            return (Registry<T>) getRegistry(org.bukkit.attribute.Attribute.class);
         if (key == RegistryKey.MOB_EFFECT) return (Registry<T>) getRegistry(PotionEffectType.class);
         return mock(Registry.class);
     }

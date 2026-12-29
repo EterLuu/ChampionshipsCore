@@ -182,7 +182,7 @@ flowchart TD
 | `PlayerDeathEvent` 返回前 | 提交一次死亡、淘汰或冷却截止点。延迟回调只负责后续恢复 |
 | 退出清理 | 保存合法回场依据，排除尸体坐标。显隐网关最后按旧连接退休 |
 | Core 登录或 Worker 到达 | `GameManagerHandler.initializeOnlinePlayer`、`ParticipantRecovery` 和 Worker 到达链先检查死亡或零血量，原生重生后复核活体、连接和归属 |
-| 仍有本轮 | 按[22 项裁定](11-engineering-constraints-and-standards.md#逐游戏重连表)保留截止点与淘汰。回场时保持隐藏、清速度、传送、装备，最后显身 |
+| 仍有本轮 | 按[23 项裁定](11-engineering-constraints-and-standards.md#逐游戏重连表)保留截止点与淘汰。回场时保持隐藏、清速度、传送、装备，最后显身 |
 | 本轮已释放 | 复核下一轮或其他场地归属。无归属者清理受管状态回厅，保留普通管理员旁观 |
 
 ## 参与者与旁观

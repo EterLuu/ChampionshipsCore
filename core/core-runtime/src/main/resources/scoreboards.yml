@@ -644,6 +644,33 @@ boards:
         - '{spectator.leaders}'
         - '{style.footer}'
 
+    FrostHunter:
+      title: '{style.title}'
+      lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}{viewer.status}'
+        - '{game.score-line}'
+        - ''
+        - '<muted>追猎目标：<accent>{frosthunter.prey}'
+        - '<muted>存活人数：<primary>{frosthunter.players}'
+        - '<muted>存活队伍：<primary>{frosthunter.teams}'
+        - ''
+        - '{style.footer}'
+      spectator-lines:
+        - '{style.separator}'
+        - '<muted>当前游戏：<highlight><bold>{game.name}</bold>'
+        - '{game.round-line}'
+        - '<muted>场地状态：{game.status}{viewer.status}'
+        - '{game.score-line}'
+        - ''
+        - '<muted>追猎目标：<accent>{frosthunter.prey}'
+        - '<muted>存活人数：<primary>{frosthunter.players}'
+        - '<muted>存活队伍：<primary>{frosthunter.teams}'
+        - '<muted>追猎顺序：<accent>{frosthunter.ring}'
+        - ''
+        - '{style.footer}'
     FrostbiteConquest:
       title: '{style.title}'
       ranking-line: '{rank.team-color}{rank.position}. {rank.team} <primary>{rank.score}'

@@ -143,6 +143,50 @@ class PluginLayoutMigratorTest {
     }
 
     @Test
+    void addsFrostHunterToExistingV2CatalogAndPreservesOverrides() throws Exception {
+        var paths = PluginPaths.of(root);
+        Files.createDirectories(paths.configDir());
+        for (var entry :
+                java.util.Map.of(
+                                paths.gamesFile(),
+                                "games.FrostHunter",
+                                paths.messageFile(),
+                                "catalog.games.FrostHunter",
+                                paths.rulesFile(),
+                                "games.FrostHunter",
+                                paths.scoreboardsFile(),
+                                "boards.games.FrostHunter",
+                                paths.guiFile(),
+                                "map-editor.menus.step-list.games.FrostHunter")
+                        .entrySet()) {
+            var file = entry.getKey();
+            var yaml = PluginLayoutMigrator.bundled(file.getFileName().toString());
+            yaml.set(entry.getValue(), null);
+            if (file.equals(paths.gamesFile())) yaml.set("games.SkyWars.rules.default-timer", 123);
+            yaml.save(file.toFile());
+        }
+        PluginLayoutMigrator.migrate(root);
+        var catalog =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                        paths.gamesFile().toFile());
+        var snapshot = GamesConfig.parse(catalog);
+        assertEquals(GamesConfig.defaults().frostHunter(), snapshot.frostHunter());
+        assertEquals(123, snapshot.skyWars().rules().defaultTimer());
+        catalog.set("games.FrostHunter.scoring.finisher", 21);
+        catalog.save(paths.gamesFile().toFile());
+        var before = Files.readString(paths.gamesFile());
+        PluginLayoutMigrator.migrate(root);
+        assertEquals(before, Files.readString(paths.gamesFile()));
+        for (var file :
+                java.util.List.of(
+                        paths.messageFile(),
+                        paths.rulesFile(),
+                        paths.scoreboardsFile(),
+                        paths.guiFile()))
+            assertTrue(Files.readString(file).contains("FrostHunter:"));
+    }
+
+    @Test
     void addsMineHuntToAnExistingBingoInstallation() throws Exception {
         var paths = PluginPaths.of(root);
         Files.createDirectories(paths.configDir());

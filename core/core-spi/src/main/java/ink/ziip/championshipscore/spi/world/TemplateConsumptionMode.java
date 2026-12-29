@@ -15,6 +15,7 @@ public enum TemplateConsumptionMode {
     public static TemplateConsumptionMode defaultFor(GameTypeEnum game) {
         return switch (game) {
             case AceRace,
+                    FrostHunter,
                     ParkourWarrior,
                     ParkourTag,
                     LaserBox,

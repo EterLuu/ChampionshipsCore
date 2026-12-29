@@ -130,6 +130,7 @@ class DualModeSidebarTest {
                                         ("""
                                         acerace.checkpoint acerace.finished acerace.lap-times acerace.lap acerace.position battlebox.kit battlebox.wool
                                         buildmart.completed buildmart.golden-blueprint buildmart.stars conquest.next conquest.score conquest.state
+                                        frosthunter.prey frosthunter.players frosthunter.teams frosthunter.ring
                                         craftingfeast.completed craftingfeast.delivered craftingfeast.missed craftingfeast.rating craftingfeast.score craftingfeast.streak
                                         decarnival.egg decarnival.left-points decarnival.right-points decarnival.round
                                         dodgebolt.left-alive dodgebolt.left-team dodgebolt.left-wins dodgebolt.right-alive dodgebolt.right-team dodgebolt.right-wins dodgebolt.round dodgebolt.shots

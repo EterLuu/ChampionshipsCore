@@ -23,7 +23,7 @@ class ConfiguredGameLabelsTest {
         yaml.set(root + "material", "STONE");
         config.loadFromConfiguration(yaml);
         var snapshot = MessageConfig.gameCatalog();
-        assertEquals(22, snapshot.entries().size());
+        assertEquals(23, snapshot.entries().size());
         assertEquals("STONE", snapshot.get(game).material());
         assertEquals(base.name(), snapshot.get(game).name());
         assertThrows(UnsupportedOperationException.class, () -> snapshot.entries().clear());

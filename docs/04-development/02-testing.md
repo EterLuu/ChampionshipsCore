@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 游戏指南 | `GameTypeEnumTest` 读取三列游戏表，`check-docs.py` 对照显示名 | 名称、命令与 PascalCase 一一对应 |
 | 接入表 | `FormalEventMapResolverTest` 从“游戏接入表”二级标题读取到下一二级标题 | 七列含拓扑、内部分区、轮次和 DAILY；其他表另起二级标题 |
-| 恢复表 | `check-docs.py` 对照 22 个枚举和重复行 | 每个角色在同轮、跨轮和结束后各验一次 |
+| 恢复表 | `check-docs.py` 对照 23 个枚举和重复行 | 每个角色在同轮、跨轮和结束后各验一次 |
 | 模板与容量 | `FormalCapacityTest`、`StartCellsTest`、`BasinMechanismsTest` | 磁盘复验、满编自动准入和管理员点名反例 |
 
 定向 `mvn test` 跨多个模块时加 `-Dsurefire.failIfNoSpecifiedTests=false`，避免没有指定类的依赖模块提前终止。核对目标模块 Surefire 报告，缺类或零执行不能计为验证通过。

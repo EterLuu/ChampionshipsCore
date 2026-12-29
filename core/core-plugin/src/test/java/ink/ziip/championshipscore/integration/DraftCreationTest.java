@@ -20,6 +20,7 @@ import ink.ziip.championshipscore.games.decarnival.config.DragonEggCarnivalConfi
 import ink.ziip.championshipscore.games.dodgebolt.config.DodgeboltConfig;
 import ink.ziip.championshipscore.games.frostbite.config.FrostbiteConfig;
 import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
+import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
 import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
@@ -157,6 +158,7 @@ class DraftCreationTest {
             case DragonEggCarnival -> new DragonEggCarnivalConfig(plugin, "custom");
             case Dodgebolt -> new DodgeboltConfig(plugin, "custom");
             case FrostbiteShowdown -> new FrostbiteConfig(plugin, "custom");
+            case FrostHunter -> new FrostHunterConfig(plugin, "custom");
             case FrostbiteConquest -> new ConquestConfig(plugin, "custom");
             case HotyCodyDusky -> new HotyCodyDuskyConfig(plugin, "custom");
             case IAmNotARobot -> new RobotConfig(plugin, "custom");

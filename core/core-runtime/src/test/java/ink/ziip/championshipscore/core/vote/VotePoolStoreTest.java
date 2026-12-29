@@ -69,11 +69,11 @@ class VotePoolStoreTest {
         pool.saveAll();
         var restarted = new VotePoolStore(plugin);
         when(plugin.getVotePoolStore()).thenReturn(restarted);
-        assertEquals(17, votes.ballotPoolGames().size());
+        assertEquals(18, votes.ballotPoolGames().size());
         restarted.clear();
         assertEquals(List.of(GameTypeEnum.LaserBox, GameTypeEnum.Bingo), votes.ballotPoolGames());
         when(events.load())
                 .thenReturn(new ActiveEvent("id", "cup", "Cup", true, games, List.of(1D)));
-        assertEquals(17, votes.ballotPoolGames().size());
+        assertEquals(18, votes.ballotPoolGames().size());
     }
 }

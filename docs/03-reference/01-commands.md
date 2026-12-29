@@ -140,7 +140,7 @@ resident Bot 全部上线后，可用以下命令把 `autobot00`–`autobot63` �
 
 ### 比赛启动
 
-速通猎人仅支持[自由游玩](../02-games/04-daily-mode.md#速通猎人日常局)。其余 21 项游戏使用以下格式。
+速通猎人仅支持[自由游玩](../02-games/04-daily-mode.md#速通猎人日常局)。其余 22 项游戏使用以下格式。
 
 ```text
 /cc game start <游戏> <地图|auto> [all|队伍...] [--arena auto|all|编号]

@@ -74,6 +74,7 @@ final class WorldGameMigration {
         }
         PluginLayoutMigrator.merge(catalog, defaults, BINGO + "presets");
         PluginLayoutMigrator.merge(catalog, defaults, "games.MineHunt");
+        PluginLayoutMigrator.merge(catalog, defaults, "games.FrostHunter");
         var next = catalog.saveToString();
         if (!original.equals(next) || !areas.isEmpty()) {
             try {

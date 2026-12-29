@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.games.decarnival.DragonEggCarnivalManager;
 import ink.ziip.championshipscore.games.dodgebolt.DodgeboltManager;
 import ink.ziip.championshipscore.games.frostbite.FrostbiteManager;
 import ink.ziip.championshipscore.games.frostbiteconquest.ConquestManager;
+import ink.ziip.championshipscore.games.frosthunter.FrostHunterManager;
 import ink.ziip.championshipscore.games.hotycodydusky.HotyCodyDuskyManager;
 import ink.ziip.championshipscore.games.iamnotarobot.RobotManager;
 import ink.ziip.championshipscore.games.laserbox.LaserBoxManager;
@@ -101,6 +102,9 @@ public final class GameModule<M extends ArenaSlotManager<?, ?>> implements GameR
                     GameTypeEnum.SulfurSoccer, SulfurSoccerManager.class, SulfurSoccerManager::new);
     public static final GameModule<RobotManager> I_AM_NOT_A_ROBOT =
             new GameModule<>(GameTypeEnum.IAmNotARobot, RobotManager.class, RobotManager::new);
+    public static final GameModule<FrostHunterManager> FROST_HUNTER =
+            new GameModule<>(
+                    GameTypeEnum.FrostHunter, FrostHunterManager.class, FrostHunterManager::new);
     public static final GameModule<ConquestManager> FROSTBITE_CONQUEST =
             new GameModule<>(
                     GameTypeEnum.FrostbiteConquest, ConquestManager.class, ConquestManager::new);

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
+import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
+import ink.ziip.championshipscore.games.frosthunter.config.Gate;
 import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
 import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
@@ -131,6 +133,30 @@ class GridProjectionTest {
         assertEquals(new Vector(5297, 60, -4094), view.getCopyGrid().origin(3));
         assertTrue(view.getCopyBoxes().get(3).contains(5298, 70, -4090));
         assertEquals(5298.5, view.roundPreloadLocations().getLast().getX());
+    }
+
+    @Test
+    void frostHunterProjectsLocalPositionsAndGateCornersExactlyOnce() throws Exception {
+        var map = new FrostHunterConfig(plugin, "hunt");
+        map.setAreaPos1(new Vector(1, 60, 2));
+        map.setAreaPos2(new Vector(10, 80, 20));
+        map.setSpectatorSpawnPoint(original);
+        map.setBorderCenter(original);
+        map.setTeamSpawnPoints(List.of(ConfiguredLocation.read(RAW)));
+        var gate = new Gate(new Vector(1, 60, 2), new Vector(10, 80, 20));
+        for (var group : FrostHunterConfig.GateList.values()) map.setGates(group, List.of(gate));
+        var view = (FrostHunterConfig) project(map);
+        assertPoint(view.getBorderCenter());
+        assertPoint(view.getGameSpawnPoint());
+        assertPoint(view.roundPreloadLocations().getLast());
+        assertEquals(SHIFTED, view.getTeamSpawnPoints().getFirst().toVector());
+        for (var group : FrostHunterConfig.GateList.values()) {
+            assertEquals(
+                    List.of(new Gate(view.getAreaPos1(), view.getAreaPos2())), view.gates(group));
+            assertEquals(List.of(gate), map.gates(group));
+        }
+        assertEquals(original.toVector(), map.getBorderCenter().toVector());
+        assertEquals(List.of(ConfiguredLocation.read(RAW)), map.templateTeamSpawnPoints());
     }
 
     @Test

@@ -177,7 +177,7 @@ class PresentationUnificationGuardTest {
                 java.util.Arrays.stream(GameTypeEnum.values())
                         .map(GameTypeEnum::configurationName)
                         .collect(java.util.stream.Collectors.toSet());
-        assertEquals(22, names.size());
+        assertEquals(23, names.size());
         assertEquals(names, messages.getConfigurationSection("catalog.games").getKeys(false));
         for (GameTypeEnum game : GameTypeEnum.values()) {
             String key = "catalog.games." + game.configurationName();

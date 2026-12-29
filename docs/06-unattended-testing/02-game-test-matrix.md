@@ -82,6 +82,7 @@ npm run connect
 | Dodgebolt | `dodgebolt` / 决赛固定两队 | 视角、弓右键蓄力/放箭、箭矢交互 | 队伍准入、取箭、射击、回合结束 | PREPARATION（准入后）、PROGRESS（回合中）、END | 每回合胜负、总胜负、箭矢和队伍恢复 | 可执行 profile；原生行为待验收 |
 | AceRace | `acerace` / 多队实例 | sprint、跳跃、跑图、检查点视角 | 检查点、排名、重生、地图恢复 | COUNTDOWN、PROGRESS（检查点间）、END | 检查点/完成排名分、第二场路线恢复 | 可执行 profile；原生行为待验收 |
 | RiptideRush | `riptide` / 多队实例 | 阶段移动、sprint、跳跃 | 五阶段、木筏、离筏淘汰、落水规则 | PREPARATION、PROGRESS（木筏中）、END | 生存/前三名分、阶段结算、重连后回合状态 | 可执行 profile；原生行为待验收 |
+| 冰霜猎手 | `frosthunter` / 多队单实例 | 和平期在出生点附近走动，按指南针追踪、侧栏认队，冰镐优先救人再补刀，预瞄射箭、缩圈回撤 | 冻结、解冻、淘汰、边界包、误射、圈外停留和加时收镐 | PREPARATION、PROGRESS（和平期、追猎期、冻结中）、END | 冻结归因、补刀、存活、准度、并列名次分 | 可执行 profile，已在临时场地跑通多队对局，正式地图发布后复验 |
 | FrostbiteConquest | `frostbite-conquest` / 多队实例 | 寻路至开放据点、分人拿补给、近身普攻与救援 | 据点领先、团队道具、失温淘汰 | PREPARATION、PROGRESS、END | 据点分、阶段与重生 | 可执行 profile |
 | FrostbiteShowdown | `frostbite-showdown` / 多队实例 | 视角、使用物品、冻结周期观察 | 冻结/解冻、装备清理、死亡恢复 | PREPARATION、PROGRESS（冻结中）、END | 生存/淘汰分、靴子清理、轮间装备恢复 | 可执行 profile；原生行为待验收 |
 | LaserBox | `laserbox` / 双队副本 | 视角、挥手左键射击、右键使用/瞄准 | 副本配对、射击、最多两名目标、复位 | PREPARATION（配对后）、PROGRESS（射击中）、END | 命中/淘汰分、两目标上限、第二场副本恢复 | 可执行 profile；原生行为待验收 |
@@ -98,12 +99,12 @@ npm run connect
 
 表中注明客户端场景与已核对的原生范围。原生机制、阶段掉线、计分和第二场须在对应地图上实际开局后补齐。
 
-## 22 项游戏的断线、死亡与落空恢复
+## 23 项游戏的断线、死亡与落空恢复
 
-下表细化[恢复裁定](../04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)。21 项手动或正式游戏与 DAILY 速通猎人分别执行。按[阶段验证记录](03-game-test-progress.md#阶段验证记录)区分目标和实测。分别注入断线、落空、死亡、死亡同刻退出和隐藏后退出。边界救回与实际死亡分开记录。
+下表细化[恢复裁定](../04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)。22 项手动或正式游戏与 DAILY 速通猎人分别执行。按[阶段验证记录](03-game-test-progress.md#阶段验证记录)区分目标和实测。分别注入断线、落空、死亡、死亡同刻退出和隐藏后退出。边界救回与实际死亡分开记录。
 
 - 开场排程 `SCHEDULE_COUNTDOWN` 保留登记名册。`LOADING` 期间允许等待世界挂载，世界就绪后必须完成准入。介绍 `INTRODUCTION` 使用游戏介绍位置与教学装备，介绍结束转入本行准备点。三阶段均不得因故障提前淘汰。普通比赛按名册准入，决赛首场仍遵守双方在线校验。
-- 下表的准备与倒计时分别对应 `PREPARATION`、`COUNTDOWN`，两列均要求重连和自动重生能恢复参赛。比赛中两列仅指 `PROGRESS`。短暂死亡旁观须等冷却结束再测。淘汰表示只结算一次，在本轮场内真实旁观，不得继续得分。
+- 下表的准备与倒计时分别对应 `PREPARATION`、`COUNTDOWN`，两列均要求重连和自动重生能恢复参赛。比赛中两列仅指 `PROGRESS`。短暂死亡旁观须等冷却结束再测。淘汰表示只结算一次，在本轮场内真实旁观，不得继续参与玩法。冰霜猎手须单独复核出局后结算的既有冻结和准度奖励。
 - 所有行的 `END` 保留结算与场内活动，`HELD_INTERMISSION` 按赛程留场。跨轮离线不能阻塞已登记队伍，新一轮同时解除在线及离线的上一轮参赛旁观身份。下一轮重新核对出生点、装备、得分资格与实际输入。最后一轮释放后允许回大厅。没有相应阶段时记录跳过。
 
 | 游戏 | 准备 | 倒计时 | 比赛中断线重连 | 比赛中死亡或落空 | 续玩装备或状态 |
@@ -115,6 +116,7 @@ npm run connect
 | CraftingFeast | 厨房 | 厨房 | 自队厨房 | 自队厨房 | 工具、配方与队伍进度 |
 | Dodgebolt | 本队半场 | 本队半场 | 存活者暂停并回原位，裁判恢复 | 暂停中存活者回暂停点，正常比赛死亡淘汰 | 已发放的弓，保留箭权 |
 | DragonEggCarnival | 队伍平台 | 队伍平台 | 等待原冷却或回平台 | 首死 5 秒、第二次 10 秒，每次增加 5 秒，上限 30 秒 | 生存模式、剑、弓、镐、护甲及已得水晶奖励 |
+| FrostHunter | 队伍出生点 | 队伍出生点 | 和平期回队伍出生点，追猎开始后离线则本轮旁观 | 死亡或跌出下界限淘汰，冻结中出局核对归因 | 下轮重新准入，追猎时发弓、冰镐、地图、指南针与队甲，加时收镐 |
 | FrostbiteConquest | 队伍出生点 | 队伍出生点 | 保留冷却及终局返回限制 | 按本轮返回次数和冷却复活 | 队甲与地图 |
 | FrostbiteShowdown | 队伍出生点 | 队伍出生点 | 各模式允许续玩 | 冻结时结算一次击杀，保留热量 | 头盔、护腿，不刷新保护 |
 | HotyCodyDusky | 分盆出生点 | 原盆出生点 | 仅开赛时仍离线者排除，赛中掉线淘汰 | 边界救回或死亡淘汰 | 队甲、持鱼资格和原盆编号 |
@@ -148,6 +150,8 @@ npm run connect
 重建观察器，按[运行说明](../../harness/protocol-client/README.md#多场回归套件)准备 68 个签名连接。组间重新导入测试队伍会清空隔离服成绩。人机验证由测试观察器注入关卡输入，包括拼合完成回调。该项验证房间推进和缺席搭档处理，真实操作、客户端显示和关卡物理仍须在原生服验收。
 
 ## 多场套件与旁观矩阵
+
+冰霜猎手没有默认发布图。仅在 `--maps` 文件指定 `frosthunter` 的地图名后，`all-games`、`faults` 和队伍规模套件才安排 `game-frosthunter`。核对租赁地图通道全帧，并将[六种动作与四种服务端反馈](../../harness/protocol-client/src/profiles/README.md#游戏行为脚本)分开计数。
 
 按 [Harness 多场回归套件](../../harness/protocol-client/README.md#多场回归套件) 准备专用 Paper、测试观察器、空赛事库和签名账号。在 `harness/protocol-client` 运行 `npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-port=35575 --report-dir="$(mktemp -d /tmp/cc-spec.XXXXXXXX)"`。套件名可换成 `ux`、`all-games`、`faults` 或 `championship`。后者会重置并撤销正式成绩，只在隔离环境使用。
 

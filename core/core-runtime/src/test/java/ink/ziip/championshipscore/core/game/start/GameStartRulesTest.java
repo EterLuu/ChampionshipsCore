@@ -10,6 +10,20 @@ import java.util.List;
 
 class GameStartRulesTest {
     @Test
+    void frostHunterHasOneSharedMapAndHardRosterLimits() {
+        var game = GameTypeEnum.FrostHunter;
+        assertEquals(GameStartRules.Topology.MULTI_TEAM, GameStartRules.topology(game));
+        assertFalse(GameStartRules.internalArenas(game));
+        for (int count = 2; count <= 16; count++) GameStartRules.validateTeamCount(game, count);
+        assertThrows(
+                IllegalArgumentException.class, () -> GameStartRules.validateTeamCount(game, 1));
+        assertThrows(
+                IllegalArgumentException.class, () -> GameStartRules.validateTeamCount(game, 17));
+        assertNull(TeamLimits.teamSizeFailure(game, "A", 4));
+        assertNotNull(TeamLimits.teamSizeFailure(game, "A", 5));
+    }
+
+    @Test
     void mineHuntRequiresTwoFactionsAndAtLeastTwoDailyPlayers() {
         for (var mode : ink.ziip.championshipscore.spi.game.GameRunMode.values()) {
             assertEquals(

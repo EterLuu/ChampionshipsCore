@@ -95,10 +95,10 @@ class AdminVotePoolSubCommandTest {
             runPool("all");
             assertEquals(VotePoolOverride.ALL, store.load());
             assertEquals(event, plugin.getEventStateStore().load());
-            assertEquals(17, votes.ballotPoolGames().size());
+            assertEquals(18, votes.ballotPoolGames().size());
             runPool("remove", "battlebox");
             assertTrue(store.load().restricted());
-            assertEquals(16, store.load().games().size());
+            assertEquals(17, store.load().games().size());
             assertFalse(store.load().games().contains(GameTypeEnum.BattleBox));
             assertFalse(store.load().games().contains(GameTypeEnum.Bingo));
             when(plugin.getEventStateStore().load())
@@ -146,7 +146,8 @@ class AdminVotePoolSubCommandTest {
     void completionUsesScoringGamesAndResolvesAliasesAlreadyEntered() {
         store.saveRestricted(List.of(GameTypeEnum.TNTRun, GameTypeEnum.Bingo));
         assertEquals(List.of("add", "all", "list", "remove", "set", "sync"), complete(""));
-        assertEquals(18, complete("set", "").size());
+        assertEquals(19, complete("set", "").size());
+        assertTrue(complete("set", "").contains("frosthunter"));
         assertFalse(complete("set", "tnt-run", "").contains("tntrun"));
         assertFalse(complete("set", "").contains("sulfursoccer"));
         assertFalse(complete("set", "").contains("minehunt"));

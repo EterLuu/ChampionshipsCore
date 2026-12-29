@@ -147,6 +147,7 @@ public final class GamesConfig extends BaseConfigurationFile {
                 readAceRace(new Reader(yaml, GameTypeEnum.AceRace)),
                 readRiptideRush(new Reader(yaml, GameTypeEnum.RiptideRush)),
                 readFrostbiteShowdown(new Reader(yaml, GameTypeEnum.FrostbiteShowdown)),
+                readFrostHunter(new Reader(yaml, GameTypeEnum.FrostHunter)),
                 readFrostbiteConquest(new Reader(yaml, GameTypeEnum.FrostbiteConquest)),
                 readLaserBox(new Reader(yaml, GameTypeEnum.LaserBox)),
                 readCraftingFeast(new Reader(yaml, GameTypeEnum.CraftingFeast)),
@@ -392,6 +393,38 @@ public final class GamesConfig extends BaseConfigurationFile {
                         r.nonNegative("scoring.kill"), r.points("scoring.rank-points-per-player")));
     }
 
+    private static FrostHunter readFrostHunter(Reader r) {
+        var rules =
+                new FrostHunterRules(
+                        r.positive("rules.default-timer"),
+                        r.positive("rules.peace-seconds"),
+                        r.positive("rules.overtime-seconds"),
+                        r.positive("rules.overtime-shrink-seconds"),
+                        r.positive("rules.overtime-inset"),
+                        r.positive("rules.final-showdown-seconds"),
+                        r.percent("rules.initial-heat", 1),
+                        r.percent("rules.heat-decay-per-second", 1),
+                        r.positive("rules.ice-pick-cooldown-seconds"),
+                        r.positive("rules.wrong-target-cooldown-seconds"),
+                        r.positive("rules.thaw-immunity-seconds"),
+                        r.positive("rules.border-cold-seconds"),
+                        r.positive("rules.upper-floor-cold-seconds"),
+                        r.percent("rules.melee-rescue-heat", 0),
+                        r.percent("rules.melee-chill-heat", 0));
+        if (rules.overtimeShrinkSeconds() > rules.overtimeSeconds())
+            throw r.invalid("rules.overtime-shrink-seconds");
+        if (rules.finalShowdownSeconds() > rules.defaultTimer())
+            throw r.invalid("rules.final-showdown-seconds");
+        return new FrostHunter(
+                rules,
+                new FrostHunterScoring(
+                        r.nonNegative("scoring.freeze-kill"),
+                        r.nonNegative("scoring.finisher"),
+                        r.nonNegative("scoring.survive"),
+                        r.nonNegative("scoring.accuracy"),
+                        r.points("scoring.placement-team-totals")));
+    }
+
     private static FrostbiteConquest readFrostbiteConquest(Reader r) {
         return new FrostbiteConquest(
                 new FrostbiteConquestRules(
@@ -493,6 +526,12 @@ public final class GamesConfig extends BaseConfigurationFile {
             if (raw(key) == null) return fallback;
             if (raw(key) instanceof String s) return s;
             throw invalid(key);
+        }
+
+        int percent(String key, int min) {
+            int value = integer(key, min);
+            if (value > 100) throw invalid(key);
+            return value;
         }
 
         int positive(String key) {

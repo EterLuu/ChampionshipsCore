@@ -47,10 +47,12 @@ class MapCommandTest {
     void overviewAndDirectSelectionReachStudioIncludingDisabledGames() throws Exception {
         run();
         verify(editor).openStudio(player);
-        assertEquals(20, tab("edit", "").size());
+        assertEquals(21, tab("edit", "").size());
+        assertTrue(tab("edit", "").contains("frosthunter"));
+        assertTrue(tab("create", "").contains("frosthunter"));
         assertFalse(tab("edit", "").contains(GameTypeEnum.MineHunt.commandName()));
         assertFalse(tab("create", "").contains(GameTypeEnum.MineHunt.commandName()));
-        assertEquals(20, tab("create", "").size());
+        assertEquals(21, tab("create", "").size());
         run("edit", "laserbox");
         run("edit", "laserbox", "demo");
         verify(editor).openAreaListGui(player, GameTypeEnum.LaserBox);

@@ -30,7 +30,7 @@ class EditorMenuLayoutTest {
                     catalog.isString("catalog.games." + game.configurationName() + ".material"),
                     game.name());
         }
-        assertEquals(21, occupied.size());
+        assertEquals(22, occupied.size());
     }
 
     @Test

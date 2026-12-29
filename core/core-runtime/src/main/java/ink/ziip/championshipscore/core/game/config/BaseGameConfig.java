@@ -106,6 +106,7 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
             case TNTRun -> games.tntRun().rules().defaultTimer();
             case LaserShowdown -> games.laserShowdown().rules().defaultTimer();
             case SkyWars -> games.skyWars().rules().defaultTimer();
+            case FrostHunter -> games.frostHunter().rules().defaultTimer();
             case SkyBlockle -> games.skyBlockle().rules().defaultTimer();
             case TGTTOS -> games.tgttos().rules().defaultTimer();
             case ParkourWarrior -> games.parkourWarrior().rules().defaultTimer();

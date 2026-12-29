@@ -20,10 +20,74 @@ import java.util.logging.Logger;
 @ExtendWith(ConfigurationStateExtension.class)
 class GamesConfigTest {
     @Test
+    void frostHunterValidatesRulesAndTeamTotals() {
+        var defaults = GamesConfig.defaults().frostHunter();
+        assertEquals(
+                new GamesConfigSnapshot.FrostHunterRules(
+                        180, 30, 20, 5, 5, 60, 50, 5, 15, 5, 2, 5, 10, 0, 0),
+                defaults.rules());
+        assertEquals(
+                new GamesConfigSnapshot.FrostHunterScoring(
+                        28,
+                        12,
+                        20,
+                        16,
+                        List.of(
+                                320, 272, 236, 204, 180, 160, 140, 124, 108, 92, 76, 64, 52, 40, 28,
+                                16)),
+                defaults.scoring());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> defaults.scoring().placementTeamTotals().clear());
+        var doc = BundledYaml.load("games.yml");
+        var key = "games.FrostHunter.";
+        assertEquals(
+                Set.of("freeze-kill", "finisher", "survive", "accuracy", "placement-team-totals"),
+                doc.getConfigurationSection(key + "scoring").getKeys(false));
+        for (var entry :
+                Map.of(
+                                "rules.initial-heat",
+                                101,
+                                "rules.heat-decay-per-second",
+                                0,
+                                "rules.melee-chill-heat",
+                                -1,
+                                "rules.melee-rescue-heat",
+                                101,
+                                "rules.overtime-shrink-seconds",
+                                21,
+                                "scoring.finisher",
+                                -1,
+                                "scoring.accuracy",
+                                -1,
+                                "scoring.freeze-kill",
+                                -1,
+                                "rules.border-cold-seconds",
+                                0,
+                                "rules.default-timer",
+                                0)
+                        .entrySet()) {
+            var path = key + entry.getKey();
+            var old = doc.get(path);
+            doc.set(path, entry.getValue());
+            assertThrows(IllegalArgumentException.class, () -> GamesConfig.parse(doc), path);
+            doc.set(path, old);
+        }
+        for (var invalid : List.of(List.of(), List.of(1, 2), List.of(1, -1), List.of("1"))) {
+            doc.set(key + "scoring.placement-team-totals", invalid);
+            assertThrows(IllegalArgumentException.class, () -> GamesConfig.parse(doc));
+        }
+        doc.set(key + "scoring.placement-team-totals", List.of(4, 4, 0));
+        assertEquals(
+                List.of(4, 4, 0),
+                GamesConfig.parse(doc).frostHunter().scoring().placementTeamTotals());
+    }
+
+    @Test
     void typedDefaultsHaveNoMutableYamlReferences() {
         var doc = BundledYaml.load("games.yml");
         var snapshot = GamesConfig.parse(doc);
-        assertEquals(22, snapshot.entries().size());
+        assertEquals(23, snapshot.entries().size());
         assertEquals(600, snapshot.skyBlockle().rules().defaultTimer());
         assertEquals(240, snapshot.skyWars().rules().defaultTimer());
         assertEquals(0.35, snapshot.parkourWarrior().scoring().finalMultipliers().normal());

@@ -17,7 +17,7 @@
 
 ## 一张地图一个模板
 
-20 个模板游戏遵循 `1 Map = 1 MapTemplate`。`MapTemplateId` 由游戏枚举和注册名组成。`gameDirectory()` 通常取枚举名小写，例外是 `decarnival`、`frostbite-conquest` 和 `frostbite-showdown`。命令 `riptide` 对应目录 `riptiderush`。注册名原样保留，生成世界名时才使用 `mapSlug()`。下划线开头的系统模板不列入普通地图池。Bingo 从 `games.Bingo.presets` 登记预设。速通猎人由执行端按代创建三维度，参数随开局清单冻结。
+21 个模板游戏遵循 `1 Map = 1 MapTemplate`。`MapTemplateId` 由游戏枚举和注册名组成。`gameDirectory()` 通常取枚举名小写，例外是 `decarnival`、`frostbite-conquest` 和 `frostbite-showdown`。命令 `riptide` 对应目录 `riptiderush`。注册名原样保留，生成世界名时才使用 `mapSlug()`。下划线开头的系统模板不列入普通地图池。Bingo 从 `games.Bingo.presets` 登记预设。速通猎人由执行端按代创建三维度，参数随开局清单冻结。
 
 ```text
 templates/<game-slug>/<map>/
@@ -67,7 +67,7 @@ world:
 
 ## 地图配置结构
 
-20 项模板游戏提供 `<game_slug>/map.yml` v2。结构版本 `dont-edit-this.version` 与上文的发布序号独立。地图只记录适用的空间与机制参数。按需读取 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`，向量只含 `{x, y, z}`。只有 TGTTOS 保留 `countdown-block-disappearance`。游戏默认值、正式地图池与计分由 `config/games.yml` 提供。介绍与公告按游戏读 `config/rules.yml`。编辑页图标与名称来自 `GameDisplayCatalog`，工作室反馈使用 `studio.*` 语义键和 `ThemePalette`，按钮复用 `config/gui.yml` 的 `buttons.*`。展示资源不写进地图快照。
+21 项模板游戏提供 `<game_slug>/map.yml` v2。结构版本 `dont-edit-this.version` 与上文的发布序号独立。地图只记录适用的空间与机制参数。按需读取 `bounds.{min,max}`、`spawns.{spectator,introduction,introduction-game-mode}`、`replication.{count,origin,step,size}`，向量只含 `{x, y, z}`。只有 TGTTOS 保留 `countdown-block-disappearance`。游戏默认值、正式地图池与计分由 `config/games.yml` 提供。介绍与公告按游戏读 `config/rules.yml`。编辑页图标与名称来自 `GameDisplayCatalog`，工作室反馈使用 `studio.*` 语义键和 `ThemePalette`，按钮复用 `config/gui.yml` 的 `buttons.*`。展示资源不写进地图快照。
 
 ## 模板局部坐标
 
@@ -81,7 +81,7 @@ world:
 
 | 模式 | 默认游戏 |
 | --- | --- |
-| `NON_CONSUMABLE` | AceRace、ParkourWarrior、ParkourTag、LaserBox、LaserShowdown、HotyCodyDusky、SulfurSoccer、CraftingFeast、IAmNotARobot、BattleBox |
+| `NON_CONSUMABLE` | AceRace、ParkourWarrior、ParkourTag、LaserBox、LaserShowdown、HotyCodyDusky、SulfurSoccer、CraftingFeast、IAmNotARobot、BattleBox、FrostHunter |
 | `CONSUMABLE` | SkyWars、SkyBlockle、DragonEggCarnival、Dodgebolt、FrostbiteConquest、FrostbiteShowdown、RiptideRush、TNTRun、BuildMart、TGTTOS |
 
 - `TemplateRuntimeService` 为非消耗型按需共享 `inst_<game-slug>_<map-slug>_r<rev>`，`autoSave=false`。教学模板 `riptiderush/_introduction` 也按非消耗型管理。占用期间发布只登记 `pendingRevision`，最后一次释放并回收旧世界后应用最新请求。赛道相同的 AceRace、ParkourWarrior 可并发开局。`CountdownBlockDisappearance` 按查看者用 `sendBlockChanges` 显示或清除倒计时门，离场时撤销该连接的虚拟方块，不能改动另一局的起跑门。
@@ -122,7 +122,7 @@ world:
 
 ## 编辑沙盒与发布
 
-`/cc map` 由 `GameStudioHubGui` 展示 20 项可编辑游戏。`StudioMapCatalog` 提供只读统计与补全，未载入的游戏可从磁盘发现。`/cc map edit <游戏> [地图]` 打开登记列表或直接进入。`PrepareSessionManager` 检查玩家归属、赛程预留和连接，按游戏与忽略大小写的地图名加锁。`PrepareSession` 持有本次编辑状态，`StudioTarget` 决定保存边界。
+`/cc map` 由 `GameStudioHubGui` 展示 21 项可编辑游戏。`StudioMapCatalog` 提供只读统计与补全，未载入的游戏可从磁盘发现。`/cc map edit <游戏> [地图]` 打开登记列表或直接进入。`PrepareSessionManager` 检查玩家归属、赛程预留和连接，按游戏与忽略大小写的地图名加锁。`PrepareSession` 持有本次编辑状态，`StudioTarget` 决定保存边界。
 
 - **本地模板**由 `TemplateEditorTarget` 优先读取草稿，缺省使用当前版。在 `state/.edit-*` 隔离配置与资产，`edit_<游戏>_<地图>` 只装载本次世界副本。版本 0 且没有地形时创建 5×1×5 起始平台。克隆选取已保存内容并将目标基准重置为 0。导入只接受未加载且未占用的维度。
 - **Bingo 与速通猎人** 仅使用目录配置和生成世界。两种执行模式都不创建编辑工作区。

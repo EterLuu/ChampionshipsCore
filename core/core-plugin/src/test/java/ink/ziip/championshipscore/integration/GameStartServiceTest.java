@@ -331,6 +331,7 @@ class GameStartServiceTest {
                 "LaserBox",
                 "FrostbiteShowdown",
                 "FrostbiteConquest",
+                "FrostHunter",
                 "HotyCodyDusky",
                 "RiptideRush"
             })

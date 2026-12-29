@@ -16,7 +16,7 @@ dont-edit-this:
 | 实例和插件 | 文件 | 管理内容 |
 | --- | --- | --- |
 | paper · Core | `config.yml` | 运行模式、数据库、身份、队伍、大厅、权重、Redis、远端路由和世界策略 |
-| paper · Core | `config/games.yml` | 22 项游戏的开放范围、地图池、日常、榜单、玩法与计分 |
+| paper · Core | `config/games.yml` | 23 项游戏的开放范围、地图池、日常、榜单、玩法与计分 |
 | paper · Core | `config/rules.yml` | 四节介绍、赛程与投票时长、规则公告与计分简报 |
 | paper · Core | `config/scoreboards.yml` | 大厅、地图状态、编辑与游戏侧栏 |
 | paper · Core | `config/message.yml` | 色板、品牌、前缀、游戏目录、消息、展示样式与日志 |
@@ -229,7 +229,7 @@ bounds:
   max: {x: 63, y: 128, z: 63}
 ```
 
-只有大厅位置在首位写 Bukkit 世界名。20 个本地游戏的模板、教学场地和材料清单省略世界名，运行时才绑定场地并平移一次。方块和向量只写三轴。`LobbyReturnLocations` 独立管理玩家 PDC 返回点。
+只有大厅位置在首位写 Bukkit 世界名。21 个本地游戏的模板、教学场地和材料清单省略世界名，运行时才绑定场地并平移一次。方块和向量只写三轴。`LobbyReturnLocations` 独立管理玩家 PDC 返回点。
 
 地图可按需声明 `bounds`、`spawns`、`replication`，仅 TGTTOS 使用 `countdown-block-disappearance`。`timer` 省略时继承游戏规则，通常取 `default-timer`。霜冻纷争、合成盛宴、龙蛋狂欢、硫方足球分别取 `round-limit-seconds`、`default-service-seconds`、`default-round-timer`、`regulation-seconds`。在[地图参数覆盖](../02-games/03-map-editing.md#地图参数覆盖)用 Shift + 右键清除覆盖。蓝图源文件归 `games/buildmart/blueprints/`，编译缓存归 `state/cache/buildmart-blueprints/`，保留仅有二进制的蓝图。
 

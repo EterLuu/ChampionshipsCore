@@ -36,6 +36,32 @@ class TemplateConfigNormalizerTest {
     }
 
     @Test
+    void borderCenterKeepsRotationWhileRegionCentersStayVectors() throws Exception {
+        var yaml = new YamlConfiguration();
+        yaml.loadFromString(
+                """
+                dont-edit-this: {version: 2}
+                border:
+                  center: {yaw: 90, x: 2.5, y: 64, z: -1.5, pitch: -5}
+                region:
+                  center: {z: 2, x: 0, y: 1}
+                """);
+        assertTrue(TemplateConfigNormalizer.normalizeMapYaml(yaml));
+        assertEquals(
+                List.of("x", "y", "z", "yaw", "pitch"),
+                List.copyOf(yaml.getConfigurationSection("border.center").getKeys(false)));
+        assertEquals(
+                List.of("x", "y", "z"),
+                List.copyOf(yaml.getConfigurationSection("region.center").getKeys(false)));
+        assertFalse(TemplateConfigNormalizer.normalizeMapYaml(yaml));
+        yaml.set("region.center.yaw", 0);
+        yaml.set("region.center.pitch", 0);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TemplateConfigNormalizer.normalizeMapYaml(yaml));
+    }
+
+    @Test
     void rejectsOtherVersionsAndNonLocalTemplates() throws Exception {
         var yaml = new YamlConfiguration();
         for (Object version : java.util.Arrays.asList(null, 0, 1, 28, "1", 1.5)) {

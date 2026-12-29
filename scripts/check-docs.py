@@ -567,8 +567,8 @@ def check_game_names(games):
         problems.append(
             f"message.yml: catalog.games differs from GameTypeEnum {sorted(difference)}"
         )
-    if len(games) != 22:
-        problems.append(f"GameTypeEnum: expected 22 games, found {len(games)}")
+    if len(games) != 23:
+        problems.append(f"GameTypeEnum: expected 23 games, found {len(games)}")
     game_resources = Path(ROOT, "core/core-games/src/main/resources")
     server_files = (
         "config.yml",

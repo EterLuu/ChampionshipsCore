@@ -70,6 +70,7 @@ public final class TemplateConfigNormalizer {
     private static final Set<String> LOCATION_PATHS =
             Set.of(
                     "spawns.spectator",
+                    "border.center",
                     "spawns.introduction",
                     "replication.spawn",
                     "spawn",
@@ -124,7 +125,7 @@ public final class TemplateConfigNormalizer {
                 || path.endsWith(".step")
                 || path.endsWith(".size")
                 || path.endsWith(".source-origin")
-                || path.endsWith(".center");
+                || path.endsWith(".center") && !LOCATION_PATHS.contains(path);
     }
 
     private Map<String, ?> coordinates(String path, Map<?, ?> map) {

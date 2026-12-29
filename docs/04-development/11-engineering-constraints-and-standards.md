@@ -9,7 +9,7 @@ Engineering Constraints, Hard Limits & Development Standards · ChampionshipsCor
 | 代码应放在哪一层 | [依赖与代码归属](#一依赖与代码归属) |
 | 这张图能否发布并承载 64 席 | [不可变修订](#二配置坐标与修订) · [容量与几何](#三满编容量与几何验收) |
 | 玩家何时可以换模式或重新显身 | [教学准入](#四先传送后设模式) · [追踪与复活](#五旁观瞬移与原子复活) |
-| 死亡时断线如何恢复 | [裁定顺序](#六死亡离线与重连裁定) · [22 项重连表](#逐游戏重连表) |
+| 死亡时断线如何恢复 | [裁定顺序](#六死亡离线与重连裁定) · [23 项重连表](#逐游戏重连表) |
 | 怎样验收与发布 | [Bot 和运行预算](#七正式-bot-与运行预算) · [检查清单](#八提交与发布检查清单) |
 
 ## 一、依赖与代码归属
@@ -40,7 +40,7 @@ dont-edit-this:
 
 1. `ConfigUpgrade` 只追加 `v → v+1` 内存步骤。缺失、非整数、低于基线或未来版本拒绝加载。每步成功才递增，整份成功在同目录原子替换。失败保留原件，复读无差异。保留自定义值及凭据，禁止写进示例和日志。检查[文件所有者](../03-operations/01-configuration-reference.md)与[展示契约](09-presentation-resources.md)。
 2. 通过 `PluginPaths` 分离资源和运行路径。`ConfiguredLocation` 与 `LocationConfig` 处理有序映射。局部点 `{x, y, z, yaw, pitch}`，向量 `{x, y, z}`，位置最多四位小数、角度两位。只有 `config.yml` 的 `lobby.location` 带 `world`。禁用字符串坐标、Bukkit 自动序列化与私设解析器。`LobbyReturnLocations` 的 PDC 世界标识独立保留。
-3. 20 项本地模板的草稿、教学和发布资产禁止写世界名或网格偏移。编辑沙盒零偏移，`BaseGameConfig.runtimeView` 只在运行时绑定世界并平移一次 X/Z。Bingo 读预设，MineHunt 仅 DAILY，两者按代管理三维度。
+3. 21 项本地模板的草稿、教学和发布资产禁止写世界名或网格偏移。编辑沙盒零偏移，`BaseGameConfig.runtimeView` 只在运行时绑定世界并平移一次 X/Z。Bingo 读预设，MineHunt 仅 DAILY，两者按代管理三维度。
 4. **已发布修订不可变。** `templates/<game>/<map>/revisions/rev_<N>/` 整树只读。严禁原地改 `map.yml`、`.mca`、`.schem` 或通过硬链接回写。`current-revision` 选择同版配置、世界和资产。内容改动从 `TemplateEditorTarget` 的独立工作区进入，使用 `/cc map edit`、`/cc map create <游戏> <地图> --clone <来源>` 或本服控制台的 `/cc admin map-upgrade` 专用目标。世界格式升级另走 `/cc map upgrade-world` 独立副本，回退走 `/cc map rollback`。
 5. **磁盘是发布依据。** 先锁定地图、核对占用和基准修订，完成生成与校验。保存并干净卸载或完成等价的区块和实体刷盘，确认地形 region 与 `world/entities/*.mca` 已落盘，才允许 `MapTemplateStore.stageRevision()` 暂存。重新挂载独立副本核验关键块、实体树和出生点。缺块、写入失败或租约过期立即停止，保留旧指针。批量扩容逐图提交，核对 `DISK VERIFIED` 和新修订。工作室留场路径执行保存和快照，不能据此声称已自动完成卸载复验。专用批量任务通过 `sealUpgrade` 重挂校验。详见[模板契约](05-world-templates-and-virtualization.md)。
 
@@ -101,6 +101,7 @@ dont-edit-this:
 | `HotyCodyDusky` | 淘汰 | 赛中离线淘汰，不能重获鱼或回写旧盆 |
 | `ParkourTag` | 淘汰 | 追逐者续玩，逃生者出局，禁止虚构捕获者 |
 | `RiptideRush` | 淘汰 | 赛中离线或淘汰留观，下一轮重新出场 |
+| `FrostHunter` | 淘汰 | 和平期重连回队伍出生点续玩，追猎开始后离线按淘汰留观，冻结中离线仍为冻结者结算 |
 | `TGTTOS` | 连续 | 未到达者回起点并恢复赛道装备，已到达者旁观 |
 | `AceRace` | 连续 | 恢复圈次、检查点和路段装备，不重复过线 |
 | `ParkourWarrior` | 连续 | 恢复检查点和分支工具，完成者仍旁观 |

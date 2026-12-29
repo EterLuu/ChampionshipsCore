@@ -200,7 +200,7 @@ public final class FormalEventMapResolver {
             return Collections.nCopies(
                     FormalPairingScheduler.totalRounds(teamCount), selected.getFirst());
         return switch (game) {
-            case FrostbiteShowdown, FrostbiteConquest, HotyCodyDusky, RiptideRush ->
+            case FrostbiteShowdown, FrostbiteConquest, FrostHunter, HotyCodyDusky, RiptideRush ->
                     cycle(selected, 3);
             case LaserShowdown, TNTRun -> Collections.nCopies(3, selected.getFirst());
             default -> List.copyOf(selected);

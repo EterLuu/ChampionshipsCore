@@ -193,7 +193,8 @@ final class ScheduleWorlds implements AutoCloseable {
                 case TGTTOS, TNTRun, SkyWars, SkyBlockle -> GRID_CELL;
                 case RiptideRush, FrostbiteConquest, FrostbiteShowdown, BuildMart ->
                         REBUILD_IN_PLACE;
-                case HotyCodyDusky,
+                case FrostHunter,
+                        HotyCodyDusky,
                         LaserShowdown,
                         ParkourTag,
                         BattleBox,

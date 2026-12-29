@@ -356,6 +356,37 @@ games:
         - "<primary>每次有效击杀得 <accent>6分<primary>，单纯冻结不计分。"
         - "<primary>按队伍击杀排名，前十一名每人得 <accent>60至10分<primary>。"
         - "<primary>同击杀数并列同奖，三轮个人积分累计入队。"
+  FrostHunter:
+    goal:
+      - 各队首尾相接，追猎目标队并躲避猎手队。
+      - 目标队全员淘汰后，接手他们的目标。
+    play:
+      - 用弓冻结目标或猎手。射错队会让弓冷却5秒。
+      - 趁热量耗尽前，用冰镐解救队友或淘汰对手。
+      - 冰镐成功使用后冷却15秒，加时无法使用。
+    score:
+      - 对手被冻住后出局，最后冻住他的人得28分。
+      - 补刀得12分，自己冻结再补刀可拿两份。
+      - 存活得20分。冻过对手且没射错队，得16分。
+      - 先比存活人数，团灭越晚越好。并列取名次分平均值。
+    tips:
+      - 解冻后再被冻，得分机会就转给新的冻结者。
+      - 冻着离线或到终场仍未解冻，都算出局。
+      - 上层严寒冻住的对手只能拿补刀分。
+      - 听到心跳要小心身后，在边界外待满5秒就会出局。
+    announcement:
+      introduction:
+        - "<highlight><bold>冰霜猎手 </bold><muted>•<primary> 游戏介绍"
+        - "<primary>只能射击<accent>目标队和猎手队<primary>，命中即可冻结。"
+        - "<primary>用<accent>冰镐<primary>解救队友或淘汰被冻住的对手。"
+        - "<primary>听到心跳时小心身后，留意收缩的<accent>边界<primary>。"
+      points:
+        - "<highlight><bold>冰霜猎手 </bold><muted>•<primary> 积分规则"
+        - "<primary>对手在冻结中出局，冻结者得<accent>28分<primary>，补刀者得<accent>12分<primary>。"
+        - "<primary>存活得<accent>20分<primary>，冻过对手且没射错队得<accent>16分<primary>。"
+        - "<primary>自己已出局也能拿到<accent>冻结和准度奖励<primary>。"
+        - "<primary>全队平分<accent>名次分<primary>，并列时取所占名次的平均分。"
+        - "<primary>狩猎开始时<accent>全队缺席<primary>，本轮不排名、不得分。"
   FrostbiteConquest:
     goal:
       - 占领定时轮换的热点，让本队在点内人数最多。

@@ -9,6 +9,7 @@ public final class TeamLimits {
     public static String teamCountFailure(GameTypeEnum game, int count) {
         if (count >= 2 && count <= 16) return null;
         return switch (game) {
+            case FrostHunter -> MessageConfig.codeText("games.FrostHunter.team-count");
             case FrostbiteConquest -> MessageConfig.codeText("games.FrostbiteConquest.team-count");
             case FrostbiteShowdown ->
                     MessageConfig.codeText("games.common.start.rules.frostbite-team-count");
@@ -18,6 +19,8 @@ public final class TeamLimits {
 
     public static String teamSizeFailure(GameTypeEnum game, String name, int size) {
         return switch (game) {
+            case FrostHunter ->
+                    size > 4 ? MessageConfig.codeText("games.FrostHunter.team-size", name) : null;
             case FrostbiteConquest ->
                     size > 4
                             ? MessageConfig.codeText("games.FrostbiteConquest.team-size", name)

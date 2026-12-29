@@ -28,7 +28,7 @@
 
 `core-plugin` 通过 `GameRegistry`、`CommandContributor` 和 `PlaceholderContributor` 组装实现。游戏内用 `manager(GameModule.ACE_RACE)` 查询已知类型，动态查询用 `getAreaManager(game)`。
 
-CC 2.0 将 22 个游戏的注册、运行和展示分开。按[场地与会话矩阵](06-game-integration.md#二十二项游戏场地与会话架构矩阵)定位具体实现。
+CC 2.0 将 23 个游戏的注册、运行和展示分开。按[场地与会话矩阵](06-game-integration.md#二十三项游戏场地与会话架构矩阵)定位具体实现。
 
 - `ArenaSlotManager<C, S>` 统一注册、查询和释放常驻 `ArenaSlot<C>`。场地持有副本身份，`VenueLayout` 描述空间，`SubArenaScalingPolicy` 按轮次解析选区。
 - 每次本地准入通过 `SessionFactory` 创建 `MatchSession<C>`。`<Game>Session` 保存玩法进度，`BoutFlow` 驱动局内分局。`RemoteBingoSlot` 和 `RemoteMineHuntSlot` 都继承 `RemoteWorldSlot`，各自只代表一次远端执行，实际会话归 Worker。
@@ -82,7 +82,7 @@ CCAntiCheat 的 JVM ABI 涉及以下六个类型。包名均相对 `ink.ziip.cha
 | 入口 | 归属 |
 | --- | --- |
 | `config.yml` | v2 的启动参数、模式、数据库与跨服配置 |
-| `config/` | 22 项游戏配置、消息、GUI、赛程、侧栏和规则介绍 |
+| `config/` | 23 项游戏配置、消息、GUI、赛程、侧栏和规则介绍 |
 | `games/` | Bingo、共享蓝图、结构及教学参数 |
 | `templates/` | 本地地图的草稿与不可变发布版 |
 | `state/` | 默认 SQLite 库、积分日志、编辑工作区与导出 |
@@ -137,7 +137,7 @@ var point = view.runtimePoint(raw);
 
 | 任务 | 先读 | 重点检查 |
 | --- | --- | --- |
-| 新游戏、地图、分区、规则介绍 | [游戏接入与地图开发](06-game-integration.md) | 22 个注册项、玩法类型、正式轮次、DAILY、编辑与发布 |
+| 新游戏、地图、分区、规则介绍 | [游戏接入与地图开发](06-game-integration.md) | 23 个注册项、玩法类型、正式轮次、DAILY、编辑与发布 |
 | 高频事件、后台计算、监听器、配置重载 | [移动与性能](07-match-lifecycle.md#移动路由与高频任务)、[热重载](07-match-lifecycle.md#热重载与卸载) | 线程、事件优先级、资源归属、增量加载与重启边界 |
 | 倒计时、比赛状态、停赛、重连 | [比赛生命周期](07-match-lifecycle.md) | 受理、准入、轮间交接、迟到回调、结果与恢复 |
 | 队伍、登录、离线建档、改名 | [玩家 UUID 契约](04-player-uuid-contract.md)与[队伍与身份](08-data-and-delivery.md#队伍与身份) | 当前连接、持久 UUID、替补、并发和冲突 |

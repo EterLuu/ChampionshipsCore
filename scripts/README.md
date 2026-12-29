@@ -32,7 +32,7 @@ git diff --check
 | Java 格式 | 固定 Google Java Format 1.33.0、AOSP 四空格，缓存下载后核对 SHA-256 | 省略 `--check` 会改写源文件 |
 | 源码布局 | 根 POM 与两级子模块、内部依赖环和反向依赖、`DOMAIN_ROOTS`、拆包、测试归属 | 运行时通过 SPI 调用游戏，类移动同步迁移同包测试 |
 | 生产 Java | 汉字、旧颜色、单例、退役类型、会话和场地直接调度 | 文案归资源，任务归生命周期。退役清单见[源码检查](check-source-layout.py) |
-| YAML | PyYAML 6.0.2 节点树保留重复键、顺序与行号。核对 v2、坐标、语义色、消息键、紧凑槽位、20 项本地图 | 对照[配置归属](../docs/03-operations/01-configuration-reference.md)修复源数据 |
+| YAML | PyYAML 6.0.2 节点树保留重复键、顺序与行号。核对 v2、坐标、语义色、消息键、紧凑槽位、21 项本地图 | 对照[配置归属](../docs/03-operations/01-configuration-reference.md)修复源数据 |
 | 旁观 | 只允许指定管理器和平台服务使用旁观模式常量，平台展示适配器只切换非玩家 Display | 收回到统一所有者，再跑[原生验证](../docs/05-validation/02-spectator-visibility-validation.md) |
 | 文档 | 全仓 Markdown 的索引、链接、锚点、表宽、路径、类型、配置键和退役写法 | 新指南必须从[索引](../docs/README.md)直接可达，禁用旧世界服路径 |
 

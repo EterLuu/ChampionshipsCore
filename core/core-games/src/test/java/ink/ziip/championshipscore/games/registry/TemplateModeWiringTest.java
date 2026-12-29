@@ -20,6 +20,7 @@ class TemplateModeWiringTest {
         var shared =
                 EnumSet.of(
                         AceRace,
+                        FrostHunter,
                         ParkourWarrior,
                         ParkourTag,
                         LaserBox,
@@ -41,7 +42,7 @@ class TemplateModeWiringTest {
                         FrostbiteConquest,
                         FrostbiteShowdown,
                         RiptideRush);
-        assertEquals(10, shared.size());
+        assertEquals(11, shared.size());
         assertEquals(10, fresh.size());
         assertFalse(isTemplateManaged(Bingo));
         assertThrows(IllegalArgumentException.class, () -> defaultFor(Bingo));
@@ -63,7 +64,7 @@ class TemplateModeWiringTest {
                     Arrays.stream(GameModule.definition(game).type().getDeclaredMethods())
                             .noneMatch(m -> m.getName().endsWith("SharedMapWorlds")));
         }
-        assertEquals(40, names.size());
+        assertEquals(42, names.size());
         assertTrue(
                 Arrays.stream(ArenaSlotManager.class.getDeclaredMethods())
                         .noneMatch(m -> m.getName().endsWith("SharedMapWorlds")));

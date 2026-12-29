@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.games.battlebox.config.BattleBoxConfig;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.dodgebolt.config.DodgeboltConfig;
+import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
 import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
@@ -60,6 +61,7 @@ public final class StudioGeometry {
             case TNTRunConfig c -> key.equals("copy_spawn") ? c.getCopySpawn() : null;
             case HotyCodyDuskyConfig c ->
                     key.equals("player_spawn") ? c.getPlayerSpawnPoint() : null;
+            case FrostHunterConfig c -> key.equals("boundary_center") ? c.getBorderCenter() : null;
             case SkyIslandConfig c ->
                     key.equals("boundary_center") ? c.getBoundaryCenterPoint() : null;
             case SulfurSoccerConfig c -> key.equals("ball") ? c.getBallSpawnPoint() : null;

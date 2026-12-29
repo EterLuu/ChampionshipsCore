@@ -138,11 +138,15 @@ class RoundScheduleTest {
 
     @Test
     void mapPoliciesKeepOriginalRoundCounts() {
+        assertEquals(
+                ScheduleWorlds.RoundReset.STATE_ONLY,
+                ScheduleWorlds.RoundReset.forGame(GameTypeEnum.FrostHunter));
         var maps = List.of("A", "B");
         for (var game :
                 List.of(
                         GameTypeEnum.FrostbiteShowdown,
                         GameTypeEnum.FrostbiteConquest,
+                        GameTypeEnum.FrostHunter,
                         GameTypeEnum.RiptideRush,
                         GameTypeEnum.HotyCodyDusky))
             assertEquals(List.of("A", "B", "A"), FormalEventMapResolver.roundMaps(game, maps, 4));

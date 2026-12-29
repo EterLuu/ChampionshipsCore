@@ -15,6 +15,7 @@ class MapTemplateIdTest {
         var shared =
                 List.of(
                         AceRace,
+                        FrostHunter,
                         ParkourWarrior,
                         ParkourTag,
                         LaserBox,
@@ -46,6 +47,7 @@ class MapTemplateIdTest {
         assertEquals(
                 List.of(
                         "acerace",
+                        "frosthunter",
                         "parkourwarrior",
                         "parkourtag",
                         "laserbox",

@@ -35,6 +35,14 @@ public final class PluginLayoutMigrator {
                         paths.messageFile(),
                         paths.rulesFile(),
                         paths.scoreboardsFile())) renameFrostbiteShowdown(file);
+        addCatalogEntries(
+                paths.messageFile(),
+                "catalog.games.FrostHunter",
+                "games.FrostHunter",
+                "studio.games.FrostHunter");
+        addCatalogEntries(paths.guiFile(), "map-editor.menus.step-list.games.FrostHunter");
+        addCatalogEntries(paths.rulesFile(), "games.FrostHunter");
+        addCatalogEntries(paths.scoreboardsFile(), "boards.games.FrostHunter");
         migrateWorldGames(paths);
         upgradeMap(paths.riptideIntroductionFile(), null);
         if (!Files.isDirectory(paths.templatesDir(), NOFOLLOW_LINKS)) return;
