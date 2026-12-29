@@ -3,14 +3,12 @@ package ink.ziip.championshipscore.games.craftingfeast.runtime;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastGuest;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.IntSupplier;
 
 /**
  * One restaurant's service record for balance reviews: a line per finished guest visit, a line per
- * delivery batch and a closing summary. It only observes; a failing log sink mutes the record and
+ * delivery order and a closing summary. It only observes; a failing log sink mutes the record and
  * never reaches the game. Times are seconds since opening, and {@code -} marks a step that never
  * happened.
  */
@@ -22,15 +20,6 @@ final class FeastTelemetry {
         BLOCKED,
         /** Still in the restaurant when service ended. */
         OPEN
-    }
-
-    enum Batch {
-        FULL,
-        PARTIAL,
-        MISSED,
-        BELL_FULL,
-        BELL_PARTIAL,
-        BELL_MISSED
     }
 
     /** A guest's timestamps; the restaurant keeps it next to the live customer. */
@@ -47,43 +36,17 @@ final class FeastTelemetry {
         }
     }
 
-    private static final class TicketRecord {
-        final FeastDelivery.Order order;
-        final int issued;
-        int ready = -1;
-
-        TicketRecord(FeastDelivery.Order order, int issued) {
-            this.order = order;
-            this.issued = issued;
-        }
-
-        @Override
-        public String toString() {
-            return "W"
-                    + order.number()
-                    + ":"
-                    + order.request().id()
-                    + "x"
-                    + order.request().amount()
-                    + "@"
-                    + issued
-                    + "/"
-                    + time(ready);
-        }
-    }
-
     private final int restaurant;
     private final IntSupplier clock;
     private final BiConsumer<String, Object[]> sink;
-    private final List<TicketRecord> tickets = new ArrayList<>();
     private final int[] visits = new int[Visit.values().length];
-    private final int[] batches = new int[Batch.values().length];
     private int admitted;
     private int turnedAway;
-    private int batch;
-    private int hurriedAt = -1;
-    private int riderAt = -1;
-    private int hurriedBatches;
+    private FeastDelivery.Order ticket;
+    private int issuedAt;
+    private int deliveries;
+    private int deliveriesMissed;
+    private int deliveriesFirst;
     private int dineInPoints;
     private int deliveryPoints;
     private boolean muted;
@@ -153,47 +116,39 @@ final class FeastTelemetry {
     // --------------------------------------------------------------- delivery
 
     void issued(FeastDelivery.Order order) {
-        if (tickets.isEmpty()) {
-            batch++;
-            hurriedAt = -1;
-            riderAt = -1;
-        }
-        tickets.add(new TicketRecord(order, clock.getAsInt()));
+        ticket = order;
+        issuedAt = clock.getAsInt();
     }
 
-    /** Keeps the first time a ticket was complete, even if items are taken out again. */
-    void ready(FeastDelivery.Order order) {
-        for (TicketRecord ticket : tickets)
-            if (ticket.order.number() == order.number() && ticket.ready < 0)
-                ticket.ready = clock.getAsInt();
-    }
-
-    void hurried() {
-        hurriedAt = clock.getAsInt();
-        hurriedBatches++;
-    }
-
-    void riderArrived() {
-        riderAt = clock.getAsInt();
-    }
-
-    void settled(Batch outcome, int fulfilled, int points) {
-        if (tickets.isEmpty()) return;
-        batches[outcome.ordinal()]++;
+    void delivered(int place, int points) {
+        if (ticket == null) return;
+        deliveries++;
+        if (place == 1) deliveriesFirst++;
         deliveryPoints += points;
+        settle(Visit.SERVED, Integer.toString(place), points);
+    }
+
+    void missedDelivery() {
+        if (ticket == null) return;
+        deliveriesMissed++;
+        settle(Visit.LOST, "-", 0);
+    }
+
+    /** Writes the race order once; {@code place} is shared by restaurants finishing together. */
+    private void settle(Visit outcome, String place, int points) {
         emit(
                 "logs.games.CraftingFeast.telemetry.delivery",
                 restaurant,
-                batch,
+                ticket.number(),
+                ticket.request().id(),
+                ticket.request().amount(),
+                ticket.request().points(),
                 outcome,
-                fulfilled,
-                tickets.size(),
-                String.join(",", tickets.stream().map(TicketRecord::toString).toList()),
-                time(hurriedAt),
-                time(riderAt),
+                place,
+                issuedAt,
                 clock.getAsInt(),
                 points);
-        tickets.clear();
+        ticket = null;
     }
 
     // ---------------------------------------------------------------- summary
@@ -222,13 +177,9 @@ final class FeastTelemetry {
                 visits[Visit.LOST.ordinal()],
                 visits[Visit.BLOCKED.ordinal()],
                 visits[Visit.OPEN.ordinal()],
-                batches[Batch.FULL.ordinal()],
-                batches[Batch.PARTIAL.ordinal()],
-                batches[Batch.MISSED.ordinal()],
-                batches[Batch.BELL_FULL.ordinal()]
-                        + batches[Batch.BELL_PARTIAL.ordinal()]
-                        + batches[Batch.BELL_MISSED.ordinal()],
-                hurriedBatches,
+                deliveries,
+                deliveriesMissed,
+                deliveriesFirst,
                 dineInPoints,
                 deliveryPoints,
                 String.format(java.util.Locale.ROOT, "%.2f", awarded),

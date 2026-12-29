@@ -12,6 +12,14 @@ public final class FeastOrderSequence {
     /** Base-point threshold above which two orders should not appear back-to-back if avoidable. */
     public static final int HEAVY_ORDER_POINTS = 220;
 
+    /**
+     * Base points of the delivery race: a step above the usual table order, short of the longest
+     * production chains, which would leave most teams without a chance before the deadline.
+     */
+    public static final int DELIVERY_MIN_POINTS = 180;
+
+    public static final int DELIVERY_MAX_POINTS = 250;
+
     private final Random random;
     private final int vipEvery;
     private final List<FeastGuestProfile> specials;
@@ -46,8 +54,17 @@ public final class FeastOrderSequence {
         // orders stay at the tables: a shelf ticket always names its item. Only a menu made of
         // nothing but clues still delivers them.
         List<FeastRequest> named = menu.stream().filter(request -> !request.clue()).toList();
+        List<FeastRequest> hard =
+                named.stream()
+                        .filter(
+                                request ->
+                                        request.points() >= DELIVERY_MIN_POINTS
+                                                && request.points() <= DELIVERY_MAX_POINTS)
+                        .toList();
         deliveries =
-                new Deck(named.isEmpty() ? menu : named, new Random(seed ^ 0x6A09E667F3BCC909L));
+                new Deck(
+                        !hard.isEmpty() ? hard : named.isEmpty() ? menu : named,
+                        new Random(seed ^ 0x6A09E667F3BCC909L));
     }
 
     public FeastGuest guest(int index) {

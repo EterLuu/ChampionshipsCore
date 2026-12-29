@@ -70,9 +70,6 @@ class FeastTutorialTest {
             assertEquals(1, FeastTutorial.cookDish(choices).amount());
             assertEquals(1, FeastTutorial.deliveryDish(choices).amount());
         }
-        var iron = FeastTutorial.deliveryIronDish("铁锭");
-        assertEquals(Material.IRON_INGOT, iron.material());
-        assertEquals(1, iron.amount());
         assertThrows(
                 IllegalArgumentException.class,
                 () -> FeastTutorial.cookDish(List.of(menu.getFirst())));
@@ -97,54 +94,15 @@ class FeastTutorialTest {
     }
 
     @Test
-    void emptyShelvesDoNotDelayArrivalAndTheWholePairExpiresTogether() {
-        var delivery = new FeastDelivery(FeastTutorial.DELIVERY_TIMING, 5);
-        var potato = request(Material.BAKED_POTATO, 1, 100);
-        var iron = FeastTutorial.deliveryIronDish("铁锭");
-        var first = delivery.tick(i -> i % 2 == 0 ? potato : iron);
-        assertEquals(FeastDelivery.Event.DISPATCHED, first.event());
-        assertEquals(1, first.orders().size());
-        assertFalse(delivery.approachEarly(6), "Both orders must be issued before early arrival");
-        assertEquals(FeastDelivery.Event.ORDER, delivery.tick(i -> iron).event());
-        assertEquals(
-                List.of(potato, iron),
-                delivery.orders().stream().map(FeastDelivery.Order::request).toList());
-        for (int i = 1; i < 45; i++) delivery.tick(n -> fail("third order"));
-        assertEquals(FeastDelivery.Phase.WAITING, delivery.phase());
-        assertEquals(60, delivery.countdown());
-        for (int i = 0; i < 59; i++)
-            assertEquals(FeastDelivery.Event.NONE, delivery.tick(n -> fail("third order")).event());
-        var expired = delivery.tick(n -> fail("third order"));
-        assertEquals(FeastDelivery.Event.EXPIRED, expired.event());
-        assertEquals(2, expired.orders().size());
-        assertTrue(delivery.pickUp().isEmpty());
-        for (int i = 0; i < 19; i++) delivery.tick(n -> potato);
-        assertEquals(FeastDelivery.Event.DISPATCHED, delivery.tick(n -> potato).event());
-    }
-
-    @Test
-    void earlyRiderStillTravelsThenWaitsAndCannotPickUpTwice() {
-        var delivery = new FeastDelivery(FeastTutorial.DELIVERY_TIMING, 5);
+    void aMissedLessonOrderComesBackAfterAShortBreak() {
         var dish = request(Material.BAKED_POTATO, 1, 100);
-        assertFalse(delivery.approachEarly(6));
-        delivery.tick(i -> dish);
-        assertFalse(delivery.approachEarly(6));
-        delivery.tick(i -> FeastTutorial.deliveryIronDish("铁锭"));
-        assertTrue(delivery.approachEarly(6));
-        assertEquals(FeastDelivery.Phase.DISPATCHED, delivery.phase());
-        assertEquals(6, delivery.countdown());
-        assertTrue(delivery.pickUp().isEmpty(), "Shortening the ride does not skip arrival");
-        for (int i = 5; i > 0; i--) {
-            assertEquals(FeastDelivery.Event.NONE, delivery.tick(n -> fail("third order")).event());
-            assertEquals(i, delivery.countdown());
-            assertFalse(delivery.approachEarly(6), "Repeated shelf checks cannot postpone arrival");
-        }
-        assertEquals(FeastDelivery.Event.ARRIVED, delivery.tick(n -> fail("third order")).event());
-        assertEquals(60, delivery.countdown());
-        assertFalse(delivery.approachEarly(6));
-        assertEquals(2, delivery.pickUp().size());
-        assertTrue(delivery.pickUp().isEmpty());
-        assertFalse(delivery.approachEarly(6));
-        assertThrows(IllegalArgumentException.class, () -> delivery.approachEarly(0));
+        var delivery = new FeastDelivery(FeastTutorial.DELIVERY_TIMING, i -> dish, 1);
+        for (int i = 0; i < 2; i++) assertEquals(FeastDelivery.Event.NONE, delivery.tick(true));
+        assertEquals(FeastDelivery.Event.OPENED, delivery.tick(true));
+        for (int i = 0; i < 89; i++) assertEquals(FeastDelivery.Event.NONE, delivery.tick(true));
+        assertEquals(FeastDelivery.Event.CLOSED, delivery.tick(true));
+        for (int i = 0; i < 4; i++) assertEquals(FeastDelivery.Event.NONE, delivery.tick(true));
+        assertEquals(FeastDelivery.Event.OPENED, delivery.tick(true));
+        assertEquals(2, delivery.order().number());
     }
 }

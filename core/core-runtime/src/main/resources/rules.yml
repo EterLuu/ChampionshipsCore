@@ -440,7 +440,7 @@ games:
       - 分工经营餐厅，采集制作成品，及时完成订单。
     play:
       - 等顾客入座后，手持成品右键顾客即可交付。
-      - 外卖按单号放入出餐格，整批备齐另有加成。
+      - 外卖全场抢同一单，做好就放进外卖木桶。
     score:
       - 完成订单得分，越快小费越高，连单另有加成。
       - 队伍总分由本局参赛队员平分。
@@ -451,12 +451,12 @@ games:
       introduction:
         - "<highlight><bold>合成盛宴 </bold><muted>•<primary> 游戏介绍"
         - "<primary>各队经营独立餐厅，分工采集制作并右键交付顾客。"
-        - "<primary>外卖按单号放进出餐格，避免顾客超时流失。"
+        - "<primary>外卖全场抢同一单，越早交付加成越高。"
         - "<muted>赛制 <accent>1轮 <muted>•<primary> 正式营业默认 <accent>10分钟"
       points:
         - "<highlight><bold>合成盛宴 </bold><muted>•<primary> 积分规则"
         - "<primary>堂食得 <accent>基础分/小费/连单奖<primary>，流失会降口碑断连。"
-        - "<primary>外卖整批备齐有加成并涨口碑，队分由 <accent>全队平分<primary>。"
+        - "<primary>外卖前六名加成递减，之后只有基础分，队分由 <accent>全队平分<primary>。"
   IAmNotARobot:
     goal:
       - 四人先分走独立赛道，汇合协作闯关，全员冲线。

@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
+import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastOrderSequence;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastPace;
 import ink.ziip.championshipscore.games.craftingfeast.presentation.CraftingFeastSidebar;
@@ -36,6 +37,10 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
     private final List<FeastRestaurant> restaurants = new ArrayList<>();
     private final FeastEnclosure enclosure = new FeastEnclosure();
     private final FeastRecipeBook recipeBook = new FeastRecipeBook();
+
+    /** The delivery race all restaurants share; null in the lesson. */
+    private FeastDelivery race;
+
     private FeastOrderSequence sequence;
     private int timer;
     private int ticks;
@@ -156,9 +161,16 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
     private void openRestaurants(boolean lesson) {
         discardRestaurants();
 
+        race =
+                lesson || !config.isDeliveryEnabled()
+                        ? null
+                        : new FeastDelivery(
+                                config.deliveryTiming(),
+                                index -> sequence.delivery(index),
+                                Math.max(1, teams().size()));
         for (int i = 0; i < teams().size(); i++)
             restaurants.add(
-                    new FeastRestaurant(this, teams().get(i), assignedLanes.get(i), lesson));
+                    new FeastRestaurant(this, teams().get(i), assignedLanes.get(i), lesson, race));
         restaurants.forEach(FeastRestaurant::open);
     }
 
@@ -309,8 +321,38 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
                                     restaurants.forEach(FeastRestaurant::arrive);
                                 }
                             }
+                            if (race != null)
+                                advanceRace(
+                                        race, restaurants, second, acceptingDeliveryDispatches());
                             restaurants.forEach(restaurant -> restaurant.tick(second));
                         });
+    }
+
+    /**
+     * Ranks everyone who completed the order since the last check before the clock moves, so
+     * neither the restaurant order nor the deadline second decides a place.
+     */
+    static void advanceRace(
+            FeastDelivery race,
+            List<FeastRestaurant> contenders,
+            boolean second,
+            boolean accepting) {
+        var ready = contenders.stream().filter(r -> r.delivery.ready()).toList();
+        if (!ready.isEmpty()) {
+            int place = race.finish(ready);
+            for (FeastRestaurant winner : ready) {
+                winner.delivery.finish(place);
+                for (FeastRestaurant rival : contenders)
+                    if (!ready.contains(rival))
+                        rival.delivery.rivalFinished(winner.team.getColoredName(), place);
+            }
+        }
+        if (!second) return;
+        switch (race.tick(accepting)) {
+            case OPENED -> contenders.forEach(r -> r.delivery.opened());
+            case CLOSED -> contenders.forEach(r -> r.delivery.expired());
+            case NONE -> {}
+        }
     }
 
     /** Seconds of real service so far; the lesson has its own clock. */
@@ -354,20 +396,17 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
         }
     }
 
-    /** First dispatch, ride, order interval, batch size, wait and cooldown. */
+    /** First order, time to deliver, break between orders and the winner's bonus. */
     private String deliveryTimeline() {
-        var timing = config.deliveryTiming().scaledForTeamSize(effectiveTeamScale());
+        var timing = config.deliveryTiming();
         return timing.firstSeconds()
                 + "/"
-                + timing.etaSeconds()
+                + timing.windowSeconds()
                 + "/"
-                + timing.orderSeconds()
+                + timing.breakSeconds()
                 + "/"
-                + timing.maxOrders()
-                + "/"
-                + timing.waitSeconds()
-                + "/"
-                + timing.cooldownSeconds();
+                + config.getDeliveryBonusPercent()
+                + "%";
     }
 
     void forEachRestaurant(java.util.function.Consumer<FeastRestaurant> action) {
@@ -410,9 +449,8 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
     }
 
     boolean acceptingDeliveryDispatches() {
-        if (!running() || !config.isDeliveryEnabled()) return false;
-        int cutoff = Math.min(config.getDeliveryEtaSeconds(), Math.max(15, config.getTimer() / 3));
-        return timer > cutoff;
+        // Every order gets its full time, so none is open when the restaurant closes.
+        return running() && race != null && race.fits(timer);
     }
 
     boolean canPlay(Player player) {
@@ -621,13 +659,12 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
         try {
             for (FeastRestaurant restaurant : restaurants) {
                 try {
-                    restaurant.settleClosingBell();
                     restaurant.reportTelemetry();
                 } catch (RuntimeException error) {
                     plugin.getLogger()
                             .log(
                                     java.util.logging.Level.WARNING,
-                                    "Failed to settle closing bell for restaurant "
+                                    "Failed to record the closing totals of restaurant "
                                             + restaurant.index,
                                     error);
                 }

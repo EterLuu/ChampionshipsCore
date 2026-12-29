@@ -1359,7 +1359,7 @@ map-editor:
         tip: "小费上限"
         vip-every: "贵宾间隔"
         vip-bonus: "贵宾加成百分比"
-        delivery-bonus: "外卖加成百分比"
+        delivery-bonus: "外卖首名加成百分比"
         elimination-y: "淘汰高度"
         extended: "扩展物品"
         floor-offset: "安全地面偏移"

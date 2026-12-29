@@ -442,7 +442,7 @@ games:
       tutorial-seconds: 180
     scoring:
       default-vip-bonus-percent: 50
-      default-delivery-bonus-percent: 25
+      default-delivery-bonus-percent: 100
       order-point-multiplier: 0.15
   IAmNotARobot:
     enabled: true
