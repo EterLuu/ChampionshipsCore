@@ -77,7 +77,7 @@ final class MapUpgrade {
 
     private void checkSource(CapacityMap map) throws IOException {
         var source = map.source();
-        if (revision(store, source) != (map == CapacityMap.TEST_KITCHEN ? 7 : 1)
+        if (revision(store, source) != (map == CapacityMap.TEST_KITCHEN ? map.revision() - 1 : 1)
                 || store.nextRevision(map.id()) != map.revision())
             throw new IOException("Unexpected source or next revision");
         if (store.hasDraft(source)) throw new IOException("Unexpected saved draft " + source);
@@ -115,7 +115,9 @@ final class MapUpgrade {
                     if (!editor.config().saveOptions())
                         throw new IOException("Could not serialize editor");
                     if (map == CapacityMap.TEST_KITCHEN) {
-                        var original = TemplateEditorTarget.read(store.revisionConfigFile(id, 7));
+                        var original =
+                                TemplateEditorTarget.read(
+                                        store.revisionConfigFile(id, map.revision() - 1));
                         var saved = TemplateEditorTarget.read(editor.config().configFile());
                         var requests = original.getConfigurationSection("requests");
                         var serialized = saved.getConfigurationSection("requests");

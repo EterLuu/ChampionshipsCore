@@ -110,7 +110,15 @@ final class FeastDeliveryDesk implements AutoCloseable {
 
     void tick(boolean second, boolean acceptingOrders) {
         if (closed) return;
-        if (second && (acceptingOrders || delivery.phase() != FeastDelivery.Phase.IDLE)) {
+        // A batch completed in the rider's last second still leaves whole, not as a partial one.
+        if (second
+                && !restaurant.isLesson()
+                && waiting()
+                && delivery.countdown() <= 1
+                && complete()) {
+            recordReady(delivery.orders());
+            pickUp();
+        } else if (second && (acceptingOrders || delivery.phase() != FeastDelivery.Phase.IDLE)) {
             FeastDelivery.Tick tick = delivery.tick(orders);
             switch (tick.event()) {
                 case DISPATCHED, ORDER -> tick.orders().forEach(this::announce);

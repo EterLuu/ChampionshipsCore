@@ -4,7 +4,10 @@ import static ink.ziip.championshipscore.support.TestObjects.allocate;
 import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 import ink.ziip.championshipscore.games.craftingfeast.presentation.FeastBoardText;
@@ -90,5 +93,30 @@ class FeastDeliveryDeskTest {
         desk.close();
         desk.settleAtClosingBell();
         assertEquals(0, desk.delivered);
+    }
+
+    @Test
+    void aBatchFilledInTheLastSecondIsPaidInFull() throws Exception {
+        var restaurant = mock(FeastRestaurant.class);
+        var config = mock(CraftingFeastConfig.class);
+        when(config.getDeliveryBonusPercent()).thenReturn(25);
+        var desk = spy(allocate(FeastDeliveryDesk.class));
+        var delivery = new FeastDelivery(new FeastDelivery.Timing(1, 10, 1, 1, 5, 20), 1);
+        set(desk, "restaurant", restaurant);
+        set(desk, "config", config);
+        set(desk, "delivery", delivery);
+        set(desk, "inventories", new HashMap<>());
+        set(desk, "slots", java.util.List.of());
+        var request = new FeastRequest("bread", "Bread", Material.BREAD, 1, 100);
+        for (int i = 0; i < 15; i++) delivery.tick(n -> request);
+        assertTrue(desk.waiting());
+        assertEquals(1, delivery.countdown());
+
+        doReturn(true).when(desk).filled(any());
+        desk.tick(true, true);
+        verify(restaurant).award(125);
+        assertEquals(1, desk.delivered);
+        assertEquals(0, desk.lost);
+        assertEquals(20, delivery.countdown());
     }
 }
