@@ -10,6 +10,7 @@ import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import net.kyori.adventure.text.Component;
 
 import org.bukkit.*;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -17,6 +18,13 @@ import java.util.*;
 
 /** A single north-up raster at the entry floor. Only ally cursors vary by viewer. */
 public final class HuntFloorPlan implements AutoCloseable {
+    private static final byte WALL = color(0x28344c);
+    private static final byte FLOOR = color(0xcee7e9);
+    private static final byte VOID = color(0x536785);
+    // Exact palette entries. The perceptual match would turn a bright cyan into the floor's grey.
+    private static final byte RING = color(0x4040ff);
+    private static final byte NEXT_RING = color(0xd87f33);
+
     private final double x, z, scale;
     private final List<Gate> outer, center;
     private final byte[] terrain = new byte[128 * 128];
@@ -36,8 +44,7 @@ public final class HuntFloorPlan implements AutoCloseable {
         int y = map.getGameSpawnPoint().getBlockY();
         var min = map.getAreaPos1();
         var max = map.getAreaPos2();
-        byte wall = color(0x28344c), floor = color(0xcee7e9), voidColor = color(0x536785);
-        Arrays.fill(terrain, voidColor);
+        Arrays.fill(terrain, VOID);
         for (int row = 0; row < 128; row++)
             for (int col = 0; col < 128; col++) {
                 int bx = (int) Math.floor(x + (col - 63.5) / scale),
@@ -47,13 +54,7 @@ public final class HuntFloorPlan implements AutoCloseable {
                         || bx > max.getBlockX()
                         || bz > max.getBlockZ()
                         || !world.isChunkLoaded(bx >> 4, bz >> 4)) continue;
-                boolean blocked =
-                        world.getBlockAt(bx, y, bz).isSolid()
-                                || world.getBlockAt(bx, y + 1, bz).isSolid();
-                terrain[row * 128 + col] =
-                        blocked
-                                ? wall
-                                : world.getBlockAt(bx, y - 1, bz).isSolid() ? floor : voidColor;
+                terrain[row * 128 + col] = sample(world, bx, y, bz);
             }
         item = new ItemStack(Material.FILLED_MAP);
         item.editMeta(
@@ -68,6 +69,33 @@ public final class HuntFloorPlan implements AutoCloseable {
             channel.close();
             throw failure;
         }
+    }
+
+    private static byte sample(World world, int x, int y, int z) {
+        Block feet = world.getBlockAt(x, y, z);
+        boolean headClear = clear(world.getBlockAt(x, y + 1, z));
+        if (!clear(feet)) {
+            return headClear && isStep(feet) && clear(world.getBlockAt(x, y + 2, z)) ? FLOOR : WALL;
+        }
+
+        boolean belowClear = clear(world.getBlockAt(x, y - 1, z));
+        if (headClear && !belowClear) return FLOOR;
+        if (belowClear && !world.getBlockAt(x, y - 2, z).isPassable()) return FLOOR;
+        return headClear ? VOID : WALL;
+    }
+
+    private static boolean clear(Block block) {
+        return block.isPassable() || block.getType().name().endsWith("_CARPET");
+    }
+
+    private static boolean isStep(Block block) {
+        // One layer of these still separates routes: too tall to jump, or see-through.
+        Material type = block.getType();
+        String name = type.name();
+        return type != Material.BARRIER
+                && !name.endsWith("_FENCE")
+                && !name.endsWith("_WALL")
+                && !name.endsWith("_PANE");
     }
 
     public ItemStack item() {
@@ -96,8 +124,8 @@ public final class HuntFloorPlan implements AutoCloseable {
         byte[] pixels = terrain.clone();
         gates(pixels, outer, outerOpen);
         gates(pixels, center, centerOpen);
-        if (upcoming > 0 && upcoming < radius) square(pixels, upcoming, color(0xffb52d), 2);
-        square(pixels, radius, color(0x18ceff), 1);
+        if (upcoming > 0 && upcoming < radius) square(pixels, upcoming, NEXT_RING, 2);
+        square(pixels, radius, RING, 1);
         channel.updatePixels(pixels);
         lastRadius = radius;
         lastNext = upcoming;
