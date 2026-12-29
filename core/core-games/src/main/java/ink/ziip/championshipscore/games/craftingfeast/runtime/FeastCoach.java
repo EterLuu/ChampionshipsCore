@@ -38,7 +38,6 @@ final class FeastCoach implements AutoCloseable {
     private final FeastRequest cooked;
     private final FeastRequest takeaway;
     private final FeastRequest impossible;
-    private final FeastRequest deliveryIron;
     private final int deliveryBonus;
     private TextDisplay board;
     private String boardText = "";
@@ -59,12 +58,11 @@ final class FeastCoach implements AutoCloseable {
         cooked = FeastTutorial.cookDish(menu);
         takeaway = delivery ? FeastTutorial.deliveryDish(menu) : null;
         impossible = FeastTutorial.failureDish(text("failure-dish"));
-        deliveryIron = FeastTutorial.deliveryIronDish(text("iron-dish"));
         deliveryBonus = delivery ? area.slot().getGameConfig().getDeliveryBonusPercent() : 0;
     }
 
-    FeastRequest delivery(int index) {
-        return index % 2 == 0 ? takeaway : deliveryIron;
+    FeastRequest delivery() {
+        return takeaway;
     }
 
     boolean deliveryOpen() {
@@ -94,7 +92,7 @@ final class FeastCoach implements AutoCloseable {
                 case COOK -> ensureGuest(FeastTutorial.SECOND_TICKET, cooked, true);
                 case FAILURE -> ensureGuest(FeastTutorial.FAILURE_TICKET, impossible, false);
                 case DELIVERY -> {
-                    if (restaurant.delivery != null && restaurant.delivery.delivered >= 2)
+                    if (restaurant.delivery != null && restaurant.delivery.delivered >= 1)
                         tutorial.complete(Task.DELIVERY);
                 }
             }
@@ -205,44 +203,17 @@ final class FeastCoach implements AutoCloseable {
 
     private Guidance deliveryGuidance() {
         FeastDeliveryDesk desk = restaurant.delivery;
-        List<FeastDelivery.Order> orders = desk.orders();
-        if (orders.isEmpty())
-            return new Guidance(
-                    text("delivery-wait", desk.countdown()), deliveryBonusNote(), salvageNote());
-        List<String> rows = new ArrayList<>();
-        String action = null;
-        for (var order : orders) {
-            boolean ready = desk.filled(order);
-            boolean wrong = desk.misplaced(order);
-            rows.add(
-                    text(
-                            ready ? "delivery-ready" : wrong ? "delivery-wrong" : "delivery-needed",
-                            order.number(),
-                            dish(order.request())));
-            if (!ready && action == null) {
-                String key =
-                        wrong
-                                ? "delivery-correct"
-                                : desk.waiting() ? "delivery-finish" : "delivery-place";
-                action = text(key, order.number(), dish(order.request()));
-            }
-        }
-        rows.add(deliveryBonusNote());
-        rows.add(salvageNote());
+        FeastDelivery.Order order = desk.order();
+        String race = text("delivery-note", deliveryBonus);
+        String late = text("delivery-late", FeastDelivery.BONUS_PLACES);
+        if (order == null) return new Guidance(text("delivery-wait", desk.countdown()), race, late);
         return new Guidance(
-                action == null
-                        ? text(desk.waiting() ? "delivery-pickup" : "delivery-on-way")
-                        : action,
-                List.copyOf(rows));
-    }
-
-    private String deliveryBonusNote() {
-        return text("delivery-note", deliveryBonus);
-    }
-
-    /** The lesson voids an incomplete pair, but a real game pays for the prepared orders. */
-    private static String salvageNote() {
-        return text("delivery-salvage", FeastDeliveryDesk.PARTIAL_SALVAGE_PERCENT);
+                text(
+                        desk.misplaced() ? "delivery-correct" : "delivery-place",
+                        dish(order.request()),
+                        desk.countdown()),
+                race,
+                late);
     }
 
     private String boardText(Guidance guidance) {

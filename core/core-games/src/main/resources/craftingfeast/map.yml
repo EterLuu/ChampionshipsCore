@@ -36,11 +36,8 @@ arrival-start-percent: 80
 arrival-peak-percent: 150
 arrival-peak-seconds: 120
 special-chance-percent: 5
-delivery-first-seconds: 45
-delivery-eta-seconds: 75
-delivery-order-seconds: 24
-delivery-max-orders: 4
-delivery-wait-seconds: 60
+delivery-first-seconds: 30
+delivery-wait-seconds: 90
 delivery-cooldown-seconds: 20
 spawn:
 entrance:

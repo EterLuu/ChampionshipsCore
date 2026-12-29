@@ -5,6 +5,7 @@ import static ink.ziip.championshipscore.support.TestObjects.set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
@@ -15,8 +16,6 @@ import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
-
-import java.util.HashMap;
 
 class FeastDeliveryDeskTest {
     @Test
@@ -35,88 +34,98 @@ class FeastDeliveryDeskTest {
         assertNull(credit.resolve(0));
     }
 
+    private static final FeastRequest BREAD =
+            new FeastRequest("secret", "秘密菜品", Material.BREAD, 1, 200);
+
+    private final CraftingFeastConfig config = mock(CraftingFeastConfig.class);
+    private final FeastDelivery race =
+            new FeastDelivery(new FeastDelivery.Timing(1, 60, 20), i -> BREAD, 16);
+
+    /** A restaurant whose shelf state the test decides. */
+    private final class Kitchen {
+        final FeastRestaurant restaurant = mock(FeastRestaurant.class);
+        final FeastDeliveryDesk desk = spy(allocate(FeastDeliveryDesk.class));
+        boolean cooked;
+
+        Kitchen(String name) throws Exception {
+            var team = mock(ink.ziip.championshipscore.api.team.ChampionshipTeam.class);
+            when(team.getColoredName()).thenReturn(name);
+            when(restaurant.acceptingDeliveries()).thenReturn(true);
+            when(config.getDeliveryBonusPercent()).thenReturn(100);
+            set(restaurant, "delivery", desk);
+            set(restaurant, "team", team);
+            set(desk, "restaurant", restaurant);
+            set(desk, "config", config);
+            set(desk, "delivery", race);
+            doAnswer(call -> cooked).when(desk).ready();
+            doNothing().when(desk).opened();
+            doNothing().when(desk).expired();
+            doNothing().when(desk).finish(anyInt());
+            doNothing().when(desk).rivalFinished(any(), anyInt());
+        }
+    }
+
     @Test
-    void boardHidesContentsAndOnlyTimesAnActiveRider() throws Exception {
-        var desk = allocate(FeastDeliveryDesk.class);
-        var delivery = new FeastDelivery(new FeastDelivery.Timing(1, 10, 1, 2, 5, 1), 2);
-        set(desk, "delivery", delivery);
-        set(desk, "inventories", new HashMap<>());
+    void restaurantsFinishingInTheSameInstantShareThePlaceWhateverTheirIndex() throws Exception {
+        var a = new Kitchen("A");
+        var b = new Kitchen("B");
+        var c = new Kitchen("C");
+        var all = java.util.List.of(a.restaurant, b.restaurant, c.restaurant);
+        CraftingFeastSession.advanceRace(race, all, true, true);
+        verify(a.desk).opened();
+        b.cooked = c.cooked = true;
+        CraftingFeastSession.advanceRace(race, all, false, true);
+        verify(b.desk).finish(1);
+        verify(c.desk).finish(1);
+        verify(a.desk).rivalFinished("B", 1);
+        verify(b.desk, never()).rivalFinished(any(), anyInt());
+        b.cooked = c.cooked = false;
+        a.cooked = true;
+        CraftingFeastSession.advanceRace(race, all, false, true);
+        verify(a.desk).finish(3);
+    }
+
+    @Test
+    void anOrderCompletedInTheDeadlineSecondStillCounts() throws Exception {
+        var a = new Kitchen("A");
+        var all = java.util.List.of(a.restaurant, new Kitchen("B").restaurant);
+        CraftingFeastSession.advanceRace(race, all, true, true);
+        for (int i = 0; i < 59; i++) CraftingFeastSession.advanceRace(race, all, true, true);
+        assertEquals(1, race.countdown());
+        a.cooked = true;
+        CraftingFeastSession.advanceRace(race, all, true, true);
+        var order = inOrder(a.desk);
+        order.verify(a.desk).finish(1);
+        order.verify(a.desk).expired();
+        assertNull(race.order());
+    }
+
+    @Test
+    void theBoardShowsTheOpenBonusThenTheOwnPlaceButNeverTheDish() throws Exception {
+        var kitchen = new Kitchen("A");
         int width = FeastRestaurant.boardWidth();
-        String idle =
-                FeastBoardText.row(FeastKitchen.text("delivery-header"), "", width)
-                        + "\n"
-                        + FeastKitchen.text("delivery-none");
-        assertEquals(idle, desk.boardText());
-        var request = new FeastRequest("secret", "秘密菜品", Material.BREAD, 7, 100);
-        delivery.tick(i -> request);
-        assertTrue(desk.boardText().contains(FeastKitchen.text("delivery-eta", 10)));
-        // The ticket is flush left and the time until the rider leaves (10 + 5) flush right.
-        String ticket = LegacyText.plainText(desk.boardText().lines().toList().get(1));
-        assertTrue(ticket.startsWith("W1"), ticket);
-        assertTrue(ticket.endsWith("15s"), ticket);
-        for (String row : desk.boardText().lines().toList())
-            assertEquals(width, FeastBoardText.width(row), row);
-        assertFalse(desk.boardText().contains("秘密菜品"));
-        assertFalse(desk.boardText().contains("×7"));
-        for (int i = 0; i < 10; i++) delivery.tick(n -> request);
-        assertTrue(desk.boardText().contains(FeastKitchen.text("delivery-waiting")));
-        delivery.pickUp();
-        assertEquals(idle, desk.boardText());
-        delivery.tick(i -> request);
-        assertTrue(desk.boardText().contains("W3"));
-        for (int i = 0; i < 15; i++) delivery.tick(n -> request);
-        assertEquals(idle, desk.boardText());
+        race.tick(true);
+        String open = kitchen.desk.boardText();
+        assertTrue(open.contains(FeastKitchen.text("delivery-prize", 1, 100)), open);
+        race.finish(java.util.List.of("other"));
+        assertTrue(kitchen.desk.boardText().contains(FeastKitchen.text("delivery-prize", 2, 83)));
+        race.finish(java.util.List.of(kitchen.restaurant));
+        String done = kitchen.desk.boardText();
+        assertTrue(done.contains(FeastKitchen.text("delivery-place", 2)), done);
+        assertTrue(done.contains(FeastKitchen.text("delivery-finished", 2)), done);
+        assertFalse(done.contains("秘密菜品"));
+        for (String text : java.util.List.of(open, done))
+            for (String row : text.lines().limit(2).toList())
+                assertEquals(width, FeastBoardText.width(row), row);
+        assertTrue(LegacyText.plainText(open).contains("W1"));
+        assertEquals(3, open.lines().count());
     }
 
     @Test
-    void closingBellSettlementDrainsActiveBatchIdempotentlyAndUnsafeCloseIsNullSafe()
-            throws Exception {
+    void closingTwiceIsSafe() throws Exception {
         var desk = allocate(FeastDeliveryDesk.class);
-        var restaurant = allocate(FeastRestaurant.class);
-        var delivery = new FeastDelivery(new FeastDelivery.Timing(1, 10, 1, 2, 5, 1), 2);
-        set(desk, "restaurant", restaurant);
-        set(desk, "delivery", delivery);
-        set(desk, "inventories", new HashMap<>());
-        var request = new FeastRequest("bread", "面包", Material.BREAD, 1, 100);
-        delivery.tick(i -> request);
-        assertEquals(FeastDelivery.Phase.DISPATCHED, delivery.phase());
-
-        // First closing-bell settlement drains the batch even if shelves were empty.
-        desk.settleAtClosingBell();
-        assertEquals(FeastDelivery.Phase.IDLE, delivery.phase());
-        assertEquals(0, desk.delivered);
-        assertEquals(0, desk.lost);
-
-        // Repeated closing-bell calls and post-close calls are strict no-ops.
-        desk.settleAtClosingBell();
         desk.close();
         desk.close();
-        desk.settleAtClosingBell();
-        assertEquals(0, desk.delivered);
-    }
-
-    @Test
-    void aBatchFilledInTheLastSecondIsPaidInFull() throws Exception {
-        var restaurant = mock(FeastRestaurant.class);
-        var config = mock(CraftingFeastConfig.class);
-        when(config.getDeliveryBonusPercent()).thenReturn(25);
-        var desk = spy(allocate(FeastDeliveryDesk.class));
-        var delivery = new FeastDelivery(new FeastDelivery.Timing(1, 10, 1, 1, 5, 20), 1);
-        set(desk, "restaurant", restaurant);
-        set(desk, "config", config);
-        set(desk, "delivery", delivery);
-        set(desk, "inventories", new HashMap<>());
-        set(desk, "slots", java.util.List.of());
-        var request = new FeastRequest("bread", "Bread", Material.BREAD, 1, 100);
-        for (int i = 0; i < 15; i++) delivery.tick(n -> request);
-        assertTrue(desk.waiting());
-        assertEquals(1, delivery.countdown());
-
-        doReturn(true).when(desk).filled(any());
-        desk.tick(true, true);
-        verify(restaurant).award(125);
-        assertEquals(1, desk.delivered);
-        assertEquals(0, desk.lost);
-        assertEquals(20, delivery.countdown());
+        assertFalse(desk.ready());
     }
 }

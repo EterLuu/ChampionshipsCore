@@ -176,7 +176,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
         this.deliveryBoard = captureLocation(value);
     }
 
-    /** Numbered delivery shelf barrels, in slot order; an empty list disables delivery. */
+    /** Delivery shelf barrels, all opening the same shelf; an empty list disables delivery. */
     @ConfigOption(path = "delivery-slots", nullable = true)
     private List<ConfiguredLocation> deliverySlots = new ArrayList<>();
 
@@ -187,21 +187,14 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     @ConfigOption(path = "delivery-first-seconds")
     private int deliveryFirstSeconds;
 
-    @ConfigOption(path = "delivery-eta-seconds")
-    private int deliveryEtaSeconds;
-
-    @ConfigOption(path = "delivery-order-seconds")
-    private int deliveryOrderSeconds;
-
-    @ConfigOption(path = "delivery-max-orders")
-    private int deliveryMaxOrders;
-
+    /** Time to hand in a delivery order before it closes for every restaurant. */
     @ConfigOption(path = "delivery-wait-seconds")
     private int deliveryWaitSeconds;
 
     @ConfigOption(path = "delivery-cooldown-seconds")
     private int deliveryCooldownSeconds;
 
+    /** Bonus for the first restaurant; it falls in even steps down to the sixth. */
     @ConfigOption(path = "delivery-bonus-percent", nullable = true)
     private Integer deliveryBonusPercent;
 
@@ -313,12 +306,7 @@ public final class CraftingFeastConfig extends BaseGameConfig {
 
     public FeastDelivery.Timing deliveryTiming() {
         return new FeastDelivery.Timing(
-                deliveryFirstSeconds,
-                deliveryEtaSeconds,
-                deliveryOrderSeconds,
-                deliveryMaxOrders,
-                deliveryWaitSeconds,
-                deliveryCooldownSeconds);
+                deliveryFirstSeconds, deliveryWaitSeconds, deliveryCooldownSeconds);
     }
 
     public Location supplyLocation(FeastSupply supply) {

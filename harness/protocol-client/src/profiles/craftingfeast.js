@@ -703,7 +703,7 @@ class Cook {
       }
     }
     this.crew.shelves.set('W' + match[1], {
-      pos, name: match[2], amount: Number(match[3]), directItem, deadline: clock() + 1500,
+      pos, name: match[2], amount: Number(match[3]), directItem, deadline: clock() + 1800,
     });
     this.log('delivery-order', { ticket: 'W' + match[1], name: match[2], amount: Number(match[3]), directItem });
     yield;

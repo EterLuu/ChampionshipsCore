@@ -106,6 +106,17 @@ class FeastOrderSequenceTest {
     }
 
     @Test
+    void deliveriesAreHarderThanTheTablesButStayWithinReachOfTheDeadline() {
+        List<FeastRequest> menu = new ArrayList<>();
+        for (int points = 100; points <= 320; points += 10)
+            menu.add(new FeastRequest("p" + points, "P", Material.BREAD, 1, points));
+        var sequence = new FeastOrderSequence(menu, 9L, 0);
+        Set<Integer> points = new HashSet<>();
+        for (int i = 0; i < 40; i++) points.add(sequence.delivery(i).points());
+        assertEquals(Set.of(180, 190, 200, 210, 220, 230, 240, 250), points);
+    }
+
+    @Test
     void deliveriesNeverCarryCluesUnlessTheMenuHasNothingElse() {
         var clue =
                 new FeastRequest(

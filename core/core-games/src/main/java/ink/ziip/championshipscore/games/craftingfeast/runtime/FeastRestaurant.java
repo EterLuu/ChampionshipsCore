@@ -8,6 +8,7 @@ import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.craftingfeast.geometry.FeastFloor;
 import ink.ziip.championshipscore.games.craftingfeast.geometry.FeastRoutes;
+import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastGaze;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastGuest;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastOrder;
@@ -63,6 +64,7 @@ final class FeastRestaurant implements AutoCloseable {
     private TextDisplay deliveryBoard;
     private String deliveryBoardText = "";
     final FeastDeliveryDesk delivery;
+    private final FeastDelivery race;
 
     /** The beginner lesson's coach; null in a real game. */
     private final FeastCoach coach;
@@ -97,10 +99,16 @@ final class FeastRestaurant implements AutoCloseable {
     }
 
     /**
-     * A {@code lesson} restaurant serves the rule-introduction lesson: scripted guests, a delivery
-     * pair and no score. It is closed and replaced before the real game opens.
+     * A {@code lesson} restaurant serves the rule-introduction lesson: scripted guests, its own
+     * delivery order and no score. It is closed and replaced before the real game opens. {@code
+     * race} is the delivery race shared by all restaurants of a real game.
      */
-    FeastRestaurant(CraftingFeastSession area, ChampionshipTeam team, int index, boolean lesson) {
+    FeastRestaurant(
+            CraftingFeastSession area,
+            ChampionshipTeam team,
+            int index,
+            boolean lesson,
+            FeastDelivery race) {
         this.area = area;
         this.team = team;
         this.index = index;
@@ -121,18 +129,19 @@ final class FeastRestaurant implements AutoCloseable {
         coach = lesson ? new FeastCoach(this, area, config.isDeliveryEnabled()) : null;
         telemetry =
                 lesson ? null : new FeastTelemetry(index, area::elapsedSeconds, area::logTelemetry);
-        delivery =
+        this.race =
                 !config.isDeliveryEnabled()
                         ? null
-                        : coach != null
-                                ? new FeastDeliveryDesk(
-                                        this, area, FeastTutorial.DELIVERY_TIMING, coach::delivery)
-                                : new FeastDeliveryDesk(
-                                        this,
-                                        area,
-                                        config.deliveryTiming()
-                                                .scaledForTeamSize(area.effectiveTeamScale()),
-                                        i -> area.sequence().delivery(i));
+                        : lesson
+                                ? new FeastDelivery(
+                                        FeastTutorial.DELIVERY_TIMING, i -> coach.delivery(), 1)
+                                : race;
+        delivery = this.race == null ? null : new FeastDeliveryDesk(this, area, this.race);
+    }
+
+    /** Whether another delivery order may still open here. */
+    boolean acceptingDeliveries() {
+        return coach != null ? coach.deliveryOpen() : area.acceptingDeliveryDispatches();
     }
 
     boolean isLesson() {
@@ -355,10 +364,12 @@ final class FeastRestaurant implements AutoCloseable {
     void tick(boolean second) {
         if (closed || !area.serving()) return;
         if (second) kitchen.tick();
-        if (delivery != null)
-            delivery.tick(
-                    second,
-                    coach != null ? coach.deliveryOpen() : area.acceptingDeliveryDispatches());
+        if (delivery != null) {
+            // Real games advance the shared race once for all restaurants, before any of them.
+            if (coach != null)
+                CraftingFeastSession.advanceRace(race, List.of(this), second, coach.deliveryOpen());
+            delivery.tick(second, acceptingDeliveries());
+        }
         List<Customer> queue =
                 customers.values().stream()
                         .filter(
@@ -591,7 +602,7 @@ final class FeastRestaurant implements AutoCloseable {
         if (coach != null) coach.lost(customer.ticket());
     }
 
-    void onDeliveryBatchCompleted() {
+    void onDeliveryCompleted() {
         if (isLesson()) return;
         int oldStars = reputation.stars();
         reputation.served(true);
@@ -608,11 +619,7 @@ final class FeastRestaurant implements AutoCloseable {
         }
     }
 
-    void settleClosingBell() {
-        if (!closed && delivery != null) delivery.settleAtClosingBell();
-    }
-
-    /** Writes the guests still inside and the closing totals, after the closing bell settled. */
+    /** Writes the guests still inside and the closing totals. */
     void reportTelemetry() {
         if (closed || telemetry == null) return;
         recordOpenVisits();

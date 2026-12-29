@@ -8,7 +8,6 @@ import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastOrderSequence;
-import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -146,8 +144,8 @@ class CraftingFeastConfigTest {
             assertEquals(150, yaml.getInt("arrival-peak-percent"));
             assertEquals(120, yaml.getInt("arrival-peak-seconds"));
             assertEquals(14, yaml.getInt("arrival-seconds"));
-            assertEquals(24, yaml.getInt("delivery-order-seconds"));
-            assertEquals(60, yaml.getInt("delivery-wait-seconds"));
+            assertEquals(30, yaml.getInt("delivery-first-seconds"));
+            assertEquals(90, yaml.getInt("delivery-wait-seconds"));
             assertEquals(List.of(), yaml.getList("trash-bins"));
             assertTrue(yaml.getStringList("seats").isEmpty());
             assertTrue(yaml.getStringList("private-seats").isEmpty());
@@ -166,7 +164,7 @@ class CraftingFeastConfigTest {
     }
 
     @Test
-    void defaultDeliveryIssuesFourOrdersBeforeArrivalAndWaitsOneMinute() throws Exception {
+    void defaultDeliveryOpensAfterHalfAMinuteForNinetySeconds() throws Exception {
         var config =
                 new CraftingFeastConfig(
                         allocate(ink.ziip.championshipscore.support.TestPlugin.class), "timing");
@@ -177,21 +175,7 @@ class CraftingFeastConfigTest {
         }
         assertEquals(18, config.pace().interval(0));
         assertEquals(9, config.pace().interval(config.pace().peakStart()));
-        var delivery = new FeastDelivery(config.deliveryTiming(), 5);
-        var bread = new FeastRequest("bread", "Bread", Material.BREAD, 1, 15);
-        var issued = new ArrayList<Integer>();
-        for (int second = 1; second <= 120; second++) {
-            var tick = delivery.tick(index -> bread);
-            if (tick.event() == FeastDelivery.Event.DISPATCHED
-                    || tick.event() == FeastDelivery.Event.ORDER) issued.add(second);
-            if (second == 120) assertEquals(FeastDelivery.Event.ARRIVED, tick.event());
-        }
-        assertEquals(List.of(45, 69, 93, 117), issued);
-        assertEquals(4, delivery.orders().size());
-        assertEquals(60, delivery.countdown());
-        for (int second = 1; second < 60; second++)
-            assertEquals(FeastDelivery.Event.NONE, delivery.tick(index -> bread).event());
-        assertEquals(FeastDelivery.Event.EXPIRED, delivery.tick(index -> bread).event());
+        assertEquals(new FeastDelivery.Timing(30, 90, 20), config.deliveryTiming());
     }
 
     @Test

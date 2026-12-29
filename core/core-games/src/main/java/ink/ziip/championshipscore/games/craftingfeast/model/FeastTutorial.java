@@ -5,7 +5,9 @@ import org.bukkit.Material;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One ordered lesson: serve bread, smelt glass, observe a timeout, then fill a delivery pair. */
+/**
+ * One ordered lesson: serve bread, smelt glass, observe a timeout, then hand in a delivery order.
+ */
 public final class FeastTutorial {
     public enum Task {
         /** Hand the crafted dish to the seated first guest. */
@@ -14,7 +16,7 @@ public final class FeastTutorial {
         COOK,
         /** Observe an impossible order time out after the guest sits down. */
         FAILURE,
-        /** Fill both numbered delivery slots before the rider leaves. */
+        /** Put the ordered item on the delivery shelf before the deadline. */
         DELIVERY
     }
 
@@ -25,9 +27,8 @@ public final class FeastTutorial {
     public static final int FAILURE_TICKET = 3;
     public static final int FAILURE_PATIENCE_SECONDS = 10;
 
-    /** Two orders, a fixed arrival deadline and a generous wait at the window. */
-    public static final FeastDelivery.Timing DELIVERY_TIMING =
-            new FeastDelivery.Timing(1, 45, 1, 2, 60, 20);
+    /** One order with a generous deadline; a missed one comes back after a short break. */
+    public static final FeastDelivery.Timing DELIVERY_TIMING = new FeastDelivery.Timing(3, 90, 5);
 
     private final List<Task> tasks;
     private int completed;
@@ -90,14 +91,11 @@ public final class FeastTutorial {
                 "tutorial_failure", name, Material.BEDROCK, 1, 100, "mason", "plains");
     }
 
-    /** Delivery starts only when the timeout demonstration is over, and closes after pickup. */
+    /**
+     * Delivery starts only when the timeout demonstration is over, and closes after the hand-in.
+     */
     public boolean deliveryOpen() {
         return current() == Task.DELIVERY;
-    }
-
-    public static FeastRequest deliveryIronDish(String name) {
-        return new FeastRequest(
-                "tutorial_iron_ingot", name, Material.IRON_INGOT, 1, 100, "armorer", "desert");
     }
 
     /** Fixed simple recipes, independent of menu order, price or additional dishes. */
