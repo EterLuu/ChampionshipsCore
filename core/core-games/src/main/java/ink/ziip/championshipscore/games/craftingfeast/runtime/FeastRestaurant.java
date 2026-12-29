@@ -70,6 +70,9 @@ final class FeastRestaurant implements AutoCloseable {
     /** Seconds the team's action bar stays reserved for a mechanic notice over a lesson hint. */
     private int noticeHold;
 
+    /** The balance record of a real game; null in the lesson. */
+    final FeastTelemetry telemetry;
+
     private boolean closed;
 
     int completed;
@@ -116,6 +119,8 @@ final class FeastRestaurant implements AutoCloseable {
         privateSeats = List.copyOf(rooms);
         kitchen = new FeastKitchen(area, index);
         coach = lesson ? new FeastCoach(this, area, config.isDeliveryEnabled()) : null;
+        telemetry =
+                lesson ? null : new FeastTelemetry(index, area::elapsedSeconds, area::logTelemetry);
         delivery =
                 !config.isDeliveryEnabled()
                         ? null
@@ -256,7 +261,11 @@ final class FeastRestaurant implements AutoCloseable {
      * is no head count: a guest comes in while a seat is free and the line has a spot to stand on.
      */
     void arrive(FeastGuest guest, int patience) {
-        if (closed || !area.serving() || inLine() > config.getQueue().size()) return;
+        if (closed || !area.serving()) return;
+        if (inLine() > config.getQueue().size()) {
+            if (telemetry != null) telemetry.turnedAway(guest.ticket());
+            return;
+        }
         Set<Integer> unavailable = new HashSet<>(customers.keySet());
         Location counter = at(config.getOrderCounter());
         int seat =
@@ -271,7 +280,10 @@ final class FeastRestaurant implements AutoCloseable {
                                 unavailable,
                                 guest.vip(),
                                 ThreadLocalRandom.current());
-        if (seat < 0) return;
+        if (seat < 0) {
+            if (telemetry != null) telemetry.turnedAway(guest.ticket());
+            return;
+        }
         guests++;
         Customer customer = new Customer(spawn(guest), guest, seat, patience);
         customers.put(seat, customer);
@@ -359,6 +371,7 @@ final class FeastRestaurant implements AutoCloseable {
             Customer customer = iterator.next();
             if (!customer.entity.isValid()) {
                 // Removed by the server, not by the team: release the table without a penalty.
+                customer.record(FeastTelemetry.Visit.BLOCKED, 0);
                 customer.close();
                 iterator.remove();
                 continue;
@@ -371,6 +384,7 @@ final class FeastRestaurant implements AutoCloseable {
                 customer.mood();
             }
             if (customer.order.phase() == FeastOrder.Phase.FINISHED) {
+                customer.record(FeastTelemetry.Visit.BLOCKED, 0);
                 customer.close();
                 iterator.remove();
             }
@@ -529,7 +543,10 @@ final class FeastRestaurant implements AutoCloseable {
                         reputation.tipPercent());
         if (points < 0) {
             noticeHold = 2;
-            if (FeastRequest.isIssuedTool(held) && request.answers().contains(held.getType())) {
+            if (coach != null && customer.ticket() == FeastTutorial.FAILURE_TICKET) {
+                kitchen.actionBar(player, "tutorial.failure-wait");
+            } else if (FeastRequest.isIssuedTool(held)
+                    && request.answers().contains(held.getType())) {
                 kitchen.actionBar(player, "issued-tool");
             } else {
                 kitchen.actionBar(player, "wrong-dish", customer.ticket(), customer.dish());
@@ -545,6 +562,7 @@ final class FeastRestaurant implements AutoCloseable {
         int oldStars = reputation.stars();
         reputation.served(quick);
         award(points);
+        customer.record(FeastTelemetry.Visit.SERVED, points);
         orderDone(points, customer.seat);
         announceRatingChange(oldStars);
         customer.served = true;
@@ -557,6 +575,7 @@ final class FeastRestaurant implements AutoCloseable {
         streak = 0;
         int oldStars = reputation.stars();
         reputation.lost();
+        customer.record(FeastTelemetry.Visit.LOST, 0);
         customer.angry = true;
         String lost = FeastKitchen.text("lost", customer.ticket());
         // Both facts share the bar; sent separately, the rating would hide the lost customer.
@@ -591,6 +610,23 @@ final class FeastRestaurant implements AutoCloseable {
 
     void settleClosingBell() {
         if (!closed && delivery != null) delivery.settleAtClosingBell();
+    }
+
+    /** Writes the guests still inside and the closing totals, after the closing bell settled. */
+    void reportTelemetry() {
+        if (closed || telemetry == null) return;
+        recordOpenVisits();
+        telemetry.summary(
+                team.getName(),
+                team.getMembers().size(),
+                area.onlineTeamPlayers(team).size(),
+                revenue,
+                revenue * config.games().craftingFeast().scoring().orderPointMultiplier(),
+                area.slot().getTeamPoints(team));
+    }
+
+    private void recordOpenVisits() {
+        customers.values().forEach(guest -> guest.record(FeastTelemetry.Visit.OPEN, 0));
     }
 
     /** The whole team earns this amount, split evenly into the existing player-points ledger. */
@@ -770,6 +806,7 @@ final class FeastRestaurant implements AutoCloseable {
         if (closed) return;
         closed = true;
         if (coach != null) coach.close();
+        recordOpenVisits();
         customers.values().forEach(Customer::close);
         customers.clear();
         if (delivery != null) delivery.close();
@@ -802,6 +839,7 @@ final class FeastRestaurant implements AutoCloseable {
         /** Ticks the guest still stands around before walking on. */
         int pauseTicks;
 
+        final FeastTelemetry.GuestRecord visit;
         boolean browsed;
         boolean settling;
         Entity glanceAt;
@@ -821,6 +859,7 @@ final class FeastRestaurant implements AutoCloseable {
             this.request = guest.request();
             this.table = table;
             order = new FeastOrder(request.id(), patience);
+            visit = telemetry == null ? null : telemetry.admitted(guest);
             seat = seats.get(table);
             // Every guest walks at about the same pace whatever its mob type's base speed: a fixed
             // multiplier made snow golems, foxes and cats crawl and held up the whole queue.
@@ -834,6 +873,10 @@ final class FeastRestaurant implements AutoCloseable {
 
         int ticket() {
             return guest.ticket();
+        }
+
+        void record(FeastTelemetry.Visit outcome, int points) {
+            if (visit != null) telemetry.finished(visit, outcome, order.remaining(), points);
         }
 
         String dish() {
@@ -927,6 +970,7 @@ final class FeastRestaurant implements AutoCloseable {
                 entity.setAI(false);
                 if (position == 0) {
                     order.reachCounter();
+                    if (visit != null) telemetry.ordering(visit);
                     label();
                     entity.getWorld()
                             .playSound(entity.getLocation(), Sound.ENTITY_VILLAGER_TRADE, 0.4f, 1f);
@@ -963,6 +1007,7 @@ final class FeastRestaurant implements AutoCloseable {
             gaze = new FeastGaze(seat.getYaw());
             look();
             order.seat();
+            if (visit != null) telemetry.seated(visit);
             label();
         }
 

@@ -24,6 +24,9 @@ import java.util.concurrent.ThreadLocalRandom;
 final class FeastCoach implements AutoCloseable {
     private static final int PRACTICE_TABLES = 2;
     private static final int PRACTICE_INTERVAL = 8;
+    private static final int PRACTICE_TIP_SECONDS = 6;
+    private static final List<String> PRACTICE_TIPS =
+            List.of("practice-note", "amount-note", "storage-note", "special-note");
     private static final double BOARD_SIDE_OFFSET = 5;
     private static final double BOARD_KITCHEN_OFFSET = 1.6;
 
@@ -36,6 +39,7 @@ final class FeastCoach implements AutoCloseable {
     private final FeastRequest takeaway;
     private final FeastRequest impossible;
     private final FeastRequest deliveryIron;
+    private final int deliveryBonus;
     private TextDisplay board;
     private String boardText = "";
     private boolean welcomed;
@@ -43,6 +47,7 @@ final class FeastCoach implements AutoCloseable {
     private boolean closed;
     private int nextTicket = FeastTutorial.FAILURE_TICKET + 1;
     private int practiceCountdown = 3;
+    private int practiceSeconds;
 
     FeastCoach(FeastRestaurant restaurant, CraftingFeastSession area, boolean delivery) {
         this.restaurant = restaurant;
@@ -55,6 +60,7 @@ final class FeastCoach implements AutoCloseable {
         takeaway = delivery ? FeastTutorial.deliveryDish(menu) : null;
         impossible = FeastTutorial.failureDish(text("failure-dish"));
         deliveryIron = FeastTutorial.deliveryIronDish(text("iron-dish"));
+        deliveryBonus = delivery ? area.slot().getGameConfig().getDeliveryBonusPercent() : 0;
     }
 
     FeastRequest delivery(int index) {
@@ -130,6 +136,7 @@ final class FeastCoach implements AutoCloseable {
     }
 
     private void practice() {
+        practiceSeconds++;
         if (--practiceCountdown > 0 || restaurant.customerCount() >= PRACTICE_TABLES) return;
         practiceCountdown = PRACTICE_INTERVAL;
         FeastRequest request = menu.get(ThreadLocalRandom.current().nextInt(menu.size()));
@@ -137,23 +144,28 @@ final class FeastCoach implements AutoCloseable {
     }
 
     private record Guidance(String action, List<String> rows) {
-        Guidance(String action, String note) {
-            this(action, List.of(note));
+        Guidance(String action, String... notes) {
+            this(action, List.of(notes));
         }
     }
 
     /** Explains restaurant rules from live guest and shelf state, without recipe instructions. */
     private Guidance guidance() {
         Task current = tutorial.current();
-        if (current == null) return new Guidance(text("practice"), text("practice-note"));
+        if (current == null) return new Guidance(text("practice"), text(practiceTip()));
         return switch (current) {
             case SERVE -> counterGuidance(crafted, FeastTutorial.FIRST_TICKET);
             case COOK -> counterGuidance(cooked, FeastTutorial.SECOND_TICKET);
             case FAILURE -> {
                 int remaining = restaurant.waitingSeconds(FeastTutorial.FAILURE_TICKET);
-                yield new Guidance(
-                        remaining < 0 ? text("failure-wait") : text("failure-watch", remaining),
-                        text("failure-note"));
+                // Waiting for this guest is idle time: use it for clue and multi-item orders.
+                yield remaining < 0
+                        ? new Guidance(
+                                text("failure-wait"), text("failure-note"), text("clue-note"))
+                        : new Guidance(
+                                text("failure-watch", remaining),
+                                text("failure-note"),
+                                text("amount-note"));
             }
             case DELIVERY -> deliveryGuidance();
         };
@@ -163,7 +175,9 @@ final class FeastCoach implements AutoCloseable {
         FeastOrder.Phase phase = restaurant.phaseOf(ticket);
         boolean vip = ticket == FeastTutorial.SECOND_TICKET;
         if (phase == null || phase == FeastOrder.Phase.ENTERING)
-            return new Guidance(text("next-guest"), text(vip ? "vip-note" : "order-note"));
+            return vip
+                    ? new Guidance(text("next-guest"), text("vip-note"), text("furnace-note"))
+                    : new Guidance(text("next-guest"), text("order-note"));
         String key =
                 switch (phase) {
                     case ORDERING -> "order-request";
@@ -178,14 +192,23 @@ final class FeastCoach implements AutoCloseable {
                             case WAITING -> "serve-note";
                             default -> "seat-note";
                         };
-        return new Guidance(text(key, dish(request), ticket), text(note));
+        // How to find a recipe and run a furnace matters until the dish is in hand.
+        return new Guidance(
+                text(key, dish(request), ticket),
+                text(note),
+                text(vip ? "furnace-note" : "recipe-note"));
+    }
+
+    private String practiceTip() {
+        return PRACTICE_TIPS.get(practiceSeconds / PRACTICE_TIP_SECONDS % PRACTICE_TIPS.size());
     }
 
     private Guidance deliveryGuidance() {
         FeastDeliveryDesk desk = restaurant.delivery;
         List<FeastDelivery.Order> orders = desk.orders();
         if (orders.isEmpty())
-            return new Guidance(text("delivery-wait", desk.countdown()), text("delivery-note"));
+            return new Guidance(
+                    text("delivery-wait", desk.countdown()), deliveryBonusNote(), salvageNote());
         List<String> rows = new ArrayList<>();
         String action = null;
         for (var order : orders) {
@@ -204,12 +227,22 @@ final class FeastCoach implements AutoCloseable {
                 action = text(key, order.number(), dish(order.request()));
             }
         }
-        rows.add(text("delivery-note"));
+        rows.add(deliveryBonusNote());
+        rows.add(salvageNote());
         return new Guidance(
                 action == null
                         ? text(desk.waiting() ? "delivery-pickup" : "delivery-on-way")
                         : action,
                 List.copyOf(rows));
+    }
+
+    private String deliveryBonusNote() {
+        return text("delivery-note", deliveryBonus);
+    }
+
+    /** The lesson voids an incomplete pair, but a real game pays for the prepared orders. */
+    private static String salvageNote() {
+        return text("delivery-salvage", FeastDeliveryDesk.PARTIAL_SALVAGE_PERCENT);
     }
 
     private String boardText(Guidance guidance) {

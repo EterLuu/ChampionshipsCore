@@ -1,9 +1,11 @@
 package ink.ziip.championshipscore.games.craftingfeast.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
 import ink.ziip.championshipscore.core.game.session.SessionContext;
 import ink.ziip.championshipscore.core.game.venue.TeamLaneVenue;
+import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
@@ -13,6 +15,7 @@ import ink.ziip.championshipscore.games.craftingfeast.presentation.CraftingFeast
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
+import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.*;
 import org.bukkit.Location;
@@ -240,14 +243,16 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
         pace = config.pace().scaledForTeamSize(effectiveTeamScale());
         flowPercent = pace.percent(0);
         nextArrival = pace.interval(0);
+        long seed = java.util.concurrent.ThreadLocalRandom.current().nextLong();
         sequence =
                 new FeastOrderSequence(
                         config.menu(),
-                        java.util.concurrent.ThreadLocalRandom.current().nextLong(),
+                        seed,
                         config.getVipEvery(),
                         config.specialGuestList(),
                         config.getSpecialChancePercent(),
                         config.vipGuestList());
+        logOpening(seed);
         restaurants.forEach(FeastRestaurant::arrive);
         timerBar.show(
                 FeastKitchen.text(
@@ -306,6 +311,63 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
                             }
                             restaurants.forEach(restaurant -> restaurant.tick(second));
                         });
+    }
+
+    /** Seconds of real service so far; the lesson has its own clock. */
+    int elapsedSeconds() {
+        return config.getTimer() - timer;
+    }
+
+    /** One balance-review line; {@code key} is a complete log message key. */
+    void logTelemetry(String key, Object... arguments) {
+        plugin.getLogger()
+                .info(
+                        LogText.formatGameLog(
+                                GameTypeEnum.CraftingFeast,
+                                config.getAreaName(),
+                                stage().name(),
+                                MessageConfig.logText("logs.games.CraftingFeast.telemetry.tag"),
+                                MessageConfig.logText(key, arguments)));
+    }
+
+    /** The seed and timings that reproduce this match's shared guest and delivery sequences. */
+    private void logOpening(long seed) {
+        try {
+            logTelemetry(
+                    "logs.games.CraftingFeast.telemetry.opening",
+                    slot.getRunMode(),
+                    config.getPrepareRevision(),
+                    seed,
+                    config.getTimer(),
+                    pace.arrivalSeconds(),
+                    pace.startPercent(),
+                    pace.peakPercent(),
+                    config.getPatienceSeconds(),
+                    config.isDeliveryEnabled() ? deliveryTimeline() : "-",
+                    restaurants.size());
+        } catch (RuntimeException failure) {
+            plugin.getLogger()
+                    .log(
+                            java.util.logging.Level.WARNING,
+                            "Failed to record the Crafting Feast opening",
+                            failure);
+        }
+    }
+
+    /** First dispatch, ride, order interval, batch size, wait and cooldown. */
+    private String deliveryTimeline() {
+        var timing = config.deliveryTiming().scaledForTeamSize(effectiveTeamScale());
+        return timing.firstSeconds()
+                + "/"
+                + timing.etaSeconds()
+                + "/"
+                + timing.orderSeconds()
+                + "/"
+                + timing.maxOrders()
+                + "/"
+                + timing.waitSeconds()
+                + "/"
+                + timing.cooldownSeconds();
     }
 
     void forEachRestaurant(java.util.function.Consumer<FeastRestaurant> action) {
@@ -560,6 +622,7 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
             for (FeastRestaurant restaurant : restaurants) {
                 try {
                     restaurant.settleClosingBell();
+                    restaurant.reportTelemetry();
                 } catch (RuntimeException error) {
                     plugin.getLogger()
                             .log(

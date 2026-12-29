@@ -119,10 +119,12 @@ final class FeastDeliveryDesk implements AutoCloseable {
                 default -> {}
             }
         }
+        recordReady(delivery.orders());
         if (restaurant.isLesson()) {
             FeastDelivery.Order first = delivery.slot(0);
             if (first != null && filled(first)) delivery.approachEarly(walkSeconds);
         } else if (complete() && delivery.approachEarly(walkSeconds)) {
+            if (restaurant.telemetry != null) restaurant.telemetry.hurried();
             restaurant.teamActionBar(FeastKitchen.text("delivery-hurried", delivery.countdown()));
         }
         if (delivery.phase() == FeastDelivery.Phase.DISPATCHED
@@ -204,7 +206,18 @@ final class FeastDeliveryDesk implements AutoCloseable {
         return matched > 0 && matched < order.request().amount() ? matched : 0;
     }
 
+    private void recordReady(List<FeastDelivery.Order> batch) {
+        if (restaurant.telemetry == null) return;
+        for (FeastDelivery.Order order : batch)
+            if (filled(order)) restaurant.telemetry.ready(order);
+    }
+
+    private void recordBatch(FeastTelemetry.Batch outcome, int fulfilled, int points) {
+        if (restaurant.telemetry != null) restaurant.telemetry.settled(outcome, fulfilled, points);
+    }
+
     private void announce(FeastDelivery.Order order) {
+        if (restaurant.telemetry != null) restaurant.telemetry.issued(order);
         Slot slot = new Slot(order);
         inventories.put(order.slot(), slot);
         String hint = slotHint(order, false, false);
@@ -260,6 +273,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
     private void arrive(boolean announce) {
         if (rider == null) rider = new Rider(route.getLast());
         rider.arrive();
+        if (restaurant.telemetry != null) restaurant.telemetry.riderArrived();
         if (!announce) return;
         restaurant.teamActionBar(
                 FeastKitchen.text(
@@ -307,11 +321,11 @@ final class FeastDeliveryDesk implements AutoCloseable {
         if (closed) return;
         List<FeastDelivery.Order> batch = delivery.pickUp();
         if (batch.isEmpty()) return;
-        settleFullBatch(batch);
+        settleFullBatch(batch, FeastTelemetry.Batch.FULL);
         if (rider != null) rider.leave(true);
     }
 
-    private void settleFullBatch(List<FeastDelivery.Order> batch) {
+    private void settleFullBatch(List<FeastDelivery.Order> batch, FeastTelemetry.Batch outcome) {
         int points =
                 batch.stream()
                         .mapToInt(o -> o.request().deliveryPoints(config.getDeliveryBonusPercent()))
@@ -321,6 +335,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
         clearSlots();
         delivered += batch.size();
         restaurant.award(points);
+        recordBatch(outcome, batch.size(), points);
         if (!slots.isEmpty() && batch.getFirst().slot() < slots.size()) {
             restaurant.orderDone(
                     points, slots.get(batch.getFirst().slot()).getLocation().add(.5, 0, .5));
@@ -349,6 +364,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
 
     private void expire(List<FeastDelivery.Order> batch) {
         if (closed) return;
+        recordReady(batch);
         if (!restaurant.isLesson()) {
             List<FeastDelivery.Order> ready = batch.stream().filter(this::filled).toList();
             if (!ready.isEmpty()) {
@@ -363,6 +379,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
                 delivered += ready.size();
                 lost += missedCount;
                 restaurant.award(salvagePoints);
+                recordBatch(FeastTelemetry.Batch.PARTIAL, ready.size(), salvagePoints);
                 restaurant.teamActionBar(
                         FeastKitchen.text(
                                 "delivery-partial", ready.size(), salvagePoints, missedCount));
@@ -372,6 +389,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
         }
         clearSlots();
         lost += batch.size();
+        recordBatch(FeastTelemetry.Batch.MISSED, 0, 0);
         restaurant.teamActionBar(FeastKitchen.text("delivery-expired", batch.size()));
         restaurant.teamSound(Sound.ENTITY_VILLAGER_NO, 0.8f);
         if (rider != null) rider.leave(false);
@@ -380,16 +398,18 @@ final class FeastDeliveryDesk implements AutoCloseable {
     /** Settles any already-prepared takeout slots at the closing bell without counting misses. */
     void settleAtClosingBell() {
         if (closed || restaurant.isLesson()) return;
+        recordReady(delivery.orders());
         List<FeastDelivery.Order> readyBeforeDrain =
                 delivery.orders().stream().filter(this::filled).toList();
         boolean allComplete = !delivery.orders().isEmpty() && complete();
         List<FeastDelivery.Order> batch = delivery.drainActiveBatch();
         if (batch.isEmpty()) return;
         if (allComplete) {
-            settleFullBatch(batch);
+            settleFullBatch(batch, FeastTelemetry.Batch.BELL_FULL);
             return;
         }
         if (readyBeforeDrain.isEmpty()) {
+            recordBatch(FeastTelemetry.Batch.BELL_MISSED, 0, 0);
             clearSlots();
             return;
         }
@@ -402,6 +422,7 @@ final class FeastDeliveryDesk implements AutoCloseable {
         clearSlots();
         delivered += readyBeforeDrain.size();
         restaurant.award(salvagePoints);
+        recordBatch(FeastTelemetry.Batch.BELL_PARTIAL, readyBeforeDrain.size(), salvagePoints);
     }
 
     /** The rider takes (or the expired batch voids) everything left on the shelf. */

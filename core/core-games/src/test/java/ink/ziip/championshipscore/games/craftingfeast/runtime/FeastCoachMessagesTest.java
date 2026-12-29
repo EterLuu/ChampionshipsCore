@@ -38,11 +38,14 @@ class FeastCoachMessagesTest {
                         "next-guest",
                         "order-request",
                         "order-note",
+                        "recipe-note",
                         "order-seating",
                         "seat-note",
                         "serve-now",
                         "serve-note",
                         "vip-note",
+                        "furnace-note",
+                        "clue-note",
                         "failure-dish",
                         "iron-dish",
                         "failure-wait",
@@ -54,6 +57,7 @@ class FeastCoachMessagesTest {
                         "delivery-needed",
                         "delivery-wrong",
                         "delivery-note",
+                        "delivery-salvage",
                         "delivery-correct",
                         "delivery-place",
                         "delivery-finish",
@@ -61,10 +65,17 @@ class FeastCoachMessagesTest {
                         "delivery-pickup",
                         "finished-title",
                         "practice",
-                        "practice-note"
+                        "practice-note",
+                        "amount-note",
+                        "storage-note",
+                        "special-note"
                     })
                 assertTrue(messages.isString(key) && !messages.getString(key).isBlank(), key);
         }
+        assertTrue(FeastCoach.text("delivery-note", 25).contains("25%"));
+        assertTrue(
+                FeastCoach.text("delivery-salvage", FeastDeliveryDesk.PARTIAL_SALVAGE_PERCENT)
+                        .contains("80%"));
         assertTrue(FeastCoach.text("serve-now", "DISH", 2).contains("#2"));
         assertTrue(FeastCoach.text("delivery-correct", 4, "IRON").contains("W4"));
         assertTrue(FeastCoach.text("delivery-place", 3, "POTATO").contains("POTATO"));
