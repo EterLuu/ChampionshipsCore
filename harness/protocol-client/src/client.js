@@ -4,6 +4,7 @@ const { spectatorProbe } = require('./profiles/spectator-probe');
 const { beginFault, expectCommands, disconnectAt, trigger } = require('./chaos');
 const { ClientMovement, TickLoop, TIER_TURN_LIMITS, DEFAULT_MOUSE_GCD } = require('./movement');
 const { VerificationPickaxe } = require('./profiles/verification-pickaxe');
+const { trackFrostHunter, inactive: frostHunterInactive } = require('./profiles/frosthunter-view');
 const { actionProfile, announcedGame, runProfileTick } = require('./profiles');
 const { packetText, PhaseTracker } = require('./phase');
 const { RecipeBook } = require('./profiles/feast-recipes');
@@ -366,6 +367,16 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       client.write('tick_end', {});
       return;
     }
+    const huntIdle = hunting() && frostHunterInactive(state, hunt.round, sidebar);
+    if (huntIdle) {
+      // A pending pick swing and a previous movement decision can outlive the kit.
+      movement.pendingAction = null;
+      movement.beginDecision();
+      movement.wantsSprint = false;
+      memory.sprinting = false;
+      memory.drawnAt = null;
+      cadenceLeft = 0;
+    }
     const pending = movement.pendingAction;
     movement.pendingAction = null;
     pending?.();
@@ -400,7 +411,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       movement.beginDecision();
       step += 1;
       const eligible = !competitionMode || state.role === 'PLAYER' || state.phase === 'VOTING';
-      if (probing || (!refereePaused && !spectator && settings.action === 'game' && eligible)) {
+      if (!huntIdle && (probing || (!refereePaused && !spectator && settings.action === 'game' && eligible))) {
         const actionContext = {
           client: movement,
           botId,
@@ -410,6 +421,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
           game: state.game || state.detectedGame || profile.game,
           detectedGame: state.detectedGame,
           teamName: teamTracker.ownTeam(),
+          teamTracker,
+          sidebar,
+          hunt,
+          role: state.role,
           voteAbstain: settings.voteAbstain === true,
           preferredVoteGame: settings.preferredVoteGame || null,
           timerRemaining: state.timerRemaining,
@@ -446,6 +461,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
           recentBlocks: state.recentBlocks,
           entities: state.entities,
           memory, tick, inventoryStateId: state.inventoryStateId, legColor: dyedColor(state.inventorySlots[7]),
+          helmetColor: dyedColor(state.inventorySlots[5]),
           pickaxe,
           walkingHeading: (angle, side) => movement.walkingHeading(angle, side),
           fleeFrom: (threats, bearing) => movement.navigator.escapeHeading(movement.player, threats, bearing, tick),
@@ -512,7 +528,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       ['HELD_INTERMISSION','SCHEDULE_COUNTDOWN'].includes(state.stage);
     // A reserved survivor is a managed spectator during the hold. Test flight
     // there while keeping all gameplay input disabled for spectator roles.
-    if (!refereePaused && (!spectator || handoff) && (recovering || handoff || settings.verifyUxProbes
+    if (!huntIdle && !refereePaused && (!spectator || handoff) && (recovering || handoff || settings.verifyUxProbes
         && ['END', 'COUNTDOWN'].includes(state.stage) && (!movement.destination || probeStart))) {
       // One short walk is enough to sample displacement. Holding forward through
       // a full countdown can run the bot off the starting platform before GO.
@@ -617,6 +633,14 @@ function attachClient(client, settings, index, result, state, timers = globalThi
     for (const entry of p.metadata) {
       if ((automatic || profile.game === 'craftingfeast') && entry.key === 2) entity.customName = packetText(entry.value);
       if (entity.type === 'text_display' && entry.type === 'component') entity.text = packetText(entry.value);
+      if (entity.type === 'block_display' && entry.type === 'block_state') {
+        const block = data.blocksByStateId[entry.value]?.name;
+        if (hunting() && block !== entity.displayBlock) {
+          if (block === 'ice') serverEvidence('freeze');
+          if (block === 'blue_ice') serverEvidence('elimination');
+        }
+        entity.displayBlock = block;
+      }
       if (entry.key === 0) entity.flags = entry.value;
       if (entity.type === 'interaction') {
         if (entry.key === 8) entity.width = entry.value;
@@ -802,7 +826,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
         state.observations.teamPackets - currentReconnect.teamPacketsBefore);
     }
   });
-  trackViewerPackets(client, state, data, { collectDiagnostics });
+  const sidebar = trackViewerPackets(client, state, data, { collectDiagnostics });
   client.on('game_state_change', packet => {
     if (packet.reason != null && ![3, 'change_game_mode'].includes(packet.reason)) return;
     const mode = packet.gameMode ?? packet.gamemode ?? packet.mode;
@@ -1020,6 +1044,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       }
     }
     const prevGame = state.game || state.detectedGame || null;
+    const prevRound = state.round;
     const transition = phaseTracker.observe(packetName, packet);
     state.phase = phaseTracker.phase;
     if (packetName === 'custom_payload' && phaseTracker.source === 'telemetry') {
@@ -1060,6 +1085,7 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       }
     }
     if (transition) {
+      if (hunting() && (transition.from !== 'PROGRESS' || prevRound !== state.round)) hunt.resetRound();
       if (!canDrive()) movement.stopDriving();
       squad?.updateMember(botId, { spectator: state.role === 'SPECTATOR' });
       squad?.observeStage(botId, transition);
@@ -1109,6 +1135,10 @@ function attachClient(client, settings, index, result, state, timers = globalThi
       }
     }
   }
+  function hunting() {
+    return profile.game === 'frosthunter' && state.phase === 'PROGRESS';
+  }
+  const hunt = trackFrostHunter(client, state, hunting, serverEvidence);
   return cleanup;
 }
 

@@ -287,12 +287,9 @@ function timerErrors(samples) {
 // must never evict the corresponding listed profile.
 function trackViewerPackets(client, state, data = require('minecraft-data')('26.3'), options = {}) {
   const collectDiagnostics = options.collectDiagnostics !== false;
-  if (collectDiagnostics) {
-    trackVirtualMaps(client, state, data);
-    state.flushHud = trackHud(client, state).flush;
-  } else {
-    state.flushHud = () => {};
-  }
+  if (collectDiagnostics) trackVirtualMaps(client, state, data);
+  const { flush, sidebar } = trackHud(client, state, collectDiagnostics);
+  state.flushHud = flush;
   state.tab = new Set();
   state.projectedMode = null;
   state.controlSequence = 0;
@@ -312,6 +309,7 @@ function trackViewerPackets(client, state, data = require('minecraft-data')('26.
     if (mode != null) state.projectedMode = typeof mode === 'number' ? mode
       : ['survival', 'creative', 'adventure', 'spectator'].indexOf(mode);
   });
+  return sidebar;
 }
 
 module.exports = { trackViewerPackets, Probes, timerErrors, bossSeconds, append };

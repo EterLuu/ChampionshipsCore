@@ -23,11 +23,11 @@ function sidebarErrors(title, rows, { stage, role }) {
   return errors;
 }
 
-function trackHud(client, state) {
-  const hud = state.hud ??= { boards: 0, player: 0, spectator: 0, maxLines: 0,
-    actions: 0, dual: 0, ballots: 0, reveals: 0, errors: [] };
+function trackHud(client, state, diagnostics = true) {
+  const hud = diagnostics && (state.hud ??= { boards: 0, player: 0, spectator: 0, maxLines: 0,
+    actions: 0, dual: 0, ballots: 0, reveals: 0, errors: [] });
   const scores = new Map(), titles = new Map(), teams = new Map(), members = new Map();
-  let current, timer, previous, stay;
+  let current, timer, previous, stay, snapshot;
   function fail(message) {
     if (hud.errors.length < 10) hud.errors.push(message.slice(0, 200));
   }
@@ -93,23 +93,35 @@ function trackHud(client, state) {
   }
 
   function render([key, score]) {
-    if (score.display_name != null) return visible(score.display_name);
     const team = teams.get(members.get(key));
     // FastBoard uses invisible legacy-only keys for uniqueness, including blank rows.
     const name = /^(?:§.)+$/.test(key) ? '' : key;
-    return team ? (content(team.prefix) + name + content(team.suffix)).trim() : name;
+    const components = score.display_name ?? (team ? [team.prefix, name, team.suffix] : name);
+    return { text: visible(components), components };
+  }
+  // Decisions need the latest visible rows even between diagnostic samples.
+  function sidebar() {
+    return snapshot ??= [...(scores.get(current) || [])].sort((a, b) => b[1].value - a[1].value).map(render);
   }
   function flush() {
     clearTimeout(timer);
     timer = null;
     if (!current || !scores.has(current)) return;
-    const rows = [...scores.get(current)].sort((a, b) => b[1].value - a[1].value).map(render);
+    const rows = sidebar().map(row => row.text);
     board(titles.get(current) || '', rows);
   }
   // Sample a complete refresh, not the intermediate remove/add sequence.
   function changed() {
-    timer ??= setTimeout(flush, 35);
+    snapshot = null;
+    if (diagnostics) timer ??= setTimeout(flush, 35);
   }
+  client.on('login', () => {
+    current = snapshot = null;
+    scores.clear();
+    titles.clear();
+    teams.clear();
+    members.clear();
+  });
   client.on('scoreboard_display_objective', p => {
     if (p.position === 1) { current = p.name; changed(); }
   });
@@ -142,6 +154,7 @@ function trackHud(client, state) {
     }
     changed();
   });
+  if (!diagnostics) return { sidebar, flush() {} };
   client.on('action_bar', p => {
     hud.actions++;
     const slots = visible(p.text ?? p.content).split('│').map(s => s.trim());
@@ -156,7 +169,7 @@ function trackHud(client, state) {
     stay = undefined;
   });
   client.once('end', flush);
-  return { flush, board };
+  return { flush, board, sidebar };
 }
 
 module.exports = { trackHud, sidebarErrors };

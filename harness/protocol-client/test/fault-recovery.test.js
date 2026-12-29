@@ -27,6 +27,21 @@ test('elimination requires safe spectator landing and fresh movement and kit nex
   assert.ok(recoveryErrors({ ...fault, spectator: null }).length);
 });
 
+test('FrostHunter replays PEACE but requires spectator recovery after kit delivery or freeze', () => {
+  const active = { ...play, world: 'minecraft:run_frosthunter_test', inventory: [] };
+  const fault = { game: 'frosthunter', action: 'disconnect', phase: 'PROGRESS', round: 1, totalRounds: 2,
+    inventoryBefore: [], play: active };
+  assert.deepEqual(recoveryErrors(fault), []);
+  assert.ok(recoveryErrors({ ...fault, play: { ...active, inventory: ['bow'] } }).includes('missing kit compass'));
+  for (const inventoryBefore of [['bow', 'diamond_pickaxe'], ['ice'], ['bow']]) {
+    const out = { ...fault, inventoryBefore, spectator: { ...active, roleAfter: 'SPECTATOR' },
+      nextRound: { ...active, round: 2 } };
+    assert.ok(recoveryErrors(out).includes('eliminated player resumed in the same round'));
+    assert.deepEqual(recoveryErrors({ ...out, play: null }), []);
+    assert.ok(recoveryErrors({ ...out, play: null, nextRound: null }).length);
+  }
+});
+
 test('survival credit cannot accumulate while the eliminated player spectates', () => {
   const fault = { phase: 'PROGRESS', round: 1, totalRounds: 1, game: 'skywars',
     spectator: { ...play, world: 'minecraft:run_skywars_test', roleAfter: 'SPECTATOR' },

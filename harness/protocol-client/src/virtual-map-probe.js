@@ -12,7 +12,7 @@ function channel(id) {
 
 function expectedChannel(game) {
   if (game === 'iamnotarobot') return 'slider';
-  if (['bingo', 'buildmart', 'frostbite-conquest'].includes(game)) return 'leased';
+  if (['bingo', 'buildmart', 'frostbite-conquest', 'frosthunter'].includes(game)) return 'leased';
 }
 
 function frameKind({ columns, rows, x, y, data }) {

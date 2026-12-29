@@ -2,6 +2,7 @@ const packets = require('../packets');
 const { cookOrders, endKitchen } = require('./craftingfeast');
 const { playHotyCodyDusky } = require('./hotycodydusky');
 const { playFrostbiteConquest } = require('./frostbite-conquest');
+const { playFrostHunter } = require('./frosthunter');
 const {
   playBattleBoxPrep,
   playBattleBox,
@@ -55,6 +56,8 @@ const PROFILE_DEFINITIONS = {
   riptide: { kind: 'walk', cadenceMs: 70, stride: 0.12, sprint: true, jumpEvery: 8, interaction: 'use-item', mechanism: 'raft-stage' },
   'frostbite-conquest': { kind: 'walk', cadenceMs: 100, interaction: 'attack',
     markers: { activePlay: /^(?:游戏开始|争夺开始)$/ } },
+  frosthunter: { kind: 'walk', cadenceMs: 50, interaction: 'combat',
+    markers: { activePlay: /^(?:和平期|追猎|追猎目标|加时 · 冰镐已停用)$/ } },
   'frostbite-showdown': { kind: 'look', cadenceMs: 180, yawStep: 6, interaction: 'use-item', mechanism: 'freeze-cycle' },
   laserbox: { kind: 'look', cadenceMs: 50, yawStep: 8, interaction: 'swing', mechanism: 'two-target-laser' },
   craftingfeast: { kind: 'walk', cadenceMs: 50, stride: 0.04, interaction: 'entity', mechanism: 'take-order' },
@@ -78,6 +81,8 @@ if (Object.keys(GAME_PROFILES).some(game => !supportedMatrixGames().includes(gam
   throw new Error('game action profile is missing from the executable test matrix');
 
 const GAME_TITLES = new Map(Object.entries({
+  '冰霜猎手': 'frosthunter', 'Frost Hunter': 'frosthunter', '冰霜猎手 · Frost Hunter': 'frosthunter',
+  '追猎目标': 'frosthunter',
   '人机验证': 'iamnotarobot', 'I am not a ROBOT': 'iamnotarobot',
   '速通猎人': 'minehunt', '宾果飞速': 'bingo', '跑酷追击': 'parkourtag', '斗战方框': 'battlebox', 'TNT飞跃': 'tntrun',
   '激光乱斗': 'lasershowdown', '空岛乱斗': 'skywars', '空岛纷争': 'skyblockle', '去到另一边': 'tgttos',
@@ -164,6 +169,7 @@ const GAME_BEHAVIORS = {
   buildmart: playBuildMart,
   dodgebolt: playDodgebolt,
   'frostbite-conquest': playFrostbiteConquest,
+  frosthunter: playFrostHunter,
   'frostbite-showdown': playFrostbiteShowdown,
   sulfursoccer: playSulfurSoccer,
   craftingfeast(ctx, profile) {

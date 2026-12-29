@@ -65,6 +65,8 @@ npm run connect
 
 `CC_TEST_GAME` 使用 Core 的命令 token，例如 `bingo`、`tntrun`、`parkourtag`、`riptide` 或 `laserbox`。profile 先识别等待、投票、准备、倒计时、进行和结束，再选择动作；它只产生客户端输入，管理员仍通过 Core 的普通开赛和观战命令控制比赛。
 
+冰霜猎手使用 `CC_TEST_GAME=frosthunter`。和平期在出生点附近走动，收到弓和冰镐后按侧栏的「追猎目标」认队，沿指南针寻路。近身先救队友，再补刀。没有可用的冰镐时继续射箭和避开边界。冻结和出局期间停止操作。每 16 个编号中，余数为 14 的 Bot 每轮尝试一次误射，余数为 15 的 Bot 停在墙内，等收缩的边界越过自己后留在圈外。
+
 霜冻纷争使用 `CC_TEST_GAME=frostbite-conquest`。Bot 按已加载的据点标签寻路，每四名选手分出一名寻找发光补给；通过队服颜色识别冰冻队友，近身普攻救援或使用携带的道具。报告的 `supply-run`、`team-rescue` 和 `team-item` 记录客户端输入，领取、解冻和据点得分可与服务端状态对照。
 
 人机验证可用 `CC_TEST_GAME=iamnotarobot` 指定。在允许修改方块的测试窗口内，bot 领到工地刻刀后会按白块形状削除对应灰块。遇到从地面够不到的方块，会沿灰块叉车正面的楼梯上车顶挖掘。
@@ -242,12 +244,14 @@ npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127
 | `npm run suite:sixteen-teams` | 十六队 64 人投票、三项配对各十五轮八场、全部多队游戏（空岛乱斗默认 `sample_large`）、三项前二决赛和 16 人 DAILY 速通猎人 |
 | `npm run suite:extreme-rosters` | 五队轮空、五队与八队非满员阵容、单人对三人决赛、2、3、5、7 人 DAILY 速通猎人 |
 | `npm run suite:ux` | TNTRun、TGTTOS 轮间移动、单次到达、第二轮起 17 秒倒计时与客户端异常 |
-| `npm run suite:all-games` | 21 项开赛到结算及 DAILY 速通猎人，原速 20 TPS 和自适应加速两遍。另跑 12 队和 10 支人数按 2、3、4、1 循环的队伍 |
+| `npm run suite:all-games` | 默认 21 项开赛到结算及 DAILY 速通猎人，指定冰霜猎手地图后共 23 项，原速 20 TPS 和自适应加速两遍。另跑 12 队和 10 支人数按 2、3、4、1 循环的队伍 |
 | `npm run suite:faults` | 按遥测阶段注入断线、虚空和死亡，核对同轮或次轮落点、道具、动作、连续位移和战斗计分 |
 | `npm run suite:championship` | 封盘与揭晓、六项正式赛、第二项撤销并重赛、榜单、导出和决赛 |
 | `npm run suite:spectator` | 旁观命令、GUI、掉线重连、换场、物理干扰、三类跨轮跟随与严格模式决赛 |
 
 快捷命令后同样可追加 `-- --port=35565 --rcon-port=35575` 等参数。`npm run suite:spectator -- --dry-run` 只打印计划，不连接、不写报告。`--only=game-battlebox,event-tntrun` 按原有顺序选择子集，完整锦标赛禁止截断。`--maps=/path/maps.json` 用游戏命令名覆盖单局地图，例如 `{"battlebox":"test_court"}`。正式赛遵循服务端 formal-maps。`--sqlite-db` 只读查询有效积分，配合 `--export-dir` 比对本次新导出的 JSON 逐项得分与总分。不要把密钥写入地图文件。
+
+冰霜猎手尚无默认发布图。`all-games`、`faults`、四队、八队、十六队及极端名册套件仅在 `--maps` 文件提供 `{"frosthunter":"已发布地图名"}` 时加入该单局。可用 `npm run suite:all-games -- --maps=/path/maps.json --only=game-frosthunter --dry-run` 离线核对两种速率的计划。
 
 每次使用新报告目录。查看 `results.json` 的阶段、断言、错误、逐 tick 计数和 TPS 记录，`events.jsonl` 的协调指令、遥测和快照，以及 `clients.json` 的 68 份客户端报告。`finished` 只是结束信号。以运行退出码和断言为准。失败后先核对 `cc game test --json status`、比赛和 tick rate，再复原隔离快照。观察器的 `genericProtection` 记录 Bukkit 在换维度时的临时保护，`dirtyLobby` 单独记录永久无敌、错误模式、飞行、碰撞或世界异常。客户端模式来自协议包，按包更新，服务端身份与模式按 tick 统计。
 
@@ -255,12 +259,12 @@ npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127
 
 单进程与分片客户端自动记录每个连接收到的显示内容，重连时清空旧实体和计分板缓存，保留累计证据。检查结果随客户端报告写入，套件还在每场的 `results.json` 中记录 `protocol` 增量。下列检查独立于移动和计时开关 `CC_TEST_VERIFY_UX_PROBES`。
 
-- `players[].virtualMaps` 按 ID 汇总 128×128 全帧、局部更新、仅游标更新、像素字节和图标数。滑块用 1100000 至 1101023，租赁通道用 1200000 至 1999999。越界 ID、矩形越界、长度错误及发光物品展示框的无效地图组件会导致失败。背包中不含地图组件的菜单图标单独计数。合并分片后检查引用和增量是否有对应全帧。指定游戏并要求 PROGRESS 时，人机验证、宾果、匹配赛建和霜冻纷争必须收到各自通道的全帧。套件逐场检查。要覆盖展示框元数据，需让客户端进入滑块房间并确认 `frames` 大于零。
+- `players[].virtualMaps` 按 ID 汇总 128×128 全帧、局部更新、仅游标更新、像素字节和图标数。滑块用 1100000 至 1101023，租赁通道用 1200000 至 1999999。越界 ID、矩形越界、长度错误及发光物品展示框的无效地图组件会导致失败。背包中不含地图组件的菜单图标单独计数。合并分片后检查引用和增量是否有对应全帧。指定游戏并要求 PROGRESS 时，人机验证、宾果、匹配赛建、冰霜猎手和霜冻纷争必须收到各自通道的全帧。套件逐场检查。要覆盖展示框元数据，需让客户端进入滑块房间并确认 `frames` 大于零。
 - 本地协调进程可设置 `CC_TEST_WORLD_ROOT=/path/to/isolated/worlds`。结束时递归只读检查该目录下的 `map_*.dat`，不跟随子目录符号链接，发现文件即失败。未提供目录时只核对协议证据。
 - `players[].hud` 从显示目标、分数、重置和队伍包重建实际侧栏，合并 35 毫秒内的刷新。玩家和观众均检查最多 15 行、未展开的花括号和旧颜色码。PROGRESS 观众的指标值还须避免空白占位“无”和“—”。每场要求参赛者侧栏，旁观套件另要求观众侧栏。ActionBar 用 `│` 分隔两个非空槽，记录 `dual` 和 `lastDual`。
 - `suite:championship` 重置后先在原速执行一次正式投票。使用默认中文 `boards.voting`，确保 TNT 飞跃、斗战方框、匹配赛建、跑酷追击有可投地图，投票预留至少 6 秒公开期和非零封盘期，总时长不超过 120 秒。64 个席位分别投 30、20、10、4 票，68 个客户端均须看到 64/64、四行票数、封盘问号、八次减速揭晓、TNT飞跃胜出和大厅恢复。检查 Title 的停留 tick、各客户端到达时间的中位数及投票期间的双槽提示。其他运行收到正式投票后也会检查遮罩和 Title 序列，采样窗口需覆盖完整投票。
 
-执行 `npm test` 和 `npm run test:scenarios` 可离线验证探针及 22 项游戏的模拟场景。通过 `npm run suite -- --suite=extreme-rosters --dry-run` 检查计划。用 `--only=daily-minehunt` 单独选择速通猎人。四队、八队和十六队套件的王牌竞速、龙蛋狂欢、TNT 飞跃、空岛纷争和空岛乱斗使用原生 20 TPS。队伍规模套件的正式场次使用计划中指定的地图，按需要传入 `--maps`。前三项配对及王牌竞速、霜冻纷争和 TNT 飞跃组成六项正式计分，其他多队游戏用手动局。总榜第二、三名同分时，隔离套件按已发布榜单顺序明确指定前两队，并把榜单和所选队伍写入 `tieBreak`。正式服仍由裁判裁决。
+执行 `npm test` 和 `npm run test:scenarios` 可离线验证探针及 23 项游戏的模拟场景。通过 `npm run suite -- --suite=extreme-rosters --dry-run` 检查计划。用 `--only=daily-minehunt` 单独选择速通猎人。四队、八队和十六队套件的王牌竞速、龙蛋狂欢、TNT 飞跃、空岛纷争和空岛乱斗使用原生 20 TPS。队伍规模套件的正式场次使用计划中指定的地图，按需要传入 `--maps`。前三项配对及王牌竞速、霜冻纷争和 TNT 飞跃组成六项正式计分，其他多队游戏用手动局。总榜第二、三名同分时，隔离套件按已发布榜单顺序明确指定前两队，并把榜单和所选队伍写入 `tieBreak`。正式服仍由裁判裁决。
 
 三组队伍规模套件先用 `cc team test --confirm` 建立基线，再按实际队数和队员删减登记。每队保留前几个座位，空位连接在大厅待命，64 至 67 号为四名外部观众。脚本逐次读取 `ccprobe teams` 核实正式名册，退出时重新导入 16 支四人队。**导入会清空隔离服赛事积分**，请保留套件报告。断开 RCON 或强制结束进程后需另行确认名册。建议使用全新报告目录，禁止在生产服运行。
 

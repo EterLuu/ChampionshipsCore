@@ -4,6 +4,7 @@ const games = {
   'frostbite-showdown': ['sample_a', 8], laserbox: ['test_laser', 8], acerace: ['sample_cloud'],
   parkourwarrior: ['test_track'], parkourtag: ['sample_bay', 8], hotycodydusky: ['trial_zone'],
   'frostbite-conquest': ['sample_port'], skywars: ['test_first'], riptide: ['test_water'],
+  frosthunter: [], // No published default. Only schedule with an explicit map.
   iamnotarobot: ['trial', 8], craftingfeast: ['test_kitchen', 8], bingo: ['bingo'],
   sulfursoccer: ['sulfursoccer', 2], dragoneggcarnival: ['test_first', 2],
 };
@@ -17,10 +18,11 @@ function planSuite(suite, only, maps = {}) {
     return { game, map, kind, teams: kind === 'game' ? teams : game === 'battlebox' ? 4 : undefined, native };
   };
   const event = g => match(g, 'event');
-  const all = Object.keys(games).map(g => match(g));
+  const available = Object.keys(games).filter(g => games[g][0] || Object.hasOwn(maps, g));
+  const all = available.map(g => match(g));
   const paired = ['battlebox','parkourtag','laserbox'];
   const finals = ['dodgebolt','sulfursoccer','dragoneggcarnival'];
-  const multi = Object.keys(games).filter(g => !paired.includes(g) && !finals.includes(g));
+  const multi = available.filter(g => !paired.includes(g) && !finals.includes(g));
   const daily = players => ({ kind:'daily', game:'minehunt', players, remote:true, native:false });
   function matrix(sizes, short = false) {
     const n = sizes.length;

@@ -109,10 +109,11 @@ test('live PROGRESS expectations require the correct full channel, even with no 
   state.phase = 'PROGRESS';
   const validate = game => validateReport({ players: [state] }, { expectedPhases: 'PROGRESS', game });
   assert.equal(validate('tntrun').passed, true);
-  for (const game of ['bingo', 'buildmart', 'frostbite-conquest', 'iamnotarobot'])
+  for (const game of ['bingo', 'buildmart', 'frostbite-conquest', 'frosthunter', 'iamnotarobot'])
     assert.equal(validate(game).passed, false);
   client.emit('map', full(1200000));
   assert.equal(validate('bingo').passed, true);
+  assert.equal(validate('frosthunter').passed, true);
   assert.equal(validate('iamnotarobot').passed, false);
   client.emit('map', full(1100000));
   assert.equal(validate('iamnotarobot').passed, true);

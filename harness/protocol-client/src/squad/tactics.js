@@ -147,11 +147,12 @@ function safeMeleeAttack(ctx, targetOrId, mechanism, opts = {}) {
   if (ctx.memory && tick < (ctx.memory.nextAttackTick ?? 0)) return false;
 
   const entity = ctx.entities?.get(entityId);
-  if (ctx.competitionMode) {
+  if (ctx.competitionMode || (opts.recheck && ctx.afterMove)) {
     if (!loc || !entity || typeof ctx.afterMove !== 'function') return false;
     const aligned = aimAt(ctx, loc, opts.height ?? 1.2);
     if (!aligned) return false;
     ctx.afterMove(() => {
+      if (opts.recheck && !opts.recheck(entity)) return;
       packets.attack(ctx.client, entityId);
       ctx.record('actionTypes', 'attack');
       if (mechanism) ctx.record('mechanismPackets', mechanism);

@@ -754,6 +754,59 @@ function solveBowBallistic(shooterPos, targetPos, targetVel = null, opts = {}) {
   return { yaw, pitch, flightTicks: t, aimPoint: { x: px, y: py, z: pz } };
 }
 
+// Both bow games estimate motion from successive client observations.
+function aimBow(ctx, target) {
+  const mem = ctx.memory, tick = ctx.tick ?? 0;
+  const prev = mem.prevTargetPos?.id === target.entityId ? mem.prevTargetPos : null;
+  let tvx = 0, tvz = 0;
+  if (Number.isFinite(target.vx) && Number.isFinite(target.vz)) {
+    tvx = target.vx;
+    tvz = target.vz;
+  } else if (prev && tick > prev.tick) {
+    const dt = tick - prev.tick;
+    const rawVx = (target.x - prev.x) / dt;
+    const rawVz = (target.z - prev.z) / dt;
+    const spd = Math.hypot(rawVx, rawVz);
+    if (spd <= 0.45) { tvx = rawVx; tvz = rawVz; }
+  }
+  mem.prevTargetPos = { id: target.entityId, x: target.x, z: target.z, tick };
+
+  const solution = solveBowBallistic(ctx.position, target, { x: tvx, y: 0, z: tvz });
+  let aimYaw = solution.yaw;
+  let aimPitch = solution.pitch;
+  let aligned = true;
+  if (ctx.competitionMode) {
+    const stepped = smoothAngleStep(ctx.position.yaw || 0, ctx.position.pitch || 0, solution.yaw, solution.pitch, {
+      skillTier: ctx.skillTier,
+    });
+    aimYaw = stepped.yaw;
+    aimPitch = stepped.pitch;
+    aligned = stepped.aligned;
+  }
+  ctx.position.yaw = aimYaw;
+  ctx.position.pitch = aimPitch;
+  packets.look(ctx.client, aimYaw, aimPitch, true);
+  ctx.record('actionTypes', 'look');
+
+  return { aligned, aimPoint: solution.aimPoint };
+}
+
+function drawBow(ctx) {
+  packets.useItem(ctx.client, ctx.nextSequence(), 0, { x: ctx.position.yaw, y: ctx.position.pitch });
+  ctx.record('actionTypes', 'use-item');
+  ctx.memory.drawnAt = ctx.tick ?? 0;
+}
+
+function releaseBow(ctx, mechanism) {
+  const fire = () => {
+    packets.releaseItem(ctx.client, ctx.nextSequence());
+    if (mechanism) ctx.record('mechanismPackets', mechanism);
+  };
+  if (typeof ctx.afterMove === 'function') ctx.afterMove(fire);
+  else fire();
+  ctx.memory.drawnAt = null;
+}
+
 // Deterministic livelock-free arrow assignment: arrows sorted by entityId are
 // assigned to the nearest unarmed alive teammate (tie-broken by seat then botId).
 function assignDodgeboltArrows(ownArrows, unarmedMembers) {
@@ -1012,44 +1065,12 @@ function playDodgebolt(ctx, profile) {
     : locationOf(ctx, ctx.nearestEntity?.(64, ['player']));
   if (!target) return 0;
 
-  const prev = mem.prevTargetPos?.id === target.entityId ? mem.prevTargetPos : null;
-  let tvx = 0, tvz = 0;
-  if (Number.isFinite(target.vx) && Number.isFinite(target.vz)) {
-    tvx = target.vx;
-    tvz = target.vz;
-  } else if (prev && tick > prev.tick) {
-    const dt = tick - prev.tick;
-    const rawVx = (target.x - prev.x) / dt;
-    const rawVz = (target.z - prev.z) / dt;
-    const spd = Math.hypot(rawVx, rawVz);
-    if (spd <= 0.45) { tvx = rawVx; tvz = rawVz; }
-  }
-  mem.prevTargetPos = { id: target.entityId, x: target.x, z: target.z, tick };
-
-  const solution = solveBowBallistic(ctx.position, target, { x: tvx, y: 0, z: tvz });
-  let aimYaw = solution.yaw;
-  let aimPitch = solution.pitch;
-  let aligned = true;
-  if (ctx.competitionMode) {
-    const stepped = smoothAngleStep(ctx.position.yaw || 0, ctx.position.pitch || 0, solution.yaw, solution.pitch, {
-      skillTier: ctx.skillTier,
-    });
-    aimYaw = stepped.yaw;
-    aimPitch = stepped.pitch;
-    aligned = stepped.aligned;
-  }
-  ctx.position.yaw = aimYaw;
-  ctx.position.pitch = aimPitch;
-  packets.look(ctx.client, aimYaw, aimPitch, true);
-  ctx.record('actionTypes', 'look');
-
+  const { aligned } = aimBow(ctx, target);
   if (ctx.heldSlot !== bow) selectSlot(ctx, bow);
 
   if (mem.drawnAt == null) {
-    packets.useItem(ctx.client, ctx.nextSequence(), 0, { x: aimYaw, y: aimPitch });
-    ctx.record('actionTypes', 'use-item');
+    drawBow(ctx);
     ctx.record('mechanismPackets', profile.mechanism);
-    mem.drawnAt = tick;
     mem.dbState = 'AIM_DRAW';
     return 1;
   }
@@ -1074,12 +1095,7 @@ function playDodgebolt(ctx, profile) {
   // Hold >= 20 ticks until aligned (with 28-tick max cap), then fire via afterMove after look flushes.
   if (elapsed >= 20 && (aligned || elapsed >= 28)) {
     mem.dbState = 'RELEASE_FIRE';
-    const fire = () => {
-      packets.releaseItem(ctx.client, ctx.nextSequence());
-    };
-    if (typeof ctx.afterMove === 'function') ctx.afterMove(fire);
-    else fire();
-    mem.drawnAt = null;
+    releaseBow(ctx);
     mem.hadArrow = false;
     mem.justFired = true;
     mem.justFiredAt = tick;
@@ -1099,6 +1115,9 @@ module.exports = {
   playFrostbiteShowdown,
   playDodgebolt,
   solveBowBallistic,
+  aimBow,
+  drawBow,
+  releaseBow,
   assignDodgeboltArrows,
   LASER_GUNS,
 };

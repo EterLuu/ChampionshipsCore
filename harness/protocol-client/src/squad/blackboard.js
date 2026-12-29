@@ -1,4 +1,4 @@
-const { packetText } = require('../phase');
+const { textOf } = require('../phase');
 
 const SPECTATOR_GAMEMODE = 3;
 
@@ -81,7 +81,8 @@ class TeamTracker {
     }
     if (mode === 'add' || mode === 'change') {
       if (packet.formatting != null) entry.color = packet.formatting;
-      if (packet.prefix != null) entry.prefix = packetText(packet.prefix);
+      if (packet.prefix != null) entry.prefix = textOf(packet.prefix).join('').trim();
+      if (packet.name != null) entry.displayName = textOf(packet.name).join('').trim();
       if (packet.nameTagVisibility != null) entry.nameTagVisibility = packet.nameTagVisibility;
     }
     const members = Array.isArray(packet.players) ? packet.players : [];
@@ -107,6 +108,11 @@ class TeamTracker {
   ownTeam() {
     if (!this.selfName) return null;
     return this.playerTeam.get(this.selfName.toLowerCase()) || null;
+  }
+
+  teamFor(entity) {
+    const name = this.playerInfoFor(entity)?.name;
+    return name ? this.playerTeam.get(name.toLowerCase()) : null;
   }
 
   entityUuid(entity) {
@@ -164,6 +170,7 @@ class TeamTracker {
     const g = String(game || '').toLowerCase();
     // LaserBox: diamond_chestplate indicates 80-tick spawn invulnerability.
     if (g === 'laserbox' && entity.chestplate === 'diamond_chestplate') return false;
+    if (g === 'frosthunter' && (flags & 0x01)) return false; // Visible thaw immunity.
     // Frostbite Showdown: burning (flag bit 0) = 3s heat immunity; ice helmet = already doomed.
     if (g === 'frostbite-showdown') {
       if ((flags & 0x01) !== 0) return false;

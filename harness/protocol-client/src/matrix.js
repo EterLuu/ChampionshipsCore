@@ -20,6 +20,7 @@ const ACTION_TYPES = deepFreeze([
 ]);
 const SERVER_EVIDENCE_TYPES = deepFreeze([
   'item', 'scoreboard', 'block-change', 'entity-spawn', 'entity-destroy',
+  'freeze', 'thaw', 'elimination', 'border',
 ]);
 
 // The mechanic-defining action families a profile must actually exercise.  The
@@ -46,6 +47,7 @@ const SIGNATURE_ACTIONS = {
   acerace: ['move', 'sprint', 'jump', 'look'],
   riptide: ['move', 'sprint', 'jump'],
   'frostbite-conquest': ['move', 'look', 'attack'],
+  frosthunter: ['move', 'look', 'use-item', 'attack'],
   'frostbite-showdown': ['look', 'use-item'],
   laserbox: ['look', 'swing', 'use-item'],
   sulfursoccer: ['attack', 'use-item'],
@@ -64,6 +66,7 @@ const SERVER_EVIDENCE = {
   buildmart: ['block-change', 'item', 'scoreboard'], dodgebolt: ['entity-destroy', 'scoreboard'],
   acerace: ['scoreboard'], riptide: ['entity-destroy', 'scoreboard'],
   'frostbite-conquest': ['entity-spawn', 'item', 'scoreboard'],
+  frosthunter: ['item', 'scoreboard', 'freeze', 'thaw', 'elimination', 'border'],
   'frostbite-showdown': ['item', 'scoreboard'], laserbox: ['entity-destroy', 'scoreboard'],
   sulfursoccer: ['entity-spawn', 'scoreboard'],
 };
@@ -184,6 +187,12 @@ const MATRIX_DEFINITIONS = {
     disconnect: ['PREPARATION', 'PROGRESS', 'END'],
     score: ['points'], checks: ['capture-point', 'supply-run', 'team-rescue', 'elimination'],
   },
+  frosthunter: {
+    token: 'frosthunter', topology: 'multi-team', mechanism: 'hunt-shot',
+    actions: ['move', 'sprint', 'jump', 'look', 'attack', 'use-item'],
+    disconnect: ['PREPARATION', 'PROGRESS', 'END'], score: ['points', 'eliminations', 'placement'],
+    checks: ['peace', 'prey-change', 'ice-rescue', 'ice-finish', 'wrong-shot', 'border-shrink', 'overtime', 'spectator'],
+  },
   'frostbite-showdown': {
     token: 'frostbite-showdown', topology: 'multi-team', mechanism: 'freeze-cycle',
     actions: ['look', 'use-item', 'move', 'sprint', 'jump', 'attack'],
@@ -215,6 +224,7 @@ const PREP_ACTIONS = {
 const EXTRA_MECHANISMS = {
   craftingfeast: ['harvest', 'take-supply', 'craft', 'stonecut', 'smelt', 'serve-order', 'fill-delivery'],
   'frostbite-conquest': ['freeze-cycle', 'team-item', 'team-rescue', 'supply-run'],
+  frosthunter: ['ice-rescue', 'ice-finish', 'border-retreat', 'wrong-shot', 'border-linger'],
   hotycodydusky: ['fish-quicksand-pull', 'fish-quicksand-rope', 'fish-seek-loot', 'fish-flee',
     'fish-chase', 'fish-roam', 'fish-pickup', 'fish-hit-decoy', 'fish-switch-skill',
     ...['sugar', 'phantom_membrane', 'ink_sac', 'blue_dye', 'blaze_rod', 'rabbit_hide'].map(item => 'fish-cast-' + item),

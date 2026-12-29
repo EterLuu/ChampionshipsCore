@@ -51,9 +51,23 @@ test('matrix covers all games at both rates and a complete tournament replay', (
   assert.equal(tournament[2].game, tournament[1].game);
   assert.equal(tournament.at(-1).game, 'dodgebolt');
   assert.throws(() => planSuite('championship','event-dodgebolt'));
-  assert.equal(Object.keys(games).length, 21);
+  assert.equal(Object.keys(games).length, 22);
   assert.equal(Object.hasOwn(games, 'minehunt'), false, 'MineHunt requires DAILY admission');
   assert.equal(startCommand(planSuite('spectator', 'event-battlebox')[0]), 'cc event start battlebox auto test01 test02 test03 test04');
+});
+
+test('FrostHunter needs an explicit map in every suite that schedules multi-team games', () => {
+  const maps = { frosthunter: 'test_ring' };
+  for (const suite of ['all-games', 'faults', 'four-teams', 'eight-teams', 'sixteen-teams', 'extreme-rosters']) {
+    assert.ok(!planSuite(suite).some(m => m.game === 'frosthunter'));
+    assert.throws(() => planSuite(suite, 'game-frosthunter'), /No matching/);
+    const matches = planSuite(suite, 'game-frosthunter', maps);
+    assert.deepEqual(matches.map(m => m.native), suite === 'all-games' ? [true, false] : [false]);
+    for (const match of matches)
+      assert.equal(startCommand(match), 'cc game start frosthunter test_ring' + (match.sizes ? ' all' : ''));
+  }
+  assert.equal(new Set(planSuite('all-games', null, maps).map(m => m.game)).size, 23);
+  for (const map of ['', null, 'x\nstop']) assert.throws(() => planSuite('faults', null, { frosthunter: map }));
 });
 
 test('all eight fault phases select three distinct seats even on a two-team roster', () => {
@@ -244,7 +258,7 @@ test('full, odd and short matrices use the correct admission surfaces and physic
   for (const [suite,n] of [['four-teams',4],['eight-teams',8],['sixteen-teams',16],['extreme-rosters',5]]) {
     const plan = planSuite(suite);
     const group = plan.filter(m=>m.sizes?.every(x=>x===4));
-    assert.deepEqual(new Set(group.map(m=>m.game)),new Set(Object.keys(games)));
+    assert.deepEqual(new Set(group.map(m=>m.game)),new Set(Object.keys(games).filter(g => g !== 'frosthunter')));
     assert.equal(group.filter(m=>m.vote).length,1);
     assert.equal(group.filter(m=>m.finale).length,3);
     const paired = group.filter(m=>m.courts);

@@ -12,7 +12,12 @@ for (const game of supportedGameProfiles()) {
     assert.ok(report.actionsBeforeDisconnect > 0, game);
     assert.ok(report.actionsAfterReconnect > 0, game);
     assert.ok(report.writes.some(packet => packet.name === 'window_click'), game);
-    assert.equal(report.hud.maxLines, 1);
+    assert.equal(report.hud.maxLines, game === 'frosthunter' ? 2 : 1);
+    if (game === 'frosthunter') {
+      assert.equal(report.mechanismPackets['hunt-shot'], 1);
+      assert.equal(report.mechanismPackets['ice-finish'], 1);
+      assert.equal(report.virtualMaps.leased, 1);
+    }
     assert.equal(report.hud.dual, 1);
     for (const [observed, allowed] of [
       [report.actionPhases, report.matrix.phaseActions],

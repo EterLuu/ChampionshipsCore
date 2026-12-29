@@ -224,6 +224,9 @@ function recoveryErrors(f) {
       errors.push('no post-recovery gameplay input observed by the server');
     const inventory = trace?.kit?.map(item => item.toLowerCase()) || p.inventory;
     const kit = [...(requiredKit[f.game] || [])];
+    // PEACE is already PROGRESS and has no weapons. Overtime keeps the bow.
+    if (f.game === 'frosthunter' && inventory?.includes('bow'))
+      kit.push('compass', 'filled_map', 'leather_leggings');
     if (f.game === 'parkourtag' && f.phase === 'PROGRESS' && round === f.round)
       kit.push(f.inventoryBefore?.includes('ender_eye') ? 'ender_eye' : 'feather');
     if (f.game === 'acerace' && round === f.round)
@@ -244,9 +247,14 @@ function recoveryErrors(f) {
   // A rescued fall can precede an unrelated elimination later in the same bout.
   const rescued = f.action === 'void' && ['parkourtag', 'riptide', 'hotycodydusky'].includes(f.game)
     && (!f.spectator || (f.play?.verified && f.play.verifiedAt < f.spectator.tick));
+  // A FrostHunter can still earn freeze credit after elimination, so the
+  // fixed spectator score check for survival games does not apply.
+  const hunterOut = f.game === 'frosthunter' && (f.action !== 'disconnect' || f.role === 'SPECTATOR'
+    || f.inventoryBefore?.some(item => ['bow', 'diamond_pickaxe', 'ice'].includes(item)));
   const eliminated = f.phase === 'PROGRESS' && ((eliminationGames.has(f.game)
     || (f.game === 'parkourtag' && f.inventoryBefore?.includes('ender_eye')))
     && !rescued
+    || hunterOut
     || (f.game === 'battlebox' && (f.combatLog || f.action === 'death'))
     || (f.game === 'dodgebolt' && ['death','void'].includes(f.action) && !f.paused));
   if (eliminated) {
