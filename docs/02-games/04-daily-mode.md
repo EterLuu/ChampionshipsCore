@@ -1,105 +1,86 @@
-# 自由游玩模式
+# 自由游玩模式（DAILY）
 
-DAILY 按在线队列、同行小队、适配器人数和实际空闲场地开局。临时队伍、结算和战绩独立保存。正式池的 16×4 发布目标不改变日常最低人数，管理员点名覆盖也不适用于自动排队。
+自由游玩模式（DAILY）根据在线排队人数、同行小队、游戏适配器和空闲场地自动匹配开局，使用独立的临时队伍、局内结算和个人战绩，不污染正式赛事排名。排队参数维护在 `config/games.yml` 的 `games.<PascalCase>.daily`，界面图标、游戏卡和战绩卡分别取自 `catalog.games.<PascalCase>`、`buttons.daily-game-card` 和 `buttons.daily-record`（样式覆写见 [菜单与覆盖](../03-operations/01-configuration-reference.md#菜单与覆盖)）。
 
-排队参数在 `config/games.yml` 的 `games.<PascalCase>.daily`。大厅图标与名称来自 `catalog.games.<PascalCase>`，游戏卡和战绩卡分别继承 `buttons.daily-game-card`、`buttons.daily-record`。修改样式见[菜单与覆盖](../03-operations/01-configuration-reference.md#菜单与覆盖)。
+## 大厅切换与常用命令
 
-## 模式与命令
+- `/cc switch daily`：把大厅切换到自由游玩模式（不会打断进行中的对局）。
+- `/cc switch championship`：停止日常匹配并清空等待队列（已开局的对局继续打完）。
+- `/cc event ...` 与 `/cc game start ...`：在两种大厅模式下均可用，仍按各自的 `EVENT` 和 `GAME` 模式运行。
+- `/cc play`：打开 54 格游戏选择菜单。已接入适配器包括速通猎人、宾果飞速、王牌竞速、龙蛋狂欢、跑路战士、激光乱斗和合成盛宴（菜单仅展示同时开启 `enabled` 和 `daily.enabled` 的项目，默认开放前六项，合成盛宴默认关闭）。
+- `/cc play leave`：退出排队或正在进行的日常局（同行小队整体退出，场内无人后立即结束实例；远程世界服同样生效）。
+- `/cc play leaderboard`：打开日常排行榜菜单。
+- `/cc daily leave`、`/cc daily stats [游戏]`：兼容命令，用于退出日常局或查看个人统计。
+- `/cc party invite|accept|leave|disband|info`：管理内存同行小队（创建者为队长，全员都能点菜单一起换排队游戏）。
 
-- `/cc switch daily`：将大厅切换到自由游玩；已有对局不会被中断。
-- `/cc switch championship`：停止接收自由匹配并清空等待队列；已开始的对局继续结算。
-- `/cc event ...` 与 `/cc game start ...`：两个服务器模式下都保留，运行模式仍分别是 `EVENT` 与 `GAME`。
-- `/cc play`：打开游戏选择菜单。已适配速通猎人、Bingo、AceRace、龙蛋狂欢、跑路战士、激光乱斗（LaserShowdown）和合成盛宴。菜单只显示同时通过 `enabled` 和 `daily.enabled` 启用的游戏。默认配置开放前六项，合成盛宴有配置但默认不开放。
-- `/cc play leave`：退出等待或正在进行的游戏；同行小队会作为整体退出，场内无人后立即结束实例。远程世界游戏由 Worker 接收相同命令并通知 Core 完成全队退出。
-- `/cc play leaderboard`：打开榜单分类与详细排名菜单。
-- `/cc daily leave`、`/cc daily stats [游戏]`：兼容入口，用于退出游玩、查看独立统计。
-- `/cc party invite|accept|leave|disband|info`：管理内存同行小队。创建者默认是队长；所有成员都能通过菜单改变全队游戏选择。
+同行小队不落库：任意成员切游戏时全队原子换队；有人离线暂停排队，全员离线自动解散；局内禁止改队结构。已被正式赛锁定的玩家和场地不会被日常队列抢用（同图未被预留的其他独立副本仍可开日常局）。
 
-同行小队不写入数据库。任何成员改变游戏时，整队会原子迁移队列；成员离线会暂停全队排队，所有成员离线时自动解散。进行对局期间不允许改变队伍结构。仅可选择当前开放的队列，点击旧菜单里的停用游戏会保留原选择。
+## 适配器配置与同行小队分配
 
-正式赛在倒计时和轮间也保留对名册与副本的占用。匹配会重新核对入选玩家和实际可用的场地。已被正式赛选中的玩家不能再被日常局接收。地图编辑、准备、恢复和预留都会影响空位，同图未被预留的其他独立副本仍可开局。
+`DailyGameRegistry` 统一注册七项日常适配器及其最低排队组数（单人玩家和同行小队各算 1 组），`DailyRules` 定义最小/最大人数、单队人数、队数和倒计时（王牌竞速和跑路战士额外读取 `concurrent-instances`，龙蛋狂欢固定两队每图一实例）。速通猎人、王牌竞速、跑路战士和激光乱斗最少需要 1 个排队组，其余三项最少需要 2 个排队组。新增适配器步骤见 [接入 DAILY](../04-development/06-game-integration.md#接入-daily)。
 
-游戏选择与排行榜均使用 54 格信息菜单，视觉层次与 `/cc vote`、`/cc spectate` 一致：上下边框、顶部概览、居中选择卡与底部操作栏。游戏卡实时展示队列进度、开场倒计时、人数缺口、分队容量、地图和个人成绩；榜单卡展示榜首、前三名、个人名次及按地图划分的计时纪录，并支持分类和详细榜单分页。
+分队规则：速通猎人在阵营容量允许时尽量保留同行小队；其余游戏将同行小队视作不可拆分单元，大队优先落位、散人随机补空，分配完毕后再创建 `TeamManager` 的临时颜色队伍。王牌竞速与跑路战士的同图并发副本共享地图几何，倒计时起跑门按查看者独立渲染（见 [消耗模式与世界租约](../04-development/05-world-templates-and-virtualization.md#消耗模式与世界租约)）。
 
-## 配置与扩展点
+### 激光乱斗日常局
 
-主配置的 `mode` 控制大厅模式。每个适配器从 `config/games.yml` v2 的 `games.<PascalCase>.daily` 读取最小人数、最大人数、队伍容量、队伍数量和倒计时；AceRace 和 ParkourWarrior 还读取 `concurrent-instances`。龙蛋狂欢固定分为两队，每张已发布且空闲的末地地图提供一个运行实例。`DailyGameRegistry` 统一登记七项适配器和最低排队组数，`DailyRules` 描述人数与容量。个人和同行小队各计一个排队组。速通猎人、王牌竞速、跑路战士和激光乱斗允许一个组，另外三项至少两个组。实际选入本场的小队仍要满足组数、人数和容量要求。开发步骤见[接入 DAILY](../04-development/06-game-integration.md#接入-daily)。
+每局从已发布地图中选一个非空分区，默认 2–16 人（每队 1 人）、60 秒倒计时，单局最长 15 分钟或先达 40 杀即刻结算（同击杀并列获胜）。同行小队整体排队退出，进场后各自为战。统计记录胜场、场均击杀、爆头率（仅计有效命中敌人的弹丸，霰弹逐颗算）和每条命锁定的枪械偏好。
 
-### 同行小队和独立副本
-
-[速通猎人](01-games.md#速通猎人)根据阵营容量尽可能保留同行小队。其余游戏的分配器把同行小队视为不可拆分单元：较大的小队优先落位，个人玩家随机补足未满队伍；全部为个人玩家时同样随机分队。分配完成后才创建 `TeamManager` 的临时颜色队伍（红队、绿队、蓝队等），因此不会污染正式队伍缓存和数据库。
-
-竞速副本可共享同版地图几何。起跑门按查看者独立显示，进度和计时按局隔离，见[世界租约](../04-development/05-world-templates-and-virtualization.md#消耗模式与世界租约)。选手与旁观者的隔离统一遵循 [旁观契约](../04-development/03-spectator-visibility-contract.md)，离开实例后解除会话绑定。
-
-### 激光乱斗选区与装备
-
-激光乱斗每局只选择一张已发布地图中的一个非空子场地，全部玩家的出生、复活和旁观落点均使用该场地。默认至少 2 人开局，最多 16 人、16 队，每队最多 1 人，开场倒计时 60 秒；最多持续 15 分钟，任一玩家达到 40 杀立即结束，按击杀数排名结算，同击杀并列获胜。同行小队仍作为整体排队、切换和退出，但成员会分到不同队伍。日常统计项为胜场、场均击杀、爆头率和枪械偏好：场均击杀按已记录战斗数据的场次计算；爆头率按命中头部弹数除以命中敌人总弹数（空枪与误伤队友不计，霰弹逐颗计）；枪械偏好按每条命最终锁定的枪械累计，不作为数字排行榜。没有命中记录时爆头率显示暂无记录。
-
-比赛和日常模式均在每次出生后允许 8 秒换枪，赛前准备/倒计时仍可选择枪械。任何实际开枪（包括未命中）或受到有效敌方伤害都会立即锁定本条命的枪械并没收选择器。8 秒到期时，若当前枪械菜单仍打开，允许在这次打开期间继续选择；选择并关闭或主动关闭后立即锁定，不能再次打开。死亡后的新生命重新获得 8 秒窗口，重连和越界回传不重置同一条命的窗口，旧菜单不能改动新生命的装备。
-
-Laser Showdown 的五种枪与 LaserBox 共用枪械物品控制、射击节奏、散布、后坐力、命中部位和枪声实现；狙击镜缩放、移动效果、弹量、手动／自动换弹与切换物品中断换弹也保持一致。
+无论正式赛还是日常局，每次出生后均有 8 秒换枪窗口（开赛前倒计时可自由换枪），只要真正开枪或受到敌方有效伤害立即锁定并收走选枪器；8 秒到时如果菜单正开着，选完关闭才锁定。重连或越界回传不刷新同一条命的窗口。枪械手感与 LaserBox 共享同一套实现。
 
 ## 速通猎人日常局
 
-自由游玩大厅打开 `/cc play` 并选择[速通猎人](01-games.md#速通猎人)。达到最低人数并有空闲场地后，先进行普通排队倒计时（默认 15 秒），随后打开独立的阵营选择菜单（默认另有 15 秒）。期间可用 `/cc play`、大厅道具或游戏卡重新打开菜单，改选速通者、猎人或随机。未选择按随机处理。有人退出后不足两人，本次开局取消并通知仍在排队的玩家。
+在 `/cc play` 选择 [速通猎人](01-games.md#速通猎人) 满员后，先经过排队倒计时（默认 15 秒），随后弹出 15 秒阵营偏好菜单（可随时重新打开修改速通者、猎人或随机，未选按随机）。若期间有人退出导致不足 2 人，则取消开局。
 
-到时按最后一次选择和 `/cc party` 名册分配两支临时队伍。明确偏好优先于随机，小队在剩余容量允许时同行，容纳不下才拆分。偏好不保证席位。默认每名速通者对应三名猎人，2 至 4 人分一名速通者，5 至 8 人分两名。名单锁定后只允许原参赛者重连，其他玩家通过观赛入口加入。猎人的 30 秒等待从正式开赛开始，与选阵营分开计时。相关时长和比例见[配置参考](../03-operations/01-configuration-reference.md#速通猎人参数)。
+偏好截止后按人数分两队：默认每名速通者对应 3 名猎人（2–4 人配 1 速通者，5–8 人配 2 速通者），优先满足明确偏好并在容量允许时保小队同行。开赛锁定名册，猎人的 30 秒原地等待从正式开赛起算。
 
-用 `/cc daily stats minehunt` 查看个人战绩，`/cc play leaderboard` 打开排行榜。六项指标为总胜场、速通者胜场、猎人胜场、猎人淘汰速通者次数、速通者击杀猎人次数和最快屠龙用时。仅在末影龙死亡结算时，仍在名册的获胜速通者获得该场屠龙时间。猎人弃权带来的胜利不计入屠龙榜。计时榜按每人最佳毫秒数从短到长排列，显示为 `分:秒.毫秒`。两种执行模式共用统计，不同步到 cc-web。
+通过 `/cc daily stats minehunt` 和 `/cc play leaderboard` 可查看六项战绩：总胜场、速通者胜场、猎人胜场、猎人淘汰速通者数、速通者击杀猎人数和最快屠龙用时（仅击杀末影龙获胜时写入，猎人弃权不计入屠龙榜，按最佳毫秒数升序显示 `分:秒.毫秒`）。本地与远程共用统计，不同步至 cc-web。
 
 ## 宾果飞速日常局
 
-投票依次选择模式、难度和适用的线数，前三页共用倒计时。创世奇遇另有选物时间。积分模式比较总分，争夺格子的 `DOMINATION` 会锁住首抢格，`SPEEDRUN` 允许各队独立完成，两者均先达到票选线数获胜。`QUANTITY` 先完成整卡获胜。合作奇遇共享整卡进度。副手卡片菜单显示本局胜利条件。
+进局后先投票选模式、难度和目标线数（前三页共用倒计时，创世奇遇另有选物时间）：
 
-基础时长按难度为 15、30、45、60、90 分钟。改变卡片的奇遇增加 10 分钟，合作固定 60 分钟。队伍部分成员退出时，留场者继续累计连线和完成数。日常战绩使用实际规则胜者，全零局没有胜者。局内积分不计入正式赛事。调参见[开发准则](../04-development/10-bingo-development.md#开局和配置边界)。
-
-## 断线与主动退出
-
-| 时点 | 恢复依据 |
-| --- | --- |
-| 同行小队仍在排队 | 按队列规则暂停与恢复，禁止把队列资格当作在局身份 |
-| 本地场内 | 先恢复活体，再查本局角色。定时复活延续截止时间，已完成或淘汰者不能重入机制 |
-| 远端场内 | 复核 UUID、槽、场次和世界代次。Bingo 恢复题卡，速通猎人按阵营和宽限恢复 |
-| 主动离开或场次结束 | 释放本局占用，清理受管状态。失效的转服或恢复回调不能覆盖大厅或下一局 |
-
-具体分支见[逐游戏重连表](../04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)。远端结算与世界交还分别确认。
-
-## 数据与 PAPI
-
-数据表结构维护在 `core/core-runtime/src/main/resources/database/`，业务由 `DailyStatsManager` 管理。日常成绩使用以下五张表。
-
-- `daily_player_stats`：按玩家和游戏聚合场次、胜场；Bingo 额外保存连线数、完成任务总数和单场最多完成数。
-- `daily_match_results`：每场每位玩家的独立战绩，包含该场积分及 Bingo 进度，`matchId + uuid` 保证幂等。
-- `daily_player_records`：按游戏、地图、地图版本、规则版本和纪录类型存储最佳耗时。
-- `daily_map_player_stats`：按玩家、游戏和地图汇总对应玩法的成绩。`metricsJson` 保存按名称累加的整数指标，地图改名合并及赛果重放沿用明细去重规则。
-- `daily_pkw_records`：保存跑路战士的星数与路线纪录。
-
-每场日常赛果在同一事务中写入明细、总榜、单图统计及相应的跑酷和屠龙纪录。只有首次插入的玩家明细增加聚合值。速通猎人按阵营分别累加胜场和击杀，屠龙耗时另存入 `daily_player_records`，每人保留最快三次。赛中独立计时纪录另行写入。事务提交且统计快照构造完成后才更新榜单，慢写期间仍显示上一份完整数据。
-
-瞬态或可恢复的数据库故障及连接类错误会重试一次。**持续失败时会记录错误，DAILY 没有持久预写日志。** 遇到战绩缺失，应按场次 ID 检查日志和明细，回到大厅不能证明已经入库。详见[日常战绩](../04-development/08-data-and-delivery.md#日常战绩)。
-
-Bingo 记录胜场以及单场最多完成任务、单场最多连线与单场最多率先完成任务；AceRace 按地图记录最快单圈和最快完整三圈；龙蛋狂欢记录单场对末影龙最高伤害，以及首个解放末地、下一世代与远程折跃的完成率。单局积分随该场战绩写入 `daily_match_results`，自由游玩的积分体系与正式赛事分别管理。
-
-自由游玩占位符统一使用 `%cc_daily_*%`，包括 `mode`、`party_leader`、`party_size`、`selected_game`、`queue_state`、`queue_players`、`countdown`、`active_game`、`active_map`、`match_id`、`games`。DAILY 没有累计积分或通用 best 值，使用对应玩法的统计和纪录占位符。这些占位符只读取快照或缓存，离线/空上下文返回稳定默认值，不在 PAPI 回调线程访问数据库。
-
-DAILY 的 `player_team_name*`、`player_team_color*` 只展示当局临时队伍，不读取玩家的正式队伍；没有临时队伍时使用 `config/message.yml` 的 `papi.spectator` 或 `papi.none` 默认文本。Core 的 `player_team_points`/`player_team_rank` 返回 `0`，Worker 的队伍积分也返回 `0`。速通猎人的临时队伍为绿色速通者与红色猎人，其他游戏的临时队伍按颜色命名为“红队、绿队、蓝队”等。
-
-TAB 使用 `%cc_tab_prefix%`、`%cc_tab_name_color%`、`%cc_tab_suffix%` 与 `%cc_tab_footer_status%`：大厅玩家使用白色名字，活动选手使用当局队色；聊天和加入/离开提示复用 `[前缀] 玩家名` 身份格式。完整展示规则见 [积分与展示指南](05-presentation.md#tab-展示)。
-
-排行榜占位符格式为 `%cc_daily_lb_<榜单>_<名次>%`，并可追加 `_name` 或 `_value` 只取玩家名/数值。例如：`wins`、`bingo_wins`、`bingo_lines`、`bingo_completed_tasks`、`bingo_max_completed`、`acerace_fastest_lap_<地图>`、`acerace_fastest_three_laps_<地图>`。不存在累计积分榜。PAPI 将地图名转为小写下划线标识。同一榜单有多个地图对应同一个标识时，不返回其中任一地图的结果。菜单和网页按精确注册名查询。可在支持 PlaceholderAPI 的展示插件中配置这些占位符。
-
-大厅侧边栏使用 `config/scoreboards.yml` v2 的 `boards.daily-lobby`。缺少该节点时使用内置回退模板；可按当前默认资源添加自定义侧栏。
-
-网页榜单同步由 `config/games.yml` 的 `games.<PascalCase>.leaderboard-sync` 限制为网页端支持的游戏，默认 Bingo、AceRace、龙蛋狂欢和跑路战士。网页的 W³CC 目录已收录 LaserShowdown 的赛事规则；其日常统计仍只在游戏内查看。新增网页指标及榜单接入前，不把该游戏加入榜单同步名单。
+- 积分模式比总分；`DOMINATION` 首抢锁格先达线数胜；`SPEEDRUN` 各队独立完成先达线数胜；`QUANTITY` 先完满整卡胜；合作奇遇共享整卡进度。副手卡片菜单实时显示当前胜利条件。
+- 基础时长按难度依次为 15、30、45、60、90 分钟（改变卡片的奇遇 +10 分钟，合作固定 60 分钟）。队友中途退赛后留场者继续计线和完成数，全零局无胜者，局内分不进正式总榜。
 
 ## 合成盛宴日常局
 
-同时开启 `games.CraftingFeast.enabled` 和 `games.CraftingFeast.daily.enabled`。参数归 `games.CraftingFeast.daily`，玩法见[合成盛宴](01-games.md#合成盛宴)。
+同时开启 `games.CraftingFeast.enabled` 和 `games.CraftingFeast.daily.enabled` 后开放，玩法见 [合成盛宴](01-games.md#合成盛宴)：
 
-| 配置 | 默认值 | 运行条件 |
+| 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `min-players` / `max-players` | 2 / 16 | 至少两个排队组，单组四人仍需等待 |
-| `team-size` / `teams` | 每队 4 人，最多 4 队 | 保留同行小队，按人数均衡分配，允许非满员 |
-| `countdown-seconds` | 30 秒 | 达到开局条件后倒计时 |
+| `min-players` / `max-players` | 2 / 16 | 至少需要 2 个排队组，单组 4 人仍需等待 |
+| `team-size` / `teams` | 每队 4 人，最多 4 队 | 保留同行小队，按人数均衡分队，允许非满员 |
+| `countdown-seconds` | 30 秒 | 满足开局条件后倒计时 |
 
-本局最大队伍不足四人时，所有餐厅统一放缓进客，单批外卖上限降至该人数。侧栏显示订单和队伍分。个人均分保存到 `daily_match_results`，不进入正式积分或独立网页榜单。
+当本局最大队伍不足 4 人时，所有餐厅统一放缓进客并把单批外卖上限降至该人数。个人均分记入 `daily_match_results`，不写入正式赛或独立网页榜。
+
+## 断线与主动退局
+
+| 时点 | 处理规则 |
+| --- | --- |
+| 仍在排队 | 离线按队列规则暂停或移出，不拥有在局身份 |
+| 本地对局中 | 重连先原生复活，再按本局角色恢复（复活冷却照旧计时，淘汰/完赛者保持旁观） |
+| 远端对局中 | 校验 UUID、槽位、场次与世界代次，Bingo 恢复原题卡，速通猎人按阵营和宽限恢复 |
+| 主动退出或终局 | 立刻释放占用和受管状态，过期转服或回调不干扰大厅或下一局 |
+
+逐游戏细则见 [逐游戏重连表](../04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)。
+
+## 数据与 PAPI
+
+日常战绩由 `DailyStatsManager` 维护，使用以下五张数据表：
+
+- `daily_player_stats`：按玩家与游戏汇总场次和胜场（Bingo 另存连线、总完成数和单场最多完成）。
+- `daily_match_results`：单场逐人明细（含本场积分与 Bingo 进度，`(matchId, uuid)` 保证幂等）。
+- `daily_player_records`：按游戏、地图、地图版本、规则版本与纪录类型保存最快耗时（如 AceRace 圈速、速通猎人每人最快三次屠龙）。
+- `daily_map_player_stats`：按玩家、游戏和地图保存 `metricsJson` 累加指标。
+- `daily_pkw_records`：保存跑路战士星数与路线纪录。
+
+单场赛果在同一个数据库事务内落盘五张表，只对首次插入的明细累加聚合计数；连接类瞬态故障会用新连接重试一次，**注意 DAILY 没有类似正式赛的持久 WAL**，持续写库失败会在日志报错，需按 `matchId` 核对明细，详见 [日常战绩](../04-development/08-data-and-delivery.md#日常战绩)。事务提交并构建完只读快照后才刷新榜单。
+
+常用 PlaceholderAPI 变量（均只读内存快照，不在 PAPI 回调线程查库）：
+
+- 基础状态：`%cc_daily_mode%`、`%cc_daily_party_leader%`、`%cc_daily_party_size%`、`%cc_daily_selected_game%`、`%cc_daily_queue_state%`、`%cc_daily_queue_players%`、`%cc_daily_countdown%`、`%cc_daily_active_game%`、`%cc_daily_active_map%`、`%cc_daily_match_id%`、`%cc_daily_games%`。
+- 临时队伍：`player_team_name*` 和 `player_team_color*` 在日常局中只反映当局临时队（速通猎人为绿色速通者与红色猎人，其余按颜色命名），无队时取 `papi.spectator` 或 `papi.none`；正式分和排名变量在日常局返回 `0`。
+- TAB 展示：复用 `%cc_tab_prefix%`、`%cc_tab_name_color%`、`%cc_tab_suffix%`、`%cc_tab_footer_status%`，见 [Tab 展示](05-presentation.md#tab-展示)。
+- 排行榜：`%cc_daily_lb_<榜单>_<名次>%`（可追加 `_name` 或 `_value`），支持 `wins`、`bingo_wins`、`bingo_lines`、`bingo_completed_tasks`、`bingo_max_completed`、`acerace_fastest_lap_<地图>`、`acerace_fastest_three_laps_<地图>` 等。地图名在 PAPI 中转为小写下划线，若多个地图缩写冲突则跳过，菜单与网页仍按精确注册名查询。
+- 大厅侧栏读 `config/scoreboards.yml` 的 `boards.daily-lobby`。网页日常榜同步范围由 `config/games.yml` 的 `games.<PascalCase>.leaderboard-sync` 控制（默认开启 Bingo、AceRace、龙蛋狂欢和跑路战士，激光乱斗目前仅游戏内统计）。

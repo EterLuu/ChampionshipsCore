@@ -1,10 +1,10 @@
-# CC 2.0 部署、世界升级与回滚
+# 部署、世界升级与回滚
 
-部署前分别回答三个问题。插件能否解析配置，比赛要使用哪份地图，目标 Paper 能否安全加载这份世界。三个答案分别由结构版本、内容修订和世界格式决定。Bingo 和速通猎人的远端世界由 [Worker 重置流程](../../world/world-worker/README.md#世界重置接入)管理。
+运维 ChampionshipsCore 时，配置兼容性、地图内容和世界区块格式是三套相互独立的版本维度，各自有明确的检查和回滚方式。远程世界（Bingo 和速通猎人）的世界换代由 [World Worker 重置机制](../../world/world-worker/README.md#世界重置接入) 单独管理。
 
-## 一张模板的发布边界
+## 本地模板的目录结构
 
-`paper` 的 `plugins/ChampionshipsCore/` 下有 20 类本地模板。`<game-slug>` 取模板目录名，`<map>` 保留注册名。先读根清单，再按清单读取同一修订的所有文件。
+本地游戏模板存放在 `plugins/ChampionshipsCore/templates/<game-slug>/<map>/` 下，每次开赛只从当前修订读取配套的配置、世界和资产：
 
 ```text
 templates/<game-slug>/<map>/
@@ -22,23 +22,23 @@ templates/<game-slug>/<map>/
     assets/
 ```
 
-| 位置 | 读取和写入约束 |
+| 路径 | 职责与读写限制 |
 | --- | --- |
-| `manifest.yml` | 当前和上一修订的指针，包含环境、消费方式、区域基准和世界指纹。通过发布或回滚切换 |
-| `revisions/rev_<N>/` | 不可变快照。`revision.yml` 记录该版元数据，`map.yml` 的 `prepare.revision` 等于 N。世界与同版资产一起使用 |
-| `draft/` | 可选的编辑工作成果。初始草稿可以只有配置。保存时由 v2 的 `draft-meta.yml` 记录 `based-on-revision` 与 `saved-at`。首次发布前基准修订为 0。禁止用草稿开赛 |
+| `manifest.yml` | 记录 `current-revision`、`previous-revision`、世界环境、消费模式、区域基准和世界指纹；只能通过发布或回滚更新 |
+| `revisions/rev_<N>/` | 不可变发布快照，`revision.yml` 记录该版元数据，`map.yml` 的 `prepare.revision` 等于 `N`；严禁手工编辑已发布文件 |
+| `draft/` | 可选的编辑草稿目录，保存时 `draft-meta.yml` 记录 `based-on-revision` 和 `saved-at`（首次发布前基准为 0）；草稿不可直接开赛 |
 
-`MapTemplateStore` 先暂存候选，校验后切换清单并激活，激活失败恢复原清单。禁止手工重命名版本目录、拼接不同修订的资产或编辑已发布文件。复制模板时保留草稿指针及其目标。玩家编辑通过 [Map Studio](../02-games/03-map-editing.md) 完成。
+`MapTemplateStore` 发布时会先在暂存区校验新修订，再原子切换清单；如果激活失败会自动恢复原清单。日常修改地图统一通过 [Map Studio](../02-games/03-map-editing.md) 完成。
 
-## 三个版本维度
+## 三个独立的版本维度
 
-| 维度 | 示例 | 解释 |
+| 维度 | 字段示例 | 作用 |
 | --- | --- | --- |
-| YAML 结构 | `dont-edit-this.version: 2` | 由文件读取器和 `ConfigUpgrade` 校验。配置升级遵守[逐版写入规则](01-configuration-reference.md#版本演进与原子写入) |
-| 地图内容 | `current-revision: 8` | 读取 `revisions/rev_8/`。`previous-revision` 指向可回滚版本，0 表示无上一版 |
-| 世界兼容性 | `world` 映射 | `TemplateWorldFormat` 记录实测文件布局、Anvil 区块版本范围、发布端和 Paper 的版本 |
+| YAML 配置结构 | `dont-edit-this.version: 2` | 由 `ConfigUpgrade` 校验和顺序转换，见 [配置升级与原子落盘](01-configuration-reference.md#配置升级与原子落盘) |
+| 地图内容修订 | `current-revision: 8` | 指定当前生效的 `revisions/rev_8/`；`previous-revision` 指向可一键回滚的上一版（0 表示无上一版） |
+| 世界区块格式 | `world` 对象 | 由 `TemplateWorldFormat` 记录实测文件布局、Anvil 区块 DataVersion 范围和 Paper 版本 |
 
-以下是清单节选。数值仅用于说明，操作员无需填写这些字段。
+`manifest.yml` 中世界指纹示例（由程序自动采集写入，不需要手工填写）：
 
 ```yaml
 dont-edit-this:
@@ -53,15 +53,15 @@ world:
   paper-world-version: 31
 ```
 
-`format-version` 识别维度文件布局。`TemplateWorldInspector` 读取非空 Anvil 区块的 `DataVersion`，以最小值判断是否仍有旧区块，以最大值识别超出目标版本的数据。`server-data-version` 记录发布环境，不能替代区块实测。`paper-world-version` 取自 `paper-world.yml` 的 `_version`，未知时记 0。
+其中 `format-version` 标识维度目录布局，`TemplateWorldInspector` 会实测所有非空 Anvil 区块的最小/最大 `DataVersion`，`paper-world-version` 读取 `paper-world.yml` 的 `_version`（未知记 0）。
 
-### 运行时复制策略
+### 运行时的硬链接与复制回退
 
-`TemplateWorldFormat.canLink` 仅在服务器数据版本已知且为正、布局为当前格式、最旧区块未落后、已知的 Paper 世界版本未落后时允许 COW 暂存复用 `.mca` 硬链接。挂载前必须隔离写入。条件不满足时整次挂载使用独立副本，运行中的数据修复不会写回发布目录。发现落后模板时记录警告。复制回退只保障隔离，持久升级需要发布新版本。
+`TemplateWorldFormat.canLink` 只有在以下条件全部满足时才允许 COW 暂存硬链接 `.mca` 文件：当前服务器 DataVersion 已知且为正、文件布局等于当前版本、最旧区块未落后于当前服务器，且已知的 Paper 世界版本未落后。只要任意条件不满足，运行时会自动整份独立复制该世界并打一条警告，防止运行中转换写脏发布目录。复制回退只保证隔离安全，要恢复硬链接性能需要升级世界并发布新修订。
 
 ## 升级 Paper 世界
 
-升级前保存完整配置和模板数据，在隔离副本上核对目标 Paper、插件、文件系统权限与可用空间。限制新准入，等当前比赛、编辑、保存、预热和挂载结束。保留有价值的草稿并先完成发布，确认无需保留才放弃。已发布的系统教学模板也要检查。
+当 Paper 升级到新的 Minecraft 版本后，可以先盘点再离线转换已发布的本地世界模板。操作前备份全部配置和模板目录，确保没有进行中的比赛、地图编辑或世界挂载，并先处理好需要保留的未发布草稿：
 
 ```text
 /cc map upgrade-world --all --dry-run
@@ -70,38 +70,39 @@ world:
 /cc map upgrade-world --all
 ```
 
-1. **先盘点。** 在目标 Paper 上由管理员或控制台执行。`--dry-run` 放在最后，只扫描已发布本地世界并报告布局、区块范围、Paper 版本及 `UP_TO_DATE` 或 `NEEDS_UPGRADE`。已符合条件的地图不产生修订。逐项比对版本上界，不能依靠升级命令降级。
-2. **先选一图。** 核对登记名、草稿、编辑锁、赛程保留与活动租约。若有占用先解除，再重试。单图验收后可用 `--all` 串行处理其余模板。逐图记录结果，某图失败时保留原版。
-3. **让服务器完成转换。** `TemplateWorldUpgrade` 在独立世界分批异步加载已存在的旧区块，每批最多四个，禁用新区块生成。待 Paper 保存并卸载后，`retainOriginalSlots` 核对 `region`、`entities`、`poi` 槽位，剔除挂载生成的额外内容，丢失原槽位则失败。
-4. **复检再发布。** 重新测量候选世界，确认格式满足要求，原清单未变且仍可激活，才分配新修订。检查新旧指针、地图、资产和启动警告。再次试运行，核对目标均已更新。
-5. **验证或回滚。** 在独立实例与网格单元核对地形、出生点、朝向、检查点、教学区与材料清单。异常时停止新准入，退出编辑并释放占用，执行 `/cc map rollback <game> <map>`。核对上一版恢复为当前版，独立草稿仍保留。恢复旧世界后可能再次触发独立复制。
+标准步骤：
+
+1. **全量盘点**：在目标版本 Paper 上运行 `/cc map upgrade-world --all --dry-run`（`--dry-run` 放在末尾），只扫描不写盘，逐图报告布局、区块范围和 `UP_TO_DATE` / `NEEDS_UPGRADE`。已经是最新格式的地图不会多出空修订；该命令不能用于降级。
+2. **先单图验证**：挑一张地图确认无草稿和占用后执行 `/cc map upgrade-world <game> <map>`。单图验收通过后再跑 `--all` 串行升级剩余模板（某张失败时保留原版继续报告，不破坏已有清单）。
+3. **隔离转换与槽位校验**：`TemplateWorldUpgrade` 会在独立临时世界里每批最多异步加载 4 个旧区块（关闭新区块生成），等 Paper 保存卸载后用 `retainOriginalSlots` 核对 `region`、`entities`、`poi` 槽位，剔除临时挂载产生的多余文件，如果丢失原槽位则直接失败。
+4. **重测发布与回滚**：重新测量候选世界指纹并核对清单无冲突后发布新修订，再跑一遍 `--dry-run` 确认全部更新。随后在独立实例和网格单元里检查地形、出生点、朝向和教学区；若发现异常，在无占用状态下执行 `/cc map rollback <game> <map>` 即可切回上一修订（独立草稿不受影响）。
 
 ## 三服滚动升级
 
-工作目录、control panel 昵称和控制台目标分别核实。当前使用 `proxy`、`worker`、`paper`。历史清单中的 `worker` 和容器名 `cc-bingoo` 只用于追溯迁移记录。Redis 的 Worker ID、代理后端名和实例昵称分别配置，不能按目录名推断。
+生产环境包含三个联动游戏节点：`proxy`（BungeeCord + AuthProxy）、`worker`（Folia + World Worker）和 `paper`（Paper + Core + AuthBridge）。注意面板昵称、Redis Worker ID 和 BungeeCord 后端名各自配置，不要靠目录名猜测。
 
-### 重启前的零在线门槛
+### 重启前的零在线检查
 
-1. 暂停准入、排队、测试和正式 Bot 重连。清点比赛、编辑、预约、待写积分、outbox、pending、死信、claim 和未交还槽。等旧进程提交并交还。
-2. **每次重启前重新检查三处**。在 `paper` 与 `worker` 控制台分别执行 `list`，在 `proxy` 执行 `glist`。三处都返回零、无在途交接才放行。任一处无法查询、非零或结果矛盾时暂停。control panel 状态与启动次数仅用于确认进程。
-3. 对照[构建产物](../../README.md#构建与安装)与目标 `plugins/` 根目录的已安装文件名，逐字保留大小写和版本后缀。核对配置差异、持久卷和数据库迁移权限。仅文档或静态检查改动不进入部署。
+1. 暂停新玩家准入、日常排队、测试任务和正式 Bot 重连，等进行中的比赛、地图编辑、积分待写队列、Worker outbox、Redis pending 和活动 claim 全部清零并交还。
+2. **每次重启任意一台之前，都重新确认三处人数为 0**：`paper` 控制台执行 `list`、`worker` 控制台执行 `list`、`proxy` 控制台执行 `glist`。只要有一处查不到或人数不为 0 就停止操作。
+3. 将 [构建产物](../../README.md#构建与部署) 的文件名与目标节点 `plugins/` 根目录现有 JAR 逐字核对，保持大小写和版本号完全一致。
 
-### 逐台更新和验收
+### 逐台更新与启动验收
 
-全套顺序为 `proxy → worker → paper`。跳过无变更节点，仍须核实兼容性与三处人数。每步记录本次启动证据，通过后再进入下一步。
+完整更新顺序为 `proxy` → `worker` → `paper`（没有变动的节点可跳过，但仍要核对兼容性与全服零人）：
 
-| 节点 | 操作 | 进入下一阶段前的证据 |
+| 节点 | 更新操作 | 通过标准 |
 | --- | --- | --- |
-| proxy | 在 `proxy/plugins/` 直接替换同名 AuthProxy，重启代理 | `proxy.log.0` 中本次 AuthProxy 启用与端口监听成功，后端路由有效 |
-| worker | 比对 `worker/plugins/`，只将同名 Worker 放入 `worker/plugins/update/`，重启 Folia | 更新已消费，两槽分别出现 `World slot ready`，三维度组与监督状态正常 |
-| paper | 比对本实例的 `plugins/`，只将受影响的同名 Core、AuthBridge 放入 `plugins/update/`，重启 Paper | 更新已消费，数据库 v25、正式地图诊断、Redis、回程就绪与身份同步通过 |
+| `proxy` | 直接替换 `proxy/plugins/` 下的同名 AuthProxy JAR，重启代理 | `proxy.log.0` 记录本次 AuthProxy 正常启用、监听成功且后端路由有效 |
+| `worker` | 将同名 Worker JAR 放入 `worker/plugins/update/`，重启 Folia | 更新包被消费，双槽分别输出 `World slot ready`，三维度世界与监督进程正常 |
+| `paper` | 将受影响的同名 Core、AuthBridge JAR 放入 `paper/plugins/update/`，重启 Paper | 更新包被消费，数据库迁移到 v25、正式地图诊断、Redis、回程就绪和身份同步全部通过 |
 
-禁止覆盖、移动或删除运行中的 Paper 和 Folia 插件 JAR，保留无关待更新文件，不创建 JAR 备份。实例进程在线只能证明进程存活。任一节点验收失败时保持准入关闭，先定位启动或恢复失败原因。组件回退前确认配套版本可读当前数据库、协议快照、待发事件和世界凭据。
+注意：不要直接覆盖、移动或删除正在运行的 Paper / Folia JAR，不要在插件目录留备份 JAR，也不要动无关的待更新文件。任何一台验收失败都应保持准入关闭先排查根因；若需要回退，必须先确认旧版本兼容当前数据库、协议快照、outbox 和世界凭据。
 
-## 冷启动验收
+## 启动后常规检查
 
-- 对照本次启动时间检查三个节点的日志，查找版本拒绝、配置解析、注册失败与恢复异常。再次加载同一配置，确认无重复迁移和无关改写。
-- 执行 `/cc admin vote pool list` 核对投票池。v24 首次启动尚无覆盖记录时，应继承未归档赛事的计分游戏。
-- 核对 23 项游戏的开关、地图池、名称和图标。检查公告、原生侧栏、完整 Tab、聊天、观战与重连。验证远端新局收到 Core 冻结的主题、任务和控件，交还后再开第二局。
-- 在隔离图中检查首次平台、潜行 + F、四页检查器和采点。`/cc map save` 留场，重开应恢复草稿。测试生成副本同步、`/cc map publish --stay`、发布退出和回滚。网格只平移一次 X/Z，位置与角度精度分别为四位和两位小数。
-- 升级后核对 `games.Bingo.presets`、两款游戏的 `world` 配置及 `config/message.yml` 里的 Bingo 文案。验证两个槽可以同时运行，任一槽换代不影响另一槽。
+- 按本次启动时间查看三台节点日志，确认没有配置版本拒绝、解析报错、监听器注册失败或恢复异常。
+- 执行 `/cc admin vote pool list` 检查正式赛投票池状态。
+- 抽查 23 项游戏的开关、正式地图池、图标名称、公告、原生侧栏、完整 Tab、跨服聊天、观战与重连。
+- 在隔离地图中验证 Map Studio 首次平台、潜行按 F、四页检查器、采点、草稿保存与恢复、副本同步、发布（含 `--stay`）和回滚。
+- 跨服环境下确认 `games.Bingo.presets`、两款世界游戏的边界参数正常加载，且 Bingo 与速通猎人两槽能够并发运行、单槽换代互不干扰。

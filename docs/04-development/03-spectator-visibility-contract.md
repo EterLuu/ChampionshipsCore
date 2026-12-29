@@ -1,177 +1,113 @@
 # 旁观、实体显隐与 Tab 契约
 
-对 Core 和 Worker 的 23 项游戏分别核对四个结果。服务端决定资格，协议层投影模式与元数据，显隐策略按查看者决定实体，Tab 保留全部在线资料。任何一层变化都要复测死亡、换服、重连和轮间交接。
+本契约统一约束 ChampionshipsCore（Paper）和 World Worker（Folia）全部 23 项游戏的观赛身份、实体显隐、客户端模式呈现、Blink-Cut 传送和 Tab 列表。四层职责互相独立：服务端决定游戏资格，协议层投影模式与元数据，显隐管理器按查看者决定玩家实体可见性，Tab 列表始终保留全部在线玩家。
 
-## 观赛资格
+## 观赛身份与资格
 
-| 入口 | 托管关系 | 玩法资格 |
+| 场景 | 归属关系 | 是否具备玩法资格 |
 | --- | --- | --- |
-| 主动选择场地 | 外部观众取得当前观赛会话 | 无 |
-| 参赛者淘汰、冷却或受管介绍旁观 | 保留名册，按本局规则恢复 | 恢复为有效参赛者前无 |
-| 断线或轮间承接 | 重新核对原会话和当前连接 | 由本轮角色裁定 |
-| 原版 `/gamemode spectator` | 不自动加入，不发控件，不改相机和原版模式包 | 无 |
+| 玩家主动 `/cc spectate` | 外部观众，持有当前观赛会话 | 否 |
+| 参赛者被淘汰、等待复活或进入受管介绍旁观 | 保留本局名册，按游戏规则决定何时恢复 | 恢复为正常参赛者前为否 |
+| 断线重连或轮间留场 | 重新核对原会话与当前连接 | 由本轮权威角色决定 |
+| 管理员原版 `/gamemode spectator` | 不自动接入比赛观赛、不发控件、不改原版模式包和附身相机 | 否 |
 
 ## 离场原因
 
-参赛者转入旁观时必须说明原因。`ActorPresence.sideline()` 保存这项事实，与角色在同一份快照里一起替换。`COMPETITOR_SPECTATING` 必有原因，外部观众没有原因，构造时校验。
+参赛者转为旁观时必须提供明确的 `SidelineReason`，与角色保存在同一份 `ActorPresence.sideline()` 快照中（`COMPETITOR_SPECTATING` 必填，外部观众为空）：
 
-| `SidelineReason` | 含义 | 例子 | 标签 |
+| `SidelineReason` | 含义 | 常见场景 | 展示标签 |
 | --- | --- | --- | --- |
-| `RESPAWNING` | 本轮还会回来 | 激光方盒、龙蛋狂欢的死亡等待，霜冻决斗仅在回场失败后等待重试 | 待复活 |
-| `ELIMINATED` | 本轮已出局，含断线判负 | 躲避箭、TNT飞跃、空岛乱斗、激流勇进 | 已出局 |
-| `FINISHED` | 已完成赛程 | 王牌竞速、去到另一边、跑路战士完赛 | 已完成 |
-| `WAITING` | 既未出局也未完成 | 斗战方框对局已定、规则介绍、轮间保留 | 等待中 |
+| `RESPAWNING` | 本轮还会复活回来 | 激光方盒、龙蛋狂欢死亡冷却（霜冻决斗仅回场失败等待重试） | 待复活 |
+| `ELIMINATED` | 本轮已出局（含断线判负） | 躲避箭、TNT 飞跃、空岛乱斗、激流勇进 | 已出局 |
+| `FINISHED` | 已完成本轮赛程 | 王牌竞速、去到另一边、跑路战士完赛 | 已完成 |
+| `WAITING` | 既未出局也未完赛 | 斗战方框胜负已定、规则介绍、轮间留场 | 等待中 |
 
-- 游戏只通过 `RespawnAndSpectateTrait.sideline` 或 `deferSideline` 转入旁观，原因是必填参数。`deferSideline` 在事件内立即登记角色和原因，下一 tick 由场地任务复核连接、场次和旁观会话，先完成原生复活。原因未被更新时继续展示和落点，已更新时交给较新的请求。已在旁观的选手更新原因时保留背包快照和控件，指定落点时仍按当前请求传送。
-- 角色决定资格，原因只解释角色。声音、显隐、计分和保护不得按原因分支。需要新的行为差异时先核对它是否属于游戏自己的规则。
-- 复活时钟、淘汰名次和到达顺序仍由各游戏保存。原因不能代替这些账本，也不能反向驱动它们。
-- 断线恢复该连接的原状态，`handlePlayerJoin` 重新转入时按本局账本再次给出原因。一轮结束进入轮间保留时原因统一变为 `WAITING`。
-- 标签文字只取自 `SidelineLabels`。Tab 后缀、侧栏、传送菜单和 `/cc admin visibility` 共用它，不得各写一套。
-- Worker 的 `WorkerSeats.sideline` 从当前席位判定展示。原名册为选手、当前转为观众且动态观赛版本为零时标记已出局。同一 UUID 后续主动观赛按新版本处理。受管旁观介绍和正式赛轮间等待标记等待中，普通观众保留观战标签。Tab 后缀、侧栏和传送菜单按同一席位读取[冻结文案](09-presentation-resources.md#跨服任务与卡片资源)。
+规则约束：
 
-## 玩家可见性
+- 游戏统一调用 `RespawnAndSpectateTrait.sideline` 或 `deferSideline` 转旁观并传入原因（`deferSideline` 在事件内立即记账，下一 tick 复核连接和会话后先原生复活再传送）。
+- 角色决定资格，原因只用于解释和展示，不要拿 `SidelineReason` 写玩法、显隐或计分分支，也不要用它替代各游戏自己的淘汰/完赛账本。
+- 展示标签统一取自 `SidelineLabels`，供 Tab 后缀、侧栏、传送菜单和 `/cc admin visibility` 共用。Worker 侧由 `WorkerSeats.sideline` 根据席位状态读取冻结文案（见 [跨服任务与卡片资源](09-presentation-resources.md#跨服任务与卡片资源)）。
 
-实体可见性与 Tab 列表是两个独立的输出，不能用同一项隐藏操作同时决定二者。
+## 玩家可见性与 Tab 规则
 
-人机验证第二关仅对持有者隐藏本站的非玩家拼图展示实体。这项按人隐藏独立于玩家显隐，队友和旁观者均可查看拼图。
+实体隐藏和 Tab 名单完全解耦，绝不能通过删除 Tab 玩家信息来隐藏实体（人机验证第二关按人隐藏拼图展示实体属于非玩家展示实体，与玩家显隐无关）：
 
-| 查看者 | 游戏玩家实体 | 旁观玩家实体 | Tab 列表 |
+| 查看者 | 正常选手实体 | 旁观者实体 | Tab 列表 |
 | --- | --- | --- | --- |
-| 旁观玩家，包括已转入旁观的参赛者 | 允许查看全部玩家，覆盖游戏的队友、距离、冲刺、会话隔离和隐身限制 | 允许查看其他旁观者 | 保留全部在线玩家及正常展示字段 |
-| 正常游戏玩家 | 使用该游戏已有的队友和其他显隐设置 | 不允许查看，包括原参赛者转成的旁观者 | 保留全部在线玩家及正常展示字段 |
+| 旁观者（含已转旁观参赛者） | 允许查看全部玩家（覆盖队友、距离、冲刺、会话隔离和隐身效果） | 允许查看其他旁观者 | 保留全部在线玩家及完整头像、名称、比分、延迟、排序和签名 |
+| 正常游戏选手 | 遵守该游戏原有队友、距离、冲刺或隐身策略 | 不可见（含原参赛者转成的旁观者） | 保留全部在线玩家及完整资料 |
 
-“允许查看全部”指显隐策略不得排除目标，不要求跨世界或超过 Minecraft 原生实体追踪距离强行渲染实体。旁观者不得使用“只显示某人/某队”的隐藏筛选；传送对象选择不改变实体可见性。
-
-Parkour Warrior 的队友显示、Ace Race 的开场隐藏/距离可见/冲刺隐藏，以及 Riptide Rush（命令 `riptide`）等游戏的既有规则继续用于正常游戏玩家。不能为了修复旁观而把正常玩家统一设为 ALL，也不能把这些机制直接应用到旁观者。游戏的隐身药水和按查看者处理的描边/隐身同样需要区分查看者身份。
-
-Tab 必须对所有查看者保留全部在线玩家。禁止删除或取消列出仍在线的真实玩家，禁止按队伍、旁观身份、比赛分区、会话或实体隐藏策略筛选 Tab。头像、名称、队伍/比分展示、延迟、排序、签名聊天资料等字段必须保持其正常含义。真实离线玩家必须及时移除，重连不得留下旧条目或缺失新条目。
+注意保留跑路战士队友显示、王牌竞速开场/距离/冲刺隐藏和激流勇进隐藏等原有正常选手策略，不能图省事把所有选手都改成全可见。真实下线必须及时从 Tab 移除，重连完整恢复。
 
 ## 静默视角
 
-实体显隐按实体 ID 过滤数据包。原版脚步、落地和入水声使用只含坐标的 `SOUND_EFFECT`，Paper 仅按 `canSee` 筛选接收者，因此被隐藏玩家的声音仍会送达。`PlayerVisibilityState.discreetly()` 为查看者附加静默视角，由 `PlayerVisibilityManager` 随显隐状态一并交给 `SpectatorProtocolGateway.setDiscreet`。
+由于原版脚步、落地和入水声使用只带坐标的 `SOUND_EFFECT`，Paper 仅靠实体隐藏无法过滤被隐藏玩家的声音。启用 `PlayerVisibilityState.discreetly()` 后，`PlayerVisibilityManager` 会经 `SpectatorProtocolGateway.setDiscreet` 开启静默视角（当前仅激流勇进启用）：
 
-- 丢弃发给该查看者的 `PLAYER` 类别坐标音效。声音包不含来源，无法只区分被隐藏者，可见队友的脚步也一并静音。`MASTER` 等类别的玩法提示音照常发送，新增提示音不得使用 `PLAYER` 类别。
-- 其他玩家的装备包清空主副手，护甲保留。自己的装备及非玩家实体不受影响。原版只在装备变化时发包，因此开关静默视角或进出旁观时补发一次手持物，仅处理仍在追踪且可见的目标，双手为空则跳过。断开连接时注销静默视角，重连按显隐策略重新应用。
-- 旁观投影优先，旁观者始终听得见、看得见全部内容。释放显隐状态、退出和插件关闭时同时清除。
+- 丢弃发给该查看者的 `PLAYER` 类别坐标音效（`MASTER` 等玩法提示音照常，新增玩法音效不要用 `PLAYER` 类别）。
+- 清空其他玩家发给该查看者的主副手装备包（保留护甲，自己的装备与非玩家实体不变），进出静默视角或进出旁观时按需补发手持物。
+- 旁观视角优先于静默视角，淘汰转旁观后立即恢复完整视听。
 
-目前仅激流勇进启用。
+## 旁观者音效边界
 
-## 旁观者的声音
-
-外部观众、已出局选手和等待复活的选手遵守同一规则。
-
-| 方向 | 应有 | 不应有 |
-| --- | --- | --- |
-| 发出 | 淘汰瞬间在原位置播放的一次死亡音效 | 脚步、落水、换装等由旁观者产生的世界音效 |
-| 收到 | 镜头附近的世界音效、`arenaSound` 公共倒计时、自己的得分与复活倒计时、所关注队伍的提示 | 只对局内选手有意义的玩法提示音与队伍警报 |
-
-原版对 `GameMode.SPECTATOR` 不产生脚步和入水声，因此静音依赖真实模式，不能改用 Adventure 替代。文字与标题照常发送给出局选手。
+外部观众、已淘汰选手和等待复活选手共用同一音效原则：只保留淘汰瞬间在原位的一次死亡音，不发出任何脚步、落水或换装世界音效（依赖服务端真实 `GameMode.SPECTATOR`）；接收方面保留镜头附近环境音、`arenaSound` 公共倒计时、自己的复活倒计时和关注队伍提示，不接收只对局内选手有意义的玩法提示音。
 
 ## 烫手鳕鱼与跑酷追击定位栏
 
-`ArenaSlot` 将 `LocatorBarProvider` 的 `providesLocatorBar()` 和 `locatorArenaOf(UUID)` 委托给活动会话。`GameManager.locatorWorlds()` 汇总当前提供定位栏的世界，`locatorProvider` 按玩家的活动归属查找场地。仅以下两项提供定位栏，大厅、其他游戏和 World Worker 均关闭。
+仅这两项游戏开启分区定位栏（大厅、其他游戏和 World Worker 均关闭），`ArenaSlot` 将 `LocatorBarProvider` 委托给活动会话：
 
-| 会话 | 启用条件 | 定位分区 |
+| 会话 | 启用条件 | 分区归属规则 |
 | --- | --- | --- |
-| `HotyCodyDuskySession` | 活动会话提供 | 优先用参赛者已分配的盆号。外部观众按当前位置匹配 `activeSubArenas` 内的盆，找不到返回 -1 |
-| `ParkourTagSession` | 阶段为 `PROGRESS` 且对局已建立 | 0 为左队追击者与右队逃跑者，1 为右队追击者与左队逃跑者。先判追击者，再按队伍判逃跑者。名册外玩家（含外部观众）返回 -1 |
+| `HotyCodyDuskySession` | 会话进行中 | 参赛者按分配盆号，外部观众按当前位置匹配 `activeSubArenas` 内的盆（找不到返回 -1） |
+| `ParkourTagSession` | `PROGRESS` 且对局已建立 | 0 组为左队追击者 + 右队逃生者，1 组为右队追击者 + 左队逃生者，名册外（含外部观众）返回 -1 |
 
-`PlayerVisibilityManager.locatorAudiences()` 按同一场地、分区和显隐会话分组，排除负分区和自己，再应用查看者的可见策略。普通选手看不到旁观标记。观众的实体视野不扩大定位范围。`ScopedLocatorBar` 管理世界规则、连接和定位包缓存，按同世界、可见性、发送与接收距离过滤，普通视角过滤潜行和隐身目标，并遵守头饰等因素对原生距离属性的影响。切场撤销旧标记，不能借定位栏修改 Tab 或实体显隐。
+Paper 和 Folia 均关闭世界原生定位栏全服计算，改为每 5 tick 由 `ScopedLocatorBar` 按 `PlayerVisibilityManager.locatorAudiences()` 增量同步新增、变更和移除标记（过滤潜行、隐身和距离，Paper 在主线程采样发送，Folia 在目标实体线程采样、查看者实体线程发送）。
 
-Paper 与 Folia 均关闭世界原生定位栏计算，避免每次移动都遍历全场连接。每 5 tick 按分区采样，复用同一连接缓存，仅发送新增、变化和移除的标记。Paper 在主线程完成采样和发送，Folia 在目标实体线程采样、查看者实体线程发送。退出分区、切换世界和插件关闭时清除旧标记。
+## 真实模式与客户端投影
 
-## 真实模式与客户端呈现
+任何比赛旁观者在服务端都必须是真实 `GameMode.SPECTATOR`（禁止用 Adventure 拼飞行/无敌/无碰撞/隐身药水模拟）。Core 与 Worker 共用 `SpectatorStateService` 管理真实状态与快照，共用 `SpectatorProtocolGateway` 在发包层向自己和其他人投影 `GameMode.ADVENTURE`（覆盖 `PLAYER_INFO_UPDATE`、`CHANGE_GAME_STATE`、`JOIN_GAME` 和 `RESPAWN`）。
 
-任何比赛旁观玩家的服务器模式必须是 `GameMode.SPECTATOR`。禁止把 Adventure + 飞行/无碰撞/无敌/隐身药水当作替代旁观实现。Core 与 Worker 共用 `SpectatorStateService` 捕获和恢复真实状态，`SpectatorProtocolGateway` 仅在比赛旁观范围内向自己和其他接收者投影 `GameMode.ADVENTURE`。
-
-共享发包层仅对明确归属比赛观赛的玩家把 Spectator 呈现为 Adventure，覆盖自己的模式变化、所有接收者的玩家信息，以及登录、重连、复活和跨维度的登录/重生包。当前相关包包括 `PLAYER_INFO_UPDATE`、`CHANGE_GAME_STATE`、`JOIN_GAME` 和 `RESPAWN`；协议升级时必须复核是否存在其他承载模式的路径，不能仅修改 Tab 的模式字段。
-
-旁观者以 Adventure 客户端呈现时仍必须看得到隐身玩家的实体。玩家元数据投影仅移除该视角不应生效的隐身标记，必须保留其他标志和正常玩家的游戏隐身规则；退出旁观后重新同步真实元数据。中途加载时须修正已经缓存的本机模式与实体元数据，不能只等待下一次模式事件。
-
-旁观状态使用统一的飞行、无碰撞、无物理碰撞、免伤、不可拾取、不影响生物生成和睡眠统计等保护。旁观者不得骑乘或附身其他实体，摄像机保持自身。有限效果的恢复不得重新获得进入旁观前的完整时长。
+客户端元数据投影同时移除旁观视角下其他隐身玩家的隐身位，确保旁观者看得到隐身选手，退出旁观后重新同步真实元数据，中途加载时主动修正已缓存状态。旁观状态统一开启飞行、免伤、无碰撞、不可拾取、不干扰刷怪和睡眠，禁止附身其他实体；恢复有限药水效果时必须扣除已经过时长，不能重置满时长。
 
 ## Blink-Cut 与追踪快照
 
-同世界传送按三维距离平方判断。`BLINK_DISTANCE_SQUARED = 9.0` 包含恰好三格。只处理原本追踪目标的其他查看者。短距离移动沿用原生更新，跨世界按新维度重新建立追踪。
+同世界服务端传送距离达到 3 格及以上时（`BLINK_DISTANCE_SQUARED = 9.0`），Folia 经 `SpectatorProtocolGateway.teleportAsync` 触发 Blink-Cut（短距离沿用原版，跨世界自然重建）：
 
-| 顺序 | 网关职责 | 不能发生的行为 |
+| 阶段 | 协议层动作 | 避免的问题 |
 | --- | --- | --- |
-| 传送前 | 为目标连接、实体 ID 和查看者登记 `Reveal`，发送 `WrapperPlayServerDestroyEntities` | 误删在线 Tab、向自己销毁自身实体 |
-| 移动中 | `VisibilityMatrix` 拦截 `ENTITY_TELEPORT`、`ENTITY_POSITION_SYNC`、相对移动、移动旋转和速度包 | 客户端 `lerpTo` 把旧位置插值到新位置，留下三 tick 残影 |
-| 到达后 | 在目标实体线程捕获 `PlayerTrackingSnapshot`，在查看者线程核对当前连接、可见性、追踪范围与请求 | 使用旧实体 ID、跨世界重建或绕过敌方隐藏 |
-| 恢复追踪 | `WrapperPlayServerSpawnEntity` 后补元数据、装备与头部朝向 | 缺装备、隐身位污染、旧请求清掉新请求 |
+| 传送前 | 为目标连接和原本追踪它的查看者登记 `Reveal`，发送 `WrapperPlayServerDestroyEntities` | 误删在线 Tab 或向自己销毁自身实体 |
+| 移动中 | `VisibilityMatrix` 拦截 `ENTITY_TELEPORT`、`ENTITY_POSITION_SYNC`、相对移动和速度包 | 客户端 `lerpTo` 插值造成 3 tick 穿墙残影 |
+| 到达后 | 目标实体线程捕获 `PlayerTrackingSnapshot`，查看者线程复核当前连接、可见性和请求 | 用旧实体 ID、跨世界重建或暴露隐藏目标 |
+| 恢复追踪 | 发送 `WrapperPlayServerSpawnEntity` 并补全元数据、装备和头部朝向 | 缺装备、隐身位污染或旧请求顶掉新请求 |
 
-Folia 用 `SpectatorProtocolGateway.teleportAsync` 包住实际传送，处理异常、取消与调度拒绝。断线、换维、快速二次传送和目标不再可见时按请求身份清理。可见性取决于当前策略，销毁旧实体不代表一定要重建。
+## 死亡、原子复活与连接退休
 
-## 死亡、复活与断开连接
+1. `PlayerDeathEvent` 内同步记下死亡归因、淘汰或冷却截止时间，绝不记录尸体坐标。
+2. 定时复活走 `RespawnAndSpectateTrait.restore` 和 `SpectatorManager.respawnParticipant`：保持隐藏并清速度 → 传至有效复活点 → 设置模式与装备 → 最后解除旁观、协调显隐并刷新 `TimedPlayerGlow`。
+3. 断线时游戏与旁观清理先行，`SpectatorProtocolGateway` 在 `EventPriority.MONITOR` 退休连接（PacketEvents 断开事件兜底），连接替换、实体 ID 回收和 `VisibilityMatrix` 清理共用同一把锁（只按连接对象匹配，锁内不调 Bukkit 或发包）。
+4. 重连前检查 `PlayerStateService.needsRespawn`，先原生复活再按 [逐游戏重连表](11-engineering-constraints-and-standards.md#逐游戏重连表) 恢复；`SpectatorSnapshot` 通过 `PlayerStateService.markedInvulnerable` 区分显式持久无敌和 Paper 换维度临时保护。
 
-1. `PlayerDeathEvent` 内同步登记死亡归因、淘汰或冷却截止点。下一 tick 只做可延期操作。死亡同刻退出也必须保留已作出的裁定，禁止记录尸体坐标。
-2. `RespawnAndSpectateTrait.restore` 和 `SpectatorManager.respawnParticipant` 保持隐藏并清除速度。先传到有效复活点，再设置模式和装备，最后释放旁观会话、协调显隐和 `TimedPlayerGlow`。失败不能在旧位置显身。
-3. 游戏和旁观退出处理先执行。`SpectatorProtocolGateway` 在 `EventPriority.MONITOR` 退休连接，PacketEvents 断开事件兜底。替换连接、回收实体 ID、清除 `VisibilityMatrix` 与待显记录共用同一锁。只退休匹配的连接对象，禁止锁内调 Bukkit、等待区域任务或发包。
-4. 重连先检查 `PlayerStateService.needsRespawn`，原生复活完成才传送。受管 PDC 标记用于识别掉线遗留，查[逐游戏重连表](11-engineering-constraints-and-standards.md#逐游戏重连表)决定同轮去向。结束后恢复大厅并清标记，原版管理员旁观保持独立。
-5. `SpectatorSnapshot` 通过 `PlayerStateService.markedInvulnerable` 读取存储标志。Paper 转维度临时免伤不能转成永久无敌。有限效果扣除经过时间，禁止退出时重置完整时长。
+## 统一所有者与接入限制
 
-## 职责与接入限制
-
-| 组件 | 职责 |
+| 组件 | 唯一职责 |
 | --- | --- |
-| Core `SpectatorManager` | 旁观身份查询、原始状态、控制物品、状态恢复、传送请求与生命周期 |
-| Core `SpectatorManager` 持有的 `SpectatorRouting` | 通过 `ActorPresenceRegistry` 更新外部观众唯一归属、切场和轮间保留。场地从当前归属查询观众，不缓存第二份名单 |
-| Core `PlayerVisibilityManager` | 接受游戏显隐策略，计算并应用玩家实体显隐，释放自身隐藏关系 |
-| Worker `WorkerRoster` / `WorkerMatchRegistry` | 比赛归属与角色，以及真实模式对应的旁观判断 |
-| Worker `WorkerVisibilityManager` | Worker 玩家实体显隐与释放 |
-| 平台 `SpectatorStateService` 和 `SpectatorSnapshot` | 两端共用的旁观标志操作和原始状态快照 |
-| 平台 `SpectatorProtocolGateway` | 两端共用的模式与元数据投影、实体追踪包过滤和旁观控件输入。Tab 资料由服务器原生同步 |
+| Core `SpectatorManager`（含 `SpectatorRouting`） | Core 观赛身份、状态快照、控件、传送、轮间保留（经 `ActorPresenceRegistry` 维护唯一归属） |
+| Core `PlayerVisibilityManager` | 按策略计算并应用 Core 玩家实体显隐 |
+| Worker `WorkerRoster` / `WorkerMatchRegistry` / `WorkerVisibilityManager` | Worker 角色、动态观赛版本校验和玩家实体显隐 |
+| 平台 `SpectatorStateService` / `SpectatorSnapshot` / `SpectatorProtocolGateway` | 两端共享的状态快照、模式与元数据投影、追踪过滤和控件路由 |
 
-轮间保留期间，观众仍受旁观保护。查询当前可展示的场地用 `SpectatorManager.areaOf`，等待时返回空。记录保留身份及离场清理用 `GameManager.getPlayerSpectatorStatus`。复用场地不继承上一局的观众、侧栏或题卡，也不能释放原赛程的等待者。重新接续时即使场地对象不变，也要使旧菜单和传送请求失效。
+接入约束：
 
-远端 Bingo 和速通猎人的动态旁观由 `RemoteWorldSpectators` 管理每位观众的请求版本。Worker 在 `WorkerRoster` 核对当前角色和版本。只有仍有效的加入回执能触发路由，旧移除或旧连接退场不能删除新席位。`SpectatorRouting` 接管远端旁观时同时核对游戏与对应场次或赛程。速通者死亡转入本场旁观，不能作为猎人追踪目标，也不能从另一槽选取观赛目标。观赛指令的返回、实体清理与场次交还分别确认。回归覆盖交错增删、连接替换、轮间交接与旧消息，见[Bingo 回归](../05-validation/07-bingo-regression.md#业务回归矩阵)。
+- 严禁在 `ArenaSlot`、`<Game>Session`、`EventScope`、GUI 或命令里另建隐藏名单或直接对玩家调用 `hidePlayer`、`showPlayer`、`hideEntity`、`showEntity`。
+- 所有玩法判定统一查 `isGameplayParticipant` 或 Worker 等价接口，不靠无队伍、手持控件或客户端模式推断身份。
+- `GameManager` 持有 `ScopedEventRouter`，`EventScope` 按 `ActorPresenceRegistry` 分发并由 `MatchProtectionTrait` 在 `attach` 时统一注册被动保护；除事件拦截外，所有直接入口、周期扫描和延迟回调都必须复核游戏资格。
+- 旁观传送先异步预热目标区块，真正传送前在正确线程复核连接、会话、场地和最新请求；Folia 严格遵守目标实体线程采样、查看者实体线程发包，多人同时切模式时合并补发，避免 O(N³) 全服广播。
 
-Worker 只记录实际应用过旁观状态的连接。轮间交接成功时，只有同一连接和相同角色能把原始快照交给下一轮。断线时在该玩家的实体线程恢复，卸载时再次核对插件、会话、席位和连接。外部观众入场保留背包。控件和只读题卡占用的槽位已有物品时，先移到普通背包空位。没有空位就保留原物品，跳过对应控件。退出或换轮只移除比赛控件和本场的旁观题卡，仅在物品仍与移动时一致且原槽为空时将它移回。退出时按剩余时间恢复夜视。未受管的原版旁观者不参与清理。
+## 静态检查与原生验证
 
-游戏决定谁在死亡、完成、失败、退出重进或新回合时转入旁观、何时恢复游戏。死亡/完成/淘汰名单和参赛 roster 继续用于游戏结算与恢复，不得把它们另做一套独立的旁观保护或隐身系统。外部观众与转入旁观的参赛者必须获得相同的基础状态与行为保护；游戏卡片、描边等只读展示可由场地覆盖层补充。
+改动旁观、显隐或发包代码后，先跑静态边界检查：
 
-所有身份判断都必须使用统一入口，不能以无队伍、某件控制物品、客户端 Adventure、缓存的 Player 对象或某个游戏名单单独判定旁观。命令、GUI、占位符、移动路由和定时任务同样遵守这一限制。
+```bash
+python3 scripts/check-spectator-contract.py --strict
+```
 
-`GameManager` 持有 `ScopedEventRouter`，每种事件类型与优先级只订阅一次。`EventScope.on`、`listen`、`onMove` 为当前 `GameRun` 添加处理器。`onMove` 跳过无目标和纯视角变化。阶段退出关闭 `phaseEvents` 创建的子作用域，场地重置解绑，旧分发快照也必须检查作用域、原局和绑定。
-
-- `EventActors` 解析主次玩家。按主玩家（缺失时用次玩家）的 UUID 在 `ActorPresenceRegistry` 查找场次。两者分属不同场次时，保护路由只向另一场补发被动处理。无玩家才按世界分发给活动绑定。新事件要核实受害者、攻击者、目标和投射来源。
-- 每个主动处理器执行前重新检查双方。任一方被排除或处于真实旁观模式时跳过玩法，加入、退出和复活保留恢复入口。前一个处理器刚淘汰玩家，后续处理器也不能继续玩法。
-- `MatchProtectionTrait` 在 `attach` 时通过 `EventScope.protect` 订阅，旁观后仍生效。保护丢弃、放置、破坏、交互、拾取和伤害。交互教学可放行世界操作，伤害保护仍生效。倒计时按游戏设置冻结移动，Bingo 保留重力。轮间暂留者涉及的可取消保护事件（移动除外）在分发前取消，即使旧局已解绑。暂留移动与大厅防坠由 `GameManagerHandler.onLobbyFall` 处理。
-
-发包线程只读取连接、模式、菜单和显隐快照。个人背包操作在收包时拦截，控件操作通过 `SpectatorControlAction` 在玩家线程复核绑定并执行，已打开的只读菜单保留点击处理。隐藏玩家时只销毁查看者客户端的对应实体，重新显示时在目标线程核对原生追踪并捕获位置、装备和元数据，再由查看者线程发包。角色切换合并补发模式和真实标志，药水变化沿用原生元数据更新，不轮询 Tab 或追踪列表。
-
-事件拦截不能替代资格检查。直接调用入口和周期任务必须重新检查 `isGameplayParticipant` 或对应 Worker 资格，旁观者不能提交建筑、到达检查点/终点、触发跳板、采集补货、完成 Bingo 目标、参与数学/踩色/节奏/碰撞判定、承受游戏扣血或触发延迟攻击等玩法。只读 UI、正常状态展示和必要的释放/恢复工作可以继续。只有游戏恢复正常状态后才重新开放玩法。
-
-禁止在 `ArenaSlot`、`<Game>Session`、`EventScope` 回调、GUI、命令或其他辅助类里另存一套 hidden-player/旁观保护状态，或直接对玩家调用 `hidePlayer`、`showPlayer`、`hideEntity`、`showEntity` 实施旁路显隐。游戏应向统一管理器提交 UUID 策略；文本展示实体等游戏资产的显隐与玩家实体显隐须明确区分。允许的共享 helper 和网络缓存只能承担上述既定职责，不能成为第二个角色所有者。
-
-## 生命周期与线程要求
-
-| 场景 | 必须保证的结果 |
-| --- | --- |
-| 加入、重连 | 以当前连接和游戏归属恢复角色；双向重算显隐；Tab 完整；游戏明确决定正常或旁观，即使设置同一模式本来不会产生事件 |
-| 开始、规则介绍、倒计时、新回合 | 尊重游戏对模式的决定；真正处于旁观的参赛者仍受统一保护，恢复正常后解除保护并恢复游戏策略 |
-| 死亡、复活 | 正常玩家交由游戏决定；旁观者不参与死亡计分或玩法；实际复活后重新应用有效身份、元数据、Tab 与显隐 |
-| 正常结束、失败、中止、重置、dispose | 释放当前所有者的任务、会话、控制物品与隐藏关系；失效回调不得重建旁观或改动新一局状态 |
-| 退出、转服 | 取消待传送请求，持久化安全状态；保留或释放 UUID 归属由游戏决定，不能长期持有旧连接 |
-| 配置热重载 | 使用既有 `GameManager.hotReload` 和回滚/中止规则，不重复注册监听器或循环任务，不通过整套 unload/load 偷换热重载语义 |
-| 插件卸载、重新加载、中途加载 | 卸载后排队的回调不能再次隐藏或改变角色；中途加载只接管已知比赛旁观归属，已有原版 Spectator 保持原样 |
-
-旁观传送先异步预热目标区块，实际传送前在正确线程核对当前玩家连接、会话、场地、插件状态及最新请求。后续选择、离开、断线、场地释放或重载必须使旧请求失效；仅在 `teleportAsync` 已完成后检查归属不足以防止旧传送。旧场地的清理不得夺走新场地的状态。
-
-持久身份和所有权使用 UUID；在线 Player/Entity 仅在当前连接和正确线程上操作。Paper 使用服务器线程，Folia 的玩家操作及原生信息捕获/发送使用对应实体线程。捕获传送目标位置也必须遵守目标实体的线程所有权；处理调度拒绝、retired、失败和关闭路径，不允许阻塞游戏线程等待 Future。
-
-多人同时切换模式时合并并针对查看者补发元数据，避免每个模式事件都再次全服互相广播形成立方级工作量。关闭管理器必须取消循环任务、注销监听器并阻止已排队工作继续生效。
-
-## 修改与验证门槛
-
-先从仓库根目录运行 `python3 scripts/check-spectator-contract.py --strict`。静态检查覆盖调用边界，实际网络包、实体追踪和线程安全按[原生矩阵](../05-validation/02-spectator-visibility-validation.md)验证。
-
-1. 根据 `GameTypeEnum` 当前清单逐一检查全部游戏，不能只检查命名示例或 Git Diff。覆盖 `EventScope` 订阅、`MatchProtectionTrait` 被动保护、会话直接入口、循环/延迟任务、GUI、命令、占位符、加入/退出、结束/中止及恢复调用方。
-2. 共享变更同时检查 Core 与 Worker 的实现、默认资源、运行配置和测试。运行配置只做对应键的增量修改，保留颜色、占位符、坐标及其他自定义值；已兼容的另一侧必须说明依据。
-3. 测试至少覆盖旁观互见、旁观参赛者、队友/SELF/显式策略、跨会话、真实隐身、完整 Tab 与真实离线移除；覆盖自己与他人的模式包、进入/退出旁观后的元数据，以及上述生命周期和旧回调失效场景。
-4. 涉及发包、原生反射或 Folia 调度时，在受支持 Paper/Folia 版本上做相应原生验证；编译或纯策略测试不能单独证明实际网络呈现和线程正确性。保留四连接等验证场景的模式、Tab、实体标记、退出/重连和清理后证据，区分代码审查、隔离验证与生产验收。
-5. JUnit 和测试工具位于各 Maven 模块的 `src/test/java`，保持同包名；临时原生探针与构建日志放系统临时目录。从根仓库执行 `mvn -B -ntp -pl core/core-plugin,world/world-worker -am package`，缓存完整时可使用 `-o`。
-6. 构建和测试通过后，按[插件升级](../../README.md#插件升级)将对应 JAR 放入各自的 `plugins/update/`，不创建 JAR 备份，不例行做额外归档完整性校验。双方代码发生变化时，Core 与 World Worker 均须投放、重启并验收。仅修改文档不打包、部署或重启。
-
-当前实现依赖已安装的 PacketEvents 2.14.0，并使用受支持的 Paper 26.3 / Folia 26.3 原生玩家信息包保留头像和签名会话。升级服务端、PacketEvents、玩家信息协议或原生字段/方法时，必须重新验证契约，不能用会破坏 Tab 或真实旁观语义的静默降级绕过失败。
+随后按 `GameTypeEnum` 逐游戏排查入口，并在 Paper 26.3 和 Folia 26.3（PacketEvents 2.14.0）上对照 [旁观与玩家可见性验证](../05-validation/02-spectator-visibility-validation.md) 完成四视角原生验收。

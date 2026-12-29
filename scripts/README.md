@@ -1,20 +1,28 @@
 # 维护脚本
 
-开发检查从仓库根目录运行。运行期脚本按对应服务指定工作目录。这里仅保存持续使用的开发检查、只读审查和运维脚本。一次性迁移、地图制作、模拟程序及报告放在 `/tmp`。
+`scripts/` 目录存放长期维护的开发校验脚本、BuildMart 离线只读审查工具和 `worker` 的 Folia 启动监督脚本。一次性迁移工具、临时实验和输出报告一律放在 `/tmp`。
 
-| 脚本 | 用途 | 依赖 |
+## 脚本清单
+
+| 脚本 | 作用 | 运行依赖 |
 | --- | --- | --- |
-| `format-java.sh` | 按 Google Java Format 1.33.0 AOSP 样式格式化或检查 Maven Java 源码 | Bash、Git、ripgrep、curl、JDK 25、Python 3.11+ |
-| `check-source-layout.py` | 检查两级 Maven 模块的包归属、跨模块测试、游戏命名空间、空包、生产 Java 汉字和单例调用，以及退役类型、会话和场地调度、Worker 队伍和地图配置归属。根目录禁止出现 `target/`、`logs/`、`paper.pid` 或 ZIP 文件 | Python 3.11+、PyYAML 6.0.2 |
-| `check-docs.py` | 核对索引、链接、表格、路径、Java 类型、配置键和游戏显示名，拒绝退役类型 | Python 3.11+ 标准库 |
-| `check-spectator-contract.py` | 按生产源码相对路径限定旁观模式所有者，检查直接显隐调用与方法引用。严格模式发现违规返回非零 | Python 3.11+ 标准库 |
-| [`world-reset-loop.sh`](world-reset-loop.sh) | 启动 worker 的 Folia 进程。子进程退出后每槽保留最新的完整空闲代，清理其他受管比赛维度及遗留的 Chunky 任务。正常换代由插件完成，仅在双槽空闲且无人时按监督请求重启，兼容旧版硬链接交接。见[世界重置接入](../world/world-worker/README.md#世界重置接入) | Linux、Bash、支持 `mv -nT` 的 coreutils、支持硬链接的文件系统 |
-| `test_host_deployment.py` | 校验通用 Bot 交付工具 [tools/cc-bot](../tools/cc-bot) 与源码同步清单行为 | Python 3.11+、Node 24 |
-| `buildmart_blueprint_audit.py` | 只读检查蓝图难度与材料区覆盖，输出 Markdown、CSV、JSON | Python 3.11+ 标准库 |
+| `format-java.sh` | 使用 Google Java Format 1.33.0（AOSP 四空格）格式化或检查全部 Maven Java 源码 | Bash、Git、ripgrep、curl、JDK 25、Python 3.11+ |
+| `check-source-layout.py` | 校验两级 Maven 模块依赖方向、包归属（`DOMAIN_ROOTS`）、测试目录、生产 Java 零汉字、禁用单例与退役类型、禁止会话直接调 Bukkit 任务、YAML v2 规范，并禁止仓库根残留 `target/`、`logs/`、`paper.pid` 或 ZIP 文件 | Python 3.11+、PyYAML 6.0.2 |
+| `check-docs.py` | 校验全仓 Markdown 的索引覆盖、相对链接、标题锚点、表格列数、仓库路径、Java/JS 类型、配置键、退役写法以及游戏三张核心表 | Python 3.11+ 标准库 |
+| `check-spectator-contract.py` | 检查旁观模式常量归属和玩家直接显隐调用（`--strict` 发现违规返回非零） | Python 3.11+ 标准库 |
+| [world-reset-loop.sh](world-reset-loop.sh) | `worker` Folia 监督启动脚本：子进程退出后每槽保留最新完整空闲代并清理多余受管维度与遗留 Chunky 任务，仅在收到监督重启标记且全服空闲时拉起新进程，兼容旧版硬链接交接，详见 [世界重置接入](../world/world-worker/README.md#世界重置接入) | Linux、Bash、支持 `mv -nT` 的 coreutils 与硬链接文件系统 |
+| `test_host_deployment.py` | 验证 [tools/cc-bot](../tools/cc-bot) 与源码同步清单逻辑 | Python 3.11+、Node 24 |
+| `buildmart_blueprint_audit.py` | 只读审查 BuildMart 蓝图难度与材料区覆盖率，导出 Markdown、CSV、JSON | Python 3.11+ 标准库 |
 
 ## 开发检查
 
-在 Python 3.11+ 的开发环境中执行 `python3 -m pip install PyYAML==6.0.2 ruff==0.11.13`。CI 使用相同版本。两个检查器每次运行时先做正反例自检。
+首次运行前安装与 CI 一致的 Python 依赖：
+
+```bash
+python3 -m pip install PyYAML==6.0.2 ruff==0.11.13
+```
+
+从仓库根目录运行全套静态检查（两个 Python 检查器每次启动都会先跑内置自测）：
 
 ```bash
 bash scripts/format-java.sh --check
@@ -25,22 +33,21 @@ ruff format --check scripts && ruff check scripts
 git diff --check
 ```
 
-### 失败时从哪里查
+### 常见报错排查方向
 
-| 检查 | 核对范围 | 修复原则 |
-| --- | --- | --- |
-| Java 格式 | 固定 Google Java Format 1.33.0、AOSP 四空格，缓存下载后核对 SHA-256 | 省略 `--check` 会改写源文件 |
-| 源码布局 | 根 POM 与两级子模块、内部依赖环和反向依赖、`DOMAIN_ROOTS`、拆包、测试归属 | 运行时通过 SPI 调用游戏，类移动同步迁移同包测试 |
-| 生产 Java | 汉字、旧颜色、单例、退役类型、会话和场地直接调度 | 文案归资源，任务归生命周期。退役清单见[源码检查](check-source-layout.py) |
-| YAML | PyYAML 6.0.2 节点树保留重复键、顺序与行号。核对 v2、坐标、语义色、消息键、紧凑槽位、21 项本地图 | 对照[配置归属](../docs/03-operations/01-configuration-reference.md)修复源数据 |
-| 旁观 | 只允许指定管理器和平台服务使用旁观模式常量，平台展示适配器只切换非玩家 Display | 收回到统一所有者，再跑[原生验证](../docs/05-validation/02-spectator-visibility-validation.md) |
-| 文档 | 全仓 Markdown 的索引、链接、锚点、表宽、路径、类型、配置键和退役写法 | 新指南必须从[索引](../docs/README.md)直接可达，禁用旧世界服路径 |
+| 检查项 | 排查要点 |
+| --- | --- |
+| Java 格式 | 去掉 `--check` 即可原地自动格式化（会自动下载并校验 SHA-256 缓存 GJF） |
+| 源码布局与生产 Java | 运行时只能通过 SPI 调具体游戏；移动类同步迁测试；文案放 YAML，任务归 `PhaseGraph`/`RoundTasks`；退役类型列表见 [check-source-layout.py](check-source-layout.py) |
+| YAML 结构 | 基于 PyYAML 6.0.2 节点树保留重复键与行号，对照 [配置参考](../docs/03-operations/01-configuration-reference.md) 修复 v2 头、坐标、语义色、消息键和紧凑槽位 |
+| 旁观契约 | 收回旁观模式和显隐调用到统一所有者，再按 [旁观验证](../docs/05-validation/02-spectator-visibility-validation.md) 实测 |
+| 文档校验 | 新指南必须直接链入 [docs/README.md](../docs/README.md)；同步维护 `GameTypeEnumTest` 读取的 [游戏指南](../docs/02-games/01-games.md) 三列表、`FormalEventMapResolverTest` 读取的 [游戏接入表](../docs/04-development/06-game-integration.md#游戏接入表) 七列表以及 [逐游戏重连表](../docs/04-development/11-engineering-constraints-and-standards.md#逐游戏重连表) |
 
-`GameTypeEnumTest` 读取[游戏指南](../docs/02-games/01-games.md)三列表，`FormalEventMapResolverTest` 读取[接入表](../docs/04-development/06-game-integration.md#游戏接入表)七列表。其他表另起二级标题。`check-docs.py` 还核对命令标识、展示目录与[重连表](../docs/04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)的完整性。定向 Maven 和 Node 命令见[提交清单](../docs/04-development/11-engineering-constraints-and-standards.md#八提交与发布检查清单)。
+完整 Maven 与 Node 回归命令见 [提交与发布检查清单](../docs/04-development/11-engineering-constraints-and-standards.md#八提交与发布检查清单)。
 
 ## BuildMart 审查
 
-先在插件内保存材料区，取得对应 `assets/material-manifest.yml`，再执行：
+在游戏内保存材料区取得最新的 `assets/material-manifest.yml` 后，在根目录运行只读审查（不改动蓝图、配置或世界）：
 
 ```bash
 python3 scripts/buildmart_blueprint_audit.py <蓝图文件或目录> \
@@ -49,4 +56,4 @@ python3 scripts/buildmart_blueprint_audit.py <蓝图文件或目录> \
   --json /tmp/buildmart-audit.json
 ```
 
-参数中的文件名需替换为实际路径。脚本不改蓝图、配置或世界；支持的加工来源不能替代当前服务端配方和生存摆放验证。判定与原生检查见 [蓝图验证指南](../docs/05-validation/04-buildmart-blueprint-validation.md)。
+离线审查支持的加工路径不能代替真机 Paper 配方与生存摆放验收，详细规则见 [BuildMart 蓝图验证](../docs/05-validation/04-buildmart-blueprint-validation.md)。

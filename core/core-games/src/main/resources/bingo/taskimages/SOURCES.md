@@ -1,16 +1,19 @@
-# Bingo 任务图像来源与图集映射
+# Bingo 任务图像来源与图集说明
 
-Core 与 World Worker 共用下列资源。按命名空间 ID 对照图集索引，保留每张图片的原始链接及授权说明。
+本目录的图标资源由 ChampionshipsCore 和 World Worker 打包共用，映射索引位于 `item_atlas.json`，全部物品图标统一打包在 `items.png` 中（按命名空间 ID 字母序排列）。
 
-## 事件徽标
+## 图像处理规格
 
-- `stat_event.png` 中的绿色对勾徽标改编自 Kenney **Game Icons** 图包中的对勾轮廓。该图包采用 Creative Commons CC0 许可；打包图像已按 Minecraft 地图调色板缩减像素、重新着色、描边并添加阴影。许可不要求署名，本文件保留来源记录。
+- **事件徽标（`stat_event.png`）**：绿色对勾轮廓改编自 Kenney **Game Icons**（CC0 许可），已按 Minecraft 地图调色板缩减像素并加描边阴影。
+- **常规方块与物品图标**：保留原图像素风格和透明通道，使用最近邻算法缩放至 22×22（原木、去皮原木和木板为不透明平面纹理）。
+- **栅栏、栅栏门与置物架**：保持原始 16×16 像素不缩放，居中放置在 22×22 图格的 `(3, 3)` 偏移处，与图集中原有栅栏、栅栏门和置物架的透明轮廓一致。
+- **杨木变体（`minecraft:poplar_wood`、`minecraft:stripped_poplar_wood`）**：沿用其余 18 组原木/木头的存储方式，在图集中各自占用独立槽位并复用对应原木图标像素。
 
-## 物品图集
+## 图像来源清单
 
-以下 10 张 Minecraft Wiki 图像由用户于 2026-10-27 提供，保存于 `items.png`，通过 `item_atlas.json` 映射到对应物品。保留原图外观与透明区域，使用最近邻缩放至 22×22；原木、去皮原木和木板的原图为不透明平面纹理。
+### 杨木与菇类方块
 
-| 物品 ID | 来源 |
+| 物品 ID | 原始图像 |
 | --- | --- |
 | `minecraft:red_poplar_leaves` | [红色杨树树叶](https://zh.minecraft.wiki/images/BlockSprite_red-poplar-leaves.png?1fcae) |
 | `minecraft:orange_poplar_leaves` | [橙色杨树树叶](https://zh.minecraft.wiki/images/BlockSprite_orange-poplar-leaves.png?5ebe6) |
@@ -21,18 +24,25 @@ Core 与 World Worker 共用下列资源。按命名空间 ID 对照图集索引
 | `minecraft:poplar_planks` | [杨木木板](https://zh.minecraft.wiki/images/BlockSprite_poplar-planks.png?e83bc) |
 | `minecraft:poplar_button` | [杨木按钮](https://zh.minecraft.wiki/images/BlockSprite_poplar-button.png?cf1e4) |
 | `minecraft:poplar_door` | [杨木门](https://zh.minecraft.wiki/images/BlockSprite_poplar-door.png?7d12c) |
+| `minecraft:poplar_trapdoor` | [杨木活板门](https://zh.minecraft.wiki/images/BlockSprite_poplar-trapdoor.png?3310e) |
+| `minecraft:poplar_stairs` | [杨木楼梯](https://zh.minecraft.wiki/images/BlockSprite_poplar-stairs.png?01fe8) |
+| `minecraft:poplar_slab` | [杨木台阶](https://zh.minecraft.wiki/images/BlockSprite_poplar-slab.png?67711) |
+| `minecraft:poplar_sign` | [杨木告示牌](https://zh.minecraft.wiki/images/BlockSprite_poplar-sign.png?8c7ae) |
+| `minecraft:poplar_hanging_sign` | [悬挂式杨木告示牌](https://zh.minecraft.wiki/images/BlockSprite_poplar-hanging-sign.png?881f8) |
+| `minecraft:poplar_pressure_plate` | [杨木压力板](https://zh.minecraft.wiki/images/BlockSprite_poplar-pressure-plate.png?b2467) |
+| `minecraft:poplar_fence` | [杨木栅栏](https://zh.minecraft.wiki/images/BlockSprite_poplar-fence.png?be8b7) |
+| `minecraft:poplar_fence_gate` | [杨木栅栏门](https://zh.minecraft.wiki/images/BlockSprite_poplar-fence-gate.png?f1e09) |
+| `minecraft:poplar_shelf` | [杨木置物架](https://zh.minecraft.wiki/images/BlockSprite_poplar-shelf.png?2acf4) |
 | `minecraft:shelf_mushroom` | [层架蘑菇](https://zh.minecraft.wiki/images/BlockSprite_shelf-mushroom.png?550b4) |
 
-## 方块、船和探险地图
+### 草铺、灌木、船与探险地图
 
-同批提供的 20 张图像包含草铺、红色灌木、两种杨木船和全部 16 种探险地图。同样保留原图外观与透明区域，使用最近邻缩放至 22×22。
-
-| 物品 ID | 来源 |
+| 物品 ID | 原始图像 |
 | --- | --- |
-| `minecraft:straw_bed` | [原图](https://zh.minecraft.wiki/images/BlockSprite_straw-bed.png?eba33) |
-| `minecraft:red_shrub` | [原图](https://zh.minecraft.wiki/images/BlockSprite_red-shrub.png?0485a) |
-| `minecraft:poplar_boat` | [原图](https://zh.minecraft.wiki/images/ItemSprite_poplar-boat.png?1b4a1) |
-| `minecraft:poplar_chest_boat` | [原图](https://zh.minecraft.wiki/images/ItemSprite_poplar-boat-with-chest.png?1b4a1) |
+| `minecraft:straw_bed` | [草铺](https://zh.minecraft.wiki/images/BlockSprite_straw-bed.png?eba33) |
+| `minecraft:red_shrub` | [红色灌木](https://zh.minecraft.wiki/images/BlockSprite_red-shrub.png?0485a) |
+| `minecraft:poplar_boat` | [杨木船](https://zh.minecraft.wiki/images/ItemSprite_poplar-boat.png?1b4a1) |
+| `minecraft:poplar_chest_boat` | [杨木运输船](https://zh.minecraft.wiki/images/ItemSprite_poplar-boat-with-chest.png?1b4a1) |
 | `minecraft:abandoned_camp_map` | [原图](https://zh.minecraft.wiki/images/ItemSprite_abandoned-camp-map.png?a4067) |
 | `minecraft:buried_ancient_city_map` | [原图](https://zh.minecraft.wiki/images/ItemSprite_buried-ancient-city-map.png?6757f) |
 | `minecraft:buried_mineshaft_map` | [原图](https://zh.minecraft.wiki/images/ItemSprite_buried-mineshaft-map.png?987a4) |
@@ -50,11 +60,11 @@ Core 与 World Worker 共用下列资源。按命名空间 ID 对照图集索引
 | `minecraft:warm_ocean_ruins_map` | [原图](https://zh.minecraft.wiki/images/ItemSprite_warm-ocean-ruins-map.png?6757f) |
 | `minecraft:woodland_mansion_map` | [原图](https://zh.minecraft.wiki/images/ItemSprite_woodland-mansion-map.png?7e86b) |
 
-## 羊毛建筑材料
+### 16 色羊毛与混凝土楼梯、台阶
 
-同批从用户指定的[羊毛楼梯](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F)、[羊毛台阶](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E5%8F%B0%E9%98%B6#%E7%A0%B4%E5%9D%8F)、[混凝土楼梯](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F)、[混凝土半砖](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E5%8D%8A%E7%A0%96#%E7%A0%B4%E5%9D%8F)四个页面的“破坏”表格提取以下 64 张 BlockSprite 图像。每组均核对完整 16 色，通过文件名映射物品 ID；保留原图像素风格和透明区域，使用最近邻缩放至 22×22。
+来自中文 Minecraft Wiki 的 [羊毛楼梯](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F)、[羊毛台阶](https://zh.minecraft.wiki/w/%E7%BE%8A%E6%AF%9B%E5%8F%B0%E9%98%B6#%E7%A0%B4%E5%9D%8F)、[混凝土楼梯](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E6%A5%BC%E6%A2%AF#%E7%A0%B4%E5%9D%8F) 与 [混凝土半砖](https://zh.minecraft.wiki/w/%E6%B7%B7%E5%87%9D%E5%9C%9F%E5%8D%8A%E7%A0%96#%E7%A0%B4%E5%9D%8F) 页面：
 
-| 物品 ID | 来源 |
+| 物品 ID | 原始图像 |
 | --- | --- |
 | `minecraft:white_wool_stairs` | [原图](https://zh.minecraft.wiki/images/BlockSprite_white-wool-stairs.png?e844e) |
 | `minecraft:light_gray_wool_stairs` | [原图](https://zh.minecraft.wiki/images/BlockSprite_light-gray-wool-stairs.png?6a204) |
@@ -114,18 +124,18 @@ Core 与 World Worker 共用下列资源。按命名空间 ID 对照图集索引
 | `minecraft:yellow_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_yellow-concrete-slab.png?02be9) |
 | `minecraft:lime_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_lime-concrete-slab.png?d4a0a) |
 | `minecraft:green_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_green-concrete-slab.png?20d10) |
-| `minecraft:cyan_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_cyan-concrete-slab.png?b7857) |
+| `minecraft:cyan_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_cyan-concrete-slab.png?20d10) |
 | `minecraft:light_blue_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_light-blue-concrete-slab.png?20d10) |
 | `minecraft:blue_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_blue-concrete-slab.png?d8ed4) |
 | `minecraft:purple_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_purple-concrete-slab.png?e10a1) |
 | `minecraft:magenta_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_magenta-concrete-slab.png?d4a0a) |
 | `minecraft:pink_concrete_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_pink-concrete-slab.png?67a29) |
 
-## 坐垫与其他物品
+### 16 色坐垫
 
-同批从用户指定的[坐垫页面 ID 栏](https://zh.minecraft.wiki/w/%E5%9D%90%E5%9E%AB#ID)提取完整 16 色 ItemSprite，另接入用户提供的 8 张杨木 BlockSprite。栅栏和栅栏门保持原始 16×16 大小，放入 22×22 图格的 `(3,3)` 位置；与图集中全部 13 种栅栏和 12 种栅栏门逐像素核对透明轮廓，差异均为 0。其余图像沿用最近邻缩放至 22×22。
+来自中文 Minecraft Wiki [坐垫页面](https://zh.minecraft.wiki/w/%E5%9D%90%E5%9E%AB#ID)：
 
-| 物品 ID | 来源 |
+| 物品 ID | 原始图像 |
 | --- | --- |
 | `minecraft:white_cushion` | [原图](https://zh.minecraft.wiki/images/ItemSprite_white-cushion.png?00e73) |
 | `minecraft:orange_cushion` | [原图](https://zh.minecraft.wiki/images/ItemSprite_orange-cushion.png?9d15d) |
@@ -143,21 +153,7 @@ Core 与 World Worker 共用下列资源。按命名空间 ID 对照图集索引
 | `minecraft:green_cushion` | [原图](https://zh.minecraft.wiki/images/ItemSprite_green-cushion.png?55cc6) |
 | `minecraft:red_cushion` | [原图](https://zh.minecraft.wiki/images/ItemSprite_red-cushion.png?00e73) |
 | `minecraft:black_cushion` | [原图](https://zh.minecraft.wiki/images/ItemSprite_black-cushion.png?c39d0) |
-| `minecraft:poplar_trapdoor` | [原图](https://zh.minecraft.wiki/images/BlockSprite_poplar-trapdoor.png?3310e) |
-| `minecraft:poplar_stairs` | [原图](https://zh.minecraft.wiki/images/BlockSprite_poplar-stairs.png?01fe8) |
-| `minecraft:poplar_slab` | [原图](https://zh.minecraft.wiki/images/BlockSprite_poplar-slab.png?67711) |
-| `minecraft:poplar_sign` | [原图](https://zh.minecraft.wiki/images/BlockSprite_poplar-sign.png?8c7ae) |
-| `minecraft:poplar_hanging_sign` | [原图](https://zh.minecraft.wiki/images/BlockSprite_poplar-hanging-sign.png?881f8) |
-| `minecraft:poplar_pressure_plate` | [原图](https://zh.minecraft.wiki/images/BlockSprite_poplar-pressure-plate.png?b2467) |
-| `minecraft:poplar_fence` | [原图](https://zh.minecraft.wiki/images/BlockSprite_poplar-fence.png?be8b7) |
-| `minecraft:poplar_fence_gate` | [原图](https://zh.minecraft.wiki/images/BlockSprite_poplar-fence-gate.png?f1e09) |
 
-用户提供的[杨木置物架](https://zh.minecraft.wiki/images/BlockSprite_poplar-shelf.png?2acf4)，保持 16×16 原图并放在 22×22 图格的 `(3,3)` 位置，与既有置物架透明轮廓一致。按用户要求，`minecraft:poplar_wood` 和 `minecraft:stripped_poplar_wood` 分别复制对应原木图标的像素，但各自占用独立槽位，沿用既有 18 组 log/wood 的存储方式。
+## 版权说明
 
-## 索引与版权
-
-物品与生物的 `names` 索引和对应 PNG 已同步按命名空间 ID 字母序重排；所有既有图标的像素保持一致。
-
-[Wiki 文件页](https://zh.minecraft.wiki/w/File:BlockSprite_red-poplar-leaves.png)将此类游戏素材标注为 Mojang Studios 著作权内容；不将其作为 Wiki 文本的 CC 许可作品或本仓库的原创 MIT 素材重新授权。
-
-Core 与 World Worker 打包共用此目录的图像；更换或新增第三方图像时，核对其许可并同步本来源记录。
+[Minecraft Wiki 文件页](https://zh.minecraft.wiki/w/File:BlockSprite_red-poplar-leaves.png) 将上述游戏图标标注为 Mojang Studios 著作权内容，不属于 Wiki 文本 CC 协议或本仓库 MIT 协议范围。新增或替换第三方图标时，请同步核对许可并更新本文件。
