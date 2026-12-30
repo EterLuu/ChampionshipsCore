@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.SprintStadium;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
 import ink.ziip.championshipscore.games.prepare.step.StampStep;
@@ -16,7 +17,6 @@ import ink.ziip.championshipscore.games.prepare.step.StampStep;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.block.TileState;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
@@ -47,7 +47,8 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
         RobotConfig config = (RobotConfig) target.config();
         return List.of(
                 new StampStep(
-                        RobotPrepareFlow::roomTemplate,
+                        plugin ->
+                                plugin.paths().robotStructureFile(SprintStadium.STRUCTURE).toFile(),
                         EntryTrack.GRID,
                         (t, n) -> config.recordLaneLayout(n),
                         VerificationCourse.MAX_LANES) {
@@ -136,16 +137,8 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
         }
     }
 
-    private static File roomTemplate(RuntimePlugin plugin) {
-        File custom = plugin.paths().robotStructuresDir().resolve("verification.schem").toFile();
-        return custom.isFile()
-                ? custom
-                : plugin.paths().robotStructureFile(VerificationCourse.STRUCTURE).toFile();
-    }
-
     /** Seeds only Copy 0 (the master venue) from the bundled templates and closes its gates. */
     private static void buildMasterVenue(RuntimePlugin plugin, World world) throws IOException {
-        ArenaPreparer.stampCopies(plugin, world, roomTemplate(plugin), VerificationCourse.GRID, 1);
         ArenaPreparer.stampCopies(
                 plugin,
                 world,
@@ -174,25 +167,14 @@ public final class RobotPrepareFlow extends PrepareFlowDefinition {
                 plugin.paths().robotStructureFile(JointPlaza.STRUCTURE).toFile(),
                 JointPlaza.GRID,
                 1);
-        buildSprint(world, roomTemplate(plugin), origin);
+        ArenaPreparer.stampCopies(
+                plugin,
+                world,
+                plugin.paths().robotStructureFile(SprintStadium.STRUCTURE).toFile(),
+                SprintStadium.GRID,
+                1);
         VerificationCourse.setGate(world, origin, VerificationCourse.Room.JOINT, false);
         EntryTrack.setStartGate(world, EntryTrack.origin(0), false);
-    }
-
-    private static void buildSprint(World world, File template, Vector origin) throws IOException {
-        var palette = Bukkit.getStructureManager().loadStructure(template).getPalettes().getFirst();
-        int sprintStart = VerificationCourse.Room.SPRINT.start();
-        for (var cell : palette.getBlocks()) {
-            if (cell.getZ() < sprintStart) continue;
-            var target =
-                    world.getBlockAt(
-                            origin.getBlockX() + cell.getX(),
-                            origin.getBlockY() + cell.getY(),
-                            origin.getBlockZ() + cell.getZ());
-            var data = cell.getBlockData();
-            if (cell instanceof TileState) cell.copy(target.getLocation()).update(true, false);
-            else if (!target.getBlockData().equals(data)) target.setBlockData(data, false);
-        }
     }
 
     /**

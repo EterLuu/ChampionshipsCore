@@ -14,6 +14,7 @@ import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.SprintStadium;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
 import ink.ziip.championshipscore.games.iamnotarobot.runtime.RobotSession;
@@ -80,11 +81,11 @@ public final class RobotManager extends ArenaSlotManager<RobotConfig, ArenaSlot<
     public void load() {
         for (String resource :
                 List.of(
-                        VerificationCourse.STRUCTURE,
                         EntryTrack.STRUCTURE,
                         WarehouseRoom.STRUCTURE,
                         SliderHall.STRUCTURE,
-                        JointPlaza.STRUCTURE))
+                        JointPlaza.STRUCTURE,
+                        SprintStadium.STRUCTURE))
             BaseConfigurationFile.seedResource(
                     plugin, resource, plugin.paths().robotStructureFile(resource));
         loadTemplateDefinitions(GameTypeEnum.IAmNotARobot, this::loadDefinition);

@@ -272,16 +272,36 @@ final class SliderScreen {
                 },
                 8,
                 false);
-        handle = rect(handleBase(0), HANDLE_WIDTH, .76, Material.BLUE_CONCRETE, null);
+        handle = rect(handleBase(0), HANDLE_WIDTH, .76, handleMaterial(hall), null);
         fill =
                 rect(
                         fillBase(INITIAL_FILL_WIDTH),
                         INITIAL_FILL_WIDTH,
                         .40,
-                        Material.LIGHT_BLUE_CONCRETE,
+                        fillMaterial(hall),
                         null);
         barLength = 0;
         move(0, 0);
+    }
+
+    /** The handle repeats the colour of the rail's frame, door post and nameplate. */
+    static Material handleMaterial(SliderHall hall) {
+        return switch (hall) {
+            case A -> Material.BLUE_CONCRETE;
+            case B -> Material.ORANGE_CONCRETE;
+            case C -> Material.LIME_CONCRETE;
+            case D -> Material.PURPLE_CONCRETE;
+        };
+    }
+
+    /** Never lime: a full lime bar means that the rail is already completed. */
+    static Material fillMaterial(SliderHall hall) {
+        return switch (hall) {
+            case A -> Material.LIGHT_BLUE_CONCRETE;
+            case B -> Material.YELLOW_CONCRETE;
+            case C -> Material.VERDANT_FROGLIGHT;
+            case D -> Material.MAGENTA_CONCRETE;
+        };
     }
 
     private static double handleTravel(double col) {

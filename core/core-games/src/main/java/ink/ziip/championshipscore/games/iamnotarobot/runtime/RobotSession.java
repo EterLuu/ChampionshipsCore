@@ -12,6 +12,7 @@ import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.SprintStadium;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse.Room;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
@@ -196,6 +197,8 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                             .toLocation(world));
             Vector origin = VerificationCourse.GRID.origin(index);
             for (Vector offset : JointPlaza.preloadPoints())
+                points.add(origin.clone().add(offset).toLocation(world));
+            for (Vector offset : SprintStadium.preloadPoints())
                 points.add(origin.clone().add(offset).toLocation(world));
             for (int cx = (SliderHall.MIN_X >> 4);
                     cx <= ((SliderHall.MIN_X + SliderHall.WIDTH - 1) >> 4);

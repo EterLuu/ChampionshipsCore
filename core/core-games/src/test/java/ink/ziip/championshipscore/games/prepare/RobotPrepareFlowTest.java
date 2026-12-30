@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
 import ink.ziip.championshipscore.games.iamnotarobot.RobotManager;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.SprintStadium;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -41,7 +42,7 @@ class RobotPrepareFlowTest {
     private RobotConfig config;
     private World world;
     private Edits edits;
-    private static final Vector ENTRY = new Vector(-6, 80, -119), FINISH = new Vector(9, 80, 100);
+    private static final Vector ENTRY = new Vector(-6, 80, -119), FINISH = new Vector(9, 80, 150);
 
     @BeforeEach
     void setup() throws Exception {
@@ -163,7 +164,7 @@ class RobotPrepareFlowTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"-6, -119", "24, -119", "9, 100", "506, -119", "536, -119", "521, 100"})
+    @CsvSource({"-6, -119", "24, -119", "9, 150", "506, -119", "536, -119", "521, 150"})
     void publicationReadsLiveFloorsForEveryLaneButSidebarDoesNotLoadChunks(int x, int z)
             throws Exception {
         config.setLanes(3);
@@ -184,7 +185,7 @@ class RobotPrepareFlowTest {
     void interruptedGrowthBlocksPublicationAcrossRestartAndShrinkRemovesPartialCopies()
             throws Exception {
         Files.createDirectories(plugin.paths().robotStructuresDir());
-        Files.createFile(plugin.paths().robotStructureFile(VerificationCourse.STRUCTURE));
+        Files.createFile(plugin.paths().robotStructureFile(SprintStadium.STRUCTURE));
         config.setLanes(2);
         assertTrue(config.markPrepareWorldBuilt());
         assertTrue(config.markPreparePublished());
@@ -220,7 +221,7 @@ class RobotPrepareFlowTest {
     @Test
     void studioResizesOnlyClaimedLanesAndRefreshesTerrainOnPublish() throws Exception {
         Files.createDirectories(plugin.paths().robotStructuresDir());
-        Files.createFile(plugin.paths().robotStructureFile(VerificationCourse.STRUCTURE));
+        Files.createFile(plugin.paths().robotStructureFile(SprintStadium.STRUCTURE));
         config.setLanes(1);
         assertTrue(config.markPrepareWorldBuilt());
         edits.addFloors(0);
@@ -328,7 +329,7 @@ class RobotPrepareFlowTest {
                 assertThrows(
                         IOException.class,
                         () -> RobotPrepareFlow.configureLanes(plugin, world, load(), lanes));
-        assertTrue(failure.getMessage().contains(entryMissing ? "-119" : "100"));
+        assertTrue(failure.getMessage().contains(entryMissing ? "-119" : "150"));
         assertTrue(edits.writes.isEmpty());
         assertEquals(0, edits.snapshots);
         assertEquals(2, load().getLanes());
@@ -341,7 +342,7 @@ class RobotPrepareFlowTest {
         edits.failSnapshot = true;
         assertThrows(
                 IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, config, 3));
-        assertTrue(edits.writes.contains(VerificationCourse.GRID.origin(0)));
+        assertTrue(edits.writes.contains(SprintStadium.GRID.origin(0)));
         assertTrue(load().isPrepareWorldBuilt());
         assertEquals(1, load().getLanes());
         edits.writes.clear();
@@ -441,7 +442,7 @@ class RobotPrepareFlowTest {
         void addFloors(int lane) {
             for (int x : new int[] {-6, 4, 14, 24})
                 blocks.add(new Vector(x + 256 * lane, 80, -119));
-            blocks.add(new Vector(9 + 256 * lane, 80, 100));
+            blocks.add(new Vector(9 + 256 * lane, 80, VerificationCourse.FINISH));
         }
 
         @Override
