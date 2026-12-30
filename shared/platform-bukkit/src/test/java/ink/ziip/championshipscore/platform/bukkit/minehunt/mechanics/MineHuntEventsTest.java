@@ -1,11 +1,19 @@
 package ink.ziip.championshipscore.platform.bukkit.minehunt.mechanics;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.platform.bukkit.minehunt.MineHuntMatch;
 import ink.ziip.championshipscore.platform.bukkit.minehunt.MineHuntScatter;
 import ink.ziip.championshipscore.protocol.minehunt.MineHuntSettings;
 
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -57,6 +65,41 @@ class MineHuntEventsTest {
             var other = MineHuntScatter.ring(rng, s, 40, i % 5, 5, 0);
             assertTrue(Math.abs(other.x()) <= 40 && Math.abs(other.z()) <= 40);
         }
+    }
+
+    @Test
+    void recognizesPlainAndDyedBundles() {
+        assertFalse(MineHuntEvents.isBundle(null));
+        var item = mock(ItemStack.class);
+        when(item.getType()).thenReturn(Material.BUNDLE, Material.BLUE_BUNDLE, Material.COMPASS);
+        assertTrue(MineHuntEvents.isBundle(item));
+        assertTrue(MineHuntEvents.isBundle(item));
+        assertFalse(MineHuntEvents.isBundle(item));
+    }
+
+    @Test
+    void restrictedPlayerCannotClickDragOrDropBeforeSpectatorConversion() {
+        var match = mock(MineHuntMatch.class, RETURNS_DEEP_STUBS);
+        var events = new MineHuntEvents(match, null);
+        var player = mock(Player.class);
+        when(match.current()).thenReturn(true);
+        when(match.worlds().contains(player.getWorld())).thenReturn(true);
+        when(match.audience(player.getUniqueId())).thenReturn(true);
+        when(match.restricted(player)).thenReturn(true);
+        var click = mock(InventoryClickEvent.class);
+        var drag = mock(InventoryDragEvent.class);
+        var drop = mock(PlayerDropItemEvent.class);
+        when(click.getWhoClicked()).thenReturn(player);
+        when(drag.getWhoClicked()).thenReturn(player);
+        when(drop.getPlayer()).thenReturn(player);
+
+        events.click(click);
+        events.drag(drag);
+        events.drop(drop);
+
+        verify(click).setCancelled(true);
+        verify(drag).setCancelled(true);
+        verify(drop).setCancelled(true);
     }
 
     @Test

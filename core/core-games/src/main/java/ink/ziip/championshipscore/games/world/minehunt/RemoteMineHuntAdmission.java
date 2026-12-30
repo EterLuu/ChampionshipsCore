@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.games.minehunt.execution.MineHuntManifestFacto
 import ink.ziip.championshipscore.games.minehunt.execution.RemoteMineHuntSlot;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.games.world.execution.RemoteWorldManager;
+import ink.ziip.championshipscore.protocol.MatchManifest;
 import ink.ziip.championshipscore.spi.game.world.MineHuntStartRequest;
 import ink.ziip.championshipscore.spi.game.world.RemoteWorldReservation;
 
@@ -38,9 +39,14 @@ public final class RemoteMineHuntAdmission {
                         .manager(GameModule.MINEHUNT)
                         .getRemoteConfig(request.area());
         if (config == null) return CompletableFuture.completedFuture(false);
-        var manifest =
-                MineHuntManifestFactory.freeze(
-                        plugin, request.teams(), manager.workerId(), request.matchId());
+        MatchManifest manifest;
+        try {
+            manifest =
+                    MineHuntManifestFactory.freeze(
+                            plugin, request.teams(), manager.workerId(), request.matchId());
+        } catch (IllegalStateException disconnected) {
+            return CompletableFuture.completedFuture(false);
+        }
         var slot = new RemoteMineHuntSlot(plugin, manager, config, request.matchId());
         var remote = plugin.getGameManager().remoteWorlds();
         if (!remote.reserve(slot, request.runMode(), false, request.teams())) {

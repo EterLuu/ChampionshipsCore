@@ -30,6 +30,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -243,10 +244,13 @@ public final class DailyLobbyDisplay {
     }
 
     public void refreshWaitingBar(DailyQueue queue, @Nullable DailyRules rules) {
-        if (queue.size() == 0
-                || rules == null
-                || !daily.isDailyLobby()
-                || daily.selectingFactions(queue.game())) {
+        if (queue.size() == 0 || rules == null || !daily.isDailyLobby()) {
+            clearWaitingBar(queue.game());
+            return;
+        }
+        Set<UUID> viewers = new HashSet<>(queue.players());
+        viewers.removeIf(viewer -> daily.selectionSeconds(viewer) > 0);
+        if (viewers.isEmpty()) {
             clearWaitingBar(queue.game());
             return;
         }
@@ -292,7 +296,6 @@ public final class DailyLobbyDisplay {
                         ignored -> Bukkit.createBossBar("", BarColor.YELLOW, BarStyle.SOLID));
         bar.setTitle(LegacyText.translateColorCodes(title));
         bar.setProgress(Math.max(0D, Math.min(1D, progress)));
-        Set<UUID> viewers = queue.players();
         for (Player current : List.copyOf(bar.getPlayers()))
             if (!viewers.contains(current.getUniqueId())) bar.removePlayer(current);
         for (UUID viewer : viewers) {

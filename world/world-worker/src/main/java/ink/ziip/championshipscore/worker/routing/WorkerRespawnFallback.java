@@ -36,6 +36,10 @@ public final class WorkerRespawnFallback {
         returns.clear();
     }
 
+    public void forget(UUID id) {
+        returns.remove(id);
+    }
+
     public void endExit(UUID id) {
         returns.put(id, new PendingReturn(Return.END));
     }

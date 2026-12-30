@@ -119,7 +119,7 @@ public final class DailyStarts {
                     new DailyMineHuntPreferences(
                             selected, rules, config.huntersPerRunner(), config.preferenceSeconds());
             preferences = window;
-            daily.display().clearWaitingBar(queue.game());
+            daily.display().refreshWaitingBar(queue, rules);
             daily.broadcastDaily(
                     window.players(),
                     MessageConfig.codeText("games.MineHunt.preference-start", window.seconds()));
@@ -157,6 +157,10 @@ public final class DailyStarts {
                             java.util.logging.Level.WARNING,
                             MessageConfig.logText("logs.server.daily.temporary-team-tag"),
                             error);
+            if (daily.currentQueue(queue)) {
+                queue.countdown(5);
+                daily.broadcastDaily(queue.players(), DailyMessages.DAILY_QUEUE_NO_ARENA);
+            }
             return;
         }
         var pending =

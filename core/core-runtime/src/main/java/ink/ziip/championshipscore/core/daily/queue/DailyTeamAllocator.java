@@ -29,7 +29,14 @@ final class DailyTeamAllocator {
                         ratio,
                         java.util.concurrent.ThreadLocalRandom.current());
         Set<UUID> runners = new LinkedHashSet<>(), hunters = new LinkedHashSet<>();
-        for (var id : players) (sides.get(id) == MineHuntRole.RUNNER ? runners : hunters).add(id);
+        for (var id : players) {
+            MineHuntRole role = sides.get(id);
+            if (role == null) return List.of();
+            (role == MineHuntRole.RUNNER ? runners : hunters).add(id);
+        }
+        if (runners.isEmpty()
+                || hunters.isEmpty()
+                || runners.size() + hunters.size() != players.size()) return List.of();
         return List.of(runners, hunters);
     }
 

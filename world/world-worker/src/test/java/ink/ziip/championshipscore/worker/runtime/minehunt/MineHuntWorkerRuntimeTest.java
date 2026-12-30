@@ -8,6 +8,7 @@ import static org.mockito.Mockito.*;
 import ink.ziip.championshipscore.minehunt.rules.replay.MineHuntReplayEngine;
 import ink.ziip.championshipscore.platform.bukkit.minehunt.MineHuntMatch;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
+import ink.ziip.championshipscore.platform.bukkit.world.WorldTriad;
 import ink.ziip.championshipscore.protocol.GameType;
 import ink.ziip.championshipscore.protocol.MatchEventType;
 import ink.ziip.championshipscore.protocol.MatchManifest;
@@ -26,6 +27,7 @@ import ink.ziip.championshipscore.worker.presentation.WorkerTeamProjection;
 import ink.ziip.championshipscore.worker.routing.WorkerArrivals;
 import ink.ziip.championshipscore.worker.routing.WorkerDeparture;
 import ink.ziip.championshipscore.worker.routing.WorkerPlayerRecovery;
+import ink.ziip.championshipscore.worker.routing.WorkerRespawnFallback;
 import ink.ziip.championshipscore.worker.routing.WorkerTravel;
 import ink.ziip.championshipscore.worker.runtime.WorkerGameRuntime;
 import ink.ziip.championshipscore.worker.session.WorkerEvents;
@@ -38,13 +40,17 @@ import ink.ziip.championshipscore.worker.world.WorkerWorldController;
 import io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
+import org.bukkit.Location;
 import org.bukkit.Server;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.logging.Logger;
 
 class MineHuntWorkerRuntimeTest {
     private final UUID runner = UUID.randomUUID();
@@ -178,6 +184,44 @@ class MineHuntWorkerRuntimeTest {
     }
 
     @Test
+    void withdrawnPlayersDeathDoesNotTeleportReturningDynamicSpectator() throws Exception {
+        var runtime = new MineHuntWorkerRuntime(manifest());
+        var host = mock(WorkerMatchSession.class);
+        var fallback =
+                new WorkerRespawnFallback(
+                        host, mock(PlatformScheduler.class), id -> false, p -> {});
+        set(runtime, "returns", fallback);
+        var roster = new WorkerRoster(List.of(runnerRole));
+        runtime.death(runner);
+        roster.remove(Set.of(runner), ParticipantRole.PLAYER);
+        runtime.forget(runner);
+
+        var viewer = new PlayerSnapshot(runner, "runner", ParticipantRole.SPECTATOR, null);
+        assertTrue(roster.changeSpectator(runner, 1, viewer));
+        var player = mock(Player.class);
+        var controller = mock(WorkerWorldController.class);
+        var worlds = mock(WorldTriad.class);
+        var world = mock(World.class);
+        var destination = new Location(world, 0, 64, 0);
+        when(host.isCurrentRound()).thenReturn(true);
+        when(host.connected(player, viewer)).thenReturn(true);
+        when(host.worlds()).thenReturn(controller);
+        when(controller.triad()).thenReturn(worlds);
+        when(worlds.contains(world)).thenReturn(true);
+        when(host.spectatorLocation()).thenReturn(destination);
+        when(player.isValid()).thenReturn(true);
+        when(player.getWorld()).thenReturn(world);
+        when(player.teleportAsync(destination)).thenReturn(new CompletableFuture<>());
+
+        fallback.recover(player, viewer);
+        verify(player, never()).teleportAsync(any(Location.class));
+
+        runtime.death(runner);
+        fallback.recover(player, viewer);
+        verify(player).teleportAsync(destination);
+    }
+
+    @Test
     void partyWithdrawalRetiresConvertedPlayersButNotDynamicViewersOnReplay() throws Exception {
         var host = allocate(WorkerMatchSession.class);
         var lifecycle = new MatchStateMachine();
@@ -219,10 +263,16 @@ class MineHuntWorkerRuntimeTest {
                         MatchEventType.PLAYER_LEFT,
                         Map.of("playerId", runner.toString(), "intent", "voluntary"));
         var command = Set.of(runner, hunter, external);
+        var plugin = mock(Plugin.class);
+        when(plugin.getLogger()).thenReturn(mock(Logger.class));
+        set(host, "plugin", plugin);
+        doThrow(new IllegalStateException("Departure failed")).when(departure).removed(hunterRole);
         assertTrue(host.seats().removeParticipants(command).toCompletableFuture().join());
-        verify(departure).removed(eliminated);
-        verify(departure).removed(hunterRole);
-        verify(game).forfeit(hunter);
+        var order = inOrder(game, departure);
+        order.verify(game).forfeit(hunter);
+        order.verify(game).forget(hunter);
+        order.verify(departure).removed(hunterRole);
+        order.verify(departure).removed(eliminated);
         verify(game, never()).forfeit(runner);
         assertSame(viewer, participants.get(external));
         var rejoined = new PlayerSnapshot(runner, "runner", ParticipantRole.SPECTATOR, null);

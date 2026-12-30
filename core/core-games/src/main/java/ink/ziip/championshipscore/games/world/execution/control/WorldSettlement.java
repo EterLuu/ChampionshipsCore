@@ -14,8 +14,12 @@ import ink.ziip.championshipscore.protocol.MatchStateMachine;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public final class WorldSettlement {
+    private static final Logger LOGGER = Logger.getLogger(RemoteWorldMatch.class.getName());
+
     private final RemoteWorldMatch owner;
     private final RuntimePlugin plugin;
     private final MatchManifest manifest;
@@ -103,18 +107,21 @@ public final class WorldSettlement {
     }
 
     private boolean finishOnGlobal(boolean accepted, Throwable failure) {
-        synchronized (owner) {
-            if (owner.state() != MatchState.SETTLING) return false;
-            lifecycle.transitionTo(accepted ? MatchState.FINISHED : MatchState.ABORTED);
-            closeSpectators.run();
-        }
         try {
+            synchronized (owner) {
+                if (owner.state() != MatchState.SETTLING) return false;
+                lifecycle.transitionTo(accepted ? MatchState.FINISHED : MatchState.ABORTED);
+            }
+            try {
+                closeSpectators.run();
+            } catch (RuntimeException ex) {
+                LOGGER.log(Level.WARNING, "Spectator cleanup failed for " + manifest.matchId(), ex);
+            }
             if (!accepted) {
-                java.util.logging.Logger.getLogger(RemoteWorldMatch.class.getName())
-                        .log(
-                                java.util.logging.Level.SEVERE,
-                                "World settlement rejected for " + manifest.matchId(),
-                                failure);
+                LOGGER.log(
+                        Level.SEVERE,
+                        "World settlement rejected for " + manifest.matchId(),
+                        failure);
                 return true;
             }
             if (scoring != null) scoring.recordDailyWinner();

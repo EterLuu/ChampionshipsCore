@@ -40,7 +40,7 @@ public final class DailyMineHuntPreferences {
     }
 
     public boolean choose(UUID id, MineHuntPreference preference) {
-        return seconds > 0 && choices.replace(id, preference) != null;
+        return preference != null && seconds > 0 && choices.replace(id, preference) != null;
     }
 
     Set<UUID> leave(UUID id) {

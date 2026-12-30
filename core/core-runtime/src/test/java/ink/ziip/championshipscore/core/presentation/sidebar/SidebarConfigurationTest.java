@@ -173,6 +173,17 @@ class SidebarConfigurationTest {
         SidebarConfiguration configuration =
                 SidebarConfiguration.load(new File(requireResource().toURI()));
 
+        var mineHunt = configuration.game(GameTypeEnum.MineHunt).base();
+        assertTrue(mineHunt.lines().stream().anyMatch(line -> line.contains("{viewer.team}")));
+        assertTrue(mineHunt.lines().stream().noneMatch(line -> line.contains("{game.score-line}")));
+        assertFalse(mineHunt.spectatorLines().isEmpty());
+        assertTrue(
+                mineHunt.spectatorLines().stream()
+                        .noneMatch(
+                                line ->
+                                        line.contains("{viewer.team}")
+                                                || line.contains("{game.score-line}")));
+
         var riptide = configuration.game(GameTypeEnum.RiptideRush).base().lines();
         assertTrue(riptide.stream().anyMatch(line -> line.contains("{riptide.progress}")));
         assertTrue(riptide.stream().anyMatch(line -> line.contains("{riptide.alive}")));

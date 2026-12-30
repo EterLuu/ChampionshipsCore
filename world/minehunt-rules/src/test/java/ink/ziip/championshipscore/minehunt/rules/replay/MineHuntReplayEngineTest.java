@@ -6,6 +6,7 @@ import static ink.ziip.championshipscore.minehunt.rules.replay.MineHuntSettlemen
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.minehunt.rules.MineHuntRole;
+import ink.ziip.championshipscore.minehunt.rules.replay.MineHuntSettlement.Stats;
 
 import org.junit.jupiter.api.Test;
 
@@ -50,6 +51,27 @@ class MineHuntReplayEngineTest {
         assertEquals(0, result.dragonSlainMillis());
         assertTrue(match.dragonSlain(601).isEmpty());
         assertEquals(result, match.settlement().orElseThrow());
+    }
+
+    @Test
+    void finalRunnerCannotHaveBeenKilledByAHunterWhoForfeited() {
+        var stats =
+                Map.of(
+                        a, new Stats(MineHuntRole.RUNNER, 0, 0, HUNTER, c),
+                        c, new Stats(MineHuntRole.HUNTER, 1, 0, FORFEIT, null),
+                        d, new Stats(MineHuntRole.HUNTER, 0, 0, NONE, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MineHuntSettlement(MineHuntRole.HUNTER, RUNNERS_ELIMINATED, 500, stats));
+    }
+
+    @Test
+    void earlierKillRemainsValidWhenHunterLeavesBeforeLastRunnerDies() {
+        match.death(a, c, 100);
+        match.forfeit(c, 200);
+        var result = match.death(b, null, 300).orElseThrow();
+        assertEquals(RUNNERS_ELIMINATED, result.reason());
+        assertEquals(c, result.stats().get(a).eliminatedBy());
     }
 
     @Test

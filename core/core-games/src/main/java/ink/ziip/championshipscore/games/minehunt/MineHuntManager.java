@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.games.minehunt.execution.*;
 import ink.ziip.championshipscore.games.minehunt.runtime.MineHuntSlot;
 import ink.ziip.championshipscore.platform.bukkit.world.ManagedWorldService;
 import ink.ziip.championshipscore.platform.bukkit.world.ManagedWorldSlot;
+import ink.ziip.championshipscore.platform.bukkit.world.WorldTriad;
 import ink.ziip.championshipscore.protocol.GameType;
 import ink.ziip.championshipscore.spi.game.*;
 import ink.ziip.championshipscore.spi.game.world.*;
@@ -77,12 +78,32 @@ public final class MineHuntManager extends ArenaSlotManager<MineHuntConfig, Mine
 
     private static void configure(World world) {
         world.setDifficulty(Difficulty.NORMAL);
-        world.setPVP(true);
         world.setGameRule(GameRules.KEEP_INVENTORY, false);
         world.setGameRule(GameRules.SHOW_ADVANCEMENT_MESSAGES, false);
         world.setGameRule(GameRules.SHOW_DEATH_MESSAGES, false);
         world.setGameRule(GameRules.LOCATOR_BAR, false);
         world.setGameRule(GameRules.SPECTATORS_GENERATE_CHUNKS, false);
+        applyPhase(world, false);
+    }
+
+    public static void applyPhase(WorldTriad triad, boolean running) {
+        for (World world : triad.worlds()) applyPhase(world, running);
+        if (running) {
+            var overworld = triad.overworld();
+            overworld.setTime(0);
+            overworld.setStorm(false);
+            overworld.setThundering(false);
+        }
+    }
+
+    private static void applyPhase(World world, boolean running) {
+        world.setGameRule(GameRules.ADVANCE_TIME, running);
+        world.setGameRule(GameRules.ADVANCE_WEATHER, running);
+        world.setGameRule(GameRules.SPAWN_MOBS, running);
+        world.setGameRule(GameRules.SPAWN_MONSTERS, running);
+        world.setGameRule(GameRules.SPAWNER_BLOCKS_WORK, running);
+        world.setGameRule(GameRules.RANDOM_TICK_SPEED, running ? 3 : 0);
+        world.setPVP(running);
     }
 
     @Override

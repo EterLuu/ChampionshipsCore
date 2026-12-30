@@ -39,7 +39,7 @@ public final class MineHuntWorkerRuntime implements WorkerGameRuntime, MineHuntM
     private WorkerMatchSession session;
     private volatile MineHuntMatch match;
 
-    private WorkerRespawnFallback returns;
+    private volatile WorkerRespawnFallback returns;
     private final MineHuntManifestPayload payload;
 
     public MineHuntWorkerRuntime(MatchManifest manifest) {
@@ -201,6 +201,11 @@ public final class MineHuntWorkerRuntime implements WorkerGameRuntime, MineHuntM
 
     public void death(UUID id) {
         if (returns != null) returns.death(id);
+    }
+
+    @Override
+    public void forget(UUID id) {
+        if (returns != null) returns.forget(id);
     }
 
     public void ready(Player player, PlayerSnapshot role) {

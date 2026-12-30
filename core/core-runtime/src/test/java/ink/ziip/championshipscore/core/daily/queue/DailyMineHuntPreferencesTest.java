@@ -48,6 +48,16 @@ class DailyMineHuntPreferencesTest {
     }
 
     @Test
+    void nullChoicePreservesPreviousPreference() {
+        group(a);
+        group(b);
+        var window = new DailyMineHuntPreferences(queue.select(8), rules, 3, 15);
+        assertTrue(window.choose(a, RUNNER));
+        assertFalse(window.choose(a, null));
+        assertEquals(RUNNER, window.preference(a));
+    }
+
+    @Test
     void customRatioKeepsWholePartiesWhenPossible() {
         group(a, b);
         group(c);

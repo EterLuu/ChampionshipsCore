@@ -3,12 +3,14 @@ package ink.ziip.championshipscore.games.minehunt.runtime;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.session.*;
+import ink.ziip.championshipscore.games.minehunt.MineHuntManager;
 import ink.ziip.championshipscore.games.minehunt.config.MineHuntConfig;
 import ink.ziip.championshipscore.games.minehunt.execution.MineHuntManifestFactory;
 import ink.ziip.championshipscore.minehunt.rules.MineHuntRole;
 import ink.ziip.championshipscore.minehunt.rules.replay.MineHuntSettlement;
 import ink.ziip.championshipscore.platform.bukkit.minehunt.MineHuntMatch;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
+import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.WorldTriad;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 
@@ -19,12 +21,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 public final class MineHuntSession extends MultiTeamMatchSession<MineHuntConfig>
         implements MineHuntMatch.Host, MineHuntResult {
     private final WorldTriad generation;
     private final MineHuntMatch match;
-    private final Map<UUID, Location> logout = new HashMap<>();
+    private final Map<UUID, Location> logout = new ConcurrentHashMap<>();
     private Runnable closePassage = () -> {};
     private MineHuntSettlement result;
 
@@ -42,6 +46,7 @@ public final class MineHuntSession extends MultiTeamMatchSession<MineHuntConfig>
 
     @Override
     public void prepareBout(int index) {
+        MineHuntManager.applyPhase(generation, false);
         recovery.resetParticipants();
         match.prepare()
                 .toCompletableFuture()
@@ -63,6 +68,7 @@ public final class MineHuntSession extends MultiTeamMatchSession<MineHuntConfig>
     @Override
     protected void onProgress(int index) {
         closePassage = config.worlds().openPortals(generation, match);
+        MineHuntManager.applyPhase(generation, true);
         match.start();
     }
 
@@ -92,14 +98,28 @@ public final class MineHuntSession extends MultiTeamMatchSession<MineHuntConfig>
     public void settled(MineHuntSettlement settlement) {
         if (!current() || result != null) return;
         result = settlement;
-        closePassage.run();
-        broadcast(
-                ink.ziip.championshipscore.platform.bukkit.text.LegacyText.component(
-                        MessageConfig.codeText(
-                                settlement.winner() == MineHuntRole.RUNNER
-                                        ? "games.MineHunt.runner-win"
-                                        : "games.MineHunt.hunter-win")));
-        settle();
+        closePortals();
+        try {
+            String key =
+                    settlement.winner() == MineHuntRole.RUNNER
+                            ? "games.MineHunt.runner-win"
+                            : "games.MineHunt.hunter-win";
+            broadcast(LegacyText.component(MessageConfig.codeText(key)));
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "MineHunt result broadcast failed", failure);
+        } finally {
+            settle();
+        }
+    }
+
+    private void closePortals() {
+        Runnable closer = closePassage;
+        closePassage = () -> {};
+        try {
+            closer.run();
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "MineHunt portal cleanup failed", failure);
+        }
     }
 
     public MineHuntSettlement settlement() {
@@ -147,10 +167,19 @@ public final class MineHuntSession extends MultiTeamMatchSession<MineHuntConfig>
             eliminated(id);
             return;
         }
-        var location = logout.remove(id);
-        if (location == null || !generation.contains(location.getWorld()))
-            location = match.spawn(id);
-        if (location != null && participant(id)) player.teleportAsync(location);
+        if (!participant(id)) return;
+        var saved = logout.get(id);
+        if (saved != null && generation.contains(saved.getWorld())) {
+            player.teleportAsync(saved)
+                    .thenAccept(
+                            ok -> {
+                                if (Boolean.TRUE.equals(ok)) logout.remove(id, saved);
+                            });
+            return;
+        }
+        if (saved != null) logout.remove(id, saved);
+        var spawn = match.spawn(id);
+        if (spawn != null) player.teleportAsync(spawn);
     }
 
     @Override
@@ -164,8 +193,17 @@ public final class MineHuntSession extends MultiTeamMatchSession<MineHuntConfig>
 
     @Override
     protected void onClose() {
-        closePassage.run();
-        match.close();
+        closePortals();
+        try {
+            match.close();
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "MineHunt match cleanup failed", failure);
+        }
+        try {
+            MineHuntManager.applyPhase(generation, false);
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "MineHunt world freeze failed", failure);
+        }
         logout.clear();
         if (plugin.isEnabled() && config.triad() == generation)
             config.worlds()
@@ -174,10 +212,7 @@ public final class MineHuntSession extends MultiTeamMatchSession<MineHuntConfig>
                             (v, error) -> {
                                 if (error != null)
                                     plugin.getLogger()
-                                            .log(
-                                                    java.util.logging.Level.SEVERE,
-                                                    "MineHunt generation failed",
-                                                    error);
+                                            .log(Level.SEVERE, "MineHunt generation failed", error);
                             });
     }
 }

@@ -2,7 +2,9 @@ package ink.ziip.championshipscore.platform.bukkit.minehunt.tracking;
 
 import ink.ziip.championshipscore.minehunt.rules.tracking.CompassVectorQuantizer;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 import ink.ziip.championshipscore.protocol.minehunt.MineHuntManifestPayload;
+import ink.ziip.championshipscore.shared.presentation.ThemePalette;
 
 import net.kyori.adventure.text.Component;
 
@@ -23,12 +25,22 @@ public final class MineHuntCompassSupport {
     private final Map<UUID, UUID> selected = new ConcurrentHashMap<>();
     private final RunnerPositionTracker tracker;
     private final MineHuntManifestPayload rules;
+    private final RichMessageFormat format;
 
     public MineHuntCompassSupport(
             Plugin plugin, RunnerPositionTracker tracker, MineHuntManifestPayload rules) {
         marker = new NamespacedKey(plugin, "minehunt_compass");
         this.tracker = tracker;
         this.rules = rules;
+        var palette = ThemePalette.from(rules.messages());
+        format =
+                palette.equals(ThemePalette.DEFAULT)
+                        ? RichMessageFormat.active()
+                        : new RichMessageFormat(palette);
+    }
+
+    public RichMessageFormat format() {
+        return format;
     }
 
     public boolean bound(ItemStack item) {
@@ -72,8 +84,13 @@ public final class MineHuntCompassSupport {
     }
 
     private Component text(String key, String fallback) {
+        return text(key, fallback, Map.of());
+    }
+
+    private Component text(String key, String fallback, Map<String, ?> fields) {
         return ComponentTemplates.render(
-                rules.messages().getOrDefault("minehunt." + key, fallback), Map.of());
+                format.parse(rules.messages().getOrDefault("minehunt." + key, fallback)),
+                ComponentTemplates.arguments(fields));
     }
 
     static UUID select(List<UUID> runners, UUID previous, boolean cycle) {
@@ -82,16 +99,32 @@ public final class MineHuntCompassSupport {
         return runners.get(index < 0 ? 0 : (index + (cycle ? 1 : 0)) % runners.size());
     }
 
+    RunnerPositionTracker.Target resolve(UUID id, Set<UUID> runners, String world, boolean cycle) {
+        var sorted = runners.stream().sorted().toList();
+        var target = select(sorted, selected.get(id), cycle);
+        if (target == null) return null;
+        var result = tracker.resolve(target, world);
+        if (!cycle && (result == null || result.position() == null)) {
+            for (var runner : sorted) {
+                if (runner.equals(target)) continue;
+                var alternative = tracker.resolve(runner, world);
+                if (alternative == null || alternative.position() == null) continue;
+                target = runner;
+                result = alternative;
+                break;
+            }
+        }
+        selected.put(id, target);
+        return result;
+    }
+
     public void update(Player hunter, Set<UUID> runners, boolean cycle) {
         if (bound(hunter.getItemOnCursor())) return;
         int slot = ensure(hunter);
         var item = hunter.getInventory().getItem(slot);
         if (item == null || !(item.getItemMeta() instanceof CompassMeta meta)) return;
-        UUID id = hunter.getUniqueId();
-        var target = select(runners.stream().sorted().toList(), selected.get(id), cycle);
-        if (target != null) selected.put(id, target);
         var here = hunter.getLocation();
-        var result = target == null ? null : tracker.resolve(target, here.getWorld().getName());
+        var result = resolve(hunter.getUniqueId(), runners, here.getWorld().getName(), cycle);
         boolean held = cycle || hunter.getInventory().getHeldItemSlot() == slot || slot == 40;
         if (result == null || result.position() == null) {
             meta.setLodestone(null);
@@ -111,21 +144,18 @@ public final class MineHuntCompassSupport {
                 var vertical = hint.vertical().name().toLowerCase(Locale.ROOT);
                 var source = result.source().name().toLowerCase(Locale.ROOT);
                 hunter.sendActionBar(
-                        ComponentTemplates.render(
-                                rules.messages()
-                                        .getOrDefault(
-                                                "minehunt.compass",
-                                                "<gold>%runner%</gold> %source% %tier% %vertical%"),
-                                ComponentTemplates.arguments(
-                                        Map.of(
-                                                "runner",
-                                                at.name(),
-                                                "tier",
-                                                text("tier." + tier, tier.replace('_', ' ')),
-                                                "vertical",
-                                                text("vertical." + vertical, vertical),
-                                                "source",
-                                                text(source, source)))));
+                        text(
+                                "compass",
+                                "<gold>%runner%</gold> %source% %tier% %vertical%",
+                                Map.of(
+                                        "runner",
+                                        at.name(),
+                                        "tier",
+                                        text("tier." + tier, tier.replace('_', ' ')),
+                                        "vertical",
+                                        text("vertical." + vertical, vertical),
+                                        "source",
+                                        text(source, source))));
             }
         }
         meta.setLodestoneTracked(false);
@@ -133,17 +163,20 @@ public final class MineHuntCompassSupport {
         hunter.getInventory().setItem(slot, item);
     }
 
+    private boolean belongsTo(ItemStack item, String owner) {
+        return bound(item)
+                && owner.equals(
+                        item.getItemMeta()
+                                .getPersistentDataContainer()
+                                .get(marker, PersistentDataType.STRING));
+    }
+
     public void remove(Player player) {
+        var owner = session + ":" + player.getUniqueId();
         var inv = player.getInventory();
         for (int i = 0; i < inv.getSize(); i++) {
-            var item = inv.getItem(i);
-            if (bound(item)
-                    && (session + ":" + player.getUniqueId())
-                            .equals(
-                                    item.getItemMeta()
-                                            .getPersistentDataContainer()
-                                            .get(marker, PersistentDataType.STRING)))
-                inv.setItem(i, null);
+            if (belongsTo(inv.getItem(i), owner)) inv.setItem(i, null);
         }
+        if (belongsTo(player.getItemOnCursor(), owner)) player.setItemOnCursor(null);
     }
 }

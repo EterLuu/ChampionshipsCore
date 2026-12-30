@@ -69,6 +69,7 @@ public record MineHuntSettlement(
         Objects.requireNonNull(reason);
         stats = Map.copyOf(stats);
         int runners = 0, hunters = 0;
+        boolean possibleLastRunner = false;
         var credited = new HashMap<UUID, Integer>();
         for (var s : stats.values()) {
             if (s.elimination == Elimination.NONE) {
@@ -80,6 +81,10 @@ public record MineHuntSettlement(
                 if (killer == null || killer.role != MineHuntRole.HUNTER)
                     throw new IllegalArgumentException("Invalid elimination credit");
                 credited.merge(s.eliminatedBy, 1, Integer::sum);
+                // A final kill ends the match before its hunter could leave.
+                if (killer.elimination == Elimination.NONE) possibleLastRunner = true;
+            } else if (s.role == MineHuntRole.RUNNER && s.elimination != Elimination.NONE) {
+                possibleLastRunner = true;
             }
         }
         for (var entry : stats.entrySet())
@@ -91,7 +96,10 @@ public record MineHuntSettlement(
                     case DRAGON_SLAIN ->
                             runners > 0 && hunters > 0 && winner == MineHuntRole.RUNNER;
                     case RUNNERS_ELIMINATED ->
-                            runners == 0 && hunters > 0 && winner == MineHuntRole.HUNTER;
+                            runners == 0
+                                    && hunters > 0
+                                    && winner == MineHuntRole.HUNTER
+                                    && possibleLastRunner;
                     case HUNTERS_FORFEITED ->
                             runners > 0 && hunters == 0 && winner == MineHuntRole.RUNNER;
                 }) throw new IllegalArgumentException("Invalid MineHunt outcome");

@@ -149,8 +149,14 @@ public final class MineHuntEvents implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void dragon(EntityDeathEvent event) {
-        if (event.getEntity() instanceof EnderDragon
-                && event.getEntity().getWorld() == match.worlds().end()) match.dragon();
+        if (!(event.getEntity() instanceof EnderDragon dragon)
+                || dragon.getWorld() != match.worlds().end()) return;
+        var battle = dragon.getDragonBattle();
+        var active = battle == null ? null : battle.getEnderDragon();
+        if (active == null
+                || active == dragon
+                || Bukkit.isOwnedByCurrentRegion(active)
+                        && active.getUniqueId().equals(dragon.getUniqueId())) match.dragon();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -220,14 +226,16 @@ public final class MineHuntEvents implements Listener {
             return;
         }
         var block = event.getClickedBlock();
-        if (block != null && block.getType() == Material.ENDER_CHEST) {
+        if (block != null
+                && Bukkit.isOwnedByCurrentRegion(block.getLocation())
+                && block.getType() == Material.ENDER_CHEST) {
             boolean allowed = event.useInteractedBlock() != Event.Result.DENY;
             event.setCancelled(true);
-            if (allowed) virtualChest(p);
+            if (allowed && !block.getRelative(0, 1, 0).getType().isOccluding()) virtualChest(p);
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void chest(InventoryOpenEvent event) {
         if (!(event.getPlayer() instanceof Player p) || !match.audience(p.getUniqueId())) return;
         if (event.getInventory().getHolder() instanceof MineHuntChest chest) {
@@ -273,6 +281,10 @@ public final class MineHuntEvents implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void click(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player p) || !participant(p)) return;
+        if (match.restricted(p)) {
+            event.setCancelled(true);
+            return;
+        }
         var top = event.getView().getTopInventory();
         int slot = event.getHotbarButton();
         boolean involved =
@@ -281,14 +293,18 @@ public final class MineHuntEvents implements Listener {
                         || slot >= 0 && match.boundCompass(p.getInventory().getItem(slot))
                         || event.getClick() == ClickType.SWAP_OFFHAND
                                 && match.boundCompass(p.getInventory().getItemInOffHand());
-        if (held(p)
-                || top.getHolder() instanceof MineHuntChest && !match.playing(p)
-                || involved
-                        && !allowedMove(
+        if (involved
+                && (isBundle(event.getCurrentItem())
+                        || isBundle(event.getCursor())
+                        || !allowedMove(
                                 top.getType() == InventoryType.CRAFTING,
                                 top.getSize(),
                                 event.getRawSlot(),
-                                event.getAction())) event.setCancelled(true);
+                                event.getAction()))) event.setCancelled(true);
+    }
+
+    static boolean isBundle(ItemStack item) {
+        return item != null && item.getType().name().endsWith("BUNDLE");
     }
 
     // In the survival view slots 0..4 craft, 5..8 equip armour and 45 is the offhand.
@@ -318,23 +334,25 @@ public final class MineHuntEvents implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void drag(InventoryDragEvent event) {
         if (!(event.getWhoClicked() instanceof Player p) || !participant(p)) return;
+        if (match.restricted(p)) {
+            event.setCancelled(true);
+            return;
+        }
         var top = event.getView().getTopInventory();
-        if (held(p)
-                || top.getHolder() instanceof MineHuntChest && !match.playing(p)
-                || match.boundCompass(event.getOldCursor())
-                        && event.getRawSlots().stream()
-                                .anyMatch(
-                                        raw ->
-                                                !personalSlot(
-                                                        top.getType() == InventoryType.CRAFTING,
-                                                        top.getSize(),
-                                                        raw))) event.setCancelled(true);
+        if (match.boundCompass(event.getOldCursor())
+                && event.getRawSlots().stream()
+                        .anyMatch(
+                                raw ->
+                                        !personalSlot(
+                                                top.getType() == InventoryType.CRAFTING,
+                                                top.getSize(),
+                                                raw))) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void drop(PlayerDropItemEvent event) {
         if (participant(event.getPlayer())
-                && (held(event.getPlayer())
+                && (match.restricted(event.getPlayer())
                         || match.boundCompass(event.getItemDrop().getItemStack())))
             event.setCancelled(true);
     }

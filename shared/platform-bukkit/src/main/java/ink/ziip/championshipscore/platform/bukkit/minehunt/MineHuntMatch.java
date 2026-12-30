@@ -9,6 +9,7 @@ import ink.ziip.championshipscore.platform.bukkit.minehunt.tracking.RunnerPositi
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
+import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
 import ink.ziip.championshipscore.platform.bukkit.world.WorldTriad;
 import ink.ziip.championshipscore.platform.bukkit.world.portal.PortalDepartureListener;
 import ink.ziip.championshipscore.protocol.minehunt.MineHuntManifestPayload;
@@ -50,16 +51,19 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
     private final MineHuntManifestPayload rules;
     private final PlatformScheduler scheduler;
     private final MineHuntCompassSupport compass;
+    private final RichMessageFormat format;
     private final Plugin plugin;
     private final Host host;
     private final MineHuntReplayEngine replay;
     private final MineHuntScatter scatter;
     private final RunnerPositionTracker tracker = new RunnerPositionTracker();
     private final MineHuntEvents events;
-    private final ConcurrentMap<UUID, Long> disconnected = new ConcurrentHashMap<>();
+    // Guarded by replay so a deadline and the competing observation form one transition.
+    private final Map<UUID, Long> disconnected = new HashMap<>();
     private final Set<UUID> eliminatedPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> released = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean stronghold = new AtomicBoolean();
+    private final AtomicBoolean stopped = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
     private ScheduledTask clock;
     private volatile long started;
@@ -93,6 +97,7 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
                         rules,
                         id -> current() && host.participant(id) && alive(id));
         compass = new MineHuntCompassSupport(plugin, tracker, rules);
+        format = compass.format();
         events = new MineHuntEvents(this, scheduler);
     }
 
@@ -157,6 +162,7 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
     }
 
     public Optional<MineHuntSettlement> stopDecision() {
+        stopped.set(true);
         return replay.stop();
     }
 
@@ -173,7 +179,7 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
     }
 
     public boolean running() {
-        return started != 0 && current() && replay.settlement().isEmpty();
+        return started != 0 && !stopped.get() && current() && replay.settlement().isEmpty();
     }
 
     public boolean audience(UUID id) {
@@ -216,20 +222,29 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
             tracker.depart(p.getUniqueId(), RunnerPositionSnapshot.of(from, p.getName()));
     }
 
+    private void drainExpired(long now) {
+        assert Thread.holdsLock(replay);
+        if (disconnected.isEmpty()) return;
+        var expired =
+                disconnected.entrySet().stream()
+                        .filter(entry -> now - entry.getValue() >= 0)
+                        .sorted(
+                                Map.Entry.<UUID, Long>comparingByValue()
+                                        .thenComparing(Map.Entry.comparingByKey()))
+                        .map(Map.Entry::getKey)
+                        .toList();
+        for (var id : expired) {
+            disconnected.remove(id);
+            expire(id);
+        }
+    }
+
     private void pulse() {
         if (!running()) return;
-        long now = System.nanoTime();
-        if (!disconnected.isEmpty())
-            disconnected.entrySet().stream()
-                    .filter(entry -> now - entry.getValue() >= 0)
-                    .sorted(
-                            Map.Entry.<UUID, Long>comparingByValue()
-                                    .thenComparing(Map.Entry.comparingByKey()))
-                    .forEach(
-                            entry -> {
-                                if (disconnected.remove(entry.getKey(), entry.getValue()))
-                                    expire(entry.getKey());
-                            });
+        synchronized (replay) {
+            drainExpired(System.nanoTime());
+            if (replay.settlement().isPresent()) return;
+        }
         long frame = tick++;
         boolean compassDue = frame % rules.settings().compassIntervalTicks() == 0;
         boolean second = frame % 20 == 0;
@@ -296,7 +311,7 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
 
     private Component text(String key, String fallback, Map<String, ?> fields) {
         return ComponentTemplates.render(
-                rules.messages().getOrDefault("minehunt." + key, fallback),
+                format.parse(rules.messages().getOrDefault("minehunt." + key, fallback)),
                 ComponentTemplates.arguments(fields));
     }
 
@@ -328,17 +343,23 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
     public void disconnected(UUID id) {
         if (!current() || !alive(id)) return;
         tracker.offline(id);
-        disconnected.putIfAbsent(
-                id,
-                System.nanoTime()
-                        + TimeUnit.SECONDS.toNanos(rules.settings().disconnectGraceSeconds()));
+        if (!running()) return;
+        synchronized (replay) {
+            if (!alive(id) || stopped.get() || replay.settlement().isPresent()) return;
+            disconnected.putIfAbsent(
+                    id,
+                    System.nanoTime()
+                            + TimeUnit.SECONDS.toNanos(rules.settings().disconnectGraceSeconds()));
+        }
     }
 
     public void reconnected(Player p) {
         var id = p.getUniqueId();
         if (!current()) return;
-        Long deadline = disconnected.remove(id);
-        if (deadline != null && System.nanoTime() - deadline >= 0) expire(id);
+        synchronized (replay) {
+            drainExpired(System.nanoTime());
+            disconnected.remove(id);
+        }
         if (audience(id) && (rules.runners().contains(id) || rules.hunters().contains(id))) {
             respawnIfDead(p);
             scheduler.runEntity(
@@ -360,19 +381,31 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
     }
 
     public void death(UUID victim, UUID killer) {
-        if (running()) observe(victim, replay.death(victim, killer, elapsedMillis()));
+        if (!running()) return;
+        synchronized (replay) {
+            drainExpired(System.nanoTime());
+            observe(victim, replay.death(victim, killer, elapsedMillis()));
+        }
     }
 
     private void expire(UUID id) {
-        if (running() && alive(id)) observe(id, replay.disconnectTimeout(id, elapsedMillis()));
+        if (alive(id)) observe(id, replay.disconnectTimeout(id, elapsedMillis()));
     }
 
     public void forfeit(UUID id) {
-        if (running() && alive(id)) observe(id, replay.forfeit(id, elapsedMillis()));
+        if (!running()) return;
+        synchronized (replay) {
+            drainExpired(System.nanoTime());
+            if (alive(id)) observe(id, replay.forfeit(id, elapsedMillis()));
+        }
     }
 
     public void dragon() {
-        if (running()) observe(null, replay.dragonSlain(elapsedMillis()));
+        if (!running()) return;
+        synchronized (replay) {
+            drainExpired(System.nanoTime());
+            observe(null, replay.dragonSlain(elapsedMillis()));
+        }
     }
 
     private void observe(UUID id, Optional<MineHuntSettlement> result) {
@@ -396,6 +429,8 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
+        stopped.set(true);
+        replay.stop();
         if (clock != null) clock.cancel();
         HandlerList.unregisterAll(events);
         events.clearChests(plugin, scheduler);
@@ -405,7 +440,10 @@ public final class MineHuntMatch implements AutoCloseable, PortalDepartureListen
                 scheduler.runEntity(
                         player,
                         () -> {
-                            if (plugin.getServer().getPlayer(id) == player) compass.remove(player);
+                            if (plugin.getServer().getPlayer(id) != player) return;
+                            if (!released.contains(id))
+                                player.removePotionEffect(PotionEffectType.BLINDNESS);
+                            compass.remove(player);
                         });
         }
     }

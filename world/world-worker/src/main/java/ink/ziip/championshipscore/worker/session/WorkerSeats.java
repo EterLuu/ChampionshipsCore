@@ -168,16 +168,18 @@ public final class WorkerSeats {
         var removed = withdraw(playerIds);
         if (removed.isEmpty()) return CompletableFuture.completedFuture(true);
 
-        removed.forEach(this::retirePlayer);
-        if (host.runtime().closedRoster()) {
-            if (host.state() == MatchState.RUNNING) {
-                for (var role : removed)
-                    if (role.role() == ParticipantRole.PLAYER) host.runtime().forfeit(role.uuid());
-                return CompletableFuture.completedFuture(true);
+        boolean closedRoster = host.runtime().closedRoster();
+        boolean forfeit = closedRoster && host.state() == MatchState.RUNNING;
+        if (forfeit) {
+            for (var role : removed) {
+                if (role.role() == ParticipantRole.PLAYER)
+                    host.cleanup(() -> host.runtime().forfeit(role.uuid()));
             }
-            if (!host.state().terminal())
-                return host.round().abort(host.manifest().slotId() + "-roster-withdrawn");
         }
+        for (var role : removed) host.cleanup(() -> retirePlayer(role));
+        if (forfeit) return CompletableFuture.completedFuture(true);
+        if (closedRoster && !host.state().terminal())
+            return host.round().abort(host.manifest().slotId() + "-roster-withdrawn");
         boolean empty;
         MatchState current;
         synchronized (host) {

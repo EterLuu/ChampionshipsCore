@@ -2333,8 +2333,8 @@ daily:
             minehunt-wins: { title: "<muted>总胜场" }
             minehunt-runner-wins: { title: "<muted>速通者胜场" }
             minehunt-hunter-wins: { title: "<muted>猎人胜场" }
-            minehunt-hunter-eliminations: { title: "<muted>猎人淘汰速通者" }
-            minehunt-runner-kills: { title: "<muted>速通者击杀猎人" }
+            minehunt-hunter-eliminations: { title: "<muted>猎人淘汰速通者次数" }
+            minehunt-runner-kills: { title: "<muted>速通者击杀猎人次数" }
             minehunt-fastest-dragon: { title: "<muted>最快屠龙用时" }
             minehunt-fastest-dragon-best1: { title: "<muted>最快屠龙用时" }
             minehunt-fastest-dragon-best2: { title: "<muted>第二快屠龙用时" }
@@ -2399,17 +2399,17 @@ games:
         slot: 11
         material: ENDER_EYE
         title: "<success>速通者"
-        lore: ["<muted>抢先出发，击败末影龙。", "<muted>尽量不拆散小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
+        lore: ["<muted>抢先出发击败末影龙，阵亡后转旁观。", "<muted>尽量满足偏好并保留小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
       random:
         slot: 13
         material: NETHER_STAR
         title: "<primary>随机"
-        lore: ["<muted>两个阵营都可以，不选也按随机分配。", "<muted>尽量不拆散小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
+        lore: ["<muted>两个阵营都可以，未选也按随机分配。", "<muted>尽量满足偏好并保留小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
       hunter:
         slot: 15
         material: COMPASS
         title: "<danger>猎人"
-        lore: ["<muted>用指南针追踪并淘汰速通者。", "<muted>尽量不拆散小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
+        lore: ["<muted>解冻后用指南针追踪，可反复重生。", "<muted>尽量满足偏好并保留小队，名额有限。", "%state%", "<accent>剩余 %seconds% 秒"]
   Bingo:
     hotbar:
       spectator:

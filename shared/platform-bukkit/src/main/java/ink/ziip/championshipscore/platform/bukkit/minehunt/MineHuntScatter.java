@@ -28,6 +28,8 @@ public final class MineHuntScatter {
     private final Map<UUID, Location> spawns = new ConcurrentHashMap<>();
     private final Set<UUID> placed = ConcurrentHashMap.newKeySet();
     private final Set<Point> occupied = new HashSet<>();
+    private final int centerX;
+    private final int centerZ;
     private final int limit;
     private volatile Location center;
 
@@ -38,7 +40,11 @@ public final class MineHuntScatter {
         this.world = world;
         this.rules = rules;
         this.active = active;
-        limit = (int) Math.floor(world.getWorldBorder().getSize() / 2) - 1;
+        var border = world.getWorldBorder();
+        var origin = border.getCenter();
+        centerX = origin == null ? 0 : origin.getBlockX();
+        centerZ = origin == null ? 0 : origin.getBlockZ();
+        limit = (int) Math.floor(border.getSize() / 2) - 1;
     }
 
     Location placedSpawn(UUID id) {
@@ -46,12 +52,42 @@ public final class MineHuntScatter {
     }
 
     Location spawn(UUID id) {
-        Location loc = rules.hunters().contains(id) ? center : spawns.get(id);
-        return loc == null ? null : loc.clone();
+        var individual = spawns.get(id);
+        if (!rules.hunters().contains(id)) return individual == null ? null : individual.clone();
+        var fallback = center;
+        if (fallback == null) return null;
+        if (!Bukkit.isOwnedByCurrentRegion(fallback)) return fallback.clone();
+        if (safeSpawn(fallback)) return fallback.clone();
+
+        var point = new Point(fallback.getBlockX(), fallback.getBlockZ());
+        var surface = surface(point, HeightMap.MOTION_BLOCKING, false);
+        if (surface != null) return surface;
+        if (individual != null
+                && Bukkit.isOwnedByCurrentRegion(individual)
+                && safeSpawn(individual)) return individual.clone();
+        return fallback.clone();
+    }
+
+    private boolean safeSpawn(Location location) {
+        int x = location.getBlockX(), z = location.getBlockZ();
+        return world.isChunkLoaded(x >> 4, z >> 4)
+                && safeGround(world.getBlockAt(x, location.getBlockY() - 1, z));
     }
 
     public static Point ring(
             RandomGenerator rng, MineHuntSettings s, int limit, int index, int count, int attempt) {
+        return ring(rng, s, 0, 0, limit, index, count, attempt);
+    }
+
+    static Point ring(
+            RandomGenerator rng,
+            MineHuntSettings s,
+            int originX,
+            int originZ,
+            int limit,
+            int index,
+            int count,
+            int attempt) {
         double angle = (index + rng.nextDouble()) * Math.TAU / count;
         // If the assigned sector is all ocean, try the rest of the same ring.
         if (attempt >= 12) angle = rng.nextDouble() * Math.TAU;
@@ -61,7 +97,7 @@ public final class MineHuntScatter {
                                 + rng.nextInt(-s.runnerRingJitter(), s.runnerRingJitter() + 1),
                         1,
                         limit);
-        return offset(0, 0, angle, distance);
+        return offset(originX, originZ, angle, distance);
     }
 
     static Point offset(int x, int z, double angle, double distance) {
@@ -73,9 +109,18 @@ public final class MineHuntScatter {
     private Point candidate(int index, int attempt) {
         var rng = ThreadLocalRandom.current();
         if (index < 0)
-            return offset(0, 0, rng.nextDouble() * Math.TAU, Math.min(limit, attempt * 4));
+            return offset(
+                    centerX, centerZ, rng.nextDouble() * Math.TAU, Math.min(limit, attempt * 4));
         if (index < rules.runners().size())
-            return ring(rng, rules.settings(), limit, index, rules.runners().size(), attempt);
+            return ring(
+                    rng,
+                    rules.settings(),
+                    center.getBlockX(),
+                    center.getBlockZ(),
+                    limit,
+                    index,
+                    rules.runners().size(),
+                    attempt);
         return offset(
                 center.getBlockX(),
                 center.getBlockZ(),
@@ -86,15 +131,17 @@ public final class MineHuntScatter {
 
     private CompletableFuture<Location> find(UUID id, int index, int attempt) {
         if (!active.test(id)) return CompletableFuture.failedFuture(new CancellationException());
+        if (index >= rules.runners().size()
+                && (rules.settings().hunterCenterScatterRadius() == 0 || attempt >= 48))
+            return CompletableFuture.completedFuture(center.clone());
         if (attempt >= 48) {
-            if (index >= rules.runners().size())
-                return CompletableFuture.completedFuture(center.clone());
             return CompletableFuture.failedFuture(
                     new IllegalStateException("No safe MineHunt spawn"));
         }
         var point = candidate(index, attempt);
-        if (Math.abs(point.x) > limit || Math.abs(point.z) > limit || occupied.contains(point))
-            return find(id, index, attempt + 1);
+        if (Math.abs(point.x - centerX) > limit
+                || Math.abs(point.z - centerZ) > limit
+                || occupied.contains(point)) return find(id, index, attempt + 1);
         var region = new Location(world, point.x, 0, point.z);
         return world.getChunkAtAsync(region)
                 .thenCompose(
@@ -114,38 +161,42 @@ public final class MineHuntScatter {
                 .thenCompose(
                         location -> {
                             if (location == null) return find(id, index, attempt + 1);
-                            if (index >= 0) occupied.add(point);
+                            occupied.add(point);
                             return CompletableFuture.completedFuture(location);
                         });
     }
 
     private Location surface(Point p, int attempt) {
+        var heightMap =
+                attempt < 32 ? HeightMap.MOTION_BLOCKING_NO_LEAVES : HeightMap.MOTION_BLOCKING;
+        return surface(p, heightMap, attempt >= 40);
+    }
+
+    private Location surface(Point p, HeightMap heightMap, boolean allowPlatform) {
         if (!world.isChunkLoaded(p.x >> 4, p.z >> 4)) return null;
-        int y =
-                world.getHighestBlockYAt(
-                        p.x,
-                        p.z,
-                        attempt < 32
-                                ? HeightMap.MOTION_BLOCKING_NO_LEAVES
-                                : HeightMap.MOTION_BLOCKING);
+        int y = world.getHighestBlockYAt(p.x, p.z, heightMap);
         if (y <= world.getMinHeight() || y + 2 >= world.getMaxHeight()) return null;
         Block ground = world.getBlockAt(p.x, y, p.z);
         // An all-ocean seed can cover the entire configured ring. Keep the assigned
         // radius and give the frozen player solid footing after exhausting dry sites.
-        if (attempt >= 40
+        if (allowPlatform
                 && ground.getType() == Material.WATER
                 && ground.getRelative(0, 1, 0).getType().isAir()
                 && ground.getRelative(0, 2, 0).getType().isAir()) {
             ground.setType(Material.STONE, false);
         }
+        return safeGround(ground) ? new Location(world, p.x + .5, y + 1.01, p.z + .5) : null;
+    }
+
+    private static boolean safeGround(Block ground) {
         if (!ground.getType().isSolid()
                 || ground.isLiquid()
                 || !ground.getRelative(0, 1, 0).getType().isAir()
-                || !ground.getRelative(0, 2, 0).getType().isAir()) return null;
+                || !ground.getRelative(0, 2, 0).getType().isAir()) return false;
         return switch (ground.getType()) {
             case MAGMA_BLOCK, CACTUS, CAMPFIRE, SOUL_CAMPFIRE, POWDER_SNOW, SWEET_BERRY_BUSH ->
-                    null;
-            default -> new Location(world, p.x + .5, y + 1.01, p.z + .5);
+                    false;
+            default -> true;
         };
     }
 

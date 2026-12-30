@@ -64,20 +64,21 @@ public final class DailyMineHuntMenu extends GuiMenu {
 
     /** Capture click targets once so configuration reloads cannot redirect a pending click. */
     static Map<Integer, MineHuntPreference> targets(int size) {
-        var defaults =
-                Map.of(
-                        11,
-                        MineHuntPreference.RUNNER,
-                        13,
-                        MineHuntPreference.RANDOM,
-                        15,
-                        MineHuntPreference.HUNTER);
+        var defaults = size >= 18 ? slots(11, 13, 15) : size >= 9 ? slots(2, 4, 6) : slots(0, 1, 2);
         var slots = new HashMap<Integer, MineHuntPreference>();
         for (var option : defaults.entrySet()) {
             int slot = GuiConfig.slot(path(option.getValue()) + ".slot", option.getKey());
-            if (slot >= size || slots.put(slot, option.getValue()) != null) return defaults;
+            if (slot < 0 || slot >= size || slots.put(slot, option.getValue()) != null)
+                return defaults;
         }
         return Map.copyOf(slots);
+    }
+
+    private static Map<Integer, MineHuntPreference> slots(int runner, int random, int hunter) {
+        return Map.of(
+                runner, MineHuntPreference.RUNNER,
+                random, MineHuntPreference.RANDOM,
+                hunter, MineHuntPreference.HUNTER);
     }
 
     private static String path(MineHuntPreference preference) {

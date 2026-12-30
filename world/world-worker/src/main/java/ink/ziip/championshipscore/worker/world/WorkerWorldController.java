@@ -21,6 +21,7 @@ import org.bukkit.plugin.Plugin;
 
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.logging.Level;
 
 /** A slot owns its three worlds independently of the other game. */
 public final class WorkerWorldController {
@@ -40,6 +41,7 @@ public final class WorkerWorldController {
 
     private Runnable closePortals = () -> {};
     private volatile boolean resetting;
+    private volatile boolean promotionFailed;
 
     public CompletionStage<Void> initialize(ManagedWorldService service, WorldBorderSpec spec) {
         var game = GameType.fromSlot(config.slotId());
@@ -57,14 +59,41 @@ public final class WorkerWorldController {
     }
 
     public boolean available() {
-        return slot != null && slot.active() != null && !resetting;
+        return slot != null && slot.active() != null && !resetting && !promotionFailed;
     }
 
     public CompletionStage<Void> promote() {
         resetting = true;
-        closePortals.run();
+        promotionFailed = false;
+        closePortals();
+        CompletionStage<Void> promotion;
+        try {
+            promotion = slot.promote();
+        } catch (RuntimeException failure) {
+            promotion = CompletableFuture.failedFuture(failure);
+        }
+        return promotion.whenComplete(
+                (ignored, error) -> {
+                    promotionFailed = error != null;
+                    resetting = false;
+                    if (error != null)
+                        plugin.getLogger()
+                                .log(
+                                        Level.SEVERE,
+                                        "World promotion failed for " + config.slotId(),
+                                        error);
+                });
+    }
+
+    private void closePortals() {
+        Runnable closer = closePortals;
         closePortals = () -> {};
-        return slot.promote().thenRun(() -> resetting = false);
+        try {
+            closer.run();
+        } catch (RuntimeException failure) {
+            plugin.getLogger()
+                    .log(Level.WARNING, "Portal cleanup failed for " + config.slotId(), failure);
+        }
     }
 
     public WorldTriad triad() {
@@ -102,9 +131,11 @@ public final class WorkerWorldController {
     }
 
     public void endMatch() {
-        closePortals.run();
-        closePortals = () -> {};
-        var worlds = configuredWorlds();
+        closePortals();
+        var worlds = loadedWorlds();
+        if (worlds.size() < 3)
+            plugin.getLogger()
+                    .warning("Only " + worlds.size() + " dimensions loaded for " + config.slotId());
         for (World world : worlds) apply(world, Phase.WAITING);
         BingoWorldRules.setPvp(worlds, true);
     }
@@ -125,18 +156,25 @@ public final class WorkerWorldController {
         return true;
     }
 
+    private List<World> loadedWorlds() {
+        var worlds = new ArrayList<World>(3);
+        for (String name : List.of(overworld(), nether(), end())) {
+            World world = plugin.getServer().getWorld(name);
+            if (world != null) worlds.add(world);
+        }
+        return worlds;
+    }
+
     private List<World> configuredWorlds() {
-        World overworld = plugin.getServer().getWorld(overworld());
-        World nether = plugin.getServer().getWorld(nether());
-        World end = plugin.getServer().getWorld(end());
-        if (overworld == null || nether == null || end == null) {
+        var worlds = loadedWorlds();
+        if (worlds.size() < 3) {
             plugin.getLogger()
                     .severe(
                             "Unable to change world phase: one or more dimensions are"
                                     + " unavailable");
             return List.of();
         }
-        return List.of(overworld, nether, end);
+        return worlds;
     }
 
     private void apply(World world, Phase phase) {
@@ -160,12 +198,7 @@ public final class WorkerWorldController {
     }
 
     public void setPvp(boolean enabled) {
-        BingoWorldRules.setPvp(
-                java.util.Arrays.asList(
-                        plugin.getServer().getWorld(overworld()),
-                        plugin.getServer().getWorld(nether()),
-                        plugin.getServer().getWorld(end())),
-                enabled);
+        BingoWorldRules.setPvp(loadedWorlds(), enabled);
     }
 
     public Location introductionLocation(MatchManifest manifest) {
