@@ -37,7 +37,8 @@ class RiptideRushScheduleManagerTest extends TemplateWorldFixture {
                         org.bukkit.World.Environment.NORMAL,
                         1,
                         -1,
-                        null);
+                        null,
+                        ACCEPT);
         var slot = new Slot(plugin, race);
         try (var match = MatchWorld.acquire(plugin, List.of(race), List.of(lesson))) {
             ready(match.ready().thenApply(v -> "ready"));

@@ -15,7 +15,7 @@ class RiptideIntroductionMessagesTest {
             assertFalse(RiptideIntroductionRun.text("stage." + key + ".name").isBlank());
             assertFalse(RiptideIntroductionRun.text("stage." + key + ".tip").isBlank());
         }
-        for (var arch : RiptideIntroductionBlueprint.SIGNS)
+        for (var arch : RiptideIntroductionLesson.SIGNS)
             assertFalse(RiptideIntroductionRun.text("zone." + arch.zone()).isBlank());
         String coach = RiptideIntroductionRun.text("coach", "A", 2, 7, "B");
         assertTrue(

@@ -41,8 +41,8 @@ dont-edit-this:
 1. **顺序升级与原子落盘**：`ConfigUpgrade` 在内存中按 `v` 到 `v+1` 顺序执行增量步骤，版本号缺失、非整数、低于基线或高于当前支持版本都会直接拒绝加载。每步成功才递增版本，整份通过后在同目录写临时文件再原子替换；失败保留原文件，重读无差异。升级必须完整保留管理员自定义值和密钥，严禁把真实凭据写进示例或日志，见 [配置参考](../03-operations/01-configuration-reference.md) 和 [展示资源与渲染契约](09-presentation-resources.md)。
 2. **结构化局部坐标**：资源路径与运行路径经 `PluginPaths` 分离，坐标一律经 `ConfiguredLocation` 与 `LocationConfig` 读写有序映射：点位为 `{x, y, z, yaw, pitch}`，向量为 `{x, y, z}`，坐标最多 4 位小数、角度最多 2 位。只有 `config.yml` 的 `lobby.location` 允许带 `world` 字段；严禁手写字符串坐标、依赖 Bukkit 自动序列化或另写解析器。玩家 PDC 返回点由 `LobbyReturnLocations` 独立管理。
 3. **模板零偏移原则**：21 项本地模板的草稿、教学点和已发布资产都严禁写入世界名或网格偏移。编辑沙盒保持零偏移，运行期才由 `BaseGameConfig.runtimeView` 绑定目标世界并平移一次 X 与 Z 坐标。Bingo 读取预设，速通猎人仅支持 DAILY，二者按代独立管理三维度世界。
-4. **已发布修订严格只读**：`templates/<game>/<map>/revisions/rev_<N>/` 整棵目录树不可变，严禁原地修改其中的 `map.yml`、`.mca`、`.schem`，也严禁通过硬链接反向回写。`current-revision` 原子指向同一版本的配置、世界与资产。任何内容改动都必须经 `TemplateEditorTarget` 的独立工作区完成（`/cc map edit`、`/cc map create <游戏> <地图> --clone <来源>` 或控制台专用 `/cc admin map-upgrade`）；世界区块版本升级走 `/cc map upgrade-world`，回退走 `/cc map rollback`。
-5. **以磁盘状态为发布依据**：发布前先锁定地图、核对占用与基准修订，完成生成与几何校验，并确认地形 region 和 `world/entities/*.mca` 已完整刷盘（或干净卸载），才允许调用 `MapTemplateStore.stageRevision()` 暂存新修订。验收时必须重新挂载独立副本核实关键方块、实体树和出生点：遇到缺块、写盘失败或租约过期立刻中止并保留旧指针。批量扩容逐图提交并核对 `DISK VERIFIED` 与新修订号；地图工作室的留场保存只做保存与快照，不等同于自动完成了卸载重挂复验，批量任务通过 `sealUpgrade` 自动重挂校验，见 [地图模板与世界虚拟化](05-world-templates-and-virtualization.md)。
+4. **已发布修订严格只读**：`templates/<game>/<map>/revisions/rev_<N>/` 整棵目录树不可变，严禁原地修改其中的 `map.yml`、`.mca`、`.schem`，也严禁通过硬链接反向回写。`current-revision` 原子指向同一版本的配置、世界与资产。改图操作见[地图编辑](../02-games/03-map-editing.md)。
+5. **以磁盘状态为发布依据**：发布前先锁定地图、核对占用与基准修订，完成生成与几何校验，并确认地形 region 和 `world/entities/*.mca` 已完整刷盘（或干净卸载），才允许调用 `MapTemplateStore.stageRevision()` 暂存新修订。验收时必须重新挂载独立副本核实关键方块、实体树和出生点：遇到缺块、写盘失败或租约过期立刻中止并保留旧指针。发布流程见 [地图模板与世界虚拟化](05-world-templates-and-virtualization.md)。
 
 ## 三、满编容量与几何验收
 
@@ -60,7 +60,7 @@ dont-edit-this:
 
 - **HotyCodyDusky**：配置了显式 `ceiling-offset` 时优先使用，否则取各盆出生点、道具点和陨石点的最大相对高度，正值向上取整加 16，无正值取 12。`HotyCodyDuskyPrepareFlow` 校验所有出生点满足 `spawn.y < origin.y + effectiveCeilingOffset`，配置 `safe-floor-offset` 时出生点还须严格高于安全层。`BasinMechanisms` 只复制持久白名单实体（`MARKER`、`BLOCK_DISPLAY`、`ITEM_DISPLAY`、`TEXT_DISPLAY`、`INTERACTION`）及其对应的 `elevator`、`elevator.*`、`trap.quicksand.*`、`item_spawner`、`meteor_spawner` 和 `furniture.lost_artifact` 机制树，每个实体生成新 UUID 并保留乘客层级，重复同步不能让实体翻倍。
 - **TGTTOS**：`StartCells` 在地图工作室校验每个起跑格下方具备实心支撑且脚与头两格净空，每分局洗牌并按 UUID 一人一格。正式地图按真实安全格数核定容量，不能依赖超额时的取模复用。
-- **SkyWars / SkyBlockle**：四人出生笼统一使用 `Material.GLASS`（脚下 3×3 底板、外圈 5×5 三格高围墙），完整落在 `clearGlassCage()` 的正负 5 清理范围内，笼下方保留 3×3 实心落地平台。半径 90 的标准图把可走外缘控制在 R 不超过 87。`SkyUpgrade` 专用目标只处理指定的空岛乱斗地图，空岛生存战按同等标准独立验收。
+- **SkyWars / SkyBlockle**：四人出生笼统一使用 `Material.GLASS`（脚下 3×3 底板、外圈 5×5 三格高围墙），完整落在 `clearGlassCage()` 的正负 5 清理范围内，笼下方保留 3×3 实心落地平台。半径 90 的标准图把可走外缘控制在 R 不超过 87。两项游戏按同一标准分别验收。
 
 ## 四、先传送后设模式
 
@@ -115,7 +115,7 @@ dont-edit-this:
 
 ## 七、正式 Bot 与运行预算
 
-- **正式 Bot 调度闭环**：正式纯 Bot 队伍在 cc-web 完成报名、分队和阵容确认。运行在 `bot` 的 `fleet-supervisor` 拉取确认名单，`cc-botctl` 负责查询、核对、休眠、唤醒与排空。局间满足条件时可将闲置队切换为 `HIBERNATED` 释放进程资源（必须保护参与决赛的队伍），赛后错峰断开并逐队停用临时凭据；严禁用测试租约或测试命令冒充正式报名。
+- **正式 Bot 调度闭环**：正式纯 Bot 队伍在 cc-web 完成报名、分队和阵容确认。运行在 Bot 主机上的 `fleet-supervisor` 拉取确认名单，`cc-botctl` 负责查询、核对、休眠、唤醒与排空。局间满足条件时可将闲置队切换为 `HIBERNATED` 释放进程资源（必须保护参与决赛的队伍），赛后错峰断开并逐队停用临时凭据；严禁用测试租约或测试命令冒充正式报名。
 - **20 Hz 确定性物理与发包自律**：协议客户端遵循 20 Hz 确定性物理，登录完成并确认服务端传送后才发移动包；双座载具只由驾驶者发控制包，换座立即重查；投票界面按窗口和 `window.revision` 去重，避免高频盲点。联调验收要求 `moved too quickly` 和载具控制重置均为 0。
 - **反作弊豁免边界**：`VulcanBotExemptionBridge` 和外部 CCAntiCheat 只信任服务端验证的正式 Bot 身份，绝不放宽普通玩家检测（旁观冲刺兼容项属于部署联调项，本仓库不包含对应桥接类）；可选反作弊插件缺失或钩子失败不能影响基础玩法。
 - **高频路径与内存护栏**：`VoteManager` 合并同一 tick 内的刷新请求，由 `VoteMenu` 定向重绘当前打开的窗口，防止 64 人投票退化成 O(N²) 背包重建。对接 Folia 的 Node 协议客户端用 `detachChunkBytes` 拆离大缓冲区切片，换世界与回厅时经 `WorkerChunkPool` 回收无引用块，防止多轮压测堆外内存泄漏；Folia JVM 侧独立核查区块票据和世界代次。
@@ -140,5 +140,5 @@ mvn test -Dsurefire.failIfNoSpecifiedTests=false -Dtest=GameTypeEnumTest,FormalE
 
 - [ ] **静态与契约齐全**：模块依赖方向、对外 ABI、配置所有权、迁移失败不落盘、热重载幂等、游戏展示目录、文档索引、三张机器校验表和受影响模块的 JUnit 测试全部通过；一次性脚本与脱敏验证材料放 `/tmp`，不入仓。
 - [ ] **构建与隔离回归**：代码发布前从仓库根目录跑 `mvn -B clean verify`（或按受影响模块用 `-pl ... -am package`），共享逻辑同步验证 Core 与 Worker。涉及发包、反射或 Folia 线程的改动，在对应版本的隔离 Paper/Folia 上跑完 [旁观验证](../05-validation/02-spectator-visibility-validation.md)、死亡同刻断线、隐身断线、旧连接迟到、跨轮和 64 席回归。纯文档或静态检查改动不打包、不投放、不重启。
-- [ ] **零在线前置核查**：生产更新前先关闭准入，排空正在进行的比赛、积分写队列和跨服世界交还。每次重启前分别检查 `paper` 与 `worker` 的 `list` 以及 `proxy` 的 `glist`，三者必须同时为 0，只要缺结果、在线非零或仍有在途状态就立刻中止。
-- [ ] **三服顺序投放与验收**：按 [三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级) 依次处理 `proxy`、`worker` 和 `paper` 中受影响的节点。代理直接替换 `proxy/plugins/` 下同名 AuthProxy；Folia 与 Paper 按各自已安装的精确文件名放进 `worker/plugins/update/` 和 `paper/plugins/update/`，严禁覆写运行 JAR、动无关待更新文件或在插件目录留备份 JAR。逐台核对代理监听、双槽就绪、数据库迁移和回程联通后再恢复准入。
+- [ ] **零在线前置核查**：生产更新前先关闭准入，排空正在进行的比赛、积分写队列和跨服世界交还。每次重启前分别检查主服与世界服的 `list` 以及代理服的 `glist`，三者必须同时为 0，只要缺结果、在线非零或仍有在途状态就立刻中止。
+- [ ] **三服顺序投放与验收**：按 [三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级) 依次处理代理服、世界服和主服中受影响的节点。代理直接替换 `plugins/` 下同名 AuthProxy；Folia 与 Paper 按各自已安装的精确文件名放进 `plugins/update/` 和 `plugins/update/`，严禁覆写运行 JAR、动无关待更新文件或在插件目录留备份 JAR。逐台核对代理监听、双槽就绪、数据库迁移和回程联通后再恢复准入。

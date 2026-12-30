@@ -1,17 +1,26 @@
 package ink.ziip.championshipscore.games.riptiderush.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.world.template.GridCellBinding;
+import ink.ziip.championshipscore.games.riptiderush.config.RiptideIntroductionConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideHitwCatalog;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideLevelType;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideColorFloorRun;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideDodgeRun;
 import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideIntroductionLesson.Stage;
 import ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
+import org.bukkit.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.*;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
 
 class RiptideIntroductionLessonTest {
     @Test
@@ -93,30 +102,44 @@ class RiptideIntroductionLessonTest {
     }
 
     @Test
-    void embeddedLessonSeparatesSpectatorBoundsFromRaceInSameWorld() throws Exception {
-        var world =
-                ink.ziip.championshipscore.support.TestObjects.proxy(
-                        org.bukkit.World.class, (p, m, a) -> "run_riptiderush_test");
-        var id =
-                ink.ziip.championshipscore.spi.world.MapTemplateId.system(
-                        ink.ziip.championshipscore.spi.game.GameTypeEnum.RiptideRush,
-                        "_introduction");
-        var location =
-                new ink.ziip.championshipscore.core.config.location.ConfiguredLocation(
-                        null, .5, 70, .5, 0, 0);
-        var cell =
-                new ink.ziip.championshipscore.core.world.template.GridCellBinding(
-                        id, 4096, -512, 1);
-        var start = RiptideIntroductionSession.projectedSpawn(world, location, cell);
-        var lesson = new RiptideIntroductionSession(null, null);
-        ink.ziip.championshipscore.support.TestObjects.set(
-                lesson, "geometry", RiptideIntroductionSession.lessonGeometry(start));
-        assertSame(world, lesson.spawn().getWorld());
-        assertEquals(4096.5, lesson.spawn().getX());
-        assertTrue(lesson.contains(lesson.spectatorSpawn()));
-        assertTrue(lesson.contains(lesson.spawn()));
-        assertFalse(
-                lesson.contains(RiptideIntroductionSession.projectedSpawn(world, location, null)));
-        assertFalse(lesson.contains(lesson.spawn().add(25, 0, 0)));
+    void embeddedLessonTranslatesInclusiveBoundsAndChunkTickets(@TempDir Path folder)
+            throws Exception {
+        var file =
+                Files.writeString(
+                        folder.resolve("map.yml"),
+                        """
+                        dont-edit-this: {version: 2}
+                        enabled: true
+                        spawn: {x: 0.5, y: 70, z: 0.5, yaw: 0, pitch: 0}
+                        bounds:
+                          min: {x: -16, y: 65, z: -8}
+                          max: {x: 15, y: 80, z: 159}
+                        """);
+        var world = mock(World.class);
+        when(world.getMinHeight()).thenReturn(-64);
+        when(world.getMaxHeight()).thenReturn(320);
+        when(world.getName()).thenReturn("run_riptiderush_test");
+        when(world.getChunkAtAsync(anyInt(), anyInt(), eq(true)))
+                .thenReturn(new CompletableFuture<>());
+        var plugin = mock(RuntimePlugin.class);
+        var cell = new GridCellBinding(MapTemplateId.RIPTIDE_INTRODUCTION, 4096, -512, 1);
+        var config = new RiptideIntroductionConfig(plugin, file, world);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getWorld(world.getName())).thenReturn(world);
+            try (var lesson = new RiptideIntroductionSession(plugin, config, world, cell)) {
+                assertEquals(4096.5, lesson.spawn().getX());
+                assertTrue(lesson.contains(lesson.spectatorSpawn()));
+                assertTrue(lesson.contains(new Location(world, 4080, 65, -520)));
+                assertTrue(lesson.contains(new Location(world, 4111.99, 80.99, -352.01)));
+                assertFalse(lesson.contains(new Location(world, 4112, 70, -512)));
+                assertFalse(lesson.contains(new Location(world, 4096, 81, -512)));
+                assertFalse(lesson.contains(new Location(world, 4096, 70, -352)));
+                assertFalse(lesson.contains(new Location(world, 0.5, 70, 0.5)));
+                assertFalse(lesson.contains(new Location(null, 4096, 70, -512)));
+                verify(world, times(22)).getChunkAtAsync(anyInt(), anyInt(), eq(true));
+                verify(world).getChunkAtAsync(255, -33, true);
+                verify(world).getChunkAtAsync(256, -23, true);
+            }
+        }
     }
 }

@@ -228,6 +228,16 @@ public final class TemplateRuntimeService {
         return new TemplateInstanceLease(first.id(), first.revision(), mount.name, arena);
     }
 
+    public boolean inUse(MapTemplateId id) {
+        return owned.values().stream()
+                .anyMatch(
+                        mount ->
+                                mount.cells.stream().anyMatch(cell -> cell.id().equals(id))
+                                        && (!mount.staged.isDone()
+                                                || registry.mounting(mount.name)
+                                                || registry.leased(mount.name)));
+    }
+
     /** Include in-flight and standby copies when pruning revision snapshots. */
     public Set<Integer> activeRevisions(MapTemplateId id) {
         Set<Integer> revisions = new HashSet<>();
@@ -285,14 +295,23 @@ public final class TemplateRuntimeService {
         if (newRevision <= 0
                 || store.readManifest(id).orElseThrow().currentRevision() != newRevision)
             throw new IllegalArgumentException("Revision is not current");
+        Runnable activate =
+                () -> {
+                    onApplied.run();
+                    try {
+                        store.pruneUnreferencedRevisions(id, activeRevisions(id));
+                    } catch (IOException failure) {
+                        logger.log(Level.WARNING, "Cannot prune revisions " + id, failure);
+                    }
+                };
         invalidateStandby(id);
         var mount = shared.get(id);
         if (mount == null || mount.first().revision() == newRevision) {
             if (mount != null) mount.pending = null;
-            onApplied.run();
+            activate.run();
             return;
         }
-        mount.pending = new Update(newRevision, Objects.requireNonNull(onApplied));
+        mount.pending = new Update(newRevision, activate);
         if (!registry.leased(mount.name)) retire(mount);
     }
 

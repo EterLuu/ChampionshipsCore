@@ -263,7 +263,7 @@ public final class ExampleSidebar {
 
 比赛运行期的一切操作都必须收口在 `activeSubArenas` 内：`preloadLocations()` 只预热活动区落点，`inside` 和边界检查排除禁用区，道具刷新、传鱼、地板消融、TNT 雨、陨石和流沙都不触碰禁用区。`SpectateMenu` 只展示 `namedSpectatorLocations()`（激光乱斗）或 `spectatorArenaLocations()`（其余网格）中的活动区，但不限制观众自由飞行。
 
-副本生命周期必须统一交给 `ArenaSlotManager`。子类不要另建副本索引，而是使用 `loadTemplateDefinitions`、`createMapInstances`、`registerMapInstances`、`resizeMapInstances`、`getArea`、`getMapInstances`、`getRuntimeInstances` 和 `onAreaDetached`。初始加载进度由 `GameMapLifecycle` 跟踪，并通过 `GameManager.whenInitialMapsLoaded()` 暴露。地图编辑接入 `MapSetupTarget`、`StudioTarget`、`StudioInspectorGui`、`StudioGeometry`、`StudioReplication`、`MapSettingsTab` 和 `PrepareWrites`，草稿不会影响正在使用的已发布修订。
+副本生命周期必须统一交给 `ArenaSlotManager`。子类不要另建副本索引，而是使用 `loadTemplateDefinitions`、`createMapInstances`、`registerMapInstances`、`resizeMapInstances`、`getArea`、`getMapInstances`、`getRuntimeInstances` 和 `onAreaDetached`。初始加载进度由 `GameMapLifecycle` 跟踪，并通过 `GameManager.whenInitialMapsLoaded()` 暴露。地图编辑接入 `MapSetupTarget`、`TemplateEditorTarget`、`StudioInspectorGui`、`StudioGeometry`、`StudioReplication`、`MapSettingsTab` 和 `PrepareWrites`，草稿不会影响正在使用的已发布修订。
 
 注意区分“副本编号”和“分区编号”。例如同图 `trial` 拥有 2 个王牌竞速副本时，红队占用了第 2 副本，蓝队仍可用自动选图启动第 1 副本：
 

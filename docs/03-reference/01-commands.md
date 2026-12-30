@@ -33,10 +33,10 @@
 | 任务 | 入口与边界 |
 | --- | --- |
 | 修改地图 | 用 `/cc map edit` 进入沙盒，保存草稿后发布。不要直接改动已发布的修订目录 |
-| 扩容正式赛专用图 | 在 Core 控制台先查看 `cc admin map-upgrade --status`，再对目标执行 `--audit`，通过后发布 |
+| 安装地图 | [控制台命令](#安装地图) |
 | 升级世界格式 | 先执行 `/cc map upgrade-world --all --dry-run`，再逐图升级 |
 | 重载配置 | `/cc admin reload --confirm` 会停止活动赛程，只在空闲时执行 |
-| 管理正式参赛 Bot | 在 `bot` 使用 [cc-botctl](../../harness/protocol-client/README.md#正式赛纯-bot-参赛守护进程competition-supervisor)，不要用测试名册代替 |
+| 管理正式参赛 Bot | 在 Bot 主机上使用 [cc-botctl](../../harness/protocol-client/README.md#正式赛纯-bot-参赛守护进程competition-supervisor)，不要用测试名册代替 |
 
 ## 玩家与通用命令
 
@@ -231,17 +231,9 @@ light_gray cyan purple blue brown green red black
 
 重命名地图请使用 `/cc map rename`，不要直接重命名地图所用的世界。边界参数的含义见 [世界游戏执行与调参](../03-operations/01-configuration-reference.md#世界游戏执行与调参)。在 World Worker 上修改配置后，执行 `/cc world reload` 重新读取边界。
 
-### 正式赛专用图扩容
+### 安装地图
 
-`/cc admin map-upgrade <目标> [--status|--audit]` 只能在 Core 控制台执行：
-
-| 写法 | 行为 |
-| --- | --- |
-| `--status` | 查看目标状态，不改动文件 |
-| `--audit` | 在独立世界中改建、写盘并复验，不发布 |
-| 不带标志 | 改建、复验并发布新修订 |
-
-只写标志而不写目标时，检查全部目标。`test_kitchen` 目标专用于外卖抢单地图。完整步骤见 [正式赛九图扩容](../02-games/03-map-editing.md#正式赛九图扩容)。
+`/cc admin map-install <游戏> <地图> <目录> [--publish] [--replace-draft]` 仅限 Core 本服控制台。目录要求和草稿保护见 [Agent 改图](../02-games/03-map-editing.md#agent-改图)。
 
 ### 自动化测试会话
 
@@ -284,7 +276,7 @@ light_gray cyan purple blue brown green red black
 | `/cc map tool` | 编辑者 | 补发缺失的编辑工具 |
 | `/cc map discard` | 编辑者 | 立即放弃未发布的修改，删除草稿并退出 |
 | `/cc map discard <游戏> <地图>` | 均可 | 删除指定地图的草稿，也可以写成 `/cc map draft discard <游戏> <地图>` |
-| `/cc map rollback <游戏> <地图>` | 均可 | 在无人编辑时，切换到上一个发布版本，草稿不受影响 |
+| `/cc map rollback <游戏> <地图>` | 均可 | [回滚到上一修订](../02-games/03-map-editing.md#导入回滚和改名) |
 | `/cc map import <游戏> <地图> <世界目录>` | 均可 | 把未加载的世界复制为地图草稿，会覆盖草稿地形 |
 | `/cc map rename <游戏> <旧名> <新名>` | 均可 | 重命名地图，并迁移模板、配置和历史成绩 |
 | `/cc map upgrade-world <游戏> <地图> [--dry-run]` | 均可 | 检查或升级一张地图的世界格式 |

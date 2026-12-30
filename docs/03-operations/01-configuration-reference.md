@@ -14,7 +14,7 @@ Core 的配置都在 `plugins/ChampionshipsCore/` 下：
 | 游戏名称、图标、颜色、提示文字和日志文字 | `config/message.yml` |
 | 菜单布局、按钮和快捷栏物品 | `config/gui.yml` |
 | 大厅、投票、地图编辑和游戏侧栏 | `config/scoreboards.yml` |
-| 激流勇进教学场地 | `games/riptiderush/introduction.yml` |
+| [激流勇进教学场地](../02-games/08-riptide-introduction.md#安装与配置) | `templates/riptiderush/_introduction/revisions/rev_<N>/map.yml`，读取当前发布版 |
 | 某张地图的出生点、边界和专属参数 | 在 [地图工作室](../02-games/03-map-editing.md) 中修改，不直接编辑文件 |
 
 其他插件的配置在各自服务器的 `plugins/` 目录下：

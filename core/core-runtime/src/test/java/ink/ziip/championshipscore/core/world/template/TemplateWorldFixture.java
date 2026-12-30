@@ -26,6 +26,25 @@ import java.util.concurrent.*;
 import java.util.logging.Logger;
 
 public abstract class TemplateWorldFixture {
+    public static class TestActivation implements MapTemplateStore.Activation {
+        @Override
+        public boolean canRollbackTo(int revision) {
+            return true;
+        }
+
+        @Override
+        public void apply(MapTemplateManifest manifest) throws java.io.IOException {}
+    }
+
+    public static final MapTemplateStore.Activation ACCEPT = new TestActivation();
+
+    public static void configDraft(MapTemplateStore store, MapTemplateId id, Path file)
+            throws java.io.IOException {
+        var target = store.draftConfigFile(id);
+        Files.createDirectories(target.getParent());
+        Files.copy(file, target);
+    }
+
     protected static class Slot extends TestArena {
         public Slot(RuntimePlugin plugin, MapTemplateId id) {
             this(plugin, id, new TestMapConfig(plugin, id.map()));
@@ -142,7 +161,8 @@ public abstract class TemplateWorldFixture {
                         World.Environment.NORMAL,
                         1,
                         -1,
-                        null);
+                        null,
+                        ACCEPT);
     }
 
     protected String ready(CompletableFuture<String> future) throws Exception {

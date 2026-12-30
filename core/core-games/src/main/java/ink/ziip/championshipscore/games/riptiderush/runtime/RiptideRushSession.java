@@ -125,37 +125,33 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
         else if (courseReveal != null) courseReveal.tick(completedSteps);
     }
 
-    private RiptideIntroductionSession introductionArena() {
-        return arena.lesson();
-    }
-
     @Override
     public Location lessonSpawn() {
         if (lessonFinished) return null;
         if (introductionRun != null) return introductionRun.respawn();
         if (slot.isEventRun()) {
-            RiptideIntroductionSession arena = introductionArena();
-            if (arena != null && arena.availableTo(this)) return arena.spawn();
+            var lesson = arena.lesson();
+            if (lesson != null && lesson.availableTo(this)) return lesson.spawn();
         }
         return null;
     }
 
     @Override
     public boolean interactiveIntroduction() {
-        RiptideIntroductionSession arena = introductionArena();
-        return arena != null && arena.availableTo(this);
+        var lesson = arena.lesson();
+        return lesson != null && lesson.availableTo(this);
     }
 
     @Override
     public void onIntroductionStarted() {
-        RiptideIntroductionSession arena = introductionArena();
-        if (arena != null) introductionRun = arena.begin(this);
+        var lesson = arena.lesson();
+        if (lesson != null) introductionRun = lesson.begin(this);
         if (introductionRun != null) {
             // Apply the teaching arena's participant visibility before the first teleport.  The
             // lesson re-applies this for newly admitted/reconnected players, but doing it here
             // closes the one-tick window in which opponents could remain visible from the lobby.
             applyIntroductionVisibility();
-            slot.teleportAllSpectators(arena.spectatorSpawn());
+            slot.teleportAllSpectators(lesson.spectatorSpawn());
             introductionRun.start(roundTasks());
         }
     }
@@ -234,7 +230,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
 
     @Override
     public boolean allowsSpectator(@NotNull Location location) {
-        return introductionRun != null ? introductionArena().contains(location) : inside(location);
+        return introductionRun != null ? arena.lesson().contains(location) : inside(location);
     }
 
     public RiptideRushSession(SessionContext<RiptideRushConfig> request) {
@@ -706,7 +702,7 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
 
     @Override
     public Location spectatorSpawn() {
-        if (introductionRun != null) return introductionArena().spectatorSpawn();
+        if (introductionRun != null) return arena.lesson().spectatorSpawn();
         Location location = config.getSpectatorSpawnPoint();
         if (location != null) return location;
         World world = Bukkit.getWorld(slot.getWorldName());

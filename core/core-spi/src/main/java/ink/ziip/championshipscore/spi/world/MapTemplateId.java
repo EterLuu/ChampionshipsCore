@@ -9,6 +9,9 @@ import java.util.UUID;
 
 /** Preserve the exact directory name. Only Bukkit world names use normalized slugs. */
 public record MapTemplateId(GameTypeEnum game, String map) {
+    public static final MapTemplateId RIPTIDE_INTRODUCTION =
+            system(GameTypeEnum.RiptideRush, "_introduction");
+
     public MapTemplateId {
         Objects.requireNonNull(game);
         Objects.requireNonNull(map);

@@ -37,6 +37,9 @@ public final class PluginLayoutMigrator {
                         paths.scoreboardsFile())) renameFrostbiteShowdown(file);
         addCatalogEntries(
                 paths.messageFile(),
+                "admin.command.map-install",
+                "studio.template.rollback-error",
+                "logs.games.RiptideRush.introduction",
                 "catalog.games.FrostHunter",
                 "games.FrostHunter",
                 "studio.games.FrostHunter");
@@ -44,7 +47,6 @@ public final class PluginLayoutMigrator {
         addCatalogEntries(paths.rulesFile(), "games.FrostHunter");
         addCatalogEntries(paths.scoreboardsFile(), "boards.games.FrostHunter");
         migrateWorldGames(paths);
-        upgradeMap(paths.riptideIntroductionFile(), null);
         if (!Files.isDirectory(paths.templatesDir(), NOFOLLOW_LINKS)) return;
         var store = new MapTemplateStore(root);
         for (var game : GameTypeEnum.values()) {

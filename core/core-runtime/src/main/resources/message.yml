@@ -558,9 +558,16 @@ admin:
     stopped: "测试会话已停止并清理。"
   command:
     description: "系统、投票与裁判管理"
-    map-upgrade:
-      description: "从控制台检查或扩建正式赛地图"
-      usage: "/cc admin map-upgrade <目标> [--status|--audit]"
+    map-install:
+      description: "从控制台安装地图草稿，可同时发布"
+      usage: "/cc admin map-install <游戏> <地图> <目录> [--publish] [--replace-draft]"
+      human-draft: "已有人工草稿，基于 rev_%arg1%，保存于 %arg2%。确认覆盖时请加 --replace-draft。"
+      missing: "输入目录必须同时包含 world/ 和 map.yml。"
+      publish-required: "系统地图没有编辑器，安装时请加 --publish。"
+      busy: "安装地图需要空服，且地图空闲、没有编辑会话或正在执行的工作室任务。"
+      folder: "请检查 state/incoming/%arg1% 目录，目录及其内容不能包含符号链接。"
+      invalid: "地图校验失败，%arg1%"
+      replicas: "副本尚未同步。"
     mute:
       description: "永久禁言玩家的公共聊天"
       usage: "/cc admin mute <玩家> [原因...]"
@@ -1671,6 +1678,8 @@ studio:
     saved: "已保存草稿，可以继续编辑。"
     discarded: "已放弃草稿。"
     published: "已发布第 %arg1% 版。进行中的比赛将在结束后切换。"
+    rollback-error:
+      unplayable: "当前插件无法使用上一版本，已取消回滚。"
     no-previous: "没有可回滚的上一版本。"
     restored: "已回滚到第 %arg1% 版。"
     imported: "已导入草稿，请运行 /cc map edit %arg1% 并选择 %arg2% 校验后发布。"
@@ -3555,7 +3564,9 @@ logs:
         start-blocked: "地图=%arg1% 无法开赛 | 原因=%arg2%"
     RiptideRush:
       introduction:
-        load-failed: "激流勇进教学场地加载失败，将使用原规则介绍地点。"
+        missing: "尚未安装地图 %arg1%，使用聊天规则介绍。"
+        invalid: "地图 %arg1% 的配置缺失或无效（%arg2%），使用聊天规则介绍。"
+        load-failed: "激流勇进教学场地加载失败。"
         run-failed: "激流勇进教学体验失败，正在中止并恢复本次场地。"
       trial:
         start-failed: "激流试玩失败"

@@ -1,9 +1,13 @@
 package ink.ziip.championshipscore.spi.game;
 
 import ink.ziip.championshipscore.spi.CorePlugin;
+import ink.ziip.championshipscore.spi.world.MapInstallRequest;
+import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.util.List;
 import java.util.UUID;
 
 public interface MapPreparation<P extends CorePlugin, T> {
@@ -40,29 +44,21 @@ public interface MapPreparation<P extends CorePlugin, T> {
     void discardEditor(Player player);
 
     void createMap(
-            org.bukkit.command.CommandSender sender,
-            GameTypeEnum game,
-            String map,
-            String clone,
-            String folder);
+            CommandSender sender, GameTypeEnum game, String map, String clone, String folder);
 
     void saveEditor(Player player, boolean publish, boolean stay);
 
     void saveEditor(Player player, boolean publish);
 
-    void discardDraft(org.bukkit.command.CommandSender sender, GameTypeEnum game, String map);
+    void discardDraft(CommandSender sender, GameTypeEnum game, String map);
 
-    void upgradeMaps(org.bukkit.command.CommandSender sender, String target, String mode);
+    void installMap(CommandSender sender, MapInstallRequest request);
 
-    void upgradeWorlds(
-            org.bukkit.command.CommandSender sender,
-            java.util.List<ink.ziip.championshipscore.spi.world.MapTemplateId> ids,
-            boolean dryRun);
+    void upgradeWorlds(CommandSender sender, List<MapTemplateId> ids, boolean dryRun);
 
-    void rollback(org.bukkit.command.CommandSender sender, GameTypeEnum game, String map);
+    void rollback(CommandSender sender, GameTypeEnum game, String map);
 
-    void importWorld(
-            org.bukkit.command.CommandSender sender, GameTypeEnum game, String map, String world);
+    void importWorld(CommandSender sender, GameTypeEnum game, String map, String world);
 
     boolean currentConnection(Player player, EditorSession<T> session);
 }

@@ -523,7 +523,7 @@ public final class StudioInspectorGui extends PrepareMenu {
             var id = new MapTemplateId(session.getGameType(), session.getAreaName());
             var store = session.getPlugin().getWorldManager().templates();
             var manifest = store.readManifest(id).orElse(null);
-            int previous = manifest == null ? 0 : manifest.previousRevision();
+            int previous = session.playablePrevious(manifest);
             var mode =
                     manifest == null
                             ? TemplateConsumptionMode.defaultFor(session.getGameType())

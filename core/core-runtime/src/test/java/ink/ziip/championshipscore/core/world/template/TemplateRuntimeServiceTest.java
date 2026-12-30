@@ -49,6 +49,7 @@ class TemplateRuntimeServiceTest extends TemplateWorldFixture {
         var a = runtime.acquireNonConsumable(race);
         var b = runtime.acquireNonConsumable(race);
         String first = ready(a.readyWorldName());
+        assertTrue(runtime.inUse(race));
         publish(race);
         AtomicInteger callbacks = new AtomicInteger();
         runtime.applyPublishedRevision(race, 2, callbacks::incrementAndGet);
@@ -68,6 +69,7 @@ class TemplateRuntimeServiceTest extends TemplateWorldFixture {
         assertEquals(2, next.revision());
         String second = ready(next.readyWorldName());
         next.close();
+        assertFalse(runtime.inUse(race));
         publish(race);
         runtime.applyPublishedRevision(race, 3, callbacks::incrementAndGet);
         assertEquals(2, callbacks.get());

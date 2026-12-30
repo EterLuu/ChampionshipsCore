@@ -71,7 +71,8 @@ class MatchWorldTest extends TemplateWorldFixture {
                         World.Environment.NORMAL,
                         0,
                         0,
-                        null);
+                        null,
+                        ACCEPT);
         worlds.templates()
                 .publishRevision(
                         carnival,
@@ -82,7 +83,8 @@ class MatchWorldTest extends TemplateWorldFixture {
                         World.Environment.THE_END,
                         0,
                         0,
-                        null);
+                        null,
+                        ACCEPT);
         try (var a = runtime.acquireNonConsumable(lesson);
                 var b = runtime.acquireNonConsumable(lesson)) {
             assertEquals(ready(a.readyWorldName()), ready(b.readyWorldName()));
@@ -112,7 +114,8 @@ class MatchWorldTest extends TemplateWorldFixture {
                         World.Environment.NORMAL,
                         0,
                         0,
-                        null);
+                        null,
+                        ACCEPT);
         var slot = new Slot(plugin, run);
         assertTrue(slot.admit());
         assertEquals(run.instanceWorldName(1), slot.getWorldName());

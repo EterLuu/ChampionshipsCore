@@ -1,21 +1,27 @@
 package ink.ziip.championshipscore.games.prepare;
 
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.world.template.TemplateWorldInspector;
 import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
-import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
 import org.bukkit.World;
 
 import java.io.IOException;
-import java.nio.file.Path;
 
 /** Check a disposable mount so chunk loading cannot change the candidate. */
 record StudioVerification(
         PrepareSession original, String digest, java.util.function.BooleanSupplier current) {
 
-    static String mechanisms(World world, BaseGameConfig config) {
+    StudioVerification(PrepareSession original, java.util.function.BooleanSupplier current) {
+        this(
+                original,
+                mechanisms(
+                        original.getPlugin().getServer().getWorld(original.getTarget().worldName()),
+                        original.getTarget().config()),
+                current);
+    }
+
+    private static String mechanisms(World world, BaseGameConfig config) {
         if (config instanceof HotyCodyDuskyConfig hot && !hot.isPrebuilt()) {
             BasinMechanisms.verify(world, hot);
             return BasinMechanisms.digest(world, hot);
@@ -23,13 +29,12 @@ record StudioVerification(
         return "";
     }
 
-    void verify(
-            RuntimePlugin plugin,
-            MapTemplateId id,
-            Path candidate,
-            World.Environment environment,
-            BaseGameConfig config)
+    void verify(GameActivation game, TemplateSource snapshot, World.Environment environment)
             throws IOException {
+        var plugin = game.plugin();
+        var id = game.id();
+        var candidate = snapshot.world();
+        var config = game.load(snapshot.document(), snapshot.assets());
         var clones = plugin.getWorldManager().clones();
         var version = clones.serverFormat().dataVersion();
         var format = TemplateWorldInspector.inspect(candidate, version);
@@ -38,11 +43,13 @@ record StudioVerification(
         var name = clones.stageUpgrade(candidate).join();
         try {
             var world = clones.mount(name, environment);
-            var source = original.getTarget().config();
             config.bindActiveRuntimeWorld(name);
             var target =
                     new TemplateEditorTarget(
-                            plugin, id, source, config, candidate, world, 0, false, name);
+                            new TemplateWorkspace(plugin, id, candidate, world, 0),
+                            game,
+                            config,
+                            false);
             var flow = original.getFlow();
             var session = new PrepareSession(plugin, id.game(), id.map(), target, flow);
             var errors = flow.validate(session);

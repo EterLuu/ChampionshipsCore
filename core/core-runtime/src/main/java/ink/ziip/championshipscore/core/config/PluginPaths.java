@@ -40,6 +40,10 @@ public record PluginPaths(Path root) {
         return root.resolve("state");
     }
 
+    public Path incomingDir() {
+        return stateDir().resolve("incoming");
+    }
+
     public Path logsDir() {
         return root.resolve("logs");
     }
@@ -86,10 +90,6 @@ public record PluginPaths(Path root) {
 
     public Path robotDir() {
         return gamesDir().resolve("iamnotarobot");
-    }
-
-    public Path riptideIntroductionFile() {
-        return gamesDir().resolve("riptiderush/introduction.yml");
     }
 
     public Path robotStructuresDir() {

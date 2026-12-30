@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.core.world.template.MapTemplateManifest;
 import ink.ziip.championshipscore.games.prepare.buildmart.BuildMartBlueprintWorkshop;
 import ink.ziip.championshipscore.games.prepare.step.CountdownBlockDisappearanceStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
@@ -244,6 +245,12 @@ public class PrepareSession implements EditorSession<SetupTarget> {
 
     public boolean sandbox() {
         return target instanceof TemplateEditorTarget;
+    }
+
+    public int playablePrevious(@Nullable MapTemplateManifest manifest) {
+        if (!(target instanceof TemplateEditorTarget editor) || manifest == null) return 0;
+        int previous = manifest.previousRevision();
+        return previous > 0 && editor.game.canRollbackTo(previous) ? previous : 0;
     }
 
     public @Nullable StudioPointBrush pointBrush() {

@@ -459,7 +459,7 @@ def check_catalog(name: str, text: str, version: int, expected: set[str]) -> lis
 
 
 RETIRED_CONFIG = re.compile(
-    r"legacy/worker\b|config/schedule-message\.yml|games/bingo/config\.yml|world_key|database\.tls"
+    r"/(?:servers|workspace|home|root|srv)/|config/schedule-message\.yml|games/bingo/config\.yml|world_key|database\.tls"
     r"|schema-version|chat\.(?:player|daily|refugee|spectator)(?![a-z0-9_-])"
     r"|code-text\.|game-en\.|ux-p[0-3]|map-editor-(?:daily-party|spectator|bingo-teleport)"
     r"|(?:config|games|gui|message|rules|scoreboards|map|introduction|manifest|draft-meta|revision"
@@ -481,7 +481,8 @@ def check_retired_config(documents):
 
 def test_retired_config():
     examples = [
-        "legacy/worker/plugins/update/",
+        "/" + "servers/example/plugins/update/",
+        "/" + "workspace/example",
         "config/schedule-message.yml",
         "games/bingo/config.yml",
         "world_key",
@@ -581,8 +582,7 @@ def check_game_names(games):
     companions = ("auth/auth-bridge", "auth/auth-proxy", "world/world-worker")
     schemas = [
         *(resources / name for name in server_files),
-        *game_resources.glob("*/map.yml"),
-        game_resources / "riptiderush/introduction.yml",
+        *game_resources.rglob("map.yml"),
         *(Path(ROOT, module, "src/main/resources/config.yml") for module in companions),
     ]
     for schema in schemas:

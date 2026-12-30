@@ -19,7 +19,7 @@ public class AdminMainCommand extends BaseMainCommand {
         addSubCommand(new AdminSudoSubCommand(plugin));
         addSubCommand(new AdminTeleportationSubCommand(plugin));
         addSubCommand(new AdminReloadSubCommand(plugin));
-        addSubCommand(new AdminMapUpgradeSubCommand(plugin));
+        addSubCommand(new AdminMapInstallSubCommand(plugin));
         addSubCommand(new AdminVisibilitySubCommand(plugin));
         addSubCommand(new AdminWorldMainCommand(plugin));
         addSubCommand(new AdminMuteSubCommand(plugin, AdminMuteSubCommand.Action.MUTE));

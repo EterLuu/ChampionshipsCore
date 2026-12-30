@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.core.game.slot;
 
+import static ink.ziip.championshipscore.core.world.template.TemplateWorldFixture.configDraft;
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,7 +73,7 @@ class ArenaSlotManagerTest {
         assertTrue(stale.canSaveMap());
         var store = plugin.getWorldManager().templates();
         var id = new MapTemplateId(game, "same");
-        store.saveDraftConfig(id, Files.writeString(directory.resolve("map.yml"), "name: same"));
+        configDraft(store, id, Files.writeString(directory.resolve("map.yml"), "name: same"));
         assertTrue(manager.deleteArea("same"));
         assertFalse(store.exists(id));
         assertTrue(manager.addArea("same", "other"));
@@ -231,8 +232,8 @@ class ArenaSlotManagerTest {
         var source = Files.writeString(directory.resolve("map.yml"), "name: test");
         var firstId = new MapTemplateId(GameTypeEnum.ParkourTag, "first");
         var otherId = new MapTemplateId(GameTypeEnum.ParkourTag, "other");
-        store.saveDraftConfig(firstId, source);
-        store.saveDraftConfig(otherId, source);
+        configDraft(store, firstId, source);
+        configDraft(store, otherId, source);
         var firstFile = store.activeConfigFile(firstId);
         var otherFile = store.activeConfigFile(otherId);
         manager.register("first", List.of(first, second));

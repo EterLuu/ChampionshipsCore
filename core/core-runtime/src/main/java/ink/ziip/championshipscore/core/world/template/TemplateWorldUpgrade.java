@@ -34,7 +34,7 @@ public final class TemplateWorldUpgrade {
 
     @FunctionalInterface
     public interface Publication {
-        MapTemplateStore.Activation check(MapTemplateId id) throws IOException;
+        Optional<MapTemplateStore.Activation> check(MapTemplateId id) throws IOException;
     }
 
     public TemplateWorldUpgrade(
@@ -139,12 +139,12 @@ public final class TemplateWorldUpgrade {
                             tick);
         }
 
-        MapTemplateStore.Activation available() throws IOException {
+        Optional<MapTemplateStore.Activation> available() throws IOException {
             return store.readManifest(id).filter(original::equals).isPresent()
                             && !store.hasDraft(id)
                             && worlds.templateRuntime().activeRevisions(id).isEmpty()
                     ? publication.check(id)
-                    : null;
+                    : Optional.empty();
         }
 
         CompletableFuture<Void> upgrade(TemplateWorldFormat actual) {
@@ -162,7 +162,7 @@ public final class TemplateWorldUpgrade {
                             server.paperWorldVersion()));
             if (dryRun || !needs) return CompletableFuture.completedFuture(null);
             try {
-                if (available() == null) {
+                if (available().isEmpty()) {
                     sender.sendMessage(
                             MessageConfig.codeText("studio.template.upgrade-busy", label));
                     return CompletableFuture.completedFuture(null);
@@ -249,12 +249,12 @@ public final class TemplateWorldUpgrade {
                         || result.paperWorldVersion() < server.paperWorldVersion())
                     throw new IOException("Incomplete world upgrade: " + result);
                 var activation = available();
-                if (activation == null) {
+                if (activation.isEmpty()) {
                     sender.sendMessage(
                             MessageConfig.codeText("studio.template.upgrade-busy", label));
                     return;
                 }
-                var published = store.publishRevision(candidate, activation);
+                var published = store.publishRevision(candidate, activation.orElseThrow());
                 sender.sendMessage(
                         MessageConfig.codeText(
                                 "studio.template.upgrade-done",

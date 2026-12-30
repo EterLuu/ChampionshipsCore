@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.core.daily.stats.LaserShowdownStats;
 import ink.ziip.championshipscore.core.database.ConnectionSource;
 import ink.ziip.championshipscore.core.database.daily.DailyStatsDaoImpl;
 import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
+import ink.ziip.championshipscore.core.world.template.MapTemplateStore.DraftOrigin;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
@@ -55,7 +56,12 @@ class MapRenameStatisticsTest {
         var oldId = new MapTemplateId(GAME, "old");
         var newId = new MapTemplateId(GAME, "new");
         templates.saveDraft(
-                oldId, Files.createDirectory(directory.resolve("source")), null, null, 0);
+                oldId,
+                Files.createDirectory(directory.resolve("source")),
+                null,
+                null,
+                0,
+                DraftOrigin.HUMAN);
         assertTrue(templates.renameTemplate(oldId, newId));
         try (var transaction = new MapRecordRenameTransaction(source.open())) {
             transaction.migrate(GAME, "old", "new", "Original", "New name");

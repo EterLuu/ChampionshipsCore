@@ -85,12 +85,6 @@ class RiptideRushPrepareFlowTest {
         assertFalse(session.getFlow().validateForDisplay(session).isEmpty());
     }
 
-    @Test
-    void mapEditExcludesSharedIntroductionArenaUtility() throws Exception {
-        var session = session();
-        assertNull(session.step("riptide_introduction_arena"));
-    }
-
     private static PrepareSession session() throws Exception {
 
         var plugin = allocate(TestPlugin.class);

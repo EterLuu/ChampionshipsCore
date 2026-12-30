@@ -1,5 +1,7 @@
 package ink.ziip.championshipscore.core.world.template;
 
+import static ink.ziip.championshipscore.core.world.template.TemplateWorldFixture.ACCEPT;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
@@ -118,7 +120,8 @@ class TemplateWorldInspectorTest {
                         World.Environment.NORMAL,
                         -2,
                         1,
-                        null);
+                        null,
+                        ACCEPT);
         assertTrue(one.world().needsUpgrade(server));
         var yaml = one.yaml();
         assertFalse(yaml.contains("schema-version"));
@@ -142,18 +145,18 @@ class TemplateWorldInspectorTest {
         assertEquals(2, chunks.size());
         try (var candidate = store.stageUpgrade(id, one, source);
                 var stale = store.stageUpgrade(id, one, source)) {
-            var two = store.publishRevision(candidate, m -> {});
+            var two = store.publishRevision(candidate, ACCEPT);
             assertEquals(2, two.currentRevision());
             assertEquals(1, two.previousRevision());
             assertTrue(two.world().canLink(server));
-            assertThrows(IOException.class, () -> store.publishRevision(stale, m -> fail()));
+            assertThrows(IOException.class, () -> store.publishRevision(stale, ACCEPT));
         }
         assertEquals(
                 2,
                 YamlConfiguration.loadConfiguration(store.revisionConfigFile(id, 2).toFile())
                         .getInt("prepare.revision"));
         assertEquals("original", Files.readString(store.revisionAssetsDir(id, 2).resolve("a")));
-        var rollback = store.rollbackRevision(id).orElseThrow();
+        var rollback = store.rollbackRevision(id, ACCEPT).orElseThrow();
         assertEquals(1, rollback.currentRevision());
         assertEquals(one.world(), rollback.world());
         assertEquals(

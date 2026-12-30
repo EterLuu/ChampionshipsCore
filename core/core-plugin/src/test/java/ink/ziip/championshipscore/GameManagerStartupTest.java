@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore;
 
+import static ink.ziip.championshipscore.core.world.template.TemplateWorldFixture.ACCEPT;
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -137,7 +138,8 @@ class GameManagerStartupTest {
                         World.Environment.NORMAL,
                         0,
                         0,
-                        null);
+                        null,
+                        ACCEPT);
             }
             var hunt = new MapTemplateId(GameTypeEnum.FrostHunter, "hunt");
             assertTrue(
@@ -178,7 +180,8 @@ class GameManagerStartupTest {
                     World.Environment.NORMAL,
                     0,
                     0,
-                    null);
+                    null,
+                    ACCEPT);
             games.load();
 
             var course =

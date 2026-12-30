@@ -6,7 +6,6 @@ import ink.ziip.championshipscore.core.game.venue.ProceduralCourseVenue;
 import ink.ziip.championshipscore.core.game.venue.SingleArenaVenue;
 import ink.ziip.championshipscore.core.world.ArenaLease;
 import ink.ziip.championshipscore.games.registry.GameModule;
-import ink.ziip.championshipscore.games.riptiderush.RiptideRushManager;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.spi.game.GameExecutionContext;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
@@ -113,21 +112,20 @@ public final class RiptideRushSlot extends ArenaSlot<RiptideRushConfig> implemen
         return reservation;
     }
 
-    private String lessonName;
+    private String sharedLessonWorld;
     private RiptideIntroductionSession embedded;
 
     @Override
     public List<MapTemplateId> formalAuxiliaryTemplates() {
         var manager = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH);
-        return manager != null && manager.lessonEnabled()
-                ? List.of(RiptideRushManager.INTRODUCTION)
+        return manager != null && manager.getIntroduction().enabled()
+                ? List.of(MapTemplateId.RIPTIDE_INTRODUCTION)
                 : List.of();
     }
 
     RiptideIntroductionSession lesson() {
-        return isFormalEventRun()
-                ? embedded
-                : plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).getIntroductionArena();
+        if (sharedLessonWorld == null) return embedded;
+        return plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH).getIntroduction().shared();
     }
 
     @Override
@@ -139,26 +137,24 @@ public final class RiptideRushSlot extends ArenaSlot<RiptideRushConfig> implemen
     protected ArenaLease acquireAuxiliaryWorlds() {
         if (!introductionRequested()) return ArenaLease.empty();
         var manager = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH);
-        if (isFormalEventRun() && manager != null && manager.lessonEnabled()) {
+        if (manager == null || !manager.getIntroduction().enabled()) return ArenaLease.empty();
+        if (isFormalEventRun()) {
             var match =
                     java.util.Objects.requireNonNull(
                             plugin.getScheduleManager().matchWorld(this, getExecutionContext()),
                             "Formal Riptide requires a published race and lesson");
-            var cell = match.auxiliaryOrigin(RiptideRushManager.INTRODUCTION);
+            var cell = match.auxiliaryOrigin(MapTemplateId.RIPTIDE_INTRODUCTION);
             var mounted =
                     java.util.Objects.requireNonNull(plugin.getServer().getWorld(getWorldName()));
-            embedded = manager.embeddedLesson();
-            embedded.bind(mounted, cell);
+            embedded = manager.getIntroduction().embedded(mounted, cell);
             return ArenaLease.empty();
         }
-        return manager == null
-                ? ArenaLease.empty()
-                : manager.acquireLesson(name -> lessonName = name);
+        return manager.getIntroduction().acquire(name -> sharedLessonWorld = name);
     }
 
     @Override
     protected void onWorldReleased() {
-        lessonName = null;
+        sharedLessonWorld = null;
         if (embedded != null) {
             embedded.close();
             embedded = null;
@@ -167,14 +163,8 @@ public final class RiptideRushSlot extends ArenaSlot<RiptideRushConfig> implemen
 
     @Override
     public java.util.Set<String> eventWorlds() {
-        var manager = plugin.getGameManager().manager(GameModule.RIPTIDE_RUSH);
-        String lesson = lessonName;
-        if (lesson == null
-                && manager != null
-                && manager.lessonEnabled()
-                && !manager.publishedLesson()) lesson = "riptide_introduction";
-        return lesson != null && !lesson.equals(getWorldName())
-                ? java.util.Set.of(getWorldName(), lesson)
+        return sharedLessonWorld != null && !sharedLessonWorld.equals(getWorldName())
+                ? java.util.Set.of(getWorldName(), sharedLessonWorld)
                 : super.eventWorlds();
     }
 

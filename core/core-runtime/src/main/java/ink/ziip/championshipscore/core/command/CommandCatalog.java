@@ -97,6 +97,9 @@ public final class CommandCatalog {
                             MessageConfig.codeText("server.command.help.preview-usage"),
                             MessageConfig.codeText("server.command.help.preview")),
                     new Entry(
+                            MessageConfig.codeText("admin.command.map-install.usage"),
+                            MessageConfig.codeText("admin.command.map-install.description")),
+                    new Entry(
                             "/cc admin vote|world ...",
                             MessageConfig.codeText("server.command.help.vote-and-world")),
                     new Entry(

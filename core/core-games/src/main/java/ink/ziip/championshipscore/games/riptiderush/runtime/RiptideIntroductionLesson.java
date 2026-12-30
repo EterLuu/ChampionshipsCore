@@ -31,6 +31,18 @@ final class RiptideIntroductionLesson {
     static final int DODGE_TICKS = RiptideDodgeRun.DURATION_TICKS + RiptideDeparture.WAIT_TICKS;
     private static final int[] STEPS = journey();
 
+    record Sign(int forward, int lateral, String zone) {}
+
+    static final List<Sign> SIGNS =
+            List.of(
+                    new Sign(-9, 0, "follow"),
+                    new Sign(16, 10, "pass"),
+                    new Sign(48, -10, "math"),
+                    new Sign(COLOR_STEP, 10, "color"),
+                    new Sign(DODGE_STEP, -10, "dodge"),
+                    new Sign(120, 10, "rhythm"),
+                    new Sign(148, 0, "finish"));
+
     enum Stage {
         WELCOME,
         FOLLOW,

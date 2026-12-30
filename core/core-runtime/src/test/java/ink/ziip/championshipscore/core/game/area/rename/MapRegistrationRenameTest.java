@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.world.template.MapTemplateStore.DraftOrigin;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestObjects;
 import ink.ziip.championshipscore.support.TestPlugin;
@@ -91,7 +92,7 @@ class MapRegistrationRenameTest {
                 new ink.ziip.championshipscore.spi.world.MapTemplateId(
                         GameTypeEnum.BuildMart, "new");
         Path shared = Files.createDirectory(directory.resolve("buildmart_area"));
-        store.saveDraft(oldId, shared, null, null, 0);
+        store.saveDraft(oldId, shared, null, null, 0, DraftOrigin.HUMAN);
         assertTrue(store.renameTemplate(oldId, next));
         assertTrue(store.hasDraft(next));
         assertTrue(Files.isDirectory(shared));

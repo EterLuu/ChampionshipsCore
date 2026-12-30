@@ -91,7 +91,6 @@ MANAGED = {
     "rules.yml",
     "scoreboards.yml",
     "map.yml",
-    "introduction.yml",
     "manifest.yml",
     "draft-meta.yml",
     "revision.yml",
@@ -182,7 +181,7 @@ def resource_errors(relative: Path, text: str, game_resource: bool, games: set[s
     found = set()
     local = (
         game_resource
-        and name in {"map.yml", "introduction.yml", "material-manifest.yml"}
+        and name in {"map.yml", "material-manifest.yml"}
         and "bingo" not in relative.parts
     )
 

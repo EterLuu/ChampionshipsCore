@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.prepare;
 
 import ink.ziip.championshipscore.core.BaseManager;
+import ink.ziip.championshipscore.core.ChampionshipPermissions;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
@@ -18,6 +19,8 @@ import ink.ziip.championshipscore.games.prepare.gui.AreaListGui;
 import ink.ziip.championshipscore.games.prepare.gui.GameStudioHubGui;
 import ink.ziip.championshipscore.games.prepare.gui.ListStepGui;
 import ink.ziip.championshipscore.games.prepare.gui.StepMenuGui;
+import ink.ziip.championshipscore.games.riptiderush.RiptideRushManager;
+import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideIntroduction;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.EditorSession;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -41,7 +44,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Map;
-import java.util.Set;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -186,7 +189,6 @@ public class PrepareSessionManager extends BaseManager
 
     @Override
     public void unload() {
-        mapUpgrade = null;
         if (upgrade != null) {
             upgrade.close();
             upgrade = null;
@@ -327,72 +329,51 @@ public class PrepareSessionManager extends BaseManager
     }
 
     private TemplateWorldUpgrade upgrade;
-    private MapUpgrade mapUpgrade;
+    private boolean installing;
 
     @Override
-    public void upgradeMaps(CommandSender sender, String target, String mode) {
-        if (!(sender instanceof org.bukkit.command.ConsoleCommandSender)
-                || !sender.hasPermission("cc.admin")) return;
-        var maps = CapacityMap.select(target);
-        if (maps.isEmpty() || !Set.of("--status", "--audit", "publish").contains(mode)) {
-            sender.sendMessage(MessageConfig.codeText("admin.command.map-upgrade.usage"));
-            return;
-        }
-        if (mode.equals("--status")) {
-            MapUpgrade.status(plugin, maps);
-            return;
-        }
-        if (mapUpgrade != null || upgrade != null || hasActiveSessions()) {
-            plugin.getLogger().warning("[MapUpgrade] FAILED Studio busy");
-            return;
-        }
-        mapUpgrade = new MapUpgrade(this, maps, mode.equals("--audit"));
-        runNext(mapUpgrade);
-    }
-
-    private void runNext(MapUpgrade job) {
-        if (mapUpgrade != job) return;
+    public void installMap(CommandSender sender, MapInstallRequest request) {
+        if (!ChampionshipPermissions.adminConsole(sender)) return;
+        var id = request.id();
+        var log = plugin.getLogger();
+        log.info("[MapInstall] START " + id + " " + request.folder());
         try {
-            if (job.next()) {
-                plugin.getServer().getScheduler().runTask(plugin, () -> runNext(job));
-                return;
+            if (installing
+                    || upgrade != null
+                    || hasActiveSessions()
+                    || !Bukkit.getOnlinePlayers().isEmpty())
+                throw new IOException(MessageConfig.codeText("admin.command.map-install.busy"));
+            var manager = requireManager(id);
+            var system = systemMap(manager, id);
+            var schedules = plugin.getScheduleManager();
+            if (system.isPresent() && !system.get().idle()
+                    || (manager.getMapConfig(id.map()) != null
+                            ? !manager.canEditMap(id.map())
+                            : schedules != null && schedules.usesMap(id.game(), id.map())))
+                throw new IOException(MessageConfig.codeText("admin.command.map-install.busy"));
+            var key = lockKey(id.game(), id.map());
+            var token = UUID.randomUUID();
+            if (mapLocks.putIfAbsent(key, token) != null)
+                throw new IOException(MessageConfig.codeText("admin.command.map-install.busy"));
+            installing = true;
+            try {
+                new MapInstall(this, request).run(manager, system);
+            } finally {
+                installing = false;
+                mapLocks.remove(key, token);
             }
-        } catch (Exception failure) {
-            plugin.getLogger()
-                    .log(
-                            java.util.logging.Level.SEVERE,
-                            "[MapUpgrade] FAILED " + job.current(),
-                            failure);
-        }
-        mapUpgrade = null;
-    }
-
-    void upgradeMap(MapUpgrade job, CapacityMap map) throws Exception {
-        var id = map.id();
-        var manager = requireManager(id);
-        var source = map.source();
-        requireManager(source);
-        if (hasActiveSessions()
-                || !Bukkit.getOnlinePlayers().isEmpty()
-                || !manager.canEditMap(source.map())
-                || manager.getMapConfig(id.map()) != null && !manager.canEditMap(id.map()))
-            throw new IOException("Requires empty server and idle maps");
-        var token = UUID.randomUUID();
-        try {
-            for (var key : java.util.stream.Stream.of(id, source).distinct().toList())
-                if (mapLocks.putIfAbsent(lockKey(key.game(), key.map()), token) != null)
-                    throw new IOException("Map busy " + key);
-            job.edit(map, manager);
-        } finally {
-            mapLocks.remove(lockKey(id.game(), id.map()), token);
-            mapLocks.remove(lockKey(source.game(), source.map()), token);
+        } catch (IOException | RuntimeException failure) {
+            log.log(
+                    java.util.logging.Level.SEVERE,
+                    "[MapInstall] FAILED " + id + " " + failure.getMessage(),
+                    failure);
         }
     }
 
     @Override
     public void upgradeWorlds(
             CommandSender sender, java.util.List<MapTemplateId> ids, boolean dryRun) {
-        if (upgrade != null || mapUpgrade != null) {
+        if (upgrade != null || installing) {
             sender.sendMessage(
                     MessageConfig.codeText("studio.template.upgrade-busy", "upgrade-world"));
             return;
@@ -401,32 +382,48 @@ public class PrepareSessionManager extends BaseManager
         upgrade.start(ids, () -> upgrade = null);
     }
 
-    private MapTemplateStore.Activation activation(MapTemplateId id) throws IOException {
-        if (mapLocks.containsKey(lockKey(id.game(), id.map()))) return null;
-        if (id.map().startsWith("_"))
-            return revision ->
-                    plugin.getWorldManager()
-                            .templateRuntime()
-                            .applyPublishedRevision(id, revision.currentRevision(), () -> {});
-        var live = requireManager(id).getMapConfig(id.map());
-        if (live == null || writes.busy(live)) return null;
-        return revision -> TemplateEditorTarget.apply(plugin, id, live, revision);
+    private static Optional<RiptideIntroduction> systemMap(
+            ArenaSlotManager<?, ?> manager, MapTemplateId id) {
+        if (id.equals(MapTemplateId.RIPTIDE_INTRODUCTION)
+                && manager instanceof RiptideRushManager riptide)
+            return Optional.of(riptide.getIntroduction());
+        return Optional.empty();
+    }
+
+    private Optional<MapTemplateStore.Activation> activation(MapTemplateId id) throws IOException {
+        if (mapLocks.containsKey(lockKey(id.game(), id.map()))) return Optional.empty();
+        var manager = requireManager(id);
+        var system = systemMap(manager, id);
+        if (system.isPresent())
+            return system.get().idle() ? Optional.of(system.get()) : Optional.empty();
+        var live = manager.getMapConfig(id.map());
+        if (live == null || writes.busy(live)) return Optional.empty();
+        return Optional.of(new GameActivation(plugin, id, live));
     }
 
     @Override
     public void rollback(CommandSender sender, GameTypeEnum game, String map) {
         try {
             var id = new MapTemplateId(game, map);
-            var activation = activation(id);
             var store = plugin.getWorldManager().templates();
-            if (activation == null
-                    || store.readManifest(id).map(MapTemplateManifest::previousRevision).orElse(0)
-                            <= 0) {
+            if (store.readManifest(id).map(MapTemplateManifest::previousRevision).orElse(0) == 0) {
                 CoreMessages.sendAdminError(
                         sender, MessageConfig.codeText("studio.template.no-previous"));
                 return;
             }
-            var restored = store.rollbackRevision(id, activation).orElseThrow();
+            var activation = activation(id);
+            if (activation.isEmpty()) {
+                CoreMessages.sendAdminError(
+                        sender, MessageConfig.codeText("studio.session.map-busy"));
+                return;
+            }
+            var restored = store.rollbackRevision(id, activation.orElseThrow()).orElse(null);
+            if (restored == null) {
+                CoreMessages.sendAdminError(
+                        sender,
+                        MessageConfig.codeText("studio.template.rollback-error.unplayable"));
+                return;
+            }
             CoreMessages.sendAdminSuccess(
                     sender,
                     MessageConfig.codeText("studio.template.restored", restored.currentRevision()));
@@ -483,10 +480,9 @@ public class PrepareSessionManager extends BaseManager
             try {
                 int base =
                         store.readManifest(id).map(MapTemplateManifest::currentRevision).orElse(0);
-                boolean draft = Files.isRegularFile(store.draftConfigFile(id));
-                Path document = draft ? store.draftConfigFile(id) : store.activeConfigFile(id);
-                Path assets = draft ? store.draftAssetsDir(id) : store.activeAssetsDir(id);
-                var yaml = TemplateEditorTarget.read(document);
+                var files = TemplateSource.editor(store, id);
+                Path assets = files.assets();
+                var yaml = MapTemplateStore.readYaml(files.document());
                 yaml.set("prepare.published", false);
                 yaml.set("prepare.dirty", true);
                 TemplateConfigNormalizer.normalizeMapYaml(game, yaml, base);
@@ -497,11 +493,17 @@ public class PrepareSessionManager extends BaseManager
                         && Files.isRegularFile(assets.resolve("material-manifest.yml"))) {
                     Path copy = stage.resolve("assets");
                     TemplateAssets.copyAssets(assets, copy);
-                    TemplateEditorTarget.normalizeMaterialManifest(
+                    TemplateWorkspace.normalizeMaterialManifest(
                             id, copy, manager.getMapConfig(map).getAreaName());
                     assets = copy;
                 }
-                store.saveDraft(id, source, file, Files.isDirectory(assets) ? assets : null, base);
+                store.saveDraft(
+                        id,
+                        source,
+                        file,
+                        Files.isDirectory(assets) ? assets : null,
+                        base,
+                        MapTemplateStore.DraftOrigin.HUMAN);
             } finally {
                 EphemeralWorldClone.deleteTree(stage);
             }
@@ -619,9 +621,15 @@ public class PrepareSessionManager extends BaseManager
             CoreMessages.sendAdminError(player, MessageConfig.codeText("studio.session.map-busy"));
             return;
         }
-        StudioTarget target = null;
+        TemplateEditorTarget target = null;
         try {
-            target = TemplateEditorTarget.open(plugin, new MapTemplateId(gameType, areaName), live);
+            var map = new MapTemplateId(gameType, areaName);
+            target =
+                    TemplateEditorTarget.open(
+                            plugin,
+                            map,
+                            live,
+                            TemplateSource.editor(plugin.getWorldManager().templates(), map));
             if (!player.isOnline()
                     || Bukkit.getPlayer(id) != player
                     || !player.hasPermission("cc.admin")
@@ -639,7 +647,7 @@ public class PrepareSessionManager extends BaseManager
             var current = getSession(player);
             if (current == null || current.getTarget() != target) {
                 mapLocks.remove(key, id);
-                if (target != null) closeTarget(target, false);
+                if (target != null) retirement.retire(target, false);
             }
         }
     }
@@ -648,7 +656,7 @@ public class PrepareSessionManager extends BaseManager
             Player player,
             GameTypeEnum gameType,
             String areaName,
-            StudioTarget target,
+            TemplateEditorTarget target,
             PrepareFlowDefinition flow) {
         var session = new PrepareSession(plugin, gameType, areaName, target, flow);
         saveSnapshot(player);
@@ -688,27 +696,12 @@ public class PrepareSessionManager extends BaseManager
         if (session != null) finishSession(player, session, true, true);
     }
 
-    private void closeTarget(StudioTarget target, boolean defer) {
-        if (target instanceof TemplateEditorTarget sandbox) retireSandbox(sandbox, defer);
-        else
-            try {
-                target.close();
-            } catch (IOException failure) {
-                plugin.getLogger()
-                        .log(java.util.logging.Level.SEVERE, "Cannot close workspace", failure);
-            }
-    }
-
-    void retireSandbox(TemplateEditorTarget sandbox, boolean defer) {
-        retirement.retire(sandbox, defer);
-    }
-
     private void finishSession(
             Player player, PrepareSession session, boolean saveDraft, boolean forced) {
         var key = lockKey(session.getGameType(), session.getAreaName());
         var id = mapLocks.get(key);
         if (id == null || sessionOf(id) != session) return;
-        var target = (StudioTarget) session.getTarget();
+        var target = (TemplateEditorTarget) session.getTarget();
         if (session.getFlow() instanceof RiptideRushPrepareFlow flow && flow.generating(session)) {
             if (!forced && saveDraft) {
                 CoreMessages.sendAdminError(
@@ -734,7 +727,7 @@ public class PrepareSessionManager extends BaseManager
         }
         if (saveDraft && (session.sandbox() || target.config().isPrepareDirty())) {
             try {
-                target.persist(false);
+                target.saveDraft();
             } catch (IOException | RuntimeException failure) {
                 if (!forced) {
                     failed(player, failure);
@@ -774,7 +767,7 @@ public class PrepareSessionManager extends BaseManager
         plugin.getGameManager().presence().exitEditor(id, session);
         mapLocks.remove(key, id);
         snapshots.remove(id);
-        closeTarget(target, forced && plugin.isEnabled());
+        retirement.retire(target, forced && plugin.isEnabled());
         if (player != null && !forced) {
             CoreMessages.sendAdminSuccess(player, MapEditorMessages.MAP_EDITOR_SESSION_EXITED);
             refreshSidebar(player);
@@ -834,6 +827,19 @@ public class PrepareSessionManager extends BaseManager
             case "exit" -> exitSession(player);
             case "rollback" -> {
                 if (!session.sandbox() || writes.busy(session.getTarget().config())) return;
+                var id = new MapTemplateId(session.getGameType(), session.getAreaName());
+                try {
+                    var manifest =
+                            plugin.getWorldManager().templates().readManifest(id).orElse(null);
+                    if (session.playablePrevious(manifest) == 0) {
+                        CoreMessages.sendAdminError(
+                                player, MessageConfig.codeText("studio.template.no-previous"));
+                        return;
+                    }
+                } catch (IOException failure) {
+                    failed(player, failure);
+                    return;
+                }
                 finishSession(player, session, true, false);
                 if (getSession(player) == null)
                     rollback(player, session.getGameType(), session.getAreaName());
@@ -937,13 +943,12 @@ public class PrepareSessionManager extends BaseManager
                     publish
                             ? MapEditorMessages.MAP_EDITOR_SESSION_PUBLISH_FAILED
                             : MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
-        } else if (session.getTarget() instanceof StudioTarget sandbox) {
+        } else if (session.getTarget() instanceof TemplateEditorTarget sandbox) {
             try {
                 int revision =
                         publish
-                                ? publishEditor(
-                                        player, session, (TemplateEditorTarget) sandbox, stay)
-                                : sandbox.persist(false);
+                                ? publishEditor(player, session, sandbox, stay)
+                                : sandbox.saveDraft();
                 CoreMessages.sendAdminSuccess(
                         player,
                         publish
@@ -1263,7 +1268,11 @@ public class PrepareSessionManager extends BaseManager
         boolean published = false;
         try {
             if (!currentConnection(player, session)) throw new IOException("Editor left");
-            int revision = target.publish(session, stay, () -> currentConnection(player, session));
+            int revision =
+                    target.publish(
+                            new StudioVerification(
+                                    session, () -> currentConnection(player, session)),
+                            stay);
             published = true;
             return revision;
         } finally {

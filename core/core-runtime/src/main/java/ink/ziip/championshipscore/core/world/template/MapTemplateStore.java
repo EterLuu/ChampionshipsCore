@@ -74,12 +74,22 @@ public final class MapTemplateStore {
         return revisionWorldDir(id, number);
     }
 
-    private MapTemplateManifest read(Path file) throws IOException {
+    public static YamlConfiguration readYaml(Path file) throws IOException {
+        if (!Files.isRegularFile(file, NOFOLLOW_LINKS))
+            throw new IOException("Missing template document " + file);
         var yaml = new YamlConfiguration();
         try {
-            yaml.load(checked(file).toFile());
-            return MapTemplateManifest.parse(yaml);
-        } catch (InvalidConfigurationException | RuntimeException e) {
+            yaml.load(file.toFile());
+            return yaml;
+        } catch (InvalidConfigurationException e) {
+            throw new IOException("Invalid template document " + file, e);
+        }
+    }
+
+    private MapTemplateManifest manifest(Path file) throws IOException {
+        try {
+            return MapTemplateManifest.parse(readYaml(checked(file)));
+        } catch (RuntimeException e) {
             throw new IOException("Invalid manifest: " + file, e);
         }
     }
@@ -88,7 +98,7 @@ public final class MapTemplateStore {
             throws IOException {
         Path file = directory(id).resolve("manifest.yml");
         if (Files.notExists(file, NOFOLLOW_LINKS)) return Optional.empty();
-        var manifest = read(file);
+        var manifest = manifest(file);
         if (manifest.game() != id.game() || !manifest.map().equals(id.map()))
             throw new IOException("Template identity mismatch");
         return Optional.of(manifest);
@@ -166,33 +176,12 @@ public final class MapTemplateStore {
                                 .orElse(0)));
     }
 
-    public synchronized MapTemplateManifest publishRevision(
-            MapTemplateId id,
-            Path sourceWorldDir,
-            @Nullable Path sourceMapConfig,
-            @Nullable Path sourceAssetsDir,
-            TemplateConsumptionMode mode,
-            World.Environment environment,
-            int baseRegionX,
-            int baseRegionZ,
-            @Nullable Bounds bounds)
-            throws IOException {
-        return publishRevision(
-                id,
-                sourceWorldDir,
-                sourceMapConfig,
-                sourceAssetsDir,
-                mode,
-                environment,
-                baseRegionX,
-                baseRegionZ,
-                bounds,
-                manifest -> {});
+    public interface RevisionListener {
+        void apply(MapTemplateManifest manifest) throws IOException;
     }
 
-    @FunctionalInterface
-    public interface Activation {
-        void apply(MapTemplateManifest manifest) throws IOException;
+    public interface Activation extends RevisionListener {
+        boolean canRollbackTo(int revision);
     }
 
     /** Preserve the old pointer and draft if installation of the live configuration fails. */
@@ -206,7 +195,7 @@ public final class MapTemplateStore {
             int baseRegionX,
             int baseRegionZ,
             @Nullable Bounds bounds,
-            Activation activation)
+            RevisionListener listener)
             throws IOException {
         try (var candidate =
                 stageRevision(
@@ -219,7 +208,7 @@ public final class MapTemplateStore {
                         baseRegionX,
                         baseRegionZ,
                         bounds)) {
-            return publishRevision(candidate, activation);
+            return publishRevision(candidate, listener);
         }
     }
 
@@ -255,15 +244,14 @@ public final class MapTemplateStore {
                 throw new IOException("Template changed");
             Path file = candidate.stage().resolve("map.yml");
             if (Files.exists(file)) {
-                var yaml = new YamlConfiguration();
-                yaml.load(file.toFile());
+                var yaml = readYaml(file);
                 TemplateConfigNormalizer.normalizeMapYaml(
                         id.game(), yaml, candidate.manifest().currentRevision());
                 yaml.set("prepare.revision", candidate.manifest().currentRevision());
                 yaml.save(file.toFile());
             }
             return candidate;
-        } catch (InvalidConfigurationException | IOException | RuntimeException failure) {
+        } catch (IOException | RuntimeException failure) {
             candidate.close();
             throw new IOException("Invalid upgrade candidate", failure);
         }
@@ -307,7 +295,6 @@ public final class MapTemplateStore {
                             bounds,
                             TemplateWorldInspector.inspect(
                                     snapshotWorld, serverDataVersion.getAsInt()));
-            manifest.yaml().save(stage.resolve("revision.yml").toFile());
             return new Candidate(id, stage, previous, manifest);
         } catch (IOException | RuntimeException failure) {
             deleteTree(stage);
@@ -315,7 +302,7 @@ public final class MapTemplateStore {
         }
     }
 
-    synchronized MapTemplateManifest publishRevision(Candidate candidate, Activation activation)
+    synchronized MapTemplateManifest publishRevision(Candidate candidate, RevisionListener listener)
             throws IOException {
         var id = candidate.id();
         Path dir = directory(id), stage = candidate.stage();
@@ -323,6 +310,11 @@ public final class MapTemplateStore {
         var previous = candidate.previous();
         if (!readManifest(id).equals(previous) || nextRevision(id) != manifest.currentRevision())
             throw new IOException("Template changed during staging");
+        if (manifest.previousRevision() > 0
+                && (!(listener instanceof Activation activation)
+                        || !activation.canRollbackTo(manifest.previousRevision())))
+            manifest = manifest.withIdentity(id, 0);
+        manifest.yaml().save(stage.resolve("revision.yml").toFile());
         Path destination = revisionDir(id, manifest.currentRevision());
         Files.move(stage, destination, ATOMIC_MOVE);
         try {
@@ -332,7 +324,7 @@ public final class MapTemplateStore {
             throw failure;
         }
         try {
-            activation.apply(manifest);
+            listener.apply(manifest);
         } catch (IOException | RuntimeException failure) {
             if (previous.isPresent()) write(dir, previous.get());
             else Files.delete(dir.resolve("manifest.yml"));
@@ -394,18 +386,35 @@ public final class MapTemplateStore {
                 || Files.isDirectory(draftEntry(id, "world"), NOFOLLOW_LINKS);
     }
 
-    public synchronized void saveDraftConfig(MapTemplateId id, Path mapYml) throws IOException {
-        if (!Files.isRegularFile(mapYml, NOFOLLOW_LINKS))
-            throw new IOException("Missing draft document");
-        Path target = draftConfigFile(id);
-        Files.createDirectories(target.getParent());
-        Path temp = Files.createTempFile(target.getParent(), ".map-", ".tmp");
-        try {
-            Files.copy(mapYml, temp, REPLACE_EXISTING);
-            replace(temp, target);
-        } finally {
-            Files.deleteIfExists(temp);
+    public enum DraftOrigin {
+        HUMAN,
+        AGENT
+    }
+
+    public record DraftMetadata(int basedOnRevision, long savedAt, DraftOrigin origin) {}
+
+    public synchronized Optional<DraftMetadata> draftMetadata(MapTemplateId id) throws IOException {
+        if (!hasDraft(id)) return Optional.empty();
+        Path file = draftEntry(id, "draft-meta.yml");
+        if (Files.notExists(file, NOFOLLOW_LINKS)) {
+            // A new, config-only draft has no snapshot metadata yet.
+            Path config = draftConfigFile(id);
+            boolean saved = Files.isRegularFile(config, NOFOLLOW_LINKS);
+            return Optional.of(
+                    new DraftMetadata(
+                            saved ? readYaml(config).getInt("prepare.revision") : 0,
+                            Files.getLastModifiedTime(saved ? config : draftEntry(id, "world"))
+                                    .toMillis(),
+                            DraftOrigin.HUMAN));
         }
+        var meta = readYaml(file);
+        return Optional.of(
+                new DraftMetadata(
+                        meta.getInt("based-on-revision"),
+                        meta.getLong("saved-at"),
+                        "agent".equals(meta.getString("source"))
+                                ? DraftOrigin.AGENT
+                                : DraftOrigin.HUMAN));
     }
 
     public record Definition(Path configFile, Path assetsDir) {}
@@ -465,7 +474,7 @@ public final class MapTemplateStore {
         if (current == 0) return false;
         Path original = checked(revisionDir(id, current).resolve("revision.yml"));
         return Files.isRegularFile(original, NOFOLLOW_LINKS)
-                && !read(original).map().equals(id.map());
+                && !manifest(original).map().equals(id.map());
     }
 
     public synchronized boolean deleteTemplate(MapTemplateId id) throws IOException {
@@ -483,7 +492,8 @@ public final class MapTemplateStore {
             Path sourceWorldDir,
             @Nullable Path sourceMapConfig,
             @Nullable Path sourceAssetsDir,
-            int basedOnRevision)
+            int basedOnRevision,
+            DraftOrigin origin)
             throws IOException {
         if (basedOnRevision < 0) throw new IllegalArgumentException("Negative draft revision");
         Path dir = Files.createDirectories(directory(id));
@@ -498,6 +508,7 @@ public final class MapTemplateStore {
             meta.set(ink.ziip.championshipscore.shared.config.ConfigUpgrade.VERSION, 2);
             meta.set("based-on-revision", basedOnRevision);
             meta.set("saved-at", System.currentTimeMillis());
+            if (origin == DraftOrigin.AGENT) meta.set("source", "agent");
             meta.save(stage.resolve("draft-meta.yml").toFile());
             Files.createSymbolicLink(pointer, stage.getFileName());
             // An initial config-only draft may still be a real directory.
@@ -537,37 +548,19 @@ public final class MapTemplateStore {
         return true;
     }
 
-    /**
-     * Swap the two pointers, restoring the selected snapshot's metadata. A second call undoes the
-     * swap.
-     */
-    public Optional<MapTemplateManifest> rollbackRevision(MapTemplateId id) throws IOException {
-        return rollbackRevision(id, ignored -> {});
-    }
-
+    /** Restore the selected snapshot and offer the reverse swap only while it remains usable. */
     public synchronized Optional<MapTemplateManifest> rollbackRevision(
             MapTemplateId id, Activation activation) throws IOException {
         var current = readManifest(id).orElse(null);
         if (current == null || current.previousRevision() == 0) return Optional.empty();
         int previous = current.previousRevision();
-        if (!Files.isDirectory(revisionWorldDir(id, previous))) return Optional.empty();
-        Path metadata = checked(revisionDir(id, previous).resolve("revision.yml"));
+        if (!Files.isDirectory(revisionWorldDir(id, previous))
+                || !activation.canRollbackTo(previous)) return Optional.empty();
+        int reverse =
+                activation.canRollbackTo(current.currentRevision()) ? current.currentRevision() : 0;
         var restored =
-                Files.exists(metadata)
-                        ? read(metadata).withIdentity(id, current.currentRevision())
-                        : new MapTemplateManifest(
-                                2,
-                                id.game(),
-                                id.map(),
-                                current.consumptionMode(),
-                                current.environment(),
-                                previous,
-                                current.currentRevision(),
-                                current.publishedAt(),
-                                current.baseRegionX(),
-                                current.baseRegionZ(),
-                                current.bounds(),
-                                TemplateWorldInspector.inspect(revisionWorldDir(id, previous), 0));
+                manifest(revisionDir(id, previous).resolve("revision.yml"))
+                        .withIdentity(id, reverse);
         if (restored.currentRevision() != previous) throw new IOException("Mismatched snapshot");
         write(directory(id), restored);
         try {
@@ -581,48 +574,6 @@ public final class MapTemplateStore {
             throw failure;
         }
         return Optional.of(restored);
-    }
-
-    @FunctionalInterface
-    public interface RecoveryPublication {
-        int publish() throws IOException;
-    }
-
-    /**
-     * Retain the rejected tree intact. Only an identified, rolled-back last publication may be
-     * retried, and only after the caller has drained all its leases and verified a fresh edit.
-     */
-    public synchronized int retryRolledBackPublication(
-            MapTemplateId id, int rejected, long time, RecoveryPublication recovery)
-            throws IOException {
-        var before = readManifest(id).orElseThrow();
-        var failed = revisionDir(id, rejected);
-        var metadata = read(failed.resolve("revision.yml"));
-        if (before.currentRevision() != rejected - 1
-                || before.previousRevision() != rejected
-                || metadata.currentRevision() != rejected
-                || metadata.previousRevision() != before.currentRevision()
-                || metadata.publishedAt() != time
-                || !metadata.map().equals(id.map())
-                || metadata.game() != id.game()
-                || nextRevision(id) != rejected + 1
-                || hasDraft(id)) throw new IOException("Unexpected recovery source");
-        var preserved = failed.resolveSibling(".rejected-rev_" + rejected + "-" + time);
-        if (Files.exists(preserved, NOFOLLOW_LINKS))
-            throw new IOException("Recovery already attempted");
-        var dir = directory(id);
-        write(dir, before.withIdentity(id, 0));
-        try {
-            Files.move(failed, preserved, ATOMIC_MOVE);
-            return recovery.publish();
-        } catch (IOException | RuntimeException failure) {
-            if (readManifest(id).orElseThrow().currentRevision() == before.currentRevision()) {
-                if (Files.notExists(failed, NOFOLLOW_LINKS))
-                    Files.move(preserved, failed, ATOMIC_MOVE);
-                write(dir, before);
-            }
-            throw failure;
-        }
     }
 
     public synchronized void pruneUnreferencedRevisions(

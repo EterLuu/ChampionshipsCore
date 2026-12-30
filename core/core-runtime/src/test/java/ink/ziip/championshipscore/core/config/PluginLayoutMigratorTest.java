@@ -20,7 +20,6 @@ class PluginLayoutMigratorTest {
         "config/gui.yml,2",
         "config/rules.yml,2",
         "config/scoreboards.yml,2",
-        "games/riptiderush/introduction.yml,2",
         "templates/acerace/test/draft/map.yml,2"
     })
     void gatesWritableDocumentsWithoutRewritingCustomValues(String name, int baseline)
@@ -140,6 +139,24 @@ class PluginLayoutMigratorTest {
         PluginLayoutMigrator.migrate(root);
         assertEquals(before, Files.readString(paths.configFile()));
         assertEquals(catalog, Files.readString(paths.gamesFile()));
+    }
+
+    @Test
+    void addsInstallerMessagesWithoutReplacingLocalText() throws Exception {
+        var paths = PluginPaths.of(root);
+        Files.createDirectories(paths.configDir());
+        var messages = PluginLayoutMigrator.bundled("message.yml");
+        messages.set("admin.command.map-install", null);
+        messages.set("logs.games.RiptideRush.introduction.missing", null);
+        messages.set("studio.template.rollback-error.unplayable", null);
+        messages.set("studio.template.no-previous", "custom");
+        messages.save(paths.messageFile().toFile());
+        PluginLayoutMigrator.migrate(root);
+        messages.load(paths.messageFile().toFile());
+        assertTrue(messages.isString("admin.command.map-install.usage"));
+        assertTrue(messages.isString("logs.games.RiptideRush.introduction.missing"));
+        assertTrue(messages.isString("studio.template.rollback-error.unplayable"));
+        assertEquals("custom", messages.getString("studio.template.no-previous"));
     }
 
     @Test
