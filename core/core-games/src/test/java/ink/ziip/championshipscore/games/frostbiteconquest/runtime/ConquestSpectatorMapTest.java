@@ -57,7 +57,11 @@ class ConquestSpectatorMapTest {
             var frozenId = UUID.randomUUID();
             session.members = List.of(List.of(one, frozenId), List.of(two));
             set(session, "pendingRespawns", Map.of());
-            session.round = new ConquestRound(session.members, List.of(1, 2));
+            session.round =
+                    new ConquestRound(
+                            session.members,
+                            new ConquestRound.Timing(200, 2000, 4000, 4000, 6000),
+                            0);
             set(session.round.seat(frozenId), "state", ConquestRound.State.FROZEN);
             Map<UUID, Player> online = new HashMap<>();
             for (var member : List.of(one, two, frozenId)) {

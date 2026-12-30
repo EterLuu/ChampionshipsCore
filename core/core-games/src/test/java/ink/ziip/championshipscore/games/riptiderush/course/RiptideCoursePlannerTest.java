@@ -23,6 +23,8 @@ class RiptideCoursePlannerTest {
         @Test
         void sideSweepsLeaveStoppedRaftClearOfNeighboringBuildings() throws Exception {
             var c = config();
+            c.setClearanceBlocks(2);
+            c.setTransitionSeconds(0);
             var g = c.resolveGeometry();
             var pass = RiptideLevelTemplate.create("wall", RiptideLevelType.PASS);
             var wall = new RiptideCoursePlan.SideWall(pass, "GAP", 0, 1, 1);
@@ -236,7 +238,7 @@ class RiptideCoursePlannerTest {
                         }
                     }
                 }
-                for (var template : c.resolvePool())
+                for (var template : c.getTemplates())
                     assertTrue(
                             uses.getOrDefault(template.id(), 0) <= template.maxUses(),
                             "seed=" + seed + " template=" + template.id());
@@ -258,11 +260,11 @@ class RiptideCoursePlannerTest {
         void seedReproducesGeometryQuestionsAndEveryFloorRoundWithoutChangingConfig()
                 throws Exception {
             var c = config();
-            var original = c.getPool().toString();
+            var original = c.getTemplates();
             var first = RiptideCoursePlanner.plan(c, -9876543210L);
             var second = RiptideCoursePlanner.plan(c, -9876543210L);
             assertEquals(first, second);
-            assertEquals(original, c.getPool().toString());
+            assertEquals(original, c.getTemplates());
             for (int i = 0; i < first.levels().size(); i++) {
                 var a = first.levels().get(i);
                 var b = second.levels().get(i);
@@ -299,7 +301,7 @@ class RiptideCoursePlannerTest {
         void disabledEntriesAndUseCapsAreHonoredAndDifficultEntriesCannotOpenCourse()
                 throws Exception {
             var c = config();
-            var rows = new ArrayList<>(c.resolvePool());
+            var rows = new ArrayList<>(c.getTemplates());
             rows.add(
                     new RiptideLevelTemplate(
                             "rare", "稀有关", RiptideLevelType.PASS, "GAP", true, 100, 1, 3));
@@ -337,12 +339,7 @@ class RiptideCoursePlannerTest {
             assertThrows(IllegalArgumentException.class, () -> RiptideCoursePlanner.plan(c, 1));
             c.setPassCount(20);
             c.setTimer(200);
-            assertTrue(
-                    assertThrows(
-                                    IllegalArgumentException.class,
-                                    () -> RiptideCoursePlanner.plan(c, 1))
-                            .getMessage()
-                            .contains("限时"));
+            assertThrows(IllegalArgumentException.class, () -> RiptideCoursePlanner.plan(c, 1));
             c.setTimer(300);
             c.setFinalSpeed(Double.NaN);
             assertThrows(IllegalArgumentException.class, () -> RiptideCoursePlanner.plan(c, 1));
@@ -350,7 +347,7 @@ class RiptideCoursePlannerTest {
             c.setMinimumLevelSpacing(16);
             assertThrows(IllegalArgumentException.class, () -> RiptideCoursePlanner.plan(c, 1));
             c.setMinimumLevelSpacing(14);
-            var rows = new ArrayList<>(c.resolvePool());
+            var rows = new ArrayList<>(c.getTemplates());
             rows.replaceAll(
                     t ->
                             t.type() == RiptideLevelType.PASS
@@ -377,7 +374,7 @@ class RiptideCoursePlannerTest {
         void removingRequiredPoolEntryReportsItsMissingCapacity() throws Exception {
             var c = config();
             c.setTemplates(
-                    c.resolvePool().stream()
+                    c.getTemplates().stream()
                             .filter(t -> t.type() != RiptideLevelType.MATH)
                             .toList());
             assertTrue(
@@ -409,7 +406,7 @@ class RiptideCoursePlannerTest {
             var c = config();
             for (var type : RiptideLevelType.values()) {
                 var template =
-                        c.resolvePool().stream()
+                        c.getTemplates().stream()
                                 .filter(t -> t.type() == type)
                                 .findFirst()
                                 .orElseGet(
@@ -474,7 +471,7 @@ class RiptideCoursePlannerTest {
         @Test
         void fullCoursesPreserveQuotasDifficultyMirrorsAndSafeMathPairs() throws Exception {
             var c = RiptideTestFixtures.config();
-            var pool = new ArrayList<>(c.resolvePool());
+            var pool = new ArrayList<>(c.getTemplates());
             pool.add(DOUBLE);
             c.setTemplates(pool);
             boolean sawPair = false;
@@ -534,14 +531,12 @@ class RiptideCoursePlannerTest {
     }
 
     @Nested
-    class AdaptiveLayoutCases {
+    class CourseLengthCases {
         @Test
         void expandsWithinReserveWithoutDroppingQuotasAndReplaysTheSamePlan() throws Exception {
             var c = config();
-            c.setAdaptiveLayout(true);
             c.setMinimumCourseLength(400);
             c.setMaximumCourseLength(650);
-            var originalFinish = c.getFinishPoint().clone();
             for (long seed : List.of(1L, 42L, -17L)) {
                 var plan = RiptideCoursePlanner.plan(c, seed);
                 var g = c.resolveGeometry(plan);
@@ -559,7 +554,6 @@ class RiptideCoursePlannerTest {
                 assertTrue(
                         RiptideCoursePlanner.minimumTransitionSeconds(c, plan)
                                 >= c.getTransitionSeconds());
-                assertEquals(originalFinish, c.getFinishPoint());
                 assertTrue(RiptideWallGroups.uniqueWalls(plan.levels()));
                 for (int index = 1; index < plan.levels().size(); index++)
                     assertTrue(
@@ -580,14 +574,12 @@ class RiptideCoursePlannerTest {
         }
 
         @Test
-        void defaultStoppedAndRhythmQuotasFitTheAdaptiveTimeBudget() throws Exception {
+        void defaultStoppedAndRhythmQuotasFitTheTimeBudget() throws Exception {
             var c = config();
             var start = c.getStartPoint();
-            var finish = c.getFinishPoint();
             c.loadFromConfiguration(RiptideTestFixtures.defaults());
             c.setStartPoint(start);
-            c.setFinishPoint(finish);
-            c.setAdaptiveLayout(true);
+            c.setMaximumCourseLength(650);
             for (long seed : List.of(1L, -17L, 5L)) {
                 var plan = RiptideCoursePlanner.plan(c, seed);
                 assertEquals(
@@ -611,7 +603,6 @@ class RiptideCoursePlannerTest {
         void insufficientReserveAndTimeRejectInsteadOfReducingTheRequestedCourse()
                 throws Exception {
             var c = config();
-            c.setAdaptiveLayout(true);
             c.setMinimumCourseLength(400);
             c.setMaximumCourseLength(450);
             assertThrows(IllegalArgumentException.class, () -> RiptideCoursePlanner.plan(c, 1));
@@ -629,7 +620,7 @@ class RiptideCoursePlannerTest {
             for (int[] axis : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
                 var world = new RiptideTestFixtures.TestWorld();
                 var c = RiptideTestFixtures.config(world, axis);
-                c.setAdaptiveLayout(true);
+                c.setMaximumCourseLength(650);
                 var plan =
                         new RiptideCoursePlan(1, RiptideCoursePlanner.VERSION, 0, List.of(), 575);
                 var g = c.resolveGeometry(plan);

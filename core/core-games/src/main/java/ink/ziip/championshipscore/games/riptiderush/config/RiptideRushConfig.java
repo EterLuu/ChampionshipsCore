@@ -2,11 +2,12 @@ package ink.ziip.championshipscore.games.riptiderush.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.FormalCapacity;
+import ink.ziip.championshipscore.core.game.config.MapSettings;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCoursePlan;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideDifficulty;
@@ -21,9 +22,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import org.bukkit.Location;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.Vector;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
@@ -62,48 +61,11 @@ public class RiptideRushConfig extends BaseGameConfig {
         this.startPoint = captureLocation(value);
     }
 
-    @ConfigOption(path = "finish-point", nullable = true)
-    private ConfiguredLocation finishPoint;
+    @Setter(lombok.AccessLevel.NONE)
+    private RiptideFinishPlatform finishPlatform;
 
-    public Location getFinishPoint() {
-        return resolveLocation(finishPoint);
-    }
-
-    public void setFinishPoint(Location value) {
-        this.finishPoint = captureLocation(value);
-    }
-
-    @ConfigOption(path = "course.finish-platform.building")
-    private String finishPlatformBuilding = "";
-
-    @ConfigOption(path = "course.finish-platform.background")
-    private String finishPlatformBackground = "";
-
-    private String resolvedFinishBuilding;
-    private String resolvedFinishBackground;
-    private RiptideFinishPlatform resolvedFinishPlatform;
-
-    public RiptideFinishPlatform resolveFinishPlatform() {
-        if (finishPlatformBuilding.isEmpty() && finishPlatformBackground.isEmpty()) return null;
-        if (!finishPlatformBuilding.equals(resolvedFinishBuilding)
-                || !finishPlatformBackground.equals(resolvedFinishBackground)) {
-            var platform =
-                    new RiptideFinishPlatform(finishPlatformBuilding, finishPlatformBackground);
-            resolvedFinishPlatform = platform;
-            resolvedFinishBuilding = finishPlatformBuilding;
-            resolvedFinishBackground = finishPlatformBackground;
-        }
-        return resolvedFinishPlatform;
-    }
-
-    @ConfigOption(path = "course.layout.adaptive")
-    private boolean adaptiveLayout;
-
-    @ConfigOption(path = "course.layout.minimum-length")
-    private int minimumCourseLength = 500;
-
-    @ConfigOption(path = "course.layout.maximum-length")
-    private int maximumCourseLength = 650;
+    private Integer minimumCourseLength;
+    private Integer maximumCourseLength;
 
     @ConfigOption(path = "course.layout.transition-seconds")
     private double transitionSeconds = 1.5;
@@ -237,69 +199,87 @@ public class RiptideRushConfig extends BaseGameConfig {
     @ConfigOption(path = "course.fixed-seed")
     private String fixedSeed = "";
 
-    @ConfigOption(path = "course.pool")
-    @Getter(lombok.AccessLevel.NONE)
-    @Setter(lombok.AccessLevel.NONE)
-    private List<Map<String, Object>> pool = defaultPool();
+    private List<RiptideLevelTemplate> templates = List.of();
 
-    @Getter(lombok.AccessLevel.NONE)
-    @Setter(lombok.AccessLevel.NONE)
-    private List<Map<String, Object>> resolvedPoolSource;
-
-    @Getter(lombok.AccessLevel.NONE)
-    @Setter(lombok.AccessLevel.NONE)
-    private List<RiptideLevelTemplate> resolvedPool;
-
-    public static List<Map<String, Object>> defaultPool() {
-        var rows = new java.util.ArrayList<Map<String, Object>>();
+    public static List<RiptideLevelTemplate> defaultPool() {
+        var rows = new java.util.ArrayList<RiptideLevelTemplate>();
         for (var type : RiptideLevelType.values()) {
             for (var variant : RiptideLevelTemplate.variants(type)) {
                 if (variant.equals("AUTO")) continue;
                 rows.add(
                         new RiptideLevelTemplate(
-                                        type.name().toLowerCase(java.util.Locale.ROOT)
-                                                + "_"
-                                                + variant.toLowerCase(java.util.Locale.ROOT),
-                                        RiptideLevelTemplate.variantName(variant),
-                                        type,
-                                        variant,
-                                        true,
-                                        10,
-                                        64,
-                                        1)
-                                .serialize());
+                                type.name().toLowerCase(java.util.Locale.ROOT)
+                                        + "_"
+                                        + variant.toLowerCase(java.util.Locale.ROOT),
+                                RiptideLevelTemplate.variantName(variant),
+                                type,
+                                variant,
+                                true,
+                                10,
+                                64,
+                                1));
             }
         }
-        rows.addAll(
-                RiptideHitwCatalog.templates().stream()
-                        .map(RiptideLevelTemplate::serialize)
-                        .toList());
+        rows.addAll(RiptideHitwCatalog.templates());
         return List.copyOf(rows);
     }
 
-    /** Use the same local course anchors for drafts, publication and runtime views. */
-    public static void automaticLayout(YamlConfiguration yaml) {
-        LocationConfig.writeCoordinates(
-                yaml, "start-point", new ConfiguredLocation(null, .5, 80, -110.5, 0, 0));
-        LocationConfig.writeCoordinates(
-                yaml, "finish-point", new ConfiguredLocation(null, .5, 80, 389.5, 0, 0));
+    @Override
+    protected void readSettings(MapSettings settings) {
+        if (startPoint == null) settings.reject("start-point");
+        else {
+            if (!RiptideCourseGeometry.cardinalYaw(startPoint.yaw()))
+                settings.reject("start-point.yaw");
+            if (startPoint.pitch() != 0) settings.reject("start-point.pitch");
+        }
+        var layout = settings.section("course.layout");
+        minimumCourseLength = layout.integer("minimum-length");
+        maximumCourseLength = layout.integer("maximum-length");
+        if (!RiptideCourseGeometry.validLength(minimumCourseLength))
+            layout.reject("minimum-length");
+        if (!RiptideCourseGeometry.validLength(maximumCourseLength)
+                || minimumCourseLength != null && maximumCourseLength < minimumCourseLength)
+            layout.reject("maximum-length");
+        if (!Double.isFinite(transitionSeconds) || transitionSeconds < 0 || transitionSeconds > 10)
+            layout.reject("transition-seconds");
+        if (clearanceBlocks < 2 || clearanceBlocks > 64) layout.reject("clearance-blocks");
+        if (timeReserveSeconds < 0 || timeReserveSeconds >= getTimer())
+            layout.reject("time-reserve-seconds");
+        if (!RiptideCourseGeometry.validDimension(raftWidth))
+            settings.reject("generation.raft-width");
+        if (!RiptideCourseGeometry.validDimension(raftLength))
+            settings.reject("generation.raft-length");
+        finishPlatform =
+                RiptideFinishPlatform.read(
+                        settings, minimumCourseLength, maximumCourseLength, raftLength / 2);
+        templates = readPool(settings);
+    }
+
+    private static List<RiptideLevelTemplate> readPool(MapSettings settings) {
+        if (!settings.has("course.pool")) return defaultPool();
+        var rows = settings.rows("course.pool");
+        if (rows.size() > MAX_POOL_SIZE) settings.reject("course.pool");
+        var ids = new HashSet<String>();
+        var result = new java.util.ArrayList<RiptideLevelTemplate>();
+        for (var row : rows) {
+            var template = row.read("", raw -> RiptideLevelTemplate.parse((Map<?, ?>) raw));
+            if (template == null) continue;
+            if (!ids.add(template.id())) row.reject("id");
+            result.add(template);
+        }
+        return List.copyOf(result);
     }
 
     @Override
-    public void loadFromConfiguration(@NotNull YamlConfiguration yaml) {
-        automaticLayout(yaml);
-        super.loadFromConfiguration(yaml);
-        resolvePool();
+    protected void saveCustomOptions() {
+        configuration.set(
+                "course.pool", templates.stream().map(RiptideLevelTemplate::serialize).toList());
     }
 
-    /**
-     * Checked persistence: do not acknowledge a saved building if the map file could not be
-     * written.
-     */
     public void saveBuilding(RiptideLevelTemplate replacement) throws java.io.IOException {
-        var oldPool = pool;
+        var previous = templates;
         var oldDirty = prepareDirty;
-        var rows = new java.util.ArrayList<>(resolvePool());
+        var rows = new java.util.ArrayList<>(templates);
         int index = -1;
         for (int i = 0; i < rows.size(); i++)
             if (rows.get(i).id().equals(replacement.id())) index = i;
@@ -312,62 +292,18 @@ public class RiptideRushConfig extends BaseGameConfig {
                     MessageConfig.codeText("studio.games.RiptideRush.building.map-not-loaded"));
         setTemplates(rows);
         recordPrepareEdit();
-        configuration.set("course.pool", pool);
+        var original = configuration.get("course.pool");
+        saveCustomOptions();
         configuration.set("prepare.dirty", true);
-        java.nio.file.Path pending = null;
         try {
-            pending =
-                    java.nio.file.Files.createTempFile(
-                            configurationPath.getParent(), "riptide-building-", ".tmp");
-            configuration.save(pending.toFile());
-            try {
-                java.nio.file.Files.move(
-                        pending,
-                        configurationPath,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
-                java.nio.file.Files.move(
-                        pending,
-                        configurationPath,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
-        } catch (java.io.IOException error) {
-            pool = oldPool;
+            saveRuntimeConfiguration();
+        } catch (java.io.IOException | RuntimeException error) {
+            templates = previous;
             prepareDirty = oldDirty;
-            configuration.set("course.pool", oldPool);
+            configuration.set("course.pool", original);
             configuration.set("prepare.dirty", oldDirty);
             throw error;
-        } finally {
-            if (pending != null) java.nio.file.Files.deleteIfExists(pending);
         }
-    }
-
-    public List<RiptideLevelTemplate> resolvePool() {
-        // YAML loading and rollback replace the raw field through reflection. Identity, rather
-        // than a dirty flag, also catches those replacements. Owned rows are deeply immutable.
-        if (pool == resolvedPoolSource && resolvedPool != null) return resolvedPool;
-        if (pool == null || pool.size() > MAX_POOL_SIZE)
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "studio.games.RiptideRush.level-pool.capacity-exceeded"));
-        List<RiptideLevelTemplate> resolved =
-                pool.stream().map(RiptideLevelTemplate::parse).toList();
-        setTemplates(resolved);
-        return resolvedPool;
-    }
-
-    public List<Map<String, Object>> getPool() {
-        resolvePool();
-        return pool;
-    }
-
-    public void setPool(List<Map<String, Object>> rows) {
-        if (rows == null || rows.size() > MAX_POOL_SIZE)
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText(
-                            "studio.games.RiptideRush.level-pool.capacity-exceeded"));
-        setTemplates(rows.stream().map(RiptideLevelTemplate::parse).toList());
     }
 
     public void setTemplates(List<RiptideLevelTemplate> templates) {
@@ -382,13 +318,7 @@ public class RiptideRushConfig extends BaseGameConfig {
                 throw new IllegalArgumentException(
                         MessageConfig.codeText(
                                 "studio.games.RiptideRush.level-pool.duplicate-id", template.id()));
-        // serialize() owns the row, while blueprint.serialize() and floor are already immutable.
-        pool =
-                resolved.stream()
-                        .map(t -> java.util.Collections.unmodifiableMap(t.serialize()))
-                        .toList();
-        resolvedPoolSource = pool;
-        resolvedPool = resolved;
+        this.templates = resolved;
     }
 
     public long nextCourseSeed() {
@@ -458,96 +388,64 @@ public class RiptideRushConfig extends BaseGameConfig {
     private int maximumOperand;
 
     public RiptideCourseGeometry resolveGeometry() {
-        validateLayout();
-        if (startPoint == null || finishPoint == null)
-            throw new IllegalArgumentException("start and finish are required");
-        var start = getStartPoint();
-        var finish = getFinishPoint();
-        var geometry = RiptideCourseGeometry.resolve(start, finish, raftWidth, raftLength);
-        return adaptiveLayout ? geometry.withLength(minimumCourseLength) : geometry;
+        return geometry(minimumCourseLength);
     }
 
-    public void validateLayout() {
-        if (!adaptiveLayout) return;
-        if (minimumCourseLength < 16
-                || maximumCourseLength < minimumCourseLength
-                || maximumCourseLength > 4096
-                || !Double.isFinite(transitionSeconds)
-                || transitionSeconds < 0
-                || transitionSeconds > 10
-                || clearanceBlocks < 2
-                || clearanceBlocks > 64
-                || timeReserveSeconds < 0
-                || timeReserveSeconds >= getTimer())
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.RiptideRush.course.invalid-layout"));
-    }
-
-    /** The entire reserved corridor must remain inside the map's owned area. */
     public RiptideCourseGeometry resolveGenerationGeometry() {
-        validateLayout();
-        var geometry = resolveGeometry();
-        var reserved = adaptiveLayout ? geometry.withLength(maximumCourseLength) : geometry;
-        var platform = resolveFinishPlatform();
-        if (platform != null)
-            platform.validate(geometry.totalSteps(), reserved.totalSteps(), geometry.halfLength());
-        return reserved;
+        return geometry(maximumCourseLength);
     }
 
     public RiptideCourseGeometry resolveGeometry(RiptideCoursePlan plan) {
-        var reserved = resolveGenerationGeometry();
-        if (plan.totalSteps() > reserved.totalSteps())
+        if (maximumCourseLength == null || plan.totalSteps() > maximumCourseLength)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("studio.games.RiptideRush.course.plan-outside-reserve"));
-        return reserved.withLength(plan.totalSteps());
+        return geometry(plan.totalSteps());
+    }
+
+    private RiptideCourseGeometry geometry(Integer length) {
+        if (!hasGeometry(length)) throw new IllegalArgumentException(settingsError());
+        return RiptideCourseGeometry.resolve(getStartPoint(), length, raftWidth, raftLength);
+    }
+
+    private boolean hasGeometry(Integer length) {
+        return startPoint != null
+                && RiptideCourseGeometry.cardinalYaw(startPoint.yaw())
+                && startPoint.pitch() == 0
+                && RiptideCourseGeometry.validDimension(raftWidth)
+                && RiptideCourseGeometry.validDimension(raftLength)
+                && RiptideCourseGeometry.validLength(length);
+    }
+
+    private @Nullable BlockBox reservedArea() {
+        if (!hasGeometry(maximumCourseLength)) return null;
+        var geometry = resolveGenerationGeometry();
+        var course = geometry.area(Math.max(2, obstacleMargin), 12, Math.max(12, clearHeight + 3));
+        if (finishPlatform == null) return course;
+        var scenery = finishPlatform.backgroundBounds(geometry);
+        return new BlockBox(
+                Vector.getMinimum(course.min(), scenery.min()),
+                Vector.getMaximum(course.max(), scenery.max()));
     }
 
     @Override
     public @Nullable Vector getAreaPos1() {
-        try {
-            var geometry = resolveGenerationGeometry();
-            var minimum = geometry.areaMinimum(Math.max(2, obstacleMargin), 12);
-            var platform = resolveFinishPlatform();
-            return platform == null
-                    ? minimum
-                    : Vector.getMinimum(minimum, platform.backgroundBounds().minimum(geometry));
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+        var area = reservedArea();
+        return area == null ? null : area.min();
     }
 
     @Override
     public @Nullable Vector getAreaPos2() {
-        try {
-            var geometry = resolveGenerationGeometry();
-            var maximum =
-                    geometry.areaMaximum(
-                            Math.max(2, obstacleMargin), Math.max(12, clearHeight + 3));
-            var platform = resolveFinishPlatform();
-            return platform == null
-                    ? maximum
-                    : Vector.getMaximum(maximum, platform.backgroundBounds().maximum(geometry));
-        } catch (RuntimeException ignored) {
-            return null;
-        }
+        var area = reservedArea();
+        return area == null ? null : area.max();
     }
 
     @Override
     public @Nullable Location getSpectatorSpawnPoint() {
         if (spectatorSpawnPoint != null) return resolveLocation(spectatorSpawnPoint);
-        try {
-            RiptideCourseGeometry geometry = resolveGeometry();
-            Location location = geometry.centerAt(geometry.totalSteps() / 2).add(0D, 10D, 0D);
-            float yaw =
-                    geometry.stepX() > 0
-                            ? -90F
-                            : geometry.stepX() < 0 ? 90F : geometry.stepZ() > 0 ? 0F : 180F;
-            location.setYaw(yaw);
-            location.setPitch(35F);
-            return location;
-        } catch (RuntimeException ignored) {
-            return startPoint == null ? null : getStartPoint().add(0D, 8D, 0D);
-        }
+        if (!hasGeometry(minimumCourseLength)) return null;
+        Location location = resolveGeometry().centerAt(minimumCourseLength / 2).add(0D, 10D, 0D);
+        location.setPitch(35F);
+        return location;
     }
 
     @Override
@@ -564,19 +462,8 @@ public class RiptideRushConfig extends BaseGameConfig {
 
     @Override
     public FormalCapacity formalCapacity(int selectedArenas) {
-        if (startPoint == null || finishPoint == null)
-            return FormalCapacity.players(0, "start-point/finish-point");
-        try {
-            var deck =
-                    RiptideCourseGeometry.resolve(
-                            startPoint.resolve(w -> null),
-                            finishPoint.resolve(w -> null),
-                            raftWidth,
-                            raftLength);
-            return FormalCapacity.players(
-                    deck.spawnCapacity(), "generation.raft-width/raft-length");
-        } catch (IllegalArgumentException invalid) {
-            return FormalCapacity.players(0, "generation.raft-width/raft-length or course anchors");
-        }
+        return FormalCapacity.players(
+                RiptideCourseGeometry.spawnCapacity(raftWidth, raftLength),
+                "generation.raft-width/raft-length");
     }
 }

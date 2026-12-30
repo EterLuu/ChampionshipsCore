@@ -37,10 +37,10 @@ public class SkyIslandManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         SkyIslandConfig config = new SkyIslandConfig(plugin, game, name);
-        if (!createTemplateDraft(game, config, "")) return false;
+        if (!createTemplateDraft(config)) return false;
 
         register(config, true);
         return true;

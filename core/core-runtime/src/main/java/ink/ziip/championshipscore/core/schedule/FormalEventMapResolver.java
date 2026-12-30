@@ -219,16 +219,7 @@ public final class FormalEventMapResolver {
         if (!configured.isEmpty())
             return configured.stream().map(name -> canonicalName(plugin, game, name)).toList();
 
-        var available =
-                selectableMaps(plugin, game).stream()
-                        .sorted(String.CASE_INSENSITIVE_ORDER)
-                        .toList();
-        if (game == GameTypeEnum.FrostbiteConquest) {
-            var flagship =
-                    available.stream().filter("sample_port"::equalsIgnoreCase).findFirst();
-            if (flagship.isPresent()) return List.of(flagship.get());
-        }
-        return available;
+        return selectableMaps(plugin, game).stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
     /** Registered maps that an administrator can explicitly select for this formal event. */

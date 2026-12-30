@@ -1,6 +1,6 @@
 const { Vec3 } = require('vec3');
 const { BlockMining, visibleFace } = require('../mining');
-const { readyJoint, jointFace, jointApproach, grayTargets } = require('./verification-joint');
+const { robotLaneOrigin, inYard, stroke, readyJoint, jointFace, jointApproach, grayTargets } = require('./verification-joint');
 
 function prop(stack) {
   const data = stack?.components?.find(component => component.type === 'custom_data')?.data;
@@ -66,7 +66,7 @@ class VerificationPickaxe {
     this.target = { pos, room, slot, tool, stateId: block.stateId, reach: room === 'JOINT' ? 7 : 4.5,
       world: this.movement.worldName };
     if (room === 'JOINT' && this.movement.player) {
-      const lane = origin ?? new Vec3(Math.round(pos.x / 256) * 256, 80, 0);
+      const lane = origin ?? robotLaneOrigin(pos);
       this.target.approach = jointApproach(pos, lane);
     }
     if (this.state.heldSlot !== slot) this.selectHeldSlot(slot);
@@ -85,7 +85,7 @@ class VerificationPickaxe {
       this.board = board;
     }
     if (!board) return;
-    if (this.target && this.movement.getBlock(this.target.pos.offset(14, 0, 0))?.name !== 'white_concrete')
+    if (this.target && this.movement.getBlock(this.target.pos.offset(stroke, 0, 0))?.name !== 'white_concrete')
       this.cancel();
     if (!this.target) {
       if (tick < this.nextScan) return;
@@ -120,7 +120,7 @@ class VerificationPickaxe {
     }
     if (target.approach) {
       const p = movement.player.pos.minus(target.approach.origin);
-      if (p.x < -19 || p.x >= 38 || p.z < 39 || p.z >= 82) { this.cancel(); return; }
+      if (!inYard(p)) { this.cancel(); return; }
     }
     const eye = movement.player.pos.offset(0, movement.keys.shift ? 1.27 : 1.62, 0);
     const hit = target.approach ? jointFace(movement, eye, pos) : visibleFace(movement, eye, pos, reach);

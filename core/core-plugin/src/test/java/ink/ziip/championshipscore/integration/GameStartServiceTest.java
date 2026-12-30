@@ -1107,7 +1107,6 @@ class GameStartServiceTest {
                     area = allocate(RiptideRushSlot.class);
                     config = new RiptideRushConfig(plugin, "Chosen");
                     set(config, "startPoint", testSpawns().getFirst());
-                    set(config, "finishPoint", testSpawns().getLast());
                     set(config, "raftWidth", 7);
                     set(config, "raftLength", 9);
                 }
@@ -1448,7 +1447,7 @@ class GameStartServiceTest {
         }
 
         @Override
-        protected boolean createAreaDraft(String name, String worldName) {
+        protected boolean createAreaDraft(String name) {
             return false;
         }
     }

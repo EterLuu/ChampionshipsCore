@@ -1,13 +1,11 @@
 package ink.ziip.championshipscore.games.iamnotarobot.model;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
-
 import java.util.ArrayList;
 import java.util.List;
 
 /** A top and a bottom profile share one solid core, in viewer coordinates (right and down). */
 public final class SliderShape {
-    private static final double SIZE = SliderHall.CORE_SIZE, TAB = SliderHall.TAB_SIZE;
+    private static final double SIZE = SliderPuzzle.CORE_SIZE, TAB = SliderPuzzle.TAB_SIZE;
     public static final List<SliderShape> STYLES = styles();
 
     public record Rect(double x, double y, double w, double h) {}
@@ -52,8 +50,8 @@ public final class SliderShape {
         top.fill(pieces, top.direction < 0 ? 0 : -TAB);
         bottom.fill(pieces, end);
         fill = List.copyOf(pieces);
-        outline = contour(top, bottom, SliderHall.OUTLINE);
-        pieceOutline = contour(top, bottom, SliderHall.PIECE_OUTLINE);
+        outline = contour(top, bottom, SliderPuzzle.OUTLINE);
+        pieceOutline = contour(top, bottom, SliderPuzzle.PIECE_OUTLINE);
     }
 
     private static List<SliderShape> styles() {

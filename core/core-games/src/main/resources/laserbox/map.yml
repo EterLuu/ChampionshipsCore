@@ -25,3 +25,9 @@ left-spawn-point:
 right-spawn-point:
 supply-points: []
 name: area
+# Optional lesson shared by all copies. Omit it to skip interactive practice.
+# lesson:
+#   spectator: Point with x, y, z, yaw, pitch
+#   lanes: Four non-overlapping lanes
+#   - bounds: Inclusive min and max corners
+#     spawns: One or more points inside the lane

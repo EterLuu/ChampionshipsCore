@@ -23,6 +23,7 @@ import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig
 import ink.ziip.championshipscore.games.hotycodydusky.config.HotyCodyDuskyConfig;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
 import ink.ziip.championshipscore.games.laserbox.geometry.LaserBoxGeometry;
+import ink.ziip.championshipscore.games.laserbox.runtime.LaserBoxSession;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
 import ink.ziip.championshipscore.games.prepare.battlebox.BattleBoxPrepareFlow;
 import ink.ziip.championshipscore.games.prepare.buildmart.BuildMartPrepareFlow;
@@ -208,10 +209,12 @@ class LaserBoxPrepareFlowTest {
         assertEquals(new Vector(176, 0, 0), VectorConfig.read(saved.get("replication.step")));
         assertEquals(new Vector(33, 11, 33), VectorConfig.read(saved.get("replication.size")));
 
+        assertTrue(session.getFlow().validate(session).contains(config.settingsError()));
         config.setRightSpawnPoint(new Location(world, 72.5, 22, -38.5));
         config.setLeftSpawnPoint(new Location(world, 98.5, 22, -12.5));
         config.setSpectatorSpawnPoint(new Location(world, 80.5, 28, -30.5));
         config.setSupplyPoints(List.of(new ConfiguredLocation(null, 75, 22, -35, 0f, 0f)));
+        assertTrue(config.markPrepareDirty());
         LaserBoxGeometry geometry =
                 new ReplicatedSpatialLayout<>(
                                 LaserBoxGeometry.from(config),
@@ -222,8 +225,10 @@ class LaserBoxPrepareFlowTest {
         assertEquals(new Vector(450.5, 22, -12.5), geometry.leftSpawn().toVector());
         assertEquals(new Vector(432.5, 28, -30.5), geometry.spectatorSpawn().toVector());
         assertEquals(List.of(new Vector(427, 22, -35)), geometry.supplyPoints());
-        assertEquals(new Vector(422, 20, -40), geometry.boundaryMin());
-        assertEquals(new Vector(454, 30, -8), geometry.boundaryMax());
+        var venue = LaserBoxSession.venue(config, 2);
+        assertTrue(venue.inside(new Location(world, 422, 20, -40)));
+        assertTrue(venue.inside(new Location(world, 454.5, 30.5, -7.5)));
+        assertFalse(venue.inside(new Location(world, 455, 30, -8)));
         assertTrue(session.getFlow().validate(session).isEmpty());
         assertTrue(session.getFlow().publish(session).join());
         assertEquals(0, worldSaves);
@@ -237,7 +242,7 @@ class LaserBoxPrepareFlowTest {
         config.setSupplyPoints(List.of(new ConfiguredLocation(null, 75, 22, -35, 0f, 0f)));
         session.replication().selectSource(worldEdit.selection[0], worldEdit.selection[1]);
         session.replication().changeCount(4);
-        StudioReplication.syncReplicas(session, player);
+        session.replication().sync(player);
         assertFalse(session.replicasOutdated());
         session.replication().changeCount(3);
         session.replication().changeCount(2);
@@ -366,12 +371,12 @@ class LaserBoxPrepareFlowTest {
         replication.selectSource(worldEdit.selection[0], worldEdit.selection[1]);
         replication.changeCount(3);
         assertTrue(editor.replicasOutdated());
-        StudioReplication.syncReplicas(editor, player);
+        editor.replication().sync(player);
         assertFalse(editor.replicasOutdated());
         int extra = game == GameTypeEnum.BuildMart ? 3 : 2;
         assertEquals(extra, worldEdit.pasted.size());
         replication.changeCount(2);
-        StudioReplication.syncReplicas(editor, player);
+        editor.replication().sync(player);
         assertFalse(editor.replicasOutdated());
         assertEquals(extra, worldEdit.cleared.size());
         assertEquals(2 * extra - 1, worldEdit.pasted.size());

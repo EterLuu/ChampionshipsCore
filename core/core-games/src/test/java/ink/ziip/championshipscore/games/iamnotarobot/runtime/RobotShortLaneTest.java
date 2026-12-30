@@ -3,12 +3,14 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.games.iamnotarobot.CourseFixture;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
 import ink.ziip.championshipscore.games.iamnotarobot.model.*;
 
 import net.kyori.adventure.text.Component;
 
 import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
@@ -39,11 +41,11 @@ class RobotShortLaneTest {
         var lanes = new ArrayList<RobotSession.Lane>();
         var location = new org.bukkit.Location(null, 1, 1, 12);
         for (var owner : List.of(UUID.randomUUID(), id)) {
-            var warehouse = spy(new Warehouse(null, null, null, null));
+            var warehouse =
+                    spy(new Warehouse(null, new Vector(), CourseFixture.course(), null, null));
             doReturn(location).when(warehouse).location(inventory);
             lanes.add(
                     new RobotSession.Lane(
-                            null,
                             null,
                             null,
                             List.of(UUID.randomUUID(), owner),
@@ -76,10 +78,10 @@ class RobotShortLaneTest {
             var members = java.util.stream.Stream.generate(UUID::randomUUID).limit(size).toList();
             var run = new VerificationRun(size);
             var assignment = new SliderAssignment();
-            var warehouse = spy(new Warehouse(null, null, null, null));
+            var warehouse =
+                    spy(new Warehouse(null, new Vector(), CourseFixture.course(), null, null));
             var lane =
                     new RobotSession.Lane(
-                            null,
                             null,
                             null,
                             members,
@@ -111,9 +113,7 @@ class RobotShortLaneTest {
                 assertTrue(run.sliderDone(id));
             }
             if (size % 2 == 1)
-                assertNull(
-                        assignment.owner(
-                                SliderAssignment.partner(assignment.track(members.getLast()))));
+                assertNull(assignment.owner(assignment.track(members.getLast()).partner()));
             assertTrue(run.completeSlider(60));
             assertTrue(run.begin());
             assertTrue(run.completeJoint(80));

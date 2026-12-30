@@ -1,7 +1,5 @@
 package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
-import ink.ziip.championshipscore.games.iamnotarobot.model.SliderAssignment;
-
 import org.bukkit.*;
 import org.bukkit.entity.Player;
 
@@ -25,7 +23,7 @@ final class RobotSliderControls {
             }
             int tick = area.elapsed();
             if (!station.submit(p, tick)) return;
-            var opposite = SliderAssignment.partner(station.hall);
+            var opposite = station.geometry.id().partner();
             var partner =
                     lane.assignment().owner(opposite) == null
                             ? null
@@ -52,7 +50,7 @@ final class RobotSliderControls {
                                                 .count()
                                         / total);
         area.sliderTimes.add(duration);
-        var owner = lane.assignment().owner(station.hall);
+        var owner = lane.assignment().owner(station.geometry.id());
         int personal = lane.run().passSlider(owner);
         if (lane.run().sliderDone(owner)) station.updateNameplate(true);
         area.teamMessage(
@@ -60,7 +58,7 @@ final class RobotSliderControls {
                 RobotSession.text(
                         "slider-result",
                         station.ownerName(),
-                        station.hall.name(),
+                        station.geometry.id().name(),
                         station.state.round(),
                         String.format(Locale.ROOT, "%.1f", duration / 20.0),
                         rank,

@@ -1,12 +1,13 @@
 package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles.Profile;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
-import ink.ziip.championshipscore.games.iamnotarobot.model.*;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderRoom;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderDeck;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderPuzzle;
+import ink.ziip.championshipscore.games.iamnotarobot.model.SliderStationId;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderStationState;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
@@ -27,7 +28,7 @@ import java.util.function.Predicate;
 
 final class SliderStation {
     static final NamespacedKey KEY = new NamespacedKey("championshipscore", "slider");
-    final SliderHall hall;
+    final SliderRoom.Station geometry;
     final SliderStationState state = new SliderStationState();
     private final World world;
     private final Vector origin;
@@ -48,7 +49,7 @@ final class SliderStation {
             Plugin plugin,
             World world,
             Vector origin,
-            SliderHall hall,
+            SliderRoom.Station geometry,
             SliderDeck deck,
             SliderMaps maps,
             SliderMaps.Edition edition,
@@ -57,15 +58,15 @@ final class SliderStation {
         this.props = props;
         this.world = world;
         this.origin = origin;
-        this.hall = hall;
+        this.geometry = geometry;
         this.deck = deck;
-        String tag = origin.getBlockX() + "/" + hall.name();
-        screen = new SliderScreen(plugin, world, origin, hall, tag, maps, edition, sweep);
+        String tag = origin + "/" + geometry.id().name();
+        screen = new SliderScreen(plugin, world, origin, geometry, tag, maps, edition, sweep);
     }
 
     private TextDisplay label(double x, double y, double depth, float size) {
         var loc = screen.point(x, y, depth);
-        loc.setYaw(hall.step == 1 ? 0 : 180);
+        loc.setYaw(geometry.screen().yaw());
         var display = world.createEntity(loc, TextDisplay.class);
         screen.tag(display);
         display.setBillboard(Display.Billboard.FIXED);
@@ -88,7 +89,7 @@ final class SliderStation {
     }
 
     String color() {
-        return switch (hall) {
+        return switch (geometry.id()) {
             case A -> "<#6090ff>";
             case B -> "<accent>";
             case C -> "<success>";
@@ -100,7 +101,7 @@ final class SliderStation {
         if (nameplate == null) return;
         String key =
                 ownerName == null ? "slider-name-free" : done ? "slider-name-done" : "slider-name";
-        text(nameplate, key, color(), hall.name(), ownerName == null ? "" : ownerName);
+        text(nameplate, key, color(), geometry.id().name(), ownerName == null ? "" : ownerName);
     }
 
     private void text(TextDisplay display, String key, Object... args) {
@@ -129,9 +130,9 @@ final class SliderStation {
         text(title, "slider-title");
         text(subtitle, "slider-idle");
 
-        Vector outside = hall.outside();
-        Location anchor = outside.clone().add(origin).toLocation(world).add(0, 2.6, 0);
-        anchor.setDirection(new Vector(9.5 - outside.getX(), 0, SliderHall.MIN_Z - outside.getZ()));
+        var label = geometry.nameplate();
+        Location anchor =
+                label.toVector().add(origin).toLocation(world, label.yaw(), label.pitch());
         nameplate =
                 world.spawn(
                         anchor,
@@ -175,7 +176,7 @@ final class SliderStation {
     }
 
     private void drawHeld(Player holder) {
-        puzzle = deck.puzzle(hall, state.round(), state.attempt());
+        puzzle = deck.puzzle(geometry.id(), state.round(), state.attempt());
         screen.held(
                 holder,
                 puzzle,
@@ -215,38 +216,34 @@ final class SliderStation {
         if (player != null) props.recover(player, RobotProps.Kind.SLIDER_HANDLE);
     }
 
-    private void teleport(Player p, Vector rel, float yaw) {
-        var loc = rel.clone().add(origin).toLocation(world);
-        loc.setYaw(yaw);
+    private void teleport(Player p, ConfiguredLocation point) {
+        var loc = point.toVector().add(origin).toLocation(world, point.yaw(), point.pitch());
         p.teleport(loc);
         p.setFallDistance(0);
     }
 
     int column(Player p) {
         var loc = p.getLocation();
-        return hall.holdingColumn(
+        return geometry.holdingColumn(
                 loc.getBlockX() - origin.getBlockX(),
                 loc.getBlockY() - origin.getBlockY(),
                 loc.getBlockZ() - origin.getBlockZ());
-    }
-
-    private void resetPosition(Player p) {
-        teleport(p, hall.start(), hall.run == 1 ? -90 : 90);
     }
 
     private void action(Player p, String key, Object... args) {
         CoreMessages.sendActionBar(p, LegacyText.component(RobotSession.text(key, args)));
     }
 
-    void sample(Player p, int tick, boolean solo, boolean done, SliderHall assigned) {
+    void sample(Player p, int tick, boolean solo, boolean done, SliderStationId assigned) {
         UUID id = p.getUniqueId();
         int col = column(p);
-        if (col >= 0 && hall != assigned) {
-            teleport(p, hall.outside(), hall.step == 1 ? 180 : 0);
+        if (col >= 0 && geometry.id() != assigned) {
+            teleport(p, geometry.outside());
             String hint =
                     ownerName == null
-                            ? RobotSession.text("slider-unassigned", hall.name(), assigned)
-                            : RobotSession.text("slider-other", ownerName, hall.name(), assigned);
+                            ? RobotSession.text("slider-unassigned", geometry.id().name(), assigned)
+                            : RobotSession.text(
+                                    "slider-other", ownerName, geometry.id().name(), assigned);
             if (state.intruder(id))
                 hint = RobotSession.text("slider-occupied", ownerName) + " · " + hint;
             CoreMessages.sendActionBar(p, LegacyText.component(hint));
@@ -255,18 +252,18 @@ final class SliderStation {
         if (state.intruder(id)) {
             var owner = Bukkit.getPlayer(state.holder());
             if (owner == null) return;
-            teleport(p, hall.outside(), hall.step == 1 ? 180 : 0);
+            teleport(p, geometry.outside());
             action(p, "slider-occupied", owner.getName());
             return;
         }
         if (col < 0) return;
         if (done && !id.equals(state.holder())) {
-            teleport(p, hall.outside(), hall.step == 1 ? 180 : 0);
+            teleport(p, geometry.outside());
             action(p, "slider-self-done");
             return;
         }
         if (state.grip(id, tick)) {
-            if (col != 0) resetPosition(p);
+            if (col != 0) teleport(p, geometry.rail());
             equip(p);
             drawHeld(p);
             if (!solo) {
@@ -291,7 +288,7 @@ final class SliderStation {
 
     /** A failed piece nudges forward; at the far end it nudges back so it stays on screen. */
     static double reboundColumn(int column) {
-        return column == SliderHall.LAST ? column - .35 : column + .35;
+        return column == SliderPuzzle.LAST ? column - .35 : column + .35;
     }
 
     boolean submit(Player p, int tick) {
@@ -305,7 +302,7 @@ final class SliderStation {
             case FAIL -> {
                 failureTick = tick;
                 screen.move(reboundColumn(col), 1);
-                resetPosition(p);
+                teleport(p, geometry.rail());
                 removeFeedback();
                 feedback = label(8, 4, .34, 3.4f);
                 text(feedback, "slider-fail");
@@ -357,7 +354,7 @@ final class SliderStation {
             status(subtitle, "slider-pass");
             showStatus("slider-check");
         } else if (holder != null && state.holder() != null) {
-            resetPosition(holder);
+            teleport(holder, geometry.rail());
             drawHeld(holder);
         } else {
             if (holder != null) reclaim(holder);

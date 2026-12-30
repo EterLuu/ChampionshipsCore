@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.core.logging.CCLogManager;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
 import ink.ziip.championshipscore.core.world.template.MapTemplateStore.DraftOrigin;
@@ -22,8 +23,12 @@ import ink.ziip.championshipscore.spi.world.TemplateConsumptionMode;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.*;
+import org.mockito.ArgumentCaptor;
 
 import java.nio.file.*;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -76,7 +81,7 @@ class MapInstallTest extends TemplateEditorFixture {
         writeRegion(incoming.resolve("world").resolve(regionFile), "incoming");
     }
 
-    private void install(String source, boolean publish, boolean replace) throws Exception {
+    private String install(String source, boolean publish, boolean replace) throws Exception {
         var console = mock(org.bukkit.command.ConsoleCommandSender.class);
         when(console.hasPermission("cc.admin")).thenReturn(true);
         studio.installMap(console, new MapInstallRequest(id, source, publish, replace));
@@ -87,6 +92,11 @@ class MapInstallTest extends TemplateEditorFixture {
         try (var paths = Files.newDirectoryStream(plugin.paths().stateDir(), ".edit-*")) {
             assertFalse(paths.iterator().hasNext());
         }
+        var result = ArgumentCaptor.forClass(String.class);
+        verify(console).sendMessage(result.capture());
+        String text = result.getValue();
+        assertTrue(text.contains(id.gameSlug() + "/" + id.map()), text);
+        return text;
     }
 
     @Test
@@ -112,7 +122,7 @@ class MapInstallTest extends TemplateEditorFixture {
         install("build", false, false);
         assertFalse(store.exists(id));
         Files.writeString(file, valid.replace("y: 80", "y: 320"));
-        install("build", true, false);
+        assertTrue(install("build", true, false).contains("bounds"));
         assertFalse(store.exists(id));
         assertFalse(lesson.enabled());
         Files.writeString(file, valid);
@@ -130,7 +140,11 @@ class MapInstallTest extends TemplateEditorFixture {
         studio.rollback(mock(org.bukkit.command.CommandSender.class), id.game(), id.map());
         assertTrue(lesson.enabled());
         assertEquals(1, store.readManifest(id).orElseThrow().currentRevision());
-        assertEquals(0, store.readManifest(id).orElseThrow().previousRevision());
+        assertEquals(2, store.readManifest(id).orElseThrow().previousRevision());
+        studio.rollback(mock(org.bukkit.command.CommandSender.class), id.game(), id.map());
+        assertFalse(lesson.enabled());
+        assertEquals(2, store.readManifest(id).orElseThrow().currentRevision());
+        studio.rollback(mock(org.bukkit.command.CommandSender.class), id.game(), id.map());
         store.saveDraft(id, incoming.resolve("world"), file, null, 1, DraftOrigin.AGENT);
         var restarted = new RiptideRushManager(plugin);
         restarted.load();
@@ -173,8 +187,8 @@ class MapInstallTest extends TemplateEditorFixture {
                                         error.contains("riptiderush/_introduction")
                                                 && error.contains("enabled")
                                                 && error.contains("spawn")
-                                                && error.contains("bounds.min")
-                                                && error.contains("bounds.max")));
+                                                && error.contains("bounds")
+                                                && !error.contains("bounds.")));
     }
 
     @Test
@@ -190,19 +204,26 @@ class MapInstallTest extends TemplateEditorFixture {
         var meta = store.draftMetadata(id).orElseThrow();
         var log = mock(Logger.class);
         set(plugin, "logger", log);
-        install("build", true, false);
-        verify(log)
-                .log(
-                        eq(java.util.logging.Level.SEVERE),
-                        contains(
-                                MessageConfig.codeText(
-                                        "admin.command.map-install.human-draft",
-                                        1,
-                                        java.time.Instant.ofEpochMilli(meta.savedAt()))),
-                        any(Throwable.class));
+        String saved =
+                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
+                        .withZone(ZoneId.systemDefault())
+                        .format(Instant.ofEpochMilli(meta.savedAt()));
+        String reason = MessageConfig.codeText("admin.command.map-install.human-draft", 1, saved);
+        assertEquals(
+                MessageConfig.codeText(
+                        "admin.command.map-install.refused", "decarnival/Arena", reason),
+                install("build", true, false));
+        verify(log).info("[MapInstall] FAILED decarnival/Arena " + reason);
+        verify(log, never()).log(any(), anyString(), any(Throwable.class));
         assertEquals(human, Files.readSymbolicLink(draft));
         assertEquals(1, live.getPrepareRevision());
-        install("build", false, true);
+        assertEquals(
+                MessageConfig.codeText(
+                        "admin.command.map-install.draft",
+                        "decarnival/Arena",
+                        1,
+                        MessageConfig.codeText("admin.command.map-install.no-rollback")),
+                install("build", false, true));
         assertDraftRevision(1);
         assertEquals(DraftOrigin.AGENT, store.draftMetadata(id).orElseThrow().origin());
         assertEquals(135, MapTemplateStore.readYaml(store.draftConfigFile(id)).getInt("timer"));
@@ -225,7 +246,13 @@ class MapInstallTest extends TemplateEditorFixture {
             editor.saveDraft();
         }
         assertEquals(DraftOrigin.HUMAN, store.draftMetadata(id).orElseThrow().origin());
-        install("build", true, true);
+        assertEquals(
+                MessageConfig.codeText(
+                        "admin.command.map-install.published",
+                        "decarnival/Arena",
+                        2,
+                        MessageConfig.codeText("admin.command.map-install.rollback", 1)),
+                install("build", true, true));
         assertFalse(store.hasDraft(id));
         assertEquals(160, live.getTimer());
         assertEquals(1, store.readManifest(id).orElseThrow().previousRevision());
@@ -233,12 +260,20 @@ class MapInstallTest extends TemplateEditorFixture {
         assertTrue(
                 MapTemplateStore.readYaml(incoming.resolve("map.yml"))
                         .getBoolean("prepare.published"));
-        verify(log).info("[MapInstall] DONE " + id + " rollback=true");
+        verify(log).info("[MapInstall] PUBLISHED rev_2 decarnival/Arena");
+        verify(log).info("[MapInstall] DONE decarnival/Arena rollback=true");
         assertEquals("replacement", Files.readString(asset));
         studio.rollback(mock(org.bukkit.command.CommandSender.class), id.game(), id.map());
         assertEquals(135, live.getTimer());
         assertEquals(1, live.getPrepareRevision());
         assertEquals(2, store.readManifest(id).orElseThrow().previousRevision());
+        assertEquals(
+                MessageConfig.codeText(
+                        "admin.command.map-install.draft",
+                        "decarnival/Arena",
+                        1,
+                        MessageConfig.codeText("admin.command.map-install.rollback", 2)),
+                install("build", false, false));
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -261,7 +296,12 @@ class MapInstallTest extends TemplateEditorFixture {
                 .when(flow)
                 .validate(any());
         set(studio, "flows", Map.of(id.game(), flow));
-        install("build", true, true);
+        var log = mock(Logger.class);
+        set(plugin, "logger", log);
+        String result = install("build", true, true);
+        assertTrue(result.contains("invalid"), result);
+        verify(log).info(startsWith("[MapInstall] FAILED decarnival/Arena "));
+        verify(log, never()).log(any(), anyString(), any(Throwable.class));
         assertEquals(disk ? 2 : 1, checked.size());
         if (disk) assertNotSame(checked.getFirst(), checked.getLast());
         assertEquals(original, Files.readSymbolicLink(store.draftDir(id)));
@@ -272,7 +312,17 @@ class MapInstallTest extends TemplateEditorFixture {
     void activationFailureKeepsVerifiedAgentDraftAndOldRevision() throws Exception {
         var store = publishedMap();
         rejectActivation = true;
-        install("build", true, false);
+        try (var files = CCLogManager.install(plugin)) {
+            assertNotNull(files);
+            set(plugin, "logManager", files);
+            assertEquals(
+                    MessageConfig.codeText("admin.command.map-install.failed", "decarnival/Arena"),
+                    install("build", true, false));
+        }
+        verifyNoInteractions(consoleLog);
+        String log = Files.readString(plugin.paths().logFile());
+        assertTrue(log.contains("[MapInstall] FAILED decarnival/Arena"), log);
+        assertTrue(log.contains("IllegalStateException: Activation rejected"), log);
         assertFalse(rejectActivation);
         assertEquals(DraftOrigin.AGENT, store.draftMetadata(id).orElseThrow().origin());
         assertDraftRevision(1);
@@ -308,7 +358,9 @@ class MapInstallTest extends TemplateEditorFixture {
     void onlinePlayersAndLinkedInputsPreventMounting() throws Exception {
         var store = publishedMap();
         idle = false;
-        install("build", true, false);
+        assertTrue(
+                install("build", true, false)
+                        .contains(MessageConfig.codeText("admin.command.map-install.busy")));
         idle = true;
         online.add(mock(Player.class));
         install("build", true, false);
@@ -324,8 +376,44 @@ class MapInstallTest extends TemplateEditorFixture {
     }
 
     @Test
+    void malformedInputReportsOneRefusalWithoutAConsoleEchoOrStackTrace() throws Exception {
+        var store = publishedMap();
+        try (var files = CCLogManager.install(plugin)) {
+            assertNotNull(files);
+            set(plugin, "logManager", files);
+            var file = incoming.resolve("map.yml");
+            Files.writeString(file, "name: Arena\nbroken: ]\n");
+            String syntax = install("build", true, false);
+            assertTrue(syntax.contains("map.yml") && syntax.contains("line 2"), syntax);
+            var yaml = MapTemplateStore.readYaml(live.configFile());
+            yaml.set("timer", "invalid");
+            yaml.save(file.toFile());
+            String field = install("build", true, false);
+            assertTrue(field.contains("map.yml") && field.contains("timer"), field);
+            Files.delete(incoming.resolve("world").resolve(regionFile));
+            assertTrue(install("build", true, false).contains("world/"));
+        }
+        verifyNoInteractions(consoleLog);
+        String log = Files.readString(plugin.paths().logFile());
+        assertEquals(
+                3,
+                log.lines()
+                        .filter(line -> line.contains("[MapInstall] FAILED decarnival/Arena"))
+                        .count(),
+                log);
+        assertFalse(log.contains("Exception"), log);
+        assertFalse(store.hasDraft(id));
+        assertEquals(0, saves);
+    }
+
+    @Test
     void existingMapAlsoRequiresCompleteInput() throws Exception {
         var store = publishedMap();
+        assertTrue(
+                install("absent", true, false)
+                        .contains(
+                                MessageConfig.codeText(
+                                        "admin.command.map-install.folder", "absent")));
         Files.delete(incoming.resolve("map.yml"));
         install("build", true, false);
         var configOnly = Files.createDirectory(plugin.paths().incomingDir().resolve("config"));
@@ -340,7 +428,12 @@ class MapInstallTest extends TemplateEditorFixture {
     void newMapCanBeSavedThenPublished() throws Exception {
         var store = publishedMap();
         id = new MapTemplateId(id.game(), "Fresh");
-        install("build", false, false);
+        assertEquals(
+                MessageConfig.codeText(
+                        "admin.command.map-install.new-draft",
+                        "decarnival/Fresh",
+                        MessageConfig.codeText("admin.command.map-install.no-rollback")),
+                install("build", false, false));
         assertDraftRevision(0);
         var registered = definitions.get(id.map());
         assertNotNull(registered);
@@ -348,7 +441,13 @@ class MapInstallTest extends TemplateEditorFixture {
         assertEquals(135, registered.getTimer());
         assertFalse(registered.isPrepareReady());
         assertEquals(DraftOrigin.AGENT, store.draftMetadata(id).orElseThrow().origin());
-        install("build", true, false);
+        assertEquals(
+                MessageConfig.codeText(
+                        "admin.command.map-install.published",
+                        "decarnival/Fresh",
+                        1,
+                        MessageConfig.codeText("admin.command.map-install.no-rollback")),
+                install("build", true, false));
         assertTrue(registered.isPrepareReady());
         assertEquals(1, registered.getPrepareRevision());
         assertFalse(store.hasDraft(id));

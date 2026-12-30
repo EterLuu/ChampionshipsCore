@@ -4,13 +4,15 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
+import ink.ziip.championshipscore.core.game.config.MapSettings;
+import ink.ziip.championshipscore.games.craftingfeast.FeastTestServer;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastOrderSequence;
 
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
@@ -25,6 +27,7 @@ class CraftingFeastConfigTest {
     @Test
     void offlineCoordinatesValidateAndResolveTheReplacementWorld() throws Exception {
         var plugin = allocate(ink.ziip.championshipscore.support.TestPlugin.class);
+        set(plugin, "logger", java.util.logging.Logger.getAnonymousLogger());
         var live = new java.util.concurrent.atomic.AtomicReference<org.bukkit.World>();
         var lookups = new java.util.concurrent.atomic.AtomicInteger();
         set(
@@ -62,47 +65,48 @@ class CraftingFeastConfigTest {
         }
         yaml.set("seats", List.of(java.util.Map.of("x", 3, "y", 64, "z", 4, "yaw", 0, "pitch", 0)));
         yaml.set("workstations.CRAFTING_TABLE", List.of(java.util.Map.of("x", 5, "y", 64, "z", 4)));
-        yaml.set("requests.bread.material", "BREAD");
-        yaml.set("requests.bread.points", 15);
-        yaml.set("prepare.published", true);
+        VectorConfig.writeList(yaml, "resources.OAK_LOG", List.of(new Vector(8, 64, 4)));
+        yaml.set("requests.planks.material", "OAK_PLANKS");
+        yaml.set("requests.planks.points", 15);
         yaml.set("trash-bins", null);
-        config.loadFromConfiguration(yaml);
-        assertTrue(config.trashBinLocations().isEmpty());
-        // Material predicates delegate to Paper's registry even on a server with no worlds.
-        var block = field(Material.class, "blockType");
-        var item = field(Material.class, "itemType");
-        var oldBlock = block.get(Material.CRAFTING_TABLE);
-        var oldItem = item.get(Material.BREAD);
-        try {
-            block.set(
-                    Material.CRAFTING_TABLE,
-                    (java.util.function.Supplier<org.bukkit.block.BlockType>)
-                            () -> proxy(org.bukkit.block.BlockType.class, (p, m, a) -> false));
-            item.set(
-                    Material.BREAD,
-                    (java.util.function.Supplier<org.bukkit.inventory.ItemType>)
-                            () -> proxy(org.bukkit.inventory.ItemType.class, (p, m, a) -> 64));
-            config.validate();
-            config.setTrashBins(List.of(new Vector(5, 64, 4)));
-            assertTrue(
-                    assertThrows(IllegalArgumentException.class, config::validate)
-                            .getMessage()
-                            .contains("Overlapping workspace"));
-            config.setTrashBins(List.of(new Vector(32, 64, 4)));
-            assertTrue(
-                    assertThrows(IllegalArgumentException.class, config::validate)
-                            .getMessage()
-                            .contains("outside restaurant"));
+        try (var server =
+                new FeastTestServer(
+                        FeastTestServer.recipe(
+                                ShapedRecipe.class, Material.OAK_LOG, Material.OAK_PLANKS))) {
+            server.block(Material.CRAFTING_TABLE);
+            server.block(Material.OAK_LOG);
+            server.item(Material.OAK_PLANKS);
+            config.loadFromConfiguration(yaml);
+            assertTrue(config.trashBinLocations().isEmpty());
+            assertEquals(List.of(), config.getRejectedSettings());
+            VectorConfig.writeList(
+                    yaml, "trash-bins", List.of(new Vector(5, 64, 4), new Vector(32, 64, 4)));
+            yaml.set("queue", List.of(yaml.get("spawn")));
+            yaml.set("arrival-seconds", 1);
+            server.nonBlock(Material.BREAD);
+            server.item(Material.BREAD);
+            yaml.set("requests.bread.material", "BREAD");
+            yaml.set("requests.bread.points", 10);
+            VectorConfig.writeList(yaml, "resources.BREAD", List.of(new Vector(7, 64, 4)));
+            config.loadFromConfiguration(yaml);
+            assertEquals(
+                    Set.of(
+                            "trash-bins[0]",
+                            "trash-bins[1]",
+                            "queue[0]",
+                            "arrival-seconds",
+                            "resources.BREAD",
+                            "requests.bread"),
+                    Set.copyOf(config.getRejectedSettings()));
+            assertEquals(Set.of(Material.OAK_LOG), config.resourcePoints().keySet());
+            yaml.set("resources.BREAD", null);
+            yaml.set("requests.bread", null);
+            yaml.set("queue", List.of());
+            yaml.set("arrival-seconds", 14);
             VectorConfig.writeList(yaml, "trash-bins", List.of(new Vector(6, 64, 4)));
             config.loadFromConfiguration(yaml);
-            config.validate();
+            assertEquals(List.of(), config.getRejectedSettings());
             assertEquals(Set.of(Material.CRAFTING_TABLE), config.workstationPoints().keySet());
-            config.setSeats(List.of(new ConfiguredLocation("outside", 3, 64, 4, 0f, 0f)));
-            assertThrows(IllegalArgumentException.class, config::validate);
-            config.setSeats(List.of(new ConfiguredLocation(null, 3, 64, 4, 0f, 0f)));
-        } finally {
-            block.set(Material.CRAFTING_TABLE, oldBlock);
-            item.set(Material.BREAD, oldItem);
         }
         assertEquals(0, lookups.get());
         var original = proxy(org.bukkit.World.class, (p, m, a) -> "feast");
@@ -159,15 +163,14 @@ class CraftingFeastConfigTest {
             assertNull(config.getAreaPos1());
             assertNull(config.getAreaPos2());
             assertFalse(config.isPrepareReady());
-            assertThrows(IllegalArgumentException.class, config::validate);
         }
     }
 
     @Test
     void defaultDeliveryOpensAfterHalfAMinuteForNinetySeconds() throws Exception {
-        var config =
-                new CraftingFeastConfig(
-                        allocate(ink.ziip.championshipscore.support.TestPlugin.class), "timing");
+        var plugin = allocate(ink.ziip.championshipscore.support.TestPlugin.class);
+        set(plugin, "logger", java.util.logging.Logger.getAnonymousLogger());
+        var config = new CraftingFeastConfig(plugin, "timing");
         try (var stream = getClass().getResourceAsStream("/craftingfeast/map.yml")) {
             config.loadFromConfiguration(
                     YamlConfiguration.loadConfiguration(
@@ -226,35 +229,30 @@ class CraftingFeastConfigTest {
                         amount: 1
                         points: 120
                 """);
-        var config = allocate(CraftingFeastConfig.class);
-        set(config, "requests", yaml.getConfigurationSection("requests"));
-        set(config, "vipGuests", yaml.getConfigurationSection("vip-guests"));
-        set(config, "specialGuests", yaml.getConfigurationSection("special-guests"));
-        set(config, "vipBonusPercent", 50);
-
-        assertEquals(3, config.menu().size());
-        assertEquals(1, config.vipGuestList().size());
+        var settings = new MapSettings(yaml);
+        var menu = FeastMenu.read(settings, 50);
+        assertEquals(List.of(), settings.rejectedKeys());
+        assertEquals(3, menu.orders().size());
+        assertEquals(1, menu.vips().size());
         assertEquals(
                 Set.of("FOX"),
-                config.specialGuestList().stream()
-                        .map(g -> g.entity())
-                        .collect(Collectors.toSet()));
+                menu.specials().stream().map(g -> g.entity()).collect(Collectors.toSet()));
         assertEquals(
-                config.allRequests().size(),
-                config.allRequests().stream().map(r -> r.id()).distinct().count());
+                menu.allRequests().size(),
+                menu.allRequests().stream().map(r -> r.id()).distinct().count());
         var cookie =
-                config.menu().stream()
+                menu.orders().stream()
                         .filter(r -> r.id().equals("cookie"))
                         .findFirst()
                         .orElseThrow();
         assertEquals(Material.COOKIE, cookie.material());
         assertEquals(4, cookie.amount());
-        var drink = config.menu().stream().filter(r -> r.clue()).findFirst().orElseThrow();
+        var drink = menu.orders().stream().filter(r -> r.clue()).findFirst().orElseThrow();
         assertEquals("喝了能解毒", drink.name());
         assertNull(drink.material());
         assertEquals(Set.of(Material.MILK_BUCKET, Material.HONEY_BOTTLE), drink.answers());
 
-        var sequence = new FeastOrderSequence(config.menu(), 410, 0);
+        var sequence = new FeastOrderSequence(menu.orders(), 410, 0);
         var tables = new HashSet<String>();
         var deliveries = new HashSet<String>();
         for (int i = 0; i < 3; i++) {
@@ -265,12 +263,18 @@ class CraftingFeastConfigTest {
         assertEquals(Set.of("bread", "cookie"), deliveries);
 
         yaml.set("requests.clue_009.answers", List.of("MILK_BUCKET", "NOT_AN_ITEM"));
-        assertThrows(IllegalArgumentException.class, config::menu);
-        yaml.set("requests.clue_009.answers", List.of("MILK_BUCKET"));
         yaml.set("requests.clue_009.material", "MILK_BUCKET");
-        assertThrows(IllegalArgumentException.class, config::menu);
-        yaml.set("requests.clue_009.material", null);
         yaml.set("requests.bread.amount", 0);
-        assertThrows(IllegalArgumentException.class, config::menu);
+        yaml.set("special-guests.fox.entity", "VILLAGER");
+        var invalid = new MapSettings(yaml);
+        FeastMenu.read(invalid, 50);
+        assertTrue(
+                invalid.rejectedKeys()
+                        .containsAll(
+                                List.of(
+                                        "requests.clue_009.answers[1]",
+                                        "requests.clue_009.material",
+                                        "requests.bread.amount",
+                                        "special-guests.fox.entity")));
     }
 }

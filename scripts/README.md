@@ -1,6 +1,6 @@
 # 维护脚本
 
-`scripts/` 存放长期维护的静态检查脚本、BuildMart 离线只读审查工具，以及 `worker` 的 Folia 启动监督脚本。开发检查一律在仓库根目录执行，运维脚本放在对应服务的工作目录下调用。
+`scripts/` 存放长期维护的静态检查脚本、BuildMart 离线只读审查工具，以及世界服的 Folia 启动监督脚本。开发检查一律在仓库根目录执行，运维脚本放在对应服务的工作目录下调用。
 
 一次性数据迁移、地图批处理、临时实验脚本和输出报告统一放进 `/tmp`，不要提交到仓库。
 
@@ -9,11 +9,11 @@
 | 脚本 | 作用 | 运行依赖 |
 | --- | --- | --- |
 | `format-java.sh` | 按 Google Java Format 1.33.0（AOSP 四空格）格式化或检查全部 Maven Java 源码 | Bash、Git、curl、JDK 25 |
-| `check-source-layout.py` | 校验两级 Maven 模块依赖方向、包归属（`DOMAIN_ROOTS`）、测试归属、游戏命名空间、空包、生产 Java 零汉字、禁用单例与退役类型、禁止会话与场地直接调 Bukkit 调度、Worker 配置归属，并拦截仓库根残留 `target/`、`logs/`、`paper.pid` 或 ZIP | Python 3.11+、PyYAML 6.0.2 |
-| `check-docs.py` | 校验全仓 Markdown 的索引覆盖、相对链接、标题锚点、表格列数、仓库路径、Java/JS 类型、配置键、退役写法以及三张游戏契约表 | Python 3.11+ 标准库 |
+| `check-source-layout.py` | 校验两级 Maven 模块依赖方向、包归属（`DOMAIN_ROOTS`）、测试归属、游戏命名空间、空包、生产 Java 零汉字、禁用单例与退役类型、禁止会话与场地直接调 Bukkit 调度、Worker 配置归属、地图模板和 Bot 配置，阻止打包成品地图、坐标和测试赛程指定的地图名，并拦截仓库根残留 `target/`、`logs/`、`paper.pid` 或 ZIP | Python 3.11+、PyYAML 6.0.2 |
+| `check-docs.py` | 校验全仓 Markdown 的索引覆盖、相对链接、标题锚点、表格列数、仓库路径、本机绝对路径、Java/JS 类型、配置键、退役写法以及三张游戏契约表 | Python 3.11+ 标准库 |
 | `check-spectator-contract.py` | 限定旁观模式常量的合法所有者，拦截越权的直接显隐调用与方法引用；加上 `--strict` 遇到违规返回非零 | Python 3.11+ 标准库 |
-| `game_catalog.py` | 公共辅助模块，从 Core SPI 读取规范游戏名与内置地图模板路径，供布局和文档检查脚本复用 | Python 3.11+ 标准库 |
-| [world-reset-loop.sh](world-reset-loop.sh) | `worker` 的 Folia 监督启动脚本，在子进程退出后清理过期比赛维度与遗留 Chunky 任务，并按需拉起受控重启，详见 [世界重置接入](../world/world-worker/README.md#世界重置接入) | Linux、Bash、支持 `mv -nT` 的 coreutils、支持硬链接的文件系统 |
+| `game_catalog.py` | 公共辅助模块，从 Core SPI 读取规范游戏名以及各游戏和系统地图的默认配置路径，供布局和文档检查脚本复用 | Python 3.11+ 标准库 |
+| [world-reset-loop.sh](world-reset-loop.sh) | 世界服的 Folia 监督启动脚本，在子进程退出后清理过期比赛维度与遗留 Chunky 任务，并按需拉起受控重启，详见 [世界重置接入](../world/world-worker/README.md#世界重置接入) | Linux、Bash、支持 `mv -nT` 的 coreutils、支持硬链接的文件系统 |
 | `test_host_deployment.py` | 离线测试 Bot 主机交付脚本 [tools/cc-bot](../tools/cc-bot) 与源码同步清单行为 | Python 3.11+、Node 24 |
 | `buildmart_blueprint_audit.py` | 只读审查匹配赛建蓝图的材料覆盖率与合成难度，导出 Markdown、CSV 和 JSON 报告 | Python 3.11+ 标准库 |
 

@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
+import ink.ziip.championshipscore.games.iamnotarobot.CourseFixture;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -205,7 +205,15 @@ class RobotPropsTest {
                                     case "getEyeLocation" -> location.clone();
                                     default -> throw new AssertionError(method.getName());
                                 });
-        JointRig rig = new JointRig(world, new Vector(), null, null, props, () -> 0);
+        JointRig rig =
+                new JointRig(
+                        world,
+                        new Vector(),
+                        CourseFixture.course().joint(),
+                        null,
+                        null,
+                        props,
+                        () -> 0);
         rig.bind(() -> true, () -> true, p -> true, () -> {}, text -> {}, pass -> {}, () -> {});
         assertFalse(rig.fill(player, clicked, BlockFace.UP));
         held[0] = new FakeItem(Material.GRAY_CONCRETE);
@@ -239,8 +247,8 @@ class RobotPropsTest {
                                     case "getWorld" -> world;
                                     case "getLocation" -> location.clone();
                                     case "getX" -> x[0];
-                                    case "getY" -> JointPlaza.BLOCK_MIN_Y;
-                                    case "getZ" -> JointPlaza.BLOCK_MIN_Z;
+                                    case "getY" -> 2;
+                                    case "getZ" -> 60;
                                     case "getType" -> material[0];
                                     default -> throw new AssertionError(method.getName());
                                 });
@@ -269,7 +277,15 @@ class RobotPropsTest {
                                     case "getEyeLocation" -> location.clone();
                                     default -> throw new AssertionError(method.getName());
                                 });
-        JointRig rig = new JointRig(world, new Vector(), null, null, props, () -> 0);
+        JointRig rig =
+                new JointRig(
+                        world,
+                        new Vector(),
+                        CourseFixture.course().joint(),
+                        null,
+                        null,
+                        props,
+                        () -> 0);
         rig.bind(() -> true, () -> true, p -> true, () -> {}, text -> {}, pass -> {}, () -> {});
         assertTrue(rig.state.open());
         assertTrue(rig.state.ready(rig.state.epoch(), 0));

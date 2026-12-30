@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.riptiderush.runtime;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
+import ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures;
 
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -18,11 +19,7 @@ class RiptideFallCheckTest {
     class RiptideFallCheckCases {
         private static final World WORLD = world("raft-fall");
         private static final RiptideCourseGeometry GEOMETRY =
-                RiptideCourseGeometry.resolve(
-                        new Location(WORLD, .5, 80, -20.5),
-                        new Location(WORLD, .5, 80, 79.5),
-                        7,
-                        9);
+                RiptideCourseGeometry.resolve(new Location(WORLD, .5, 80, -20.5), 100, 7, 9);
 
         @Test
         void edgesJumpsAndSmallVerticalDipsRemainSafeInEveryDirection() {
@@ -30,7 +27,7 @@ class RiptideFallCheckTest {
                 var start = GEOMETRY.centerAt(0);
                 var g =
                         RiptideCourseGeometry.resolve(
-                                start, start.clone().add(axis[0] * 100, 0, axis[1] * 100), 7, 9);
+                                RiptideTestFixtures.facing(start, axis), 100, 7, 9);
                 for (double forward : new double[] {-4.79, 0, 4.79}) {
                     for (double lateral : new double[] {-3.79, 0, 3.79}) {
                         for (double height : new double[] {-.1, 0, 1.25}) {
@@ -115,7 +112,7 @@ class RiptideFallCheckTest {
                 var start = GEOMETRY.centerAt(0);
                 var g =
                         RiptideCourseGeometry.resolve(
-                                start, start.clone().add(axis[0] * 100, 0, axis[1] * 100), 7, 9);
+                                RiptideTestFixtures.facing(start, axis), 100, 7, 9);
                 var check = new RiptideFallCheck();
                 // A pending fall before reaching the finish must not survive arrival.
                 assertFalse(
@@ -238,12 +235,7 @@ class RiptideFallCheckTest {
                                                         throw new UnsupportedOperationException(
                                                                 method.getName());
                                             });
-            var g =
-                    RiptideCourseGeometry.resolve(
-                            new Location(deckWorld, .5, 80, .5),
-                            new Location(deckWorld, .5, 80, 100.5),
-                            7,
-                            9);
+            var g = RiptideCourseGeometry.resolve(new Location(deckWorld, .5, 80, .5), 100, 7, 9);
             var edge = new Location(deckWorld, 4.2, 80, 5.8);
             assertTrue(RiptideFallCheck.deckPresent(g, edge, 10));
             assertFalse(RiptideFallCheck.deckPresent(g, edge.clone().add(.11, 0, 0), 10));

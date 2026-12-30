@@ -21,10 +21,10 @@ public class ParkourWarriorManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         var config = new ParkourWarriorConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.ParkourWarrior, config, "")) return false;
+        if (!createTemplateDraft(config)) return false;
         createInstances(name, config);
         return true;
     }

@@ -8,8 +8,59 @@ prepare:
   world-built: false
 timer: null
 spawns:
-  spectator: null
+  spectator: null # 0 号场地观战点，各赛道按步长平移。
   introduction: null
   introduction-game-mode: ADVENTURE
+# 方框的 min 和 max 都包含在内。方块填 x、y、z，位置另填 yaw、pitch。
+bounds:
+  min: null
+  max: null
 replication:
-  count: 8
+  count: null # 含 0 号场地，共 1 至 16 条赛道。
+  step: null # 相邻场地的整数位移，副本不能相交。
+course:
+  entry:
+    # 按席位填四条个人赛道。每条有四个检查点，第一个也是起点。
+    tracks:
+      - area: null
+        start-gate: null
+        checkpoints:
+          - trigger: null
+            spawn: null
+        finish: null
+        finish-spawn: null
+  warehouse:
+    area: null # 包含出口后的通道。
+    entrances: [] # 四个入口门框内的玻璃区，顺序与赛道相同。
+    exits: [] # 同一排的三扇出口。
+    partitions-x: [] # 左右两道隔墙的 X。
+    spawns: [] # 按席位填四个恢复点。
+    chests: [] # 左右控制台的箱子方块。
+    barrels: [] # 按编号填四个木桶位置，朝向用于标签。
+    racks: [] # 八座货架下层正中方块，前后各三格货物。
+  slider:
+    area: null # 包含两面门墙。
+    entrance: null
+    exit: null
+    spawns: [] # 按席位填四个恢复点。
+    stations: # 按 A、B、C、D 各填一组。
+      - screen: null # 面对屏幕时左上角的背板方块，朝南或北。
+        rail: null # 第一个握持点，朝滑动方向，向东或西。
+        outside: null # 离开滑轨的落点。
+  joint:
+    entrance: null # 入口通道。
+    yard: null # 两扇门之间可活动的范围。
+    exit: null
+    spawns: [] # 按席位填四个恢复点。
+    ejection: null # 沿 X 方向的一排安全落脚格。
+    gray-load: null # 灰块朝东，填接合面下沿最北一格。
+    white-load: null # 白块朝西，填接合面下沿最北一格。
+    button: null # 按钮中心方块，朝南或北，两侧各一列灯。
+    title: null # 标题中心。
+    status: null # 状态文字中心。
+    progress: null # 进度条中心。
+  sprint:
+    area: null # 跑道范围，最低一层为脚所在格。
+    spawns: [] # 按席位填四个恢复点。
+    finish-z: null # 过线判定的第一排。
+    finish-spawns: [] # 按席位填四个冲线后的恢复点。

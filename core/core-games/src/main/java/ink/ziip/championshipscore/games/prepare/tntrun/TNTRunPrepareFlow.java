@@ -73,8 +73,8 @@ public class TNTRunPrepareFlow extends PrepareFlowDefinition {
                     }
                 },
                 new TNTRunEliminationHeightStep(),
-                StampStep.adaptiveKeepingSource(
-                        plugin -> schematic,
+                new StampStep(
+                        schematic,
                         (t, size) -> cfg(t).prepareCopyGrid(size),
                         (t, count) -> cfg(t).setCopies(count),
                         (session, world) -> {

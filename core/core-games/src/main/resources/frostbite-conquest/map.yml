@@ -15,7 +15,12 @@ spawns:
   spectator: null
   introduction: null
   introduction-game-mode: ADVENTURE
-spawn-points: []
-objectives: []
-supply-points: []
-item-points: []
+spawn-points: [] # 16 team starts
+objectives: [] # Four districts of three sites, then the two deck cores
+supply-points: [] # Regular supplies, at least one
+item-points: [] # Tactical supplies, at least one
+# Required works. Each span has inclusive min and max corners at the same deck height.
+# works:
+#   water-y: Waterline below the deck
+#   bridges: Four canal spans
+#   gangways: Eight boarding spans

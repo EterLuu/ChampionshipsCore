@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
-import ink.ziip.championshipscore.games.frosthunter.config.Gate;
 import ink.ziip.championshipscore.support.MessageConfigurations;
 
 import org.bukkit.entity.Player;
@@ -59,12 +59,12 @@ class FrostHunterPrepareFlowTest {
         assertEquals(1, center.listCount(session));
         outer.listSetOrder(session, player, 1, 1);
         assertEquals(
-                new Gate(first[0], first[1]),
+                new BlockBox(first[0], first[1]),
                 map.templateGates(FrostHunterConfig.GateList.OUTER).getLast());
         outer.listEdit(session, player, 1);
         outer.listRemove(session, player, 0);
         assertEquals(
-                List.of(new Gate(second[0], second[1])),
+                List.of(new BlockBox(second[0], second[1])),
                 map.templateGates(FrostHunterConfig.GateList.OUTER));
         center.listClear(session, player);
         assertEquals(0, center.listCount(session));

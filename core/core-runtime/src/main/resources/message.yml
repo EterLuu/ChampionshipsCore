@@ -561,6 +561,14 @@ admin:
     map-install:
       description: "从控制台安装地图草稿，可同时发布"
       usage: "/cc admin map-install <游戏> <地图> <目录> [--publish] [--replace-draft]"
+      draft: "地图 %arg1% 已保存为草稿，基于 rev_%arg2%。%arg3%"
+      new-draft: "地图 %arg1% 已保存为草稿，尚未发布。%arg2%"
+      published: "地图 %arg1% 已发布为 rev_%arg2%。%arg3%"
+      rollback: "可回滚到 rev_%arg1%。"
+      no-rollback: "没有可回滚的版本。"
+      refused: "未安装地图 %arg1%。%arg2%"
+      failed: "地图 %arg1% 安装失败，请查看插件日志。"
+      occupied: "地图名称无效或已被占用。"
       human-draft: "已有人工草稿，基于 rev_%arg1%，保存于 %arg2%。确认覆盖时请加 --replace-draft。"
       missing: "输入目录必须同时包含 world/ 和 map.yml。"
       publish-required: "系统地图没有编辑器，安装时请加 --publish。"
@@ -568,6 +576,8 @@ admin:
       folder: "请检查 state/incoming/%arg1% 目录，目录及其内容不能包含符号链接。"
       invalid: "地图校验失败，%arg1%"
       replicas: "副本尚未同步。"
+      document: "请检查 map.yml 的格式、版本和字段值。%arg1%"
+      terrain: "请检查 world/ 下的区块文件，地图需要有效的 .mca 地形数据。"
     mute:
       description: "永久禁言玩家的公共聊天"
       usage: "/cc admin mute <玩家> [原因...]"
@@ -1345,8 +1355,13 @@ studio:
         sign-click: "<highlight><bold>%message%</bold>"
         sign-become: "<special><bold>%message%</bold>"
     IAmNotARobot:
-      venue-state: "无法确认或保存主场地状态，已停止生成。请检查地图的建场记录、地形和文件写入权限。"
-      venue-floor: "赛道 (%arg1%, %arg2%, %arg3%) 缺少地板。请修复主场地或重新生成副本后重试。"
+      venue-state: "无法确认或保存主场地状态，请检查世界和文件写入权限。"
+      no-venue: "0 号场地尚未建好，请导入已建好的世界或克隆地图。"
+      block: "赛道 (%arg1%, %arg2%, %arg3%) 应为 %arg4%。"
+      support: "赛道 (%arg1%, %arg2%, %arg3%) 缺少实体方块。"
+      obstruction: "赛道 (%arg1%, %arg2%, %arg3%) 有障碍物。"
+      shelf: "货架 (%arg1%, %arg2%, %arg3%) 缺少可开采的货物。"
+      sprint: "冲刺跑道从 (%arg1%, %arg2%, %arg3%) 这一排开始无法通行。"
     LaserShowdown:
       validation:
         empty-arena: "激光乱斗第 %arg1% 个分区未设置重生点"
@@ -1367,22 +1382,14 @@ studio:
         yellow-spawn: "<success>已设置黄队出生点"
         purple-spawn: "<success>已设置紫队出生点"
         spectator: "<success>已设置观战点"
-      validation:
-        missing-supply: "补给点不能为空"
-        invalid-settings: "时长/护盾必须为正数，积分不能为负数"
-        spawns-outside: "双方出生点和观战点必须在已加载世界的边界内"
-        supply-outside: "请在边界内设置补给点"
     RiptideRush:
       course:
-        failure-reason: "%arg1% 原因：%arg2%"
         generation-failed: "激流勇进自动赛道生成失败 | map=%arg1%"
-        invalid-layout: "自适应长度须为16–4096格且最短不大于最长；衔接时间0–10秒、净距2–64格，时间余量须小于比赛限时"
         plan-outside-reserve: "赛道计划超出地图预留范围，请重新生成预览"
         generation-in-progress: "地图正在生成，请稍候"
-        adaptive-no-fit: "在 %arg1%–%arg2% 格预留范围和 %arg3% 秒航程预算内未找到满足关卡配额、难度与安全间距的方案；请检查关卡池或扩大地图预留范围"
+        no-fit: "在 %arg1%–%arg2% 格预留范围和 %arg3% 秒航程预算内未找到满足关卡配额、难度与安全间距的方案；请检查关卡池或扩大地图预留范围"
         building-size-mismatch: "%arg1%：建筑尺寸不匹配，请重新编辑保存"
         insufficient-levels: "%arg1%关卡池不足：需要 %arg2% 次，启用关卡最多提供 %arg3% 次"
-        no-safe-route: "无法生成安全赛道：检查配额、池内次数上限和难度；穿越在首次加速前仅难度1，首次后仅2，第二次后2或3；穿越墙体整场最多一次，连续穿越须错开通行位置；停船挑战包括踩色、躲避与侧向；末段三连门与侧向解题须有足够空间且总耗时短于限时；折返不用于高速段；建筑过长时请减少关数或缩短建筑以留足衔接距离"
         invalid-quotas: "穿越至少2关，解题/停船挑战/节奏不能为负，总数最多64关"
         insufficient-spacing: "关卡间距不足；请减少关数或延长航线"
         invalid-dimensions: "航线最多4096格，木筏边长最多15格，边距2–8格，清理高度5–16格"
@@ -1558,7 +1565,6 @@ studio:
       bounds: "已设置狩猎场边界"
       center: "已设置收缩中心"
       gate: "已更新冰门列表，共 %arg1% 扇"
-      invalid: "请检查冰霜猎手地图设置：%arg1%"
     FrostbiteConquest:
       spectator: "观赛平台"
       starts: "出生广场 · 按西港北区、西港南区、东港北区、东港南区依次记录各 4 座出生区"
@@ -1631,7 +1637,6 @@ studio:
     select-one-block-first: "请先用WorldEdit选中一个方块。"
     selection-must-be-one-block: "选区必须恰好为一个方块。"
     arena-generate-failed: "生成场地失败：<highlight>%detail%<primary>。"
-    arena-generated: "已生成%count%份场地；完成点位后请验证并发布。"
     arena-template-missing: "尚未保存场地模板，请先完成“保存场地模板”。"
     world-not-loaded: "世界%world%尚未加载。"
     arena-max-count: "该地图最多只能生成%max%份场地。"
@@ -2676,7 +2681,6 @@ games:
     floor-plan-full: "<info>全港总览图"
     team-count: "霜冻纷争需要 2–16 支队伍"
     team-size: "霜冻纷争每队最多 4 人：%arg1%"
-    rank-entry: "<muted>#%arg1% %arg2% <primary>%arg3%"
     state-viewer: "<muted>观战者"
     state-active: "<success>行动中"
     state-frozen: "<info>被冻结"
@@ -2706,9 +2710,6 @@ games:
     district-town: "极地港镇 %arg1%"
     port-core: "破冰船左舷核心"
     starboard-core: "破冰船右舷核心"
-    legacy-outer: "外环据点 %arg1%"
-    legacy-inner: "内环据点 %arg1%"
-    legacy-core: "中央核心"
     vacant: "空闲"
     contested: "人数持平"
     claiming: "占领中 %arg1%s"
@@ -3028,7 +3029,6 @@ games:
   IAmNotARobot:
     room-cleared: "<primary>通过第 <accent>%room% <primary>关 <subtle>· <muted>第 <highlight>%order% <muted>队抵达"
     name: "<highlight><bold>%arg1%</bold>"
-    settings: "赛道数量须为 1–16，时限须为 1–900 秒。"
     start-preparation: "<muted>[<highlight>人机验证<muted>]<primary> 各队已进入起点，准备开始验证！"
     timer: "<highlight>人机验证 <muted>•<primary> 剩余 <accent>%arg1%"
     team-size: "%arg1% 有 %arg2% 名参赛队员，人机验证每队最多四人。"
@@ -3559,9 +3559,6 @@ logs:
         guest: "顾客 餐厅=%arg1% 顾客=%arg2% 类型=%arg3% 订单=%arg4% 数量=%arg5% 基础分=%arg6% 结果=%arg7% 到店=%arg8% 点餐=%arg9% 入座=%arg10% 结束=%arg11% 剩余耐心=%arg12% 营业额=%arg13%"
         delivery: "外卖 餐厅=%arg1% 单号=W%arg2% 订单=%arg3% 数量=%arg4% 基础分=%arg5% 结果=%arg6% 名次=%arg7% 开抢=%arg8% 结束=%arg9% 营业额=%arg10%"
         summary: "汇总 餐厅=%arg1% 队伍=%arg2% 在线=%arg3%/%arg4% 到店=%arg5% 未接待=%arg6% 完成=%arg7% 流失=%arg8% 受阻=%arg9% 未完=%arg10% 外卖完成=%arg11% 落空=%arg12% 首名=%arg13% 堂食营业额=%arg14% 外卖营业额=%arg15% 队伍得分=%arg16% 对账=%arg17%"
-      map:
-        validation-tag: "地图校验"
-        start-blocked: "地图=%arg1% 无法开赛 | 原因=%arg2%"
     RiptideRush:
       introduction:
         missing: "尚未安装地图 %arg1%，使用聊天规则介绍。"
@@ -3604,21 +3601,8 @@ logs:
         start-tag: "启动"
         incomplete-map: "地图配置尚未完成，无法开始游戏"
     LaserBox:
-      introduction:
-        tag: "规则介绍"
-        insufficient-zones: "激光乱斗未配置足够的分区，已停用介绍 | 所需分区=%arg1%"
-        copy-bound: "已绑定本地副本 | 来源=%arg1% 分区=%arg2% 世界=%arg3% 坐标=%arg4%,%arg5%,%arg6%"
       session:
         venue: "场地"
-    IAmNotARobot:
-      preset:
-        tag: "预置地图"
-        unavailable: "预置地图不可用"
-        published: "已发布 | 地图=%arg1% 赛道=%arg2%"
-    FrostbiteConquest:
-      preset:
-        tag: "预置地图"
-        published: "已发布 | 地图=%arg1% 据点=%arg2%"
     Bingo:
       remote-content:
         tag: "远程题库"
@@ -3818,6 +3802,7 @@ logs:
       registration:
         load-tag: "加载"
         editor-loaded: "已加载地图编辑管理器 | 游戏=%arg1%"
+        invalid-settings: "%arg1% 地图 %arg2% 无法开赛，以下配置缺失或无效：%arg3%"
         invalid-definition: "地图定义加载失败 | 文件=%arg1%"
         startup-summary: "启用=%arg1% 停用=%arg2% | 就绪地图=%arg3% 草稿或待配置=%arg4% | 挂载=%arg5% 已加载场地世界=%arg6% | 耗时=%arg7%ms"
         config-tag: "配置"

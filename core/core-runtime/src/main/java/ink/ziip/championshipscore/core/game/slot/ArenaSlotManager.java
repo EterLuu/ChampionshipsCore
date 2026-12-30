@@ -69,16 +69,15 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
                         failure);
     }
 
-    protected final boolean createTemplateDraft(
-            GameTypeEnum game, BaseGameConfig config, String world) {
+    protected final boolean createTemplateDraft(C config) {
         String name = config.getConfigName();
         if (name.startsWith("_")) return false;
         try {
-            var id = new MapTemplateId(game, name);
+            var id = new MapTemplateId(config.gameType(), name);
             var store = plugin.getWorldManager().templates();
             return !store.exists(id)
                     && config.createTemplateDraft(
-                            store.draftConfigFile(id), store.draftAssetsDir(id), world);
+                            store.draftConfigFile(id), store.draftAssetsDir(id));
         } catch (IOException | IllegalArgumentException e) {
             invalidTemplate(name, e);
             return false;
@@ -233,10 +232,10 @@ public abstract class ArenaSlotManager<C extends BaseGameConfig, T extends Arena
     public final synchronized boolean addArea(String name, String worldName) {
         if (renaming(name) || registeredNames().stream().anyMatch(name::equalsIgnoreCase))
             return false;
-        return !EphemeralWorldClone.reserved(worldName) && createAreaDraft(name, worldName);
+        return !EphemeralWorldClone.reserved(worldName) && createAreaDraft(name);
     }
 
-    protected abstract boolean createAreaDraft(String name, String worldName);
+    protected abstract boolean createAreaDraft(String name);
 
     /** Refuse deletion while a lease still pins the definition or a mounted world. */
     public synchronized boolean deleteArea(String name) {

@@ -59,7 +59,7 @@ class RiptideEditorModelTest {
     void categoriesIncludeDisabledVariantsAndEditsPreserveOtherCategoriesAndStableIds()
             throws Exception {
         var c = config();
-        var before = c.resolvePool();
+        var before = c.getTemplates();
         RiptideEditorModel.update(c, PASS, "pass", "enabled", false);
         RiptideEditorModel.update(c, PASS, "pass", "name", "左侧穿越");
         RiptideEditorModel.update(c, PASS, "pass", "variant", "GAP");
@@ -69,13 +69,13 @@ class RiptideEditorModelTest {
         assertFalse(rows.getFirst().enabled());
         assertEquals("左侧穿越", rows.getFirst().name());
         assertEquals("GAP", rows.getFirst().variant());
-        assertEquals(before.subList(1, 3), c.resolvePool().subList(1, 3));
+        assertEquals(before.subList(1, 3), c.getTemplates().subList(1, 3));
     }
 
     @Test
     void invalidPropertiesAndStaleOrCrossCategoryActionsNeverPartiallyWrite() throws Exception {
         var c = config();
-        var before = c.resolvePool();
+        var before = c.getTemplates();
         assertThrows(
                 IllegalArgumentException.class,
                 () -> RiptideEditorModel.update(c, MATH, "pass", "name", "wrong"));
@@ -106,7 +106,7 @@ class RiptideEditorModelTest {
         assertThrows(
                 IllegalArgumentException.class, () -> RiptideEditorModel.remove(c, MATH, "pass"));
         assertThrows(IllegalArgumentException.class, () -> RiptideEditorModel.add(c, MATH, "GAP"));
-        assertEquals(before, c.resolvePool());
+        assertEquals(before, c.getTemplates());
     }
 
     @Test
@@ -128,18 +128,17 @@ class RiptideEditorModelTest {
         RiptideEditorModel.update(c, COLOR_FLOOR, copy.id(), "enabled", false);
         assertTrue(RiptideEditorModel.find(c, COLOR_FLOOR, source.id()).enabled());
         assertEquals(source.name(), RiptideEditorModel.find(c, COLOR_FLOOR, source.id()).name());
-        assertEquals(5, c.resolvePool().size());
+        assertEquals(5, c.getTemplates().size());
     }
 
     @Test
     void deletingLastVariantAllowsAnEmptyDraftAndSubsequentRebuilding() throws Exception {
         var c = config();
-        for (var entry : List.copyOf(c.resolvePool()))
-            RiptideEditorModel.remove(c, entry.type(), entry.id());
-        assertTrue(c.resolvePool().isEmpty());
+        for (var entry : c.getTemplates()) RiptideEditorModel.remove(c, entry.type(), entry.id());
+        assertTrue(c.getTemplates().isEmpty());
         assertTrue(RiptideEditorModel.rows(c, PASS).isEmpty());
         var added = RiptideEditorModel.add(c, PASS, "JUMP");
-        assertEquals(List.of(added), c.resolvePool());
+        assertEquals(List.of(added), c.getTemplates());
     }
 
     @Test
@@ -199,9 +198,6 @@ class RiptideEditorModelTest {
         RiptideEditorModel.update(c, PASS, "pass", "weight", 43);
         assertNotEquals(before, RiptideEditorModel.snapshot(c));
         before = RiptideEditorModel.snapshot(c);
-        c.setAdaptiveLayout(true);
-        assertNotEquals(before, RiptideEditorModel.snapshot(c), "adaptive layout");
-        before = RiptideEditorModel.snapshot(c);
         c.setMaximumCourseLength(700);
         assertNotEquals(before, RiptideEditorModel.snapshot(c), "maximum course length");
     }
@@ -229,7 +225,7 @@ class RiptideEditorModelTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> RiptideEditorModel.duplicate(c, PASS, "pass_0"));
-        assertEquals(entries, c.resolvePool());
+        assertEquals(entries, c.getTemplates());
     }
 
     @Test

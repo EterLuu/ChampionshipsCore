@@ -46,6 +46,10 @@ public record MapTemplateId(GameTypeEnum game, String map) {
         return gameDirectory(game);
     }
 
+    public String mapPath() {
+        return gameSlug() + "/" + map;
+    }
+
     public String mapSlug() {
         String slug = map.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "_");
         if (slug.length() > 96 || !slug.matches(".*[a-z0-9].*"))

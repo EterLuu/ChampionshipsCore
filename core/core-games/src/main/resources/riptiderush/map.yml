@@ -1,21 +1,19 @@
 dont-edit-this:
   version: 2
 name: "default"
-# Automatic: (.5,80,-110.5) to (.5,80,389.5), timer 330. Values are written when loaded/bound.
+# Required source start: x, y, z, cardinal yaw and zero pitch.
 start-point: null
-finish-point: null
 # Runtime uses course.pool and a per-round immutable plan.
 course:
   # Paired Sponge v3 snapshots. Building is relative to the actual finish; background to the start.
-  # Empty preserves maps without a movable finish building. Both snapshots are required together.
+  # Required for a variable length. For a fixed course, leave both empty to use the finish in the map.
   finish-platform:
     building: ""
     background: ""
-  # Enable only after reserving the entire maximum-length corridor in the published map.
+  # Both lengths are required. Set them equal for a fixed course.
   layout:
-    adaptive: false
-    minimum-length: 500
-    maximum-length: 650
+    minimum-length: null
+    maximum-length: null
     transition-seconds: 1.5
     clearance-blocks: 6
     time-reserve-seconds: 10

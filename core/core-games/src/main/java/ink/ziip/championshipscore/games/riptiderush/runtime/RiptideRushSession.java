@@ -249,15 +249,11 @@ public final class RiptideRushSession extends MultiTeamMatchSession<RiptideRushC
 
     @Override
     public Collection<Location> preloadLocations() {
-        List<Location> locations = new ArrayList<>();
-        addIfPresent(locations, config.getStartPoint());
-        addIfPresent(locations, config.getFinishPoint());
-        addIfPresent(locations, config.getSpectatorSpawnPoint());
-        return locations;
-    }
-
-    private static void addIfPresent(List<Location> locations, Location location) {
-        if (location != null) locations.add(location);
+        var reserved = config.resolveGenerationGeometry();
+        return List.of(
+                config.getStartPoint(),
+                reserved.centerAt(reserved.totalSteps()),
+                config.getSpectatorSpawnPoint());
     }
 
     @Override

@@ -399,9 +399,6 @@ public final class MapEditorMessages {
     @ConfigOption(path = "studio.step.arena-generate-failed")
     public static String MAP_EDITOR_STEP_ARENA_GENERATE_FAILED;
 
-    @ConfigOption(path = "studio.step.arena-generated")
-    public static String MAP_EDITOR_STEP_ARENA_GENERATED;
-
     @ConfigOption(path = "studio.step.arena-template-missing")
     public static String MAP_EDITOR_STEP_ARENA_TEMPLATE_MISSING;
 

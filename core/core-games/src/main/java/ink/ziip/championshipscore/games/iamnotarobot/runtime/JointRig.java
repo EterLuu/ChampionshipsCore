@@ -42,6 +42,7 @@ final class JointRig {
     final JointRigState state = new JointRigState();
     final JointTool tools;
     private final World world;
+    private final JointPlaza plaza;
     private final Vector origin;
     private final JointDeck deck;
     private final JointWork work;
@@ -78,18 +79,20 @@ final class JointRig {
     JointRig(
             World world,
             Vector origin,
+            JointPlaza plaza,
             JointDeck deck,
             JointWork work,
             RobotProps props,
             IntSupplier clock) {
-        piston = new JointPiston(world, origin);
+        this.plaza = plaza;
+        piston = new JointPiston(world, origin, plaza);
         this.clock = clock;
         this.tools = new JointTool(props);
         this.world = world;
         this.origin = origin.clone();
         this.deck = deck;
         this.work = work;
-        tag = origin.getBlockX() + "/" + origin.getBlockZ();
+        tag = origin.toString();
     }
 
     void bind(
@@ -114,27 +117,23 @@ final class JointRig {
                 origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
     }
 
-    private Location point(double x, double y, double z) {
-        return origin.clone().add(new Vector(x, y, z)).toLocation(world);
+    private Location point(JointPlaza.Face face) {
+        var point = face.point();
+        return point.toVector().add(origin).toLocation(world, point.yaw(), point.pitch());
     }
 
     private void resetLoads(Deque<Runnable> steps, int[][] grayCut) {
-        JointPlaza.forBlock(
-                Side.WEST,
-                (x, y, z) -> {
-                    boolean excavated =
-                            grayCut != null
-                                    && JointPlaza.GRAY_MAX_X + 1 - x
-                                            <= grayCut[y - JointPlaza.BLOCK_MIN_Y][
-                                                    z - JointPlaza.BLOCK_MIN_Z];
-                    Material type =
-                            excavated ? Material.AIR : JointPlaza.loadMaterial(Side.WEST, x);
-                    steps.add(() -> setBlock(x, y, z, type));
-                });
-        JointPlaza.forBlock(
-                Side.EAST,
-                (x, y, z) ->
-                        steps.add(() -> setBlock(x, y, z, JointPlaza.loadMaterial(Side.EAST, x))));
+        for (var side : Side.values())
+            for (var cell : plaza.blocks(side)) {
+                boolean excavated =
+                        side == Side.WEST
+                                && grayCut != null
+                                && plaza.gray().maxBlockX() + 1 - cell.x()
+                                        <= grayCut[cell.y() - plaza.gray().minBlockY()][
+                                                cell.z() - plaza.gray().minBlockZ()];
+                Material type = excavated ? Material.AIR : plaza.loadMaterial(side, cell.x());
+                steps.add(() -> setBlock(cell.x(), cell.y(), cell.z(), type));
+            }
     }
 
     /** Block operations share the joint rigs’ per-tick budget. */
@@ -250,18 +249,18 @@ final class JointRig {
                 if (state.pressDemo()) startPress(null, tick);
                 else setStatus("joint-round", round);
             } else {
-                int x = JointPlaza.WHITE_MIN_X + column++;
+                int x = plaza.white().minBlockX() + column++;
                 var steps = new ArrayDeque<Runnable>();
                 for (int r = 0; r < JointShape.SIZE; r++) {
                     for (int c = 0; c < JointShape.SIZE; c++) {
-                        if (JointPlaza.WHITE_BASE_X - x <= shape().depth(r, c)) continue;
-                        int y = r + JointPlaza.BLOCK_MIN_Y, z = c + JointPlaza.BLOCK_MIN_Z;
+                        if (plaza.whiteBaseX() - x <= shape().depth(r, c)) continue;
+                        int y = r + plaza.gray().minBlockY(), z = c + plaza.gray().minBlockZ();
                         steps.add(
                                 () -> {
                                     setBlock(x, y, z, Material.AIR);
                                     world.spawnParticle(
                                             Particle.BLOCK,
-                                            point(x + .5, y + .5, z + .5),
+                                            origin.toLocation(world).add(x + .5, y + .5, z + .5),
                                             3,
                                             .2,
                                             .2,
@@ -281,10 +280,11 @@ final class JointRig {
 
     boolean press(Player player, Block target, int tick) {
         if (!valid(player, target)
-                || !JointPlaza.button(
-                        target.getX() - origin.getBlockX(),
-                        target.getY() - origin.getBlockY(),
-                        target.getZ() - origin.getBlockZ())) return false;
+                || !plaza.button()
+                        .contains(
+                                target.getX() - origin.getBlockX(),
+                                target.getY() - origin.getBlockY(),
+                                target.getZ() - origin.getBlockZ())) return false;
         if (!state.press()) {
             if (state.phase() == Phase.CARVING || state.phase() == Phase.TESTING)
                 player.sendActionBar(LegacyText.component(RobotSession.text("joint-locked")));
@@ -312,12 +312,12 @@ final class JointRig {
                 for (int d = 0; d < JointShape.MAX_DEPTH; d++)
                     solid[row][col][d] =
                             !block(
-                                            JointPlaza.GRAY_MAX_X - d,
-                                            JointPlaza.BLOCK_MIN_Y + row,
-                                            JointPlaza.BLOCK_MIN_Z + col)
+                                            plaza.gray().maxBlockX() - d,
+                                            plaza.gray().minBlockY() + row,
+                                            plaza.gray().minBlockZ() + col)
                                     .getType()
                                     .isAir();
-        result = JointFit.evaluate(shape(), solid, JointPlaza.STROKE);
+        result = JointFit.evaluate(shape(), solid, plaza.stroke());
         deadline = tick;
     }
 
@@ -363,7 +363,7 @@ final class JointRig {
                 sound(Sound.ENTITY_PLAYER_LEVELUP, 1.25f);
             } else {
                 if (!state.demo()) {
-                    if (blocked) setStatus("joint-blocked", result.distance(), JointPlaza.STROKE);
+                    if (blocked) setStatus("joint-blocked", result.distance(), plaza.stroke());
                     else setStatus("joint-gap", result.gaps());
                     feedback.accept(statusText);
                 }
@@ -400,7 +400,7 @@ final class JointRig {
         panel(false);
         if (state.demo())
             feedback.accept(
-                    RobotSession.text("joint-demo-done", result.distance(), JointPlaza.STROKE));
+                    RobotSession.text("joint-demo-done", result.distance(), plaza.stroke()));
         state.finish(token, result.outcome(), clock.getAsInt());
         operator = null;
         judged = false;
@@ -424,10 +424,11 @@ final class JointRig {
     private boolean editable(Player player, Block target) {
         return valid(player, target)
                 && state.canEdit()
-                && JointPlaza.inDigZone(
-                        target.getX() - origin.getBlockX(),
-                        target.getY() - origin.getBlockY(),
-                        target.getZ() - origin.getBlockZ());
+                && plaza.digZone()
+                        .contains(
+                                target.getX() - origin.getBlockX(),
+                                target.getY() - origin.getBlockY(),
+                                target.getZ() - origin.getBlockZ());
     }
 
     boolean canDig(Player player, Block target) {
@@ -457,8 +458,7 @@ final class JointRig {
     }
 
     private TextDisplay label(JointPlaza.Face anchor, String text) {
-        Location location = point(anchor.x(), anchor.y() - anchor.height() / 2, anchor.z());
-        location.setYaw(anchor.yaw());
+        Location location = point(anchor).subtract(0, anchor.height() / 2, 0);
         return world.spawn(
                 location,
                 TextDisplay.class,
@@ -500,40 +500,37 @@ final class JointRig {
     private void maintain() {
         if (retired || suspended || !live.getAsBoolean() || state.phase() == Phase.DORMANT) return;
         if (title == null || !title.isValid())
-            title = label(JointPlaza.TITLE, RobotSession.text("joint-title"));
-        if (status == null || !status.isValid()) status = label(JointPlaza.STATUS, statusText);
+            title = label(plaza.title(), RobotSession.text("joint-title"));
+        if (status == null || !status.isValid()) status = label(plaza.status(), statusText);
         if (buttonLabel == null || !buttonLabel.isValid())
-            buttonLabel = label(JointPlaza.BUTTON_LABEL, RobotSession.text("joint-button"));
+            buttonLabel = label(plaza.buttonLabel(), RobotSession.text("joint-button"));
         int distance = piston.extension();
         String color =
                 !judged
                         ? "<info>"
                         : result.outcome() == JointFit.Outcome.PASS ? "<success>" : "<danger>";
         String bar =
-                color
-                        + "■".repeat(distance)
-                        + "<subtle>"
-                        + "■".repeat(JointPlaza.STROKE - distance);
-        if (track == null || !track.isValid()) track = label(JointPlaza.TRACK, bar);
-        else if (!bar.equals(trackText)) labelText(track, JointPlaza.TRACK, bar);
+                color + "■".repeat(distance) + "<subtle>" + "■".repeat(plaza.stroke() - distance);
+        if (track == null || !track.isValid()) track = label(plaza.progress(), bar);
+        else if (!bar.equals(trackText)) labelText(track, plaza.progress(), bar);
         trackText = bar;
     }
 
     private void setStatus(String key, Object... args) {
         statusText = RobotSession.text(key, args);
-        if (status != null && status.isValid()) labelText(status, JointPlaza.STATUS, statusText);
+        if (status != null && status.isValid()) labelText(status, plaza.status(), statusText);
     }
 
     private void lamps() {
-        for (int i = 0; i < JointPlaza.ROUND_LAMPS.size(); i++) {
+        for (int i = 0; i < plaza.roundLamps().size(); i++) {
             Material color = i < passedRounds ? JointPlaza.LAMP_ON : JointPlaza.LAMP_OFF;
-            for (var cell : JointPlaza.ROUND_LAMPS.get(i))
+            for (var cell : plaza.roundLamps().get(i))
                 setBlock(cell.x(), cell.y(), cell.z(), color);
         }
     }
 
     private void panel(boolean pressed) {
-        for (var cell : JointPlaza.BUTTON_CELLS)
+        for (var cell : plaza.buttonCells())
             setBlock(
                     cell.x(),
                     cell.y(),
@@ -542,8 +539,7 @@ final class JointRig {
     }
 
     private void sound(Sound sound, float pitch) {
-        var anchor = JointPlaza.BUTTON_LABEL;
-        Location at = point(anchor.x(), anchor.y(), anchor.z());
+        Location at = point(plaza.buttonLabel());
         for (Player player : at.getNearbyPlayers(40))
             if (participant.test(player))
                 player.playSound(at, sound, SoundCategory.BLOCKS, .7f, pitch);
@@ -565,7 +561,8 @@ final class JointRig {
     }
 
     private void removeDisplays() {
-        for (Entity entity : world.getNearbyEntities(JointPlaza.displayBounds().shift(origin)))
+        for (Entity entity :
+                world.getNearbyEntities(plaza.displayBounds().toBoundingBox().shift(origin)))
             if (tag.equals(entity.getPersistentDataContainer().get(KEY, PersistentDataType.STRING)))
                 entity.remove();
         title = status = buttonLabel = null;

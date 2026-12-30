@@ -28,10 +28,10 @@ public class AceRaceManager extends ArenaSlotManager<AceRaceConfig, ArenaSlot<Ac
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         var config = new AceRaceConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.AceRace, config, "")) return false;
+        if (!createTemplateDraft(config)) return false;
         createInstances(name, config);
         return true;
     }

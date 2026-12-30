@@ -26,10 +26,10 @@ public class LaserShowdownManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         var config = new LaserShowdownConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.LaserShowdown, config, "")) return false;
+        if (!createTemplateDraft(config)) return false;
         areas.put(name, createSlot(config));
         return true;
     }

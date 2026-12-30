@@ -256,14 +256,15 @@ public final class CraftingFeastSession extends MultiTeamMatchSession<CraftingFe
         flowPercent = pace.percent(0);
         nextArrival = pace.interval(0);
         long seed = java.util.concurrent.ThreadLocalRandom.current().nextLong();
+        var menu = config.menu();
         sequence =
                 new FeastOrderSequence(
-                        config.menu(),
+                        menu.orders(),
                         seed,
                         config.getVipEvery(),
-                        config.specialGuestList(),
+                        menu.specials(),
                         config.getSpecialChancePercent(),
-                        config.vipGuestList());
+                        menu.vips());
         logOpening(seed);
         restaurants.forEach(FeastRestaurant::arrive);
         timerBar.show(

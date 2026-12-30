@@ -26,7 +26,8 @@ replication:
 # Landing point used when players enter a team-base Nether portal. Set this beside the resource-hub portal,
 # not inside its purple portal block.
 hub-portal-point:
-# Jump pad surface selections. Grounded contact triggers an upward launch toward Y=180 with a small forward impulse.
+# Required when jump-pads are set. The target apex must be above every takeoff surface.
+jump-pad-target-y: null
 jump-pads: []
 # Anchor where the current golden blueprint is pasted in the hub for players to observe.
 golden-display-point:

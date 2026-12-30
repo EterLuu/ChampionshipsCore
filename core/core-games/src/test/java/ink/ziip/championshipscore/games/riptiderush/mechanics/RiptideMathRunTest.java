@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCoursePlan;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideLevelTemplate;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideLevelType;
+import ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures;
 
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -17,8 +18,7 @@ import java.util.List;
 class RiptideMathRunTest {
     private static final World WORLD = world("raft");
     private static final RiptideCourseGeometry SOUTH =
-            RiptideCourseGeometry.resolve(
-                    new Location(WORLD, .5, 80, -110.5), new Location(WORLD, .5, 80, 389.5), 7, 9);
+            RiptideCourseGeometry.resolve(new Location(WORLD, .5, 80, -110.5), 500, 7, 9);
     private static final RiptideMathRun.Gate FIRST =
             new RiptideMathRun.Gate(2, 30, new RiptideMathQuestion(20, 22, 42, 52, true));
     private static final RiptideMathRun.Gate SECOND =
@@ -105,8 +105,8 @@ class RiptideMathRunTest {
         for (int[] d : directions) {
             var geometry =
                     RiptideCourseGeometry.resolve(
-                            new Location(WORLD, .5, 80, .5),
-                            new Location(WORLD, .5 + d[0] * 100, 80, .5 + d[1] * 100),
+                            RiptideTestFixtures.facing(new Location(WORLD, .5, 80, .5), d),
+                            100,
                             7,
                             9);
             for (boolean correctLeft : new boolean[] {true, false}) {

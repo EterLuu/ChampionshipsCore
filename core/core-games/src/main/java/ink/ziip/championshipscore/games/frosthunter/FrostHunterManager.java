@@ -37,10 +37,9 @@ public final class FrostHunterManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         var config = new FrostHunterConfig(plugin, name);
-        if (areas.containsKey(name)
-                || !createTemplateDraft(GameTypeEnum.FrostHunter, config, worldName)) return false;
+        if (areas.containsKey(name) || !createTemplateDraft(config)) return false;
         register(config);
         return true;
     }

@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.buildmart.mechanics;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 
 import org.bukkit.GameMode;
@@ -30,17 +30,19 @@ class BuildMartJumpPadsTest {
     }
 
     @Test
-    void singleImpulseBallisticApexTargetsY180AcrossDifferentPadHeights() {
-        for (double source : new double[] {-20, 101, 102, 150, 179}) {
-            double y = source, velocity = BuildMartJumpPads.verticalVelocity(source);
-            while (velocity > 0) {
-                y += velocity;
-                velocity = (velocity - .08) * .98;
+    void singleImpulseBallisticApexTargetsConfiguredHeight() {
+        for (double target : new double[] {120.5, 209}) {
+            for (double source : new double[] {-20, 101, 102, 110}) {
+                double y = source, velocity = BuildMartJumpPads.verticalVelocity(source, target);
+                while (velocity > 0) {
+                    y += velocity;
+                    velocity = (velocity - .08) * .98;
+                }
+                assertEquals(target, y, 1e-7);
             }
-            assertEquals(180, y, 1e-7);
+            assertEquals(0, BuildMartJumpPads.verticalVelocity(target, target));
+            assertEquals(0, BuildMartJumpPads.verticalVelocity(target + 1, target));
         }
-        assertEquals(0, BuildMartJumpPads.verticalVelocity(180));
-        assertEquals(0, BuildMartJumpPads.verticalVelocity(200));
     }
 
     @Test
@@ -53,7 +55,7 @@ class BuildMartJumpPadsTest {
         assertEquals(1, fixture.launches);
         assertEquals(.3, fixture.velocity.getZ(), 1e-8);
         assertEquals(0, fixture.velocity.getX(), 1e-8);
-        assertEquals(BuildMartJumpPads.verticalVelocity(102), fixture.velocity.getY());
+        assertEquals(BuildMartJumpPads.verticalVelocity(102, 160), fixture.velocity.getY());
         assertEquals(0, fixture.fallDistance);
     }
 
@@ -64,7 +66,7 @@ class BuildMartJumpPadsTest {
             fixture.location.setPitch(pitch);
             fixture.pads.sample(fixture.player);
             assertTrue(fixture.pads.sample(fixture.player));
-            assertEquals(BuildMartJumpPads.verticalVelocity(102), fixture.velocity.getY());
+            assertEquals(BuildMartJumpPads.verticalVelocity(102, 160), fixture.velocity.getY());
             assertEquals(.3, fixture.velocity.getZ(), 1e-8);
         }
     }
@@ -213,9 +215,8 @@ class BuildMartJumpPadsTest {
                 new BuildMartJumpPads(
                         new MovementAuthority(),
                         world,
-                        List.of(
-                                new BuildMartConfig.JumpPadZone(
-                                        new Vector(12, 101, 22), new Vector(15, 101, 25))));
+                        List.of(new BlockBox(new Vector(12, 101, 22), new Vector(15, 101, 25))),
+                        160);
         final Location location = new Location(world, 13, 102, 23);
         final Player player =
                 (Player)

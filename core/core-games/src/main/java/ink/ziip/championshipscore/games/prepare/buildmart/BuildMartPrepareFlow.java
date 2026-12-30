@@ -110,21 +110,8 @@ public class BuildMartPrepareFlow extends PrepareFlowDefinition {
                         t -> cfg(t).getGoldenDisplayPoint() != null,
                         (t, l) -> cfg(t).setGoldenDisplayPoint(l)));
 
-        String[] points = {
-            "portal",
-            "normal-plot-1",
-            "normal-plot-2",
-            "normal-plot-3",
-            "normal-ref-1",
-            "normal-ref-2",
-            "normal-ref-3",
-            "golden-plot"
-        };
-        for (String key : points) steps.add(basePoint(key, false));
-        String[] submits = {
-            "normal-submit-1", "normal-submit-2", "normal-submit-3", "golden-submit"
-        };
-        for (String key : submits) steps.add(basePoint(key, true));
+        for (String key : BuildMartConfig.BASE_POINTS) steps.add(basePoint(key, false));
+        for (String key : BuildMartConfig.BASE_BUTTONS) steps.add(basePoint(key, true));
         return steps;
     }
 

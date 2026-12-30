@@ -2,10 +2,12 @@ package ink.ziip.championshipscore.games.frostbiteconquest.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.FormalCapacity;
-import ink.ziip.championshipscore.games.frostbiteconquest.geometry.SamplePort;
+import ink.ziip.championshipscore.core.game.config.MapSettings;
+import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
@@ -14,15 +16,13 @@ import lombok.Setter;
 import org.bukkit.Location;
 import org.bukkit.util.Vector;
 
-import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 @Getter
 public final class ConquestConfig extends BaseGameConfig {
     public static final int SPAWN_COUNT = 16;
-    public static final int OBJECTIVE_COUNT = 14;
-    public static final int LEGACY_OBJECTIVE_COUNT = 13;
+    public static final int GATE_HEIGHT = 3;
 
     private final String resourceName = "frostbite-conquest/map.yml";
     private final String folderName = "games/frostbite-conquest/";
@@ -41,77 +41,75 @@ public final class ConquestConfig extends BaseGameConfig {
 
     @Setter
     @ConfigOption(path = "spawn-points")
-    private List<ConfiguredLocation> spawnPoints;
+    private List<ConfiguredLocation> spawnPoints = List.of();
 
     @Setter
     @ConfigOption(path = "objectives")
-    private List<ConfiguredLocation> objectives;
+    private List<ConfiguredLocation> objectives = List.of();
 
     @Setter
     @ConfigOption(path = "supply-points")
-    private List<ConfiguredLocation> supplyPoints;
+    private List<ConfiguredLocation> supplyPoints = List.of();
 
     @Setter
-    @ConfigOption(path = "item-points", nullable = true)
-    private List<ConfiguredLocation> tacticalSupplyPoints;
+    @ConfigOption(path = "item-points")
+    private List<ConfiguredLocation> tacticalSupplyPoints = List.of();
 
-    @Setter
-    @ConfigOption(path = "bounds.min", nullable = true)
-    private Vector areaPos1;
-
-    @Setter
-    @ConfigOption(path = "bounds.max", nullable = true)
-    private Vector areaPos2;
+    private BlockBox bounds;
+    private Double waterY;
+    private List<BlockBox> bridges;
+    private List<BlockBox> gangways;
 
     public ConquestConfig(RuntimePlugin plugin, String name) {
         super(plugin, name);
     }
 
     @Override
-    public boolean isPrepareReady() {
-        if (!super.isPrepareReady() || spectatorSpawnPoint == null) return false;
-        try {
-            points(spawnPoints, SPAWN_COUNT);
-            int objCount = objectives == null ? 0 : objectives.size();
-            if (objCount != OBJECTIVE_COUNT && objCount != LEGACY_OBJECTIVE_COUNT) return false;
-            points(objectives, objCount);
-            if (supplyPoints == null || supplyPoints.isEmpty()) return false;
-            points(supplyPoints, supplyPoints.size());
-            if (tacticalSupplyPoints != null && !tacticalSupplyPoints.isEmpty())
-                points(tacticalSupplyPoints, tacticalSupplyPoints.size());
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
+    protected void readSettings(MapSettings settings) {
+        if (spectatorSpawnPoint == null) settings.reject("spawns.spectator");
+        if (spawnPoints.size() != SPAWN_COUNT || !distinct(spawnPoints))
+            settings.reject("spawn-points");
+        if (objectives.size() != ConquestRound.SITE_COUNT || !distinct(objectives))
+            settings.reject("objectives");
+        if (!distinct(supplyPoints)) settings.reject("supply-points");
+        if (!distinct(tacticalSupplyPoints)) settings.reject("item-points");
+
+        bounds = settings.box("bounds");
+        waterY = settings.number("works.water-y");
+        if (waterY != null
+                && bounds != null
+                && (waterY < bounds.min().getY() || waterY > bounds.max().getY()))
+            settings.reject("works.water-y");
+        var spans = new ArrayList<BlockBox>();
+        bridges = spans(settings, "works.bridges", 4, spans);
+        gangways = spans(settings, "works.gangways", 8, spans);
+        if (waterY != null && spans.stream().anyMatch(span -> span.min().getY() <= waterY))
+            settings.reject("works.water-y");
+    }
+
+    private static boolean distinct(List<ConfiguredLocation> points) {
+        return !points.isEmpty() && FormalCapacity.distinct(points) == points.size();
+    }
+
+    private List<BlockBox> spans(MapSettings settings, String key, int count, List<BlockBox> seen) {
+        var rows = settings.rows(key);
+        if (rows.size() != count) settings.reject(key);
+        var result = new ArrayList<BlockBox>();
+        for (var row : rows) {
+            var span = row.box();
+            if (span == null) continue;
+            if (span.size().getY() != 1
+                    || !BlockBox.integral(span.min())
+                    || !BlockBox.integral(span.max())
+                    || bounds != null
+                            && (!bounds.contains(span)
+                                    || span.max().getY() + GATE_HEIGHT > bounds.max().getY())
+                    || !seen.isEmpty() && span.min().getY() != seen.getFirst().min().getY()
+                    || seen.stream().anyMatch(span::overlaps)) row.reject();
+            seen.add(span);
+            result.add(span);
         }
-    }
-
-    public List<Location> objectiveLocations() {
-        int objCount = objectives == null ? 0 : objectives.size();
-        if (objCount != OBJECTIVE_COUNT && objCount != LEGACY_OBJECTIVE_COUNT)
-            throw new IllegalArgumentException(
-                    "Expected 14 (or legacy 13) objectives in " + areaName);
-        List<Location> resolved = locations(objectives, objCount);
-        if (resolved.size() == LEGACY_OBJECTIVE_COUNT) {
-            var padded = new java.util.ArrayList<>(resolved);
-            padded.add(resolved.getLast().clone());
-            return List.copyOf(padded);
-        }
-        return resolved;
-    }
-
-    public boolean dualHarborLayout() {
-        return objectives != null && objectives.size() == OBJECTIVE_COUNT;
-    }
-
-    public List<Location> supplyLocations() {
-        if (supplyPoints == null || supplyPoints.isEmpty())
-            throw new IllegalArgumentException("Missing supply points");
-        return locations(supplyPoints, supplyPoints.size());
-    }
-
-    public List<Location> tacticalLocations() {
-        if (tacticalSupplyPoints == null || tacticalSupplyPoints.isEmpty()) return List.of();
-        return locations(tacticalSupplyPoints, tacticalSupplyPoints.size());
+        return List.copyOf(result);
     }
 
     @Override
@@ -124,61 +122,23 @@ public final class ConquestConfig extends BaseGameConfig {
         return 2;
     }
 
-    public List<Location> locations(List<ConfiguredLocation> values, int expected) {
-        return points(values, expected).stream().map(this::resolveLocation).toList();
+    public BlockBox getBounds() {
+        return bounds == null ? null : resolveRuntimeBox(bounds);
     }
 
-    private List<ConfiguredLocation> points(List<ConfiguredLocation> values, int expected) {
-        if (values == null
-                || values.size() != expected
-                || values.stream().anyMatch(Objects::isNull)
-                || new HashSet<>(values).size() != expected)
-            throw new IllegalArgumentException(
-                    "Expected " + expected + " map anchors in " + areaName);
-        return values.stream().map(s -> s.acceptWorld(runtimeWorldName())).toList();
-    }
-
+    @Override
     public Vector getAreaPos1() {
-        return resolveRuntimeVector(areaPos1);
+        return bounds == null ? null : resolveRuntimeVector(bounds.min());
     }
 
+    @Override
     public Vector getAreaPos2() {
-        return resolveRuntimeVector(areaPos2);
+        return bounds == null ? null : resolveRuntimeVector(bounds.max());
     }
 
     @Override
     public FormalCapacity formalCapacity(int selectedArenas) {
         int teams = Math.min(SPAWN_COUNT, FormalCapacity.distinct(spawnPoints));
         return new FormalCapacity(teams, 4, teams * 4, "spawn-points");
-    }
-
-    public Vector runtimeOffset() {
-        return resolveRuntimeVector(new Vector());
-    }
-
-    public boolean flagshipHarbor() {
-        if (!dualHarborLayout()
-                || areaPos1 == null
-                || areaPos2 == null
-                || !Vector.getMinimum(areaPos1, areaPos2)
-                        .equals(
-                                new Vector(
-                                        SamplePort.MIN_X,
-                                        SamplePort.BASE_Y,
-                                        SamplePort.MIN_Z))
-                || !Vector.getMaximum(areaPos1, areaPos2)
-                        .equals(
-                                new Vector(
-                                        SamplePort.MAX_X, 128, SamplePort.MAX_Z)))
-            return false;
-        for (int i = 0; i < OBJECTIVE_COUNT; i++) {
-            var p = objectives.get(i);
-            var layout = SamplePort.OBJECTIVES.get(i);
-            if (p == null
-                    || p.x() != layout.x() + .5
-                    || p.z() != layout.z() + .5
-                    || p.y() != SamplePort.HARBOR_FLOOR_Y + 1) return false;
-        }
-        return true;
     }
 }

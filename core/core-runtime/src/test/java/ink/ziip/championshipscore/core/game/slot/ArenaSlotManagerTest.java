@@ -50,7 +50,7 @@ class ArenaSlotManagerTest {
                         new EventRoster(List.of())));
         set(schedules, "schedules", java.util.Map.of(game, round));
         for (String name : List.of("first", "next", "other")) {
-            var area = area(new TestMapConfig(plugin, name));
+            var area = area(new TestMapConfig(plugin, GameTypeEnum.ParkourTag, name));
             set(area, "gameTypeEnum", game);
             manager.register(name, List.of(area));
         }
@@ -86,7 +86,7 @@ class ArenaSlotManagerTest {
     void registrationKeepsOwnedCopiesAndPublishesReadOnlySnapshots() throws Exception {
         var plugin = plugin();
         var manager = new Manager(plugin);
-        var config = new TestMapConfig(plugin, "map");
+        var config = new TestMapConfig(plugin, GameTypeEnum.ParkourTag, "map");
         var first = area(config);
         var second = area(config);
         var supplied = new ArrayList<>(List.of(first, second));
@@ -103,7 +103,7 @@ class ArenaSlotManagerTest {
     void detachingOneMapReleasesEveryCopyAndKeepsOtherMaps() throws Exception {
         var plugin = plugin();
         var manager = new Manager(plugin);
-        var config = new TestMapConfig(plugin, "first");
+        var config = new TestMapConfig(plugin, GameTypeEnum.ParkourTag, "first");
         var first = area(config);
         var second = area(config);
         // Ownership follows the registration even if two definitions share a config object.
@@ -172,7 +172,7 @@ class ArenaSlotManagerTest {
         assertTrue(manager.addArea("old", "world"));
         var first = manager.beginRename("old", "new");
         assertTrue(first.loadTarget("world"));
-        var other = area(new TestMapConfig(plugin, "new"));
+        var other = area(new TestMapConfig(plugin, GameTypeEnum.ParkourTag, "new"));
         manager.register("new", List.of(other));
         first.discardTarget();
         first.close();
@@ -208,7 +208,7 @@ class ArenaSlotManagerTest {
     void anActiveCopyPreventsMapRemoval() throws Exception {
         var plugin = plugin();
         var manager = new Manager(plugin);
-        var config = new TestMapConfig(plugin, "map");
+        var config = new TestMapConfig(plugin, GameTypeEnum.ParkourTag, "map");
         var first = area(config);
         var active = area(config);
         active.stage = GameStageEnum.PROGRESS;
@@ -223,10 +223,10 @@ class ArenaSlotManagerTest {
     void deletionRemovesOnlyItsDefinitionAndOwnedCopies() throws Exception {
         var plugin = plugin();
         var manager = new Manager(plugin);
-        var config = new TestMapConfig(plugin, "first");
+        var config = new TestMapConfig(plugin, GameTypeEnum.ParkourTag, "first");
         var first = area(config);
         var second = area(config);
-        var otherConfig = new TestMapConfig(plugin, "other");
+        var otherConfig = new TestMapConfig(plugin, GameTypeEnum.ParkourTag, "other");
         var other = area(otherConfig);
         var store = plugin.getWorldManager().templates();
         var source = Files.writeString(directory.resolve("map.yml"), "name: test");
@@ -251,7 +251,7 @@ class ArenaSlotManagerTest {
     void clearingReleasesTheSecondaryIndexBeforeTheNextLoad() throws Exception {
         var plugin = plugin();
         var manager = new Manager(plugin);
-        var config = new TestMapConfig(plugin, "map");
+        var config = new TestMapConfig(plugin, GameTypeEnum.ParkourTag, "map");
         var first = area(config);
         var second = area(config);
         manager.register("map", List.of(first, second));
@@ -270,7 +270,7 @@ class ArenaSlotManagerTest {
     void failedPoolGrowthDisposesOnlyCopiesCreatedByThatAttempt() throws Exception {
         var plugin = plugin();
         var manager = new Manager(plugin);
-        var config = new TestMapConfig(plugin, "map");
+        var config = new TestMapConfig(plugin, GameTypeEnum.ParkourTag, "map");
         var partial = area(config);
         var failure = new IllegalStateException("copy construction failed");
         IntFunction<Area> factory =
@@ -308,7 +308,7 @@ class ArenaSlotManagerTest {
     void aRetiringActiveCopyStillPreventsEditingUntilItCanBeDisposed() throws Exception {
         var plugin = plugin();
         var manager = new Manager(plugin);
-        var config = new TestMapConfig(plugin, "map");
+        var config = new TestMapConfig(plugin, GameTypeEnum.ParkourTag, "map");
         var first = area(config);
         var active = area(config);
         manager.register("map", List.of(first, active));
@@ -356,15 +356,17 @@ class ArenaSlotManagerTest {
 
         @Override
         protected boolean loadAreaAfterRename(String name, String worldName) {
-            createAreaDraft(name, worldName);
+            createAreaDraft(name);
             if (failPreload) throw new IllegalStateException("preload failed");
             return true;
         }
 
         @Override
-        protected boolean createAreaDraft(String name, String worldName) {
+        protected boolean createAreaDraft(String name) {
             try {
-                register(name, List.of(area(new TestMapConfig(plugin, name))));
+                register(
+                        name,
+                        List.of(area(new TestMapConfig(plugin, GameTypeEnum.ParkourTag, name))));
                 return true;
             } catch (Exception failure) {
                 throw new AssertionError(failure);

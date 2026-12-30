@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.prepare;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
-import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
 import ink.ziip.championshipscore.core.world.template.TemplateGeometry;
 import ink.ziip.championshipscore.spi.world.MapInstallRequest;
@@ -17,13 +16,10 @@ record TemplateSource(Path document, Path assets, Path world) {
         if (Files.isSymbolicLink(root.getParent())
                 || Files.isSymbolicLink(root)
                 || !Files.isDirectory(folder, NOFOLLOW_LINKS))
-            throw new IOException(
-                    MessageConfig.codeText("admin.command.map-install.folder", request.folder()));
+            throw new MapInstall.Refusal("admin.command.map-install.folder", request.folder());
         try (var paths = Files.walk(folder)) {
             if (paths.anyMatch(Files::isSymbolicLink))
-                throw new IOException(
-                        MessageConfig.codeText(
-                                "admin.command.map-install.folder", request.folder()));
+                throw new MapInstall.Refusal("admin.command.map-install.folder", request.folder());
         }
         var source =
                 new TemplateSource(
@@ -32,8 +28,12 @@ record TemplateSource(Path document, Path assets, Path world) {
                         folder.resolve("world"));
         if (!Files.isDirectory(source.world, NOFOLLOW_LINKS)
                 || !Files.isRegularFile(source.document, NOFOLLOW_LINKS))
-            throw new IOException(MessageConfig.codeText("admin.command.map-install.missing"));
-        TemplateGeometry.regions(source.world);
+            throw new MapInstall.Refusal("admin.command.map-install.missing");
+        try {
+            TemplateGeometry.regions(source.world);
+        } catch (TemplateGeometry.InvalidRegions | NumberFormatException invalid) {
+            throw new MapInstall.Refusal("admin.command.map-install.terrain");
+        }
         return source;
     }
 

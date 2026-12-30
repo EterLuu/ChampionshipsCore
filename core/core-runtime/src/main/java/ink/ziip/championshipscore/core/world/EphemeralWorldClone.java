@@ -163,7 +163,9 @@ public final class EphemeralWorldClone {
         return worlds.loaded(name);
     }
 
-    /** A manual save can return while Paper still has region and entity writes queued. */
+    /**
+     * Flush chunks, entities and saved data before closing the editor for copying or remounting.
+     */
     public Path flushEditor(String name, World world) throws IOException {
         Path root = verified(name);
         if (!edit(name)
@@ -172,7 +174,7 @@ public final class EphemeralWorldClone {
                 || !root.toRealPath().equals(world.getWorldFolder().toPath().toRealPath()))
             throw new IOException("Not an idle owned editor");
         world.setAutoSave(true);
-        world.save();
+        world.save(true);
         if (!worlds.saveAndCloseEditor(world) || worlds.loaded(name) != null)
             throw new IOException("Editor did not finish saving");
         return verified(name);

@@ -18,10 +18,10 @@ public class TGTTOSManager extends ArenaSlotManager<TGTTOSConfig, ArenaSlot<TGTT
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         var config = new TGTTOSConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.TGTTOS, config, "")) return false;
+        if (!createTemplateDraft(config)) return false;
         areas.put(name, new ArenaSlot<>(plugin, GameTypeEnum.TGTTOS, config, TGTTOSSession::new));
         return true;
     }

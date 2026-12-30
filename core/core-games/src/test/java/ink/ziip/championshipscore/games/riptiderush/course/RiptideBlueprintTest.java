@@ -40,7 +40,7 @@ class RiptideBlueprintTest {
             throws Exception {
         var c = RiptideTestFixtures.config();
         var original =
-                c.resolvePool().stream()
+                c.getTemplates().stream()
                         .filter(t -> t.type() == RiptideLevelType.PASS)
                         .findFirst()
                         .orElseThrow();
@@ -55,7 +55,9 @@ class RiptideBlueprintTest {
                 copy.withBlueprint(blueprint("edited stairs/facing and sign NBT bytes", List.of()));
         c.setTemplates(List.of(first, edited));
         var yaml = new YamlConfiguration();
-        yaml.set("course.pool", c.getPool());
+        yaml.set(
+                "course.pool",
+                c.getTemplates().stream().map(RiptideLevelTemplate::serialize).toList());
         Path file = directory.resolve("map.yml");
         yaml.save(file.toFile());
         var restored =
@@ -75,9 +77,11 @@ class RiptideBlueprintTest {
     @Test
     void checkedBuildingSavePersistsAndFailedSaveRollsBack() throws Exception {
         var c = RiptideTestFixtures.config();
-        var original = c.resolvePool().getFirst();
-        var yaml = new YamlConfiguration();
-        yaml.set("course.pool", c.getPool());
+        var original = c.getTemplates().getFirst();
+        var yaml = RiptideTestFixtures.defaults();
+        yaml.set(
+                "course.pool",
+                c.getTemplates().stream().map(RiptideLevelTemplate::serialize).toList());
         yaml.set("custom.keep", "untouched");
         var configField = BaseConfigurationFile.class.getDeclaredField("configuration");
         configField.setAccessible(true);
@@ -99,7 +103,7 @@ class RiptideBlueprintTest {
         assertThrows(
                 java.io.IOException.class,
                 () -> c.saveBuilding(original.withBlueprint(blueprint("failed", List.of()))));
-        assertEquals(edited, c.resolvePool().getFirst());
+        assertEquals(edited, c.getTemplates().getFirst());
         assertEquals(edited, RiptideLevelTemplate.parse(yaml.getMapList("course.pool").getFirst()));
     }
 
@@ -152,27 +156,14 @@ class RiptideBlueprintTest {
 
     @Test
     void clearanceOnlyChecksTheMathPlaneAndFloorHeadroom() {
-        // Seven-slice legacy footprint: the centre pillar is allowed, the answer lane and the deck
-        // are not.
-        var shortGate = new boolean[7][7][6];
-        for (int y = 0; y < 3; y++) shortGate[3][3][y] = true;
-        assertDoesNotThrow(() -> validateClearance(shortGate, RiptideLevelType.MATH));
-        shortGate[3][1][2] = true;
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> validateClearance(shortGate, RiptideLevelType.MATH));
         var deck = new boolean[7][7][6];
         assertDoesNotThrow(() -> validateClearance(deck, RiptideLevelType.COLOR_FLOOR));
         deck[0][0][0] = true;
         assertThrows(
                 IllegalArgumentException.class,
                 () -> validateClearance(deck, RiptideLevelType.COLOR_FLOOR));
-        // Fifteen-slice expanded footprint.
         var shape = new boolean[15][7][12];
         for (int x = 0; x < 7; x++) for (int y = 0; y < 12; y++) shape[13][x][y] = true;
-        assertDoesNotThrow(() -> validateClearance(shape, RiptideLevelType.PASS));
-        shape[13][1][0] = false;
-        shape[13][1][1] = false;
         assertDoesNotThrow(() -> validateClearance(shape, RiptideLevelType.PASS));
         var gate = new boolean[15][7][12];
         for (int y = 0; y < 3; y++) gate[7][3][y] = true;
@@ -192,7 +183,7 @@ class RiptideBlueprintTest {
     }
 
     @Test
-    void expandedAndLegacyBuildingsRoundTripAndRespectActualSpacing() throws Exception {
+    void longAndShortBuildingsRoundTripAndRespectActualSpacing() throws Exception {
         var c = RiptideTestFixtures.config();
         c.setMathCount(0);
         c.setStoppedCount(0);
@@ -202,22 +193,22 @@ class RiptideBlueprintTest {
         var first =
                 new RiptideLevelTemplate(
                         "wide", "长建筑", RiptideLevelType.PASS, "JUMP", true, 10, 64, 1, wide);
-        var legacy =
+        var shortBuilding =
                 new RiptideLevelTemplate(
-                        "old",
-                        "旧建筑",
+                        "short",
+                        "短建筑",
                         RiptideLevelType.PASS,
                         "JUMP",
                         true,
                         10,
                         64,
                         1,
-                        blueprint("old", List.of()));
+                        blueprint("short", List.of()));
         assertEquals(
                 7, RiptideCoursePlanner.templatePreview(c, first, 42).levels().getFirst().extent());
         assertEquals(
-                legacy.blueprint(),
-                RiptideCoursePlanner.templatePreview(c, legacy, 42)
+                shortBuilding.blueprint(),
+                RiptideCoursePlanner.templatePreview(c, shortBuilding, 42)
                         .levels()
                         .getFirst()
                         .template()
@@ -229,7 +220,7 @@ class RiptideBlueprintTest {
         var spaced = new RiptideCoursePlan.Level(2, 150, math, "ADD", 1, false, 1);
         assertTrue(RiptideCoursePlanner.safeTransition(c, c.resolveGeometry(), a, spaced));
         c.setObstacleMargin(2);
-        c.setTemplates(List.of(first, legacy));
+        c.setTemplates(List.of(first, shortBuilding));
         assertThrows(IllegalArgumentException.class, () -> RiptideCoursePlanner.plan(c, 42));
     }
 
@@ -285,13 +276,13 @@ class RiptideBlueprintTest {
     }
 
     @Test
-    void oldAuthoredWeaveBecomesIndependentAndCanPreviewAtHighSpeed() throws Exception {
-        var old =
+    void authoredWeaveBecomesIndependentAndCanPreviewAtHighSpeed() throws Exception {
+        var document =
                 new RiptideLevelTemplate(
                                 "weave", "我的建筑", RiptideLevelType.PASS, "WEAVE", true, 10, 64, 1)
                         .serialize();
-        old.put("building", new RiptideBlueprint("", 1, 15, 12, List.of()).serialize());
-        var restored = RiptideLevelTemplate.parse(old);
+        document.put("building", new RiptideBlueprint("", 1, 15, 12, List.of()).serialize());
+        var restored = RiptideLevelTemplate.parse(document);
         assertEquals("CUSTOM", restored.variant());
         assertEquals("我的建筑", restored.name());
         var c = RiptideTestFixtures.config();

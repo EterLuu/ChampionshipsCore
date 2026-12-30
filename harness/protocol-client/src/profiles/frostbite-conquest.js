@@ -1,11 +1,10 @@
 const packets = require('../packets');
 
 const SITE_NAMES = '(?:北岸油井 [ABC]|蒸汽锅炉 [ABC]|冰川船坞 [ABC]|极地港镇 [ABC]'
-  + '|破冰船左舷核心|破冰船右舷核心|外环据点 [1-8]|内环据点 [1-4]|中央核心'
-  + '|最外圈 [1-8]|内圈 [1-4]|中央)';
+  + '|破冰船左舷核心|破冰船右舷核心)';
 const OPEN_SITE_RE = new RegExp('^' + SITE_NAMES + '\\s');
 const PREVIEW_SITE_RE = new RegExp('^▶\\s+' + SITE_NAMES + '(?:\\s|$)');
-const CORE_SITE_RE = /^(?:破冰船左舷核心|破冰船右舷核心|中央核心|中央)\s/;
+const CORE_SITE_RE = /^(?:破冰船左舷核心|破冰船右舷核心)\s/;
 
 const EYE_HEIGHT = 1.62;
 
@@ -23,7 +22,7 @@ function planarDistance(a, b) {
 
 function sameHalf(ctx, entity) {
   const ox = ctx.origin?.x ?? 0;
-  if (Math.abs(ox) <= 40) return true;
+  if (!ox) return true;
   return Math.abs(entity.x) > 14 && Math.sign(entity.x) === Math.sign(ox);
 }
 
@@ -75,7 +74,6 @@ function runAfterMove(ctx, fn, target) {
   else fn();
 }
 
-// Mirrors ConquestWorks.isEngineeringColumn, in unsigned block columns.
 function canPlaceSpawnfire() { return false; }
 function nextPatrolGoal(ctx) { return { ...ctx.origin, mode: 'patrol' }; }
 function scanEntities(ctx) {
@@ -162,7 +160,6 @@ function stepToGoal(ctx, profile, goal, mode, mechanism, stride = 0.28, allowSpr
         memory.skipLoot.set(goal.entityId, tick + 90);
       } else {
         memory.patrolIdx = ((memory.patrolIdx ?? 0) + 1) % 4;
-        memory.roamTurns = (memory.roamTurns || 0) + 1;
       }
       memory.idleSince = tick;
     }
@@ -395,25 +392,6 @@ function playFrostbiteConquest(ctx, profile) {
     runAfterMove(ctx, () => emitUseItem(ctx, 'team-item'));
     memory.toolReady.campfire = tick + 36;
     return 1;
-  }
-
-  // Legacy 1.0 supply compatibility so older fixtures still function cleanly.
-  const legacySlot = Array.isArray(ctx.hotbar)
-    ? [0, 1].find(i => ['echo_shard', 'glow_ink_sac', 'sugar', 'ender_chest', 'blaze_rod', 'armor_stand'].includes(ctx.hotbar[i]?.name)) ?? -1
-    : -1;
-  if (legacySlot >= 0) {
-    const legacy = ctx.hotbar[legacySlot].name;
-    const legacyOk = ['glow_ink_sac', 'sugar', 'ender_chest'].includes(legacy)
-      || (legacy === 'echo_shard' && ally && distanceTo(ctx, ally) <= 16)
-      || ((legacy === 'blaze_rod' || legacy === 'armor_stand') && enemy && distanceTo(ctx, enemy) < 9.5);
-    if (legacyOk && tick >= (memory.toolReady[legacy] ?? 0)) {
-      selectSlot(ctx, legacySlot);
-      if (legacy === 'echo_shard' && ally) aimAtPoint(ctx, ally, 1.0);
-      else if (enemy) aimAtPoint(ctx, enemy, 1.0);
-      runAfterMove(ctx, () => emitUseItem(ctx, 'team-item'));
-      memory.toolReady[legacy] = tick + 18;
-      return 1;
-    }
   }
 
   // Keep ICE_PICK selected while closing in so its 1.2s hold-to-charge stays ready.

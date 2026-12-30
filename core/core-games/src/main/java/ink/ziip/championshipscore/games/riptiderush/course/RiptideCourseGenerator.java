@@ -102,7 +102,7 @@ public final class RiptideCourseGenerator {
                             MessageConfig.codeText(
                                     "studio.games.RiptideRush.course.generation-in-progress")));
         var future = new CompletableFuture<Boolean>();
-        var platform = config.resolveFinishPlatform();
+        var platform = config.getFinishPlatform();
         var platformSession = platform == null ? null : platform.open(geometry);
         try {
             int side = geometry.halfWidth() + Math.max(2, config.getObstacleMargin());
@@ -218,7 +218,7 @@ public final class RiptideCourseGenerator {
         if (world == null) throw new IllegalArgumentException("course world is not loaded");
         Material raft = requiredBlock(config.getRaftMaterial(), "raft material");
         Material obstacle = requiredBlock(config.getObstacleMaterial(), "obstacle material");
-        var platform = config.resolveFinishPlatform();
+        var platform = config.getFinishPlatform();
         try (var session = platform == null ? null : platform.open(geometry)) {
             if (session != null) while (session.restoring()) session.restoreNext();
             clearOwnedCorridor(world, config.resolveGenerationGeometry(), config);

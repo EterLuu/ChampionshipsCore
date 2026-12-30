@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
+import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 
@@ -26,12 +27,6 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
     @Override
     public List<PrepareStep> buildSteps(SetupTarget target) {
         ConquestConfig map = (ConquestConfig) target.config();
-        int expectedSites =
-                map.getObjectives() != null
-                                && map.getObjectives().size()
-                                        == ConquestConfig.LEGACY_OBJECTIVE_COUNT
-                        ? ConquestConfig.LEGACY_OBJECTIVE_COUNT
-                        : ConquestConfig.OBJECTIVE_COUNT;
         return List.of(
                 new StandAndRunStep(
                         "spectator_spawn",
@@ -52,31 +47,23 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
                 points(
                         "objectives",
                         MessageConfig.codeText("studio.games.FrostbiteConquest.sites"),
-                        expectedSites,
+                        ConquestRound.SITE_COUNT,
                         Material.LODESTONE,
                         map::getObjectives,
                         map::setObjectives),
                 points(
                         "supply-points",
                         MessageConfig.codeText("studio.games.FrostbiteConquest.supplies"),
-                        map.getSupplyPoints() != null && !map.getSupplyPoints().isEmpty()
-                                ? map.getSupplyPoints().size()
-                                : 24,
+                        0,
                         Material.GOLD_BLOCK,
                         map::getSupplyPoints,
                         map::setSupplyPoints),
                 points(
                         "item-points",
                         MessageConfig.codeText("studio.games.FrostbiteConquest.tactical-supplies"),
-                        map.getTacticalSupplyPoints() != null
-                                        && !map.getTacticalSupplyPoints().isEmpty()
-                                ? map.getTacticalSupplyPoints().size()
-                                : 8,
+                        0,
                         Material.BEACON,
-                        () ->
-                                map.getTacticalSupplyPoints() == null
-                                        ? List.of()
-                                        : map.getTacticalSupplyPoints(),
+                        map::getTacticalSupplyPoints,
                         map::setTacticalSupplyPoints));
     }
 
@@ -90,12 +77,15 @@ public final class ConquestPrepareFlow extends SnapshotMapPrepareFlow {
         return new ListStep(
                 key,
                 Component.text(name),
-                Component.text(
-                        MessageConfig.codeText("studio.games.FrostbiteConquest.count", count)),
+                count == 0
+                        ? Component.empty()
+                        : Component.text(
+                                MessageConfig.codeText(
+                                        "studio.games.FrostbiteConquest.count", count)),
                 icon,
                 t -> get.get(),
                 (t, v) -> set.accept(v),
-                t -> get.get().size() != count,
+                t -> count == 0 ? get.get().isEmpty() : get.get().size() != count,
                 (t, s) -> {
                     var points = new ArrayList<>(get.get());
                     points.add(s);

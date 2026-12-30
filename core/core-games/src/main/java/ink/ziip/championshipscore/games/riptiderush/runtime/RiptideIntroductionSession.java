@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.riptiderush.runtime;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaChunkPreloader;
 import ink.ziip.championshipscore.core.world.template.GridCellBinding;
@@ -14,7 +15,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.TextDisplay;
-import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -30,7 +31,7 @@ public final class RiptideIntroductionSession implements AutoCloseable {
     private final Set<ArenaChunkPreloader.ChunkTicket> tickets = new HashSet<>();
     private final List<TextDisplay> labels = new ArrayList<>();
     private final RiptideCourseGeometry geometry;
-    private final BoundingBox bounds;
+    private final BlockBox bounds;
     private final World world;
     private final boolean embedded;
     private final CompletableFuture<Void> initialized;
@@ -45,26 +46,17 @@ public final class RiptideIntroductionSession implements AutoCloseable {
         this.plugin = plugin;
         this.world = world;
         embedded = cell != null;
-        if (!config.fits(world)) throw new IllegalArgumentException("Invalid lesson bounds");
-        var point = config.getSpawn();
+        var offset =
+                embedded ? new Vector(cell.deltaBlockX(), 0, cell.deltaBlockZ()) : new Vector();
+        bounds = config.bounds().translated(offset);
+        if (!RiptideIntroductionConfig.fits(bounds, world))
+            throw new IllegalArgumentException("Invalid lesson bounds");
+        var point = config.spawn().offset(offset);
         var spawn = point.toVector().toLocation(world, point.yaw(), point.pitch());
-        bounds = config.bounds();
-        if (embedded) {
-            spawn.add(cell.deltaBlockX(), 0, cell.deltaBlockZ());
-            bounds.shift(cell.deltaBlockX(), 0, cell.deltaBlockZ());
-        }
         geometry =
-                RiptideCourseGeometry.resolve(
-                        spawn,
-                        spawn.clone().add(0, 0, RiptideIntroductionLesson.COURSE_LENGTH),
-                        7,
-                        9);
+                RiptideCourseGeometry.resolve(spawn, RiptideIntroductionLesson.COURSE_LENGTH, 7, 9);
         var chunks = new ArrayList<Location>();
-        int lastX = (bounds.getMax().getBlockX() - 1) >> 4;
-        int lastZ = (bounds.getMax().getBlockZ() - 1) >> 4;
-        for (int x = bounds.getMin().getBlockX() >> 4; x <= lastX; x++)
-            for (int z = bounds.getMin().getBlockZ() >> 4; z <= lastZ; z++)
-                chunks.add(new Location(world, x * 16, spawn.getY(), z * 16));
+        bounds.addChunkOrigins(world, spawn.getY(), chunks);
         initialized =
                 ArenaChunkPreloader.preload(plugin, chunks, 0, tickets, () -> !closed)
                         .thenRun(this::prepareCourse);
@@ -94,7 +86,7 @@ public final class RiptideIntroductionSession implements AutoCloseable {
                 entity.remove();
         // Labels sit beside the course and never cover a real wall opening.
         for (var sign : RiptideIntroductionLesson.SIGNS) {
-            Location at = geometry.centerAt(sign.forward()).add(sign.lateral(), 3.5, 0);
+            Location at = geometry.locationAt(sign.forward(), sign.lateral()).add(0, 3.5, 0);
             String label = RiptideIntroductionRun.text("zone." + sign.zone());
             TextDisplay display =
                     world.spawn(

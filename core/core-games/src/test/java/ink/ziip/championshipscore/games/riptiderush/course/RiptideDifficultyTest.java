@@ -41,7 +41,7 @@ class RiptideDifficultyTest {
     void absentRequiredDifficultyDoesNotFallBackToAnEasyWall() throws Exception {
         var c = RiptideTestFixtures.config();
         c.setTemplates(
-                c.resolvePool().stream()
+                c.getTemplates().stream()
                         .filter(t -> t.type() != RiptideLevelType.PASS || t.difficulty() == 1)
                         .toList());
         assertThrows(IllegalArgumentException.class, () -> RiptideCoursePlanner.plan(c, 1));

@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.riptiderush.mechanics;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
+import ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -30,12 +31,9 @@ class RiptideDodgeEntitiesTest {
                     Arena arena = new Arena();
                     var geometry =
                             RiptideCourseGeometry.resolve(
-                                    new Location(arena.world, .5, 80, .5),
-                                    new Location(
-                                            arena.world,
-                                            .5 + axis[0] * 100,
-                                            80,
-                                            .5 + axis[1] * 100),
+                                    RiptideTestFixtures.facing(
+                                            new Location(arena.world, .5, 80, .5), axis),
+                                    100,
                                     7,
                                     9);
                     var run = new RiptideDodgeRun(mob.name(), 1234, 7, 9, phase);
@@ -96,11 +94,7 @@ class RiptideDodgeEntitiesTest {
     void completedRunClearsEveryEntityAndCannotSpawnAgain() {
         Arena arena = new Arena();
         var geometry =
-                RiptideCourseGeometry.resolve(
-                        new Location(arena.world, .5, 80, .5),
-                        new Location(arena.world, .5, 80, 100.5),
-                        7,
-                        9);
+                RiptideCourseGeometry.resolve(new Location(arena.world, .5, 80, .5), 100, 7, 9);
         var run = new RiptideDodgeRun("CREEPER", 1234, 7, 9, 4);
         var entities = new RiptideDodgeEntities(geometry, 0, IronHelmet::new);
         while (!run.complete()) entities.tick(run);
@@ -117,11 +111,7 @@ class RiptideDodgeEntitiesTest {
     void deadEntitiesAreRemovedAndCollisionIncludesTheWholeMovementSegment() {
         Arena arena = new Arena();
         var geometry =
-                RiptideCourseGeometry.resolve(
-                        new Location(arena.world, .5, 80, .5),
-                        new Location(arena.world, .5, 80, 100.5),
-                        7,
-                        9);
+                RiptideCourseGeometry.resolve(new Location(arena.world, .5, 80, .5), 100, 7, 9);
         var run = new RiptideDodgeRun("ZOMBIE", 1234, 7, 9);
         var entities = new RiptideDodgeEntities(geometry, 0, IronHelmet::new);
         while (arena.spawned.isEmpty()) entities.tick(run);

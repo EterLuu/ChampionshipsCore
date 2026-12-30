@@ -28,7 +28,7 @@ class MapRegistrationRenameTest {
         var plugin = TestObjects.allocate(TestPlugin.class);
         TestObjects.set(plugin, "classLoader", getClass().getClassLoader());
         var core = new CCConfig(plugin);
-        core.initializeConfiguration(directory);
+        assertTrue(core.initializeConfigurationChecked(directory));
         var games = core.getGamesConfig();
         var root = Files.readString(directory.resolve("config.yml"));
         var path = "games.Bingo.formal-maps";

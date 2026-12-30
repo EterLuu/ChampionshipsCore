@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.iamnotarobot.model;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
 
 import org.junit.jupiter.api.Test;
@@ -77,16 +76,19 @@ class SliderContrastTest {
 
     static Result measure(SliderArt.Postcard card, int width) {
         var t = table(card, width);
-        double scale = (double) width / SliderHall.MAP_COLUMNS;
-        int first = edge(SliderHall.coreTop(1) - SliderHall.TAB_SIZE, scale);
-        int end = edge(SliderHall.coreTop(7) + SliderHall.CORE_SIZE + SliderHall.TAB_SIZE, scale);
+        double scale = (double) width / SliderPuzzle.MAP_COLUMNS;
+        int first = edge(SliderPuzzle.coreTop(1) - SliderPuzzle.TAB_SIZE, scale);
+        int end =
+                edge(
+                        SliderPuzzle.coreTop(7) + SliderPuzzle.CORE_SIZE + SliderPuzzle.TAB_SIZE,
+                        scale);
         double band = (double) t.sum(t.near, 0, first, width, end) / (width * (end - first));
         double worst = -1, lowest = Double.POSITIVE_INFINITY;
         int worstColumn = 0, worstRow = 0;
         SliderShape worstShape = null;
         for (int row = 1; row <= 7; row++)
-            for (int column = 0; column <= SliderHall.LAST; column++) {
-                double x = SliderHall.coreLeft(column), y = SliderHall.coreTop(row);
+            for (int column = 0; column <= SliderPuzzle.LAST; column++) {
+                double x = SliderPuzzle.coreLeft(column), y = SliderPuzzle.coreTop(row);
                 for (var shape : SliderShape.STYLES) {
                     int area = 0, bright = 0, sum = 0;
                     for (var r : shape.fill) {
@@ -114,7 +116,7 @@ class SliderContrastTest {
     @Test
     void thePieceHasABolderContourThanTheNotches() {
         for (var shape : SliderShape.STYLES) {
-            assertTrue(SliderHall.PIECE_OUTLINE > SliderHall.OUTLINE);
+            assertTrue(SliderPuzzle.PIECE_OUTLINE > SliderPuzzle.OUTLINE);
             for (var edge : shape.pieceOutline) {
                 org.junit.jupiter.api.Assertions.assertEquals(
                         .09, Math.min(edge.h(), edge.w()), 1e-9);

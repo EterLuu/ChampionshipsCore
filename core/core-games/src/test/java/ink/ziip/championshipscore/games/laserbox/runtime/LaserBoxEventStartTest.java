@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.api.team.TeamManager;
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
@@ -25,6 +26,7 @@ import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.games.laser.runtime.LaserChoices;
 import ink.ziip.championshipscore.games.laserbox.LaserBoxManager;
 import ink.ziip.championshipscore.games.laserbox.config.LaserBoxConfig;
+import ink.ziip.championshipscore.games.laserbox.config.LaserBoxLesson;
 import ink.ziip.championshipscore.games.prepare.PrepareFixture;
 import ink.ziip.championshipscore.games.prepare.PrepareSessionManager;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -53,19 +55,20 @@ class LaserBoxEventStartTest {
         return (LaserChoices) field(LaserBoxLoadout.class, "choices").get(area.loadout());
     }
 
-    private static LaserBoxIntroductionSession lesson(Fixture fixture) throws Exception {
-        var lesson = new LaserBoxIntroductionSession(fixture.plugin);
-        var source = new YamlConfiguration();
+    private static LaserBoxIntroductionSession lesson(Fixture fixture) {
+        var lanes = new ArrayList<LaserBoxLesson.Lane>();
         for (int lane = 0; lane < 4; lane++) {
-            var pads = new ArrayList<Map<String, Integer>>();
+            var pads = new ArrayList<ConfiguredLocation>();
+            int z = lane * 50;
             for (int pad = 0; pad < 16; pad++)
-                pads.add(Map.of("x", pad * 6, "y", 2, "z", lane * 50, "yaw", 0, "pitch", 0));
-            source.set("player-spawn-points.lane" + lane, pads);
+                pads.add(new ConfiguredLocation(null, pad * 6, 2, z, 0, 0));
+            lanes.add(
+                    new LaserBoxLesson.Lane(
+                            pads,
+                            new BlockBox(new Vector(-8, -6, z - 8), new Vector(97, 21, z + 7))));
         }
-        source.set("spawns.spectator", Map.of("x", 3, "y", 2, "z", -50, "yaw", 0, "pitch", 0));
-        set(lesson, "definitions", Map.of("lesson", source));
-        lesson.bind(Bukkit.getWorld("laserbox"));
-        return lesson;
+        var lesson = new LaserBoxLesson(new ConfiguredLocation(null, 3, 2, -50, 0, 0), lanes);
+        return new LaserBoxIntroductionSession(fixture.plugin, Bukkit.getWorld("laserbox"), lesson);
     }
 
     @Test

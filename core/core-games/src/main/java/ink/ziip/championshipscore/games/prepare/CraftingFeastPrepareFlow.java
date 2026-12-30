@@ -40,8 +40,8 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
                         LegacyText.component(GuiConfig.text(root + "template.title")),
                         LegacyText.component(GuiConfig.line(root + "template.lore", 0))));
         steps.add(
-                StampStep.adaptiveKeepingSource(
-                        p -> config(target).restaurantSchematicFile(),
+                new StampStep(
+                        config(target).restaurantSchematicFile(),
                         (t, size) -> {
                             var c = config(t);
                             c.setCopySize(size);
@@ -51,7 +51,8 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
                                                 .ArenaLayoutPlanner.rowStep(size));
                             return c.grid();
                         },
-                        (t, count) -> config(t).setRestaurants(count)));
+                        (t, count) -> config(t).setRestaurants(count),
+                        null));
         steps.add(
                 point(
                         "order-board",
@@ -149,8 +150,8 @@ public final class CraftingFeastPrepareFlow extends PrepareFlowDefinition {
     @Override
     public List<String> validate(PrepareSession session) {
         List<String> errors = new ArrayList<>(super.validate(session));
+        if (!errors.isEmpty()) return errors;
         try {
-            config(session.getTarget()).validate();
             ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes
                     .validateMounted(config(session.getTarget()));
         } catch (RuntimeException failure) {

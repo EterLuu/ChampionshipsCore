@@ -3,16 +3,14 @@ package ink.ziip.championshipscore.games.craftingfeast.config;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
-import ink.ziip.championshipscore.core.config.location.VectorConfig;
+import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.FormalCapacity;
+import ink.ziip.championshipscore.core.game.config.MapSettings;
 import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
-import ink.ziip.championshipscore.games.craftingfeast.model.FeastCluePricing;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastDelivery;
-import ink.ziip.championshipscore.games.craftingfeast.model.FeastGuestProfile;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastPace;
-import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastSupply;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -21,7 +19,6 @@ import lombok.Setter;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.util.Vector;
 
 import java.io.File;
@@ -92,12 +89,6 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     @ConfigOption(path = "special-chance-percent")
     private int specialChancePercent;
 
-    @ConfigOption(path = "special-guests", nullable = true)
-    private ConfigurationSection specialGuests;
-
-    @ConfigOption(path = "vip-guests", nullable = true)
-    private ConfigurationSection vipGuests;
-
     @ConfigOption(path = "replication.origin", nullable = true)
     private Vector copyOrigin;
 
@@ -166,14 +157,11 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     private List<ConfiguredLocation> queue = new ArrayList<>();
 
     @ConfigOption(path = "delivery-board", nullable = true)
+    @Setter(lombok.AccessLevel.NONE)
     private ConfiguredLocation deliveryBoard;
 
     public Location getDeliveryBoard() {
         return resolveLocation(deliveryBoard);
-    }
-
-    public void setDeliveryBoard(Location value) {
-        this.deliveryBoard = captureLocation(value);
     }
 
     /** Delivery shelf barrels, all opening the same shelf; an empty list disables delivery. */
@@ -221,20 +209,24 @@ public final class CraftingFeastConfig extends BaseGameConfig {
     @ConfigOption(path = "private-seats", nullable = true)
     private List<ConfiguredLocation> privateSeats = new ArrayList<>();
 
-    @ConfigOption(path = "resources", nullable = true)
-    private ConfigurationSection resources;
-
-    @ConfigOption(path = "supplies", nullable = true)
-    private ConfigurationSection supplies;
-
-    @ConfigOption(path = "workstations", nullable = true)
-    private ConfigurationSection workstations;
-
     @ConfigOption(path = "trash-bins", nullable = true)
     private List<Vector> trashBins = new ArrayList<>();
 
-    @ConfigOption(path = "requests", nullable = true)
-    private ConfigurationSection requests;
+    @Setter(lombok.AccessLevel.NONE)
+    @lombok.experimental.Accessors(fluent = true)
+    private Map<Material, List<Vector>> resourcePoints = Map.of();
+
+    @Setter(lombok.AccessLevel.NONE)
+    @lombok.experimental.Accessors(fluent = true)
+    private Map<Material, List<Vector>> workstationPoints = Map.of();
+
+    @Setter(lombok.AccessLevel.NONE)
+    @lombok.experimental.Accessors(fluent = true)
+    private List<FeastSupply> supplyBarrels = List.of();
+
+    @Getter(lombok.AccessLevel.NONE)
+    @Setter(lombok.AccessLevel.NONE)
+    private FeastMenu authoredMenu;
 
     public CraftingFeastConfig(RuntimePlugin plugin, String name) {
         super(plugin, name);
@@ -313,14 +305,6 @@ public final class CraftingFeastConfig extends BaseGameConfig {
         return resolveLocation(supply.location());
     }
 
-    public Map<Material, List<Vector>> resourcePoints() {
-        return blockPoints(resources);
-    }
-
-    public Map<Material, List<Vector>> workstationPoints() {
-        return blockPoints(workstations);
-    }
-
     public Map<Material, List<Location>> resourceLocations() {
         return liveBlocks(resourcePoints());
     }
@@ -346,195 +330,12 @@ public final class CraftingFeastConfig extends BaseGameConfig {
         return result;
     }
 
-    private static Map<Material, List<Vector>> blockPoints(ConfigurationSection section) {
-        if (section == null) return Map.of();
-        Map<Material, List<Vector>> result = new LinkedHashMap<>();
-        for (String key : section.getKeys(false)) {
-            Material material = Material.matchMaterial(key);
-            if (material == null || !material.isBlock() || material.isAir())
-                throw new IllegalArgumentException("Invalid workspace block: " + key);
-            List<Vector> points =
-                    section.getList(key, List.of()).stream().map(VectorConfig::read).toList();
-            if (points.isEmpty())
-                throw new IllegalArgumentException("Missing workspace points: " + key);
-            result.put(material, points);
-        }
-        return result;
-    }
-
-    public List<FeastSupply> supplyBarrels() {
-        if (supplies == null) return List.of();
-        List<FeastSupply> result = new ArrayList<>();
-        for (String key : supplies.getKeys(false)) {
-            ConfigurationSection supply =
-                    Objects.requireNonNull(supplies.getConfigurationSection(key));
-            ConfigurationSection items =
-                    Objects.requireNonNull(supply.getConfigurationSection("items"));
-            Map<Material, Integer> materials = new LinkedHashMap<>();
-            for (String item : items.getKeys(false)) {
-                Material material = Material.matchMaterial(item);
-                if (material == null) throw new IllegalArgumentException("Invalid supply: " + item);
-                materials.put(material, items.getInt(item));
-            }
-            result.add(
-                    new FeastSupply(
-                            supply.getString("name", key),
-                            ConfiguredLocation.read(supply.get("location")),
-                            materials));
-        }
-        return List.copyOf(result);
-    }
-
-    public List<FeastRequest> menu() {
+    public FeastMenu menu() {
         return menu(FeastVanillaRecipes.reachability(this));
     }
 
-    public List<FeastRequest> menu(FeastVanillaRecipes.Reachability reachability) {
-        List<FeastRequest> rawMenu = parseRequests(requests);
-        if (rawMenu.isEmpty()) return rawMenu;
-        List<FeastGuestProfile> rawSpecials = profiles(specialGuests, false);
-        List<FeastGuestProfile> rawVips = profiles(vipGuests, true);
-        Set<String> authoredIds = collectRequestIds(rawMenu, rawSpecials, rawVips);
-        List<FeastRequest> combinedMenu =
-                isSupplementOrders()
-                        ? FeastOrderSupplement.supplementMenu(rawMenu, authoredIds, reachability)
-                        : rawMenu;
-        Set<String> reservedForGuests = new HashSet<>(authoredIds);
-        combinedMenu.forEach(r -> reservedForGuests.add(r.id()));
-        List<FeastGuestProfile> specials =
-                isSupplementOrders()
-                        ? FeastOrderSupplement.supplementSpecialGuests(
-                                rawSpecials, reservedForGuests, reachability)
-                        : rawSpecials;
-        specials.forEach(g -> g.requests().forEach(r -> reservedForGuests.add(r.id())));
-        List<FeastGuestProfile> vips =
-                isSupplementOrders()
-                        ? FeastOrderSupplement.supplementVipGuests(
-                                rawVips, getVipBonusPercent(), reservedForGuests, reachability)
-                        : rawVips;
-        List<FeastRequest> extras = new ArrayList<>();
-        specials.forEach(g -> extras.addAll(g.requests()));
-        vips.forEach(g -> extras.addAll(g.requests()));
-        Set<Material> rawAvailable =
-                reachability != null && !reachability.raw().isEmpty()
-                        ? reachability.raw()
-                        : FeastVanillaRecipes.rawAvailableMaterials(this);
-        Set<Material> reachableAvailable =
-                reachability != null ? reachability.available() : Set.of();
-        return FeastCluePricing.calibrateMenu(
-                combinedMenu, extras, rawAvailable, reachableAvailable);
-    }
-
-    public static List<FeastRequest> parseRequests(ConfigurationSection section) {
-        if (section == null) return List.of();
-        List<FeastRequest> result = new ArrayList<>();
-        for (String key : section.getKeys(false)) {
-            ConfigurationSection request =
-                    Objects.requireNonNull(section.getConfigurationSection(key));
-            boolean clue = request.contains("answers");
-            if (clue && (request.contains("material") || !request.isString("name")))
-                throw new IllegalArgumentException("Clue needs a description and answers: " + key);
-            List<?> names =
-                    clue
-                            ? request.getList("answers", List.of())
-                            : List.of(request.getString("material", ""));
-            Set<Material> answers = EnumSet.noneOf(Material.class);
-            for (Object entry : names) {
-                Material material =
-                        entry instanceof String name ? Material.matchMaterial(name) : null;
-                if (material == null)
-                    throw new IllegalArgumentException("Invalid answer for " + key + ": " + entry);
-                answers.add(material);
-            }
-            result.add(
-                    new FeastRequest(
-                            key,
-                            request.getString("name", key),
-                            answers,
-                            clue,
-                            request.getInt("amount", 1),
-                            request.getInt("points"),
-                            request.getString("profession"),
-                            request.getString("biome")));
-        }
-        return List.copyOf(result);
-    }
-
-    public List<FeastGuestProfile> specialGuestList() {
-        return specialGuestList(FeastVanillaRecipes.reachability(this));
-    }
-
-    public List<FeastGuestProfile> specialGuestList(FeastVanillaRecipes.Reachability reachability) {
-        List<FeastGuestProfile> rawSpecials = profiles(specialGuests, false);
-        if (!isSupplementOrders() || rawSpecials.isEmpty()) return rawSpecials;
-        List<FeastRequest> rawMenu = parseRequests(requests);
-        if (rawMenu.isEmpty()) return rawSpecials;
-        List<FeastGuestProfile> rawVips = profiles(vipGuests, true);
-        Set<String> reserved = collectRequestIds(rawMenu, rawSpecials, rawVips);
-        FeastOrderSupplement.supplementMenu(rawMenu, reserved, reachability)
-                .forEach(r -> reserved.add(r.id()));
-        return FeastOrderSupplement.supplementSpecialGuests(rawSpecials, reserved, reachability);
-    }
-
-    public List<FeastGuestProfile> vipGuestList() {
-        return vipGuestList(FeastVanillaRecipes.reachability(this));
-    }
-
-    public List<FeastGuestProfile> vipGuestList(FeastVanillaRecipes.Reachability reachability) {
-        List<FeastGuestProfile> rawVips = profiles(vipGuests, true);
-        if (!isSupplementOrders() || rawVips.isEmpty()) return rawVips;
-        List<FeastRequest> rawMenu = parseRequests(requests);
-        if (rawMenu.isEmpty()) return rawVips;
-        List<FeastGuestProfile> rawSpecials = profiles(specialGuests, false);
-        Set<String> reserved = collectRequestIds(rawMenu, rawSpecials, rawVips);
-        FeastOrderSupplement.supplementMenu(rawMenu, reserved, reachability)
-                .forEach(r -> reserved.add(r.id()));
-        FeastOrderSupplement.supplementSpecialGuests(rawSpecials, reserved, reachability)
-                .forEach(g -> g.requests().forEach(r -> reserved.add(r.id())));
-        return FeastOrderSupplement.supplementVipGuests(
-                rawVips, getVipBonusPercent(), reserved, reachability);
-    }
-
-    private static Set<String> collectRequestIds(
-            List<FeastRequest> menu,
-            List<FeastGuestProfile> specials,
-            List<FeastGuestProfile> vips) {
-        Set<String> ids = new HashSet<>();
-        menu.forEach(r -> ids.add(r.id()));
-        specials.forEach(g -> g.requests().forEach(r -> ids.add(r.id())));
-        vips.forEach(g -> g.requests().forEach(r -> ids.add(r.id())));
-        return ids;
-    }
-
-    private List<FeastGuestProfile> profiles(ConfigurationSection section, boolean vip) {
-        if (section == null) return List.of();
-        List<FeastGuestProfile> result = new ArrayList<>();
-        for (String key : section.getKeys(false)) {
-            ConfigurationSection guest =
-                    Objects.requireNonNull(section.getConfigurationSection(key));
-            ConfigurationSection orders = guest.getConfigurationSection("requests");
-            String entity = vip ? "VILLAGER" : guest.getString("entity", "");
-            if (!vip && "VILLAGER".equals(entity))
-                throw new IllegalArgumentException(
-                        "Villager profiles belong in vip-guests: " + key);
-            result.add(
-                    new FeastGuestProfile(
-                            key,
-                            guest.getString("name", key),
-                            entity,
-                            vip ? getVipBonusPercent() : guest.getInt("bonus-percent"),
-                            orders == null ? List.of() : parseRequests(orders)));
-        }
-        return List.copyOf(result);
-    }
-
-    /** Every request a guest can make, for reachability and stack-size checks. */
-    public List<FeastRequest> allRequests() {
-        FeastVanillaRecipes.Reachability reachability = FeastVanillaRecipes.reachability(this);
-        List<FeastRequest> result = new ArrayList<>(menu(reachability));
-        specialGuestList(reachability).forEach(guest -> result.addAll(guest.requests()));
-        vipGuestList(reachability).forEach(guest -> result.addAll(guest.requests()));
-        return List.copyOf(result);
+    public FeastMenu menu(FeastVanillaRecipes.Reachability reachability) {
+        return authoredMenu.resolve(reachability, isSupplementOrders(), getVipBonusPercent());
     }
 
     public FeastPace pace() {
@@ -563,158 +364,88 @@ public final class CraftingFeastConfig extends BaseGameConfig {
         return new ConfiguredLocation(null, v.getX(), v.getY(), v.getZ(), 0, 0);
     }
 
-    private static Vector blockPosition(ConfiguredLocation point) {
-        Vector vector = point.toVector();
-        return new Vector(vector.getBlockX(), vector.getBlockY(), vector.getBlockZ());
+    @Override
+    protected void readSettings(MapSettings settings) {
+        if (getTimer() < 30 || getTimer() > 3600) settings.reject("timer");
+        if (restaurants < 1 || restaurants > 16) settings.reject("replication.count");
+        if (arrivalSeconds < 5) settings.reject("arrival-seconds");
+        if (patienceSeconds < 10) settings.reject("patience-seconds");
+        if (maximumTip < 0 || maximumTip > 1000) settings.reject("maximum-tip");
+        if (vipEvery < 0 || vipEvery > 100) settings.reject("vip-every");
+        if (vipPatiencePercent < 30 || vipPatiencePercent > 100)
+            settings.reject("vip-patience-percent");
+        if (getVipBonusPercent() < 0 || getVipBonusPercent() > 300)
+            settings.reject("vip-bonus-percent");
+        if (arrivalStartPercent < 20 || arrivalStartPercent > 400)
+            settings.reject("arrival-start-percent");
+        if (arrivalPeakPercent < arrivalStartPercent || arrivalPeakPercent > 400)
+            settings.reject("arrival-peak-percent");
+        if (arrivalPeakSeconds < 0 || arrivalPeakSeconds > 3600)
+            settings.reject("arrival-peak-seconds");
+        if (specialChancePercent < 0 || specialChancePercent > 50)
+            settings.reject("special-chance-percent");
+        if (points(seats).isEmpty() || points(seats).size() + privateSeatCount() > 128)
+            settings.reject("seats");
+        if (points(queue).size() > MAX_QUEUE) settings.reject("queue");
+
+        var workspace = new FeastWorkspace(settings, copyOrigin, copySize, runtimeWorldName());
+        if (copyStep == null) settings.reject("replication.step");
+        else if (copyOrigin != null && copySize != null && restaurants > 0 && restaurants <= 16) {
+            // Neighbouring enclosures may share their outer barrier plane.
+            settings.read(
+                    "replication.step",
+                    raw -> {
+                        ArenaPreparer.validateNonOverlappingCopies(
+                                grid(), restaurants, copySize.clone().add(new Vector(1, 1, 1)));
+                        return copyStep;
+                    });
+        }
+        workspace.point("spawn", spawn);
+        workspace.point("entrance", entrance);
+        workspace.point("aisle", aisle);
+        workspace.point("order-counter", orderCounter);
+        workspace.point("order-board", orderBoard);
+        workspace.point("spawns.spectator", spectatorSpawnPoint);
+        workspace.seats("seats", points(seats));
+        workspace.seats("private-seats", points(privateSeats));
+        workspace.queue(points(queue), orderCounter);
+        resourcePoints = workspace.blocks("resources");
+        workstationPoints = workspace.blocks("workstations");
+        if (workstationPoints.isEmpty()) settings.reject("workstations");
+        for (int i = 0; i < points(trashBins).size(); i++)
+            workspace.block(settings, "trash-bins[" + i + "]", trashBins.get(i));
+        supplyBarrels = workspace.supplies();
+        if (isDeliveryEnabled()) readDelivery(settings, workspace);
+
+        authoredMenu = FeastMenu.read(settings, getVipBonusPercent());
+        var recipes = FeastVanillaRecipes.reachability(this);
+        menu(recipes).validate(settings, recipes);
     }
 
-    public void validate() {
-        if (copyOrigin == null
-                || copyStep == null
-                || copySize == null
-                || spawn == null
-                || entrance == null
-                || aisle == null
-                || orderCounter == null
-                || orderBoard == null
-                || spectatorSpawnPoint == null)
-            throw new IllegalArgumentException("Missing required Crafting Feast locations");
-        int seatCount = seats == null ? 0 : seats.size();
-        int queueCount = queue == null ? 0 : queue.size();
-        if (getTimer() < 30
-                || getTimer() > 3600
-                || restaurants < 1
-                || restaurants > 16
-                || arrivalSeconds < 5
-                || patienceSeconds < 10
-                || maximumTip < 0
-                || maximumTip > 1000
-                || vipEvery < 0
-                || vipEvery > 100
-                || vipPatiencePercent < 30
-                || vipPatiencePercent > 100
-                || getVipBonusPercent() < 0
-                || getVipBonusPercent() > 300
-                || arrivalStartPercent < 20
-                || arrivalStartPercent > 400
-                || arrivalPeakPercent < arrivalStartPercent
-                || arrivalPeakPercent > 400
-                || arrivalPeakSeconds < 0
-                || arrivalPeakSeconds > 3600
-                || seatCount == 0
-                || seatCount + privateSeatCount() > 128
-                || queueCount > MAX_QUEUE
-                || specialChancePercent < 0
-                || specialChancePercent > 50
-                || workstationPoints().isEmpty())
-            throw new IllegalArgumentException("Invalid Crafting Feast timing/capacity");
-        // Adjacent restaurants may share a barrier plane, but it must not enter either interior.
-        ink.ziip.championshipscore.core.game.arena.ArenaPreparer.validateNonOverlappingCopies(
-                grid(), restaurants, copySize.clone().add(new Vector(1, 1, 1)));
-        List<ConfiguredLocation> locations =
-                new ArrayList<>(
-                        List.of(
-                                spawn,
-                                entrance,
-                                aisle,
-                                orderCounter,
-                                orderBoard,
-                                spectatorSpawnPoint));
-        var allSeats = new ArrayList<>(points(seats));
-        allSeats.addAll(points(privateSeats));
-        locations.addAll(allSeats);
-        Set<Vector> chairs = new HashSet<>();
-        for (ConfiguredLocation seat : allSeats)
-            if (!chairs.add(blockPosition(seat)))
-                throw new IllegalArgumentException("Duplicate Crafting Feast seat: " + seat);
-        locations.addAll(points(queue));
-        List<ConfiguredLocation> waiting = new ArrayList<>(points(queue));
-        waiting.add(orderCounter);
-        for (int i = 0; i < waiting.size(); i++)
-            for (int j = i + 1; j < waiting.size(); j++)
-                if (waiting.get(i).toVector().distanceSquared(waiting.get(j).toVector()) < 2.25)
-                    throw new IllegalArgumentException(
-                            "Customer queue points must be 1.5 blocks apart");
-        Set<org.bukkit.util.Vector> occupied = new HashSet<>();
-        List<ConfiguredLocation> blocks = new ArrayList<>();
-        resourcePoints().values().stream()
-                .flatMap(List::stream)
-                .map(CraftingFeastConfig::blockPoint)
-                .forEach(blocks::add);
-        workstationPoints().values().stream()
-                .flatMap(List::stream)
-                .map(CraftingFeastConfig::blockPoint)
-                .forEach(blocks::add);
-        points(trashBins).stream().map(CraftingFeastConfig::blockPoint).forEach(blocks::add);
-        supplyBarrels().forEach(s -> blocks.add(s.location()));
-        if (isDeliveryEnabled()) {
-            if (deliveryBoard == null
-                    || deliverySlots.size() > 9
-                    || deliveryRoute == null
-                    || deliveryRoute.size() < 2
-                    || getDeliveryBonusPercent() < 0
-                    || getDeliveryBonusPercent() > 300)
-                throw new IllegalArgumentException("Invalid Crafting Feast delivery counter");
-            deliveryTiming(); // throws on an invalid timeline
-            blocks.addAll(points(deliverySlots));
-            locations.add(deliveryBoard);
-            locations.addAll(points(deliveryRoute));
+    private void readDelivery(MapSettings settings, FeastWorkspace workspace) {
+        if (deliverySlots.size() > 9) settings.reject("delivery-slots");
+        if (points(deliveryRoute).size() < 2) settings.reject("delivery-route");
+        if (getDeliveryBonusPercent() < 0 || getDeliveryBonusPercent() > 300)
+            settings.reject("delivery-bonus-percent");
+        if (deliveryFirstSeconds < 1 || deliveryFirstSeconds > 3600)
+            settings.reject("delivery-first-seconds");
+        if (deliveryWaitSeconds < 10 || deliveryWaitSeconds > 600)
+            settings.reject("delivery-wait-seconds");
+        if (deliveryCooldownSeconds < 1 || deliveryCooldownSeconds > 600)
+            settings.reject("delivery-cooldown-seconds");
+        workspace.point("delivery-board", deliveryBoard);
+        for (int i = 0; i < deliverySlots.size(); i++) {
+            String key = "delivery-slots[" + i + "]";
+            workspace.point(key, deliverySlots.get(i));
+            workspace.block(settings, key, deliverySlots.get(i).toVector());
         }
-        for (ConfiguredLocation block : blocks)
-            if (!occupied.add(blockPosition(block)))
-                throw new IllegalArgumentException("Overlapping workspace points: " + block);
-        locations.addAll(blocks);
-        for (Material material : workstationPoints().keySet())
-            if (!Set.of(
-                            Material.CRAFTING_TABLE,
-                            Material.FURNACE,
-                            Material.SMOKER,
-                            Material.BLAST_FURNACE,
-                            Material.STONECUTTER,
-                            Material.CHEST,
-                            Material.BARREL)
-                    .contains(material))
-                throw new IllegalArgumentException("Unsupported workstation: " + material);
-        for (ConfiguredLocation location : locations) {
-            if (location == null
-                    || !org.bukkit.util.BoundingBox.of(copyOrigin, copyOrigin.clone().add(copySize))
-                            .contains(location.acceptWorld(runtimeWorldName()).toVector()))
-                throw new IllegalArgumentException(
-                        "Crafting Feast point outside restaurant: " + location);
-        }
-        if (menu().isEmpty()) throw new IllegalArgumentException("Empty Crafting Feast menu");
-        Set<String> ids = new HashSet<>();
-        for (FeastRequest request : allRequests()) {
-            if (!ids.add(request.id()))
-                throw new IllegalArgumentException("Duplicate request id: " + request.id());
-            if (request.answers().stream()
-                    .anyMatch(item -> !item.isItem() || request.amount() > item.getMaxStackSize()))
-                throw new IllegalArgumentException(
-                        "Invalid request item or stack size: " + request.id());
-            if (request.profession() != null
-                    && org.bukkit.Registry.VILLAGER_PROFESSION.get(
-                                    org.bukkit.NamespacedKey.minecraft(request.profession()))
-                            == null)
-                throw new IllegalArgumentException("Unknown villager profession: " + request.id());
-            if (request.biome() != null
-                    && org.bukkit.Registry.VILLAGER_TYPE.get(
-                                    org.bukkit.NamespacedKey.minecraft(request.biome()))
-                            == null)
-                throw new IllegalArgumentException("Unknown villager biome: " + request.id());
-        }
+        for (int i = 0; i < points(deliveryRoute).size(); i++)
+            workspace.point("delivery-route[" + i + "]", deliveryRoute.get(i));
     }
 
     @Override
     public boolean isPrepareReady() {
-        if (!super.isPrepareReady() || !isPrepareWorldBuilt()) return false;
-        try {
-            validate();
-            ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes.validate(
-                    this);
-            return true;
-        } catch (RuntimeException failure) {
-            return false;
-        }
+        return super.isPrepareReady() && isPrepareWorldBuilt();
     }
 
     public File restaurantSchematicFile() {

@@ -434,6 +434,7 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
             throw new IllegalStateException("Not in verification");
         try {
             var result = new ArrayList<String>();
+            var course = (VerificationCourse) field(game, "course");
             for (var lane : (List<?>) field(game, "lanes")) {
                 var run = (VerificationRun) field(lane, "run");
                 var ids = (List<UUID>) field(lane, "members");
@@ -449,14 +450,13 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
                     int slot = slots[i];
                     if (WarehouseRoom.miner(slot)) miner = member;
                     if (room == Room.ENTRY || !run.begun() || room == Room.SPRINT) {
-                        var origin =
-                                (Vector) field(lane, room == Room.ENTRY ? "entryOrigin" : "origin");
+                        var origin = (Vector) field(lane, "origin");
                         var target =
-                                room == Room.ENTRY
-                                        ? EntryTrack.forSlot(slot).finishSpawn()
-                                        : room.restoreSpawn(slot);
-                        if (room == Room.SLIDER) target.setZ(SliderHall.MIN_Z + 2.5);
-                        if (room == Room.SPRINT) target.setZ(VerificationCourse.FINISH + .5);
+                                (room == Room.ENTRY
+                                                ? course.tracks().get(slot).finishSpawn()
+                                                : course.restoreSpawn(room, slot))
+                                        .toVector();
+                        if (room == Room.SPRINT) target.setZ(course.sprint().finishZ() + .5);
                         member.teleport(origin.clone().add(target).toLocation(member.getWorld()));
                     }
                 }
@@ -488,7 +488,8 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
                 } else if (room == Room.SLIDER) {
                     var assignment = (SliderAssignment) field(lane, "assignment");
                     var stations = (List<?>) field(lane, "sliders");
-                    var tracks = new EnumMap<SliderHall, SliderStationState>(SliderHall.class);
+                    var tracks =
+                            new EnumMap<SliderStationId, SliderStationState>(SliderStationId.class);
                     for (var id : ids) {
                         var hall = Objects.requireNonNull(assignment.track(id));
                         tracks.put(
@@ -507,9 +508,7 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
                         }
                         for (var entry : tracks.entrySet()) {
                             if (!entry.getValue()
-                                    .confirm(
-                                            tracks.get(SliderAssignment.partner(entry.getKey())),
-                                            tick))
+                                    .confirm(tracks.get(entry.getKey().partner()), tick))
                                 throw new IllegalStateException("Rail waiting for absent partner");
                             run.passSlider(assignment.owner(entry.getKey()));
                         }

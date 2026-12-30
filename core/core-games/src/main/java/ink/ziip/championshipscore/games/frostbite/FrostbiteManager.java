@@ -47,10 +47,10 @@ public final class FrostbiteManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         var config = new FrostbiteConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.FrostbiteShowdown, config, worldName)) return false;
+        if (!createTemplateDraft(config)) return false;
         config.setAreaName(name);
         areas.put(name, createSlot(config));
         return true;

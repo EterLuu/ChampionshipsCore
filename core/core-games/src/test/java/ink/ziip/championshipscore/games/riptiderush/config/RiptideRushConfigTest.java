@@ -18,62 +18,97 @@ import java.util.Map;
 
 class RiptideRushConfigTest {
     @Test
-    void repeatedReadsReuseImmutableTemplatesAndCallerEditsCannotChangeThePool() throws Exception {
+    void callerEditsCannotChangeLoadedTemplates() throws Exception {
         var config = RiptideTestFixtures.config();
         var template = RiptideHitwCatalog.templates().getFirst();
         var row = new HashMap<>(template.serialize());
         var building = new HashMap<>(template.blueprint().serialize());
         row.put("building", building);
         var input = new ArrayList<>(List.of(row));
-        config.setPool(new ArrayList<>(input));
-        var resolved = config.resolvePool();
+        var source = RiptideTestFixtures.defaults();
+        source.set("course.pool", input);
+        config.loadFromConfiguration(source);
+        var resolved = config.getTemplates();
         row.put("enabled", false);
         building.put("schematic", "invalid");
         input.clear();
-        assertSame(resolved, config.resolvePool());
-        assertEquals(List.of(template), resolved);
+        assertEquals(List.of(template), config.getTemplates());
         assertThrows(UnsupportedOperationException.class, () -> resolved.clear());
-        assertThrows(UnsupportedOperationException.class, () -> config.getPool().clear());
-        assertThrows(
-                UnsupportedOperationException.class,
-                () -> config.getPool().getFirst().put("enabled", false));
-        assertThrows(
-                UnsupportedOperationException.class,
-                () -> ((Map<?, ?>) config.getPool().getFirst().get("building")).clear());
     }
 
     @Test
-    void editsReloadsAndReflectiveRollbackInvalidateParsedPool() throws Exception {
+    void invalidAndDuplicateTemplatesIdentifyTheirRows() throws Exception {
         var config = RiptideTestFixtures.config();
-        var before = config.resolvePool();
-        var savedRows = config.getPool();
+        var template = config.getTemplates().getFirst();
+        var source = RiptideTestFixtures.defaults();
+        var malformed = template.serialize();
+        var building =
+                new HashMap<>(RiptideHitwCatalog.templates().getFirst().blueprint().serialize());
+        building.put("floor", java.util.Arrays.asList("STONE", null));
+        malformed.put("building", building);
+        source.set("course.pool", List.of(malformed, template.serialize(), template.serialize()));
+        config.loadFromConfiguration(source);
+        assertTrue(
+                config.getRejectedSettings()
+                        .containsAll(List.of("course.pool[0]", "course.pool[2].id")));
+    }
+
+    @Test
+    void reloadingReplacesEditedTemplates() throws Exception {
+        var config = RiptideTestFixtures.config();
         var changed = RiptideLevelTemplate.create("replacement", RiptideLevelType.MATH);
         config.setTemplates(List.of(changed));
-        assertEquals(List.of(changed), config.resolvePool());
-        assertNotSame(before, config.resolvePool());
-        var field = RiptideRushConfig.class.getDeclaredField("pool");
-        field.setAccessible(true);
-        field.set(config, savedRows);
-        assertEquals(before, config.resolvePool());
-        var yaml = RiptideTestFixtures.defaults();
-        yaml.set("course.pool", List.of(changed.serialize()));
-        config.loadFromConfiguration(yaml);
-        assertEquals(List.of(changed), config.resolvePool());
-        assertSame(config.resolvePool(), config.resolvePool());
+        assertEquals(List.of(changed), config.getTemplates());
+        config.loadFromConfiguration(RiptideTestFixtures.defaults());
+        assertFalse(config.getTemplates().contains(changed));
     }
 
     @Test
     void invalidReplacementDoesNotPoisonTheLastValidPool() throws Exception {
         var config = RiptideTestFixtures.config();
-        var before = config.resolvePool();
+        var before = config.getTemplates();
         assertThrows(
                 IllegalArgumentException.class,
                 () -> config.setTemplates(List.of(before.getFirst(), before.getFirst())));
-        assertSame(before, config.resolvePool());
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> config.setPool(List.of(Map.of("id", "invalid"))));
-        assertSame(before, config.resolvePool());
+        assertEquals(before, config.getTemplates());
+    }
+
+    @Test
+    void reportsIncompleteLayoutAndBothMissingSnapshots() throws Exception {
+        var config = RiptideTestFixtures.config();
+        var yaml = RiptideTestFixtures.defaults();
+        yaml.set("start-point", null);
+        yaml.set("course.layout.minimum-length", null);
+        yaml.set("course.layout.maximum-length", "invalid");
+        config.loadFromConfiguration(yaml);
+        assertTrue(
+                config.getRejectedSettings()
+                        .containsAll(
+                                List.of(
+                                        "start-point",
+                                        "course.layout.minimum-length",
+                                        "course.layout.maximum-length")));
+        assertNull(config.getAreaPos1());
+        assertNull(config.getAreaPos2());
+        assertEquals(
+                config.settingsError(),
+                assertThrows(IllegalArgumentException.class, config::resolveGenerationGeometry)
+                        .getMessage());
+        yaml = RiptideTestFixtures.defaults();
+        yaml.set("start-point", Map.of("x", 0, "y", 1, "z", 2, "yaw", 45, "pitch", 1));
+        yaml.set("course.layout.maximum-length", 600);
+        config.loadFromConfiguration(yaml);
+        assertTrue(
+                config.getRejectedSettings()
+                        .containsAll(
+                                List.of(
+                                        "start-point.yaw",
+                                        "start-point.pitch",
+                                        "course.finish-platform.building",
+                                        "course.finish-platform.background")));
+        config.loadFromConfiguration(RiptideTestFixtures.defaults());
+        assertTrue(config.getRejectedSettings().isEmpty());
+        assertNull(config.getFinishPlatform());
     }
 
     @Nested
@@ -98,44 +133,23 @@ class RiptideRushConfigTest {
             var serverField = org.bukkit.plugin.java.JavaPlugin.class.getDeclaredField("server");
             serverField.setAccessible(true);
             serverField.set(pluginField.get(c), server);
-            var yaml = new YamlConfiguration();
-            try (var reader =
-                    new java.io.InputStreamReader(
-                            getClass().getResourceAsStream("/riptiderush/map.yml"),
-                            java.nio.charset.StandardCharsets.UTF_8)) {
-                yaml.load(reader);
-            }
+            var yaml = RiptideTestFixtures.defaults();
             c.bindActiveRuntimeWorld(world.getName());
-            yaml.set("start-point.y", 80D);
-            yaml.set("finish-point.y", 79.628D);
             ink.ziip.championshipscore.support.TestObjects.set(c, "configuration", yaml);
             c.loadFromConfiguration(yaml);
             assertEquals(80D, c.getStartPoint().getY());
-            assertEquals(80D, c.getFinishPoint().getY());
             assertNull(c.getStartPoint().getWorld());
-            assertNull(c.getFinishPoint().getWorld());
             assertNull(c.resolveGeometry().centerAt(0).getWorld());
             assertFalse(yaml.contains("start-point.world"));
-            assertFalse(yaml.contains("finish-point.world"));
             loadedWorld.set(world);
             var geometry = c.resolveGeometry();
             assertSame(world, c.getStartPoint().getWorld());
-            assertSame(world, c.getFinishPoint().getWorld());
             assertEquals(500, geometry.totalSteps());
             assertEquals(80D, geometry.centerAt(0).getY());
             assertEquals(80D, geometry.centerAt(500).getY());
 
             loadedWorld.set(null);
             assertNull(c.resolveGeometry().centerAt(0).getWorld());
-        }
-
-        @Test
-        void inMemoryGeometryRejectsMismatchedY() throws Exception {
-            var c = RiptideTestFixtures.config();
-            var finish = c.getFinishPoint();
-            finish.setY(81);
-            c.setFinishPoint(finish);
-            assertThrows(IllegalArgumentException.class, c::resolveGeometry);
         }
 
         @Test
@@ -148,13 +162,12 @@ class RiptideRushConfigTest {
             field.set(c, new YamlConfiguration());
             c.setAreaName("my-new-map");
             c.setMathCount(4);
-            var pool = c.resolvePool();
+            var pool = c.getTemplates();
             c.bindActiveRuntimeWorld("");
             assertEquals("my-new-map", c.getAreaName());
             assertEquals(4, c.getMathCount());
-            assertEquals(pool, c.resolvePool());
+            assertEquals(pool, c.getTemplates());
             assertEquals(-110.5, c.getStartPoint().getZ());
-            assertEquals(389.5, c.getFinishPoint().getZ());
             assertEquals(330, c.getTimer());
         }
     }

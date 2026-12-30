@@ -24,6 +24,13 @@ import java.nio.file.*;
 import java.util.*;
 
 class TemplateEditorTargetTest extends TemplateEditorFixture {
+    private void setLaserBoxSpawns(LaserBoxConfig config, int height) {
+        var world = mounted.get(id.editWorldName());
+        config.setRightSpawnPoint(new Location(world, 1, height, 1));
+        config.setLeftSpawnPoint(new Location(world, 7, height, 7));
+        config.setSpectatorSpawnPoint(new Location(world, 4, height, 4));
+    }
+
     @Test
     void isolatedDraftPublishAndRollback() throws Exception {
         var live = setup(GameTypeEnum.LaserBox, LaserBoxConfig::new);
@@ -44,6 +51,9 @@ class TemplateEditorTargetTest extends TemplateEditorFixture {
             assertEquals(1, saves);
             var working = (LaserBoxConfig) target.config();
             working.setCopyCount(3);
+            working.setAreaPos1(new org.bukkit.util.Vector(0, 0, 0));
+            working.setAreaPos2(new org.bukkit.util.Vector(8, 8, 8));
+            setLaserBoxSpawns(working, 2);
             working.setSupplyPoints(List.of(new ConfiguredLocation(null, 1, 2, 3, 0, 0)));
             Files.createDirectories(region.getParent());
             writeRegion(region, "terrain");
@@ -395,6 +405,8 @@ class TemplateEditorTargetTest extends TemplateEditorFixture {
             var cfg = (LaserBoxConfig) session.getTarget().config();
             cfg.setAreaPos1(new org.bukkit.util.Vector(0, 64, 0));
             cfg.setAreaPos2(new org.bukkit.util.Vector(8, 72, 8));
+            setLaserBoxSpawns(cfg, 65);
+            cfg.setSupplyPoints(List.of(new ConfiguredLocation(null, 1, 65, 3, 0, 0)));
             cfg.prepareCopyGrid(new org.bukkit.util.Vector(9, 9, 9));
             assertTrue(cfg.markPrepareWorldBuilt());
             session.setStamped(true);

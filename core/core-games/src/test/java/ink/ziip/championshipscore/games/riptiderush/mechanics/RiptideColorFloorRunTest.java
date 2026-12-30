@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideDifficulty;
+import ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -147,12 +148,9 @@ class RiptideColorFloorRunTest {
         for (int[] direction : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
             var geometry =
                     RiptideCourseGeometry.resolve(
-                            new Location(WORLD, -20.5, 80, -110.5),
-                            new Location(
-                                    WORLD,
-                                    -20.5 + direction[0] * 100,
-                                    80,
-                                    -110.5 + direction[1] * 100),
+                            RiptideTestFixtures.facing(
+                                    new Location(WORLD, -20.5, 80, -110.5), direction),
+                            100,
                             7,
                             9);
             var run = run(7, 9, RiptideColorFloorRun.Theme.COPPER, 14);
@@ -191,12 +189,9 @@ class RiptideColorFloorRunTest {
         for (int[] direction : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
             var geometry =
                     RiptideCourseGeometry.resolve(
-                            new Location(WORLD, -20.5, 80, -110.5),
-                            new Location(
-                                    WORLD,
-                                    -20.5 + direction[0] * 100,
-                                    80,
-                                    -110.5 + direction[1] * 100),
+                            RiptideTestFixtures.facing(
+                                    new Location(WORLD, -20.5, 80, -110.5), direction),
+                            100,
                             7,
                             9);
             var run = run(7, 9, RiptideColorFloorRun.Theme.ORE, 14);

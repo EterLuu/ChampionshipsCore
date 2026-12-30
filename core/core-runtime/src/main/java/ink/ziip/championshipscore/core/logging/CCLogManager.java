@@ -16,8 +16,6 @@ import java.util.logging.*;
 public final class CCLogManager implements AutoCloseable {
     private static final long MAX_BYTES = 16L * 1024 * 1024;
     private static final int MAX_ARCHIVES = 30, MAX_DAYS = 30;
-    private static final DateTimeFormatter LINE_TIME =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
     private static final DateTimeFormatter FILE_TIME =
             DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
     private final Logger pluginLogger;
@@ -46,6 +44,14 @@ public final class CCLogManager implements AutoCloseable {
         LogRecord record = new LogRecord(Level.INFO, message);
         record.setLoggerName(pluginLogger.getName());
         handler.publish(record, true);
+    }
+
+    /** The command sender already receives a separate, localized failure message. */
+    public void fileError(String message, Throwable failure) {
+        LogRecord record = new LogRecord(Level.SEVERE, message);
+        record.setLoggerName(pluginLogger.getName());
+        record.setThrown(failure);
+        handler.publish(record, false);
     }
 
     @Override
@@ -197,7 +203,7 @@ public final class CCLogManager implements AutoCloseable {
         private String format(Entry e) {
             StringBuilder out =
                     new StringBuilder()
-                            .append(LINE_TIME.format(e.time.atZone(ZoneId.systemDefault())))
+                            .append(LogText.formatTimestamp(e.time))
                             .append(" | ")
                             .append(String.format("%-7s", e.level.getName()))
                             .append(" | ")

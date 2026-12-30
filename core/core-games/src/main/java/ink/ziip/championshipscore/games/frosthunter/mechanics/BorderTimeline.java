@@ -11,18 +11,6 @@ public final class BorderTimeline {
             int delaySeconds,
             int durationSeconds,
             int notBeforeRemaining) {
-        public Stage {
-            if (!Double.isFinite(size)
-                    || size < 1
-                    || triggerTeams < 0
-                    || triggerTeams > 16
-                    || triggerRemaining < 0
-                    || (triggerTeams == 0 && triggerRemaining == 0)
-                    || delaySeconds < 0
-                    || durationSeconds <= 0
-                    || notBeforeRemaining < 0) throw new IllegalArgumentException("border.stages");
-        }
-
         boolean triggered(int remaining, int teams) {
             return (triggerRemaining > 0 && remaining <= triggerRemaining)
                     || (triggerTeams > 0 && teams <= triggerTeams);

@@ -70,7 +70,7 @@ templates/<game-slug>/<map>/
 
 `draft-meta.yml` 记录基准修订 `based-on-revision` 和保存时间 `saved-at`。从未发布的地图以 `0` 为基准，可以登记和编辑，但不能开赛。只有安装命令保存的草稿带 `source: agent`。工作室保存、导入和克隆都会写入新的草稿，省略这个标记。
 
-游戏层通过 `Activation.canRollbackTo` 检查目标修订。普通地图用新的游戏配置实例加载该修订并检查 `isPrepareReady()`。存储层将可用的修订号写入 `previous-revision`，没有可用版本时写入 `0`。[回滚](../02-games/03-map-editing.md#导入回滚和改名)从目标修订的 `revision.yml` 恢复清单。清理时保留当前修订、回滚目标和仍在使用的修订。
+游戏层通过 `Activation.canRollbackTo` 检查目标修订。普通地图用新的游戏配置实例加载该修订并检查 `isPrepareReady()`。激流勇进的 `_introduction` 校验教学配置，允许回滚到已停用的修订。存储层将可用的修订号写入 `previous-revision`，没有可用版本时写入 `0`。[回滚](../02-games/03-map-editing.md#导入回滚和改名)从目标修订的 `revision.yml` 恢复清单。清理时保留当前修订、回滚目标和仍在使用的修订。
 
 ## 模板版本与兼容性
 
@@ -121,7 +121,7 @@ world:
 
 工具不会降级世界，也不会修改旧修订。操作步骤见 [升级 Paper 世界](../03-operations/01-deployment-and-migration.md#升级-paper-世界)。
 
-测试整套模板时，把 `CC_TEMPLATE_BASELINE_ROOT` 指向一份只读基线。基线应包含 `paper`、`worker` 和 `proxy` 三个目录。设置后，`mvn test` 会运行 `TemplateBaselineTest`。
+测试整套模板时，把 `CC_TEMPLATE_BASELINE_ROOT` 指向一份只读基线。基线应包含 `paper`、`worker` 和 `proxy` 三个目录，各自包含 `plugins/`。如需核对地图数和区块总数，可分别设置 `CC_TEMPLATE_BASELINE_MAPS` 与 `CC_TEMPLATE_BASELINE_CHUNKS`。设置后，`mvn test` 会运行 `TemplateBaselineTest`。
 
 ## 地图配置与局部坐标
 

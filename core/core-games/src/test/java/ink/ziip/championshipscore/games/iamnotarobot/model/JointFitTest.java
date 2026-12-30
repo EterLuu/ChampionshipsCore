@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.iamnotarobot.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
+import ink.ziip.championshipscore.games.iamnotarobot.CourseFixture;
 
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +21,7 @@ class JointFitTest {
 
     @Test
     void computedStopIsTheLastCollisionFreePositionInTheMap() {
+        var plaza = CourseFixture.course().joint();
         var random = new java.util.Random(1234);
         for (int seed = 0; seed < 100; seed++) {
             JointShape shape = new JointDeck(seed).shape(1 + seed % 3);
@@ -29,16 +30,16 @@ class JointFitTest {
                 for (int col = 0; col < 7; col++)
                     for (int depth = 0; depth < 6; depth++)
                         solid[row][col][depth] = random.nextInt(3) == 0;
-            var fit = JointFit.evaluate(shape, solid, JointPlaza.STROKE);
-            for (int travel = 0; travel <= JointPlaza.STROKE; travel++) {
+            var fit = JointFit.evaluate(shape, solid, plaza.stroke());
+            for (int travel = 0; travel <= plaza.stroke(); travel++) {
                 boolean overlap = false;
                 for (int row = 0; row < 7; row++)
                     for (int col = 0; col < 7; col++) {
-                        int leading = JointPlaza.WHITE_BASE_X - shape.depth(row, col) - travel;
+                        int leading = plaza.whiteBaseX() - shape.depth(row, col) - travel;
                         for (int depth = 0; depth < 6; depth++)
                             overlap |=
                                     solid[row][col][depth]
-                                            && leading <= JointPlaza.GRAY_MAX_X - depth;
+                                            && leading <= plaza.gray().maxBlockX() - depth;
                     }
                 assertEquals(travel > fit.distance(), overlap);
             }

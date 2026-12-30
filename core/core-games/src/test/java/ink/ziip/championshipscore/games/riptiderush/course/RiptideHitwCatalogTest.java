@@ -299,22 +299,15 @@ class RiptideHitwCatalogTest {
         // Operator marker documented in docs/02-games/07-riptide-hitw-catalog.md.
         assertEquals(6, defaults.getInt("course.hitw-catalog-version"));
         assertFalse(defaults.isSet("course.pool"));
-        var config =
-                new RiptideRushConfig(
-                        ink.ziip.championshipscore.support.TestObjects.allocate(
-                                ink.ziip.championshipscore.support.TestPlugin.class),
-                        "template-check");
+        var config = RiptideTestFixtures.config();
         config.loadFromConfiguration(defaults);
         assertEquals(
                 new HashSet<>(RiptideRushConfig.defaultPool()),
-                new HashSet<>(
-                        config.resolvePool().stream()
-                                .map(RiptideLevelTemplate::serialize)
-                                .toList()));
+                new HashSet<>(config.getTemplates()));
     }
 
     @Test
-    void copiedSnapshotsShareOneUseAndLegacyWallCapsCannotEnableRepeats() {
+    void copiedSnapshotsShareOneUseRegardlessOfWallCaps() {
         var original = RiptideHitwCatalog.templates().getFirst();
         var copy =
                 new RiptideLevelTemplate(

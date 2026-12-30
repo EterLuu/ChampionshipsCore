@@ -61,8 +61,8 @@ public final class HotyCodyDuskyPrepareFlow extends PrepareFlowDefinition {
                         cfg(session.getTarget()).setAreaPos2(selected[1]);
                     }
                 },
-                ink.ziip.championshipscore.games.prepare.step.StampStep.adaptiveKeepingSource(
-                        plugin -> schematic,
+                new ink.ziip.championshipscore.games.prepare.step.StampStep(
+                        schematic,
                         (t, size) -> cfg(t).prepareCopyGrid(size),
                         (t, count) -> cfg(t).setCopies(count),
                         (session, world) -> {

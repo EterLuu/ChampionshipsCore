@@ -14,7 +14,6 @@ import org.bukkit.World;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -33,7 +32,7 @@ public final class RiptideIntroduction implements MapTemplateStore.Activation, A
         config = null;
         var store = plugin.getWorldManager().templates();
         var id = RIPTIDE_INTRODUCTION;
-        String name = id.gameSlug() + "/" + id.map();
+        String name = id.mapPath();
         try {
             if (!store.hasPublishedRevision(id)) {
                 plugin.getLogger()
@@ -43,10 +42,8 @@ public final class RiptideIntroduction implements MapTemplateStore.Activation, A
                 return;
             }
             config =
-                    new RiptideIntroductionConfig(
-                            plugin,
-                            store.activeConfigFile(id),
-                            plugin.getWorldManager().getMainWorld());
+                    RiptideIntroductionConfig.read(
+                            store.activeConfigFile(id), plugin.getWorldManager().getMainWorld());
         } catch (IOException | RuntimeException error) {
             plugin.getLogger()
                     .severe(
@@ -57,19 +54,8 @@ public final class RiptideIntroduction implements MapTemplateStore.Activation, A
         }
     }
 
-    public void validate(Path file, World world) throws IOException {
-        try {
-            new RiptideIntroductionConfig(plugin, file, world);
-        } catch (IOException invalid) {
-            throw new IOException(
-                    MessageConfig.codeText(
-                            "admin.command.map-install.invalid", invalid.getMessage()),
-                    invalid);
-        }
-    }
-
     public boolean enabled() {
-        return config != null && config.isEnabled();
+        return config != null && config.enabled();
     }
 
     public boolean idle() {
@@ -79,8 +65,7 @@ public final class RiptideIntroduction implements MapTemplateStore.Activation, A
 
     private RiptideIntroductionConfig revision(int revision) throws IOException {
         var worlds = plugin.getWorldManager();
-        return new RiptideIntroductionConfig(
-                plugin,
+        return RiptideIntroductionConfig.read(
                 worlds.templates().revisionConfigFile(RIPTIDE_INTRODUCTION, revision),
                 worlds.getMainWorld());
     }
@@ -88,7 +73,8 @@ public final class RiptideIntroduction implements MapTemplateStore.Activation, A
     @Override
     public boolean canRollbackTo(int revision) {
         try {
-            return revision(revision).isEnabled();
+            revision(revision);
+            return true;
         } catch (IOException | RuntimeException invalid) {
             return false;
         }

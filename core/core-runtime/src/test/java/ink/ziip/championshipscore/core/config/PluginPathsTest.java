@@ -29,7 +29,6 @@ class PluginPathsTest {
                 Path.of("state/cache/buildmart-blueprints"),
                 PluginPaths.RELATIVE.buildMartBlueprintCacheDir());
         assertEquals(root.resolve("games/buildmart/blueprints"), p.buildMartBlueprintsDir());
-        assertEquals(root.resolve("games/iamnotarobot/structures"), p.robotStructuresDir());
         assertEquals(root.resolve("templates"), p.templatesDir());
         assertEquals(root.resolve("state/redis-instance-id"), p.redisInstanceIdFile());
         assertEquals(root.resolve("state/pending-point-transactions.wal"), p.pointWalFile());

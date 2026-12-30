@@ -72,10 +72,6 @@ public record PluginPaths(Path root) {
         return stateDir().resolve("test");
     }
 
-    public Path robotStructureFile(String resource) {
-        return robotStructuresDir().resolve(Path.of(resource).getFileName());
-    }
-
     public Path testEventsDir() {
         return configDir().resolve("test/events");
     }
@@ -86,14 +82,6 @@ public record PluginPaths(Path root) {
 
     public Path buildMartBlueprintsDir() {
         return gamesDir().resolve("buildmart/blueprints");
-    }
-
-    public Path robotDir() {
-        return gamesDir().resolve("iamnotarobot");
-    }
-
-    public Path robotStructuresDir() {
-        return robotDir().resolve("structures");
     }
 
     public Path pointWalFile() {

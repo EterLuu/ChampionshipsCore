@@ -2,12 +2,8 @@ package ink.ziip.championshipscore.core.config;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
-import ink.ziip.championshipscore.core.world.template.MapTemplateStore;
-import ink.ziip.championshipscore.core.world.template.TemplateConfigNormalizer;
 import ink.ziip.championshipscore.shared.config.ConfigUpgrade;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
-import ink.ziip.championshipscore.spi.world.MapTemplateId;
-import ink.ziip.championshipscore.spi.world.TemplateConsumptionMode;
 
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -15,7 +11,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import java.io.IOException;
 import java.nio.file.*;
 
-/** Preflight writable files before service assembly. Never rewrite published revisions. */
+/** Preflight the plugin configuration before service assembly. */
 public final class PluginLayoutMigrator {
     private PluginLayoutMigrator() {}
 
@@ -47,13 +43,6 @@ public final class PluginLayoutMigrator {
         addCatalogEntries(paths.rulesFile(), "games.FrostHunter");
         addCatalogEntries(paths.scoreboardsFile(), "boards.games.FrostHunter");
         migrateWorldGames(paths);
-        if (!Files.isDirectory(paths.templatesDir(), NOFOLLOW_LINKS)) return;
-        var store = new MapTemplateStore(root);
-        for (var game : GameTypeEnum.values()) {
-            if (!TemplateConsumptionMode.isTemplateManaged(game)) continue;
-            for (var name : store.listMaps(game))
-                upgradeMap(store.draftGenerationConfigFile(new MapTemplateId(game, name)), game);
-        }
     }
 
     private static final java.util.regex.Pattern FORMER_FROSTBITE_NAME =
@@ -187,10 +176,6 @@ public final class PluginLayoutMigrator {
                                 java.util.Arrays.stream(steps)
                                         .map(step -> (Runnable) () -> step.accept(yaml))
                                         .toArray(Runnable[]::new)));
-    }
-
-    private static void upgradeMap(Path file, GameTypeEnum game) throws IOException {
-        apply(file, yaml -> TemplateConfigNormalizer.normalizeMapYaml(game, yaml, null));
     }
 
     private static void apply(Path file, java.util.function.Predicate<YamlConfiguration> upgrade)

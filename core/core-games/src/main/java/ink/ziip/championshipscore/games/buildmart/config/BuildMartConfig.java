@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.buildmart.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
@@ -10,6 +11,7 @@ import ink.ziip.championshipscore.core.game.arena.SourceAnchoredRowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
+import ink.ziip.championshipscore.core.game.config.MapSettings;
 import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.buildmart.geometry.BuildMartMapGeometry;
 import ink.ziip.championshipscore.games.buildmart.geometry.BuildMartRowLayoutPlanner;
@@ -24,7 +26,6 @@ import lombok.Getter;
 import lombok.Setter;
 
 import org.bukkit.Location;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -73,8 +74,6 @@ public class BuildMartConfig extends BaseGameConfig {
     public Vector getAreaPos2() {
         return null;
     }
-
-    /** Bound by the prepare flow before publication; blank in a new draft template. */
 
     /** Number of playable team bases physically stamped into this map (copies 1..N). */
     @ConfigOption(path = "replication.count")
@@ -145,7 +144,7 @@ public class BuildMartConfig extends BaseGameConfig {
                         hubPortalPoint,
                         goldenDisplayPoint,
                         introductionSpawnPoint);
-        for (JumpPadZone zone : jumpPads) max = maxX(max, zone.pos1(), zone.pos2());
+        for (BlockBox zone : jumpPads) max = maxX(max, zone.max());
         for (BuildMartMaterialZone zone : getMaterialZones()) max = Math.max(max, zone.maxX());
         for (Vector center : materialIslandCenters.values()) max = Math.max(max, center.getX());
         return max;
@@ -203,44 +202,95 @@ public class BuildMartConfig extends BaseGameConfig {
         this.hubPortalPoint = captureLocation(value);
     }
 
-    /** WorldEdit selections of the surfaces that act as jump pads. */
-    private List<JumpPadZone> jumpPads = List.of();
+    public static final List<String> BASE_POINTS =
+            List.of(
+                    "portal",
+                    "normal-plot-1",
+                    "normal-plot-2",
+                    "normal-plot-3",
+                    "normal-ref-1",
+                    "normal-ref-2",
+                    "normal-ref-3",
+                    "golden-plot");
+    public static final List<String> BASE_BUTTONS =
+            List.of("normal-submit-1", "normal-submit-2", "normal-submit-3", "golden-submit");
+
+    @Getter(lombok.AccessLevel.NONE)
+    @Setter(lombok.AccessLevel.NONE)
+    private Map<String, ConfiguredLocation> basePoints = Map.of();
+
+    @Setter(lombok.AccessLevel.NONE)
+    private List<BuildMartMaterialZone> materialZones = List.of();
+
+    @Setter(lombok.AccessLevel.NONE)
+    private Double jumpPadTargetY;
+
+    private List<BlockBox> jumpPads = List.of();
+
+    @Override
+    protected void readSettings(MapSettings settings) {
+        var points = new LinkedHashMap<String, ConfiguredLocation>();
+        for (var keys : List.of(BASE_POINTS, BASE_BUTTONS))
+            for (var key : keys) {
+                var point = settings.point("base." + key);
+                if (point != null) points.put(key, point);
+            }
+        basePoints = Map.copyOf(points);
+        materialIslandCenters = readIslands(settings);
+        materialZones = readZones(settings);
+
+        var pads = new ArrayList<BlockBox>();
+        List<MapSettings> rows = settings.has("jump-pads") ? settings.rows("jump-pads") : List.of();
+        for (var row : rows) {
+            var a = row.vector("pos1");
+            var b = row.vector("pos2");
+            if (a != null && b != null) pads.add(BlockBox.between(a, b));
+        }
+        jumpPads = List.copyOf(pads);
+        jumpPadTargetY = rows.isEmpty() ? null : settings.number("jump-pad-target-y");
+        if (jumpPadTargetY != null
+                && pads.stream().anyMatch(pad -> jumpPadTargetY <= pad.max().getBlockY() + 1))
+            settings.reject("jump-pad-target-y");
+    }
+
+    private static Map<BuildMartMaterialIsland, Vector> readIslands(MapSettings settings) {
+        if (!settings.has("material-islands")) return Map.of();
+        var centers = new EnumMap<BuildMartMaterialIsland, Vector>(BuildMartMaterialIsland.class);
+        for (var row : settings.rows("material-islands")) {
+            var island = BuildMartMaterialIsland.byId(row.text("id"));
+            var center = row.vector("center");
+            if (island == null) row.reject("id");
+            else if (center != null) centers.put(island, center);
+        }
+        return Map.copyOf(centers);
+    }
+
+    private List<BuildMartMaterialZone> readZones(MapSettings settings) {
+        if (!settings.has("material-zones")) return List.of();
+        var zones = new ArrayList<BuildMartMaterialZone>();
+        for (var row : settings.rows("material-zones")) {
+            var id =
+                    row.read(
+                            "snapshot-id",
+                            raw -> raw instanceof String text ? UUID.fromString(text) : null);
+            var a = row.vector("pos1");
+            var b = row.vector("pos2");
+            if (id != null && a != null && b != null)
+                zones.add(new BuildMartMaterialZone(id, a, b));
+        }
+        return List.copyOf(sortMaterialZones(zones));
+    }
+
+    public void setJumpPads(List<BlockBox> zones) {
+        jumpPads = List.copyOf(zones);
+    }
 
     /**
      * Persisted centres of the 24 physical material islands, keyed by their stable semantic
      * identity.
      */
+    @Setter(lombok.AccessLevel.NONE)
     private Map<BuildMartMaterialIsland, Vector> materialIslandCenters = Map.of();
-
-    public record JumpPadZone(@NotNull Vector pos1, @NotNull Vector pos2) {
-        public JumpPadZone {
-            pos1 = pos1.clone();
-            pos2 = pos2.clone();
-        }
-
-        @Override
-        public @NotNull Vector pos1() {
-            return pos1.clone();
-        }
-
-        @Override
-        public @NotNull Vector pos2() {
-            return pos2.clone();
-        }
-    }
-
-    /** Returns an immutable snapshot so callers cannot mutate the loaded geometry in place. */
-    public @NotNull List<JumpPadZone> getJumpPads() {
-        return List.copyOf(jumpPads);
-    }
-
-    public void setJumpPads(@Nullable List<JumpPadZone> zones) {
-        if (zones == null || zones.isEmpty()) {
-            jumpPads = List.of();
-            return;
-        }
-        jumpPads = List.copyOf(zones);
-    }
 
     /** Anchor where the current golden blueprint is pasted in the hub for players to observe. */
     @ConfigOption(path = "golden-display-point", nullable = true)
@@ -262,17 +312,8 @@ public class BuildMartConfig extends BaseGameConfig {
     @ConfigOption(path = "portal-cooldown-millis")
     private long portalCooldownMillis = 1000L;
 
-    /**
-     * The single configured 0th-base template, or {@code null} if unconfigured. Read live from the
-     * {@code base} section so the per-leaf writes from {@link #setBaseLocation} are never clobbered
-     * by {@link #saveOptions()}. Other seats are derived from this via {@link #getSeatBase(int)}.
-     */
-    @Nullable
     public BuildMartBase getBaseTemplate() {
-        if (configuration == null) return null;
-        ConfigurationSection section = configuration.getConfigurationSection("base");
-        if (section == null) return null;
-        return new BuildMartBase(0, section, this::runtimePoint);
+        return new BuildMartBase(key -> resolveRuntimeLocation(basePoints.get(key)));
     }
 
     /**
@@ -294,57 +335,21 @@ public class BuildMartConfig extends BaseGameConfig {
         return resolveMapGeometry().isInHub(location);
     }
 
-    /**
-     * True when a location is inside the shared resource hub or one of the stamped team-base
-     * cuboids. Build Mart has no single enclosing arena box: the bases are deliberately separated
-     * around the hub.
-     */
-    public boolean isInPlayableArea(@Nullable Location location) {
-        if (location == null
-                || location.getWorld() == null
-                || !location.getWorld().getName().equals(runtimeWorldName())) {
-            return false;
-        }
-        if (isInJumpPadFlightPath(location)) return true;
-        if (isInHub(location)) return true;
-
-        Vector size = baseSchematicSize;
-        if (size == null) return false;
-        int width = Math.max(1, size.getBlockX());
-        int height = Math.max(1, size.getBlockY());
-        int depth = Math.max(1, size.getBlockZ());
-        int x = location.getBlockX();
-        int y = location.getBlockY();
-        int z = location.getBlockZ();
-        ArenaGrid grid = getBaseGrid();
-        for (int seat = 0; seat < Math.max(0, baseCount); seat++) {
-            Vector origin = grid.origin(playableCopyIndex(seat));
-            if (x >= origin.getBlockX()
-                    && x < origin.getBlockX() + width
-                    && y >= origin.getBlockY()
-                    && y < origin.getBlockY() + height
-                    && z >= origin.getBlockZ()
-                    && z < origin.getBlockZ() + depth) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** Keeps the mostly vertical trajectory and its small forward displacement inside the arena. */
     public boolean isInJumpPadFlightPath(@NotNull Location location) {
         if (jumpPads.isEmpty()
+                || jumpPadTargetY == null
                 || location.getWorld() == null
                 || !location.getWorld().getName().equals(runtimeWorldName())) return false;
-        for (JumpPadZone zone : jumpPads) {
-            Vector min = Vector.getMinimum(zone.pos1(), zone.pos2());
-            Vector max = Vector.getMaximum(zone.pos1(), zone.pos2());
+        for (BlockBox zone : jumpPads) {
+            Vector min = zone.min();
+            Vector max = zone.max();
             if (location.getX() >= min.getX() - BuildMartJumpPads.FLIGHT_MARGIN
                     && location.getX() <= max.getX() + 1.0 + BuildMartJumpPads.FLIGHT_MARGIN
                     && location.getZ() >= min.getZ() - BuildMartJumpPads.FLIGHT_MARGIN
                     && location.getZ() <= max.getZ() + 1.0 + BuildMartJumpPads.FLIGHT_MARGIN
                     && location.getY() >= min.getY()
-                    && location.getY() <= BuildMartJumpPads.TARGET_Y + 1.0) return true;
+                    && location.getY() <= jumpPadTargetY + 1.0) return true;
         }
         return false;
     }
@@ -402,7 +407,7 @@ public class BuildMartConfig extends BaseGameConfig {
     }
 
     public boolean hasBaseLocation(@NotNull String key) {
-        return configuration != null && configuration.isSet("base." + key);
+        return basePoints.containsKey(key);
     }
 
     /**
@@ -410,23 +415,6 @@ public class BuildMartConfig extends BaseGameConfig {
      */
     public static int playableCopyIndex(int seat) {
         return seat + 1;
-    }
-
-    /**
-     * Material cuboids refer to their full WorldEdit block snapshots stored beside this map's
-     * schematics.
-     */
-    public @NotNull List<BuildMartMaterialZone> getMaterialZones() {
-        if (configuration == null) return List.of();
-        List<BuildMartMaterialZone> zones = new ArrayList<>();
-        for (Map<?, ?> row : configuration.getMapList("material-zones")) {
-            Vector pos1 = vector(row.get("pos1"));
-            Vector pos2 = vector(row.get("pos2"));
-            UUID snapshotId = uuid(row.get("snapshot-id"));
-            if (pos1 != null && pos2 != null && snapshotId != null)
-                zones.add(new BuildMartMaterialZone(snapshotId, pos1, pos2));
-        }
-        return List.copyOf(sortMaterialZones(zones));
     }
 
     /** Map-specific centres inferred from the physical resource-island layout. */
@@ -613,52 +601,14 @@ public class BuildMartConfig extends BaseGameConfig {
         return new File(mapSchematicsDir(), "material-zones");
     }
 
-    private static @Nullable Vector vector(Object value) {
-        try {
-            return VectorConfig.read(value);
-        } catch (IllegalArgumentException malformed) {
-            return null;
-        }
-    }
-
-    private static @Nullable UUID uuid(Object value) {
-        if (!(value instanceof String text)) return null;
-        try {
-            return UUID.fromString(text);
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
-    }
-
-    @Override
-    protected void loadCustomFileOptions() {
-        List<JumpPadZone> zones = new ArrayList<>();
-        for (Map<?, ?> row : configuration.getMapList("jump-pads")) {
-            Vector pos1 = vector(row.get("pos1"));
-            Vector pos2 = vector(row.get("pos2"));
-            if (pos1 != null && pos2 != null) zones.add(new JumpPadZone(pos1, pos2));
-        }
-
-        setJumpPads(zones);
-
-        Map<BuildMartMaterialIsland, Vector> centers = new EnumMap<>(BuildMartMaterialIsland.class);
-        for (Map<?, ?> row : configuration.getMapList("material-islands")) {
-            BuildMartMaterialIsland island =
-                    BuildMartMaterialIsland.byId(row.get("id") instanceof String id ? id : null);
-            Vector center = vector(row.get("center"));
-            if (island != null && center != null) centers.put(island, center.clone());
-        }
-        materialIslandCenters = Map.copyOf(centers);
-    }
-
     @Override
     protected void saveCustomOptions() {
         if (configuration == null) return;
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (JumpPadZone zone : jumpPads) {
+        for (BlockBox zone : jumpPads) {
             Map<String, Object> row = new LinkedHashMap<>();
-            row.put("pos1", VectorConfig.toMap(zone.pos1()));
-            row.put("pos2", VectorConfig.toMap(zone.pos2()));
+            row.put("pos1", VectorConfig.toMap(zone.min()));
+            row.put("pos2", VectorConfig.toMap(zone.max()));
             rows.add(row);
         }
         configuration.set("jump-pads", rows);
@@ -682,10 +632,9 @@ public class BuildMartConfig extends BaseGameConfig {
 
     @Override
     protected org.bukkit.Location configuredPlayerSpawn() {
-        var base = this.getBaseTemplate();
         return GameSpawnResolver.first(
                 this.getSpectatorSpawnPoint(),
-                base == null ? null : base.getPortalPoint(),
+                resolveRuntimeLocation(basePoints.get("portal")),
                 this.getHubPortalPoint());
     }
 

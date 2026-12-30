@@ -347,7 +347,7 @@ public class BingoManager extends ArenaSlotManager<BingoConfig, ArenaSlot<BingoC
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String world) {
+    protected boolean createAreaDraft(String name) {
         return false;
     }
 

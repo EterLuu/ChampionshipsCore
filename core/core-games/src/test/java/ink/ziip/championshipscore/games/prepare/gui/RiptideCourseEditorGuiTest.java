@@ -39,6 +39,19 @@ class RiptideCourseEditorGuiTest {
     }
 
     @Test
+    void installedCourseLayoutAndDefaultsShareOneControlAtSlotTen() {
+        var page = RiptideEditorPage.course();
+        var installed = new YamlConfiguration();
+        installed.set(
+                RiptideEditorLayout.menu(page).path() + ".layout.footer.automatic-layout", 10);
+        installed.setDefaults(document);
+        assertEquals(List.of(), GuiConfig.validate(installed));
+        assertTrue(
+                document.isString(RiptideCourseEditorGui.PATH + ".items.automatic-layout.title"));
+        assertEquals(10, RiptideEditorLayout.load(page, 0).control("automatic-layout"));
+    }
+
+    @Test
     void everyConcreteVariantFitsTheChooserWithoutCoveringNavigation() {
         for (var type : RiptideLevelType.values()) {
             int count =

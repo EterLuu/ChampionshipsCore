@@ -123,7 +123,7 @@ class RiptideIntroductionLessonTest {
                 .thenReturn(new CompletableFuture<>());
         var plugin = mock(RuntimePlugin.class);
         var cell = new GridCellBinding(MapTemplateId.RIPTIDE_INTRODUCTION, 4096, -512, 1);
-        var config = new RiptideIntroductionConfig(plugin, file, world);
+        var config = RiptideIntroductionConfig.read(file, world);
         try (var bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(() -> Bukkit.getWorld(world.getName())).thenReturn(world);
             try (var lesson = new RiptideIntroductionSession(plugin, config, world, cell)) {

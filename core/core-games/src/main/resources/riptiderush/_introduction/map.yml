@@ -2,7 +2,7 @@ dont-edit-this:
   version: 2
 # Whether to run the interactive lesson.
 enabled:
-# Raft start in the source world (x, y, z, yaw, pitch).
+# Raft start in the source world (x, y, z, cardinal yaw, zero pitch).
 spawn:
 # Inclusive block corners of the teaching area (x, y, z).
 bounds:

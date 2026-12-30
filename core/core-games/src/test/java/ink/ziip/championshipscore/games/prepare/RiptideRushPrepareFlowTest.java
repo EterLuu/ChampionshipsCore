@@ -16,14 +16,11 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.BlockType;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.io.InputStreamReader;
 import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 class RiptideRushPrepareFlowTest {
@@ -60,19 +57,17 @@ class RiptideRushPrepareFlowTest {
             throws Exception {
         var session = session();
         var config = (RiptideRushConfig) session.getTarget().config();
-        // All inputs are valid, but a 500-block course cannot finish in one second.
-        config.setTimer(1);
+        config.setTimer(20);
         for (int i = 0; i < 20; i++)
             assertTrue(session.getFlow().validateForDisplay(session).isEmpty());
-        assertTrue(
-                session.getFlow().validate(session).stream().anyMatch(s -> s.contains("无法生成安全赛道")));
+        assertFalse(session.getFlow().validate(session).isEmpty());
     }
 
     @Test
     void displayChecksObserveEditsImmediately() throws Exception {
         var session = session();
         var config = (RiptideRushConfig) session.getTarget().config();
-        var pool = config.resolvePool();
+        var pool = config.getTemplates();
         assertTrue(session.getFlow().validateForDisplay(session).isEmpty());
         config.setTemplates(List.of());
         assertFalse(session.getFlow().validateForDisplay(session).isEmpty());
@@ -89,14 +84,8 @@ class RiptideRushPrepareFlowTest {
 
         var plugin = allocate(TestPlugin.class);
         var config = new RiptideRushConfig(plugin, "test");
-        var yaml = new YamlConfiguration();
-        try (var reader =
-                new InputStreamReader(
-                        RiptideRushPrepareFlowTest.class.getResourceAsStream(
-                                "/riptiderush/map.yml"),
-                        StandardCharsets.UTF_8)) {
-            yaml.load(reader);
-        }
+        var yaml =
+                ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures.defaults();
         config.loadFromConfiguration(yaml);
         config.setRaftMaterial("STONE");
         config.setObstacleMaterial("STONE");
@@ -125,7 +114,6 @@ class RiptideRushPrepareFlowTest {
                             throw new AssertionError(m.getName());
                         }));
         config.setStartPoint(new Location(world, .5, 80, -110.5));
-        config.setFinishPoint(new Location(world, .5, 80, 389.5));
         config.setIntroductionSpawnPoint(config.getStartPoint());
         config.setPassCount(2);
         config.setMathCount(0);

@@ -29,7 +29,11 @@ final class BuildMartResources {
         refills = new BuildMartMaterialRefillScheduler(refill);
         for (var zone : zones) refills.restore(zone, Bukkit.getCurrentTick());
         var layout = config.getJumpPads();
-        pads = layout.isEmpty() ? null : new BuildMartJumpPads(movement, world, layout);
+        pads =
+                layout.isEmpty()
+                        ? null
+                        : new BuildMartJumpPads(
+                                movement, world, layout, config.getJumpPadTargetY());
     }
 
     void harvest(org.bukkit.block.Block block) {

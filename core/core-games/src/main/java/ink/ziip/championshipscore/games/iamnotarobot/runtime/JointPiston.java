@@ -17,11 +17,13 @@ import java.util.Map;
 /** The moving plate and the 49 independent rows of its white load. */
 final class JointPiston {
     private final World world;
+    private final JointPlaza plaza;
     private final Vector origin;
     private final Map<Block, BlockData> home = new LinkedHashMap<>();
     private int extension;
 
-    JointPiston(World world, Vector origin) {
+    JointPiston(World world, Vector origin, JointPlaza plaza) {
+        this.plaza = plaza;
         this.world = world;
         this.origin = origin.clone();
     }
@@ -36,12 +38,12 @@ final class JointPiston {
     }
 
     void step(JointShape shape, boolean forward) {
-        int plate = JointPlaza.FACE_X - extension;
+        int plate = plaza.faceX() - extension;
         BlockFace direction = forward ? BlockFace.WEST : BlockFace.EAST;
         for (int row = 0; row < JointShape.SIZE; row++) {
             for (int col = 0; col < JointShape.SIZE; col++) {
-                int y = JointPlaza.BLOCK_MIN_Y + row, z = JointPlaza.BLOCK_MIN_Z + col;
-                int front = JointPlaza.WHITE_BASE_X - shape.depth(row, col) - extension;
+                int y = plaza.gray().minBlockY() + row, z = plaza.gray().minBlockZ() + col;
+                int front = plaza.whiteBaseX() - shape.depth(row, col) - extension;
                 boolean rod = row >= 2 && row <= 4 && col >= 2 && col <= 4;
                 Block destination = at(forward ? front - 1 : plate + 1, y, z);
                 Material clearance = !forward && rod ? Material.IRON_BLOCK : Material.AIR;
@@ -53,10 +55,8 @@ final class JointPiston {
                     Block block = at(x, y, z);
                     Material expected =
                             x < plate
-                                    ? JointPlaza.loadMaterial(JointPlaza.Side.EAST, x + extension)
-                                    : ((row == 0 || row == 6) && (col == 0 || col == 6))
-                                            ? Material.IRON_BLOCK
-                                            : Material.OAK_PLANKS;
+                                    ? plaza.loadMaterial(JointPlaza.Side.EAST, x + extension)
+                                    : plaza.plate(y, z);
                     if (block.getType() != expected)
                         throw new IllegalStateException(
                                 "Unexpected piston load at " + block.getLocation());

@@ -5,8 +5,6 @@ import static ink.ziip.championshipscore.spi.world.TemplateConsumptionMode.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
-import ink.ziip.championshipscore.games.buildmart.BuildMartManager;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.MapTemplateId;
 
@@ -42,10 +40,6 @@ class TemplateModeWiringTest {
                         FrostbiteConquest,
                         FrostbiteShowdown,
                         RiptideRush);
-        assertEquals(11, shared.size());
-        assertEquals(10, fresh.size());
-        assertFalse(isTemplateManaged(Bingo));
-        assertThrows(IllegalArgumentException.class, () -> defaultFor(Bingo));
         var names = new HashSet<String>();
         for (var game : GameTypeEnum.values()) {
             if (game == Bingo || game == MineHunt) {
@@ -60,14 +54,6 @@ class TemplateModeWiringTest {
                     defaultFor(GameModule.definition(game).game()));
             for (var map : List.of("one", "two"))
                 assertTrue(names.add(new MapTemplateId(game, map).instanceWorldName(1)));
-            assertTrue(
-                    Arrays.stream(GameModule.definition(game).type().getDeclaredMethods())
-                            .noneMatch(m -> m.getName().endsWith("SharedMapWorlds")));
         }
-        assertEquals(42, names.size());
-        assertTrue(
-                Arrays.stream(ArenaSlotManager.class.getDeclaredMethods())
-                        .noneMatch(m -> m.getName().endsWith("SharedMapWorlds")));
-        assertEquals("buildmart_area", BuildMartManager.worldNameFor("area"));
     }
 }

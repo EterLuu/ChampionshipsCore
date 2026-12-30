@@ -64,10 +64,8 @@ public final class FeastVanillaRecipes {
     public static Reachability reachability(CraftingFeastConfig config) {
         Set<Material> raw = rawAvailableMaterials(config);
         Set<Material> stations = config.workstationPoints().keySet();
-        if (raw.isEmpty() || stations.isEmpty() || Bukkit.getServer() == null)
-            return new Reachability(raw, raw, Set.of());
+        if (raw.isEmpty() || stations.isEmpty()) return new Reachability(raw, raw, Set.of());
         Iterator<Recipe> iterator = Bukkit.recipeIterator();
-        if (iterator == null) return new Reachability(raw, raw, Set.of());
         List<Recipe> recipes = new ArrayList<>();
         iterator.forEachRemaining(
                 recipe -> {
@@ -100,13 +98,6 @@ public final class FeastVanillaRecipes {
         return new Reachability(raw, available, made);
     }
 
-    public static void validate(CraftingFeastConfig config) {
-        Reachability reachability = reachability(config);
-        for (var request : config.allRequests())
-            if (!reachability.canFulfill(request))
-                throw new IllegalArgumentException("Unreachable vanilla request: " + request.id());
-    }
-
     public static void validateMounted(CraftingFeastConfig config) {
         config.validateHeight(config.getSpawn().getWorld());
         config.resourceLocations()
@@ -133,26 +124,22 @@ public final class FeastVanillaRecipes {
             if (config.supplyLocation(supply).getBlock().getType() != Material.BARREL)
                 throw new IllegalArgumentException(
                         "Missing Crafting Feast supply barrel: " + supply.location());
-        validate(config);
+        var recipes = reachability(config);
+        for (var request : config.menu(recipes).allRequests())
+            if (!recipes.canFulfill(request))
+                throw new IllegalArgumentException("Unreachable vanilla request: " + request.id());
     }
 
     /** All possible drops over repeated harvests with the kitchen's unenchanted tools. */
     public static Set<Material> resourceDrops(Material block) {
-        Server server = Bukkit.getServer();
-        ClassLoader serverLoader =
-                server != null
-                        ? server.getClass().getClassLoader()
-                        : FeastVanillaRecipes.class.getClassLoader();
-        return resourceDrops(block, serverLoader, true);
+        return resourceDrops(block, Bukkit.getServer().getClass().getClassLoader(), true);
     }
 
     static Set<Material> resourceDrops(
             Material block, ClassLoader dataLoader, boolean checkBlockData) {
         if (dataLoader == null || dataLoader.getResource(BLOCK_TABLES + "stone.json") == null)
             return fallbackResourceDrops(block);
-        if (checkBlockData
-                && Bukkit.getServer() != null
-                && dataLoader == Bukkit.getServer().getClass().getClassLoader()) {
+        if (checkBlockData && dataLoader == Bukkit.getServer().getClass().getClassLoader()) {
             return RESOURCE_DROPS.computeIfAbsent(block, key -> readDrops(key, dataLoader, true));
         }
         return readDrops(block, dataLoader, checkBlockData);

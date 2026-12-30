@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan.SiteOverlay;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
 import ink.ziip.championshipscore.platform.bukkit.map.*;
@@ -15,6 +16,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
@@ -36,7 +38,11 @@ class ConquestFloorPlanTest {
         when(snapshot.getBlockData(anyInt(), eq(79), anyInt())).thenReturn(surface);
         when(surface.getMapColor()).thenReturn(org.bukkit.Color.WHITE);
         var pixels =
-                ConquestFloorPlan.raster(world, new ConquestFloorPlan.Bounds(-1, 1, -1, 1), 63);
+                ConquestFloorPlan.raster(
+                        world,
+                        new ConquestFloorPlan.Projection(
+                                new BlockBox(new Vector(-1, 0, -1), new Vector(1, 0, 1))),
+                        63);
         verify(chunk, times(4)).getChunkSnapshot(true, false, false);
         verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
         byte white = MapColorMatcher.matchColor(221, 225, 231);
@@ -68,7 +74,12 @@ class ConquestFloorPlanTest {
         when(snapshot.getBlockData(eq(2), eq(72), eq(0))).thenReturn(terraceData);
         when(terraceData.getMapColor()).thenReturn(org.bukkit.Color.fromRGB(200, 110, 70));
 
-        var pixels = ConquestFloorPlan.raster(world, new ConquestFloorPlan.Bounds(0, 2, 0, 2), 69);
+        var pixels =
+                ConquestFloorPlan.raster(
+                        world,
+                        new ConquestFloorPlan.Projection(
+                                new BlockBox(new Vector(0, 0, 0), new Vector(2, 0, 2))),
+                        69);
         int roofRgb = pixels[0];
         int terraceRgb = pixels[127];
         assertTrue(
@@ -76,12 +87,13 @@ class ConquestFloorPlanTest {
                 "Expected walkable Y=72 terrace to render brighter than BARRIER-capped Y=78 roof");
     }
 
-    private static final ConquestFloorPlan.Bounds BOUNDS =
-            new ConquestFloorPlan.Bounds(0, 255, 0, 255);
+    private static final ConquestFloorPlan.Projection BOUNDS =
+            new ConquestFloorPlan.Projection(
+                    new BlockBox(new Vector(0, 0, 0), new Vector(255, 0, 255)));
 
     private static SiteOverlay site(boolean open, ChampionshipTeam team, boolean contested) {
         return SiteOverlay.project(
-                BOUNDS, 12, new Location(null, 128, 60, 128), open, team, contested, "+5/s");
+                BOUNDS, 12, new Location(null, 128, 60, 128), open, false, team, contested, "+5/s");
     }
 
     private byte[] paint(SiteOverlay site) {
@@ -195,11 +207,11 @@ class ConquestFloorPlanTest {
         when(red.getColorName()).thenReturn("RED");
         when(red.getColorCode()).thenReturn("");
         when(red.getColoredName()).thenReturn("Red");
-        var active = site(true, red, false);
-        assertNotEquals(0, active.teamRgb());
-        plan.update(new SiteOverlay[] {active});
+        var center = new Location(world, 128, 60, 128);
+        plan.setSite(12, center, true, false, red, false, "+5/s");
+        plan.update();
         plan.push(viewer);
-        plan.update(new SiteOverlay[] {active});
+        plan.update();
         plan.push(viewer);
         assertEquals(1, patches.size());
         assertEquals(
@@ -211,7 +223,8 @@ class ConquestFloorPlanTest {
         assertEquals(12, self.direction());
         plan.push(ally);
         assertEquals(2, decorations.getLast().size());
-        plan.update(new SiteOverlay[] {site(false, null, false)});
+        plan.setSite(12, center, false, false, null, false, "");
+        plan.update();
         plan.push(viewer);
         var patch = patches.getLast();
         assertEquals(13, patch.columns());
@@ -228,18 +241,21 @@ class ConquestFloorPlanTest {
 
     @Test
     void boundsCursorCoordinateCentersAndClampsAtMapEdges() {
-        var bounds = new ConquestFloorPlan.Bounds(-100, 100, -100, 100);
-        assertEquals(0, bounds.cursorCoordinate(0.5, bounds.minX(), bounds.maxX()));
-        assertEquals(127, bounds.cursorCoordinate(100.5, bounds.minX(), bounds.maxX()));
-        assertEquals(-127, bounds.cursorCoordinate(-99.5, bounds.minX(), bounds.maxX()));
-        assertEquals(127, bounds.cursorCoordinate(500.0, bounds.minX(), bounds.maxX()));
-        assertEquals(-128, bounds.cursorCoordinate(-500.0, bounds.minX(), bounds.maxX()));
+        var bounds =
+                new ConquestFloorPlan.Projection(
+                        new BlockBox(new Vector(-100, 0, -100), new Vector(100, 0, 100)));
+        var player = mock(Player.class);
+        when(player.getX()).thenReturn(0.5, 100.5, -99.5, 500.0, -500.0);
+        for (int x : new int[] {0, 127, -127, 127, -128})
+            assertEquals(x, ConquestFloorPlan.pointer(bounds, player, "frame", null).x());
     }
 
     @Test
-    void degenerateZeroSpanBoundsReturnsCenterZero() {
-        var bounds = new ConquestFloorPlan.Bounds(10, 10, 20, 20);
-        assertEquals(0, bounds.cursorCoordinate(10.0, bounds.minX(), bounds.maxX()));
-        assertEquals(0, bounds.cursorCoordinate(20.0, bounds.minZ(), bounds.maxZ()));
+    void singleColumnMapCentersItsPointer() {
+        var point = new Vector(10, 0, 20);
+        var bounds = new ConquestFloorPlan.Projection(new BlockBox(point, point));
+        var pointer = ConquestFloorPlan.pointer(bounds, mock(Player.class), "frame", null);
+        assertEquals(0, pointer.x());
+        assertEquals(0, pointer.z());
     }
 }

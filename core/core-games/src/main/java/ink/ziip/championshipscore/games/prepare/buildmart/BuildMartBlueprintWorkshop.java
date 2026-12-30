@@ -124,7 +124,6 @@ public final class BuildMartBlueprintWorkshop {
         World world = Bukkit.getWorld(session.getTarget().worldName());
         var base = config.getBaseTemplate();
         if (world == null
-                || base == null
                 || !config.hasBaseLocation("normal-plot-1")
                 || base.getNormalBuildAnchors().isEmpty()
                 || base.getNormalSubmitAnchors().getFirst() == null

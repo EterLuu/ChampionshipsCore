@@ -47,7 +47,7 @@ public abstract class TemplateWorldFixture {
 
     protected static class Slot extends TestArena {
         public Slot(RuntimePlugin plugin, MapTemplateId id) {
-            this(plugin, id, new TestMapConfig(plugin, id.map()));
+            this(plugin, id, new TestMapConfig(plugin, id.game(), id.map()));
         }
 
         public Slot(RuntimePlugin plugin, MapTemplateId id, TestMapConfig definition) {

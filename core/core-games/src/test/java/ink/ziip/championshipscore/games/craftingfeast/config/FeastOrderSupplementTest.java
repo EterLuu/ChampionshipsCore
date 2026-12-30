@@ -1,10 +1,8 @@
 package ink.ziip.championshipscore.games.craftingfeast.config;
 
-import static ink.ziip.championshipscore.support.TestObjects.allocate;
-import static ink.ziip.championshipscore.support.TestObjects.set;
-
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.game.config.MapSettings;
 import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastGuestProfile;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastRequest;
@@ -139,11 +137,9 @@ class FeastOrderSupplementTest {
                         biome: savanna
                 """);
 
-        var config = allocate(CraftingFeastConfig.class);
-        set(config, "requests", yaml.getConfigurationSection("requests"));
-        set(config, "specialGuests", yaml.getConfigurationSection("special-guests"));
-        set(config, "vipGuests", yaml.getConfigurationSection("vip-guests"));
-        set(config, "vipBonusPercent", 50);
+        var settings = new MapSettings(yaml);
+        var menu = FeastMenu.read(settings, 50);
+        assertEquals(List.of(), settings.rejectedKeys());
 
         Set<Material> raw = Set.of(Material.WHEAT, Material.RAW_COPPER, Material.LEATHER);
         Set<Material> made =
@@ -162,7 +158,8 @@ class FeastOrderSupplementTest {
         available.addAll(made);
         var reachability = new FeastVanillaRecipes.Reachability(raw, available, made);
 
-        List<FeastRequest> supplementedMenu = config.menu(reachability);
+        var resolved = menu.resolve(reachability, true, 50);
+        List<FeastRequest> supplementedMenu = resolved.orders();
         // Preserves custom_copper_pick at 275 pts without adding duplicate copper_pickaxe
         List<FeastRequest> copperPicks =
                 supplementedMenu.stream()
@@ -194,7 +191,7 @@ class FeastOrderSupplementTest {
                         .anyMatch(r -> !r.clue() && r.material() == Material.LODESTONE));
 
         // Special guest FOX gains reachable fox_cooked_chicken but not unreachable orange_cushion
-        List<FeastGuestProfile> specials = config.specialGuestList(reachability);
+        List<FeastGuestProfile> specials = resolved.specials();
         assertEquals(1, specials.size());
         assertTrue(
                 specials.getFirst().requests().stream()
@@ -205,7 +202,7 @@ class FeastOrderSupplementTest {
 
         // VIP banquet_chef gains mushroom_stew, and standalone royal_outfitter joins with 3
         // reachable dishes (saddle, horse armor, red harness; diamond_spear filtered out).
-        List<FeastGuestProfile> vips = config.vipGuestList(reachability);
+        List<FeastGuestProfile> vips = resolved.vips();
         assertEquals(2, vips.size());
         var chef =
                 vips.stream().filter(g -> g.id().equals("banquet_chef")).findFirst().orElseThrow();
@@ -221,10 +218,10 @@ class FeastOrderSupplementTest {
         assertTrue(outfitter.requests().stream().allMatch(reachability::canFulfill));
 
         // Turning off supplement-orders returns only the map-authored entries.
-        config.setSupplementOrders(false);
-        assertEquals(2, config.menu(reachability).size());
-        assertEquals(1, config.specialGuestList(reachability).getFirst().requests().size());
-        assertEquals(1, config.vipGuestList(reachability).size());
+        var plain = menu.resolve(reachability, false, 50);
+        assertEquals(2, plain.orders().size());
+        assertEquals(1, plain.specials().getFirst().requests().size());
+        assertEquals(1, plain.vips().size());
     }
 
     @Test

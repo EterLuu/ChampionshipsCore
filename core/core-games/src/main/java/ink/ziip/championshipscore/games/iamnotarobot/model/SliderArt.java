@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.iamnotarobot.model;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
 
 import java.awt.*;
@@ -14,8 +13,8 @@ import java.util.Random;
  * Original vector postcards. All drawing and colour matching can run headless off the game thread.
  */
 public final class SliderArt {
-    public static final int WIDTH = 128 * SliderHall.MAP_COLUMNS,
-            HEIGHT = 128 * SliderHall.MAP_ROWS;
+    public static final int WIDTH = 128 * SliderPuzzle.MAP_COLUMNS,
+            HEIGHT = 128 * SliderPuzzle.MAP_ROWS;
 
     public enum Scene {
         SKYLINE,
@@ -100,7 +99,7 @@ public final class SliderArt {
 
     private SliderArt() {}
 
-    public static Postcard postcard(long seed, SliderHall station, int round) {
+    public static Postcard postcard(long seed, SliderStationId station, int round) {
         if (round < 1 || round > 2) throw new IllegalArgumentException("round must be 1 or 2");
         var scenes = Arrays.asList(Scene.values());
         Collections.shuffle(scenes, new Random(seed));

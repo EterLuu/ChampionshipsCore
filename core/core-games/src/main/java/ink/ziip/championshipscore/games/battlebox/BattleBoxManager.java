@@ -27,10 +27,10 @@ public class BattleBoxManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         BattleBoxConfig battleBoxConfig = new BattleBoxConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.BattleBox, battleBoxConfig, "")) return false;
+        if (!createTemplateDraft(battleBoxConfig)) return false;
 
         createInstances(name, battleBoxConfig);
         return true;

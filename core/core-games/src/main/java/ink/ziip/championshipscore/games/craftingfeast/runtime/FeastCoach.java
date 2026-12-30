@@ -53,7 +53,7 @@ final class FeastCoach implements AutoCloseable {
         tutorial = new FeastTutorial(delivery);
         guestPatience =
                 area.slot().getGameConfig().games().craftingFeast().rules().tutorialSeconds() + 60;
-        menu = List.copyOf(area.slot().getGameConfig().menu());
+        menu = area.slot().getGameConfig().menu().orders();
         crafted = FeastTutorial.craftDish(menu);
         cooked = FeastTutorial.cookDish(menu);
         takeaway = delivery ? FeastTutorial.deliveryDish(menu) : null;

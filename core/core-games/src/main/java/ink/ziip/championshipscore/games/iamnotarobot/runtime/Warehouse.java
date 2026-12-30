@@ -1,8 +1,10 @@
 package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.display.WorldTextStyles;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
 import ink.ziip.championshipscore.games.iamnotarobot.model.WarehouseCode;
 import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
@@ -33,6 +35,8 @@ final class Warehouse {
     private final World world;
     private final Vector origin;
     private final WarehouseCode code;
+    private final WarehouseRoom room;
+    private final BoundingBox droppedStockArea;
     private final String stockId = UUID.randomUUID().toString();
     private ItemStack pick;
     private boolean changed;
@@ -41,11 +45,23 @@ final class Warehouse {
     private final List<Inventory> barrels = new ArrayList<>();
     private final List<TextDisplay> labels = new ArrayList<>();
 
-    Warehouse(World world, Vector origin, WarehouseCode code, RobotProps props) {
+    Warehouse(
+            World world,
+            Vector origin,
+            VerificationCourse course,
+            WarehouseCode code,
+            RobotProps props) {
         this.props = props;
         this.world = world;
         this.origin = origin;
         this.code = code;
+        room = course.warehouse();
+        // Dropped stock can reach the entry tracks before the warehouse gates close.
+        var area = room.area();
+        droppedStockArea =
+                area.toBoundingBox()
+                        .expand(2, 1, area.minBlockZ() - course.bounds().minBlockZ(), 2, 4, 0)
+                        .shift(origin);
     }
 
     static void configurePick(ItemStack pick, WarehouseCode code) {
@@ -75,9 +91,16 @@ final class Warehouse {
                     pick = commonPick.clone();
                     clearLabels();
                 });
-        for (int x = -1; x <= 19; x++) {
-            int column = x;
-            steps.add(() -> stockColumn(column));
+        for (int i = 0; i < room.bays().size(); i++) {
+            var bay = room.bays().get(i);
+            var material = code.stock().get(i);
+            steps.add(
+                    () -> {
+                        for (var cell : bay) {
+                            var shelf = block(cell.x(), cell.y(), cell.z());
+                            if (shelf.getType() != material) shelf.setType(material, false);
+                        }
+                    });
         }
         steps.add(() -> prepareChest(0));
         steps.add(() -> prepareChest(3));
@@ -87,20 +110,14 @@ final class Warehouse {
         }
     }
 
-    private void stockColumn(int x) {
-        for (int y = 1; y <= 3; y += 2)
-            for (int z = -1; z <= 9; z++) {
-                Material material = WarehouseRoom.stock(x, y, z, code.stock());
-                if (material != null) {
-                    var shelf = block(x, y, z);
-                    if (shelf.getType() != material) shelf.setType(material, false);
-                }
-            }
+    private Block chestBlock(int slot) {
+        var cell = room.chest(slot);
+        return block(cell.x(), cell.y(), cell.z());
     }
 
     private void prepareChest(int slot) {
         boolean materials = slot == code.materialReader();
-        var chest = (Chest) block(WarehouseRoom.chestX(slot), 2, 5).getState();
+        var chest = (Chest) chestBlock(slot).getState();
         chest.customName(
                 LegacyText.component(
                         RobotSession.text(materials ? "material-console" : "count-console")));
@@ -118,8 +135,8 @@ final class Warehouse {
     }
 
     private void prepareBarrel(int i, boolean shared) {
-        int bx = WarehouseRoom.barrelX(i);
-        var barrel = (Barrel) block(bx, 1, 12).getState();
+        var pos = room.barrels().get(i);
+        var barrel = (Barrel) block((int) pos.x(), (int) pos.y(), (int) pos.z()).getState();
         int number = i + 1;
         if (shared) {
             Inventory inventory =
@@ -139,7 +156,7 @@ final class Warehouse {
     }
 
     void open() {
-        for (int i = 0; i < barrels.size(); i++) createLabel(WarehouseRoom.barrelX(i), i + 1);
+        for (int i = 0; i < barrels.size(); i++) createLabel(room.barrels().get(i), i + 1);
     }
 
     net.kyori.adventure.text.Component consoleClue(int slot) {
@@ -171,10 +188,12 @@ final class Warehouse {
         return builder.build();
     }
 
-    private void createLabel(int bx, int number) {
+    private void createLabel(ConfiguredLocation pos, int number) {
         Location labelLocation =
-                origin.clone().add(new Vector(bx + 0.5, 2.25, 12.5)).toLocation(world);
-        labelLocation.setDirection(BlockFace.NORTH.getDirection());
+                pos.toVector()
+                        .add(origin)
+                        .toLocation(world, pos.yaw(), pos.pitch())
+                        .add(.5, 1.25, .5);
         TextDisplay label =
                 world.spawn(
                         labelLocation,
@@ -195,9 +214,7 @@ final class Warehouse {
 
     boolean inRole(Player player, int slot) {
         Vector pos = player.getLocation().toVector().subtract(origin);
-        return WarehouseRoom.contains(
-                        slot, pos.getBlockX(), pos.getBlockY(), pos.getBlockZ(), false)
-                && pos.getBlockZ() >= WarehouseRoom.MIN_Z;
+        return room.contains(slot, pos, false) && pos.getBlockZ() >= room.area().minBlockZ();
     }
 
     boolean openPrivateBarrel(Player player, Block block) {
@@ -219,19 +236,17 @@ final class Warehouse {
         int x = loc.getBlockX() - origin.getBlockX(),
                 y = loc.getBlockY() - origin.getBlockY(),
                 z = loc.getBlockZ() - origin.getBlockZ();
-        if (y == 2 && z == 5) return x == WarehouseRoom.chestX(0) || x == WarehouseRoom.chestX(3);
-        if (y != 1 || z != 12) return false;
-        for (int i = 0; i < 4; i++) if (x == WarehouseRoom.barrelX(i)) return true;
-        return false;
+        return room.chest(0).at(x, y, z) || room.chest(3).at(x, y, z) || room.barrel(x, y, z);
     }
 
     boolean canOpen(Player player, int slot, Location loc) {
         if (!inRole(player, slot)
                 || player.getLocation().distanceSquared(loc.clone().add(.5, .5, .5)) > 36)
             return false;
-        return WarehouseRoom.miner(slot)
-                ? loc.getBlockY() == origin.getBlockY() + 1
-                : loc.getBlockX() == origin.getBlockX() + WarehouseRoom.chestX(slot);
+        int x = loc.getBlockX() - origin.getBlockX(),
+                y = loc.getBlockY() - origin.getBlockY(),
+                z = loc.getBlockZ() - origin.getBlockZ();
+        return WarehouseRoom.miner(slot) ? room.barrel(x, y, z) : room.chest(slot).at(x, y, z);
     }
 
     void equip(Player p) {
@@ -240,7 +255,7 @@ final class Warehouse {
 
     Material mineable(Block block) {
         Material material =
-                WarehouseRoom.stock(
+                room.stock(
                         block.getX() - origin.getBlockX(),
                         block.getY() - origin.getBlockY(),
                         block.getZ() - origin.getBlockZ(),
@@ -299,15 +314,8 @@ final class Warehouse {
     private void clearLabels() {
         for (TextDisplay label : labels) if (label.isValid()) label.remove();
         labels.clear();
-        BoundingBox box =
-                BoundingBox.of(
-                        origin.clone().add(new Vector(WarehouseRoom.MIN_X, 0, WarehouseRoom.MIN_Z)),
-                        origin.clone()
-                                .add(
-                                        new Vector(
-                                                WarehouseRoom.MAX_X + 1,
-                                                10,
-                                                WarehouseRoom.END_Z + 1)));
+        // Include wall-mounted labels above the consoles.
+        BoundingBox box = room.area().toBoundingBox().expand(1, 1, 0, 1, 2, 0).shift(origin);
         world.getNearbyEntities(
                         box,
                         e ->
@@ -327,11 +335,10 @@ final class Warehouse {
     }
 
     void reset(Collection<UUID> members) {
-        clearLabels();
         finish(members);
         for (Inventory inventory : barrels) inventory.clear();
         for (int slot : List.of(0, 3)) {
-            if (block(WarehouseRoom.chestX(slot), 2, 5).getState() instanceof Chest chest)
+            if (chestBlock(slot).getState() instanceof Chest chest)
                 chest.getBlockInventory().clear();
         }
     }
@@ -342,11 +349,8 @@ final class Warehouse {
             Player player = Bukkit.getPlayer(id);
             if (player != null && player.getWorld() == world) clearPlayer(player);
         }
-        BoundingBox box =
-                BoundingBox.of(
-                        origin.clone().add(new Vector(-11, 0, -124)),
-                        origin.clone().add(new Vector(30, 12, 19)));
-        world.getNearbyEntities(box, e -> e instanceof Item item && owns(item.getItemStack()))
+        world.getNearbyEntities(
+                        droppedStockArea, e -> e instanceof Item item && owns(item.getItemStack()))
                 .forEach(e -> e.remove());
     }
 }

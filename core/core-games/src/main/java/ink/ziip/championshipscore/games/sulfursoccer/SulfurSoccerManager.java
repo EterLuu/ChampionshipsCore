@@ -33,10 +33,10 @@ public final class SulfurSoccerManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         SulfurSoccerConfig config = new SulfurSoccerConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.SulfurSoccer, config, "")) return false;
+        if (!createTemplateDraft(config)) return false;
         ArenaSlot<SulfurSoccerConfig> area = createSlot(config, name);
         areas.put(name, area);
         return true;

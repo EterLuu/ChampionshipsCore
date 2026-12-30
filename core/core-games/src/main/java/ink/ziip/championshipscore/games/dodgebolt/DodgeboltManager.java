@@ -41,10 +41,10 @@ public final class DodgeboltManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         DodgeboltConfig config = new DodgeboltConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.Dodgebolt, config, "")) return false;
+        if (!createTemplateDraft(config)) return false;
         ArenaSlot<DodgeboltConfig> area = createSlot(config, name);
         areas.put(name, area);
         return true;

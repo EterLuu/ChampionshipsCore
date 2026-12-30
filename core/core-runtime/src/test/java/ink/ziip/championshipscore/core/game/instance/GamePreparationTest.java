@@ -783,7 +783,7 @@ class GamePreparationTest {
 
     private static final class Config extends TestMapConfig {
         Config(TestPlugin plugin) {
-            super(plugin, "fixture");
+            super(plugin, GameTypeEnum.ParkourTag, "fixture");
         }
 
         @Override

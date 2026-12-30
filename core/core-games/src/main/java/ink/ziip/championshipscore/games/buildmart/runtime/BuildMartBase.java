@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.buildmart.runtime;
 
-import ink.ziip.championshipscore.core.config.location.LocationConfig;
 import ink.ziip.championshipscore.core.game.spatial.SpatialTemplate;
 import ink.ziip.championshipscore.core.game.spatial.SpatialTransform;
 import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
@@ -8,7 +7,6 @@ import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
 import lombok.Getter;
 
 import org.bukkit.Location;
-import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -41,28 +39,18 @@ public class BuildMartBase implements SpatialTemplate<BuildMartBase> {
     /** The golden plot's submit-button block coord. */
     @Nullable private final Location goldenSubmitAnchor;
 
-    public BuildMartBase(int teamId, ConfigurationSection section) {
-        this(teamId, section, LocationConfig::readLocation);
-    }
-
-    public BuildMartBase(
-            int teamId,
-            ConfigurationSection section,
-            java.util.function.Function<Object, Location> resolve) {
-        this.teamId = teamId;
-        this.portalPoint = loc(resolve, section, "portal");
-
+    public BuildMartBase(java.util.function.Function<String, Location> point) {
+        teamId = 0;
+        portalPoint = point.apply("portal");
         for (int i = 1; i <= 3; i++) {
-            Location build = loc(resolve, section, "normal-plot-" + i);
-            Location ref = loc(resolve, section, "normal-ref-" + i);
+            Location build = point.apply("normal-plot-" + i);
+            Location ref = point.apply("normal-ref-" + i);
             if (build != null) normalBuildAnchors.add(build);
             if (ref != null) normalReferenceAnchors.add(ref);
-            // Always add (null-padded) so the list index lines up with the plot number.
-            normalSubmitAnchors.add(loc(resolve, section, "normal-submit-" + i));
+            normalSubmitAnchors.add(point.apply("normal-submit-" + i));
         }
-
-        this.goldenBuildAnchor = loc(resolve, section, "golden-plot");
-        this.goldenSubmitAnchor = loc(resolve, section, "golden-submit");
+        goldenBuildAnchor = point.apply("golden-plot");
+        goldenSubmitAnchor = point.apply("golden-submit");
     }
 
     /**
@@ -101,28 +89,5 @@ public class BuildMartBase implements SpatialTemplate<BuildMartBase> {
     /** Re-keys already transformed geometry to the participating team's seat. */
     public @NotNull BuildMartBase forSeat(int seat) {
         return new BuildMartBase(seat, this, SpatialTransform.IDENTITY);
-    }
-
-    /**
-     * All geometry required by the live Build Mart rules has been captured for this base template.
-     */
-    public boolean isComplete() {
-        return portalPoint != null
-                && normalBuildAnchors.size() == 3
-                && normalReferenceAnchors.size() == 3
-                && normalSubmitAnchors.size() == 3
-                && normalSubmitAnchors.stream().allMatch(java.util.Objects::nonNull)
-                && goldenBuildAnchor != null
-                && goldenSubmitAnchor != null;
-    }
-
-    @Nullable
-    private static Location loc(
-            java.util.function.Function<Object, Location> resolve,
-            ConfigurationSection section,
-            String key) {
-        Object raw = section.get(key);
-        if (raw == null) return null;
-        return resolve.apply(raw);
     }
 }

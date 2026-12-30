@@ -45,7 +45,6 @@ import java.util.logging.Level;
 import java.util.stream.IntStream;
 
 public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig> {
-    private static final double HAZARD_WATER_Y = 65.4;
     private static final double CRAWL_HORIZ_SPEED_CAP = 0.14;
 
     private record StashedKit(ItemStack slot0, ItemStack slot1) {}
@@ -61,17 +60,12 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         return plugin.getMovementAuthority();
     }
 
-    boolean dualHarborLayout() {
-        return config.dualHarborLayout();
-    }
-
     final ConquestObjectives objectivesFlow = new ConquestObjectives(this);
 
     ConquestWorks works;
     ConquestRound round;
-    final ConquestFloorPlan floorPlan = new ConquestFloorPlan();
-    final ConquestFloorPlan[] halfPlans = {new ConquestFloorPlan(), new ConquestFloorPlan()};
-    boolean useHalfMaps;
+    private final ConquestFloorPlan floorPlan = new ConquestFloorPlan();
+    List<ConquestFloorPlan> plans = List.of(floorPlan);
 
     private List<Location> supplyPads = List.of();
     private List<Location> tacticalPads = List.of();
@@ -99,7 +93,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     List<List<UUID>> members = List.of();
     final String[] pointLabels = new String[ConquestRound.SITE_COUNT];
     Map<Integer, String> captureActions = Map.of();
-    List<String> rankingRows = List.of();
+    private ConquestFloorPlan.Projection projection;
     int tick;
 
     public int roundNumber() {
@@ -124,18 +118,21 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     public Collection<Location> preloadLocations() {
-        var c = config;
-        spawns = new ArrayList<>(c.locations(c.getSpawnPoints(), ConquestConfig.SPAWN_COUNT));
-        objectives = c.objectiveLocations();
+        spawns = config.getSpawnPoints().stream().map(config::resolveRuntimeLocation).toList();
+        objectives = config.getObjectives().stream().map(config::resolveRuntimeLocation).toList();
         var ref = objectives.get(12);
         List<Location> all = new ArrayList<>(spawns);
-        supplyPads = c.supplyLocations();
-        tacticalPads = c.tacticalLocations();
+        supplyPads = config.getSupplyPoints().stream().map(config::resolveRuntimeLocation).toList();
+        tacticalPads =
+                config.getTacticalSupplyPoints().stream()
+                        .map(config::resolveRuntimeLocation)
+                        .toList();
         all.addAll(supplyPads);
         all.addAll(tacticalPads);
         all.addAll(objectives);
         all.add(spectatorSpawn());
-        ConquestFloorPlan.Bounds.from(c, ref).addPreloadLocations(ref.getWorld(), all);
+        projection = new ConquestFloorPlan.Projection(config.getBounds());
+        projection.addPreloadLocations(ref.getWorld(), all);
         return all;
     }
 
@@ -152,21 +149,17 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                                                 .toList())
                         .toList();
         try {
-            var teamIds = teams.stream().map(ChampionshipTeam::getId).toList();
             int boutIdx = slot.isFormalEventRun() ? Math.max(0, roundNumber() - 1) : index;
             round =
                     new ConquestRound(
                             members,
-                            teamIds,
                             new ConquestRound.Timing(
                                     config.games().frostbiteConquest().rules(), config.getTimer()),
-                            boutIdx,
-                            config.dualHarborLayout());
+                            boutIdx);
             objectivesFlow.resetDwell();
-            objectivesFlow.updateRanking();
             supplies = new ConquestSupplies(plugin, supplyPads, tacticalPads, round.timing.fast());
             var ref = objectives.get(12);
-            works = new ConquestWorks(ref, config.flagshipHarbor(), config.runtimeOffset());
+            works = new ConquestWorks(ref.getWorld(), config);
             scoreBands = new int[teams.size()];
             Arrays.fill(previousOwners, -1);
             Arrays.fill(previousProducing, false);
@@ -176,12 +169,12 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             playerSiteActions = Map.of();
             captureActions = Map.of();
 
-            var fullBounds = ConquestFloorPlan.Bounds.from(config, ref);
-            useHalfMaps = config.dualHarborLayout() && round.dualHalfActive();
-            floorPlan.prepare(ref, fullBounds, this::mapAllies, useHalfMaps);
-            if (useHalfMaps) {
-                halfPlans[0].prepare(ref, fullBounds.halfHarbor(0), this::mapAllies, false);
-                halfPlans[1].prepare(ref, fullBounds.halfHarbor(1), this::mapAllies, false);
+            floorPlan.prepare(ref, projection, this::mapAllies, round.splitField());
+            if (round.splitField()) {
+                plans = List.of(new ConquestFloorPlan(), new ConquestFloorPlan(), floorPlan);
+                for (int half = 0; half < 2; half++)
+                    plans.get(half)
+                            .prepare(ref, projection.halfHarbor(half), this::mapAllies, false);
             }
             // The plans are drawn once, so retract the spans only after they are on the map.
             works.syncHarborGates(round.bridgesOpen(0), round.gangwaysOpen(0), false);
@@ -222,10 +215,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
                     true);
 
     private ConquestFloorPlan planForParticipant(int teamIndex) {
-        if (useHalfMaps && round != null) {
-            return halfPlans[round.halfOfTeam(teamIndex)];
-        }
-        return floorPlan;
+        return round.splitField() ? plans.get(round.halfOfTeam(teamIndex)) : floorPlan;
     }
 
     boolean isQueuedCompetitor(UUID id) {
@@ -234,9 +224,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     void forgetAndPushMap(Player p) {
         UUID id = p.getUniqueId();
-        floorPlan.forget(id);
-        halfPlans[0].forget(id);
-        halfPlans[1].forget(id);
+        for (var plan : plans) plan.forget(id);
         if (slot.isManagedSpectator(p) && !isQueuedCompetitor(id)) {
             floorPlan.push(p);
             return;
@@ -388,12 +376,12 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     }
 
     boolean acting(Player p) {
-        return eligible(p) && round.seat(p.getUniqueId()).canAct(tick);
+        return eligible(p) && round.seat(p.getUniqueId()).canAct();
     }
 
     boolean samePlayableHalf(Location a, Location b) {
-        if (!config.dualHarborLayout() || round == null || !round.dualHalfActive()) return true;
-        return works.sameHalf(a.getX(), b.getX());
+        if (round == null || !round.splitField()) return true;
+        return (a.getX() < projection.middleX()) == (b.getX() < projection.middleX());
     }
 
     boolean hasActiveSpawnfire(UUID player) {
@@ -409,9 +397,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         double maxSq = maxRange * maxRange;
         for (int site = 0; site < ConquestRound.SITE_COUNT; site++) {
             if (!round.open(site, tick)) continue;
-            if (config.dualHarborLayout()
-                    && round.dualHalfActive()
-                    && ConquestRound.siteHalf(site) != half) continue;
+            if (ConquestRound.siteHalf(site) != half) continue;
             if (horizontal(loc, objectives.get(site)) <= maxSq) return true;
         }
         return false;
@@ -728,12 +714,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         powerUps().tick();
 
         List<UUID> downedLosses = new ArrayList<>();
-        double hazardY =
-                config.flagshipHarbor()
-                        ? HAZARD_WATER_Y
-                        : config.dualHarborLayout()
-                                ? Double.NEGATIVE_INFINITY
-                                : objectives.get(12).getY() - 4.0;
+        double hazardY = works.waterY();
 
         for (UUID id : participants()) {
             var seat = round.seat(id);
@@ -865,7 +846,6 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         if (tick % 20 != 0) return;
 
         pushMap();
-        objectivesFlow.updateRanking();
         if (round.finished(tick)) {
             settle();
             return;
@@ -963,23 +943,9 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         return objectivesFlow.nextEventLine();
     }
 
-    public List<String> rankingRows() {
-        return rankingRows;
-    }
-
-    public List<ChampionshipTeam> rankedTeams() {
-        if (round == null || teams.isEmpty()) return List.of();
-        return IntStream.range(0, teams.size())
-                .boxed()
-                .sorted(Comparator.comparingInt(round::score).reversed())
-                .map(teams::get)
-                .toList();
-    }
-
     public List<ChampionshipTeam> rankedTeamsForViewer(
             UUID viewer, boolean spectator, ChampionshipTeam viewerTeam) {
         if (round == null || teams.isEmpty()) return List.of();
-        if (!round.dualHalfActive()) return rankedTeams();
         int targetHalf = -1;
         var seat = round.seat(viewer);
         if (seat != null && seat.state() != State.OUT) {
@@ -988,10 +954,9 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             int idx = teams.indexOf(viewerTeam);
             if (idx >= 0) targetHalf = round.halfOfTeam(idx);
         }
-        if (targetHalf < 0) return rankedTeams();
         int half = targetHalf;
         return IntStream.range(0, teams.size())
-                .filter(t -> round.halfOfTeam(t) == half)
+                .filter(t -> half < 0 || round.halfOfTeam(t) == half)
                 .boxed()
                 .sorted(Comparator.comparingInt(round::score).reversed())
                 .map(teams::get)
@@ -1074,9 +1039,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
                 if (slot.isManagedSpectator(player)) clearSpectatorOverlay(player);
-                floorPlan.remove(player);
-                halfPlans[0].remove(player);
-                halfPlans[1].remove(player);
+                for (var plan : plans) plan.remove(player);
                 clearSpeed(player);
                 clearIce(player);
                 if (round != null && round.seat(id).cooling()) {
@@ -1089,16 +1052,17 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
         markers.clear();
     }
 
+    private void closeBout() {
+        clearArenaEffects();
+        plans.forEach(ConquestFloorPlan::dispose);
+        plans = List.of(floorPlan);
+        round = null;
+    }
+
     @Override
     public void resetArena() {
-        clearArenaEffects();
-        floorPlan.dispose();
-        halfPlans[0].dispose();
-        halfPlans[1].dispose();
-        useHalfMaps = false;
-        round = null;
+        closeBout();
         tick = 0;
-        rankingRows = List.of();
         Arrays.fill(pointLabels, null);
         if (!slot.isRoundTransitionPending())
             slot.loadPublishedMapOrDraft(World.Environment.NORMAL);
@@ -1106,11 +1070,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
 
     @Override
     protected void onClose() {
-        clearArenaEffects();
-        round = null;
-        floorPlan.dispose();
-        halfPlans[0].dispose();
-        halfPlans[1].dispose();
+        closeBout();
     }
 
     @Override
@@ -1151,16 +1111,12 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     @Override
     public void handlePlayerQuit(@NotNull PlayerQuitEvent e) {
         UUID id = e.getPlayer().getUniqueId();
-        floorPlan.forget(id);
-        halfPlans[0].forget(id);
-        halfPlans[1].forget(id);
+        for (var plan : plans) plan.forget(id);
         if (round != null && round.seat(id) != null) {
             frozenStash.remove(id);
             objectivesFlow.clearPlayerDwell(id);
             if (powerUps != null) powerUps.removeSpawnfire(id);
-            floorPlan.remove(e.getPlayer());
-            halfPlans[0].remove(e.getPlayer());
-            halfPlans[1].remove(e.getPlayer());
+            for (var plan : plans) plan.remove(e.getPlayer());
             round.connect(id, false, tick);
             clearIce(e.getPlayer());
             clearSpeed(e.getPlayer());
@@ -1170,9 +1126,7 @@ public final class ConquestSession extends MultiTeamMatchSession<ConquestConfig>
     @Override
     public void handlePlayerJoin(@NotNull Player p) {
         UUID id = p.getUniqueId();
-        floorPlan.forget(id);
-        halfPlans[0].forget(id);
-        halfPlans[1].forget(id);
+        for (var plan : plans) plan.forget(id);
         if (round == null
                 || !slot.isCurrentParticipantConnection(slot.captureGameGeneration(), p)
                 || stage() == GameStageEnum.END) return;

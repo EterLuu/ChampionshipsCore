@@ -2,7 +2,8 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
+import ink.ziip.championshipscore.games.iamnotarobot.CourseFixture;
+import ink.ziip.championshipscore.games.iamnotarobot.model.SliderStationId;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.support.TestObjects;
 
@@ -20,7 +21,8 @@ class SliderStationTest {
     void foreignAndUnclaimedRailsEjectWithoutGrantingAHandle() {
         UUID visitor = UUID.randomUUID(), owner = UUID.randomUUID();
         var origin = new Vector(256, 80, 0);
-        var hall = SliderHall.B;
+        var room = CourseFixture.course().slider();
+        var hall = room.station(SliderStationId.B);
         var station =
                 new SliderStation(
                         null, null, origin, hall, null, null, null, null, new RobotProps());
@@ -44,25 +46,25 @@ class SliderStationTest {
                                     }
                                     default -> throw new AssertionError(method.getName());
                                 });
-        var outside = hall.outside().add(origin);
-        position[0] = hall.start().add(origin).toLocation(null);
-        station.sample(player, 20, false, false, SliderHall.A);
+        var outside = hall.outside().toVector().add(origin);
+        position[0] = hall.rail().toVector().add(origin).toLocation(null);
+        station.sample(player, 20, false, false, SliderStationId.A);
         assertEquals(outside, position[0].toVector());
         assertNull(station.state.holder());
         assertEquals(
                 LegacyText.component(RobotSession.text("slider-unassigned", "B", "A")), message[0]);
 
         station.assign("Sam");
-        position[0] = hall.start().add(origin).add(new Vector(8, 0, 0)).toLocation(null);
-        station.sample(player, 40, false, false, SliderHall.A);
+        position[0] = hall.rail().toVector().add(origin).add(new Vector(8, 0, 0)).toLocation(null);
+        station.sample(player, 40, false, false, SliderStationId.A);
         assertEquals(outside, position[0].toVector());
         assertNull(station.state.holder());
         var wrong = RobotSession.text("slider-other", "Sam", "B", "A");
         assertEquals(LegacyText.component(wrong), message[0]);
 
         assertTrue(station.state.grip(owner, 42));
-        position[0] = hall.start().add(origin).toLocation(null);
-        station.sample(player, 44, false, false, SliderHall.A);
+        position[0] = hall.rail().toVector().add(origin).toLocation(null);
+        station.sample(player, 44, false, false, SliderStationId.A);
         assertEquals(outside, position[0].toVector());
         assertEquals(owner, station.state.holder());
         assertEquals(

@@ -5,12 +5,14 @@ import static ink.ziip.championshipscore.core.world.template.TemplateWorldFixtur
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.world.template.MapTemplateStore.DraftOrigin;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.*;
 
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -49,7 +51,7 @@ class MapTemplateStoreTest {
                 World.Environment.NORMAL,
                 offset,
                 -2,
-                new MapTemplateManifest.Bounds(-1, 0, -1, 10, 80, 10),
+                new BlockBox(new Vector(-1, 0, -1), new Vector(10, 80, 10)),
                 ACCEPT);
     }
 
@@ -223,19 +225,22 @@ class MapTemplateStoreTest {
         assertEquals(store.draftConfigFile(id), store.activeConfigFile(id));
         assertFalse(Files.exists(store.draftAssetsDir(id)));
         store.saveDraft(id, source, config, assets, 0, DraftOrigin.HUMAN);
-        assertEquals(store.draftAssetsDir(id), store.activeAssetsDir(id));
+        assertEquals(store.draftAssetsDir(id), store.activeDefinition(id).assetsDir());
         publish(1);
         configDraft(store, id, Files.writeString(config, "key: draft"));
-        assertEquals(store.revisionConfigFile(id, 1), store.activeConfigFile(id));
-        assertEquals(store.revisionAssetsDir(id, 1), store.activeAssetsDir(id));
-        assertEquals("key: test", Files.readString(store.activeConfigFile(id)));
+        var active = store.activeDefinition(id);
+        assertEquals(store.revisionConfigFile(id, 1), active.configFile());
+        assertEquals(store.revisionAssetsDir(id, 1), active.assetsDir());
+        assertEquals("key: test", Files.readString(active.configFile()));
         assertFalse(store.renameTemplate(id, other));
         var moved = new MapTemplateId(id.game(), "moved");
         assertTrue(store.renameTemplate(id, moved));
         assertTrue(store.wasRenamed(moved));
         assertEquals(List.of("moved"), store.listMaps(id.game()));
         assertEquals("key: draft", Files.readString(store.draftConfigFile(moved)));
-        assertEquals("test", Files.readString(store.activeAssetsDir(moved).resolve("a.schem")));
+        assertEquals(
+                "test",
+                Files.readString(store.activeDefinition(moved).assetsDir().resolve("a.schem")));
         assertTrue(store.deleteTemplate(moved));
         assertFalse(store.deleteTemplate(moved));
         assertTrue(store.exists(system));
@@ -256,8 +261,9 @@ class MapTemplateStoreTest {
         publish(0);
         configDraft(store, id, config);
         Files.delete(store.revisionConfigFile(id, 1));
-        assertEquals(store.revisionConfigFile(id, 1), store.activeConfigFile(id));
-        assertEquals(store.revisionAssetsDir(id, 1), store.activeAssetsDir(id));
+        var active = store.activeDefinition(id);
+        assertEquals(store.revisionConfigFile(id, 1), active.configFile());
+        assertEquals(store.revisionAssetsDir(id, 1), active.assetsDir());
         assertEquals(List.of(), store.listMaps(id.game()));
         assertTrue(store.hasDraft(id));
     }

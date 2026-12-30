@@ -12,7 +12,6 @@ import ink.ziip.championshipscore.core.world.WorldManager;
 import ink.ziip.championshipscore.core.world.blueprint.BinaryBlueprintCodec;
 import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
 import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
-import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.registry.GameModule;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -119,9 +118,7 @@ class GameManagerStartupTest {
             var id = new MapTemplateId(GameTypeEnum.SkyWars, "island");
             assertTrue(
                     island.createTemplateDraft(
-                            store.draftConfigFile(id),
-                            store.draftAssetsDir(id),
-                            lazy ? "island" : ""));
+                            store.draftConfigFile(id), store.draftAssetsDir(id)));
             if (lazy) {
                 var source = Files.createDirectories(root.resolve("source"));
                 island.setAreaPos1(new Vector(-10, 0, -10));
@@ -145,12 +142,12 @@ class GameManagerStartupTest {
             assertTrue(
                     new FrostHunterConfig(plugin, "hunt")
                             .createTemplateDraft(
-                                    store.draftConfigFile(hunt), store.draftAssetsDir(hunt), ""));
+                                    store.draftConfigFile(hunt), store.draftAssetsDir(hunt)));
             var fort = new MapTemplateId(GameTypeEnum.FrostbiteConquest, "fort");
             assertTrue(
                     new ConquestConfig(plugin, "fort")
                             .createTemplateDraft(
-                                    store.draftConfigFile(fort), store.draftAssetsDir(fort), ""));
+                                    store.draftConfigFile(fort), store.draftAssetsDir(fort)));
             Files.writeString(
                     Files.createDirectories(root.resolve("skywars")).resolve("ignored.yml"),
                     "name: ignored");
@@ -162,41 +159,11 @@ class GameManagerStartupTest {
                             2,
                             List.of(new BinaryBlueprintCodec.Block(0, 0, 0, "minecraft:stone"))));
 
-            var verification = new MapTemplateId(GameTypeEnum.IAmNotARobot, "trial");
-            var robot = new RobotConfig(plugin, verification.map());
-            assertTrue(
-                    robot.createTemplateDraft(
-                            store.draftConfigFile(verification),
-                            store.draftAssetsDir(verification),
-                            "robot_trial"));
-            assertTrue(robot.markPrepareWorldBuilt());
-            assertTrue(robot.markPreparePublished());
-            store.publishRevision(
-                    verification,
-                    Files.createDirectory(root.resolve("course")),
-                    robot.configFile(),
-                    null,
-                    TemplateConsumptionMode.defaultFor(verification.game()),
-                    World.Environment.NORMAL,
-                    0,
-                    0,
-                    null,
-                    ACCEPT);
             games.load();
-
-            var course =
-                    games.manager(GameModule.I_AM_NOT_A_ROBOT).getMapConfig(verification.map());
-            assertEquals(store.revisionConfigFile(verification, 1), course.configFile());
-            assertEquals(store.revisionAssetsDir(verification, 1), course.mapAssetsDir().toPath());
+            assertNull(games.manager(GameModule.I_AM_NOT_A_ROBOT).getMapConfig("trial"));
             assertFalse(Files.exists(root.resolve("iamnotarobot")));
-            for (var suffix : List.of("", "-flat", "-joint", "-slider", "-warehouse")) {
-                var name = "trial" + suffix + ".nbt";
-                try (var resource = plugin.getResource("iamnotarobot/" + name)) {
-                    assertArrayEquals(
-                            resource.readAllBytes(),
-                            Files.readAllBytes(plugin.paths().robotStructuresDir().resolve(name)));
-                }
-            }
+            assertFalse(Files.exists(plugin.paths().gamesDir().resolve("iamnotarobot")));
+            assertFalse(Files.exists(plugin.paths().templatesDir().resolve("iamnotarobot")));
 
             var hunters = games.manager(GameModule.FROST_HUNTER);
             assertEquals(store.activeConfigFile(hunt), hunters.getMapConfig("hunt").configFile());
@@ -232,8 +199,8 @@ class GameManagerStartupTest {
                                     "启用=5 停用="
                                             + (GameTypeEnum.values().length - 5)
                                             + (lazy
-                                                    ? " | 就绪地图=2 草稿或待配置=2 | 挂载=LAZY"
-                                                    : " | 就绪地图=1 草稿或待配置=3 | 挂载=EAGER")
+                                                    ? " | 就绪地图=1 草稿或待配置=2 | 挂载=LAZY"
+                                                    : " | 就绪地图=0 草稿或待配置=3 | 挂载=EAGER")
                                             + " 已加载场地世界=0"),
                     lines::toString);
         } finally {

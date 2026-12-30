@@ -32,10 +32,10 @@ public class HotyCodyDuskyManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String world) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         var config = new HotyCodyDuskyConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.HotyCodyDusky, config, "")) return false;
+        if (!createTemplateDraft(config)) return false;
         areas.put(name, createSlot(config));
         return true;
     }

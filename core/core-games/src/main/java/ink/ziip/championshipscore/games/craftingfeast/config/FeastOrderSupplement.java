@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.craftingfeast.config;
 
+import ink.ziip.championshipscore.core.game.config.MapSettings;
 import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastCluePricing;
 import ink.ziip.championshipscore.games.craftingfeast.model.FeastGuestProfile;
@@ -82,38 +83,29 @@ public final class FeastOrderSupplement {
 
     public static Catalog parseCatalog(ConfigurationSection root) {
         if (root == null) return new Catalog(List.of(), Map.of(), Map.of());
-        List<FeastRequest> menu =
-                CraftingFeastConfig.parseRequests(root.getConfigurationSection("requests"));
-
+        var settings = new MapSettings(root);
+        var menu = FeastMenu.requests(settings);
         Map<String, List<FeastRequest>> specials = new LinkedHashMap<>();
-        ConfigurationSection specialSection = root.getConfigurationSection("special-guests");
-        if (specialSection != null) {
-            for (String entityKey : specialSection.getKeys(false)) {
-                ConfigurationSection entry = specialSection.getConfigurationSection(entityKey);
-                if (entry == null) continue;
-                String normalized = entityKey.toUpperCase(Locale.ROOT);
-                specials.put(
-                        normalized,
-                        CraftingFeastConfig.parseRequests(
-                                entry.getConfigurationSection("requests")));
-            }
+        if (settings.has("special-guests")) {
+            var guests = settings.section("special-guests");
+            for (String key : guests.keys())
+                specials.put(key.toUpperCase(Locale.ROOT), FeastMenu.requests(guests.section(key)));
         }
-
         Map<String, VipEntry> vips = new LinkedHashMap<>();
-        ConfigurationSection vipSection = root.getConfigurationSection("vip-guests");
-        if (vipSection != null) {
-            for (String vipId : vipSection.getKeys(false)) {
-                ConfigurationSection entry = vipSection.getConfigurationSection(vipId);
-                if (entry == null) continue;
+        if (settings.has("vip-guests")) {
+            var guests = settings.section("vip-guests");
+            for (String key : guests.keys()) {
+                var guest = guests.section(key);
                 vips.put(
-                        vipId,
+                        key,
                         new VipEntry(
-                                vipId,
-                                entry.getString("name"),
-                                CraftingFeastConfig.parseRequests(
-                                        entry.getConfigurationSection("requests"))));
+                                key,
+                                guest.has("name") ? guest.text("name") : null,
+                                FeastMenu.requests(guest)));
             }
         }
+        if (!settings.rejectedKeys().isEmpty())
+            throw new IllegalArgumentException("Invalid order pool: " + settings.rejectedKeys());
         return new Catalog(menu, specials, vips);
     }
 

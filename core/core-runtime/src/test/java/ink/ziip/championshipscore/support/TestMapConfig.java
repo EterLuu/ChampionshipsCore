@@ -8,13 +8,16 @@ import org.bukkit.Location;
 import org.bukkit.util.Vector;
 
 public class TestMapConfig extends BaseGameConfig {
-    @Override
-    public GameTypeEnum gameType() {
-        return null;
+    private final GameTypeEnum game;
+
+    public TestMapConfig(RuntimePlugin plugin, GameTypeEnum game, String name) {
+        super(plugin, name);
+        this.game = game;
     }
 
-    public TestMapConfig(RuntimePlugin plugin, String name) {
-        super(plugin, name);
+    @Override
+    public GameTypeEnum gameType() {
+        return game;
     }
 
     @Override

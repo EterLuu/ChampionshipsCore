@@ -157,10 +157,7 @@ class RiptidePassRunTest {
             for (int length : List.of(3, 9, 15)) {
                 var g =
                         RiptideCourseGeometry.resolve(
-                                start,
-                                start.clone().add(axis[0] * 500, 0, axis[1] * 500),
-                                7,
-                                length);
+                                RiptideTestFixtures.facing(start, axis), 500, 7, length);
                 for (int direction : List.of(-1, 1))
                     for (boolean mirrored : List.of(false, true)) {
                         var transform = RiptideMovingWall.transform(g, direction, mirrored);
@@ -444,8 +441,9 @@ class RiptidePassRunTest {
         for (int[] axis :
                 List.of(new int[] {0, 1}, new int[] {0, -1}, new int[] {1, 0}, new int[] {-1, 0})) {
             var start = base.centerAt(0);
-            var finish = start.clone().add(axis[0] * 500, 0, axis[1] * 500);
-            var g = RiptideCourseGeometry.resolve(start, finish, 7, 9);
+            var g =
+                    RiptideCourseGeometry.resolve(
+                            RiptideTestFixtures.facing(start, axis), 500, 7, 9);
             for (int direction : List.of(-1, 1)) {
                 var transform = RiptideMovingWall.transform(g, direction);
                 var forward = transform.apply(com.sk89q.worldedit.math.Vector3.at(0, 0, 1));
@@ -467,7 +465,7 @@ class RiptidePassRunTest {
             var start = base.centerAt(0);
             var g =
                     RiptideCourseGeometry.resolve(
-                            start, start.clone().add(axis[0] * 500, 0, axis[1] * 500), 7, 9);
+                            RiptideTestFixtures.facing(start, axis), 500, 7, 9);
             for (int direction : List.of(-1, 1)) {
                 var ordinary = RiptideMovingWall.transform(g, direction, false);
                 var mirrored = RiptideMovingWall.transform(g, direction, true);

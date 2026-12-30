@@ -67,7 +67,7 @@ test('all game profiles emit protocol-valid progress actions', () => {
       continue; // The scenario test supplies the round board, terrain and issued tool.
     }
     if (game === 'frostbite-conquest') {
-      context.entities.set(4, { entityId: 4, type: 'text_display', text: '内圈 1 空闲', x: 10, y: 67.8, z: 0 });
+      context.entities.set(4, { entityId: 4, type: 'text_display', text: '北岸油井 C 空闲', x: 10, y: 67.8, z: 0 });
     }
     if (game === 'sulfursoccer') context.hotbar[8] = { name: 'ender_pearl' };
     if (game === 'parkourtag') context.hotbar[0] = { name: 'feather' };
@@ -189,22 +189,38 @@ test('conquest draws an ice bow and separately fires a fully drawn rescue crossb
 
 test('conquest spawnfire placement respects harbor spans and capture radii', () => {
   const { canPlaceSpawnfire } = require('../profiles/frostbite-conquest');
-  const origin = { x: -76, y: 73, z: -108 };
-  const at = (x, z, sites = []) => canPlaceSpawnfire({ position: { x, y: 70, z }, origin }, sites);
-  assert.equal(at(-71, -5), false, 'inner bridge');
-  assert.equal(at(-75.5, 13.5), false, 'bridge landing on the negative side');
-  assert.equal(at(-43, -18), false, 'gangway');
-  assert.equal(at(-90, -17), true, 'open quay between the bridges');
-  const onshore = { text: '北岸油井 C 空闲', x: -90, z: -38 };
-  assert.equal(at(-90, -53, [onshore]), false, 'inside onshore radius + 6');
-  assert.equal(at(-90, -54, [onshore]), true, 'outside onshore radius + 6');
-  const core = { text: '破冰船左舷核心 空闲', x: -34, z: 0 };
-  assert.equal(at(-34, 18, [core]), false, 'inside core radius + 6');
-  assert.equal(at(-34, 19, [core]), true, 'outside core radius + 6');
+  const origin = { x: 0, y: 20, z: -40 };
+  const works = {
+    'water-y': 19.5,
+    bridges: [{ min: { x: -20, z: 0 }, max: { x: -15, z: 5 } }],
+    gangways: [{ min: { x: 15, z: 0 }, max: { x: 18, z: 5 } }],
+  };
+  const at = (x, z, sites = [], y = 20) => canPlaceSpawnfire({ position: { x, y, z }, origin }, sites, works);
+  assert.equal(at(-17, 3), false, 'inner bridge');
+  assert.equal(at(-20.5, 7.5), false, 'negative bridge landing');
+  assert.equal(at(17, 3), false, 'gangway');
+  assert.equal(at(0, 0), true, 'open ground');
+  assert.equal(at(0, 0, [], 19), false, 'below water');
+  const onshore = { text: '北岸油井 C 空闲', x: 0, z: 0 };
+  assert.equal(at(0, 15, [onshore]), false);
+  assert.equal(at(0, 16, [onshore]), true);
+  const core = { text: '破冰船左舷核心 空闲', x: 0, z: 0 };
+  assert.equal(at(0, 18, [core]), false);
+  assert.equal(at(0, 19, [core]), true);
 });
 
-test('conquest 2.0 handles sample Harbor markers, 2-slot kit, ice pick shatter and crawl warp', () => {
-  // 1. Prefers open sample Harbor hardpoint over ▶ preview marker.
+test('conquest patrol follows the configured objectives nearest to spawn', () => {
+  const { nextPatrolGoal } = require('../profiles/frostbite-conquest');
+  const ctx = { position: { x: 200, z: -300 }, memory: {} };
+  const points = [{ x: 240, z: -300 }, { x: 220, z: -300 }];
+  assert.equal(nextPatrolGoal(ctx, points).x, 220);
+  ctx.origin = ctx.position;
+  ctx.position = points[1];
+  assert.equal(nextPatrolGoal(ctx, points).x, 240);
+});
+
+test('conquest handles harbor markers, 2-slot kit, ice pick shatter and crawl warp', () => {
+  // 1. Prefers open sample hardpoint over ▶ preview marker.
   const markers = new Map([
     [10, { entityId: 10, type: 'text_display', text: '▶ 北岸油井 A', x: 4, y: 73.6, z: 0 }],
     [11, { entityId: 11, type: 'text_display', text: '北岸油井 C 空闲', x: 0, y: 73.6, z: 12 }],

@@ -429,7 +429,6 @@ public final class GamesConfig extends BaseConfigurationFile {
         return new FrostbiteConquest(
                 new FrostbiteConquestRules(
                         r.positive("rules.round-limit-seconds"),
-                        r.nonNegative("rules.overtime-seconds"),
                         r.positive("rules.seal-seconds"),
                         r.positive("rules.core-seconds"),
                         r.positive("rules.fast-seconds"),

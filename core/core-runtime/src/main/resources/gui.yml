@@ -272,7 +272,7 @@ map-editor:
             rhythm: { title: "<highlight>节奏关卡", lore: ["<muted>编辑十一种动态闸门与每局数量，木筏持续前进"] }
             course:
               title: "<highlight>赛道设置与预览"
-              lore: ["<muted>自动航线与限时；配置随机种子，生成或试玩赛道"]
+              lore: ["<muted>查看赛道布局和限时，设置种子，生成或试玩赛道"]
               state: { title: "<highlight>限时 %value% 秒" }
             category-state: { title: "<highlight>已启用 %count% 个变体 • 每局 %quota% 关" }
           workshop:
@@ -449,8 +449,8 @@ map-editor:
             operation: { title: "<primary>题目类型：%value%", lore: ["<muted>左键：选择本变体使用加法、减法或乘法"], material: REDSTONE }
             edit-building: { title: "<primary>编辑建筑", lore: ["<muted>左键：进入施工区，实际拆放方块", "<muted>完成后用准备工具打开菜单，保存建筑"], material: DIAMOND_PICKAXE }
             automatic-layout:
-              title: "<primary>航线与限时已自动设定"
-              lore: ["<muted>起终点同为Y=80，沿正Z方向航行500格", "<muted>比赛限时固定330秒，无需手动设置"]
+              title: "<primary>赛道布局"
+              lore: ["<muted>从地图起点沿指定朝向航行", "<muted>按预留长度和比赛限时编排关卡"]
               material: COMPASS
             continue-building: { title: "<primary>继续施工", lore: ["<muted>左键：关闭菜单并回到建筑旁"], material: DIAMOND_PICKAXE }
             save-building: { title: "<primary>保存建筑", lore: ["<muted>左键：检查并保存施工区内的建筑", "<muted>保存后可单关试玩；发布地图后用于比赛"], material: LIME_CONCRETE }
@@ -1481,7 +1481,6 @@ map-editor:
             start-fall-height: { title: "<highlight>起点后的坠落重置高度" }
         RiptideRush:
           validation:
-            geometry: { title: "<highlight>起点和终点须在同一世界、同一高度，沿X或Z轴对齐，且赛道长度足够。" }
             spacing: { title: "<highlight>赛道太短，无法按最小间距自动摆放当前数量的关卡。" }
             movement: { title: "<highlight>木筏速度或加速阶段配置无效。" }
             materials: { title: "<highlight>木筏或障碍材质必须是有效的实体方块。" }
@@ -1553,7 +1552,7 @@ map-editor:
             stamp: { title: "<accent>生成队伍基地", lore: ["<muted>输入参赛队伍上限；0号保留为模板，实际基地从1号开始"] }
             jump-pads: { title: "<info>跳板区", lore: ["<muted>选取跳板表面；踩上后向上弹射并略微前推"] }
             jump-pad-add: { title: "<success>添加跳板区", lore: ["<muted>用WorldEdit选取区域后点击"] }
-            jump-pad-entry: { title: "<primary>第 %number% 个跳板区", lore: ["<muted>区域：%range%", "<muted>弹射起点：Y=%top%，目标约Y=180"] }
+            jump-pad-entry: { title: "<primary>第 %number% 个跳板区", lore: ["<muted>区域：%range%", "<muted>弹射起点：Y=%top%，目标约Y=%target%"] }
             material-zone-step:
               lore: ["<muted>保存选区内的方块状态，比赛中会定时恢复"]
               states: { set: { title: "<success>已设置 • %count%个材料区" } }

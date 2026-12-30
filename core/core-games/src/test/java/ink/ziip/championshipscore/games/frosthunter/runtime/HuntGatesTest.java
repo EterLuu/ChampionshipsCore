@@ -3,8 +3,8 @@ package ink.ziip.championshipscore.games.frosthunter.runtime;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig.GateList;
-import ink.ziip.championshipscore.games.frosthunter.config.Gate;
 
 import org.bukkit.*;
 import org.bukkit.block.Block;
@@ -29,8 +29,8 @@ class HuntGatesTest {
     private HuntGates gates() {
         return new HuntGates(
                 world,
-                List.of(new Gate(new Vector(0, -10, 0), new Vector(3, -10, 0))),
-                List.of(new Gate(new Vector(3, -10, 0), new Vector(4, -10, 0))));
+                List.of(new BlockBox(new Vector(0, -10, 0), new Vector(3, -10, 0))),
+                List.of(new BlockBox(new Vector(3, -10, 0), new Vector(4, -10, 0))));
     }
 
     @BeforeEach
@@ -135,7 +135,8 @@ class HuntGatesTest {
         try (var m = new FrostHunterSessionTest.Match(2, 1)) {
             when(m.map.getBorderCenter()).thenReturn(new Location(world, 0, 0, 0));
             when(m.map.gates(GateList.OUTER))
-                    .thenReturn(List.of(new Gate(new Vector(0, -10, 0), new Vector(4, -10, 0))));
+                    .thenReturn(
+                            List.of(new BlockBox(new Vector(0, -10, 0), new Vector(4, -10, 0))));
             failAt = 3;
             assertThrows(IllegalStateException.class, m.session::prepareArena);
             restored();

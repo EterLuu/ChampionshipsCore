@@ -29,12 +29,7 @@ class RiptideMathSessionTest {
     }
 
     private RiptideMathSession.Track track() {
-        var g =
-                RiptideCourseGeometry.resolve(
-                        new Location(world, .5, 80, -110.5),
-                        new Location(world, .5, 80, 389.5),
-                        7,
-                        9);
+        var g = RiptideCourseGeometry.resolve(new Location(world, .5, 80, -110.5), 500, 7, 9);
         var gate = new RiptideMathRun.Gate(2, 30, new RiptideMathQuestion(20, 22, 42, 52, true));
         return new RiptideMathSession.Track(new RiptideMathRun(g, List.of(gate), at(29)));
     }

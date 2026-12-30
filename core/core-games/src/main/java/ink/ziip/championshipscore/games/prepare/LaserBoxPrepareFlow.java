@@ -1,7 +1,6 @@
 package ink.ziip.championshipscore.games.prepare;
 
 import ink.ziip.championshipscore.core.config.CCConfig;
-import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaPreparer;
@@ -79,8 +78,8 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                     }
                 });
         steps.add(
-                StampStep.adaptiveKeepingSource(
-                        plugin -> schematic,
+                new StampStep(
+                        schematic,
                         (a, size) -> cfg(a).prepareCopyGrid(size),
                         (a, count) -> cfg(a).setCopyCount(count),
                         (session, world) -> {
@@ -166,31 +165,14 @@ public final class LaserBoxPrepareFlow extends PrepareFlowDefinition {
                         Material.CHEST,
                         a -> cfg(a).getSupplyPoints(),
                         (a, values) -> cfg(a).setSupplyPoints(values),
-                        a -> cfg(a).getSupplyPoints() == null || cfg(a).getSupplyPoints().isEmpty(),
+                        a -> cfg(a).getSupplyPoints().isEmpty(),
                         (a, value) -> {
-                            List<ConfiguredLocation> values =
-                                    cfg(a).getSupplyPoints() == null
-                                            ? new ArrayList<>()
-                                            : new ArrayList<>(cfg(a).getSupplyPoints());
+                            var values = new ArrayList<>(cfg(a).getSupplyPoints());
                             values.add(value);
                             cfg(a).setSupplyPoints(values);
                         },
-                        a -> cfg(a).setSupplyPoints(new ArrayList<>()),
-                        a ->
-                                cfg(a).getSupplyPoints() == null
-                                        ? 0
-                                        : cfg(a).getSupplyPoints().size()));
+                        a -> cfg(a).setSupplyPoints(List.of()),
+                        a -> cfg(a).getSupplyPoints().size()));
         return steps;
-    }
-
-    @Override
-    public @NotNull List<String> validate(@NotNull PrepareSession session) {
-        List<String> errors = new ArrayList<>(super.validate(session));
-        try {
-            cfg(session.getTarget()).validate();
-        } catch (RuntimeException failure) {
-            errors.add(failure.getMessage());
-        }
-        return errors;
     }
 }

@@ -35,14 +35,21 @@ abstract class TemplateEditorFixture {
     MapTemplateId id;
     final Map<String, World> mounted = new HashMap<>();
     TestPlugin plugin;
+    final Logger consoleLog = mock(Logger.class);
     Runnable deferred;
     Object previousServer;
     int saves;
+    private World flushed;
     boolean rejectActivation;
     boolean idle = true;
     final List<Player> online = new ArrayList<>();
     final Map<org.bukkit.util.Vector, Material> blocks = new HashMap<>();
     org.bukkit.util.Vector spawn;
+
+    private void save(World world, Object[] args) {
+        saves++;
+        flushed = args != null && Boolean.TRUE.equals(args[0]) ? world : null;
+    }
 
     @BeforeEach
     void rememberServer() throws Exception {
@@ -66,8 +73,11 @@ abstract class TemplateEditorFixture {
                 proxy(
                         Server.class,
                         (p, m, a) -> {
+                            if (m.getName().equals("getLogger")) return consoleLog;
                             if (m.getName().equals("unloadWorld")) {
                                 assertEquals(true, a[1]);
+                                assertSame(a[0], flushed, "Flush the editor before closing it");
+                                flushed = null;
                                 return mounted.remove(((World) a[0]).getName()) != null;
                             }
                             if (m.getName().equals("getPlayer")) return builder;
@@ -136,6 +146,7 @@ abstract class TemplateEditorFixture {
                                                     case "getWorldFolder" -> getWorldFolder(name);
                                                     case "getEnvironment" -> environment;
                                                     case "setAutoSave" -> {
+                                                        flushed = null;
                                                         assertTrue(a[0] instanceof Boolean);
                                                         yield null;
                                                     }
@@ -166,7 +177,7 @@ abstract class TemplateEditorFixture {
                                                                         return null;
                                                                     });
                                                     case "save" -> {
-                                                        saves++;
+                                                        save((World) p, a);
                                                         yield null;
                                                     }
                                                     default -> throw new AssertionError(m);
@@ -212,9 +223,9 @@ abstract class TemplateEditorFixture {
                         return (C) definitions.get(name);
                     }
 
-                    protected boolean createAreaDraft(String name, String world) {
+                    protected boolean createAreaDraft(String name) {
                         C copy = factory.apply(TemplateEditorFixture.this.plugin, name);
-                        if (!createTemplateDraft(game, copy, world)) return false;
+                        if (!createTemplateDraft(copy)) return false;
                         definitions.put(name, copy);
                         ArenaSlot<C> slot = mock(ArenaSlot.class);
                         when(slot.getGameTypeEnum()).thenReturn(game);
@@ -234,9 +245,7 @@ abstract class TemplateEditorFixture {
                 };
         doReturn(manager).when(games).getAreaManager(game);
         var store = plugin.getWorldManager().templates();
-        assertTrue(
-                live.createTemplateDraft(
-                        store.draftConfigFile(id), store.draftAssetsDir(id), "old_world"));
+        assertTrue(live.createTemplateDraft(store.draftConfigFile(id), store.draftAssetsDir(id)));
         return live;
     }
 

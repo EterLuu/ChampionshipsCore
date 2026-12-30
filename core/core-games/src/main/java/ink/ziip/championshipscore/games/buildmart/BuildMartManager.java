@@ -42,11 +42,6 @@ public class BuildMartManager
         super(championshipsCore);
     }
 
-    /** Default world name for a Build Mart map that owns its physical world. */
-    public static String worldNameFor(String mapName) {
-        return "buildmart_" + mapName;
-    }
-
     @Override
     public void load() {
         File blueprintsFolder = plugin.paths().buildMartBlueprintsDir().toFile();
@@ -121,10 +116,10 @@ public class BuildMartManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         BuildMartConfig buildMartConfig = new BuildMartConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.BuildMart, buildMartConfig, "")) return false;
+        if (!createTemplateDraft(buildMartConfig)) return false;
 
         ArenaSlot<BuildMartConfig> newArea = createSlot(buildMartConfig);
         ArenaSlot<BuildMartConfig> buildMartArea = areas.putIfAbsent(name, newArea);

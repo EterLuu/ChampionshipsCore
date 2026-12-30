@@ -31,9 +31,9 @@ public final class RiptideTestFixtures {
     }
 
     private static RiptideRushConfig config(World current) throws Exception {
-        // Only configuration parsing is exercised; avoid JavaPlugin's server-only constructor.
-
         var plugin = allocate(ink.ziip.championshipscore.support.TestPlugin.class);
+        ink.ziip.championshipscore.support.TestObjects.set(
+                plugin, "logger", java.util.logging.Logger.getAnonymousLogger());
         ink.ziip.championshipscore.support.TestObjects.set(
                 plugin,
                 "server",
@@ -55,9 +55,8 @@ public final class RiptideTestFixtures {
         c.setDodgeWeight(0);
         c.setSideSweepWeight(2);
         c.setTemplates(
-                c.resolvePool().stream().filter(t -> !t.variant().equals("DOUBLE")).toList());
+                c.getTemplates().stream().filter(t -> !t.variant().equals("DOUBLE")).toList());
         c.setStartPoint(new Location(WORLD, .5, 80, -110.5));
-        c.setFinishPoint(new Location(WORLD, .5, 80, 389.5));
         c.setMinimumOperand(10);
         c.setMaximumOperand(99);
         return c;
@@ -73,15 +72,23 @@ public final class RiptideTestFixtures {
                         StandardCharsets.UTF_8)) {
             yaml.load(reader);
         }
+        yaml.set("start-point", Map.of("x", .5, "y", 80, "z", -110.5, "yaw", 0, "pitch", 0));
+        yaml.set("course.layout.minimum-length", 500);
+        yaml.set("course.layout.maximum-length", 500);
         return yaml;
     }
 
     public static RiptideRushConfig config(TestWorld world, int[] direction) throws Exception {
         var c = config(world.world);
-        c.setStartPoint(new Location(world.world, .5, 80, .5));
-        c.setFinishPoint(
-                new Location(world.world, .5 + direction[0] * 500, 80, .5 + direction[1] * 500));
+        c.setStartPoint(facing(new Location(world.world, .5, 80, .5), direction));
         return c;
+    }
+
+    public static Location facing(Location start, int[] axis) {
+        var point = start.clone();
+        point.setYaw((float) Math.toDegrees(Math.atan2(-axis[0], axis[1])));
+        point.setPitch(0);
+        return point;
     }
 
     public record Pos(int x, int y, int z) {}

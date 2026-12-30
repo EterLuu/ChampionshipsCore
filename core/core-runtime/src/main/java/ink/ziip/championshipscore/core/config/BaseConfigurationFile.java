@@ -37,11 +37,9 @@ public abstract class BaseConfigurationFile {
     @NotNull protected final RuntimePlugin plugin;
     @Getter protected YamlConfiguration configuration;
     protected Path configurationPath;
-    // True while loading the bundled resource template (see loadDefaultOptions); null placeholders
-    // in
-    // the template are expected, so "missing field" warnings are suppressed until the real file
-    // loads.
-    protected boolean loadingDefaults = false;
+    protected boolean loadingDefaults;
+    // A candidate's caller reports validation errors together.
+    protected boolean validatingCandidate;
 
     private YamlConfiguration bundledDefaults;
 
@@ -56,38 +54,15 @@ public abstract class BaseConfigurationFile {
         return ink.ziip.championshipscore.core.config.ConfigurationFields.of(getClass());
     }
 
-    /** Loads the bundled template and the configuration stored below the plugin folder. */
-    public void initializeConfiguration(Path pluginFolder) {
-        if (!initializeConfigurationChecked(pluginFolder))
-            throw new IllegalStateException(
-                    "Configuration initialization failed: " + getFileName());
-    }
-
-    /** Same initialization contract with an explicit success result for atomic runtime reloads. */
+    /** Loads the bundled defaults and the configuration stored below the plugin folder. */
     public boolean initializeConfigurationChecked(Path pluginFolder) {
         return initializeDocument(pluginFolder.resolve(getFileName()), false, pluginFolder);
     }
 
-    /** Parse the bundled document without exposing a half-created map on disk. */
-    protected final boolean initializeNewConfiguration(Path pluginFolder) {
-        return initializeDocument(pluginFolder.resolve(getFileName()), true, null);
-    }
-
     protected final boolean initializeDocument(Path file, boolean create, Path defaultsRoot) {
         try {
-            configurationPath = file;
-            if (create && !Files.notExists(configurationPath)) return false;
-            loadDefaultOptions();
-            configuration = new YamlConfiguration();
-            configuration.options().indent(2);
-            if (create) configuration.loadFromString(bundledDefaults.saveToString());
-            else
-                configuration.load(
-                        (defaultsRoot == null ? file : saveDefaultConfigurationFile(defaultsRoot))
-                                .toFile());
-            checkDocumentVersion(configuration);
-            beforeLoadFileOptions();
-            loadFileOptions();
+            if (create && !Files.notExists(file)) return false;
+            loadDocument(file, create, defaultsRoot);
             return true;
         } catch (Exception exception) {
             plugin.getLogger()
@@ -101,6 +76,22 @@ public abstract class BaseConfigurationFile {
                             exception);
             return false;
         }
+    }
+
+    protected final void loadDocument(Path file, boolean create, Path defaultsRoot)
+            throws IOException, InvalidConfigurationException {
+        configurationPath = file;
+        loadDefaultOptions();
+        configuration = new YamlConfiguration();
+        configuration.options().indent(2);
+        if (create) configuration.loadFromString(bundledDefaults.saveToString());
+        else
+            configuration.load(
+                    (defaultsRoot == null ? file : saveDefaultConfigurationFile(defaultsRoot))
+                            .toFile());
+        checkDocumentVersion(configuration);
+        beforeLoadFileOptions();
+        loadFileOptions();
     }
 
     /** Captures the effective runtime document so a multi-file reload can roll back atomically. */
@@ -352,6 +343,7 @@ public abstract class BaseConfigurationFile {
                 }
                 if (value == null
                         && !loadingDefaults
+                        && !validatingCandidate
                         && !option.nullable()
                         && (persisted || !allowsMissingOption(document, field))) {
                     plugin.getLogger()

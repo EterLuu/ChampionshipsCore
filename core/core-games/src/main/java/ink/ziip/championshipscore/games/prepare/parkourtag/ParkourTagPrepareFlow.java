@@ -98,8 +98,8 @@ public class ParkourTagPrepareFlow extends PrepareFlowDefinition {
                 });
 
         steps.add(
-                StampStep.adaptiveKeepingSource(
-                        plugin -> schematic,
+                new StampStep(
+                        schematic,
                         (a, size) -> cfg(a).prepareCopyGrid(size),
                         (a, count) -> cfg(a).setCopyCount(count),
                         (session, world) -> {

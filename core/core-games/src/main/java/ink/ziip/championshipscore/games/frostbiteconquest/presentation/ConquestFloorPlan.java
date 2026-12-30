@@ -1,8 +1,8 @@
 package ink.ziip.championshipscore.games.frostbiteconquest.presentation;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
-import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
 import ink.ziip.championshipscore.platform.bukkit.map.*;
@@ -48,12 +48,13 @@ public final class ConquestFloorPlan {
     private VirtualMapChannel channel;
     private ItemStack item;
     private World world;
-    private Bounds bounds;
+    private Projection bounds;
     private Function<Player, List<AllyMarker>> alliesProvider = NO_ALLIES;
     private final Map<String, Component> captions = new HashMap<>(),
             frozenCaptions = new HashMap<>();
     private int[] baseRgb;
     private byte[] basePixels;
+    private final SiteOverlay[] sites = new SiteOverlay[ConquestRound.SITE_COUNT];
     private SiteOverlay[] previous;
     private List<DecorationSpec> flags = List.of();
 
@@ -69,44 +70,8 @@ public final class ConquestFloorPlan {
             int teamRgb,
             boolean contested,
             String rateLabel) {
-        public SiteOverlay(
-                boolean open,
-                int pixelX,
-                int pixelZ,
-                int pixelRadius,
-                byte cursorX,
-                byte cursorZ,
-                @Nullable ChampionshipTeam owner,
-                int teamRgb,
-                boolean contested,
-                String rateLabel) {
-            this(
-                    open,
-                    false,
-                    pixelX,
-                    pixelZ,
-                    pixelRadius,
-                    cursorX,
-                    cursorZ,
-                    owner,
-                    teamRgb,
-                    contested,
-                    rateLabel);
-        }
-
         static SiteOverlay project(
-                Bounds bounds,
-                int site,
-                Location loc,
-                boolean open,
-                ChampionshipTeam owner,
-                boolean contested,
-                String rate) {
-            return project(bounds, site, loc, open, false, owner, contested, rate);
-        }
-
-        static SiteOverlay project(
-                Bounds bounds,
+                Projection bounds,
                 int site,
                 Location loc,
                 boolean open,
@@ -119,17 +84,17 @@ public final class ConquestFloorPlan {
                             Math.round(
                                     (float) ConquestRound.radius(site)
                                             * (SIZE - 1)
-                                            / (float) bounds.span()),
+                                            / (float) bounds.span),
                             site >= 12 ? 6 : site >= 8 ? 5 : 4,
                             14);
             return new SiteOverlay(
                     open,
                     preview,
-                    bounds.pixel(loc.getX(), bounds.minX, bounds.maxX),
-                    bounds.pixel(loc.getZ(), bounds.minZ, bounds.maxZ),
+                    bounds.pixel(loc.getX() - bounds.center.getX()),
+                    bounds.pixel(loc.getZ() - bounds.center.getZ()),
                     radius,
-                    bounds.cursorCoordinate(loc.getX(), bounds.minX, bounds.maxX),
-                    bounds.cursorCoordinate(loc.getZ(), bounds.minZ, bounds.maxZ),
+                    bounds.cursorCoordinate(loc.getX() - bounds.center.getX()),
+                    bounds.cursorCoordinate(loc.getZ() - bounds.center.getZ()),
                     owner,
                     owner == null ? 0 : color(owner),
                     contested,
@@ -221,23 +186,7 @@ public final class ConquestFloorPlan {
         return MapColorMatcher.matchColor(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255);
     }
 
-    public boolean insideBounds(Location loc) {
-        if (bounds == null || loc == null) return true;
-        int x = loc.getBlockX(), z = loc.getBlockZ();
-        return x >= bounds.minX && x <= bounds.maxX && z >= bounds.minZ && z <= bounds.maxZ;
-    }
-
-    public SiteOverlay site(
-            int site,
-            Location loc,
-            boolean open,
-            ChampionshipTeam owner,
-            boolean contested,
-            String rate) {
-        return site(site, loc, open, false, owner, contested, rate);
-    }
-
-    public SiteOverlay site(
+    public void setSite(
             int site,
             Location loc,
             boolean open,
@@ -245,16 +194,25 @@ public final class ConquestFloorPlan {
             ChampionshipTeam owner,
             boolean contested,
             String rate) {
-        boolean visible = insideBounds(loc);
-        return SiteOverlay.project(
-                bounds, site, loc, open && visible, preview && visible, owner, contested, rate);
+        boolean visible = bounds.box.containsColumn(loc.getX(), loc.getZ());
+        sites[site] =
+                SiteOverlay.project(
+                        bounds,
+                        site,
+                        loc,
+                        open && visible,
+                        preview && visible,
+                        owner,
+                        contested,
+                        rate);
     }
 
-    public void update(SiteOverlay[] sites) {
+    public void update() {
         if (Arrays.equals(previous, sites)) return;
         byte[] composed = basePixels.clone();
         var icons = new ArrayList<DecorationSpec>();
         for (var site : sites) {
+            if (site == null) continue;
             site.paint(baseRgb, composed);
             var icon = site.icon();
             if (icon != null) icons.add(icon);
@@ -264,57 +222,52 @@ public final class ConquestFloorPlan {
         previous = sites.clone();
     }
 
-    public record Bounds(int minX, int maxX, int minZ, int maxZ) {
-        public static Bounds from(ConquestConfig config, Location core) {
-            Vector a = config.getAreaPos1(), b = config.getAreaPos2();
-            if (a == null || b == null) {
-                int x = core.getBlockX(), z = core.getBlockZ();
-                return new Bounds(x - 96, x + 96, z - 96, z + 96);
-            }
-            return new Bounds(
-                    Math.min(a.getBlockX(), b.getBlockX()),
-                    Math.max(a.getBlockX(), b.getBlockX()),
-                    Math.min(a.getBlockZ(), b.getBlockZ()),
-                    Math.max(a.getBlockZ(), b.getBlockZ()));
+    public static final class Projection {
+        private final BlockBox box;
+        private final Vector center;
+        private final double span;
+        private final int[] xs, zs;
+
+        public Projection(BlockBox box) {
+            this.box = box;
+            var size = box.size();
+            span = Math.max(size.getX(), size.getZ()) - 1;
+            center = box.min().add(size.multiply(.5));
+            xs = samples(center.getX());
+            zs = samples(center.getZ());
         }
 
-        public Bounds halfHarbor(int half) {
-            int midX = (minX + maxX) / 2;
-            return half == 0
-                    ? new Bounds(minX, midX + 6, minZ, maxZ)
-                    : new Bounds(midX - 6, maxX, minZ, maxZ);
+        public int middleX() {
+            return (int) Math.floor(center.getX() - .5);
         }
 
-        private double span() {
-            return Math.max((double) maxX - minX, (double) maxZ - minZ);
+        public Projection halfHarbor(int half) {
+            var min = box.min();
+            var max = box.max();
+            if (half == 0) max.setX(middleX() + 6);
+            else min.setX(middleX() - 6);
+            return new Projection(new BlockBox(min, max));
         }
 
-        int pixel(double position, int min, int max) {
-            if (span() == 0) return 64;
-            return Math.clamp(
-                    Math.round(63.5 + (position - ((double) min + max + 1) / 2) * 127 / span()),
-                    0,
-                    127);
+        private int pixel(double offset) {
+            if (span == 0) return 64;
+            return Math.clamp(Math.round(63.5 + offset * 127 / span), 0, 127);
         }
 
-        byte cursorCoordinate(double position, int min, int max) {
-            double center = ((double) min + max + 1) / 2;
-            if (span() == 0) return 0;
-            return (byte)
-                    Math.clamp(
-                            Math.round((position - center) * (2 * (SIZE - 1)) / span()), -128, 127);
+        private byte cursorCoordinate(double offset) {
+            if (span == 0) return 0;
+            return (byte) Math.clamp(Math.round(offset * (2 * (SIZE - 1)) / span), -128, 127);
         }
 
-        private int[] samples(int min, int max) {
-            double span = span();
-            double start = ((double) min + max - span) / 2;
+        private int[] samples(double midpoint) {
+            double start = midpoint - (span + 1) / 2;
             return IntStream.range(0, SIZE)
                     .map(i -> (int) Math.round(start + i * span / (SIZE - 1)))
                     .toArray();
         }
 
-        private int[] chunks(int min, int max) {
-            return IntStream.of(samples(min, max))
+        private static int[] chunks(int[] samples, int min, int max) {
+            return IntStream.of(samples)
                     .filter(v -> v >= min && v <= max)
                     .map(v -> v >> 4)
                     .distinct()
@@ -322,24 +275,17 @@ public final class ConquestFloorPlan {
         }
 
         public void addPreloadLocations(World world, Collection<Location> locations) {
-            int[] zs = chunks(minZ, maxZ);
-            for (int x : chunks(minX, maxX))
-                for (int z : zs) locations.add(new Location(world, x << 4, 0, z << 4));
+            var min = box.min();
+            var max = box.max();
+            int[] zChunks = chunks(zs, min.getBlockZ(), max.getBlockZ());
+            for (int x : chunks(xs, min.getBlockX(), max.getBlockX()))
+                for (int z : zChunks) locations.add(new Location(world, x << 4, 0, z << 4));
         }
-    }
-
-    public void prepare(Location core, Bounds bounds) {
-        prepare(core, bounds, NO_ALLIES);
-    }
-
-    public void prepare(
-            Location core, Bounds bounds, Function<Player, List<AllyMarker>> alliesProvider) {
-        prepare(core, bounds, alliesProvider, false);
     }
 
     public void prepare(
             Location core,
-            Bounds bounds,
+            Projection bounds,
             Function<Player, List<AllyMarker>> alliesProvider,
             boolean fullHarborOverview) {
         var world = core.getWorld();
@@ -362,7 +308,7 @@ public final class ConquestFloorPlan {
 
     void initialize(
             World world,
-            Bounds bounds,
+            Projection bounds,
             int[] terrain,
             Function<Player, List<AllyMarker>> alliesProvider,
             PacketMapSender sender) {
@@ -383,9 +329,10 @@ public final class ConquestFloorPlan {
         return end;
     }
 
-    static int[] raster(World world, Bounds bounds, int floor) {
-        int[] xs = bounds.samples(bounds.minX, bounds.maxX),
-                zs = bounds.samples(bounds.minZ, bounds.maxZ);
+    static int[] raster(World world, Projection bounds, int floor) {
+        int[] xs = bounds.xs, zs = bounds.zs;
+        var lower = bounds.box.min();
+        var upper = bounds.box.max();
         int min = world.getMinHeight(), max = world.getMaxHeight();
         int[] pixels = new int[SIZE * SIZE];
         int empty = 0x253039;
@@ -393,10 +340,10 @@ public final class ConquestFloorPlan {
         Location scratch = new Location(world, 0, 0, 0);
         for (int z0 = 0, z1; z0 < SIZE; z0 = z1) {
             z1 = endOfChunk(zs, z0);
-            if (zs[z1 - 1] < bounds.minZ || zs[z0] > bounds.maxZ) continue;
+            if (zs[z1 - 1] < lower.getBlockZ() || zs[z0] > upper.getBlockZ()) continue;
             for (int x0 = 0, x1; x0 < SIZE; x0 = x1) {
                 x1 = endOfChunk(xs, x0);
-                if (xs[x1 - 1] < bounds.minX || xs[x0] > bounds.maxX) continue;
+                if (xs[x1 - 1] < lower.getBlockX() || xs[x0] > upper.getBlockX()) continue;
                 var chunk =
                         world.getChunkAt(xs[x0] >> 4, zs[z0] >> 4)
                                 .getChunkSnapshot(true, false, false);
@@ -404,9 +351,9 @@ public final class ConquestFloorPlan {
                 while (ceiling >= min && chunk.isSectionEmpty((ceiling - min) >> 4)) ceiling -= 16;
                 if (ceiling < min) continue;
                 for (int z = z0; z < z1; z++) {
-                    if (zs[z] < bounds.minZ || zs[z] > bounds.maxZ) continue;
+                    if (zs[z] < lower.getBlockZ() || zs[z] > upper.getBlockZ()) continue;
                     for (int x = x0; x < x1; x++) {
-                        if (xs[x] < bounds.minX || xs[x] > bounds.maxX) continue;
+                        if (xs[x] < lower.getBlockX() || xs[x] > upper.getBlockX()) continue;
                         int index = z * SIZE + x;
                         if (z > z0 && zs[z] == zs[z - 1]) pixels[index] = pixels[index - SIZE];
                         else if (x > x0 && xs[x] == xs[x - 1]) pixels[index] = pixels[index - 1];
@@ -538,11 +485,11 @@ public final class ConquestFloorPlan {
         channel.push(holder, icons);
     }
 
-    static DecorationSpec pointer(Bounds bounds, Player p, String type, Component caption) {
+    static DecorationSpec pointer(Projection bounds, Player p, String type, Component caption) {
         return new DecorationSpec(
                 type,
-                bounds.cursorCoordinate(p.getX(), bounds.minX, bounds.maxX),
-                bounds.cursorCoordinate(p.getZ(), bounds.minZ, bounds.maxZ),
+                bounds.cursorCoordinate(p.getX() - bounds.center.getX()),
+                bounds.cursorCoordinate(p.getZ() - bounds.center.getZ()),
                 (byte) Math.floorMod(Math.round(p.getYaw() / 22.5f), 16),
                 caption);
     }
@@ -552,6 +499,7 @@ public final class ConquestFloorPlan {
         channel = null;
         item = null;
         world = null;
+        Arrays.fill(sites, null);
         previous = null;
         flags = List.of();
         basePixels = null;

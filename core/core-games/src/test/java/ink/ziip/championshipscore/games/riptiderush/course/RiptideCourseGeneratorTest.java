@@ -32,7 +32,7 @@ class RiptideCourseGeneratorTest {
             for (int[] axis : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
                 var world = new TestWorld();
                 var c = config(world, axis);
-                c.setAdaptiveLayout(true);
+                c.setMaximumCourseLength(650);
                 var g = c.resolveGenerationGeometry();
                 var scheduler = new Scheduler(world);
                 serverField.set(null, scheduler.server);
@@ -183,7 +183,7 @@ class RiptideCourseGeneratorTest {
         for (int[] axis : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
             var world = new TestWorld();
             var c = config(world, axis);
-            fitCatalogue(c, axis[0], axis[1]);
+            fitCatalogue(c);
             var g = c.resolveGeometry();
             var outside = new Pos(g.blockX(90, 9), g.floorY(), g.blockZ(90, 9));
             world.blocks.put(outside, Material.DIAMOND_BLOCK);
@@ -278,7 +278,7 @@ class RiptideCourseGeneratorTest {
             var c = config(world, axis);
             var g = c.resolveGeometry();
             var template =
-                    c.resolvePool().stream()
+                    c.getTemplates().stream()
                             .filter(t -> t.variant().equals("JUMP"))
                             .findFirst()
                             .orElseThrow();
@@ -322,7 +322,7 @@ class RiptideCourseGeneratorTest {
     void generationConcealsEachBatchUntilTheRaftApproaches() throws Exception {
         var world = new TestWorld();
         var c = config(world, new int[] {0, 1});
-        fitCatalogue(c, 0, 1);
+        fitCatalogue(c);
         var plan = builtinPlan(c, 4);
         var serverField = Bukkit.class.getDeclaredField("server");
         serverField.setAccessible(true);
@@ -481,18 +481,19 @@ class RiptideCourseGeneratorTest {
         }
     }
 
-    private static void fitCatalogue(RiptideRushConfig c, int x, int z) {
+    private static void fitCatalogue(RiptideRushConfig c) {
         // This fixture lays out every built-in variant, not a normal quota-limited course.
         // Keep the growing catalogue inside the region cleared between the two generations.
-        long builtinCount = c.resolvePool().stream().filter(t -> t.blueprint() == null).count();
+        long builtinCount = c.getTemplates().stream().filter(t -> t.blueprint() == null).count();
         int length = Math.max(500, 40 + Math.toIntExact(builtinCount) * 15);
-        c.setFinishPoint(c.getStartPoint().clone().add(x * length, 0, z * length));
+        c.setMinimumCourseLength(length);
+        c.setMaximumCourseLength(length);
     }
 
     private static RiptideCoursePlan builtinPlan(RiptideRushConfig c, long seed) {
         var levels = new ArrayList<RiptideCoursePlan.Level>();
         var random = new Random(seed);
-        for (var t : c.resolvePool()) {
+        for (var t : c.getTemplates()) {
             if (t.blueprint() != null) continue;
             int index = levels.size();
             levels.add(

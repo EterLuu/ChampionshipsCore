@@ -286,7 +286,7 @@ public final class RiptideWallGroups {
             Map<String, Integer> uses,
             Random random) {
         var result = new ArrayList<RiptideCoursePlan.SideWall>();
-        var pool = c.resolvePool();
+        var pool = c.getTemplates();
         for (int beat = 0; beat < RiptideSideSweep.wallCount(step, g.totalSteps()); beat++) {
             var candidates =
                     new ArrayList<>(

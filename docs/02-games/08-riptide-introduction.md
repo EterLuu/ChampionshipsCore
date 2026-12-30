@@ -44,7 +44,7 @@ cc admin map-install riptide _introduction lesson --publish
 | 设置 | 含义 |
 | --- | --- |
 | `enabled` | 设为 `true` 开启教学，设为 `false` 使用聊天介绍 |
-| `spawn` | 0 号场地的木筏起点，填写 `x`、`y`、`z`、`yaw`、`pitch`。航线向 +Z 延伸 140 格 |
+| `spawn` | 0 号场地的木筏起点，用 `x`、`y`、`z` 标出位置。`yaw` 与正赛一样取四个轴向之一，`pitch` 填 0。航线沿该方向延伸 140 格 |
 | `bounds.min`、`bounds.max` | 0 号场地教学区的两个方块角点，各填整数 `x`、`y`、`z`，包含边界。范围须在世界高度内并包含起点 |
 
 教学区决定预加载的区块和旁观者的活动范围。正式赛把起点和教学区一起平移到比赛世界的教学分区。建筑需为移动木筏、关卡和路侧说明牌留出空间。比赛地图的 `spawns.introduction` 仍是等待点。

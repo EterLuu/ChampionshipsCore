@@ -36,11 +36,10 @@ public class DragonEggCarnivalManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         DragonEggCarnivalConfig dragonEggCarnivalConfig = new DragonEggCarnivalConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.DragonEggCarnival, dragonEggCarnivalConfig, ""))
-            return false;
+        if (!createTemplateDraft(dragonEggCarnivalConfig)) return false;
 
         ArenaSlot<DragonEggCarnivalConfig> dragonEggCarnivalArea =
                 createSlot(dragonEggCarnivalConfig, name);

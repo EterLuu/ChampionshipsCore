@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
+import ink.ziip.championshipscore.games.iamnotarobot.model.SliderPuzzle;
 
 import org.junit.jupiter.api.Test;
 
@@ -82,10 +82,10 @@ class SliderWorkTest {
     void sweepCompletesEachViewerLeftColumnBeforeStartingTheNext() {
         Set<Integer> seen = new HashSet<>();
         int cursor = 0;
-        for (int column = 0; column < SliderHall.MAP_COLUMNS; column++) {
-            for (int row = 0; row < SliderHall.MAP_ROWS; row++) {
+        for (int column = 0; column < SliderPuzzle.MAP_COLUMNS; column++) {
+            for (int row = 0; row < SliderPuzzle.MAP_ROWS; row++) {
                 int slot = SliderScreen.columnFirst(cursor++);
-                assertEquals(row * SliderHall.MAP_COLUMNS + column, slot);
+                assertEquals(row * SliderPuzzle.MAP_COLUMNS + column, slot);
                 assertTrue(seen.add(slot));
             }
         }

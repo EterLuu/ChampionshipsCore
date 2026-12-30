@@ -61,14 +61,16 @@ public record RiptideBlueprint(
     }
 
     public static RiptideBlueprint parse(Map<?, ?> map) {
+        var cells = map.get("floor") instanceof List<?> list ? list : List.of();
+        if (cells.stream().anyMatch(Objects::isNull))
+            throw new IllegalArgumentException(
+                    MessageConfig.codeText("studio.games.RiptideRush.blueprint.invalid-building"));
         return new RiptideBlueprint(
                 String.valueOf(map.get("schematic")),
                 number(map, "extent"),
                 number(map, "width"),
                 number(map, "height"),
-                map.get("floor") instanceof List<?> list
-                        ? list.stream().map(Object::toString).toList()
-                        : List.of());
+                cells.stream().map(Object::toString).toList());
     }
 
     private static int number(Map<?, ?> map, String key) {

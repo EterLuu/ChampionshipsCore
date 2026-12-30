@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
+import ink.ziip.championshipscore.games.iamnotarobot.model.SliderStationId;
 
 import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
@@ -19,9 +19,11 @@ class SliderScreenColorTest {
                         Material.ORANGE_CONCRETE,
                         Material.LIME_CONCRETE,
                         Material.PURPLE_CONCRETE),
-                List.of(SliderHall.values()).stream().map(SliderScreen::handleMaterial).toList());
+                List.of(SliderStationId.values()).stream()
+                        .map(SliderScreen::handleMaterial)
+                        .toList());
         var fills = new HashSet<Material>();
-        for (var hall : SliderHall.values()) {
+        for (var hall : SliderStationId.values()) {
             var fill = SliderScreen.fillMaterial(hall);
             assertNotEquals(Material.LIME_CONCRETE, fill);
             assertNotEquals(SliderScreen.handleMaterial(hall), fill);

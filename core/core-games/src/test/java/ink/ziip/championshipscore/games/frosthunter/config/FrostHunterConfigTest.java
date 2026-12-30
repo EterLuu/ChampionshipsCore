@@ -6,6 +6,7 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.games.frosthunter.mechanics.BorderTimeline.Stage;
@@ -27,12 +28,12 @@ class FrostHunterConfigTest {
     private FrostHunterConfig map;
 
     @BeforeEach
-    void init() throws Exception {
+    void init(@TempDir Path folder) throws Exception {
         plugin = allocate(TestPlugin.class);
         set(plugin, "logger", Logger.getAnonymousLogger());
         set(plugin, "classLoader", getClass().getClassLoader());
         map = new FrostHunterConfig(plugin, "arena");
-        map.loadFromConfiguration(BundledYaml.load(map.getResourceName()));
+        assertTrue(map.createTemplateDraft(folder.resolve("map.yml"), folder.resolve("assets")));
     }
 
     private static ConfiguredLocation point(double x) {
@@ -60,13 +61,16 @@ class FrostHunterConfigTest {
                         new Stage(24, 0, 30, 0, 5, 0)),
                 map.getBorderStages());
         assertFalse(map.onUpperFloor(120, 1));
-        assertThrows(IllegalArgumentException.class, map::validateMap);
+        assertTrue(map.markPrepareDirty());
+        assertNotNull(map.settingsError());
         setup();
-        map.validateMap();
+        assertTrue(map.markPrepareDirty());
+        assertNull(map.settingsError());
         assertEquals(4, map.seats(0).size());
         for (Location p : map.seats(0)) assertEquals(point(-10).toVector(), p.toVector());
         map.setBorderCenter(null);
-        assertThrows(IllegalArgumentException.class, map::validateMap);
+        assertTrue(map.markPrepareDirty());
+        assertNotNull(map.settingsError());
     }
 
     @Test
@@ -93,14 +97,16 @@ class FrostHunterConfigTest {
         setup();
         var all = IntStream.range(0, 16).mapToObj(FrostHunterConfigTest::point).toList();
         map.setTeamSpawnPoints(all);
-        map.validateMap();
+        assertTrue(map.markPrepareDirty());
+        assertNull(map.settingsError());
         assertTrue(map.formalCapacity(0).fits(16, 4, 64));
         assertFalse(map.formalCapacity(1).fits(16, 5, 64));
         assertFalse(map.formalCapacity(1).fits(16, 4, 65));
         var duplicate = new ConfiguredLocation(null, 0, 70, 0, 90, 45);
         map.setTeamSpawnPoints(List.of(point(0), duplicate));
         assertEquals(1, map.formalCapacity(0).maxTeams());
-        assertThrows(IllegalArgumentException.class, map::validateMap);
+        assertTrue(map.markPrepareDirty());
+        assertNotNull(map.settingsError());
         for (var invalid :
                 List.of(
                         List.of(point(0)),
@@ -109,34 +115,35 @@ class FrostHunterConfigTest {
                         List.of(point(0), new ConfiguredLocation(null, 1, 81, 0, 0, 0)),
                         IntStream.range(0, 17).mapToObj(FrostHunterConfigTest::point).toList())) {
             map.setTeamSpawnPoints(invalid);
-            assertThrows(IllegalArgumentException.class, map::validateMap);
+            assertTrue(map.markPrepareDirty());
+            assertNotNull(map.settingsError());
         }
     }
 
     @Test
     void inclusiveGateBoundsAndAggregateVolumeLimit() {
         setup();
-        map.setGates(OUTER, List.of(new Gate(new Vector(100, 80, 100), new Vector(100, 80, 100))));
-        map.validateMap();
-        map.setGates(CENTER, List.of(new Gate(new Vector(-101, 70, 1), new Vector(0, 70, 1))));
-        assertThrows(IllegalArgumentException.class, map::validateMap);
-        map.setGates(CENTER, List.of(new Gate(new Vector(0, 60, 0), new Vector(63, 67, 63))));
-        assertThrows(IllegalArgumentException.class, map::validateMap);
+        map.setGates(
+                OUTER, List.of(new BlockBox(new Vector(100, 80, 100), new Vector(100, 80, 100))));
+        assertTrue(map.markPrepareDirty());
+        assertNull(map.settingsError());
+        map.setGates(CENTER, List.of(new BlockBox(new Vector(-101, 70, 1), new Vector(0, 70, 1))));
+        assertTrue(map.markPrepareDirty());
+        assertNotNull(map.settingsError());
+        map.setGates(CENTER, List.of(new BlockBox(new Vector(0, 60, 0), new Vector(63, 67, 63))));
+        assertTrue(map.markPrepareDirty());
+        assertNotNull(map.settingsError());
         map.setGates(OUTER, List.of());
-        map.validateMap();
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new Gate(new Vector(4, 5, 6), new Vector(3, 7, 8)));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new Gate(new Vector(1.5, 3, 2), new Vector(3, 7, 8)));
+        assertTrue(map.markPrepareDirty());
+        assertNull(map.settingsError());
     }
 
     @Test
     void upperFloorRequiresHeightAndBothThresholds() {
         var yaml = BundledYaml.load(map.getResourceName());
         yaml.set("upper-floor.enabled", true);
-        assertThrows(IllegalArgumentException.class, () -> map.loadFromConfiguration(yaml));
+        map.loadFromConfiguration(yaml);
+        assertTrue(map.getRejectedSettings().contains("upper-floor.min-y"));
         yaml.set("upper-floor.min-y", 75.5);
         map.loadFromConfiguration(yaml);
         assertFalse(map.onUpperFloor(80, 34.01));
@@ -166,28 +173,40 @@ class FrostHunterConfigTest {
             Map<Object, Object> invalid = new HashMap<>(first);
             invalid.put(entry.getKey(), entry.getValue());
             yaml.set("border.stages", List.of(invalid));
-            assertThrows(IllegalArgumentException.class, () -> map.loadFromConfiguration(yaml));
+            map.loadFromConfiguration(yaml);
+            assertTrue(map.getRejectedSettings().contains("border.stages[0]." + entry.getKey()));
         }
         var invalid = new HashMap<Object, Object>(first);
         invalid.put("trigger-teams", 0);
         invalid.put("trigger-remaining", 0);
-        yaml.set("border.stages", List.of(invalid));
-        assertThrows(IllegalArgumentException.class, () -> map.loadFromConfiguration(yaml));
-        yaml.set("border.stages", List.of(first, first));
-        assertThrows(IllegalArgumentException.class, () -> map.loadFromConfiguration(yaml));
-        yaml.set("border.stages", List.of(first));
-        yaml.set("gates.outer", List.of(Map.of("min", "1,2,3")));
-        assertThrows(IllegalArgumentException.class, () -> map.loadFromConfiguration(yaml));
+        yaml.set("border.stages", List.of(first, invalid));
+        yaml.set(
+                "gates.outer",
+                List.of(
+                        Map.of(
+                                "min",
+                                Map.of("x", .5, "y", 1, "z", 0),
+                                "max",
+                                Map.of("x", 1, "y", 1, "z", 1))));
+        map.loadFromConfiguration(yaml);
+        assertTrue(
+                map.getRejectedSettings()
+                        .containsAll(
+                                List.of(
+                                        "border.stages[1].trigger-teams",
+                                        "border.stages[1].trigger-remaining",
+                                        "border.stages[1].size",
+                                        "gates.outer[0].min")));
     }
 
     @Test
     void gatesRoundTripAsStructuredLocalVectors(@TempDir Path root) throws Exception {
         var file = root.resolve("map.yml");
         var assets = root.resolve("assets");
-        assertTrue(map.createTemplateDraft(file, assets, "edit_world"));
+        assertTrue(map.createTemplateDraft(file, assets));
         setup();
-        var outer = new Gate(new Vector(-10, 60, -3), new Vector(-9, 75, 4));
-        var inner = new Gate(new Vector(0, 64, 1), new Vector(2, 70, 2));
+        var outer = new BlockBox(new Vector(-10, 60, -3), new Vector(-9, 75, 4));
+        var inner = new BlockBox(new Vector(0, 64, 1), new Vector(2, 70, 2));
         map.setGates(OUTER, List.of(outer));
         map.setGates(CENTER, List.of(inner));
         assertTrue(map.saveOptions());
@@ -196,7 +215,7 @@ class FrostHunterConfigTest {
         assertFalse(yaml.contains("world:"));
         var copy = new FrostHunterConfig(plugin, "arena");
         assertTrue(copy.initializeTemplateConfiguration(file, assets));
-        copy.validateMap();
+        assertNull(copy.settingsError());
         assertEquals(List.of(outer), copy.gates(OUTER));
         assertEquals(List.of(inner), copy.gates(CENTER));
         assertEquals(List.of(point(-10), point(10)), copy.templateTeamSpawnPoints());

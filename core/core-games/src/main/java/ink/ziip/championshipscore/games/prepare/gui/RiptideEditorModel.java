@@ -18,14 +18,14 @@ public final class RiptideEditorModel {
     private RiptideEditorModel() {}
 
     public static List<RiptideLevelTemplate> rows(RiptideRushConfig config, RiptideLevelType type) {
-        return config.resolvePool().stream().filter(t -> t.type() == type).toList();
+        return config.getTemplates().stream().filter(t -> t.type() == type).toList();
     }
 
     /** Immutable values shown or consumed by the editor; no second mutable draft is created. */
     static List<?> snapshot(RiptideRushConfig c) {
         return java.util.Collections.unmodifiableList(
                 java.util.Arrays.asList(
-                        List.copyOf(c.resolvePool()),
+                        c.getTemplates(),
                         c.getPreviewSeed(),
                         c.getFixedSeed(),
                         c.getPassCount(),
@@ -42,14 +42,12 @@ public final class RiptideEditorModel {
                         c.getMathPreviewBlocks(),
                         c.runtimeWorldName(),
                         c.getTimer(),
-                        c.isAdaptiveLayout(),
                         c.getMinimumCourseLength(),
                         c.getMaximumCourseLength(),
                         c.getTransitionSeconds(),
                         c.getClearanceBlocks(),
                         c.getTimeReserveSeconds(),
                         c.getStartPoint() == null ? null : c.getStartPoint().clone(),
-                        c.getFinishPoint() == null ? null : c.getFinishPoint().clone(),
                         c.getRaftWidth(),
                         c.getRaftLength(),
                         c.getObstacleMargin(),
@@ -91,7 +89,7 @@ public final class RiptideEditorModel {
         var row = original.serialize();
         row.put(field, value);
         var replacement = RiptideLevelTemplate.parse(row);
-        var all = new ArrayList<>(config.resolvePool());
+        var all = new ArrayList<>(config.getTemplates());
         all.set(all.indexOf(original), replacement);
         config.setTemplates(all);
     }
@@ -157,7 +155,7 @@ public final class RiptideEditorModel {
     }
 
     private static void append(RiptideRushConfig config, RiptideLevelTemplate template) {
-        var rows = new ArrayList<>(config.resolvePool());
+        var rows = new ArrayList<>(config.getTemplates());
         if (rows.size() >= RiptideRushConfig.MAX_POOL_SIZE)
             throw new IllegalArgumentException(
                     MessageConfig.codeText("studio.games.RiptideRush.variant.pool-full"));
@@ -167,7 +165,7 @@ public final class RiptideEditorModel {
 
     public static void remove(RiptideRushConfig config, RiptideLevelType type, String id) {
         var target = find(config, type, id);
-        var all = new ArrayList<>(config.resolvePool());
+        var all = new ArrayList<>(config.getTemplates());
         all.remove(target);
         config.setTemplates(all);
     }

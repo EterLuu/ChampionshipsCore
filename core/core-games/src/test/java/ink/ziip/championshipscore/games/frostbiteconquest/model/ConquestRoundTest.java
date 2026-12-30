@@ -32,14 +32,14 @@ class ConquestRoundTest {
         int due = round.seat(id).waveRespawnAt();
         round.connect(id, false, 211);
         assertFalse(round.queueWaveRespawn(id, 212));
-        round.advance(due - 1);
+        round.advance(due - 1, ignored -> {}, ignored -> {}, ignored -> {});
         if (early) {
             round.connect(id, true, due - 1);
             assertEquals(State.QUEUED, round.seat(id).state());
         }
-        round.advance(due);
+        round.advance(due, ignored -> {}, ignored -> {}, ignored -> {});
         if (!early) round.connect(id, true, due + 1);
-        round.advance(due + 2);
+        round.advance(due + 2, ignored -> {}, ignored -> {}, ignored -> {});
         assertEquals(State.QUEUED, round.seat(id).state());
         assertEquals(0, round.seat(id).returns());
         assertTrue(round.completeWaveRespawn(id, due + 2));
@@ -51,23 +51,9 @@ class ConquestRoundTest {
         assertEquals(State.OUT, round.seat(id).state());
     }
 
-    private List<Integer> ids(int n) {
-        return IntStream.rangeClosed(1, n).boxed().toList();
-    }
-
     private ConquestRound game(int teamCount, int boutIndex) {
-        return game(teamCount, boutIndex, true);
-    }
-
-    private ConquestRound game(int teamCount, int boutIndex, boolean dualHarbor) {
         var sub = teams.subList(0, teamCount);
-        var r =
-                new ConquestRound(
-                        sub,
-                        ids(teamCount),
-                        new Timing(ROLLOUT, SEAL, CORE, CORE, LIMIT, 0),
-                        boutIndex,
-                        dualHarbor);
+        var r = new ConquestRound(sub, new Timing(ROLLOUT, SEAL, CORE, CORE, LIMIT), boutIndex);
         sub.forEach(t -> t.forEach(id -> r.connect(id, true, 0)));
         return r;
     }
@@ -100,7 +86,6 @@ class ConquestRoundTest {
 
         assertFalse(r.finished(LIMIT - 1));
         assertTrue(r.finished(LIMIT));
-        assertFalse(r.overtime());
         assertEquals(680.0, r.halfCapacitySeconds(0), 1e-6);
     }
 
@@ -145,7 +130,7 @@ class ConquestRoundTest {
     }
 
     @Test
-    void teamScalingAndLegacyFallbackMaintainConsistentActiveSites() {
+    void teamScalingMaintainsUniqueStartsAndConsistentActiveSites() {
         for (int n = 2; n <= 16; n++) {
             for (int bout = 0; bout < 3; bout++) {
                 var r = game(n, bout);
@@ -159,13 +144,18 @@ class ConquestRoundTest {
                 }
             }
         }
+    }
 
-        // Legacy 13-objective map runs a unified single-pool fallback without site 13.
-        var legacy = game(16, 0, false);
-        assertFalse(legacy.dualHalfActive());
-        for (int t = 0; t < 16; t++) assertEquals(0, legacy.halfOfTeam(t));
-        assertFalse(legacy.open(13, CORE));
-        assertTrue(legacy.open(12, CORE));
+    @Test
+    void bridgesLiftTheSectorRestrictionButNeverTheHalfRestriction() {
+        var round = game(16, 0);
+        assertTrue(round.eligibleForSite(0, 2, SEAL - 1));
+        assertFalse(round.eligibleForSite(0, 5, SEAL - 1));
+        assertTrue(round.eligibleForSite(0, 5, SEAL));
+        assertFalse(round.eligibleForSite(0, 8, SEAL));
+        assertTrue(round.eligibleForSite(0, 12, CORE));
+        assertFalse(round.eligibleForSite(0, 13, CORE));
+        assertTrue(game(5, 0).eligibleForSite(0, 5, ROLLOUT));
     }
 
     @Test

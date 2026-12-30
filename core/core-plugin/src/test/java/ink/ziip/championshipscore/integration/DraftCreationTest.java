@@ -86,18 +86,18 @@ class DraftCreationTest {
             var id = new MapTemplateId(game, "custom");
             var file = store.draftConfigFile(id);
             var assets = store.draftAssetsDir(id);
-            assertTrue(draft.createTemplateDraft(file, assets, "legacy_world"));
-            assertFalse(Files.readString(file).contains("legacy_world"));
+            assertTrue(draft.createTemplateDraft(file, assets));
             assertFalse(draft.getConfiguration().contains("world-name"));
 
             assertFalse(Files.exists(folder.resolve(draft.getFileName())));
             assertEquals(java.util.List.of("custom"), store.listMaps(game));
             var original = Files.readAllBytes(file);
-            assertFalse(config(plugin, game).createTemplateDraft(file, assets, "other"));
+            assertFalse(config(plugin, game).createTemplateDraft(file, assets));
             assertArrayEquals(original, Files.readAllBytes(file));
+            var active = store.activeDefinition(id);
             assertTrue(
                     loaded.initializeTemplateConfiguration(
-                            store.activeConfigFile(id), store.activeAssetsDir(id)));
+                            active.configFile(), active.assetsDir()));
             assertEquals(assets.toFile(), loaded.mapAssetsDir());
         }
         assertEquals("custom", loaded.getAreaName());
@@ -121,7 +121,9 @@ class DraftCreationTest {
             assertTrue(config.isPrepareReady());
             assertTrue(config.initializeConfigurationChecked(folder));
             assertNull(config.configFile());
-            assertFalse(config.createDraft(folder, null));
+            assertFalse(
+                    config.createTemplateDraft(
+                            folder.resolve("map.yml"), folder.resolve("assets")));
             assertFalse(config.saveOptions());
         }
         assertFalse(Files.exists(folder.resolve("games")));

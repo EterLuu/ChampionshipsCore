@@ -167,8 +167,6 @@ class FormalCapacityTest {
         set(tg, "playerSpawnAreaPos2", new Vector(7, 10, 7));
         assertEquals(64, tg.formalCapacity(1).maxPlayers());
         var raft = allocate(RiptideRushConfig.class);
-        set(raft, "startPoint", FIRST);
-        set(raft, "finishPoint", SECOND);
         set(raft, "raftWidth", 7);
         set(raft, "raftLength", 9);
         assertTrue(raft.formalCapacity(1).fits(16, 4, 64));

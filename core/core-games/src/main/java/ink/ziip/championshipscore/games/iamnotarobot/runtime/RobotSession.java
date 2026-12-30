@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
+import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.session.MultiTeamMatchSession;
@@ -10,9 +11,6 @@ import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SprintStadium;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse.Room;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
@@ -48,6 +46,7 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
+    final VerificationCourse course;
     private RobotSliderControls sliderControls;
 
     private RobotSliderControls sliderControls() {
@@ -61,7 +60,6 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
 
     record Lane(
             Vector origin,
-            Vector entryOrigin,
             ChampionshipTeam team,
             List<UUID> members,
             int[] slots,
@@ -107,19 +105,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
 
     @Override
     public Location spectatorSpawn() {
-        Location configured = config.getSpectatorSpawnPoint();
-        if (configured != null && configured.isWorldLoaded()) return configured;
-        World world = Bukkit.getWorld(slot.getWorldName());
-        if (world == null) return null;
-        return laneView(
-                world,
-                lanes.isEmpty() ? VerificationCourse.GRID.origin(0) : lanes.getFirst().origin);
-    }
-
-    private static Location laneView(World world, Vector origin) {
-        return origin.clone()
-                .add(new Vector(9.5, VerificationCourse.HEIGHT, 5.5))
-                .toLocation(world);
+        return config.getSpectatorSpawnPoint();
     }
 
     @Override
@@ -134,7 +120,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         Map<Integer, Location> result = new java.util.LinkedHashMap<>();
 
         for (int i = 0; i < lanes.size(); i++) {
-            result.put(assignedLanes.get(i), laneView(world, lanes.get(i).origin));
+            result.put(assignedLanes.get(i), config.laneView(assignedLanes.get(i), world));
         }
         return result;
     }
@@ -145,15 +131,16 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         if (lane == null) return null;
         int slot = lane.slotOf(player.getUniqueId());
         if (slot < 0) return null;
-        return lane.entryOrigin
-                .clone()
-                .add(EntryTrack.forSlot(slot).checkpointSpawn(0))
-                .toLocation(Bukkit.getWorld(this.slot.getWorldName()));
+        return location(lane.origin, course.tracks().get(slot).checkpointSpawn(0));
+    }
+
+    private Location location(Vector delta, ConfiguredLocation point) {
+        return point.toVector()
+                .add(delta)
+                .toLocation(Bukkit.getWorld(slot.getWorldName()), point.yaw(), point.pitch());
     }
 
     public void teleportToEntries() {
-        // The external viewer anchor is up in the air. Give every competitor the safe starting
-        // position of their own lane while the rules are shown, not a fall from that anchor.
         for (UUID id : participants()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) recovery.beforeStart(player);
@@ -180,62 +167,9 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         List<Location> points = new ArrayList<>();
         World world = Bukkit.getWorld(slot.getWorldName());
 
-        for (int team = 0; team < teams().size(); team++) {
-            int index = assignedLanes.get(team);
-            // Preload the standalone Stage 0 city block (lanes + flanking streets/buildings) and
-            // the warehouse and downstream puzzle rooms.
-            Vector entryOrigin = EntryTrack.origin(index);
-            for (int x = EntryTrack.MIN_X; x < EntryTrack.MIN_X + EntryTrack.WIDTH; x += 16) {
-                for (int z = EntryTrack.MIN_Z; z < 0; z += 16)
-                    points.add(entryOrigin.clone().add(new Vector(x, 1, z)).toLocation(world));
-                points.add(entryOrigin.clone().add(new Vector(x, 1, -5)).toLocation(world));
-            }
-            points.add(
-                    entryOrigin
-                            .clone()
-                            .add(new Vector(EntryTrack.MIN_X + EntryTrack.WIDTH - 1, 1, -60))
-                            .toLocation(world));
-            Vector origin = VerificationCourse.GRID.origin(index);
-            for (Vector offset : JointPlaza.preloadPoints())
-                points.add(origin.clone().add(offset).toLocation(world));
-            for (Vector offset : SprintStadium.preloadPoints())
-                points.add(origin.clone().add(offset).toLocation(world));
-            for (int cx = (SliderHall.MIN_X >> 4);
-                    cx <= ((SliderHall.MIN_X + SliderHall.WIDTH - 1) >> 4);
-                    cx++)
-                for (int cz = SliderHall.MIN_Z >> 4; cz <= SliderHall.END_Z >> 4; cz++)
-                    points.add(
-                            origin.clone().add(new Vector(cx * 16, 1, cz * 16)).toLocation(world));
-            for (int x = WarehouseRoom.STRUCT_MIN_X;
-                    x < WarehouseRoom.STRUCT_MIN_X + WarehouseRoom.STRUCT_WIDTH;
-                    x += 16)
-                for (int z : List.of(WarehouseRoom.MIN_Z, WarehouseRoom.END_Z))
-                    points.add(origin.clone().add(new Vector(x, 1, z)).toLocation(world));
-            points.add(
-                    origin.clone()
-                            .add(
-                                    new Vector(
-                                            WarehouseRoom.STRUCT_MIN_X
-                                                    + WarehouseRoom.STRUCT_WIDTH
-                                                    - 1,
-                                            1,
-                                            WarehouseRoom.END_Z))
-                            .toLocation(world));
-            for (int x :
-                    List.of(
-                            WarehouseRoom.MIN_X,
-                            1,
-                            VerificationCourse.WIDTH - 2,
-                            WarehouseRoom.MAX_X))
-                for (int z = WarehouseRoom.MIN_Z; z < VerificationCourse.LENGTH + 15; z += 16)
-                    points.add(
-                            origin.clone()
-                                    .add(
-                                            new Vector(
-                                                    x,
-                                                    1,
-                                                    Math.min(z, VerificationCourse.LENGTH - 1)))
-                                    .toLocation(world));
+        for (int lane : assignedLanes) {
+            var bounds = config.laneBounds(lane);
+            bounds.addChunkOrigins(world, bounds.minBlockY(), points);
         }
         return points;
     }
@@ -258,12 +192,12 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
 
         for (int i = 0; i < teams().size(); i++) {
             var team = teams().get(i);
-            Vector origin = VerificationCourse.GRID.origin(assignedLanes.get(i));
+            Vector origin = config.laneDelta(assignedLanes.get(i));
             World world = Objects.requireNonNull(Bukkit.getWorld(slot.getWorldName()));
-            var sweep = new SliderAudience(world, origin, edition);
+            var sweep = new SliderAudience(world, origin, edition, course.slider());
             var props = new RobotProps();
             var stations =
-                    Arrays.stream(SliderHall.values())
+                    course.slider().stations().stream()
                             .map(
                                     h ->
                                             new SliderStation(
@@ -273,24 +207,25 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
             List<UUID> laneMembers = team.getMembers().stream().filter(this::contains).toList();
             var lane =
                     new Lane(
-                            VerificationCourse.GRID.origin(assignedLanes.get(i)),
-                            EntryTrack.origin(assignedLanes.get(i)),
+                            origin,
                             team,
                             laneMembers,
                             assignedSlots(laneMembers.size()),
                             props,
-                            new Warehouse(
-                                    Objects.requireNonNull(Bukkit.getWorld(slot.getWorldName())),
-                                    VerificationCourse.GRID.origin(assignedLanes.get(i)),
-                                    challenge,
-                                    props),
+                            new Warehouse(world, origin, course, challenge, props),
                             slot.captureGameGeneration(),
                             sweep,
                             stations,
                             new SliderAssignment(),
                             new VerificationRun(laneMembers.size(), config.games().iAmNotARobot()),
                             new JointRig(
-                                    world, origin, joints, maps.jointWork, props, this::elapsed));
+                                    world,
+                                    origin,
+                                    course.joint(),
+                                    joints,
+                                    maps.jointWork,
+                                    props,
+                                    this::elapsed));
             lanes.add(lane);
             lane.joint.bind(
                     () -> sampling.liveJoint(lane),
@@ -598,14 +533,13 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         if (!jointPlayer(lane, p) || (phase != Phase.CARVING && phase != Phase.TESTING)) return;
         var box = p.getBoundingBox();
         Vector o = lane.origin;
-        if (JointPlaza.intersectsSweep(
-                box.getMinX() - o.getX(),
-                box.getMinY() - o.getY(),
-                box.getMinZ() - o.getZ(),
-                box.getMaxX() - o.getX(),
-                box.getMaxY() - o.getY(),
-                box.getMaxZ() - o.getZ())) {
-            teleportRelative(p, o, JointPlaza.ejectTarget(p.getX() - o.getX()));
+        if (course.joint().sweep().overlaps(box.shift(-o.getX(), -o.getY(), -o.getZ()))) {
+            teleport(
+                    p,
+                    course.joint()
+                            .ejectTarget(p.getX() - o.getX())
+                            .add(o)
+                            .toLocation(Bukkit.getWorld(slot.getWorldName())));
             CoreMessages.sendActionBar(p, LegacyText.component(text("joint-eject")));
         }
     }
@@ -661,11 +595,10 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
 
     void opened(Lane lane, Room cleared) {
         gate(lane, cleared, true);
-        if (cleared == Room.SLIDER) retireSliderHall(lane);
+        if (cleared == Room.SLIDER) retireSliders(lane);
         if (cleared == Room.JOINT) lane.joint.retire();
         if (cleared == Room.WAREHOUSE) {
             // Frames queue at the warehouse exit so the walls are ready when the team arrives.
-            // Waiting for hall entry left them blank for 1.4-2.1 s in the 8-lane iso test.
             for (var station : lane.sliders)
                 station.prebuild(() -> liveLane(lane) && lane.run.room() == Room.SLIDER);
         }
@@ -724,9 +657,8 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         if (!chunk.getWorld().getName().equals(slot.getWorldName())) return;
         for (Lane lane : lanes) {
             if (!sampling.liveJoint(lane)) continue;
-            int x = chunk.getX() - (lane.origin.getBlockX() >> 4);
-            int z = chunk.getZ() - (lane.origin.getBlockZ() >> 4);
-            if (JointPlaza.chunkInBounds(x, z)) lane.joint.suspend();
+            if (course.joint().chunkInBounds(chunk.getX(), chunk.getZ(), lane.origin))
+                lane.joint.suspend();
         }
     }
 
@@ -740,13 +672,13 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
      * A cleared hall is never used again by this team: drop its map frames, pieces and labels now
      * instead of tracking and healing them until the match ends.
      */
-    private void retireSliderHall(Lane lane) {
+    private void retireSliders(Lane lane) {
         lane.audience.retire();
         for (var station : lane.sliders) station.reset();
     }
 
     private void resetLaneBlocks(Lane lane) {
-        retireSliderHall(lane);
+        retireSliders(lane);
         resetGates(lane);
     }
 
@@ -758,7 +690,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
 
     private void startGate(Lane lane, boolean open) {
         World world = Bukkit.getWorld(slot.getWorldName());
-        if (world != null) EntryTrack.setStartGate(world, lane.entryOrigin, open);
+        if (world != null) course.setStartGate(world, lane.origin, open);
     }
 
     void releaseHandle(Player p) {
@@ -768,7 +700,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
     void gate(Lane lane, Room room, boolean open) {
         World world = Bukkit.getWorld(slot.getWorldName());
         if (world == null) return;
-        VerificationCourse.setGate(world, lane.origin, room, open);
+        course.setGate(world, lane.origin, room, open);
     }
 
     public boolean hasLane(UUID id) {
@@ -795,13 +727,14 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
     }
 
     private void restoreEntryPosition(Player player, Lane lane, int slot) {
-        EntryTrack track = EntryTrack.forSlot(slot);
-        teleportRelative(
+        EntryTrack track = course.tracks().get(slot);
+        teleport(
                 player,
-                lane.entryOrigin,
-                lane.run.arrived(slot)
-                        ? track.finishSpawn()
-                        : track.checkpointSpawn(lane.run.checkpoint(slot)));
+                location(
+                        lane.origin,
+                        lane.run.arrived(slot)
+                                ? track.finishSpawn()
+                                : track.checkpointSpawn(lane.run.checkpoint(slot))));
     }
 
     void resetToCheckpoint(Player player, Lane lane, int slot) {
@@ -827,14 +760,15 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
             restoreEntryPosition(p, lane, slot);
         } else {
             if (room != Room.WAREHOUSE) lane.warehouse.clearPlayer(p);
-            Vector spawn =
+            ConfiguredLocation spawn =
                     lane.run.finished()
-                            ? new Vector(7.5 + slot, 1, VerificationCourse.FINISH + 3.5)
-                            : room.restoreSpawn(
+                            ? course.sprint().finishSpawns().get(slot)
+                            : course.restoreSpawn(
+                                    room,
                                     room == Room.WAREHOUSE
                                             ? lane.warehouseSlot(p.getUniqueId())
                                             : slot);
-            teleportRelative(p, lane.origin, spawn);
+            teleport(p, location(lane.origin, spawn));
             if (room == Room.WAREHOUSE) {
                 lane.run.enterPuzzleRooms(slot);
                 sampling.equipMiner(lane, p, lane.warehouseSlot(p.getUniqueId()));
@@ -846,9 +780,8 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         else announceRoom(p, room);
     }
 
-    private void teleportRelative(Player player, Vector origin, Vector offset) {
-        player.teleport(
-                origin.clone().add(offset).toLocation(Bukkit.getWorld(slot.getWorldName())));
+    private void teleport(Player player, Location destination) {
+        player.teleport(destination);
         plugin.getMovementAuthority().setVelocity(player, new Vector(0, 0, 0), 5);
         player.setFallDistance(0);
     }
@@ -944,7 +877,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
     @Override
     public void onSettlementStarted() {
         for (var lane : lanes) {
-            retireSliderHall(lane);
+            retireSliders(lane);
             lane.joint.interrupt();
             sampling.removeJointTools(lane);
             lane.warehouse.finish(lane.members);
@@ -1008,5 +941,6 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
     public RobotSession(SessionContext<RobotConfig> request, SliderMaps maps) {
         super(request);
         this.maps = maps;
+        this.course = config.getCourse();
     }
 }

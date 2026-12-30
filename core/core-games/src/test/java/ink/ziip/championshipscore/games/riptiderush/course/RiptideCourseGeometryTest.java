@@ -2,6 +2,8 @@ package ink.ziip.championshipscore.games.riptiderush.course;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures;
+
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.junit.jupiter.api.Test;
@@ -13,32 +15,9 @@ class RiptideCourseGeometryTest {
     private static final World WORLD = world("raft-test");
 
     @Test
-    void acceptsLocalGeometryButRejectsMixedOrDifferentWorlds() {
-        var start = new Location(null, 1.5, 65, 1.5);
-        var finish = new Location(null, 1.5, 65, 41.5);
-        assertNull(RiptideCourseGeometry.resolve(start, finish, 7, 9).centerAt(0).getWorld());
-        start.setWorld(WORLD);
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> RiptideCourseGeometry.resolve(start, finish, 7, 9));
-        finish.setWorld(world("other"));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> RiptideCourseGeometry.resolve(start, finish, 7, 9));
-        start.setWorld(null);
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> RiptideCourseGeometry.resolve(start, finish, 7, 9));
-    }
-
-    @Test
     void resolvesCardinalCourseAndMovingFootprint() {
         RiptideCourseGeometry geometry =
-                RiptideCourseGeometry.resolve(
-                        new Location(WORLD, 1.5, 65, 1.5),
-                        new Location(WORLD, 1.5, 65, 41.5),
-                        7,
-                        9);
+                RiptideCourseGeometry.resolve(new Location(WORLD, 1.5, 65, 1.5), 40, 7, 9);
 
         assertEquals(0, geometry.stepX());
         assertEquals(1, geometry.stepZ());
@@ -48,56 +27,47 @@ class RiptideCourseGeometryTest {
         assertEquals(30, geometry.levelStep(2, 3));
         assertEquals(1.5D, geometry.lateralOffset(new Location(WORLD, 3, 65, 21.5), 20));
         assertEquals(-1.5D, geometry.lateralOffset(new Location(WORLD, 0, 65, 21.5), 20));
-        assertTrue(geometry.containsMovingRaft(new Location(WORLD, 2, 65, 12), 10, 0, 6));
-        assertFalse(geometry.containsMovingRaft(new Location(WORLD, 2, 57, 12), 10, 0, 6));
+        assertTrue(geometry.containsMovingRaftHorizontally(new Location(WORLD, 2, 65, 12), 10, 0));
+        assertFalse(geometry.containsMovingRaftHorizontally(new Location(WORLD, 2, 65, 12), 30, 0));
     }
 
     @Test
-    void rejectsDiagonalDifferentHeightAndEvenRaftDimensions() {
+    void rejectsDiagonalTiltedAndInvalidDimensions() {
+        var start = new Location(WORLD, 1.5, 65, 1.5);
         assertThrows(
                 IllegalArgumentException.class,
-                () ->
-                        RiptideCourseGeometry.resolve(
-                                new Location(WORLD, 1.5, 65, 1.5),
-                                new Location(WORLD, 20, 65, 20),
-                                7,
-                                9));
+                () -> RiptideCourseGeometry.resolve(start, 40, 6, 9));
         assertThrows(
                 IllegalArgumentException.class,
-                () ->
-                        RiptideCourseGeometry.resolve(
-                                new Location(WORLD, 1.5, 65, 1.5),
-                                new Location(WORLD, 1.5, 66, 20),
-                                7,
-                                9));
+                () -> RiptideCourseGeometry.resolve(start, 15, 7, 9));
+        start.setPitch(1);
         assertThrows(
                 IllegalArgumentException.class,
-                () ->
-                        RiptideCourseGeometry.resolve(
-                                new Location(WORLD, 1.5, 65, 1.5),
-                                new Location(WORLD, 1.5, 65, 20),
-                                6,
-                                9));
+                () -> RiptideCourseGeometry.resolve(start, 40, 7, 9));
+        start.setPitch(0);
+        start.setYaw(45);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RiptideCourseGeometry.resolve(start, 40, 7, 9));
     }
 
     @Test
     void teamSpawnsStaySeparatedOnDeckForEveryDirectionAndSupportedMinimumDimension() {
         for (int[] direction : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
             for (int[] size : new int[][] {{7, 9}, {3, 3}, {3, 9}, {7, 3}}) {
-                var start = new Location(WORLD, 1.5, 65, 1.5, 70F, 12F);
-                var geometry =
-                        RiptideCourseGeometry.resolve(
-                                start,
-                                start.clone().add(direction[0] * 40, 0, direction[1] * 40),
-                                size[0],
-                                size[1]);
+                var start =
+                        RiptideTestFixtures.facing(new Location(WORLD, 1.5, 65, 1.5), direction);
+                var geometry = RiptideCourseGeometry.resolve(start, 40, size[0], size[1]);
+                var offset = geometry.locationAt(12, 3);
+                assertEquals(3, geometry.lateralOffset(offset, 12));
+                assertEquals(12, geometry.forwardOffset(offset, 0));
                 var positions = new HashSet<Location>();
                 for (int index = 0; index < 4; index++) {
                     Location spawn = geometry.teamSpawn(index);
                     assertTrue(positions.add(spawn), "Teammates must have distinct positions");
                     assertEquals(65D, spawn.getY());
-                    assertEquals(70F, spawn.getYaw());
-                    assertEquals(12F, spawn.getPitch());
+                    assertEquals(start.getYaw(), spawn.getYaw());
+                    assertEquals(0F, spawn.getPitch());
                     assertTrue(geometry.containsMovingRaftHorizontally(spawn, 0, -0.3D));
                     for (Location other : positions) {
                         if (!spawn.equals(other)) assertTrue(spawn.distanceSquared(other) >= 4D);
@@ -128,9 +98,7 @@ class RiptideCourseGeometryTest {
 
     @Test
     void sixtyFourDistinctRidersFitOnTheStandardDeck() {
-        var course =
-                RiptideCourseGeometry.resolve(
-                        new Location(WORLD, 1, 65, 1), new Location(WORLD, 41, 65, 1), 7, 9);
+        var course = RiptideCourseGeometry.resolve(new Location(WORLD, 1, 65, 1), 40, 7, 9);
         assertTrue(course.spawnCapacity() >= 64);
         var points = new HashSet<Location>();
         for (int i = 0; i < course.spawnCapacity(); i++) {

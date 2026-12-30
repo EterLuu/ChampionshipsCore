@@ -2,7 +2,6 @@ package ink.ziip.championshipscore.games.iamnotarobot.model;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
 
 import org.junit.jupiter.api.Test;
@@ -18,7 +17,7 @@ class SliderArtTest {
         assertEquals(22, SliderArt.Scene.values().length);
         for (long seed = -25; seed < 25; seed++) {
             Set<SliderArt.Scene> dealt = EnumSet.noneOf(SliderArt.Scene.class);
-            for (var station : SliderHall.values())
+            for (var station : SliderStationId.values())
                 for (int round = 1; round <= 2; round++) {
                     var card = SliderArt.postcard(seed, station, round);
                     assertEquals(card, SliderArt.postcard(seed, station, round));
@@ -32,7 +31,7 @@ class SliderArtTest {
 
     @Test
     void artworkScalesAndIsDeterministicAtTheChosenMapResolution() {
-        var card = SliderArt.postcard(234, SliderHall.C, 2);
+        var card = SliderArt.postcard(234, SliderStationId.C, 2);
         var original = card.draw();
         assertEquals(2048, original.getWidth());
         assertEquals(1024, original.getHeight());

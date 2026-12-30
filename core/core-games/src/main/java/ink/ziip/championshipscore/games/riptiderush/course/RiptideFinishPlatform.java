@@ -8,96 +8,65 @@ import com.sk89q.worldedit.extent.transform.BlockTransformExtent;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.math.transform.AffineTransform;
 
-import org.bukkit.Location;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
+import ink.ziip.championshipscore.core.game.config.MapSettings;
+
 import org.bukkit.util.Vector;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Base64;
-import java.util.List;
 
 /** Immutable map snapshots: a finish-relative building and the start-relative scenery it owns. */
 public final class RiptideFinishPlatform {
     private final String building;
     private final String background;
-    private final Bounds buildingBounds;
-    private final Bounds backgroundBounds;
+    private final BlockBox buildingBounds;
+    private final BlockBox backgroundBounds;
 
-    public RiptideFinishPlatform(String building, String background) {
+    private RiptideFinishPlatform(
+            String building,
+            String background,
+            BlockBox buildingBounds,
+            BlockBox backgroundBounds) {
         this.building = building;
         this.background = background;
-        try (var a = read(building);
-                var b = read(background)) {
-            buildingBounds = bounds(a);
-            backgroundBounds = bounds(b);
+        this.buildingBounds = buildingBounds;
+        this.backgroundBounds = backgroundBounds;
+    }
+
+    public static RiptideFinishPlatform read(
+            MapSettings settings, Integer minimum, Integer maximum, int halfRaftLength) {
+        var key = "course.finish-platform";
+        boolean movable = minimum != null && maximum != null && !minimum.equals(maximum);
+        if (!movable && !settings.has(key)) return null;
+        var section = settings.section(key);
+        String building = section.has("building") ? section.text("building") : "";
+        String background = section.has("background") ? section.text("background") : "";
+        if (!movable && "".equals(building) && "".equals(background)) return null;
+        var structure = section.read("building", raw -> snapshotBounds(building));
+        var scenery = section.read("background", raw -> snapshotBounds(background));
+        if (structure == null || scenery == null) return null;
+        if (structure.min().getBlockZ() <= halfRaftLength || structure.max().getBlockZ() > 128)
+            section.reject("building");
+        if (minimum != null && maximum != null && !covers(scenery, structure, minimum, maximum))
+            section.reject("background");
+        return new RiptideFinishPlatform(building, background, structure, scenery);
+    }
+
+    private static BlockBox snapshotBounds(String encoded) {
+        try (var clipboard = read(encoded)) {
+            return bounds(clipboard);
         }
     }
 
-    public record Bounds(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        public Bounds {
-            long volume = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
-            if (minX < -64
-                    || maxX > 64
-                    || minY < -32
-                    || maxY > 64
-                    || minZ < 0
-                    || maxZ > 4224
-                    || minX > maxX
-                    || minY > maxY
-                    || minZ > maxZ
-                    || volume > 1_000_000)
-                throw new IllegalArgumentException("Invalid finish platform bounds");
-        }
-
-        boolean contains(Bounds other, int forward) {
-            return minX <= other.minX
-                    && maxX >= other.maxX
-                    && minY <= other.minY
-                    && maxY >= other.maxY
-                    && minZ <= other.minZ + forward
-                    && maxZ >= other.maxZ + forward;
-        }
-
-        public Vector minimum(RiptideCourseGeometry g) {
-            return corner(g, true);
-        }
-
-        public Vector maximum(RiptideCourseGeometry g) {
-            return corner(g, false);
-        }
-
-        private Vector corner(RiptideCourseGeometry g, boolean minimum) {
-            int ax = g.blockX(minZ, minX), bx = g.blockX(maxZ, maxX);
-            int az = g.blockZ(minZ, minX), bz = g.blockZ(maxZ, maxX);
-            return new Vector(
-                    minimum ? Math.min(ax, bx) : Math.max(ax, bx),
-                    g.floorY() + (minimum ? minY : maxY),
-                    minimum ? Math.min(az, bz) : Math.max(az, bz));
-        }
+    static boolean covers(BlockBox scenery, BlockBox structure, int minimum, int maximum) {
+        return scenery.contains(structure.translated(new Vector(0, 0, minimum)))
+                && scenery.contains(structure.translated(new Vector(0, 0, maximum)));
     }
 
-    public void validate(int minimumLength, int maximumLength, int halfRaftLength) {
-        if (buildingBounds.minZ <= halfRaftLength
-                || buildingBounds.maxZ > 128
-                || !backgroundBounds.contains(buildingBounds, minimumLength)
-                || !backgroundBounds.contains(buildingBounds, maximumLength))
-            throw new IllegalArgumentException(
-                    "Finish platform must clear the raft and fit its reserved scenery");
-    }
-
-    public Bounds backgroundBounds() {
-        return backgroundBounds;
-    }
-
-    public List<Location> preloadLocations(RiptideCourseGeometry g) {
-        var min = backgroundBounds.minimum(g);
-        var max = backgroundBounds.maximum(g);
-        var locations = new ArrayList<Location>();
-        for (int x = min.getBlockX() >> 4; x <= max.getBlockX() >> 4; x++)
-            for (int z = min.getBlockZ() >> 4; z <= max.getBlockZ() >> 4; z++)
-                locations.add(new Location(g.centerAt(0).getWorld(), x * 16, g.floorY(), z * 16));
-        return locations;
+    public BlockBox backgroundBounds(RiptideCourseGeometry geometry) {
+        return geometry.worldBounds(backgroundBounds);
     }
 
     public Session open(RiptideCourseGeometry g) {
@@ -111,8 +80,8 @@ public final class RiptideFinishPlatform {
         private final RiptideCourseGeometry geometry;
         private final Clipboard scenery;
         private final Clipboard platform;
-        private int forward = backgroundBounds.minZ;
-        private int buildingForward = buildingBounds.minZ;
+        private int forward = backgroundBounds.min().getBlockZ();
+        private int buildingForward = buildingBounds.min().getBlockZ();
 
         private Session(RiptideCourseGeometry geometry) {
             this.geometry = geometry;
@@ -126,41 +95,23 @@ public final class RiptideFinishPlatform {
         }
 
         public boolean restoring() {
-            return forward <= backgroundBounds.maxZ;
+            return forward <= backgroundBounds.max().getBlockZ();
         }
 
         /** Bounded slices also restore air, water and full block-entity data from the map. */
         public void restoreNext() {
             if (!restoring()) return;
-            write(
-                    scenery,
-                    new Bounds(
-                            backgroundBounds.minX,
-                            backgroundBounds.minY,
-                            forward,
-                            backgroundBounds.maxX,
-                            backgroundBounds.maxY,
-                            forward),
-                    0);
+            writeSlice(scenery, backgroundBounds, forward, 0);
             forward++;
         }
 
         public boolean placing() {
-            return buildingForward <= buildingBounds.maxZ;
+            return buildingForward <= buildingBounds.max().getBlockZ();
         }
 
         public void placeNext() {
             if (!placing()) return;
-            write(
-                    platform,
-                    new Bounds(
-                            buildingBounds.minX,
-                            buildingBounds.minY,
-                            buildingForward,
-                            buildingBounds.maxX,
-                            buildingBounds.maxY,
-                            buildingForward),
-                    geometry.totalSteps());
+            writeSlice(platform, buildingBounds, buildingForward, geometry.totalSteps());
             buildingForward++;
         }
 
@@ -168,7 +119,7 @@ public final class RiptideFinishPlatform {
             while (placing()) placeNext();
         }
 
-        private void write(Clipboard source, Bounds range, int offset) {
+        private void writeSlice(Clipboard source, BlockBox range, int z, int offset) {
             var transform =
                     new AffineTransform()
                             .rotateY(
@@ -177,15 +128,16 @@ public final class RiptideFinishPlatform {
             try (var edit =
                     WorldEdit.getInstance()
                             .newEditSession(BukkitAdapter.adapt(geometry.centerAt(0).getWorld()))) {
-                for (int z = range.minZ; z <= range.maxZ; z++)
-                    for (int x = range.minX; x <= range.maxX; x++)
-                        for (int y = range.minY; y <= range.maxY; y++)
-                            edit.setBlock(
-                                    BlockVector3.at(
-                                            geometry.blockX(z + offset, x),
-                                            geometry.floorY() + y,
-                                            geometry.blockZ(z + offset, x)),
-                                    oriented.getFullBlock(BlockVector3.at(x, y, z)));
+                var min = range.min();
+                var max = range.max();
+                for (int x = min.getBlockX(); x <= max.getBlockX(); x++)
+                    for (int y = min.getBlockY(); y <= max.getBlockY(); y++)
+                        edit.setBlock(
+                                BlockVector3.at(
+                                        geometry.blockX(z + offset, x),
+                                        geometry.floorY() + y,
+                                        geometry.blockZ(z + offset, x)),
+                                oriented.getFullBlock(BlockVector3.at(x, y, z)));
             } catch (com.sk89q.worldedit.WorldEditException failure) {
                 throw new IllegalStateException("Unable to place finish platform scenery", failure);
             }
@@ -198,12 +150,25 @@ public final class RiptideFinishPlatform {
         }
     }
 
-    private static Bounds bounds(Clipboard clipboard) {
+    static BlockBox bounds(Clipboard clipboard) {
         if (!clipboard.getOrigin().equals(BlockVector3.ZERO))
             throw new IllegalArgumentException("Finish platform schematic origin must be zero");
         var min = clipboard.getMinimumPoint();
         var max = clipboard.getMaximumPoint();
-        return new Bounds(min.x(), min.y(), min.z(), max.x(), max.y(), max.z());
+        var box =
+                new BlockBox(
+                        new Vector(min.x(), min.y(), min.z()),
+                        new Vector(max.x(), max.y(), max.z()));
+        var size = box.size();
+        if (min.x() < -64
+                || max.x() > 64
+                || min.y() < -32
+                || max.y() > 64
+                || min.z() < 0
+                || max.z() > 4224
+                || size.getX() * size.getY() * size.getZ() > 1_000_000)
+            throw new IllegalArgumentException("Invalid finish platform bounds");
+        return box;
     }
 
     private static Clipboard read(String encoded) {

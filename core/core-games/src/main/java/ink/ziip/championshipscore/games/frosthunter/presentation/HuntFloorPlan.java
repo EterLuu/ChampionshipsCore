@@ -1,8 +1,8 @@
 package ink.ziip.championshipscore.games.frosthunter.presentation;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
-import ink.ziip.championshipscore.games.frosthunter.config.Gate;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
 import ink.ziip.championshipscore.platform.bukkit.map.*;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -26,7 +26,7 @@ public final class HuntFloorPlan implements AutoCloseable {
     private static final byte NEXT_RING = color(0xd87f33);
 
     private final double x, z, scale;
-    private final List<Gate> outer, center;
+    private final List<BlockBox> outer, center;
     private final byte[] terrain = new byte[128 * 128];
     private final VirtualMapChannel channel;
     private final ItemStack item;
@@ -133,7 +133,7 @@ public final class HuntFloorPlan implements AutoCloseable {
         lastCenter = centerOpen;
     }
 
-    private void gates(byte[] pixels, List<Gate> gates, boolean open) {
+    private void gates(byte[] pixels, List<BlockBox> gates, boolean open) {
         byte ink = color(open ? 0x40cf47 : 0xed3939);
         for (var gate : gates) {
             var lo = gate.min();

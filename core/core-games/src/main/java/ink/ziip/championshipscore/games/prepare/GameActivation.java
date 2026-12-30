@@ -37,8 +37,7 @@ record GameActivation(RuntimePlugin plugin, MapTemplateId id, BaseGameConfig liv
 
     BaseGameConfig load(Path file, Path assets) throws IOException {
         var config = fresh();
-        if (!config.initializeTemplateConfiguration(file, assets))
-            throw new IOException("Invalid map document " + file);
+        config.loadTemplateCandidate(file, assets);
         return config;
     }
 

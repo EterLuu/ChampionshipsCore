@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.riptiderush.mechanics;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
+import ink.ziip.championshipscore.games.riptiderush.support.RiptideTestFixtures;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -29,12 +30,9 @@ class RiptideColorFloorPlatformTest {
                 var fake = new FloorWorld();
                 var geometry =
                         RiptideCourseGeometry.resolve(
-                                new Location(fake.world, -.5, 80, -.5),
-                                new Location(
-                                        fake.world,
-                                        -.5 + 100 * direction[0],
-                                        80,
-                                        -.5 + 100 * direction[1]),
+                                RiptideTestFixtures.facing(
+                                        new Location(fake.world, -.5, 80, -.5), direction),
+                                100,
                                 7,
                                 9);
                 int initial = 20;
@@ -62,11 +60,7 @@ class RiptideColorFloorPlatformTest {
         void malformedLayoutIsRejectedBeforeChangingAnyBlocks() {
             var fake = new FloorWorld();
             var geometry =
-                    RiptideCourseGeometry.resolve(
-                            new Location(fake.world, .5, 80, .5),
-                            new Location(fake.world, .5, 80, 100.5),
-                            7,
-                            9);
+                    RiptideCourseGeometry.resolve(new Location(fake.world, .5, 80, .5), 100, 7, 9);
             var platform = new RiptideColorFloorPlatform(geometry, 99);
             assertThrows(
                     IllegalArgumentException.class,

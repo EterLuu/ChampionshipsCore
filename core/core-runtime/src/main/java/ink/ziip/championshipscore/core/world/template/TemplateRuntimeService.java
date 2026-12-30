@@ -24,7 +24,6 @@ public final class TemplateRuntimeService {
     private final Executor main;
     private final Logger logger;
     private final Map<MapTemplateId, Mount> shared = new HashMap<>();
-    private final Map<MapTemplateId, Mount> standby = new HashMap<>();
     private final Map<String, Mount> owned = new HashMap<>();
     private final Set<MapTemplateId> warned = new HashSet<>();
     private boolean draining;
@@ -37,15 +36,13 @@ public final class TemplateRuntimeService {
             int baseZ,
             boolean compatible) {}
 
-    private record Update(int revision, Runnable applied) {}
-
     private static final class Mount {
         final String name;
         final List<GridCellBinding> cells;
         final World.Environment environment;
         final CompletableFuture<String> staged;
         boolean retiring;
-        Update pending;
+        Runnable pending;
         final Map<MapTemplateId, BaseGameConfig> frozen = new HashMap<>();
 
         Mount(
@@ -125,21 +122,7 @@ public final class TemplateRuntimeService {
         var ids = List.copyOf(roundTemplates);
         if (ids.isEmpty() || ids.stream().anyMatch(id -> id.game() != game))
             throw new IllegalArgumentException("Expected maps of one game");
-        var first = ids.getFirst();
-        Mount mount = ids.size() == 1 ? standby.remove(first) : null;
-        if (mount != null) {
-            try {
-                if (mount.first().revision() != resolve(first, CONSUMABLE).revision()
-                        || mount.staged.isCompletedExceptionally()) {
-                    retire(mount);
-                    mount = null;
-                }
-            } catch (IOException | RuntimeException failure) {
-                retire(mount);
-                throw failure;
-            }
-        }
-        if (mount == null) mount = stageRun(ids);
+        var mount = stageRun(ids);
         register(mount);
         return new ConsumableWorldLease(acquire(mount), mount.cells);
     }
@@ -238,7 +221,7 @@ public final class TemplateRuntimeService {
                                                 || registry.leased(mount.name)));
     }
 
-    /** Include in-flight and standby copies when pruning revision snapshots. */
+    /** Include in-flight copies when pruning revision snapshots. */
     public Set<Integer> activeRevisions(MapTemplateId id) {
         Set<Integer> revisions = new HashSet<>();
         for (var mount : owned.values())
@@ -272,18 +255,10 @@ public final class TemplateRuntimeService {
     }
 
     public boolean releaseForRename(MapTemplateId id) {
-        invalidateStandby(id);
         var mount = shared.get(id);
         if (mount != null && !registry.leased(mount.name)) retire(mount);
         return owned.values().stream()
                 .noneMatch(m -> m.cells.stream().anyMatch(cell -> cell.id().equals(id)));
-    }
-
-    public OptionalInt pendingRevision(MapTemplateId id) {
-        var mount = shared.get(id);
-        return mount == null || mount.pending == null
-                ? OptionalInt.empty()
-                : OptionalInt.of(mount.pending.revision());
     }
 
     /**
@@ -304,30 +279,14 @@ public final class TemplateRuntimeService {
                         logger.log(Level.WARNING, "Cannot prune revisions " + id, failure);
                     }
                 };
-        invalidateStandby(id);
         var mount = shared.get(id);
         if (mount == null || mount.first().revision() == newRevision) {
             if (mount != null) mount.pending = null;
             activate.run();
             return;
         }
-        mount.pending = new Update(newRevision, activate);
+        mount.pending = activate;
         if (!registry.leased(mount.name)) retire(mount);
-    }
-
-    public CompletableFuture<String> prestageConsumable(MapTemplateId id) throws IOException {
-        var mount = standby.get(id);
-        if (mount == null || mount.staged.isCompletedExceptionally()) {
-            invalidateStandby(id);
-            mount = stageRun(List.of(id));
-            standby.put(id, mount);
-        }
-        return mount.staged.copy();
-    }
-
-    public void invalidateStandby(MapTemplateId id) {
-        var mount = standby.remove(id);
-        if (mount != null) retire(mount);
     }
 
     /** Called by the arena idle sweep after occupancy and lease checks. */
@@ -371,8 +330,7 @@ public final class TemplateRuntimeService {
         owned.remove(mount.name);
         registry.forgetRuntime(mount.name);
         shared.remove(mount.first().id(), mount);
-        standby.remove(mount.first().id(), mount);
-        if (!draining && mount.pending != null) mount.pending.applied().run();
+        if (!draining && mount.pending != null) mount.pending.run();
         return true;
     }
 
@@ -387,7 +345,6 @@ public final class TemplateRuntimeService {
                 retire(mount);
             }
             owned.clear();
-            standby.clear();
             shared.clear();
         } finally {
             draining = false;

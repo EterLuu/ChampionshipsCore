@@ -2,10 +2,13 @@ package ink.ziip.championshipscore.games.frosthunter.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.config.location.VectorConfig;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
+import ink.ziip.championshipscore.core.game.config.MapSettings;
 import ink.ziip.championshipscore.core.game.spatial.TeleportPositions;
 import ink.ziip.championshipscore.games.frosthunter.mechanics.BorderTimeline;
 import ink.ziip.championshipscore.games.frosthunter.mechanics.BorderTimeline.Stage;
@@ -15,7 +18,6 @@ import lombok.Getter;
 import lombok.Setter;
 
 import org.bukkit.Location;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
@@ -32,17 +34,17 @@ public final class FrostHunterConfig extends BaseGameConfig {
     }
 
     @Setter
-    @ConfigOption(path = "bounds.min")
+    @ConfigOption(path = "bounds.min", nullable = true)
     private Vector areaPos1;
 
     @Setter
-    @ConfigOption(path = "bounds.max")
+    @ConfigOption(path = "bounds.max", nullable = true)
     private Vector areaPos2;
 
-    @ConfigOption(path = "spawns.spectator")
+    @ConfigOption(path = "spawns.spectator", nullable = true)
     private ConfiguredLocation spectatorSpawnPoint;
 
-    @ConfigOption(path = "border.center")
+    @ConfigOption(path = "border.center", nullable = true)
     private ConfiguredLocation borderCenter;
 
     @ConfigOption(path = "team-spawn-points")
@@ -69,8 +71,8 @@ public final class FrostHunterConfig extends BaseGameConfig {
     private double upperFloorActiveSize;
 
     @Getter private List<Stage> borderStages = List.of();
-    private List<Gate> outer = List.of();
-    private List<Gate> center = List.of();
+    private List<BlockBox> outer = List.of();
+    private List<BlockBox> center = List.of();
 
     public FrostHunterConfig(RuntimePlugin plugin, String name) {
         super(plugin, name);
@@ -136,101 +138,105 @@ public final class FrostHunterConfig extends BaseGameConfig {
         return runtimePoints(teamSpawnPoints);
     }
 
-    public List<Gate> templateGates(GateList list) {
+    public List<BlockBox> templateGates(GateList list) {
         return list == GateList.OUTER ? outer : center;
     }
 
-    public void setGates(GateList list, List<Gate> gates) {
+    public void setGates(GateList list, List<BlockBox> gates) {
         if (list == GateList.OUTER) outer = List.copyOf(gates);
         else center = List.copyOf(gates);
     }
 
-    public List<Gate> gates(GateList list) {
-        return templateGates(list).stream()
-                .map(g -> new Gate(resolveRuntimeVector(g.min()), resolveRuntimeVector(g.max())))
-                .toList();
+    public List<BlockBox> gates(GateList list) {
+        return templateGates(list).stream().map(this::resolveRuntimeBox).toList();
     }
 
     @Override
-    public void loadFromConfiguration(YamlConfiguration document) {
-        super.loadFromConfiguration(document);
-        borderStages =
-                rows(document, "border.stages").stream().map(FrostHunterConfig::stage).toList();
-        outer = rows(document, "gates.outer").stream().map(Gate::read).toList();
-        center = rows(document, "gates.center").stream().map(Gate::read).toList();
-        if (isPrepareReady()) validateMap();
-        else validateSettings();
+    protected void readSettings(MapSettings settings) {
+        if (timerOverride() != null && timerOverride() <= 0) settings.reject("timer");
+        if (initialSize < 1) settings.reject("border.initial-size");
+        if (centerOpenRemaining < 0) settings.reject("gates.center-open-remaining");
+        if (upperFloorActiveSize < 1) settings.reject("upper-floor.active-size");
+        if (upperFloorEnabled && upperFloorMinY == null) settings.reject("upper-floor.min-y");
+        borderStages = stages(settings);
+        var bounds = settings.box("bounds");
+        if (spectatorSpawnPoint == null) settings.reject("spawns.spectator");
+        if (borderCenter == null) settings.reject("border.center");
+        int count = FormalCapacity.distinct(teamSpawnPoints);
+        if (count < 2 || count > 16 || count != teamSpawnPoints.size())
+            settings.reject("team-spawn-points");
+        if (bounds != null && borderCenter != null)
+            for (int i = 0; i < teamSpawnPoints.size(); i++)
+                if (!inside(teamSpawnPoints.get(i).toVector()))
+                    settings.reject("team-spawn-points[" + i + "]");
+
+        outer = gates(settings, "gates.outer", bounds);
+        center = gates(settings, "gates.center", bounds);
+        double volume = 0;
+        for (var group : GateList.values())
+            for (var gate : templateGates(group)) {
+                var size = gate.size();
+                volume += size.getX() * size.getY() * size.getZ();
+            }
+        if (volume > MAX_GATE_BLOCKS) settings.reject("gates");
     }
 
-    private static List<?> rows(YamlConfiguration document, String key) {
-        if (document.get(key) instanceof List<?> rows) return rows;
-        throw new IllegalArgumentException(key);
+    private List<Stage> stages(MapSettings settings) {
+        var stages = new ArrayList<Stage>();
+        double previous = initialSize;
+        for (var row : settings.rows("border.stages")) {
+            var size = row.number("size");
+            var teams = row.integer("trigger-teams", 0, 16);
+            var remaining = row.integer("trigger-remaining", 0, Integer.MAX_VALUE);
+            var delay = row.integer("delay-seconds", 0, Integer.MAX_VALUE);
+            var duration = row.integer("duration-seconds", 1, Integer.MAX_VALUE);
+            var earliest = row.integer("not-before-remaining", 0, Integer.MAX_VALUE);
+            if (size != null && (size < 1 || size >= previous)) row.reject("size");
+            if (teams != null && remaining != null && teams == 0 && remaining == 0) {
+                row.reject("trigger-teams");
+                row.reject("trigger-remaining");
+            }
+            if (size != null) previous = size;
+            if (size != null
+                    && teams != null
+                    && remaining != null
+                    && delay != null
+                    && duration != null
+                    && earliest != null)
+                stages.add(new Stage(size, teams, remaining, delay, duration, earliest));
+        }
+        return List.copyOf(stages);
     }
 
-    private static Stage stage(Object raw) {
-        if (!(raw instanceof Map<?, ?> row) || !(row.get("size") instanceof Number size))
-            throw new IllegalArgumentException("border.stages.size");
-        return new Stage(
-                size.doubleValue(),
-                integer(row, "trigger-teams"),
-                integer(row, "trigger-remaining"),
-                integer(row, "delay-seconds"),
-                integer(row, "duration-seconds"),
-                integer(row, "not-before-remaining"));
-    }
-
-    private static int integer(Map<?, ?> row, String key) {
-        if (row.get(key) instanceof Integer value) return value;
-        throw new IllegalArgumentException("border.stages." + key);
+    private static List<BlockBox> gates(MapSettings settings, String key, BlockBox bounds) {
+        var gates = new ArrayList<BlockBox>();
+        for (var row : settings.rows(key)) {
+            var gate = row.box();
+            if (gate == null) continue;
+            if (!BlockBox.integral(gate.min())) row.reject("min");
+            if (!BlockBox.integral(gate.max())) row.reject("max");
+            if (bounds != null && !bounds.contains(gate)) row.reject();
+            gates.add(gate);
+        }
+        return List.copyOf(gates);
     }
 
     @Override
     protected void saveCustomOptions() {
-        configuration.set("gates.outer", outer.stream().map(Gate::write).toList());
-        configuration.set("gates.center", center.stream().map(Gate::write).toList());
+        configuration.set("gates.outer", outer.stream().map(FrostHunterConfig::writeGate).toList());
+        configuration.set(
+                "gates.center", center.stream().map(FrostHunterConfig::writeGate).toList());
+    }
+
+    private static Map<String, Object> writeGate(BlockBox gate) {
+        Map<String, Object> row = new java.util.LinkedHashMap<>();
+        row.put("min", VectorConfig.toMap(gate.min()));
+        row.put("max", VectorConfig.toMap(gate.max()));
+        return row;
     }
 
     public boolean onUpperFloor(double y, double size) {
         return upperFloorEnabled && size <= upperFloorActiveSize && y >= upperFloorMinY;
-    }
-
-    private void validateSettings() {
-        if (timerOverride() != null && timerOverride() <= 0)
-            throw new IllegalArgumentException("timer");
-        if (initialSize < 1) throw new IllegalArgumentException("border.initial-size");
-        if (centerOpenRemaining < 0)
-            throw new IllegalArgumentException("gates.center-open-remaining");
-        if (upperFloorActiveSize < 1 || (upperFloorEnabled && upperFloorMinY == null))
-            throw new IllegalArgumentException("upper-floor");
-        double size = initialSize;
-        for (Stage stage : borderStages) {
-            if (stage.size() >= size) throw new IllegalArgumentException("border.stages.size");
-            size = stage.size();
-        }
-    }
-
-    /** Full validation is deferred for incomplete drafts, then repeated on published loads. */
-    public void validateMap() {
-        validateSettings();
-        if (areaPos1 == null || areaPos2 == null || !areaPos1.isInAABB(areaPos1, areaPos2))
-            throw new IllegalArgumentException("bounds");
-        if (spectatorSpawnPoint == null) throw new IllegalArgumentException("spawns.spectator");
-        if (borderCenter == null) throw new IllegalArgumentException("border.center");
-        int count = FormalCapacity.distinct(teamSpawnPoints);
-        if (count < 2 || count > 16 || count != teamSpawnPoints.size())
-            throw new IllegalArgumentException("team-spawn-points");
-        for (var p : teamSpawnPoints)
-            if (!inside(p.toVector()))
-                throw new IllegalArgumentException("team-spawn-points / bounds / border");
-        double volume = 0;
-        for (var group : GateList.values())
-            for (var gate : templateGates(group)) {
-                volume += gate.volume();
-                if (!gate.min().isInAABB(areaPos1, areaPos2)
-                        || !gate.max().isInAABB(areaPos1, areaPos2)
-                        || volume > MAX_GATE_BLOCKS)
-                    throw new IllegalArgumentException("gates / bounds / " + MAX_GATE_BLOCKS);
-            }
     }
 
     private boolean inside(Vector local) {

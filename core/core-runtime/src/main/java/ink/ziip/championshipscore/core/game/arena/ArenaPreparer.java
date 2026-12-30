@@ -17,29 +17,17 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Shared "stamp out N copies" step behind the per-game {@code prepare} flow. Pastes a single arena
- * schematic at every {@link ArenaGrid#origin(int)} for copies {@code 0..count-1}. Pairs with the
- * editable world. The final publish action persists template-backed maps once after validation.
- */
+/** Copies and resets schematic-backed arenas on the main thread. */
 public final class ArenaPreparer {
     private ArenaPreparer() {}
-
-    /**
-     * Pastes {@code count} copies of {@code schematic} into {@code world} along {@code grid}. Main
-     * thread.
-     */
-    public static void stampCopies(
-            RuntimePlugin plugin, World world, File schematic, ArenaGrid grid, int count)
-            throws IOException {
-        stampCopies(plugin, world, schematic, grid, count, 0);
-    }
 
     /** Keeps copy 0 as the hand-built source and pastes only copies {@code 1..count-1}. */
     public static void stampAdditionalCopies(
             RuntimePlugin plugin, World world, File schematic, ArenaGrid grid, int count)
             throws IOException {
-        stampCopies(plugin, world, schematic, grid, count, 1);
+        Vector size = plugin.getWorldEditManager().getSchematicDimensions(schematic);
+        validateNonOverlappingCopies(grid, count, size);
+        pasteCopies(plugin, world, schematic, grid, count, 1);
     }
 
     /**
@@ -58,19 +46,6 @@ public final class ArenaPreparer {
                     .forEach(entity -> entity.remove());
         }
         pasteCopies(plugin, world, schematic, grid, count, 0);
-    }
-
-    private static void stampCopies(
-            RuntimePlugin plugin,
-            World world,
-            File schematic,
-            ArenaGrid grid,
-            int count,
-            int firstCopy)
-            throws IOException {
-        Vector size = plugin.getWorldEditManager().getSchematicDimensions(schematic);
-        validateNonOverlappingCopies(grid, count, size);
-        pasteCopies(plugin, world, schematic, grid, count, firstCopy);
     }
 
     private static void pasteCopies(

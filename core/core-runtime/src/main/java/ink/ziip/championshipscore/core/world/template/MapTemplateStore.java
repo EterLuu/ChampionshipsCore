@@ -6,8 +6,8 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardCopyOption.*;
 
 import ink.ziip.championshipscore.core.config.PluginPaths;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
-import ink.ziip.championshipscore.core.world.template.MapTemplateManifest.Bounds;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.*;
 
@@ -176,11 +176,9 @@ public final class MapTemplateStore {
                                 .orElse(0)));
     }
 
-    public interface RevisionListener {
+    public interface Activation {
         void apply(MapTemplateManifest manifest) throws IOException;
-    }
 
-    public interface Activation extends RevisionListener {
         boolean canRollbackTo(int revision);
     }
 
@@ -194,8 +192,8 @@ public final class MapTemplateStore {
             World.Environment environment,
             int baseRegionX,
             int baseRegionZ,
-            @Nullable Bounds bounds,
-            RevisionListener listener)
+            @Nullable BlockBox bounds,
+            Activation activation)
             throws IOException {
         try (var candidate =
                 stageRevision(
@@ -208,7 +206,7 @@ public final class MapTemplateStore {
                         baseRegionX,
                         baseRegionZ,
                         bounds)) {
-            return publishRevision(candidate, listener);
+            return publishRevision(candidate, activation);
         }
     }
 
@@ -266,7 +264,7 @@ public final class MapTemplateStore {
             World.Environment environment,
             int baseRegionX,
             int baseRegionZ,
-            Bounds bounds)
+            BlockBox bounds)
             throws IOException {
         Path dir = directory(id);
         draftDir(id); // Validate the pointer before committing any publication.
@@ -302,7 +300,7 @@ public final class MapTemplateStore {
         }
     }
 
-    synchronized MapTemplateManifest publishRevision(Candidate candidate, RevisionListener listener)
+    synchronized MapTemplateManifest publishRevision(Candidate candidate, Activation activation)
             throws IOException {
         var id = candidate.id();
         Path dir = directory(id), stage = candidate.stage();
@@ -311,8 +309,7 @@ public final class MapTemplateStore {
         if (!readManifest(id).equals(previous) || nextRevision(id) != manifest.currentRevision())
             throw new IOException("Template changed during staging");
         if (manifest.previousRevision() > 0
-                && (!(listener instanceof Activation activation)
-                        || !activation.canRollbackTo(manifest.previousRevision())))
+                && !activation.canRollbackTo(manifest.previousRevision()))
             manifest = manifest.withIdentity(id, 0);
         manifest.yaml().save(stage.resolve("revision.yml").toFile());
         Path destination = revisionDir(id, manifest.currentRevision());
@@ -324,7 +321,7 @@ public final class MapTemplateStore {
             throw failure;
         }
         try {
-            listener.apply(manifest);
+            activation.apply(manifest);
         } catch (IOException | RuntimeException failure) {
             if (previous.isPresent()) write(dir, previous.get());
             else Files.delete(dir.resolve("manifest.yml"));
@@ -366,15 +363,6 @@ public final class MapTemplateStore {
 
     public Path draftConfigFile(MapTemplateId id) throws IOException {
         return draftEntry(id, "map.yml");
-    }
-
-    /**
-     * The draft's map.yml inside the generation the pointer selects. Upgrades that refuse linked
-     * files use this path, because a saved draft is always reached through the store's own link.
-     */
-    public Path draftGenerationConfigFile(MapTemplateId id) throws IOException {
-        draftConfigFile(id);
-        return generation(draftDir(id)).resolve("map.yml");
     }
 
     public Path draftAssetsDir(MapTemplateId id) throws IOException {
@@ -428,10 +416,6 @@ public final class MapTemplateStore {
 
     public Path activeConfigFile(MapTemplateId id) throws IOException {
         return activeDefinition(id).configFile();
-    }
-
-    public Path activeAssetsDir(MapTemplateId id) throws IOException {
-        return activeDefinition(id).assetsDir();
     }
 
     public List<String> listMaps(GameTypeEnum game) throws IOException {

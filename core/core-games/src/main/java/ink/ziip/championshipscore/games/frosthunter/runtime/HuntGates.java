@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.games.frosthunter.runtime;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
-import ink.ziip.championshipscore.games.frosthunter.config.Gate;
 import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
 
 import org.bukkit.*;
@@ -27,13 +27,13 @@ final class HuntGates implements AutoCloseable {
                 map.gates(FrostHunterConfig.GateList.CENTER));
     }
 
-    HuntGates(World world, List<Gate> outer, List<Gate> center) {
+    HuntGates(World world, List<BlockBox> outer, List<BlockBox> center) {
         this.world = world;
         for (var gate : outer) include(gate, false);
         for (var gate : center) include(gate, true);
     }
 
-    private void include(Gate gate, boolean center) {
+    private void include(BlockBox gate, boolean center) {
         var lo = gate.min();
         var hi = gate.max();
         if (lo.getBlockY() < world.getMinHeight() || hi.getBlockY() >= world.getMaxHeight())

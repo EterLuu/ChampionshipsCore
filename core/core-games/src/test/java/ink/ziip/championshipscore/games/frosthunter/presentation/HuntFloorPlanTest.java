@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.frosthunter.presentation;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.games.frosthunter.config.*;
 import ink.ziip.championshipscore.platform.bukkit.bingo.map.MapColorMatcher;
 import ink.ziip.championshipscore.platform.bukkit.map.*;
@@ -126,7 +127,8 @@ class HuntFloorPlanTest {
         when(map.getAreaPos2()).thenReturn(new Vector(1070, 90, -430));
         when(map.getInitialSize()).thenReturn(122d);
         var gate = new Vector(1000, 70, -500);
-        when(map.gates(FrostHunterConfig.GateList.OUTER)).thenReturn(List.of(new Gate(gate, gate)));
+        when(map.gates(FrostHunterConfig.GateList.OUTER))
+                .thenReturn(List.of(new BlockBox(gate, gate)));
         var player = mock(Player.class);
         when(player.getWorld()).thenReturn(world);
         when(player.getX()).thenReturn(1000d);

@@ -65,11 +65,7 @@ public final class StartTargets {
             throw new IllegalArgumentException(
                     MessageConfig.codeText(
                             "games.common.start.copies.insufficient", needed, selected.size()));
-        var result = List.copyOf(selected.subList(0, needed));
-        for (var instance : result) {
-            instance.validateStartTarget();
-        }
-        return result;
+        return List.copyOf(selected.subList(0, needed));
     }
 
     public List<? extends ArenaSlot<?>> forGame(

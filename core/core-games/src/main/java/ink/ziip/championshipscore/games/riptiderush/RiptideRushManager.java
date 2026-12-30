@@ -46,10 +46,10 @@ public final class RiptideRushManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         RiptideRushConfig config = new RiptideRushConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.RiptideRush, config, "")) return false;
+        if (!createTemplateDraft(config)) return false;
         areas.put(name, createSlot(config, name));
         return true;
     }

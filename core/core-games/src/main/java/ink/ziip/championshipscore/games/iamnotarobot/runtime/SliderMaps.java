@@ -1,8 +1,9 @@
 package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderArt;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderMapIds;
+import ink.ziip.championshipscore.games.iamnotarobot.model.SliderPuzzle;
+import ink.ziip.championshipscore.games.iamnotarobot.model.SliderStationId;
 import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
 import ink.ziip.championshipscore.platform.bukkit.map.*;
 
@@ -114,11 +115,11 @@ public final class SliderMaps {
                     Executors.newFixedThreadPool(
                             Math.min(4, Runtime.getRuntime().availableProcessors()),
                             Thread.ofPlatform().daemon().name("slider-art-", 0).factory());
-        byte[][] screens = new byte[SliderHall.values().length * 2][];
+        byte[][] screens = new byte[SliderStationId.values().length * 2][];
         var tasks = new CompletableFuture<?>[screens.length];
         var result = new CompletableFuture<byte[][]>();
         edition.artwork = result;
-        for (var hall : SliderHall.values())
+        for (var hall : SliderStationId.values())
             for (int round = 1; round <= 2; round++) {
                 int slot = hall.ordinal() * 2 + round - 1;
                 int number = round;
@@ -189,15 +190,15 @@ public final class SliderMaps {
 
     static byte[] tile(byte[] screen, int index) {
         int offset =
-                index / SliderHall.MAP_COLUMNS * 128 * SliderArt.WIDTH
-                        + index % SliderHall.MAP_COLUMNS * 128;
+                index / SliderPuzzle.MAP_COLUMNS * 128 * SliderArt.WIDTH
+                        + index % SliderPuzzle.MAP_COLUMNS * 128;
         byte[] pixels = new byte[16384];
         for (int y = 0; y < 128; y++)
             System.arraycopy(screen, offset + y * SliderArt.WIDTH, pixels, y * 128, 128);
         return pixels;
     }
 
-    ItemStack item(SliderHall hall, int round, int tile) {
+    ItemStack item(SliderStationId hall, int round, int tile) {
         return items[SliderMapIds.index(hall, round, tile)];
     }
 

@@ -85,21 +85,21 @@ public final class RiptideCourseEditorStep extends PrepareStep {
                 var allocation = c.previewStoppedAllocation();
                 boolean floorReady =
                         allocation.colorFloor() == 0
-                                || c.resolvePool().stream()
+                                || c.getTemplates().stream()
                                         .anyMatch(
                                                 t ->
                                                         t.type() == RiptideLevelType.COLOR_FLOOR
                                                                 && t.enabled());
                 boolean dodgeReady =
                         allocation.dodge() == 0
-                                || c.resolvePool().stream()
+                                || c.getTemplates().stream()
                                         .anyMatch(
                                                 t ->
                                                         t.type() == RiptideLevelType.DODGE
                                                                 && t.enabled());
                 boolean sideReady =
                         allocation.sideSweep() == 0
-                                || c.resolvePool().stream()
+                                || c.getTemplates().stream()
                                         .anyMatch(
                                                 t ->
                                                         t.type() == RiptideLevelType.PASS
@@ -109,7 +109,7 @@ public final class RiptideCourseEditorStep extends PrepareStep {
             var type = levelType(category);
             int quota = RiptideCoursePlanner.quota(c, type);
             return quota == 0
-                    || c.resolvePool().stream().anyMatch(t -> t.type() == type && t.enabled());
+                    || c.getTemplates().stream().anyMatch(t -> t.type() == type && t.enabled());
         } catch (IllegalArgumentException error) {
             return false;
         }
@@ -131,7 +131,7 @@ public final class RiptideCourseEditorStep extends PrepareStep {
                     root + "category-state.title",
                     Map.of(
                             "count",
-                            c.resolvePool().stream()
+                            c.getTemplates().stream()
                                     .filter(t -> t.type() == type && t.enabled())
                                     .count(),
                             "quota",

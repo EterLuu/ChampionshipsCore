@@ -70,6 +70,8 @@ public final class RiptideCoursePlanner {
     }
 
     public static RiptideCoursePlan plan(RiptideRushConfig config, long seed) {
+        if (!config.getRejectedSettings().isEmpty())
+            throw new IllegalArgumentException(config.settingsError());
         var geometry = config.resolveGenerationGeometry();
         var stoppedAllocation = config.stoppedAllocation(seed);
         List<RiptideLevelTemplate> pool = validateInputs(config, geometry, stoppedAllocation);
@@ -77,15 +79,14 @@ public final class RiptideCoursePlanner {
                 Arrays.stream(RiptideLevelType.values())
                         .mapToInt(type -> quota(config, type, stoppedAllocation))
                         .sum();
-        int minimum =
-                config.isAdaptiveLayout() ? config.getMinimumCourseLength() : geometry.totalSteps();
+        int minimum = config.getMinimumCourseLength();
         // At most seven complete searches, including the exact reserved endpoint.
         int increment = Math.max(1, (geometry.totalSteps() - minimum + 5) / 6);
         for (int length = minimum; ; length = Math.min(geometry.totalSteps(), length + increment)) {
             var candidate = geometry.withLength(length);
             // Even an empty course must fit the clock. Avoid thousands of
             // impossible layouts on the server thread for a short timer override.
-            int reserve = config.isAdaptiveLayout() ? config.getTimeReserveSeconds() : 0;
+            int reserve = config.getTimeReserveSeconds();
             if (length / (count + 1D)
                             >= Math.max(config.getMinimumLevelSpacing(), geometry.raftLength() + 5)
                     && estimateTicks(config, candidate, List.of())
@@ -96,13 +97,11 @@ public final class RiptideCoursePlanner {
             if (length == geometry.totalSteps()) break;
         }
         throw new IllegalArgumentException(
-                config.isAdaptiveLayout()
-                        ? MessageConfig.codeText(
-                                "studio.games.RiptideRush.course.adaptive-no-fit",
-                                minimum,
-                                geometry.totalSteps(),
-                                config.getTimer() - config.getTimeReserveSeconds())
-                        : MessageConfig.codeText("studio.games.RiptideRush.course.no-safe-route"));
+                MessageConfig.codeText(
+                        "studio.games.RiptideRush.course.no-fit",
+                        minimum,
+                        geometry.totalSteps(),
+                        config.getTimer() - config.getTimeReserveSeconds()));
     }
 
     /** Checks configuration and pool capacity without attempting a course arrangement. */
@@ -115,7 +114,7 @@ public final class RiptideCoursePlanner {
             RiptideCourseGeometry geometry,
             RiptideStoppedAllocation stoppedAllocation) {
         validateSettings(config, geometry);
-        List<RiptideLevelTemplate> pool = config.resolvePool();
+        List<RiptideLevelTemplate> pool = config.getTemplates();
         for (var template : pool) {
             if (!template.enabled() || template.blueprint() == null) continue;
             var building = template.blueprint();
@@ -197,27 +196,24 @@ public final class RiptideCoursePlanner {
             if (levels.stream().anyMatch(level -> !supportsSpeed(config, geometry, level)))
                 continue;
             int ticks = estimateTicks(config, geometry, levels);
-            int reserve = config.isAdaptiveLayout() ? config.getTimeReserveSeconds() : 0;
+            int reserve = config.getTimeReserveSeconds();
             if (ticks >= (config.getTimer() - reserve) * 20L) {
                 attemptLimit = 640;
                 continue;
             }
             var result = new RiptideCoursePlan(seed, VERSION, ticks, levels, geometry.totalSteps());
-            if (config.isAdaptiveLayout()) {
-                boolean fits =
-                        geometry.occupiedStart(result.levels().getFirst())
-                                        > geometry.halfLength() + 2
-                                && geometry.occupiedEnd(result.levels().getLast())
-                                        < geometry.totalSteps() - geometry.halfLength();
-                for (int i = 1; fits && i < result.levels().size(); i++)
-                    fits =
-                            safeTransition(
-                                    config,
-                                    geometry,
-                                    result.levels().get(i - 1),
-                                    result.levels().get(i));
-                if (!fits) continue;
-            }
+            boolean fits =
+                    geometry.occupiedStart(result.levels().getFirst()) > geometry.halfLength() + 2
+                            && geometry.occupiedEnd(result.levels().getLast())
+                                    < geometry.totalSteps() - geometry.halfLength();
+            for (int i = 1; fits && i < result.levels().size(); i++)
+                fits =
+                        safeTransition(
+                                config,
+                                geometry,
+                                result.levels().get(i - 1),
+                                result.levels().get(i));
+            if (!fits) continue;
             return result;
         }
         return null;
@@ -446,7 +442,7 @@ public final class RiptideCoursePlanner {
                                 random.nextLong());
                 if (!out.isEmpty() && !RiptideWallGroups.distinctPassages(out.getLast(), level, g))
                     continue;
-                if (!out.isEmpty() && c.isAdaptiveLayout() && step < g.totalSteps() * .8) {
+                if (!out.isEmpty() && step < g.totalSteps() * .8) {
                     int band = RiptideDifficulty.stage(step, g.totalSteps());
                     while (!safeTransition(c, g, out.getLast(), level)
                             && RiptideDifficulty.stage(level.step(), g.totalSteps()) == band) {
@@ -455,9 +451,6 @@ public final class RiptideCoursePlanner {
                     if (RiptideDifficulty.stage(level.step(), g.totalSteps()) != band) continue;
                     if (variant.equals("DOUBLE") && !safeMathPair(c, g, t, level.step())) continue;
                 }
-                if (!out.isEmpty()
-                        && step < g.totalSteps() * .8
-                        && !safeTransition(c, g, out.getLast(), level)) continue;
                 out.add(level);
                 uses.merge(t.usageKey(), 1, Integer::sum);
                 if (select(c, g, pool, types, out, uses, random, budget)) return true;
@@ -583,8 +576,7 @@ public final class RiptideCoursePlanner {
             RiptideCoursePlan.Level second) {
         int gap = g.occupiedStart(second) - g.occupiedEnd(first);
         boolean sameGroup = first.wallGroup() != 0 && first.wallGroup() == second.wallGroup();
-        if (c.isAdaptiveLayout()
-                && !sameGroup
+        if (!sameGroup
                 && first.number() != second.number()
                 && (gap < c.getClearanceBlocks()
                         || gap / speedAt(c, g, second.step() + second.extent())

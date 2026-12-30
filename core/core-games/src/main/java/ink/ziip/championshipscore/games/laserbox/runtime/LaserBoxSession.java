@@ -116,7 +116,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         lesson =
                 plugin.getGameManager()
                         .manager(GameModule.LASER_BOX)
-                        .demandIntroduction(slot.getWorld());
+                        .demandIntroduction(slot.getWorld(), config);
     }
 
     public boolean usesLesson(LaserBoxIntroductionSession arena) {
@@ -221,7 +221,6 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     @Override
     protected void onWorldsReady() {
         bindLesson();
-        config.validate();
         geometry =
                 new ReplicatedSpatialLayout<>(
                                 LaserBoxGeometry.from(config),
@@ -240,7 +239,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
 
     private Location spawn(boolean right) {
         if (geometry == null)
-            return config.bind(right ? config.getRightSpawnPoint() : config.getLeftSpawnPoint());
+            return right ? config.getRightSpawnPoint() : config.getLeftSpawnPoint();
         return right ? geometry.rightSpawn() : geometry.leftSpawn();
     }
 
@@ -921,12 +920,9 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
 
     public static PairedCopyVenue venue(LaserBoxConfig config, int index) {
         var spawns =
-                java.util.Arrays.asList(
-                        config.bind(config.getRightSpawnPoint()),
-                        config.bind(config.getLeftSpawnPoint()));
+                java.util.Arrays.asList(config.getRightSpawnPoint(), config.getLeftSpawnPoint());
         var source =
-                new SingleArenaVenue(
-                        spawns, config.bind(config.getSpectatorSpawnPoint()), config::contains);
+                new SingleArenaVenue(spawns, config.getSpectatorSpawnPoint(), config::contains);
         return new PairedCopyVenue(source, config.getCopyGrid(), index);
     }
 }

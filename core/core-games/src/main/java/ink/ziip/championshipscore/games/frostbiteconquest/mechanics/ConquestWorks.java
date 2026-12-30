@@ -1,7 +1,8 @@
 package ink.ziip.championshipscore.games.frostbiteconquest.mechanics;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
-import ink.ziip.championshipscore.games.frostbiteconquest.geometry.HarborLayout;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
+import ink.ziip.championshipscore.games.frostbiteconquest.config.ConquestConfig;
 import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
 
 import org.bukkit.Color;
@@ -12,6 +13,7 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
+import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,95 +22,31 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * Manages reversible planar harbor engineering works for one live match: flush floor-embedded
- * Hardpoint beacons, E-W canal drawbridges (opened at Phase 2), and Icebreaker boarding gangways
- * (opened at Phase 3).
- */
+/** Reversible objective beacons, bridges and boarding gangways for one match. */
 public final class ConquestWorks {
-    public record PlanarSpan(int minX, int maxX, int minZ, int maxZ, int deckY, boolean alongZ) {}
+    private final World world;
+    private final List<BlockBox> bridges, gangways, landings;
+    private final double waterY;
 
-    /** Drawbridges span the whole canal, so each unsigned plan rectangle is mirrored in X only. */
-    public static final List<PlanarSpan> HARBOR_CANAL_BRIDGES = canalBridges();
-
-    /** Boarding gangways exist on both flanks of both ships. */
-    public static final List<PlanarSpan> HARBOR_DECK_GANGWAYS = deckGangways();
-
-    private static List<PlanarSpan> canalBridges() {
-        List<PlanarSpan> out = new ArrayList<>();
-        for (int sign = -1; sign <= 1; sign += 2) {
-            for (HarborLayout.Rect r : HarborLayout.BRIDGES)
-                out.add(span(sign, r, -r.maxB(), r.maxB()));
-        }
-        return List.copyOf(out);
-    }
-
-    private static List<PlanarSpan> deckGangways() {
-        List<PlanarSpan> out = new ArrayList<>();
-        for (int sign = -1; sign <= 1; sign += 2) {
-            for (HarborLayout.Rect r : HarborLayout.GANGWAYS) {
-                out.add(span(sign, r, -r.maxB(), -r.minB()));
-                out.add(span(sign, r, r.minB(), r.maxB()));
-            }
-        }
-        return List.copyOf(out);
-    }
-
-    private static PlanarSpan span(int sign, HarborLayout.Rect r, int minZ, int maxZ) {
-        return new PlanarSpan(
-                sign < 0 ? -r.maxA() : r.minA(),
-                sign < 0 ? -r.minA() : r.maxA(),
-                minZ,
-                maxZ,
-                HarborLayout.STREET_Y,
-                true);
-    }
-
-    /** Whether a column belongs to a movable span or its landing, where nothing may be placed. */
-    public static boolean isEngineeringColumn(int x, int z) {
-        for (List<PlanarSpan> spans : List.of(HARBOR_CANAL_BRIDGES, HARBOR_DECK_GANGWAYS)) {
-            for (PlanarSpan s : spans) {
-                if (x >= s.minX() - 1
-                        && x <= s.maxX() + 1
-                        && z >= s.minZ() - 2
-                        && z <= s.maxZ() + 2) return true;
-            }
+    /** Includes the landings where players may not place spawnfires. */
+    public boolean engineeringColumn(int x, int z) {
+        for (var span : landings) {
+            if (span.containsColumn(x, z)) return true;
         }
         return false;
     }
 
-    private final World world;
-    private final int dx, dz;
-    private final List<PlanarSpan> bridges, gangways;
-
-    public boolean engineeringColumn(int x, int z) {
-        return dualHarbor && isEngineeringColumn(x - dx, z - dz);
+    public double waterY() {
+        return waterY;
     }
 
-    public boolean sameHalf(double a, double b) {
-        return (a < dx) == (b < dx);
+    public boolean blocksSpawnfire(Location location) {
+        return location.getY() < Math.ceil(waterY)
+                || engineeringColumn(location.getBlockX(), location.getBlockZ());
     }
-
-    List<PlanarSpan> translated(List<PlanarSpan> spans) {
-        return spans.stream()
-                .map(
-                        s ->
-                                new PlanarSpan(
-                                        s.minX + dx,
-                                        s.maxX + dx,
-                                        s.minZ + dz,
-                                        s.maxZ + dz,
-                                        s.deckY,
-                                        s.alongZ))
-                .toList();
-    }
-
-    private final boolean dualHarbor;
 
     private final Map<Block, BlockState> bridgeOriginal = new LinkedHashMap<>();
     private final Map<Block, BlockState> gangwayOriginal = new LinkedHashMap<>();
-    private boolean bridgesClosed;
-    private boolean gangwaysClosed;
 
     private record SiteBeacon(Block filter, List<BlockState> original) {
         private void place(Block block, Material material) {
@@ -123,17 +61,20 @@ public final class ConquestWorks {
 
     private final Map<Integer, SiteBeacon> beacons = new HashMap<>();
 
-    public ConquestWorks(Location reference, boolean dualHarbor) {
-        this(reference, dualHarbor, new org.bukkit.util.Vector());
-    }
-
-    public ConquestWorks(Location reference, boolean dualHarbor, org.bukkit.util.Vector offset) {
-        this.world = reference.getWorld();
-        dx = offset.getBlockX();
-        dz = offset.getBlockZ();
-        bridges = translated(HARBOR_CANAL_BRIDGES);
-        gangways = translated(HARBOR_DECK_GANGWAYS);
-        this.dualHarbor = dualHarbor;
+    public ConquestWorks(World world, ConquestConfig config) {
+        this.world = world;
+        bridges = config.getBridges().stream().map(config::resolveRuntimeBox).toList();
+        gangways = config.getGangways().stream().map(config::resolveRuntimeBox).toList();
+        var margin = new Vector(1, 0, 2);
+        landings =
+                java.util.stream.Stream.concat(bridges.stream(), gangways.stream())
+                        .map(
+                                span ->
+                                        new BlockBox(
+                                                span.min().subtract(margin),
+                                                span.max().add(margin)))
+                        .toList();
+        waterY = config.getWaterY();
     }
 
     public void showBeacon(int site, Location objective, ChampionshipTeam owner) {
@@ -186,46 +127,39 @@ public final class ConquestWorks {
     }
 
     public void syncHarborGates(boolean openBridges, boolean openGangways, boolean playEffects) {
-        if (!dualHarbor) return;
-        if (!openBridges && !bridgesClosed) {
-            closeSpans(bridges, bridgeOriginal);
-            bridgesClosed = true;
-        } else if (openBridges && bridgesClosed) {
-            restoreMap(bridgeOriginal);
-            bridgesClosed = false;
-            if (playEffects) {
-                playSpanDropEffects(bridges);
-            }
-        }
-
-        if (!openGangways && !gangwaysClosed) {
-            closeSpans(gangways, gangwayOriginal);
-            gangwaysClosed = true;
-        } else if (openGangways && gangwaysClosed) {
-            restoreMap(gangwayOriginal);
-            gangwaysClosed = false;
-            if (playEffects) {
-                playSpanDropEffects(gangways);
-            }
-        }
+        syncSpans(bridges, bridgeOriginal, openBridges, playEffects);
+        syncSpans(gangways, gangwayOriginal, openGangways, playEffects);
     }
 
-    private void closeSpans(List<PlanarSpan> spans, Map<Block, BlockState> snapshot) {
-        for (PlanarSpan span : spans) {
-            for (int x = span.minX(); x <= span.maxX(); x++) {
-                for (int z = span.minZ(); z <= span.maxZ(); z++) {
-                    boolean edge = z == span.minZ() || z == span.maxZ();
-                    for (int y = span.deckY(); y <= span.deckY() + 3; y++) {
+    private void syncSpans(
+            List<BlockBox> spans,
+            Map<Block, BlockState> snapshot,
+            boolean open,
+            boolean playEffects) {
+        if (open == snapshot.isEmpty()) return;
+        if (open) {
+            restoreMap(snapshot);
+            if (playEffects) playSpanDropEffects(spans);
+            return;
+        }
+        for (var span : spans) {
+            var min = span.min();
+            var max = span.max();
+            int deckY = min.getBlockY();
+            for (int x = min.getBlockX(); x <= max.getBlockX(); x++) {
+                for (int z = min.getBlockZ(); z <= max.getBlockZ(); z++) {
+                    boolean edge = z == min.getBlockZ() || z == max.getBlockZ();
+                    for (int y = deckY; y <= deckY + ConquestConfig.GATE_HEIGHT; y++) {
                         Block b = world.getBlockAt(x, y, z);
                         snapshot.computeIfAbsent(b, Block::getState);
                         if (edge) {
-                            if (y == span.deckY()) {
+                            if (y == deckY) {
                                 b.setType(
                                         ((x + z) & 1) == 0
                                                 ? Material.YELLOW_CONCRETE
                                                 : Material.BLACK_CONCRETE,
                                         false);
-                            } else if (y == span.deckY() + 1) {
+                            } else if (y == deckY + 1) {
                                 b.setType(Material.IRON_BARS, false);
                             } else {
                                 b.setType(Material.BARRIER, false);
@@ -239,14 +173,9 @@ public final class ConquestWorks {
         }
     }
 
-    private void playSpanDropEffects(List<PlanarSpan> spans) {
-        for (PlanarSpan span : spans) {
-            Location mid =
-                    new Location(
-                            world,
-                            (span.minX() + span.maxX()) * 0.5 + 0.5,
-                            span.deckY() + 0.5,
-                            (span.minZ() + span.maxZ()) * 0.5 + 0.5);
+    private void playSpanDropEffects(List<BlockBox> spans) {
+        for (var span : spans) {
+            Location mid = span.min().add(span.size().multiply(.5)).toLocation(world);
             world.playSound(mid, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 1.6f, 0.75f);
             world.playSound(mid, Sound.BLOCK_ANVIL_PLACE, 0.7f, 0.85f);
             new NearbyParticles(mid).emit(Particle.CLOUD, 0.5, 22, 2.6, 0.35, 2.2, 0.03);
@@ -264,7 +193,5 @@ public final class ConquestWorks {
         beacons.clear();
         restoreMap(bridgeOriginal);
         restoreMap(gangwayOriginal);
-        bridgesClosed = false;
-        gangwaysClosed = false;
     }
 }

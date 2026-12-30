@@ -27,7 +27,7 @@ function warehouse() {
 
 test('warehouse dispatch keeps one pickaxe job through start, three dig ticks and finish', () => {
   const ctx = warehouse();
-  const shelf = new Vec3(4, 81, 7);
+  const shelf = new Vec3(5, 81, 7);
   const block = { ...solid(), stateId: 1, diggable: true, digTime: () => 150 };
   const movement = ctx.client;
   movement.getBlock = pos => pos.equals(shelf) ? block : air;

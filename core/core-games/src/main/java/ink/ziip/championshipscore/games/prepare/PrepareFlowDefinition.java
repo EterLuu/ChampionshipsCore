@@ -53,6 +53,8 @@ public abstract class PrepareFlowDefinition {
     /** Full validation for explicit checks and publication. */
     public @NotNull List<String> validate(@NotNull PrepareSession session) {
         List<String> errors = new ArrayList<>();
+        String settingsError = session.getTarget().config().settingsError();
+        if (settingsError != null) errors.add(settingsError);
         for (PrepareStep step : session.getSteps()) {
             if (session.applicable(step) && !session.satisfied(step))
                 errors.add(session.validationLabel(step));

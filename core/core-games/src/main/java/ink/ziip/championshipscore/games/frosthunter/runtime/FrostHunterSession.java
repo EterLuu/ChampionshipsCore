@@ -87,7 +87,6 @@ public final class FrostHunterSession extends MultiTeamMatchSession<FrostHunterC
 
     @Override
     public void prepareArena() {
-        config.validateMap();
         gates = new HuntGates(config);
         try {
             gates.seal();

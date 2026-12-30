@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.frostbiteconquest.model;
 
-import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
 
 import java.util.*;
@@ -65,19 +64,14 @@ public final class ConquestRound {
         }
     };
 
-    public record Timing(int rollout, int seal, int core, int fast, int limit, int overtime) {
+    public record Timing(int rollout, int seal, int core, int fast, int limit) {
         public Timing(GamesConfigSnapshot.FrostbiteConquestRules rules, int seconds) {
             this(
                     rules.rolloutSeconds() * 20,
                     rules.sealSeconds() * 20,
                     rules.coreSeconds() * 20,
                     rules.fastSeconds() * 20,
-                    seconds * 20,
-                    rules.overtimeSeconds() * 20);
-        }
-
-        public Timing(int seal, int core, int fast, int limit, int overtime) {
-            this(200, seal, core, fast, limit, overtime);
+                    seconds * 20);
         }
 
         public int p1Mid() {
@@ -99,11 +93,6 @@ public final class ConquestRound {
             return limit;
         }
     }
-
-    private static final GamesConfigSnapshot.FrostbiteConquestRules DEFAULT_RULES =
-            GamesConfig.defaults().frostbiteConquest().rules();
-    private static final Timing DEFAULTS =
-            new Timing(DEFAULT_RULES, DEFAULT_RULES.roundLimitSeconds());
 
     public enum State {
         ACTIVE,
@@ -170,10 +159,6 @@ public final class ConquestRound {
             return waveRespawnAt;
         }
 
-        public boolean spawnProtected(int now) {
-            return connected && state == State.ACTIVE && now < spawnProtectUntil;
-        }
-
         public boolean heated(int now) {
             return connected
                     && state == State.ACTIVE
@@ -181,10 +166,10 @@ public final class ConquestRound {
         }
 
         public boolean canCapture(int now) {
-            return canAct(now) && now >= spawnProtectUntil;
+            return canAct() && now >= spawnProtectUntil;
         }
 
-        public boolean canAct(int now) {
+        public boolean canAct() {
             return connected && state == State.ACTIVE;
         }
 
@@ -202,8 +187,6 @@ public final class ConquestRound {
             boolean tied,
             int claimingTeam,
             int claimRemainingTicks) {}
-
-    public record Control(int team, int rate) {}
 
     public record Settlement(
             double[] teamObjectivePoints,
@@ -228,16 +211,12 @@ public final class ConquestRound {
     private record HighlightEvent(int tick, int weight) {}
 
     public final Timing timing;
-    public final int boutIndex;
-    public final boolean dualHarborMap;
+    private final int boutIndex;
 
     private final List<List<UUID>> teamMembers;
     private final Map<UUID, Seat> roster = new LinkedHashMap<>();
     private final int[] scores;
     private final int[] starts;
-    private final int[] teamHalf;
-    private final int[] teamSector;
-    private final boolean[] activeHalves = new boolean[2];
     private final boolean dualSitesPerHalf;
     private final boolean bridgesAlwaysOpen;
     private final SiteState[] sites = new SiteState[SITE_COUNT];
@@ -248,26 +227,11 @@ public final class ConquestRound {
 
     private int finishAt = Integer.MAX_VALUE;
 
-    public ConquestRound(List<List<UUID>> teams, List<Integer> teamIds) {
-        this(teams, teamIds, DEFAULTS, 0, true);
-    }
-
-    public ConquestRound(List<List<UUID>> teams, List<Integer> teamIds, Timing timing) {
-        this(teams, teamIds, timing, 0, true);
-    }
-
-    public ConquestRound(
-            List<List<UUID>> teams,
-            List<Integer> teamIds,
-            Timing timing,
-            int boutIndex,
-            boolean dualHarborMap) {
+    public ConquestRound(List<List<UUID>> teams, Timing timing, int boutIndex) {
         this.timing = Objects.requireNonNull(timing);
         this.boutIndex = Math.floorMod(boutIndex, 3);
-        this.dualHarborMap = dualHarborMap;
         int n = teams.size();
         if (n < 2 || n > 16) throw new IllegalArgumentException("2-16 teams required");
-        if (teamIds.size() != n) throw new IllegalArgumentException("teamIds size mismatch");
 
         List<List<UUID>> copiedTeams = new ArrayList<>(n);
         for (int t = 0; t < n; t++) {
@@ -284,99 +248,44 @@ public final class ConquestRound {
         this.teamMembers = List.copyOf(copiedTeams);
         this.scores = new int[n];
         this.starts = new int[n];
-        this.teamHalf = new int[n];
-        this.teamSector = new int[n];
         for (int i = 0; i < SITE_COUNT; i++) sites[i] = new SiteState();
-
-        if (!dualHarborMap) {
-            this.dualSitesPerHalf = n >= 6;
-            this.bridgesAlwaysOpen = true;
-            assignLegacyUnifiedPool(n, teamIds);
-        } else {
-            this.dualSitesPerHalf = n >= 12 || (n >= 6 && n <= 8);
-            this.bridgesAlwaysOpen = (n >= 9 && n <= 11) || n == 5;
-            assignTeams(n);
-        }
-    }
-
-    private void assignLegacyUnifiedPool(int n, List<Integer> teamIds) {
-        activeHalves[0] = true;
-        activeHalves[1] = false;
-        boolean[] used = new boolean[16];
-        for (int i = 0; i < n; i++) {
-            int pad = Math.floorMod(teamIds.get(i) - 1 + boutIndex * 5, 16);
-            while (used[pad]) pad = (pad + 1) % 16;
-            used[pad] = true;
-            starts[i] = pad;
-            teamSector[i] = pad / 4;
-            teamHalf[i] = 0;
-        }
+        dualSitesPerHalf = n >= 12 || (n >= 6 && n <= 8);
+        bridgesAlwaysOpen = (n >= 9 && n <= 11) || n == 5;
+        assignTeams(n);
     }
 
     private void assignTeams(int n) {
         if (n == 16) {
-            activeHalves[0] = true;
-            activeHalves[1] = true;
             int[][] layout = LATIN_16[boutIndex];
-            for (int sector = 0; sector < 4; sector++) {
-                for (int slot = 0; slot < 4; slot++) {
-                    int team = layout[sector][slot];
-                    starts[team] = sector * 4 + slot;
-                    teamSector[team] = sector;
-                    teamHalf[team] = sector / 2;
-                }
-            }
+            for (int sector = 0; sector < 4; sector++)
+                for (int slot = 0; slot < 4; slot++)
+                    starts[layout[sector][slot]] = sector * 4 + slot;
             return;
         }
 
         if (n >= 12) {
-            activeHalves[0] = true;
-            activeHalves[1] = true;
             List<Integer> ordered = latinOrder(n, boutIndex);
-            int[] sectorCounts = new int[4];
-            for (int i = 0; i < n; i++) {
-                int team = ordered.get(i);
-                int sector = BALANCED_SECTOR_ORDER[i % 4];
-                int localPad = sectorCounts[sector]++;
-                starts[team] = sector * 4 + localPad;
-                teamSector[team] = sector;
-                teamHalf[team] = sector / 2;
-            }
+            for (int i = 0; i < n; i++)
+                starts[ordered.get(i)] = BALANCED_SECTOR_ORDER[i % 4] * 4 + i / 4;
             return;
         }
 
-        if (n >= 9) {
-            activeHalves[0] = true;
-            activeHalves[1] = true;
-            List<Integer> order = permutedTeams(n, boutIndex);
-            int westCount = (n + 1) / 2;
-            assignHalfPads(order.subList(0, westCount), 0, true);
-            assignHalfPads(order.subList(westCount, n), 1, true);
-            return;
-        }
-
-        int targetHalf = (boutIndex == 1 && dualHarborMap) ? 1 : 0;
-        activeHalves[targetHalf] = true;
         List<Integer> order = permutedTeams(n, boutIndex);
-        if (n >= 6) {
-            int northCount = (n + 1) / 2;
-            int northSector = targetHalf * 2;
-            int southSector = targetHalf * 2 + 1;
-            for (int i = 0; i < northCount; i++) {
-                int team = order.get(i);
-                starts[team] = northSector * 4 + i;
-                teamSector[team] = northSector;
-                teamHalf[team] = targetHalf;
-            }
-            for (int i = northCount; i < n; i++) {
-                int team = order.get(i);
-                starts[team] = southSector * 4 + (i - northCount);
-                teamSector[team] = southSector;
-                teamHalf[team] = targetHalf;
-            }
-        } else {
-            assignHalfPads(order, targetHalf, n == 5);
+        if (splitField()) {
+            int westCount = (n + 1) / 2;
+            assignHalfPads(order.subList(0, westCount), 0);
+            assignHalfPads(order.subList(westCount, n), 1);
+            return;
         }
+
+        int half = boutIndex == 1 ? 1 : 0;
+        if (n <= 5) {
+            assignHalfPads(order, half);
+            return;
+        }
+        int northCount = (n + 1) / 2;
+        for (int i = 0; i < n; i++)
+            starts[order.get(i)] = half * 8 + (i < northCount ? i : 4 + i - northCount);
     }
 
     private static List<Integer> latinOrder(int n, int bout) {
@@ -391,26 +300,11 @@ public final class ConquestRound {
         return out;
     }
 
-    private void assignHalfPads(List<Integer> halfTeams, int half, boolean splitAcrossCanal) {
-        int northSector = half * 2;
-        int southSector = half * 2 + 1;
-        for (int i = 0; i < halfTeams.size(); i++) {
-            int team = halfTeams.get(i);
-            int sector;
-            int local;
-            if (!splitAcrossCanal || i < 4 && halfTeams.size() <= 4) {
-                sector = northSector;
-                local = i;
-            } else if (halfTeams.size() == 5) {
-                sector = i < 4 ? northSector : southSector;
-                local = i < 4 ? i : 0;
-            } else {
-                sector = (i % 2 == 0) ? northSector : southSector;
-                local = i / 2;
-            }
-            starts[team] = sector * 4 + Math.min(3, local);
-            teamSector[team] = sector;
-            teamHalf[team] = half;
+    private void assignHalfPads(List<Integer> teams, int half) {
+        // With six teams in a half, alternate banks instead of filling the north bank first.
+        for (int i = 0; i < teams.size(); i++) {
+            int pad = teams.size() == 6 ? (i % 2) * 4 + i / 2 : i;
+            starts[teams.get(i)] = half * 8 + pad;
         }
     }
 
@@ -433,13 +327,7 @@ public final class ConquestRound {
     }
 
     public static int siteHalf(int site) {
-        if (site == 12) return 0;
-        if (site == 13) return 1;
-        return site < 6 ? 0 : 1;
-    }
-
-    public int siteRate(int site) {
-        return site >= 12 ? 2 : 1;
+        return site < 12 ? site / 6 : site - 12;
     }
 
     public Seat seat(UUID id) {
@@ -455,19 +343,24 @@ public final class ConquestRound {
     }
 
     public int halfOfTeam(int team) {
-        return teamHalf[team];
+        return starts[team] / 8;
     }
 
     public int sectorOfTeam(int team) {
-        return teamSector[team];
+        return starts[team] / 4;
     }
 
-    public boolean dualHalfActive() {
-        return dualHarborMap && activeHalves[0] && activeHalves[1];
+    public boolean splitField() {
+        return teamCount() > 8;
     }
 
     public boolean halfActive(int half) {
-        return half >= 0 && half < 2 && activeHalves[half];
+        return half >= 0 && half < 2 && (splitField() || halfOfTeam(0) == half);
+    }
+
+    public boolean eligibleForSite(int team, int site, int tick) {
+        if (siteHalf(site) != halfOfTeam(team)) return false;
+        return bridgesOpen(tick) || teamCount() < 6 || site >= 12 || site / 3 == sectorOfTeam(team);
     }
 
     public boolean bridgesOpen(int tick) {
@@ -484,10 +377,6 @@ public final class ConquestRound {
 
     public int highlightWeight(UUID player) {
         return highlightWeights.getOrDefault(player, 0);
-    }
-
-    public boolean overtime() {
-        return false;
     }
 
     public int remaining(int tick) {
@@ -514,62 +403,23 @@ public final class ConquestRound {
         return half * 6 + 3 + Math.floorMod(step + boutIndex, 2);
     }
 
-    private int deckSite(int half) {
-        return dualHarborMap ? 12 + half : 12;
-    }
-
     public boolean open(int point, int tick) {
-        if (point < 0 || point >= SITE_COUNT) return false;
-        if (!dualHarborMap && point == 13) return false;
-        if (tick < timing.rollout() || tick >= timing.limit()) return false;
-
-        if (!dualHarborMap) {
-            return isLegacySiteOpen(point, tick);
-        }
-
-        for (int half = 0; half < 2; half++) {
-            if (!activeHalves[half]) continue;
-            if (isHalfSiteOpen(half, point, tick)) return true;
-        }
-        return false;
-    }
-
-    private boolean isLegacySiteOpen(int point, int tick) {
-        int offset = boutIndex * 2;
-        if (!dualSitesPerHalf) {
-            if (tick < timing.p1Mid()) return point == Math.floorMod(offset, 8);
-            if (tick < timing.seal()) return point == Math.floorMod(offset + 3, 8);
-            if (tick < timing.p2Mid()) return point == 8 + Math.floorMod(boutIndex, 4);
-            if (tick < timing.core()) return point == 8 + Math.floorMod(boutIndex + 2, 4);
-            return point == 12;
-        }
-        if (tick < timing.p1Mid())
-            return point == Math.floorMod(offset, 8) || point == Math.floorMod(offset + 4, 8);
-        if (tick < timing.seal())
-            return point == Math.floorMod(offset + 2, 8) || point == Math.floorMod(offset + 6, 8);
-        if (tick < timing.p2Mid()) return point == 8 || point == 10;
-        if (tick < timing.core()) return point == 9 || point == 11;
-        return point == 12 || point == (tick < timing.p3Mid() ? 8 : 10);
-    }
-
-    private boolean isHalfSiteOpen(int half, int point, int tick) {
+        if (point < 0 || point >= SITE_COUNT || tick < timing.rollout() || tick >= timing.limit())
+            return false;
+        int half = siteHalf(point);
+        if (!halfActive(half)) return false;
+        int deck = 12 + half;
         if (dualSitesPerHalf) {
-            // P1a opens the equidistant central sector courtyard C in both sectors!
             if (tick < timing.p1Mid())
                 return point == northCentral(half) || point == southCentral(half);
-            // P1b rotates 48m to wing A or B inside each sector.
             if (tick < timing.seal())
                 return point == northWing(half, 0) || point == southWing(half, 0);
-            // P2a & P2b pair one bridge-adjacent C site with one opposite-bank wing site (~110m
-            // transfer).
             if (tick < timing.p2Mid())
                 return point == northCentral(half) || point == southWing(half, 1);
             if (tick < timing.core())
                 return point == northWing(half, 1) || point == southCentral(half);
-            // P3a & P3b pair the 2x Icebreaker Deck Core with one rotating onshore site.
-            if (tick < timing.p3Mid())
-                return point == deckSite(half) || point == northCentral(half);
-            return point == deckSite(half) || point == southCentral(half);
+            if (tick < timing.p3Mid()) return point == deck || point == northCentral(half);
+            return point == deck || point == southCentral(half);
         }
 
         // Single-hotspot schedule per active half (2..5 or 9..11 teams).
@@ -578,7 +428,7 @@ public final class ConquestRound {
             return point == (bridgesAlwaysOpen ? southCentral(half) : northWing(half, 0));
         if (tick < timing.p2Mid()) return point == southWing(half, 0);
         if (tick < timing.core()) return point == northWing(half, 1);
-        return point == deckSite(half);
+        return point == deck;
     }
 
     public boolean preview(int point, int tick) {
@@ -622,7 +472,7 @@ public final class ConquestRound {
             }
         }
 
-        int rate = siteRate(point);
+        int rate = point >= 12 ? 2 : 1;
         if (total == 0) {
             state.reset();
             return new SiteStatus(true, -1, rate, false, false, false, -1, 0);
@@ -685,33 +535,6 @@ public final class ConquestRound {
                 Math.max(0, TAKEOVER_TICKS - state.claimTicks));
     }
 
-    public Control capture(int point, int[] counts, int tick) {
-        SiteStatus status = stepSite(point, counts, tick, PRODUCTION_INTERVAL_TICKS);
-        return status.ownerTeam() >= 0
-                ? new Control(status.ownerTeam(), status.rate())
-                : new Control(-1, 0);
-    }
-
-    public SiteStatus siteStatus(int point, int tick) {
-        SiteState s = sites[point];
-        if (!open(point, tick)) return new SiteStatus(false, -1, 0, false, false, false, -1, 0);
-        int rem = s.claimTeam >= 0 ? Math.max(0, TAKEOVER_TICKS - s.claimTicks) : 0;
-        boolean producing = s.ownerTeam >= 0 && s.claimTeam < 0;
-        return new SiteStatus(
-                true,
-                s.ownerTeam,
-                siteRate(point),
-                s.claimTeam >= 0,
-                producing,
-                false,
-                s.claimTeam,
-                rem);
-    }
-
-    public int siteOwner(int point) {
-        return sites[point].ownerTeam;
-    }
-
     public static int nextWaveBoundary(int tick) {
         return (Math.floorDiv(Math.max(0, tick), WAVE_INTERVAL_TICKS) + 1) * WAVE_INTERVAL_TICKS;
     }
@@ -740,7 +563,7 @@ public final class ConquestRound {
 
     public boolean canMeleeEnemy(UUID attacker, int tick) {
         Seat s = seat(attacker);
-        return s != null && s.canAct(tick) && tick >= s.nextMeleeAt;
+        return s != null && s.canAct() && tick >= s.nextMeleeAt;
     }
 
     public void recordEnemyAttack(UUID attacker, int tick) {
@@ -759,7 +582,7 @@ public final class ConquestRound {
 
     public boolean freeze(UUID id, int tick) {
         Seat s = seat(id);
-        if (s == null || !s.canAct(tick) || s.heated(tick)) return false;
+        if (s == null || !s.canAct() || s.heated(tick)) return false;
         s.state = State.FROZEN;
         s.crawlAtTick = tick + SOLID_FREEZE_TICKS;
         s.coldDeadline = tick + HYPOTHERMIA_TICKS;
@@ -800,10 +623,6 @@ public final class ConquestRound {
         return true;
     }
 
-    public void lose(UUID id, int tick) {
-        queueWaveRespawn(id, tick);
-    }
-
     public void forfeit(UUID id) {
         Seat s = seat(id);
         if (s == null) return;
@@ -811,14 +630,6 @@ public final class ConquestRound {
         s.crawlAtTick = 0;
         s.coldDeadline = 0;
         s.waveRespawnAt = 0;
-    }
-
-    public void advance(int tick) {
-        advance(tick, ignored -> {}, ignored -> {}, ignored -> {});
-    }
-
-    public void advance(int tick, Consumer<UUID> onDownedToWave) {
-        advance(tick, ignored -> {}, onDownedToWave, ignored -> {});
     }
 
     public void advance(
@@ -909,16 +720,15 @@ public final class ConquestRound {
         }
 
         for (int half = 0; half < 2; half++) {
-            if (!activeHalves[half]) continue;
+            if (!halfActive(half)) continue;
             List<Integer> halfTeams = new ArrayList<>();
             List<UUID> halfPlayers = new ArrayList<>();
             for (int t = 0; t < n; t++) {
-                if (teamHalf[t] == half) {
+                if (halfOfTeam(t) == half) {
                     halfTeams.add(t);
                     halfPlayers.addAll(teamMembers.get(t));
                 }
             }
-            if (halfTeams.isEmpty()) continue;
 
             int hTeams = halfTeams.size();
             double halfBudget = perTeamBudget * hTeams;
@@ -949,7 +759,7 @@ public final class ConquestRound {
             for (int i = 0; i < slots; i++) curveSum += RANK_CURVE[i];
             double[] slotPoints = new double[hTeams];
             for (int i = 0; i < slots; i++) {
-                slotPoints[i] = curveSum > 0 ? rankPool * (RANK_CURVE[i] / curveSum) : 0.0;
+                slotPoints[i] = rankPool * (RANK_CURVE[i] / curveSum);
             }
 
             List<Integer> sorted =
@@ -963,8 +773,7 @@ public final class ConquestRound {
                 while (end < sorted.size() && scores[sorted.get(end)] == w) end++;
                 if (w > 0) {
                     double avg = 0.0;
-                    for (int k = idx; k < end; k++)
-                        avg += slotPoints[Math.min(k, slotPoints.length - 1)];
+                    for (int k = idx; k < end; k++) avg += slotPoints[k];
                     avg /= (end - idx);
                     for (int k = idx; k < end; k++) teamRank[sorted.get(k)] = avg;
                 }

@@ -3,13 +3,9 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.JointPlaza;
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse.Room;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
 import ink.ziip.championshipscore.games.iamnotarobot.model.JointRigState.Phase;
-import ink.ziip.championshipscore.games.iamnotarobot.model.SliderAssignment;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
@@ -105,11 +101,14 @@ final class RobotSampling {
             Vector position = p.getLocation().toVector().subtract(lane.origin());
             Room room = run.room();
             int z = position.getBlockZ();
-            if (room != Room.JOINT || z < JointPlaza.MIN_Z) lane.joint().tools.remove(p);
-            if (room != Room.WAREHOUSE || z < WarehouseRoom.MIN_Z || z > WarehouseRoom.END_Z)
+            if (room != Room.JOINT || z < area.course.joint().entrance().minBlockZ())
+                lane.joint().tools.remove(p);
+            if (room != Room.WAREHOUSE
+                    || z < area.course.warehouse().area().minBlockZ()
+                    || z > area.course.warehouse().area().maxBlockZ())
                 lane.props().recover(p, RobotProps.Kind.WAREHOUSE_PICK);
             int role = room == Room.WAREHOUSE ? lane.warehouseSlot(id) : slot;
-            if (!room.allows(role, position, true)) {
+            if (!area.course.allows(room, role, position, true)) {
                 area.restoreLane(p);
                 continue;
             }
@@ -128,7 +127,7 @@ final class RobotSampling {
                     }
                 }
                 case SPRINT -> {
-                    if (position.getBlockZ() >= VerificationCourse.FINISH) atFinish++;
+                    if (position.getBlockZ() >= area.course.sprint().finishZ()) atFinish++;
                 }
             }
         }
@@ -166,12 +165,13 @@ final class RobotSampling {
             int slot = lane.slotOf(p.getUniqueId());
             if (slot < 0) continue;
             Vector position = p.getLocation().toVector().subtract(lane.origin());
-            if (room.entered(slot, position, p.getBoundingBox().getMinZ() - lane.origin().getZ())) {
+            if (area.course.entered(
+                    room, slot, position, p.getBoundingBox().getMinZ() - lane.origin().getZ())) {
                 lane.run().enterPuzzleRooms(slot);
                 continue;
             }
             missing.add(p);
-            if (!room.allows(slot, position, false)) area.restoreLane(p);
+            if (!area.course.allows(room, slot, position, false)) area.restoreLane(p);
         }
         if (!missing.isEmpty()) {
             if (tick % 20 < 2) {
@@ -191,7 +191,7 @@ final class RobotSampling {
         }
         Room previous = room.previous();
         for (Player p : present) {
-            if (VerificationCourse.gateOccupied(
+            if (area.course.gateOccupied(
                     previous,
                     p.getBoundingBox()
                             .shift(
@@ -216,7 +216,7 @@ final class RobotSampling {
                                     area.admitted(p)
                                             && area.inWorld(p)
                                             && lane.assignment().track(p.getUniqueId())
-                                                    == station.hall
+                                                    == station.geometry.id()
                                             && station.column(p) >= 0);
             }
             case JOINT -> lane.joint().open();
@@ -271,7 +271,7 @@ final class RobotSampling {
             if (lane.assignment().track(p.getUniqueId()) == null) {
                 var assigned = lane.assignment().claim(p.getUniqueId());
                 lane.sliders().get(assigned.ordinal()).assign(p.getName());
-                var partner = SliderAssignment.partner(assigned);
+                var partner = assigned.partner();
                 UUID partnerId = lane.assignment().owner(partner);
                 if (partnerId != null && area.announcedRooms.get(partnerId) == Room.SLIDER) {
                     Player teammate = Bukkit.getPlayer(partnerId);
@@ -296,7 +296,7 @@ final class RobotSampling {
                             station.color(),
                             hall.name(),
                             RobotSession.text("slider-place-" + RobotSession.key(hall))));
-            var partner = SliderAssignment.partner(hall);
+            var partner = hall.partner();
             String name = lane.sliders().get(partner.ordinal()).ownerName();
             if (name == null)
                 RobotSession.tell(p, "slider-no-partner", hall.name(), partner.name());
@@ -312,7 +312,9 @@ final class RobotSampling {
         if (assigned == null) return;
         int x = position.getBlockX(), y = position.getBlockY(), z = position.getBlockZ();
         boolean done = lane.run().sliderDone(id);
-        if (!done && tick % 20 < 2 && assigned.holdingColumn(x, y, z) < 0)
+        if (!done
+                && tick % 20 < 2
+                && area.course.slider().station(assigned).holdingColumn(x, y, z) < 0)
             CoreMessages.sendActionBar(
                     p,
                     LegacyText.component(
@@ -322,7 +324,7 @@ final class RobotSampling {
                                     RobotSession.text("slider-place-" + RobotSession.key(assigned)),
                                     RobotSession.text(
                                             "slider-line-" + RobotSession.key(assigned)))));
-        var hall = SliderHall.station(x, y, z);
+        var hall = area.course.slider().station(x, y, z);
         if (hall != null)
             lane.sliders()
                     .get(hall.ordinal())
@@ -334,13 +336,12 @@ final class RobotSampling {
             int slot = lane.slots()[i];
             Player player = Bukkit.getPlayer(lane.members().get(i));
             if (player == null || !area.admitted(player) || !area.inWorld(player)) continue;
-            Vector position = player.getLocation().toVector().subtract(lane.entryOrigin());
-            int x = position.getBlockX(), y = position.getBlockY(), z = position.getBlockZ();
-            EntryTrack track = EntryTrack.forSlot(slot);
-            if (!track.contains(x, y, z)) {
+            Vector position = player.getLocation().toVector().subtract(lane.origin());
+            EntryTrack track = area.course.tracks().get(slot);
+            if (!track.area().contains(position)) {
                 area.resetToCheckpoint(player, lane, slot);
             } else if (!lane.run().arrived(slot)) {
-                int reached = track.checkpointAt(x, y, z);
+                int reached = track.checkpointAt(position);
                 if (reached > 0 && lane.run().reachCheckpoint(slot, reached)) {
                     player.playSound(
                             player.getLocation(),
@@ -351,7 +352,7 @@ final class RobotSampling {
                     CoreMessages.sendActionBar(
                             player, LegacyText.component(RobotSession.text("checkpoint")));
                 }
-                if (track.atFinish(x, y, z) && lane.run().arrive(slot, tick)) {
+                if (track.finish().contains(position) && lane.run().arrive(slot, tick)) {
                     if (lane.run().room() != Room.WAREHOUSE)
                         player.playSound(
                                 player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, .2f, 1.25f);

@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Validates v2 maps in memory. Only draft owners may persist the normalized document. */
 public final class TemplateConfigNormalizer {
@@ -86,7 +87,6 @@ public final class TemplateConfigNormalizer {
                     "order-board",
                     "delivery-board",
                     "start-point",
-                    "finish-point",
                     "left-prepare-spot",
                     "right-prepare-spot",
                     "left-chaser-button",
@@ -159,7 +159,10 @@ public final class TemplateConfigNormalizer {
         }
     }
 
+    private static final Pattern ROW_INDEX = Pattern.compile("\\[\\d+\\]");
+
     private Object normalizeValue(String path, Object value) {
+        String keyPath = path.indexOf('[') < 0 ? path : ROW_INDEX.matcher(path).replaceAll("");
         if (value instanceof Number number
                 && (path.equals("player-spawn-yaw") || path.equals("player-spawn-pitch"))) {
             var rounded = LocationConfig.angle(number);
@@ -167,13 +170,13 @@ public final class TemplateConfigNormalizer {
         }
         if (value instanceof Vector
                 || value instanceof ConfiguredLocation
-                || value instanceof String && (locationPath(path) || blockPath(path)))
+                || value instanceof String && (locationPath(keyPath) || blockPath(keyPath)))
             throw new IllegalArgumentException("Expected coordinate mapping at " + path);
         if (value instanceof List<?> list) {
             ArrayList<Object> copy = null;
             for (int i = 0; i < list.size(); i++) {
                 var item = list.get(i);
-                var replacement = normalizeValue(path, item);
+                var replacement = normalizeValue(path + "[" + i + "]", item);
                 if (item == replacement) continue;
                 if (copy == null) copy = new ArrayList<>(list);
                 copy.set(i, replacement);
@@ -184,7 +187,13 @@ public final class TemplateConfigNormalizer {
                 value instanceof ConfigurationSection section ? section.getValues(false) : value;
         if (raw instanceof Map<?, ?> map
                 && (map.containsKey("x") || map.containsKey("y") || map.containsKey("z"))) {
-            var result = coordinates(path, map);
+            Map<String, ?> result;
+            try {
+                result = coordinates(keyPath, map);
+            } catch (IllegalArgumentException failure) {
+                throw new IllegalArgumentException(
+                        "Invalid coordinates at " + path + ": " + failure.getMessage(), failure);
+            }
             if (result.equals(map)
                     && new ArrayList<>(result.keySet()).equals(new ArrayList<>(map.keySet())))
                 return value;

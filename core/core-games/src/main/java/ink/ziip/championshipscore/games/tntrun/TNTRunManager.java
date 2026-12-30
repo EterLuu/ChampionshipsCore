@@ -38,10 +38,10 @@ public class TNTRunManager extends ArenaSlotManager<TNTRunConfig, ArenaSlot<TNTR
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         TNTRunConfig tntRunConfig = new TNTRunConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.TNTRun, tntRunConfig, "")) return false;
+        if (!createTemplateDraft(tntRunConfig)) return false;
 
         ArenaSlot<TNTRunConfig> tntRunArea = createSlot(tntRunConfig);
         areas.put(name, tntRunArea);

@@ -2,33 +2,36 @@ package ink.ziip.championshipscore.games.iamnotarobot.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
+import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.FormalCapacity;
+import ink.ziip.championshipscore.core.game.config.MapSettings;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.CourseReader;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.util.Vector;
 
 @Getter
 public final class RobotConfig extends BaseGameConfig {
+    private static final int MAX_SECONDS = 15 * 60;
     private final String folderName = "games/iamnotarobot/";
     private final String resourceName = "iamnotarobot/map.yml";
 
     @Setter
-    @ConfigOption(path = "replication.count")
+    @ConfigOption(path = "replication.count", nullable = true)
     private int lanes;
 
     public RobotConfig(RuntimePlugin plugin, String name) {
         super(plugin, name);
     }
-
-    public static final int MAP_VERSION = 2;
 
     @Override
     public GameTypeEnum gameType() {
@@ -37,41 +40,63 @@ public final class RobotConfig extends BaseGameConfig {
 
     @Override
     public int getLatestVersion() {
-        return MAP_VERSION;
+        return 2;
+    }
+
+    private VerificationCourse course;
+
+    @Override
+    protected void readSettings(MapSettings settings) {
+        settings.integer("replication.count", 1, VerificationCourse.MAX_LANES);
+        if (settings.has("prepare.pending-lanes"))
+            settings.integer("prepare.pending-lanes", 1, VerificationCourse.MAX_LANES);
+        if (settings.has("timer")) settings.integer("timer", 1, MAX_SECONDS);
+        else if (getTimer() < 1 || getTimer() > MAX_SECONDS) settings.reject("timer");
+        course = CourseReader.read(settings);
+    }
+
+    public ArenaGrid grid() {
+        return lane -> resolveRuntimeVector(course.grid().origin(lane));
+    }
+
+    public Vector laneDelta(int lane) {
+        return resolveRuntimeVector(course.grid().delta(lane));
+    }
+
+    public BlockBox laneBounds(int lane) {
+        return course.bounds().translated(laneDelta(lane));
     }
 
     @Override
     public Vector getAreaPos1() {
-        return VerificationCourse.VENUE_GRID.origin(0);
+        return course == null
+                ? null
+                : Vector.getMinimum(laneBounds(0).min(), laneBounds(lanes - 1).min());
     }
 
     @Override
     public Vector getAreaPos2() {
-        return VerificationCourse.VENUE_GRID
-                .origin(Math.max(0, lanes - 1))
-                .add(VerificationCourse.VENUE_SIZE)
-                .subtract(new Vector(1, 1, 1));
+        return course == null
+                ? null
+                : Vector.getMaximum(laneBounds(0).max(), laneBounds(lanes - 1).max());
     }
 
     @Override
     public Location getSpectatorSpawnPoint() {
-        if (spectatorSpawnPoint != null) return resolveLocation(spectatorSpawnPoint);
-        var world = runtimeWorldName().isBlank() ? null : Bukkit.getWorld(runtimeWorldName());
-        return world == null
-                ? null
-                : VerificationCourse.GRID
-                        .origin(0)
-                        .add(new Vector(9.5, VerificationCourse.HEIGHT, 5.5))
-                        .toLocation(world);
+        return resolveLocation(spectatorSpawnPoint);
+    }
+
+    public Location laneView(int lane, World world) {
+        return spectatorSpawnPoint
+                .toVector()
+                .add(laneDelta(lane))
+                .toLocation(world, spectatorSpawnPoint.yaw(), spectatorSpawnPoint.pitch());
     }
 
     @Override
     public boolean isPrepareReady() {
-        return super.isPrepareReady() && isLaneLayoutReady() && validSettings();
+        return super.isPrepareReady() && isLaneLayoutReady() && course != null;
     }
-
-    @ConfigOption(path = "prepare.master-initializing", nullable = true)
-    private Boolean masterInitializing;
 
     /** Largest layout that may need clearing after an interrupted copy operation. */
     @ConfigOption(path = "prepare.pending-lanes", nullable = true)
@@ -92,7 +117,6 @@ public final class RobotConfig extends BaseGameConfig {
         return markPrepareDirty();
     }
 
-    /** The stamp and preset installer persist this only after the physical layout validates. */
     public void recordLaneLayout(int count) {
         lanes = count;
         pendingLanes = null;
@@ -101,47 +125,6 @@ public final class RobotConfig extends BaseGameConfig {
     @Override
     public boolean markPreparePublished() {
         return pendingLanes == null && super.markPreparePublished();
-    }
-
-    @Override
-    protected void configureDraft() {
-        // Only the creation transaction can explicitly arm a new venue. Missing history is unsafe.
-        masterInitializing = false;
-    }
-
-    /**
-     * Persist the claim before the first block changes. An interrupted stamp must not be mistaken
-     * for a fresh draft after a restart, even if no floors have been built yet.
-     */
-    public boolean beginMasterInitialization() {
-        if (isPrepareWorldBuilt()
-                || !Boolean.FALSE.equals(masterInitializing)
-                || !Boolean.FALSE.equals(configuration.get("prepare.world-built"))
-                || !Boolean.FALSE.equals(configuration.get("prepare.published"))
-                || !Boolean.TRUE.equals(configuration.get("prepare.dirty"))
-                || !Integer.valueOf(0).equals(configuration.get("prepare.revision"))
-                || getPreparePublishedAt() != null) return false;
-        masterInitializing = true;
-        if (markPrepareDirty()) return true;
-        masterInitializing = false;
-        return false;
-    }
-
-    public boolean completeMasterInitialization() {
-        if (!Boolean.TRUE.equals(masterInitializing)) return false;
-        masterInitializing = null;
-        lanes = 1;
-        pendingLanes = 1;
-        return markPrepareWorldBuilt();
-    }
-
-    public static final int MAX_SECONDS = 15 * 60;
-
-    public boolean validSettings() {
-        return lanes >= 1
-                && lanes <= VerificationCourse.MAX_LANES
-                && getTimer() > 0
-                && getTimer() <= MAX_SECONDS;
     }
 
     @ConfigOption(path = "spawns.spectator", nullable = true)
@@ -153,10 +136,11 @@ public final class RobotConfig extends BaseGameConfig {
 
     @Override
     public FormalCapacity formalCapacity(int selectedArenas) {
+        int selected = Math.min(lanes, selectedArenas);
         return new FormalCapacity(
-                Math.min(lanes, selectedArenas),
+                selected,
                 GameTypeEnum.ROBOT_TRACKS,
-                Math.min(lanes, selectedArenas) * GameTypeEnum.ROBOT_TRACKS,
+                selected * GameTypeEnum.ROBOT_TRACKS,
                 "replication.count");
     }
 }

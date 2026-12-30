@@ -1,18 +1,15 @@
 package ink.ziip.championshipscore.games.craftingfeast.mechanics;
 
+import static ink.ziip.championshipscore.games.craftingfeast.FeastTestServer.recipe;
 import static ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes.resourceDrops;
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.games.craftingfeast.FeastTestServer;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Server;
-import org.bukkit.block.BlockType;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.*;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +18,6 @@ import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.function.Supplier;
 
 class FeastVanillaRecipesTest {
     @Test
@@ -248,52 +244,50 @@ class FeastVanillaRecipesTest {
 
     @Test
     void smeltingClayBallsUnlocksBricksOnTheNextRecipePass() throws Exception {
-        validate(
-                Material.CLAY,
-                Material.BRICKS,
-                recipe(ShapedRecipe.class, Material.BRICK, Material.BRICKS),
-                recipe(FurnaceRecipe.class, Material.CLAY_BALL, Material.BRICK));
+        assertTrue(
+                reachable(
+                        Material.CLAY,
+                        Material.BRICKS,
+                        recipe(ShapedRecipe.class, Material.BRICK, Material.BRICKS),
+                        recipe(FurnaceRecipe.class, Material.CLAY_BALL, Material.BRICK)));
     }
 
     @Test
     void quartzFromOreUnlocksDaylightDetector() throws Exception {
-        validate(
-                Material.NETHER_QUARTZ_ORE,
-                Material.DAYLIGHT_DETECTOR,
-                recipe(ShapedRecipe.class, Material.QUARTZ, Material.DAYLIGHT_DETECTOR));
+        assertTrue(
+                reachable(
+                        Material.NETHER_QUARTZ_ORE,
+                        Material.DAYLIGHT_DETECTOR,
+                        recipe(ShapedRecipe.class, Material.QUARTZ, Material.DAYLIGHT_DETECTOR)));
     }
 
     @Test
     void cobbledDeepslateUnlocksPolishedDeepslate() throws Exception {
-        validate(
-                Material.DEEPSLATE,
-                Material.POLISHED_DEEPSLATE,
-                recipe(
-                        ShapedRecipe.class,
-                        Material.COBBLED_DEEPSLATE,
-                        Material.POLISHED_DEEPSLATE));
+        assertTrue(
+                reachable(
+                        Material.DEEPSLATE,
+                        Material.POLISHED_DEEPSLATE,
+                        recipe(
+                                ShapedRecipe.class,
+                                Material.COBBLED_DEEPSLATE,
+                                Material.POLISHED_DEEPSLATE)));
     }
 
     @Test
-    void glassCannotSupplyGlassPanesWithoutSilkTouch() {
-        var error =
-                assertThrows(
-                        IllegalArgumentException.class,
-                        () ->
-                                validate(
-                                        Material.GLASS,
-                                        Material.GLASS_PANE,
-                                        recipe(
-                                                ShapedRecipe.class,
-                                                Material.GLASS,
-                                                Material.GLASS_PANE)));
-        assertEquals("Unreachable vanilla request: glass_pane", error.getMessage());
+    void glassCannotSupplyGlassPanesWithoutSilkTouch() throws Exception {
+        assertFalse(
+                reachable(
+                        Material.GLASS,
+                        Material.GLASS_PANE,
+                        recipe(ShapedRecipe.class, Material.GLASS, Material.GLASS_PANE)));
     }
 
-    private static void validate(Material resource, Material request, Recipe... recipes)
+    private static boolean reachable(Material resource, Material request, Recipe... recipes)
             throws Exception {
-        var config = allocate(CraftingFeastConfig.class);
-        var yaml = new YamlConfiguration();
+        var plugin = allocate(ink.ziip.championshipscore.support.TestPlugin.class);
+        set(plugin, "logger", java.util.logging.Logger.getAnonymousLogger());
+        var config = new CraftingFeastConfig(plugin, "recipes");
+        var yaml = ink.ziip.championshipscore.support.BundledYaml.load("craftingfeast/map.yml");
         yaml.set(
                 "resources." + resource.name(), List.of(java.util.Map.of("x", 0, "y", 64, "z", 0)));
         yaml.set("workstations.CRAFTING_TABLE", List.of(java.util.Map.of("x", 1, "y", 64, "z", 0)));
@@ -302,63 +296,13 @@ class FeastVanillaRecipesTest {
         String id = request.name().toLowerCase(Locale.ROOT);
         yaml.set("requests." + id + ".material", request.name());
         yaml.set("requests." + id + ".points", 10);
-        config.setResources(yaml.getConfigurationSection("resources"));
-        config.setWorkstations(yaml.getConfigurationSection("workstations"));
-        config.setRequests(yaml.getConfigurationSection("requests"));
-
-        var server = field(Bukkit.class, "server");
-        var previousServer = Bukkit.getServer();
-        var blockType = field(Material.class, "blockType");
-        Map<Material, Object> previousTypes = new EnumMap<>(Material.class);
-        try {
-            server.set(
-                    null,
-                    proxy(
-                            Server.class,
-                            (p, method, args) -> {
-                                if (method.getName().equals("recipeIterator"))
-                                    return List.of(recipes).iterator();
-                                throw new AssertionError(
-                                        "Unexpected server access: " + method.getName());
-                            }));
-            // Config parsing checks isBlock and isAir through Paper's registry.
-            Supplier<BlockType> block = () -> proxy(BlockType.class, (p, method, args) -> false);
-            for (Material material : List.of(resource, Material.CRAFTING_TABLE, Material.FURNACE)) {
-                previousTypes.put(material, blockType.get(material));
-                blockType.set(material, block);
-            }
-            FeastVanillaRecipes.validate(config);
-        } finally {
-            server.set(null, previousServer);
-            for (var entry : previousTypes.entrySet())
-                blockType.set(entry.getKey(), entry.getValue());
+        try (var server = new FeastTestServer(recipes)) {
+            server.block(resource);
+            server.block(Material.CRAFTING_TABLE);
+            server.block(Material.FURNACE);
+            server.item(request);
+            config.loadFromConfiguration(yaml);
+            return !config.getRejectedSettings().contains("requests." + id);
         }
-    }
-
-    // Paper validates recipe inputs against the server registry in its constructors.
-    private static Recipe recipe(Class<? extends Recipe> type, Material input, Material output)
-            throws ReflectiveOperationException {
-        var choice = allocate(RecipeChoice.MaterialChoice.class);
-        set(choice, "choices", List.of(input));
-        var recipe = allocate(type);
-        set(recipe, "key", NamespacedKey.minecraft(output.name().toLowerCase(Locale.ROOT)));
-        set(recipe, "output", stack(output));
-        if (recipe instanceof ShapedRecipe) set(recipe, "ingredients", Map.of('X', choice));
-        else set(recipe, "ingredient", choice);
-        return recipe;
-    }
-
-    private static ItemStack stack(Material type) {
-        return new ItemStack() {
-            @Override
-            public Material getType() {
-                return type;
-            }
-
-            @Override
-            public ItemStack clone() {
-                return this;
-            }
-        };
     }
 }

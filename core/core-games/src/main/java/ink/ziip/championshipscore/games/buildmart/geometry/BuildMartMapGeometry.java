@@ -18,7 +18,7 @@ public final class BuildMartMapGeometry {
     @Nullable private final Location spectatorSpawn;
     @Nullable private final BoundingBox hub;
     @Nullable private final Location goldenDisplay;
-    @Nullable private final BuildMartBase baseTemplate;
+    @NotNull private final BuildMartBase baseTemplate;
     @NotNull private final ArenaGrid baseGrid;
     private final int baseCount;
 
@@ -26,7 +26,7 @@ public final class BuildMartMapGeometry {
             @Nullable Location spectatorSpawn,
             @Nullable BoundingBox hub,
             @Nullable Location goldenDisplay,
-            @Nullable BuildMartBase baseTemplate,
+            @NotNull BuildMartBase baseTemplate,
             @NotNull ArenaGrid baseGrid,
             int baseCount) {
         this.spectatorSpawn = spectatorSpawn;
@@ -49,7 +49,7 @@ public final class BuildMartMapGeometry {
     }
 
     public @Nullable BuildMartBase baseForSeat(int seat) {
-        if (baseTemplate == null || seat < 0 || seat >= baseCount) return null;
+        if (seat < 0 || seat >= baseCount) return null;
         return baseTemplate
                 .transform(baseGrid.transform(BuildMartConfig.playableCopyIndex(seat)))
                 .forSeat(seat);

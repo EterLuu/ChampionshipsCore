@@ -277,7 +277,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
                 geometry.centerAt(step)
                         .getWorld()
                         .spawn(
-                                geometry.centerAt(step).add(0, 1.45, 6),
+                                geometry.centerAt(step + 6).add(0, 1.45, 0),
                                 TextDisplay.class,
                                 display -> {
                                     MessageConfig.worldTextStyle(
@@ -436,7 +436,7 @@ final class RiptideIntroductionRun implements AutoCloseable {
         double distance = Double.MAX_VALUE;
         for (int f = -geometry.halfLength(); f <= geometry.halfLength(); f++) {
             for (int x = -geometry.halfWidth(); x <= geometry.halfWidth(); x++) {
-                Location at = geometry.centerAt(step + f).add(x, 0, 0);
+                Location at = geometry.locationAt(step + f, x);
                 if (!at.getBlock().isPassable() || !at.clone().add(0, 1, 0).getBlock().isPassable())
                     continue;
                 if ((colors == null || colors.matches(at, geometry, step))

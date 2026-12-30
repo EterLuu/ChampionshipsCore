@@ -5,17 +5,23 @@ import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.*;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 /** Stable Core log labels and database timestamps. */
 public final class LogText {
     private LogText() {}
 
+    private static final DateTimeFormatter TIMESTAMP =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
+
     public static String currentTimestamp() {
-        LocalDateTime currentTime = LocalDateTime.now();
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
-        return currentTime.format(formatter);
+        return formatTimestamp(Instant.now());
+    }
+
+    public static String formatTimestamp(Instant time) {
+        return TIMESTAMP.format(time.atZone(ZoneId.systemDefault()));
     }
 
     public static String formatGameLog(

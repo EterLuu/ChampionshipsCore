@@ -397,7 +397,6 @@ games:
       concurrent-instances: 1
     rules:
       round-limit-seconds: 300
-      overtime-seconds: 0
       seal-seconds: 100
       core-seconds: 200
       fast-seconds: 200

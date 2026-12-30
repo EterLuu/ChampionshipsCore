@@ -111,11 +111,12 @@ test('Dragon Egg finds an odd gateway and retries after a miss until a server te
 
 test('Frostbite claims one reachable crate with space and releases it for a rescue', () => {
   const ctx = fixture('frostbite-conquest');
+  ctx.origin.x = ctx.position.x = 90;
   ctx.squad = new SquadBlackboard('team');
   ctx.botId = 'helper';
   ctx.legColor = 3;
   ctx.navigate = () => ({ angle: 0 });
-  const crate = (entityId, displayItem, x) => ctx.entities.set(entityId, { entityId, displayItem, type: 'item_display', x, y: 65, z: 0 });
+  const crate = (entityId, displayItem, x) => ctx.entities.set(entityId, { entityId, displayItem, type: 'item_display', x: ctx.origin.x + x, y: 65, z: 0 });
   crate(2, 'beacon', 50);
   crate(3, 'gold_block', 10);
   ctx.hotbar = [{ name: 'stone' }, { name: 'stone' }];
@@ -127,7 +128,7 @@ test('Frostbite claims one reachable crate with space and releases it for a resc
   crate(2, 'beacon', 7);
   ctx.play();
   assert.deepEqual([...ctx.squad.claims.keys()], ['fc:crate:2']);
-  ctx.entities.set(4, { entityId: 4, type: 'player', x: 2, y: 64, z: 0, legColor: 3, helmet: 'ice' });
+  ctx.entities.set(4, { entityId: 4, type: 'player', x: 92, y: 64, z: 0, legColor: 3, helmet: 'ice' });
   ctx.play();
   assert.deepEqual([...ctx.squad.claims.keys()], ['fc:rescue:4']);
 });

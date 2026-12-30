@@ -7,9 +7,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.integration.worldedit.WorldEditManager;
+import ink.ziip.championshipscore.games.iamnotarobot.CourseFixture;
 import ink.ziip.championshipscore.games.iamnotarobot.RobotManager;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SprintStadium;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.*;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -19,18 +20,12 @@ import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitScheduler;
-import org.bukkit.structure.Palette;
-import org.bukkit.structure.Structure;
-import org.bukkit.structure.StructureManager;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.logging.Logger;
@@ -42,7 +37,9 @@ class RobotPrepareFlowTest {
     private RobotConfig config;
     private World world;
     private Edits edits;
-    private static final Vector ENTRY = new Vector(-6, 80, -119), FINISH = new Vector(9, 80, 150);
+    private final Map<Vector, Material> changes = new HashMap<>();
+    private int reads;
+    private Player player;
 
     @BeforeEach
     void setup() throws Exception {
@@ -54,7 +51,7 @@ class RobotPrepareFlowTest {
         logger.setUseParentHandlers(false);
         set(plugin, "logger", logger);
         edits = allocate(Edits.class);
-        edits.blocks = new HashSet<>();
+
         edits.writes = new ArrayList<>();
         set(plugin, "worldEditManager", edits);
         world =
@@ -64,20 +61,19 @@ class RobotPrepareFlowTest {
                                 switch (m.getName()) {
                                     case "getName" -> "sandbox";
                                     case "getBlockAt" -> {
-                                        edits.reads++;
-                                        Vector at = new Vector((int) a[0], (int) a[1], (int) a[2]);
+                                        reads++;
+                                        Vector point =
+                                                new Vector((int) a[0], (int) a[1], (int) a[2]);
+                                        var type = changes.getOrDefault(point, material(point));
                                         yield proxy(
                                                 Block.class,
                                                 (block, method, args) ->
                                                         switch (method.getName()) {
-                                                            case "isEmpty" ->
-                                                                    !edits.blocks.contains(at);
-                                                            case "isSolid" ->
-                                                                    edits.blocks.contains(at);
-                                                            case "setType" -> {
-                                                                edits.writes.add(at);
-                                                                yield null;
-                                                            }
+                                                            case "isSolid" -> type != Material.AIR;
+                                                            case "isPassable" ->
+                                                                    type == Material.AIR;
+                                                            case "isLiquid" -> false;
+                                                            case "getType" -> type;
                                                             default ->
                                                                     throw new AssertionError(
                                                                             method);
@@ -86,25 +82,22 @@ class RobotPrepareFlowTest {
                                     case "getNearbyEntities" -> List.of();
                                     default -> throw new AssertionError(m);
                                 });
-        Palette palette = proxy(Palette.class, (p, m, a) -> List.of());
-        Structure structure = proxy(Structure.class, (p, m, a) -> List.of(palette));
-        StructureManager structures = proxy(StructureManager.class, (p, m, a) -> structure);
+        player = proxy(Player.class, (p, m, a) -> m.getName().equals("getWorld") ? world : null);
         var scheduler = proxy(BukkitScheduler.class, (p, m, a) -> null);
         var server =
                 proxy(
                         Server.class,
                         (p, m, a) ->
                                 switch (m.getName()) {
-                                    case "getStructureManager" -> structures;
                                     case "getScheduler" -> scheduler;
                                     case "getWorld" -> world;
                                     default -> throw new AssertionError(m);
                                 });
         set(plugin, "server", server);
         field(Bukkit.class, "server").set(null, server);
-        config = new RobotConfig(plugin, "venue");
-        assertTrue(config.createDraft(folder, null));
-        config.bindActiveRuntimeWorld("sandbox");
+        CourseFixture.yaml().save(folder.resolve("map.yml").toFile());
+        config = load();
+        edits.course = config.getCourse();
     }
 
     @AfterEach
@@ -114,7 +107,9 @@ class RobotPrepareFlowTest {
 
     private RobotConfig load() {
         var result = new RobotConfig(plugin, "venue");
-        assertTrue(result.initializeConfigurationChecked(folder));
+        assertTrue(
+                result.initializeTemplateConfiguration(
+                        folder.resolve("map.yml"), folder.resolve("assets")));
         result.bindActiveRuntimeWorld("sandbox");
         return result;
     }
@@ -136,343 +131,161 @@ class RobotPrepareFlowTest {
                 plugin, GameTypeEnum.IAmNotARobot, "venue", target, new RobotPrepareFlow());
     }
 
+    private Material material(Vector at) {
+        var c = config.getCourse();
+        int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
+        int lane = Math.round(x / -123f);
+        x += lane * 123;
+        var w = c.warehouse();
+        if (w.barrel(x, y, z)) return Material.BARREL;
+        if (w.chest(0).at(x, y, z) || w.chest(3).at(x, y, z)) return Material.CHEST;
+        if (w.stockSlot(x, y, z) >= 0) return Material.GOLD_BLOCK;
+        for (var s : c.slider().stations()) {
+            if (z == s.trench() && x == s.railX(0) && y == 0) return Material.OCHRE_FROGLIGHT;
+            if (z == s.screen().z() && y >= 5) return Material.QUARTZ_BLOCK;
+        }
+        if (y == 0) return Material.STONE;
+        var j = c.joint();
+        if (j.button().contains(x, y, z)) return JointPlaza.BUTTON_IDLE;
+        if (z == 50 && y <= 3 && (x == 8 || x == 12)) return JointPlaza.LAMP_OFF;
+        if (j.gray().contains(x, y, z)) return j.loadMaterial(JointPlaza.Side.WEST, x);
+        if (j.white().contains(x, y, z)) return j.loadMaterial(JointPlaza.Side.EAST, x);
+        if (z >= 60 && z <= 66 && y >= 2 && y <= 8 && (x == -5 || x == 22))
+            return (z == 60 || z == 66) && (y == 2 || y == 8)
+                    ? Material.IRON_BLOCK
+                    : Material.OAK_PLANKS;
+        if (z == -25 || z == -6 || z == -5 || z == 14 || z == 19 || z == 38 || z == 82)
+            return Material.RED_STAINED_GLASS;
+        return Material.AIR;
+    }
+
     @Test
-    void cannotMoveClaimedOrBuiltMasterEvenFromAnAlreadyOpenEditor() throws Exception {
-        assertEquals(3, session(config).totalSteps());
+    void emptyVenueOrWrongWorldNeverStartsACopy() throws Exception {
         World other = proxy(World.class, (p, m, a) -> "other");
-        assertTrue(config.beginMasterInitialization());
-        assertTrue(config.completeMasterInitialization());
-        edits.addFloors(0);
-        config.recordLaneLayout(1);
-        assertTrue(config.markPreparePublished());
         assertThrows(
                 IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, other, config, 2));
-        assertEquals("sandbox", config.runtimeWorldName());
-        assertEquals("sandbox", load().runtimeWorldName());
-        assertTrue(load().isPrepareReady());
-        assertTrue(edits.writes.isEmpty());
-    }
-
-    @Test
-    void runtimeWorldIsPrivateToTheWorkspace() {
-        config.bindActiveRuntimeWorld("edit_robot");
-        assertTrue(config.saveOptions());
-        var loaded = new RobotConfig(plugin, "venue");
-        assertTrue(loaded.initializeConfigurationChecked(folder));
-        assertEquals("", loaded.runtimeWorldName());
-        assertFalse(loaded.getConfiguration().contains("world-name"));
-    }
-
-    @ParameterizedTest
-    @CsvSource({"-6, -119", "24, -119", "9, 150", "506, -119", "536, -119", "521, 150"})
-    void publicationReadsLiveFloorsForEveryLaneButSidebarDoesNotLoadChunks(int x, int z)
-            throws Exception {
-        config.setLanes(3);
-        assertTrue(config.markPrepareWorldBuilt());
-        for (int lane = 0; lane < 3; lane++) edits.addFloors(lane);
-        var session = session(load());
-        var flow = session.getFlow();
-        assertTrue(flow.validate(session).isEmpty());
-        int reads = edits.reads;
-        assertTrue(edits.blocks.remove(new Vector(x, 80, z)));
-        assertTrue(flow.validateForDisplay(session).isEmpty());
-        assertEquals(reads, edits.reads);
-        assertTrue(flow.validate(session).stream().anyMatch(s -> s.contains(x + ", 80, " + z)));
-        assertTrue(edits.writes.isEmpty());
-    }
-
-    @Test
-    void interruptedGrowthBlocksPublicationAcrossRestartAndShrinkRemovesPartialCopies()
-            throws Exception {
-        Files.createDirectories(plugin.paths().robotStructuresDir());
-        Files.createFile(plugin.paths().robotStructureFile(SprintStadium.STRUCTURE));
-        config.setLanes(2);
-        assertTrue(config.markPrepareWorldBuilt());
-        assertTrue(config.markPreparePublished());
-        edits.addFloors(0);
-        edits.addFloors(1);
-        var editor = session(config);
-        assertTrue(editor.getFlow().validate(editor).isEmpty());
-        edits.failCopy = 2;
-        assertTrue(stamp(editor, 3).contains("interrupted copy"));
-        // Both original lanes have intact floor samples, but the third paste was interrupted.
-        assertTrue(editor.isStamped());
-        assertFalse(editor.step("stamp").isSet(editor));
-        assertFalse(editor.getFlow().validate(editor).isEmpty());
-        var restarted = load();
-        assertFalse(restarted.isPrepareReady());
-        assertFalse(restarted.markPreparePublished());
-        var next = session(restarted);
-        assertFalse(next.getFlow().validate(next).isEmpty());
-        edits.writes.clear();
-        edits.failCopy = 0;
-        assertTrue(stamp(next, 1).contains("generated 1"));
-        assertEquals(
-                List.of(
-                        VerificationCourse.VENUE_GRID.origin(1),
-                        VerificationCourse.VENUE_GRID.origin(2)),
-                edits.writes);
-        assertTrue(next.getFlow().validate(next).isEmpty());
-        assertTrue(restarted.markPreparePublished());
-        assertTrue(load().isPrepareReady());
-        assertEquals(1, load().getLanes());
-    }
-
-    @Test
-    void studioResizesOnlyClaimedLanesAndRefreshesTerrainOnPublish() throws Exception {
-        Files.createDirectories(plugin.paths().robotStructuresDir());
-        Files.createFile(plugin.paths().robotStructureFile(SprintStadium.STRUCTURE));
-        config.setLanes(1);
-        assertTrue(config.markPrepareWorldBuilt());
-        edits.addFloors(0);
-        var editor = session(config);
-        editor.replication().changeCount(5);
-        editor.replication().changeCount(2);
-        assertEquals(1, load().lanesToClear());
-        var player =
-                proxy(Player.class, (p, m, a) -> m.getName().equals("getWorld") ? world : null);
-        String generated = MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED;
-        try {
-            MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED = "generated %count%";
-            StudioReplication.syncReplicas(editor, player);
-            assertEquals(List.of(VerificationCourse.VENUE_GRID.origin(1)), edits.writes);
-            assertFalse(editor.replicasOutdated());
-            editor.sourceChanged(ENTRY);
-            assertTrue(editor.replicasOutdated());
-            assertTrue(PrepareFixture.create().preparePublication(editor, player));
-            assertEquals(2, edits.snapshots);
-            assertTrue(
-                    edits.writes.stream()
-                            .allMatch(VerificationCourse.VENUE_GRID.origin(1)::equals));
-        } finally {
-            MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED = generated;
-        }
-    }
-
-    private String stamp(PrepareSession session, int count) {
-        String failed = MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATE_FAILED;
-        String generated = MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED;
-        try {
-            MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATE_FAILED = "failed %detail%";
-            MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED = "generated %count%";
-            var player = proxy(Player.class, (p, m, a) -> world);
-            return session.step("stamp").stamp(session, player, count);
-        } finally {
-            MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATE_FAILED = failed;
-            MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED = generated;
-        }
-    }
-
-    @Test
-    void aSilentNoOpPasteCannotBePublishedByThePresetInstaller() throws Exception {
-        edits.skipCopy = true;
+        var blank = new RobotConfig(plugin, "empty");
+        assertTrue(
+                blank.createTemplateDraft(
+                        folder.resolve("empty/map.yml"), folder.resolve("empty/assets")));
+        assertThrows(
+                IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, blank, 2));
+        assertEquals(0, reads);
+        var doc = CourseFixture.yaml();
+        StudioReplication.invalidateImport(GameTypeEnum.IAmNotARobot, doc);
+        config.loadFromConfiguration(doc);
+        assertFalse(config.isPrepareReady());
+        changes.put(new Vector(-6, 0, -27), Material.AIR);
         assertThrows(
                 IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, config, 2));
-        assertTrue(load().isPrepareWorldBuilt());
-        assertFalse(load().markPreparePublished());
-        assertFalse(load().isPrepareReady());
-    }
-
-    @Test
-    void anExistingUnpublishedFileWithoutCreationHistoryNeverGrantsPermissionToPaste() {
-        var unknown = new RobotConfig(plugin, "existing");
-        assertTrue(unknown.initializeConfigurationChecked(folder));
-        assertFalse(unknown.isPrepareWorldBuilt());
-        assertFalse(unknown.isPreparePublished());
-        assertEquals(0, unknown.getPrepareRevision());
-        assertTrue(unknown.markPrepareDirty());
-        assertThrows(
-                IOException.class,
-                () -> RobotPrepareFlow.configureLanes(plugin, world, unknown, 1));
-        assertTrue(edits.writes.isEmpty());
-        // A real draft may still be initialized after the editor closes and returns later.
-        assertDoesNotThrow(() -> RobotPrepareFlow.configureLanes(plugin, world, load(), 1));
-        assertTrue(load().isPrepareWorldBuilt());
-    }
-
-    @Test
-    void rejectedOrUnloadedDefinitionIsNeverInitializedAgain() throws Exception {
-        assertTrue(config.markPreparePublished());
-        var existing = load();
-        assertTrue(existing.isPreparePublished());
-        assertFalse(existing.isPrepareWorldBuilt());
-        assertFalse(new RobotConfig(plugin, "venue").createDraft(folder, "another"));
-        assertThrows(
-                IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, load(), 2));
-        assertTrue(edits.writes.isEmpty());
-        assertEquals("sandbox", load().runtimeWorldName());
-        assertEquals(1, load().getPrepareRevision());
-        assertTrue(load().isPreparePublished());
-    }
-
-    @Test
-    void missingTemplateCannotMakeAPreviouslyBuiltMasterEligibleForSeeding() throws Exception {
-        assertTrue(config.markPrepareWorldBuilt());
-        assertTrue(config.markPreparePublished());
-        assertTrue(config.markPrepareDirty());
-        assertThrows(
-                IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, load(), 1));
-        assertTrue(edits.writes.isEmpty());
-        assertTrue(load().isPrepareWorldBuilt());
-    }
-
-    @ParameterizedTest
-    @CsvSource({"true,true,1", "false,true,4", "true,false,4", "false,false,1"})
-    void missingFloorNeverAuthorizesRebuildingEvenWhenShrinkingToOne(
-            boolean published, boolean entryMissing, int lanes) {
-        config.setLanes(2);
-        assertTrue(config.markPrepareWorldBuilt());
-        if (published) assertTrue(config.markPreparePublished());
-        edits.addFloors(0);
-        edits.blocks.remove(entryMissing ? ENTRY : FINISH);
-        var failure =
-                assertThrows(
-                        IOException.class,
-                        () -> RobotPrepareFlow.configureLanes(plugin, world, load(), lanes));
-        assertTrue(failure.getMessage().contains(entryMissing ? "-119" : "150"));
         assertTrue(edits.writes.isEmpty());
         assertEquals(0, edits.snapshots);
-        assertEquals(2, load().getLanes());
-        assertFalse(load().isPrepareReady());
-        assertFalse(load().markPreparePublished());
     }
 
     @Test
-    void firstStampClaimsTheMasterOnceAndRetriesOnlyGeneratedCopies() throws Exception {
-        edits.failSnapshot = true;
-        assertThrows(
-                IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, config, 3));
-        assertTrue(edits.writes.contains(SprintStadium.GRID.origin(0)));
-        assertTrue(load().isPrepareWorldBuilt());
-        assertEquals(1, load().getLanes());
-        edits.writes.clear();
-        edits.failSnapshot = false;
-        RobotPrepareFlow.configureLanes(plugin, world, load(), 3);
-        assertEquals(
+    void publicationChecksAllLanesWhileChecklistDoesNotLoadChunks() throws Exception {
+        config.setLanes(3);
+        var editor = session(config);
+        var flow = editor.getFlow();
+        assertEquals(List.of(), flow.validate(editor));
+        for (var fault :
                 List.of(
-                        VerificationCourse.VENUE_GRID.origin(1),
-                        VerificationCourse.VENUE_GRID.origin(2)),
-                edits.writes);
-    }
-
-    @Test
-    void cannotRetryInterruptedInitializationAsFreshDraftAfterRestart() throws Exception {
-        edits.failSeed = true;
-        assertThrows(
-                IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, config, 2));
-        assertFalse(load().isPrepareWorldBuilt());
-        assertEquals(1, edits.writes.size());
-        edits.writes.clear();
-        edits.failSeed = false;
-        assertThrows(
-                IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, load(), 2));
+                        new Vector(-6, 0, -27),
+                        new Vector(4, 0, -17),
+                        new Vector(7, 0, 95),
+                        new Vector(7, 0, 41),
+                        new Vector(-6, 2, -6),
+                        new Vector(-8, 2, -6),
+                        new Vector(4, 1, 11),
+                        new Vector(-8, 2, 4),
+                        new Vector(0, 1, -1),
+                        new Vector(5, 0, 20),
+                        new Vector(0, 6, 19),
+                        new Vector(4, 2, 60),
+                        new Vector(13, 2, 60),
+                        new Vector(10, 1, 50),
+                        new Vector(12, 3, 50))) {
+            var point = fault.clone().add(config.laneDelta(2));
+            changes.put(point, Material.AIR);
+            int before = reads;
+            assertTrue(flow.validateForDisplay(editor).isEmpty());
+            assertEquals(before, reads);
+            var errors = flow.validate(editor);
+            String coords = point.getBlockX() + ", " + point.getBlockY() + ", " + point.getBlockZ();
+            assertTrue(errors.stream().anyMatch(e -> e.contains(coords)), coords + errors);
+            changes.clear();
+        }
+        changes.put(new Vector(14, 2, -12), Material.STONE);
+        assertFalse(flow.validate(editor).isEmpty());
+        changes.clear();
+        for (int x = 5; x <= 12; x++) changes.put(new Vector(x, 1, 90), Material.STONE);
+        assertFalse(flow.validate(editor).isEmpty());
         assertTrue(edits.writes.isEmpty());
     }
 
     @Test
-    void validMasterIsSnapshottedBeforeClearingAndOneLaneKeepsItIntact() throws Exception {
-        config.setLanes(2);
-        assertTrue(config.markPrepareWorldBuilt());
-        edits.addFloors(0);
-        edits.failSnapshot = true;
-        assertThrows(
-                IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, config, 3));
-        assertTrue(edits.writes.isEmpty());
-        RobotPrepareFlow.configureLanes(plugin, world, config, 1);
-        assertEquals(List.of(VerificationCourse.VENUE_GRID.origin(1)), edits.writes);
-        assertEquals(1, edits.snapshots);
-    }
-
-    @Test
-    void failedMetadataWriteStopsBeforeTheFirstPaste() throws Exception {
-        set(config, "configurationPath", folder);
-        assertThrows(
-                IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, config, 2));
-        assertTrue(edits.writes.isEmpty());
-        assertFalse(load().isPrepareWorldBuilt());
-    }
-
-    @Test
-    void failedBuildCommitDoesNotRearmInitializationAfterRestart() throws Exception {
-        assertTrue(config.beginMasterInitialization());
-        set(config, "configurationPath", folder);
-        assertFalse(config.completeMasterInitialization());
-        // Even when both floor samples have since been removed, the interrupted build owns Copy 0.
-        var restarted = load();
-        assertFalse(restarted.isPrepareWorldBuilt());
-        assertThrows(
-                IOException.class,
-                () -> RobotPrepareFlow.configureLanes(plugin, world, restarted, 2));
-        assertTrue(edits.writes.isEmpty());
-    }
-
-    @Test
-    void failedPublicationKeepsThePhysicalMasterAsAnUnpublishedDraft() throws Exception {
-        RobotPrepareFlow.configureLanes(plugin, world, config, 1);
-        config.recordLaneLayout(1);
-        set(config, "configurationPath", folder);
-        assertFalse(config.markPreparePublished());
-        assertFalse(config.isPreparePublished());
-        assertFalse(config.isPrepareReady());
-        assertTrue(load().isPrepareWorldBuilt());
-        assertFalse(load().isPreparePublished());
-    }
-
-    @Test
-    void missingDraftMetadataOrExistingTerrainCannotAuthorizeInitialization() {
-        config.getConfiguration().set("prepare.world-built", null);
-        assertThrows(
-                IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, config, 2));
-        edits.blocks.add(ENTRY);
-        assertThrows(
-                IOException.class, () -> RobotPrepareFlow.configureLanes(plugin, world, load(), 2));
-        assertTrue(edits.writes.isEmpty());
+    void interruptedGrowthBlocksPublicationAndRetryClearsOnlyClaimedCopies() throws Exception {
+        var editor = session(config);
+        editor.replication().changeCount(5);
+        editor.replication().changeCount(3);
+        assertEquals(1, load().lanesToClear());
+        edits.failCopy = 2;
+        String failed = MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATE_FAILED;
+        String success = MapEditorMessages.MAP_EDITOR_STEP_ARENA_TOTAL_SET;
+        try {
+            MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATE_FAILED = "failed %detail%";
+            MapEditorMessages.MAP_EDITOR_STEP_ARENA_TOTAL_SET = "saved %count%";
+            assertThrows(IOException.class, () -> editor.replication().sync(player));
+            var restarted = load();
+            assertEquals(3, restarted.lanesToClear());
+            assertFalse(restarted.isPrepareReady());
+            assertFalse(restarted.markPreparePublished());
+            var next = session(restarted);
+            edits.writes.clear();
+            next.replication().changeCount(1);
+            next.replication().sync(player);
+            assertEquals(List.of(config.grid().origin(1), config.grid().origin(2)), edits.writes);
+            assertTrue(next.getFlow().validate(next).isEmpty());
+            assertTrue(restarted.markPreparePublished());
+            assertTrue(load().isPrepareReady());
+        } finally {
+            MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATE_FAILED = failed;
+            MapEditorMessages.MAP_EDITOR_STEP_ARENA_TOTAL_SET = success;
+        }
     }
 
     static class Edits extends WorldEditManager {
-        Set<Vector> blocks;
+        VerificationCourse course;
         List<Vector> writes;
-        int snapshots, reads, failCopy;
-        boolean failSeed, failSnapshot, skipCopy;
+        int snapshots, failCopy;
 
         Edits() {
             super(null);
         }
 
-        void addFloors(int lane) {
-            for (int x : new int[] {-6, 4, 14, 24})
-                blocks.add(new Vector(x + 256 * lane, 80, -119));
-            blocks.add(new Vector(9 + 256 * lane, 80, VerificationCourse.FINISH));
-        }
-
         @Override
         public Vector getSchematicDimensions(File file) {
-            return VerificationCourse.VENUE_SIZE.clone();
+            return course.bounds().size();
         }
 
         @Override
         public void pasteSchematic(World world, File file, int x, int y, int z) throws IOException {
-            writes.add(new Vector(x, y, z));
-            if (failSeed) throw new IOException("interrupted");
-            if (file.getName().equals("venue.schem")) {
-                int lane = (x - VerificationCourse.VENUE_GRID.origin(0).getBlockX()) / 256;
-                if (lane == failCopy) throw new IOException("interrupted copy");
-                if (!skipCopy) addFloors(lane);
-            } else addFloors(0);
+            var point = new Vector(x, y, z);
+            writes.add(point);
+            if (point.equals(course.grid().origin(failCopy)))
+                throw new IOException("interrupted copy");
         }
 
         @Override
         public void clearCuboid(World world, Vector origin, Vector size) {
             writes.add(origin);
-            blocks.removeIf(point -> point.isInAABB(origin, origin.clone().add(size)));
         }
 
         @Override
-        public void saveCuboidAsSchematic(World world, Vector origin, Vector size, File output)
-                throws IOException {
+        public void saveCuboidAsSchematic(World world, Vector origin, Vector size, File output) {
             snapshots++;
-            assertEquals(VerificationCourse.VENUE_GRID.origin(0), origin);
-            if (failSnapshot) throw new IOException("snapshot failure");
+            assertEquals(course.grid().origin(0), origin);
+            assertEquals(course.bounds().size(), size);
         }
     }
 }

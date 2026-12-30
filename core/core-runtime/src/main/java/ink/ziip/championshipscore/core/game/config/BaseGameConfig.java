@@ -5,8 +5,10 @@ import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.ConfigOption;
 import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.core.config.GamesConfigSnapshot;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.location.LocationConfig;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.world.template.TemplateConfigNormalizer;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -18,6 +20,7 @@ import lombok.Setter;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
@@ -61,10 +64,39 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         return !isTemplateBacked();
     }
 
+    private List<String> rejectedSettings = List.of();
+
+    protected void readSettings(MapSettings settings) {}
+
+    @Override
+    public void loadFromConfiguration(@NotNull YamlConfiguration document) {
+        super.loadFromConfiguration(document);
+        if (loadingDefaults) return;
+        checkSettings(document);
+        if (!validatingCandidate
+                && (isPreparePublished() || isPrepareWorldBuilt())
+                && !rejectedSettings.isEmpty()) plugin.getLogger().severe(settingsError());
+    }
+
+    private void checkSettings(YamlConfiguration document) {
+        var settings = new MapSettings(document);
+        readSettings(settings);
+        rejectedSettings = settings.rejectedKeys();
+    }
+
+    public final @Nullable String settingsError() {
+        if (rejectedSettings.isEmpty()) return null;
+        return MessageConfig.logText(
+                "logs.games.common.registration.invalid-settings",
+                gameType(),
+                configName,
+                String.join(", ", rejectedSettings));
+    }
+
     @Override
     protected void beforeSaveDocument(YamlConfiguration document) {
-        if (gameType() != null)
-            TemplateConfigNormalizer.normalizeMapYaml(gameType(), document, null);
+        TemplateConfigNormalizer.normalizeMapYaml(gameType(), document, null);
+        checkSettings(document);
     }
 
     @Override
@@ -72,10 +104,9 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         TemplateConfigNormalizer.normalizeMapYaml(gameType(), document, null);
     }
 
-    /** Test-only generic definitions may omit a game identity. */
     public abstract GameTypeEnum gameType();
 
-    // A bundled track can have its own authored duration. Other tracks inherit games.yml.
+    // A map without a timer inherits the duration from games.yml.
     @Override
     protected boolean useBundledDefault(String path) {
         return !path.equals("timer");
@@ -122,7 +153,6 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
             case Dodgebolt -> games.dodgebolt().rules().defaultTimer();
             case DragonEggCarnival -> games.dragonEggCarnival().rules().defaultRoundTimer();
             case SulfurSoccer -> games.sulfurSoccer().rules().regulationSeconds();
-            case null -> 0;
         };
     }
 
@@ -181,8 +211,8 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         return point == null ? null : point.clone().add(new Vector(gridDeltaX, 0, gridDeltaZ));
     }
 
-    public final org.bukkit.util.BoundingBox resolveRuntimeBoundingBox(Vector a, Vector b) {
-        return org.bukkit.util.BoundingBox.of(resolveRuntimeVector(a), resolveRuntimeVector(b));
+    public final BlockBox resolveRuntimeBox(BlockBox box) {
+        return box.translated(new Vector(gridDeltaX, 0, gridDeltaZ));
     }
 
     public Vector getCountdownBlockDisappearancePos1() {
@@ -242,6 +272,21 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         return configurationPath;
     }
 
+    /** Read a fresh editor or rollback candidate without publishing a second diagnostic. */
+    public final void loadTemplateCandidate(Path file, Path assetsDir) throws IOException {
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Missing template document " + file);
+        mapAssetsDir = assetsDir;
+        validatingCandidate = true;
+        try {
+            loadDocument(file, false, null);
+        } catch (InvalidConfigurationException invalid) {
+            throw new IOException("Invalid template document " + file, invalid);
+        } finally {
+            validatingCandidate = false;
+        }
+    }
+
     public final boolean initializeTemplateConfiguration(Path file, Path assetsDir) {
         if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
         var previous = configurationPath;
@@ -260,12 +305,6 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
         configurationPath = file;
         mapAssetsDir = assets;
         restoreRuntimeConfiguration(snapshot);
-    }
-
-    public final boolean createTemplateDraft(
-            Path file, Path assetsDir, @Nullable String worldName) {
-        mapAssetsDir = assetsDir;
-        return initializeDocument(file, true, null) && finishDraft();
     }
 
     protected final String configName;
@@ -425,17 +464,14 @@ public abstract class BaseGameConfig extends BaseConfigurationFile implements Cl
     }
 
     public boolean isPrepareReady() {
-        return isPreparePublished() && !isPrepareDirty();
+        return isPreparePublished() && !isPrepareDirty() && rejectedSettings.isEmpty();
     }
 
     /** Create the complete draft once, before the manager registers any runtime instances. */
-    public final boolean createDraft(Path pluginFolder, @Nullable String worldName) {
-        return !(this instanceof WorldGameConfig)
-                && initializeNewConfiguration(pluginFolder)
-                && finishDraft();
-    }
-
-    private boolean finishDraft() {
+    public final boolean createTemplateDraft(Path file, Path assetsDir) {
+        if (this instanceof WorldGameConfig) return false;
+        mapAssetsDir = assetsDir;
+        if (!initializeDocument(file, true, null)) return false;
         areaName = configName;
         preparePublished = false;
         prepareWorldBuilt = false;

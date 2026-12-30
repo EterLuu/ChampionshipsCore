@@ -278,7 +278,7 @@ final class ConquestPowerUps {
         int baseY = (int) Math.floor(prev.getY());
         for (int dy : new int[] {0, 1, -1}) {
             int y = baseY + dy;
-            if (y < 65) continue;
+            if (y < Math.floor(area.works.waterY())) continue;
             Block floor = w.getBlockAt(bx, y - 1, bz);
             Block feet = w.getBlockAt(bx, y, bz);
             Block head = w.getBlockAt(bx, y + 1, bz);
@@ -309,10 +309,8 @@ final class ConquestPowerUps {
         Block target = loc.getBlock();
         Block below = target.getRelative(0, -1, 0);
         Material belowType = below.getType();
-        boolean engineeringSpan =
-                area.works != null && area.works.engineeringColumn(target.getX(), target.getZ());
         if (!p.isOnGround()
-                || engineeringSpan
+                || area.works.blocksSpawnfire(loc)
                 || !passableAir(target)
                 || !passableAir(target.getRelative(0, 1, 0))
                 || target.getType() == Material.CAMPFIRE
@@ -321,7 +319,6 @@ final class ConquestPowerUps {
                 || belowType == Material.ICE
                 || belowType == Material.PACKED_ICE
                 || belowType == Material.BLUE_ICE
-                || loc.getY() < 66.0
                 || !isOutsideSpawnfireExclusion(loc)) {
             CoreMessages.sendActionBar(
                     p,

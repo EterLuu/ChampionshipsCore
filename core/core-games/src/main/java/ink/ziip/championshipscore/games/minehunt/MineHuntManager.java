@@ -116,7 +116,7 @@ public final class MineHuntManager extends ArenaSlotManager<MineHuntConfig, Mine
         return false;
     }
 
-    protected boolean createAreaDraft(String name, String world) {
+    protected boolean createAreaDraft(String name) {
         return false;
     }
 

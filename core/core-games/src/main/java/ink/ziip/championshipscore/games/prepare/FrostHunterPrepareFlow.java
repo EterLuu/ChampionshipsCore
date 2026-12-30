@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.games.prepare;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
@@ -7,7 +8,6 @@ import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
 import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig.GateList;
-import ink.ziip.championshipscore.games.frosthunter.config.Gate;
 import ink.ziip.championshipscore.games.prepare.step.ListStep;
 import ink.ziip.championshipscore.games.prepare.step.StandAndRunStep;
 import ink.ziip.championshipscore.games.prepare.step.WeSelectionStep;
@@ -99,19 +99,6 @@ public final class FrostHunterPrepareFlow extends SnapshotMapPrepareFlow {
                 new Gates("inner", GateList.CENTER));
     }
 
-    @Override
-    public List<String> validate(PrepareSession session) {
-        var errors = super.validate(session);
-        try {
-            config(session.getTarget()).validateMap();
-        } catch (IllegalArgumentException invalid) {
-            errors.add(
-                    MessageConfig.codeText(
-                            "studio.games.FrostHunter.invalid", invalid.getMessage()));
-        }
-        return errors;
-    }
-
     private static final class Gates extends PrepareStep {
         private final GateList group;
 
@@ -145,7 +132,7 @@ public final class FrostHunterPrepareFlow extends SnapshotMapPrepareFlow {
             return hint("add-gate");
         }
 
-        private List<Gate> gates(PrepareSession session) {
+        private List<BlockBox> gates(PrepareSession session) {
             return config(session.getTarget()).templateGates(group);
         }
 
@@ -154,7 +141,7 @@ public final class FrostHunterPrepareFlow extends SnapshotMapPrepareFlow {
             return gates(session).size();
         }
 
-        private String store(PrepareSession session, List<Gate> gates) {
+        private String store(PrepareSession session, List<BlockBox> gates) {
             config(session.getTarget()).setGates(group, gates);
             session.markDirty();
             return CoreMessages.formatAdminSuccess(
@@ -163,11 +150,11 @@ public final class FrostHunterPrepareFlow extends SnapshotMapPrepareFlow {
 
         private String captureGate(PrepareSession session, Player player, int index) {
             var values = new ArrayList<>(gates(session));
-            Gate gate;
+            BlockBox gate;
             try {
                 var selection =
                         session.getPlugin().getWorldEditManager().getPlayerSelection(player, true);
-                gate = new Gate(selection[0], selection[1]);
+                gate = new BlockBox(selection[0], selection[1]);
             } catch (Exception missing) {
                 return CoreMessages.formatAdminError(
                         MapEditorMessages.MAP_EDITOR_STEP_SELECT_TWO_WORLDEDIT_ENDPOINTS);

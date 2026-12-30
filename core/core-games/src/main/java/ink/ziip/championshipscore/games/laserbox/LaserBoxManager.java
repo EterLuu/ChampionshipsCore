@@ -19,7 +19,6 @@ public final class LaserBoxManager
         extends ArenaSlotManager<LaserBoxConfig, ArenaSlot<LaserBoxConfig>> {
     private final java.util.Map<String, LaserBoxIntroductionSession> lessons =
             new java.util.HashMap<>();
-    private LaserBoxIntroductionSession definitions;
 
     public LaserBoxManager(RuntimePlugin plugin) {
         super(plugin);
@@ -27,8 +26,6 @@ public final class LaserBoxManager
 
     @Override
     public void load() {
-        definitions = new LaserBoxIntroductionSession(plugin);
-        definitions.readDefinitions();
         loadTemplateDefinitions(
                 GameTypeEnum.LaserBox,
                 name -> {
@@ -38,11 +35,12 @@ public final class LaserBoxManager
                 });
     }
 
-    public LaserBoxIntroductionSession demandIntroduction(org.bukkit.World world) {
-        if (definitions == null || world == null) return null;
-        var arena = lessons.computeIfAbsent(world.getName(), name -> definitions.forWorld());
-        arena.bind(world);
-        return arena;
+    public LaserBoxIntroductionSession demandIntroduction(
+            org.bukkit.World world, LaserBoxConfig config) {
+        if (world == null || config.getLesson() == null) return null;
+        return lessons.computeIfAbsent(
+                world.getName(),
+                name -> new LaserBoxIntroductionSession(plugin, world, config.getLesson()));
     }
 
     public void releaseIntroduction(LaserBoxIntroductionSession arena) {
@@ -66,15 +64,13 @@ public final class LaserBoxManager
         super.unload();
         lessons.values().forEach(LaserBoxIntroductionSession::close);
         lessons.clear();
-        definitions = null;
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         LaserBoxConfig config = new LaserBoxConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.LaserBox, config, worldName == null ? "" : worldName))
-            return false;
+        if (!createTemplateDraft(config)) return false;
         createInstances(name, config);
         return true;
     }
@@ -136,11 +132,6 @@ public final class LaserBoxManager
                 if (activeSession() instanceof LaserBoxSession session
                         && session.isIntroductionCombat()) session.teleportLessonParticipants();
                 else super.teleportIntroductionParticipants(spawn);
-            }
-
-            @Override
-            public void validateStartTarget() {
-                getGameConfig().validate();
             }
         };
     }

@@ -1,11 +1,11 @@
 package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import ink.ziip.championshipscore.core.presentation.display.DisplayAudience;
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
-import ink.ziip.championshipscore.games.iamnotarobot.model.*;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderRoom;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderMapIds;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderPuzzle;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderShape;
+import ink.ziip.championshipscore.games.iamnotarobot.model.SliderStationId;
 
 import org.bukkit.*;
 import org.bukkit.block.BlockFace;
@@ -25,7 +25,7 @@ final class SliderScreen {
     private final Plugin plugin;
     private final World world;
     private final Vector origin;
-    private final SliderHall hall;
+    private final SliderRoom.Station station;
     private final String tag;
     private final SliderMaps maps;
     private final SliderAudience audience;
@@ -53,7 +53,7 @@ final class SliderScreen {
             Plugin plugin,
             World world,
             Vector origin,
-            SliderHall hall,
+            SliderRoom.Station station,
             String tag,
             SliderMaps maps,
             SliderMaps.Edition edition,
@@ -63,19 +63,19 @@ final class SliderScreen {
         this.plugin = plugin;
         this.world = world;
         this.origin = origin;
-        this.hall = hall;
+        this.station = station;
         this.tag = tag;
         this.maps = maps;
     }
 
     /** x,y are viewer-local; depth is measured into the room from the backing wall. */
     Location point(double x, double y, double depth) {
-        double left = hall.mapX(0) + (hall.step < 0 ? 1 : 0);
+        double left = station.mapX(0) + (station.step() < 0 ? 1 : 0);
         return new Location(
                 world,
-                origin.getX() + left + hall.step * x,
-                origin.getY() + SliderHall.MAP_TOP + 1 - y,
-                origin.getZ() + hall.wall + (hall.step == 1 ? 1 : 0) + hall.step * depth);
+                origin.getX() + left + station.step() * x,
+                origin.getY() + station.mapY(0) + 1 - y,
+                origin.getZ() + station.planeZ(depth));
     }
 
     boolean ready() {
@@ -120,8 +120,8 @@ final class SliderScreen {
     }
 
     static int columnFirst(int cursor) {
-        return (cursor % SliderHall.MAP_ROWS) * SliderHall.MAP_COLUMNS
-                + cursor / SliderHall.MAP_ROWS;
+        return (cursor % SliderPuzzle.MAP_ROWS) * SliderPuzzle.MAP_COLUMNS
+                + cursor / SliderPuzzle.MAP_ROWS;
     }
 
     private boolean serviceTile(int round) {
@@ -134,9 +134,9 @@ final class SliderScreen {
             if (cursor >= frames.length) return false;
         } else if (applied[tile] != round
                 && (applied[tile] != 0 || Bukkit.getCurrentTick() - born[tile] >= 2)) {
-            frame.setItem(maps.item(hall, round, tile), false);
+            frame.setItem(maps.item(station.id(), round, tile), false);
             applied[tile] = (byte) round;
-            audience.expose(hall, round, tile);
+            audience.expose(station.id(), round, tile);
         }
         cursor++;
         if (cursor % frames.length == 0) {
@@ -152,10 +152,13 @@ final class SliderScreen {
 
     private GlowItemFrame spawnFrame(int tile) {
         var anchor =
-                point(tile % SliderHall.MAP_COLUMNS + .5, tile / SliderHall.MAP_COLUMNS + .5, .5);
+                point(
+                        tile % SliderPuzzle.MAP_COLUMNS + .5,
+                        tile / SliderPuzzle.MAP_COLUMNS + .5,
+                        .5);
         // An unregistered entity has no tracker, world presence or packets.
         var f = world.createEntity(anchor, GlowItemFrame.class);
-        f.setFacingDirection(hall.step == 1 ? BlockFace.SOUTH : BlockFace.NORTH, true);
+        f.setFacingDirection(station.step() == 1 ? BlockFace.SOUTH : BlockFace.NORTH, true);
         f.setVisible(false);
         f.setFixed(true);
         f.setPersistent(false);
@@ -187,7 +190,7 @@ final class SliderScreen {
     }
 
     private Location rectBase(double x, double y, double w, double h, double depth) {
-        return point(x + (hall.step < 0 ? w : 0), y + h, depth);
+        return point(x + (station.step() < 0 ? w : 0), y + h, depth);
     }
 
     private BlockDisplay rect(
@@ -228,7 +231,7 @@ final class SliderScreen {
 
     static List<Panel> panels(SliderPuzzle puzzle) {
         var panels = new ArrayList<Panel>();
-        double y = SliderHall.coreTop(puzzle.row());
+        double y = SliderPuzzle.coreTop(puzzle.row());
         for (var n : puzzle.notches()) {
             layer(panels, n.shape().fill, n.column(), 0, y, .17, Material.BLACK_STAINED_GLASS);
             layer(panels, n.shape().outline, n.column(), 0, y, .19, Material.WHITE_CONCRETE);
@@ -241,8 +244,8 @@ final class SliderScreen {
     }
 
     Location panelBase(Panel panel, double column) {
-        double slideX = SliderHall.coreLeft(panel.moves() ? column : panel.column);
-        double x = hall.viewerLeft(slideX, SliderHall.CORE_SIZE) + panel.x;
+        double slideX = SliderPuzzle.coreLeft(panel.moves() ? column : panel.column);
+        double x = station.viewerLeft(slideX, SliderPuzzle.CORE_SIZE) + panel.x;
         return rectBase(x, panel.y, panel.w, panel.h, panel.depth);
     }
 
@@ -272,20 +275,20 @@ final class SliderScreen {
                 },
                 8,
                 false);
-        handle = rect(handleBase(0), HANDLE_WIDTH, .76, handleMaterial(hall), null);
+        handle = rect(handleBase(0), HANDLE_WIDTH, .76, handleMaterial(station.id()), null);
         fill =
                 rect(
                         fillBase(INITIAL_FILL_WIDTH),
                         INITIAL_FILL_WIDTH,
                         .40,
-                        fillMaterial(hall),
+                        fillMaterial(station.id()),
                         null);
         barLength = 0;
         move(0, 0);
     }
 
     /** The handle repeats the colour of the rail's frame, door post and nameplate. */
-    static Material handleMaterial(SliderHall hall) {
+    static Material handleMaterial(SliderStationId hall) {
         return switch (hall) {
             case A -> Material.BLUE_CONCRETE;
             case B -> Material.ORANGE_CONCRETE;
@@ -295,7 +298,7 @@ final class SliderScreen {
     }
 
     /** Never lime: a full lime bar means that the rail is already completed. */
-    static Material fillMaterial(SliderHall hall) {
+    static Material fillMaterial(SliderStationId hall) {
         return switch (hall) {
             case A -> Material.LIGHT_BLUE_CONCRETE;
             case B -> Material.YELLOW_CONCRETE;
@@ -305,20 +308,21 @@ final class SliderScreen {
     }
 
     private static double handleTravel(double col) {
-        return col * (SliderHall.MAP_COLUMNS - HANDLE_WIDTH) / SliderHall.LAST;
+        return col * (SliderPuzzle.MAP_COLUMNS - HANDLE_WIDTH) / SliderPuzzle.LAST;
     }
 
     Location handleBase(double col) {
         return rectBase(
-                hall.viewerLeft(handleTravel(col), HANDLE_WIDTH),
-                SliderHall.MAP_ROWS + .12,
+                station.viewerLeft(handleTravel(col), HANDLE_WIDTH),
+                SliderPuzzle.MAP_ROWS + .12,
                 HANDLE_WIDTH,
                 .76,
                 .12);
     }
 
     Location fillBase(double length) {
-        return rectBase(hall.viewerLeft(0, length), SliderHall.MAP_ROWS + .30, length, .40, .08);
+        return rectBase(
+                station.viewerLeft(0, length), SliderPuzzle.MAP_ROWS + .30, length, .40, .08);
     }
 
     static double fillLength(double col) {
@@ -328,7 +332,7 @@ final class SliderScreen {
     Transformation fillTransform(double length) {
         var transform = scale(length, .4, .008);
         // BlockDisplay boxes grow in positive world X. Anchor the other edge on westbound rails.
-        if (hall.run < 0) transform.getTranslation().x = (float) (INITIAL_FILL_WIDTH - length);
+        if (station.run() < 0) transform.getTranslation().x = (float) (INITIAL_FILL_WIDTH - length);
         return transform;
     }
 
@@ -355,8 +359,8 @@ final class SliderScreen {
         clearPuzzle();
         fill =
                 rect(
-                        fillBase(SliderHall.MAP_COLUMNS),
-                        SliderHall.MAP_COLUMNS,
+                        fillBase(SliderPuzzle.MAP_COLUMNS),
+                        SliderPuzzle.MAP_COLUMNS,
                         .40,
                         Material.LIME_CONCRETE,
                         null);

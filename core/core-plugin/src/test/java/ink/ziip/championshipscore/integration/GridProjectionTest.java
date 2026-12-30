@@ -4,10 +4,10 @@ import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.games.frosthunter.config.FrostHunterConfig;
-import ink.ziip.championshipscore.games.frosthunter.config.Gate;
 import ink.ziip.championshipscore.games.lasershowdown.config.LaserShowdownConfig;
 import ink.ziip.championshipscore.games.skyisland.config.SkyIslandConfig;
 import ink.ziip.championshipscore.games.tgttos.config.TGTTOSConfig;
@@ -143,7 +143,7 @@ class GridProjectionTest {
         map.setSpectatorSpawnPoint(original);
         map.setBorderCenter(original);
         map.setTeamSpawnPoints(List.of(ConfiguredLocation.read(RAW)));
-        var gate = new Gate(new Vector(1, 60, 2), new Vector(10, 80, 20));
+        var gate = new BlockBox(new Vector(1, 60, 2), new Vector(10, 80, 20));
         for (var group : FrostHunterConfig.GateList.values()) map.setGates(group, List.of(gate));
         var view = (FrostHunterConfig) project(map);
         assertPoint(view.getBorderCenter());
@@ -152,7 +152,8 @@ class GridProjectionTest {
         assertEquals(SHIFTED, view.getTeamSpawnPoints().getFirst().toVector());
         for (var group : FrostHunterConfig.GateList.values()) {
             assertEquals(
-                    List.of(new Gate(view.getAreaPos1(), view.getAreaPos2())), view.gates(group));
+                    List.of(new BlockBox(view.getAreaPos1(), view.getAreaPos2())),
+                    view.gates(group));
             assertEquals(List.of(gate), map.gates(group));
         }
         assertEquals(original.toVector(), map.getBorderCenter().toVector());

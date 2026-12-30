@@ -8,7 +8,6 @@ import ink.ziip.championshipscore.games.prepare.gui.RiptideEditorPage;
 import ink.ziip.championshipscore.games.prepare.step.RiptideCourseEditorStep;
 import ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGenerator;
-import ink.ziip.championshipscore.games.riptiderush.course.RiptideCourseGeometry;
 import ink.ziip.championshipscore.games.riptiderush.course.RiptideCoursePlanner;
 import ink.ziip.championshipscore.games.riptiderush.editor.RiptideCourseTrial;
 import ink.ziip.championshipscore.games.riptiderush.editor.RiptideWorkshop;
@@ -70,18 +69,8 @@ public final class RiptideRushPrepareFlow extends SnapshotMapPrepareFlow {
                     GuiConfig.text(
                             "map-editor.games.RiptideRush.menus.course-editor.items.finish-building.title"));
         RiptideRushConfig config = cfg(session.getTarget());
-        RiptideCourseGeometry geometry;
-        try {
-            geometry = config.resolveGenerationGeometry();
-        } catch (RuntimeException exception) {
-            errors.add(
-                    MessageConfig.codeText(
-                            "studio.games.RiptideRush.course.failure-reason",
-                            GuiConfig.text(
-                                    "map-editor.menus.step-list.games.RiptideRush.validation.geometry.title"),
-                            exception.getMessage()));
-            return errors;
-        }
+        if (!config.getRejectedSettings().isEmpty()) return errors;
+        var geometry = config.resolveGenerationGeometry();
         int levelCount =
                 config.getPassCount()
                         + config.getMathCount()

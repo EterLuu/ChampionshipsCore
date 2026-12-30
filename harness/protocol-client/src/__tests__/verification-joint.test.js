@@ -108,7 +108,7 @@ for (const corrected of [false, true]) {
   test('reacquires the front stairs after a fall with ' + (corrected ? 'a server correction' : 'normal movement'), () => {
     const { client, movement, miner, origin, pos, digs } = rig();
     const target = origin.offset(2, 8, 63);
-    assert.ok(miner.start(target, 'JOINT', origin));
+    assert.ok(miner.start(target, 'JOINT', origin.offset(0, -80, 0)));
     function step() {
       movement.beginDecision();
       miner.tick(pos);

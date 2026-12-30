@@ -2,22 +2,21 @@ package ink.ziip.championshipscore.games.laserbox.config;
 
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.ConfigOption;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
-import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
 import ink.ziip.championshipscore.core.game.arena.ArenaLayoutPlanner;
 import ink.ziip.championshipscore.core.game.arena.RowArenaGrid;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
 import ink.ziip.championshipscore.core.game.config.FormalCapacity;
 import ink.ziip.championshipscore.core.game.config.GameSpawnResolver;
+import ink.ziip.championshipscore.core.game.config.MapSettings;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import lombok.Getter;
 import lombok.Setter;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.World;
 import org.bukkit.util.Vector;
 
 import java.util.List;
@@ -104,6 +103,23 @@ public final class LaserBoxConfig extends BaseGameConfig {
     @ConfigOption(path = "supply-points")
     private List<ConfiguredLocation> supplyPoints = List.of();
 
+    @Setter(lombok.AccessLevel.NONE)
+    private LaserBoxLesson lesson;
+
+    @Override
+    protected void readSettings(MapSettings settings) {
+        if (getTimer() < 1) settings.reject("timer");
+        if (copyCount < 1) settings.reject("replication.count");
+        var bounds = settings.box("bounds");
+        if (!inside(bounds, rightSpawnPoint)) settings.reject("right-spawn-point");
+        if (!inside(bounds, leftSpawnPoint)) settings.reject("left-spawn-point");
+        if (!inside(bounds, spectatorSpawnPoint)) settings.reject("spawns.spectator");
+        if (supplyPoints.isEmpty()) settings.reject("supply-points");
+        for (int i = 0; i < supplyPoints.size(); i++)
+            if (!inside(bounds, supplyPoints.get(i))) settings.reject("supply-points[" + i + "]");
+        lesson = LaserBoxLesson.read(settings);
+    }
+
     public ArenaGrid getCopyGrid() {
         Vector origin =
                 copyLayoutOrigin != null
@@ -135,69 +151,21 @@ public final class LaserBoxConfig extends BaseGameConfig {
         return new Vector(Math.max(64, width + 32), 0, 0);
     }
 
-    public Location bind(Location point) {
-        if (point == null) return null;
-        Location result = point.clone();
-        result.setWorld(Bukkit.getWorld(runtimeWorldName()));
-        return result;
-    }
-
     public List<Location> supplies() {
-        World world = Bukkit.getWorld(runtimeWorldName());
-        return supplyPoints.stream()
-                .map(
-                        raw -> {
-                            Vector point = parseSupplyPoint(raw, runtimeWorldName());
-                            return resolveRuntimeVector(point).toLocation(world);
-                        })
-                .toList();
-    }
-
-    public static Vector parseSupplyPoint(Object raw, String worldName) {
-        ConfiguredLocation point =
-                raw instanceof ConfiguredLocation typed ? typed : ConfiguredLocation.read(raw);
-        if (point == null)
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.LaserBox.validation.missing-supply"));
-        point.acceptWorld(worldName);
-        return new Vector(point.x(), point.y(), point.z());
+        return supplyPoints.stream().map(this::resolveRuntimeLocation).toList();
     }
 
     public boolean contains(Location point) {
-        if (point == null
-                || point.getWorld() == null
-                || !point.getWorld().getName().equals(runtimeWorldName())
-                || areaPos1 == null
-                || areaPos2 == null) return false;
-        return point.toVector()
-                .isInAABB(
-                        Vector.getMinimum(areaPos1, areaPos2),
-                        Vector.getMaximum(areaPos1, areaPos2).add(new Vector(1, 1, 1)));
-    }
-
-    private boolean inside(ConfiguredLocation point) {
         return point != null
-                && (point.world() == null
-                        || runtimeWorldName().isBlank()
-                        || runtimeWorldName().equals(point.world()))
+                && point.getWorld() != null
+                && point.getWorld().getName().equals(runtimeWorldName())
                 && areaPos1 != null
                 && areaPos2 != null
-                && point.toVector()
-                        .isInAABB(
-                                Vector.getMinimum(areaPos1, areaPos2),
-                                Vector.getMaximum(areaPos1, areaPos2).add(new Vector(1, 1, 1)));
+                && BlockBox.between(areaPos1, areaPos2).contains(point.toVector());
     }
 
-    public void validate() {
-        if (getTimer() < 1 || copyCount < 1)
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.LaserBox.validation.invalid-settings"));
-        if (!inside(rightSpawnPoint) || !inside(leftSpawnPoint) || !inside(spectatorSpawnPoint))
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.LaserBox.validation.spawns-outside"));
-        if (supplyPoints.isEmpty() || supplyPoints.stream().anyMatch(p -> !inside(p)))
-            throw new IllegalArgumentException(
-                    MessageConfig.codeText("studio.games.LaserBox.validation.supply-outside"));
+    private static boolean inside(BlockBox bounds, ConfiguredLocation point) {
+        return point != null && (bounds == null || bounds.contains(point.toVector()));
     }
 
     @Override

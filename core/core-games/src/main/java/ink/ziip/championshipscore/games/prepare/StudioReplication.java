@@ -197,9 +197,10 @@ public final class StudioReplication {
             case BuildMartConfig c ->
                     StudioRegion.sized(c.getBaseSourceOrigin(), c.getBaseSchematicSize());
             case CraftingFeastConfig c -> StudioRegion.sized(c.getCopyOrigin(), c.getCopySize());
-            case RobotConfig ignored ->
-                    StudioRegion.sized(
-                            VerificationCourse.VENUE_GRID.origin(0), VerificationCourse.VENUE_SIZE);
+            case RobotConfig c ->
+                    c.getCourse() == null
+                            ? null
+                            : StudioRegion.sized(c.grid().origin(0), c.getCourse().bounds().size());
             default -> StudioRegion.of(config.getAreaPos1(), config.getAreaPos2());
         };
     }
@@ -308,27 +309,12 @@ public final class StudioReplication {
         };
     }
 
-    public static void syncReplicas(PrepareSession session, Player player) throws IOException {
-        var replication = session.replication();
-        if (!replication.generated()) return;
-        var target = session.getTarget();
-        if (!target.canSaveMap() || !session.correctWorld(player))
+    void sync(Player player) throws IOException {
+        if (!generated()) return;
+        if (!session.getTarget().canSaveMap() || !session.correctWorld(player))
             throw new IOException(MessageConfig.codeText("studio.template.failure"));
-        replication.sync(player.getWorld(), player);
-    }
-
-    void syncInEditor(org.bukkit.World world) throws IOException {
-        if (!(session.getTarget() instanceof TemplateEditorTarget target)
-                || !target.owns(world)
-                || !target.canSaveMap()
-                || !generated()
-                || !(config instanceof CraftingFeastConfig
-                        || config instanceof HotyCodyDuskyConfig))
-            throw new IOException("Invalid editor for headless replication");
-        sync(world, null);
-    }
-
-    private void sync(org.bukkit.World world, Player player) throws IOException {
+        var world = player.getWorld();
+        if (config instanceof RobotConfig robot) RobotPrepareFlow.requireSource(robot);
         var region = source();
         if (region == null)
             throw new IOException(MessageConfig.codeText("studio.four-arenas.boundary-missing"));
@@ -370,12 +356,7 @@ public final class StudioReplication {
                 c.setCopyOrigin(region.min());
             }
         }
-        var step = session.step("stamp");
-        String feedback =
-                player == null
-                        ? ((ink.ziip.championshipscore.games.prepare.step.StampStep) step)
-                                .stampInWorld(session, count())
-                        : step.stamp(session, player, count());
+        String feedback = session.step("stamp").stamp(session, player, count());
         if (!session.isStamped()) throw new IOException(feedback);
         clearPending();
         if (!config.markPrepareDirty())
@@ -389,7 +370,9 @@ public final class StudioReplication {
     static void invalidateImport(
             GameTypeEnum game, org.bukkit.configuration.file.YamlConfiguration yaml) {
         if (!supports(game)) return;
-        yaml.set("prepare.world-built", false);
+        boolean robot = game == GameTypeEnum.IAmNotARobot;
+        yaml.set("prepare.world-built", robot);
+        if (robot) yaml.set("prepare.pending-lanes", 1);
         yaml.set(EXTENT, null);
         yaml.set(SOURCE, null);
     }

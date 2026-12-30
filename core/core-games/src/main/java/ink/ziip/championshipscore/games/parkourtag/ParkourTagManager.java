@@ -1,12 +1,9 @@
 package ink.ziip.championshipscore.games.parkourtag;
 
-import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.CCConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.games.parkourtag.config.ParkourTagConfig;
-import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagRotation;
 import ink.ziip.championshipscore.games.parkourtag.runtime.ParkourTagSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -30,10 +27,10 @@ public class ParkourTagManager
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
         ParkourTagConfig parkourTagConfig = new ParkourTagConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.ParkourTag, parkourTagConfig, "")) return false;
+        if (!createTemplateDraft(parkourTagConfig)) return false;
 
         createInstances(name, parkourTagConfig);
         return true;
@@ -50,10 +47,6 @@ public class ParkourTagManager
         config.initializeActiveTemplate(GameTypeEnum.ParkourTag);
         createInstances(name, config);
         return true;
-    }
-
-    public static boolean coversRounds(ChampionshipTeam team, int rounds) {
-        return ParkourTagRotation.covers(team, rounds, CCConfig.PARKOUR_TAG_MAX_CHASER_TIMES);
     }
 
     @Override

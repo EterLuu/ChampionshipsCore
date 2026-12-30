@@ -2,13 +2,10 @@ package ink.ziip.championshipscore.games.craftingfeast;
 
 import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.RuntimePlugin;
-import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlotManager;
 import ink.ziip.championshipscore.core.game.venue.*;
-import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.games.craftingfeast.config.CraftingFeastConfig;
-import ink.ziip.championshipscore.games.craftingfeast.mechanics.FeastVanillaRecipes;
 import ink.ziip.championshipscore.games.craftingfeast.runtime.CraftingFeastSession;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
@@ -34,34 +31,15 @@ public final class CraftingFeastManager
     private void loadDefinition(String name) {
         CraftingFeastConfig config = new CraftingFeastConfig(plugin, name);
         config.initializeActiveTemplate(GameTypeEnum.CraftingFeast);
-        if (config.isPreparePublished()) {
-            try {
-                // isPrepareReady() hides the reason; name any configuration or recipe gap once.
-                config.validate();
-                FeastVanillaRecipes.validate(config);
-            } catch (RuntimeException failure) {
-                plugin.getLogger()
-                        .warning(
-                                LogText.formatModuleLog(
-                                        "CraftingFeast",
-                                        MessageConfig.logText(
-                                                "logs.games.CraftingFeast.map.validation-tag"),
-                                        MessageConfig.logText(
-                                                "logs.games.CraftingFeast.map.start-blocked",
-                                                name,
-                                                failure.getMessage())));
-            }
-        }
         ArenaSlot<CraftingFeastConfig> area = createSlot(config);
         registerMapInstances(name, List.of(area));
     }
 
     @Override
-    protected boolean createAreaDraft(String name, String worldName) {
+    protected boolean createAreaDraft(String name) {
         if (areas.containsKey(name)) return false;
-        String targetWorld = worldName == null ? "" : worldName.trim();
         CraftingFeastConfig config = new CraftingFeastConfig(plugin, name);
-        if (!createTemplateDraft(GameTypeEnum.CraftingFeast, config, targetWorld)) return false;
+        if (!createTemplateDraft(config)) return false;
         ArenaSlot<CraftingFeastConfig> area = createSlot(config);
         registerMapInstances(name, List.of(area));
         return true;
@@ -106,7 +84,6 @@ public final class CraftingFeastManager
                                 hasCapacityOverride()
                                         ? Integer.MAX_VALUE
                                         : getGameConfig().getRestaurants())
-                        || !getGameConfig().isPrepareReady()
                         || players == null
                         || players.size()
                                 != teams.stream().mapToInt(t -> t.getMembers().size()).sum()

@@ -1,6 +1,6 @@
 package ink.ziip.championshipscore.games.buildmart.mechanics;
 
-import ink.ziip.championshipscore.games.buildmart.config.BuildMartConfig;
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
 
@@ -18,7 +18,6 @@ import java.util.UUID;
  * Ground contact, one-tick confirmation and a single mostly vertical impulse, like Ace Race pads.
  */
 public final class BuildMartJumpPads {
-    public static final double TARGET_Y = 180;
     static final double FORWARD_SPEED = .3;
     public static final double FLIGHT_MARGIN = 4;
     private static final double GRAVITY = .08;
@@ -30,10 +29,10 @@ public final class BuildMartJumpPads {
     private final Map<UUID, Contact> contacts = new HashMap<>();
 
     public BuildMartJumpPads(
-            MovementAuthority movement, World world, List<BuildMartConfig.JumpPadZone> zones) {
+            MovementAuthority movement, World world, List<BlockBox> zones, double targetY) {
         this.movement = movement;
         this.world = world;
-        pads = zones.stream().map(Pad::new).toList();
+        pads = zones.stream().map(zone -> new Pad(zone, targetY)).toList();
     }
 
     /** Called exactly once per game tick. A fresh contact is confirmed on the following tick. */
@@ -73,11 +72,7 @@ public final class BuildMartJumpPads {
 
     private Pad padAt(Location location) {
         for (Pad pad : pads) {
-            if (pad.vertical > 0
-                    && location.getX() >= pad.minX
-                    && location.getX() < pad.maxX
-                    && location.getZ() >= pad.minZ
-                    && location.getZ() < pad.maxZ
+            if (pad.zone.containsColumn(location.getX(), location.getZ())
                     && Math.abs(location.getY() - pad.surfaceY) <= .125) return pad;
         }
         return null;
@@ -97,9 +92,9 @@ public final class BuildMartJumpPads {
                 -Math.sin(radians) * FORWARD_SPEED, vertical, Math.cos(radians) * FORWARD_SPEED);
     }
 
-    /** Solve the vanilla airborne gravity/drag trajectory once for each pad, aiming for Y=180. */
-    static double verticalVelocity(double sourceY) {
-        double height = TARGET_Y - sourceY;
+    /** Solve the vanilla airborne gravity/drag trajectory once for each pad. */
+    static double verticalVelocity(double sourceY, double targetY) {
+        double height = targetY - sourceY;
         if (height <= 0) return 0;
         double low = 0, high = 1;
         while (rise(high) < height) high *= 2;
@@ -121,17 +116,13 @@ public final class BuildMartJumpPads {
     }
 
     private static final class Pad {
-        final double minX, maxX, minZ, maxZ, surfaceY, vertical;
+        final BlockBox zone;
+        final double surfaceY, vertical;
 
-        Pad(BuildMartConfig.JumpPadZone zone) {
-            Vector min = Vector.getMinimum(zone.pos1(), zone.pos2());
-            Vector max = Vector.getMaximum(zone.pos1(), zone.pos2());
-            minX = min.getBlockX();
-            maxX = max.getBlockX() + 1;
-            minZ = min.getBlockZ();
-            maxZ = max.getBlockZ() + 1;
-            surfaceY = max.getBlockY() + 1;
-            vertical = verticalVelocity(surfaceY);
+        Pad(BlockBox zone, double targetY) {
+            this.zone = zone;
+            surfaceY = zone.max().getBlockY() + 1;
+            vertical = verticalVelocity(surfaceY, targetY);
         }
     }
 

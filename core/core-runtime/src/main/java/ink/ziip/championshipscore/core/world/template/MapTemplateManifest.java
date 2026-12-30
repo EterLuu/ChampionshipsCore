@@ -1,11 +1,13 @@
 package ink.ziip.championshipscore.core.world.template;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.shared.config.ConfigUpgrade;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.spi.world.*;
 
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -21,15 +23,8 @@ public record MapTemplateManifest(
         long publishedAt,
         int baseRegionX,
         int baseRegionZ,
-        @Nullable Bounds bounds,
+        @Nullable BlockBox bounds,
         TemplateWorldFormat world) {
-
-    public record Bounds(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        public Bounds {
-            if (minX > maxX || minY > maxY || minZ > maxZ)
-                throw new IllegalArgumentException("Inverted bounds");
-        }
-    }
 
     public MapTemplateManifest {
         new MapTemplateId(game, map);
@@ -70,12 +65,14 @@ public record MapTemplateManifest(
         yaml.set("base-region-x", baseRegionX);
         yaml.set("base-region-z", baseRegionZ);
         if (bounds != null) {
-            yaml.set("bounds.min-x", bounds.minX);
-            yaml.set("bounds.min-y", bounds.minY);
-            yaml.set("bounds.min-z", bounds.minZ);
-            yaml.set("bounds.max-x", bounds.maxX);
-            yaml.set("bounds.max-y", bounds.maxY);
-            yaml.set("bounds.max-z", bounds.maxZ);
+            var min = bounds.min();
+            var max = bounds.max();
+            yaml.set("bounds.min-x", min.getBlockX());
+            yaml.set("bounds.min-y", min.getBlockY());
+            yaml.set("bounds.min-z", min.getBlockZ());
+            yaml.set("bounds.max-x", max.getBlockX());
+            yaml.set("bounds.max-y", max.getBlockY());
+            yaml.set("bounds.max-z", max.getBlockZ());
         }
         return yaml;
     }
@@ -86,15 +83,17 @@ public record MapTemplateManifest(
                 2,
                 version -> yaml.set(ConfigUpgrade.VERSION, version));
         var world = TemplateWorldFormat.parse(yaml);
-        Bounds bounds =
+        BlockBox bounds =
                 yaml.isConfigurationSection("bounds")
-                        ? new Bounds(
-                                yaml.getInt("bounds.min-x"),
-                                yaml.getInt("bounds.min-y"),
-                                yaml.getInt("bounds.min-z"),
-                                yaml.getInt("bounds.max-x"),
-                                yaml.getInt("bounds.max-y"),
-                                yaml.getInt("bounds.max-z"))
+                        ? new BlockBox(
+                                new Vector(
+                                        yaml.getInt("bounds.min-x"),
+                                        yaml.getInt("bounds.min-y"),
+                                        yaml.getInt("bounds.min-z")),
+                                new Vector(
+                                        yaml.getInt("bounds.max-x"),
+                                        yaml.getInt("bounds.max-y"),
+                                        yaml.getInt("bounds.max-z")))
                         : null;
         return new MapTemplateManifest(
                 yaml.getInt(ConfigUpgrade.VERSION),

@@ -1,14 +1,13 @@
 package ink.ziip.championshipscore.games.riptiderush.course;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.game.spatial.SpawnScatterUtil;
 
 import org.bukkit.Location;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
-/**
- * Cardinal centre-line geometry derived entirely from start/end points and generator dimensions.
- */
+/** Cardinal centre line for a reserved corridor or a planned course. */
 public final class RiptideCourseGeometry {
     private final Location start;
     private final int stepX;
@@ -28,6 +27,7 @@ public final class RiptideCourseGeometry {
             int floorY,
             int halfWidth,
             int halfLength) {
+        if (!validLength(totalSteps)) throw new IllegalArgumentException("Invalid course length");
         this.start = start.clone();
         this.stepX = stepX;
         this.stepZ = stepZ;
@@ -39,43 +39,29 @@ public final class RiptideCourseGeometry {
         this.halfLength = halfLength;
     }
 
-    public static @NotNull RiptideCourseGeometry resolve(
-            @NotNull Location start, @NotNull Location finish, int raftWidth, int raftLength) {
-        if (!java.util.Objects.equals(start.getWorld(), finish.getWorld()))
-            throw new IllegalArgumentException(
-                    "start and finish must share a world or both be local");
-        if (raftWidth < 3 || raftLength < 3 || raftWidth % 2 == 0 || raftLength % 2 == 0)
-            throw new IllegalArgumentException(
-                    "raft width and length must be odd and at least three");
-        if (start.getBlockY() != finish.getBlockY())
-            throw new IllegalArgumentException("start and finish must be at the same height");
+    public static boolean validLength(Integer length) {
+        return length != null && length >= 16 && length <= 4096;
+    }
 
-        int deltaX = finish.getBlockX() - start.getBlockX();
-        int deltaZ = finish.getBlockZ() - start.getBlockZ();
-        if ((deltaX != 0 && deltaZ != 0) || (deltaX == 0 && deltaZ == 0))
-            throw new IllegalArgumentException("course must follow one axis");
-        int stepX;
-        int stepZ;
-        int totalSteps;
-        if (deltaX != 0) {
-            stepX = deltaX > 0 ? 1 : -1;
-            stepZ = 0;
-            totalSteps = Math.abs(deltaX);
-        } else {
-            stepX = 0;
-            stepZ = deltaZ > 0 ? 1 : -1;
-            totalSteps = Math.abs(deltaZ);
-        }
-        if (totalSteps < 16)
-            throw new IllegalArgumentException("course must be at least sixteen blocks long");
+    public static boolean cardinalYaw(float yaw) {
+        return yaw % 90 == 0;
+    }
+
+    public static boolean validDimension(int blocks) {
+        return blocks >= 3 && blocks % 2 == 1;
+    }
+
+    public static @NotNull RiptideCourseGeometry resolve(
+            @NotNull Location start, int length, int raftWidth, int raftLength) {
+        if (!cardinalYaw(start.getYaw()) || start.getPitch() != 0)
+            throw new IllegalArgumentException("Expected an axis-aligned start-point");
+        if (!validDimension(raftWidth) || !validDimension(raftLength))
+            throw new IllegalArgumentException("Invalid raft dimensions");
+        int direction = Math.floorMod((int) ((start.getYaw() % 360) / 90), 4);
+        int stepX = direction == 1 ? -1 : direction == 3 ? 1 : 0;
+        int stepZ = direction == 0 ? 1 : direction == 2 ? -1 : 0;
         return new RiptideCourseGeometry(
-                start,
-                stepX,
-                stepZ,
-                totalSteps,
-                start.getBlockY() - 1,
-                raftWidth / 2,
-                raftLength / 2);
+                start, stepX, stepZ, length, start.getBlockY() - 1, raftWidth / 2, raftLength / 2);
     }
 
     /** Evenly maps the ordered logical level list to physical points on the centre line. */
@@ -87,16 +73,19 @@ public final class RiptideCourseGeometry {
 
     /** Preserve the map anchor and direction while resolving a round's chosen finish. */
     public RiptideCourseGeometry withLength(int steps) {
-        if (steps < 16 || steps > 4096) throw new IllegalArgumentException("invalid course length");
         return new RiptideCourseGeometry(start, stepX, stepZ, steps, floorY, halfWidth, halfLength);
     }
 
     public @NotNull Location centerAt(int forwardStep) {
+        return locationAt(forwardStep, 0);
+    }
+
+    public @NotNull Location locationAt(int forwardStep, int lateral) {
         return new Location(
                 start.getWorld(),
-                blockX(forwardStep, 0) + 0.5D,
+                blockX(forwardStep, lateral) + 0.5D,
                 floorY + 1D,
-                blockZ(forwardStep, 0) + 0.5D,
+                blockZ(forwardStep, lateral) + 0.5D,
                 start.getYaw(),
                 start.getPitch());
     }
@@ -106,7 +95,7 @@ public final class RiptideCourseGeometry {
         int slot = Math.floorMod(memberIndex, 4);
         int forward = (slot < 2 ? -1 : 1) * Math.min(2, halfLength);
         int lateral = (slot % 2 == 0 ? -1 : 1) * Math.min(2, halfWidth);
-        return centerAt(forward).add(crossX * lateral, 0D, crossZ * lateral);
+        return locationAt(forward, lateral);
     }
 
     /** All stopped decks end one block before their gold entrance. */
@@ -156,16 +145,6 @@ public final class RiptideCourseGeometry {
                 && feet.getZ() - radius < z + 1D - epsilon;
     }
 
-    public boolean containsMovingRaft(
-            @NotNull Location location,
-            int completedSteps,
-            double horizontalPadding,
-            double fallDistance) {
-        if (!containsMovingRaftHorizontally(location, completedSteps, horizontalPadding))
-            return false;
-        return location.getY() >= floorY - fallDistance;
-    }
-
     /**
      * Tests only the moving raft's footprint. Vertical support is deliberately separate because a
      * player may jump above the deck while temporarily outside the footprint.
@@ -184,43 +163,23 @@ public final class RiptideCourseGeometry {
                 && Math.abs(across) <= halfWidth + 0.5D + horizontalPadding;
     }
 
-    public @NotNull Vector areaMinimum(int sideMargin, int verticalDrop) {
-        return areaCorner(sideMargin, floorY - verticalDrop, true);
-    }
-
-    public @NotNull Vector areaMaximum(int sideMargin, int height) {
-        return areaCorner(sideMargin, floorY + height, false);
-    }
-
-    private Vector areaCorner(int margin, int y, boolean minimum) {
-        int first = -halfLength - margin;
-        int last = totalSteps + halfLength + margin;
+    public BlockBox area(int margin, int drop, int height) {
         int lateral = halfWidth + margin;
-        int[] xs = {
-            blockX(first, -lateral),
-            blockX(first, lateral),
-            blockX(last, -lateral),
-            blockX(last, lateral)
-        };
-        int[] zs = {
-            blockZ(first, -lateral),
-            blockZ(first, lateral),
-            blockZ(last, -lateral),
-            blockZ(last, lateral)
-        };
-        return new Vector(minimum ? min(xs) : max(xs), y, minimum ? min(zs) : max(zs));
+        return worldBounds(
+                new BlockBox(
+                        new Vector(-lateral, -drop, -halfLength - margin),
+                        new Vector(lateral, height, totalSteps + halfLength + margin)));
     }
 
-    private static int min(int[] values) {
-        int result = values[0];
-        for (int value : values) result = Math.min(result, value);
-        return result;
+    /** Cardinal rotation keeps opposite corners diagonal in world space. */
+    public BlockBox worldBounds(BlockBox local) {
+        return BlockBox.between(worldBlock(local.min()), worldBlock(local.max()));
     }
 
-    private static int max(int[] values) {
-        int result = values[0];
-        for (int value : values) result = Math.max(result, value);
-        return result;
+    private Vector worldBlock(Vector point) {
+        int forward = point.getBlockZ(), lateral = point.getBlockX();
+        return new Vector(
+                blockX(forward, lateral), floorY + point.getBlockY(), blockZ(forward, lateral));
     }
 
     public int stepX() {
@@ -262,7 +221,11 @@ public final class RiptideCourseGeometry {
     }
 
     public int spawnCapacity() {
-        return seats(raftWidth()) * seats(raftLength());
+        return spawnCapacity(raftWidth(), raftLength());
+    }
+
+    public static int spawnCapacity(int width, int length) {
+        return validDimension(width) && validDimension(length) ? seats(width) * seats(length) : 0;
     }
 
     public Location deckSpawn(int index) {

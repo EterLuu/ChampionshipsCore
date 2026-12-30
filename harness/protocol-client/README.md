@@ -1,6 +1,6 @@
 # Championships 协议客户端（Harness）
 
-`harness/protocol-client` 是一套独立的 Node 24 协议客户端，底层使用 `@wp2508/minecraft-protocol`（支持 Minecraft 26.3），不依赖也不会打包进任何 Bukkit 插件。它同时承担两项任务：在隔离环境跑自动化回归和压测，以及在正式赛主机 `bot` 上运行纯 Bot 队伍的守护进程。
+`harness/protocol-client` 是一套独立的 Node 24 协议客户端，底层使用 `@wp2508/minecraft-protocol`（支持 Minecraft 26.3），不依赖也不会打包进任何 Bukkit 插件。它同时承担两项任务：在隔离环境跑自动化回归和压测，以及在正式赛 Bot 主机上运行纯 Bot 队伍的守护进程。
 
 所有命令都在 `harness/protocol-client` 目录执行，密钥和密码一律通过环境变量注入。动手前先按目标场景选对入口：
 
@@ -77,7 +77,8 @@ npm run connect
 
 - **冰霜猎手（`frosthunter`）**：和平期在出生点附近走动；拿到弓和冰镐后按侧栏「追猎目标」认队，沿指南针寻路，近身先救冰壳队友再补刀，冻结和出局期间停手。编号对 16 取余为 14 的 Bot 每轮尝试一次误射，余数为 15 的 Bot 在墙内等缩圈越过自己留在圈外。
 - **霜冻纷争（`frostbite-conquest`）**：按已加载据点标签寻路争夺，每 4 人分出 1 人去找发光补给箱，按队服识别冰冻队友近身普攻救援或使用道具，分别记录 `supply-run`、`team-rescue` 和 `team-item`。
-- **人机验证（`iamnotarobot`）**：在允许改块的窗口内领到工地刻刀后，按白块形状挖掉对应灰块；地面够不到的位置会沿叉车正面楼梯上车顶开挖。
+- **霜冻纷争（`frostbite-conquest`）**：把 `CC_CONQUEST_MAP` 指向本场已发布修订的只读 `map.yml`，客户端据此选择巡逻据点、避开桥面及登船坡道。未配置时在出生点附近探索，不自动放置重生篝火。
+- **人机验证（`iamnotarobot`）**：把 `CC_ROBOT_MAP` 指向本场已发布修订的只读 `map.yml`。每个进程启动时读取一次，切换地图后请重启客户端。未设置时客户端不执行自动闯关。领到工地刻刀后，客户端按白块形状挖掉对应灰块，地面够不到时会沿叉车正面楼梯上车顶。
 - **烫手鳕鱼（`hotycodydusky`）**：按快捷栏第 5 格判断是否持鱼。逃跑时在远离最近持鱼者的可达落脚点间穿梭，顺路捡两格空位道具；持鱼后持续追击同一目标，视情况放技能或打替身，记录 `fish-pickup`、`fish-pass`、`fish-hit-decoy`、`fish-tool-*` 和 `fish-cast-*`。
 - **空岛乱斗（`skywars`）与空岛纷争（`skyblockle`）**：共用资源收集与战斗动作，原生验收时分别核对连续缩圈、分段缩圈和乐魂机制。
 
@@ -201,24 +202,24 @@ npm run observer -- /tmp/SuiteObserver.jar
 
 - 准备 `world` 大厅、本地宾果飞速的 `bingo` 世界和默认旁观菜单。
 - 满编套件需要 8 个斗战方框、跑酷追击和激光方盒副本，16 条人机验证赛道、16 间合成盛宴餐厅和 16 个匹配赛建基地。
-- TNT飞跃、去到另一边、斗战方框的正式轮换各至少配置 3 轮（沙盒常用三轮 `trial`、`trial_1 / trial_2 / trial_3` 和三轮 `test_court`）。
-- 涉及远端宾果飞速和日常速通猎人时，接入代理和隔离 `worker`（建议把隔离服 `hunter-freeze-seconds` 调到 `5`），并打开两端测试开关与日常队列。
+- TNT飞跃、去到另一边、斗战方框的正式轮换各至少配置 3 轮。
+- 涉及远端宾果飞速和日常速通猎人时，接入代理和隔离世界服（建议把隔离服 `hunter-freeze-seconds` 调到 `5`），并打开两端测试开关与日常队列。
 
-在调用环境里注入 `CC_TEST_PASSWORD`、`CC_TEST_CORE_RCON_PASSWORD` 和 `CC_CORE_HMAC_SECRET`（与隔离 Core 的 `leaderboard-sync.hmac-secret` 一致，用 `cc-test-lease-v1` 派生租约密钥，服务器名固定 `cc-core`，不要写进命令行）。按需用 `CC_TEST_HOST`、`CC_TEST_PORT`、`CC_TEST_CORE_RCON_HOST`、`CC_TEST_CORE_RCON_PORT` 指定地址。
+在调用环境里注入 `CC_TEST_PASSWORD`、`CC_TEST_CORE_RCON_PASSWORD` 和 `CC_CORE_HMAC_SECRET`（与隔离 Core 的 `leaderboard-sync.hmac-secret` 一致，用 `cc-test-lease-v1` 派生租约密钥，租约协议的服务器 ID 固定为 `cc-core`，不要写进命令行）。按需用 `CC_TEST_HOST`、`CC_TEST_PORT`、`CC_TEST_CORE_RCON_HOST`、`CC_TEST_CORE_RCON_PORT` 指定地址。
 
 ### 套件命令与参数
 
-在 `harness/protocol-client` 下执行。如果拿不到本地数据库文件，省掉 `--sqlite-db` 即可：
+在 `harness/protocol-client` 下执行。先按下方 `--maps` 的说明准备本地地图清单。将 `TEST_SERVER` 设置为隔离服的根目录。没有本地数据库文件时可省略 `--sqlite-db`。
 
 ```bash
-npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127.0.0.1 --rcon-port=35575 --report-dir="$(mktemp -d /tmp/cc-spec.XXXXXXXX)" --sqlite-db=./sandbox/core/plugins/ChampionshipsCore/state/championships.db
+npm run suite -- --suite=spectator --maps=./maps.json --host=127.0.0.1 --port=35565 --rcon-host=127.0.0.1 --rcon-port=35575 --report-dir="$(mktemp -d /tmp/cc-spec.XXXXXXXX)" --sqlite-db="$TEST_SERVER/plugins/ChampionshipsCore/state/championships.db"
 ```
 
 | 快捷命令 | 覆盖内容 |
 | --- | --- |
 | `npm run suite:four-teams` | 4 队 16 人投票、3 轮双场、全部多队游戏、三项前二决赛与 16 人日常速通猎人 |
 | `npm run suite:eight-teams` | 8 队 32 人投票、7 轮四场、8 赛道与 8 餐厅、故障抽查、决赛与 16 人日常速通猎人 |
-| `npm run suite:sixteen-teams` | 16 队 64 人投票、三项配对各 15 轮八场、全部多队游戏（空岛乱斗默认 `sample_large`）、三项前二决赛与 16 人日常速通猎人 |
+| `npm run suite:sixteen-teams` | 16 队 64 人投票、三项配对各 15 轮八场、全部多队游戏（空岛乱斗需选用容量足够的地图）、三项前二决赛与 16 人日常速通猎人 |
 | `npm run suite:extreme-rosters` | 5 队轮空、5 队与 8 队非满员阵容、单人对三人决赛、2 / 3 / 5 / 7 人日常速通猎人 |
 | `npm run suite:ux` | TNT飞跃与去到另一边轮间移动、单次到达、第二轮起 17 秒倒计时与客户端异常 |
 | `npm run suite:all-games` | 默认 21 项开赛到结算加日常速通猎人（指定冰霜猎手地图后共 23 项），原速 20 TPS 与自适应加速各跑一遍，另跑 12 队和 10 支非满员队 |
@@ -230,7 +231,7 @@ npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127
 
 - `--dry-run`：只打印执行计划，不连服务端也不写报告，适合配合 `--maps` 和 `--only` 离线核对。
 - `--only=<选择器列表>`：按原顺序只跑指定子集，例如 `--only=game-battlebox,event-tntrun` 或 `--only=daily-minehunt`；`championship` 整届赛不允许截断。
-- `--maps=/path/maps.json`：按游戏命令标识覆盖单局地图（如 `{"battlebox":"test_court","frosthunter":"<已发布地图名>"}`）。正式赛仍用服务端正式图池，不要往地图文件里写密钥。冰霜猎手没有默认发布图，只有通过 `--maps` 显式指定后才会编进计划。
+- `--maps=/path/maps.json`：为单局和队伍规模套件中的本地游戏填写已发布的注册名（如 `{"battlebox":"test_arena"}`）。离线预览可省略。人机验证与霜冻纷争分别通过 `CC_ROBOT_MAP` 和 `CC_CONQUEST_MAP` 读取对应修订的 `map.yml`，文件中的 `name` 必须与注册名相符。未指定场地的正式赛仍用服务端正式图池，不要往地图文件里写密钥。冰霜猎手没有默认发布图，只有通过 `--maps` 显式指定后才会编进计划。
 - `--sqlite-db` 与 `--export-dir`：只读核对有效积分，并与本次导出的 JSON 逐项得分及总分交叉比对（传 `--export-dir` 时必须同时传 `--sqlite-db`）。
 
 每次运行都要用全新的报告目录，产物包含三个文件：`results.json`（阶段、断言、错误、逐 tick 计数、TPS 与 `protocol` 增量）、`events.jsonl`（协调指令、遥测与快照）和 `clients.json`（68 份逐人报告）。`finished` 只是停止信号，结果一律以退出码和断言为准。跑失败时，先查 `cc game test --json status`、活动比赛和 tick rate，再恢复隔离快照。观察器统计里，`genericProtection` 记录跨维临时保护，`dirtyLobby` 单独记录永久无敌、错误模式、飞行、碰撞或世界异常。
@@ -252,9 +253,11 @@ npm run suite -- --suite=spectator --host=127.0.0.1 --port=35565 --rcon-host=127
 
 ## 正式赛纯 Bot 参赛守护进程（Competition Supervisor）
 
-管理员在 cc-web 完成报名、席位确认和纯 Bot 分队后，`bot` 通过 `npm run bot:supervisor` 运行 `fleet-supervisor`，按已确认清单拉起各队工作进程（满编 16 支四人队共 64 席）。正式守护进程不能替管理员增删报名，也不使用任何测试租约或测试控制命令。
+管理员在 cc-web 完成报名、席位确认和纯 Bot 分队后，Bot 主机通过 `npm run bot:supervisor` 运行 `fleet-supervisor`，按已确认清单拉起各队工作进程（满编 16 支四人队共 64 席）。正式守护进程不能替管理员增删报名，也不使用任何测试租约或测试控制命令。
 
 守护进程只持有 BOT 域密钥 `CC_BOT_HMAC_SECRET`（固定客户端 ID `cc-bot`）。Compose 环境下默认请求 `http://cc-web:3000`，可以用 `CC_BOT_WEB_BASE_URL` 覆盖；跨主机必须走 HTTPS，直接运行时只在受信任内网 HTTP 下才允许显式设 `CC_BOT_WEB_ALLOW_INSECURE_HTTP=true`。运行时接口都在 `/api/internal/bot-runtime/` 下，包括 `manifest`、`credentials`、`outbox-status`、`deactivate` 和 `heartbeat`。
+
+代理地址由 `CC_BOT_MC_HOST` 和 `CC_BOT_MC_PORT` 指定，默认值为 `proxy` 和 `25565`。Compose 使用 `CC_BOT_NETWORK` 指定已有外部网络，默认名为 `game`。人机验证和霜冻纷争的地图配置可通过本地 Compose 覆盖文件只读挂载，`CC_ROBOT_MAP` 和 `CC_CONQUEST_MAP` 使用容器内路径。
 
 ### 主机部署
 
@@ -267,7 +270,7 @@ tools/cc-bot status --production <目录>
 tools/cc-bot logs --production <目录> --no-follow
 ```
 
-`deploy` 会依次跑镜像内单测、源码同步、Compose 校验、镜像构建并等健康检查就绪。只有完全相同的待发布源码刚刚单独通过检查时，才允许加 `--skip-checks`。第一次接管同名但内容不同的文件时要加 `--adopt`；之后脚本按 `.cc-bot-source-manifest.json` 校验变更，发现生产侧冲突会安全中止，同时保护本地 `.env`、报告、依赖、Git 目录和 `release.json`。
+`deploy` 会依次跑镜像内单测、源码同步、Compose 校验、镜像构建并等健康检查就绪。只有完全相同的待发布源码刚刚单独通过检查时，才允许加 `--skip-checks`。第一次接管同名但内容不同的文件时要加 `--adopt`；之后脚本按 `.cc-bot-source-manifest.json` 校验变更，发现生产侧冲突会安全中止，同时保护本地 `.env`、`maps.json`、`map.yml`、Compose 覆盖文件、报告、依赖、Git 目录和 `release.json`。
 
 `logs` 默认跟随最近 100 行。下线服务前先排空，再执行 `tools/cc-bot stop --production <目录>`；清理带调试标签的临时容器用 `tools/cc-bot debug-clean`。
 

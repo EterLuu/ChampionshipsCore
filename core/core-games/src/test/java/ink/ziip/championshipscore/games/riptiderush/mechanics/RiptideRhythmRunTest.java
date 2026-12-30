@@ -248,8 +248,8 @@ class RiptideRhythmRunTest {
             Fixture(String variant, int[] axis) {
                 g =
                         RiptideCourseGeometry.resolve(
-                                new Location(world, .5, 80, .5),
-                                new Location(world, .5 + axis[0] * 500, 80, .5 + axis[1] * 500),
+                                RiptideTestFixtures.facing(new Location(world, .5, 80, .5), axis),
+                                500,
                                 7,
                                 9);
                 position = g.centerAt(10);

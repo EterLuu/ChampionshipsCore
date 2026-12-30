@@ -286,10 +286,9 @@ public class PrepareSessionManager extends BaseManager
         if (!games.isGameManagerLoaded(id.game()) && !games.loadGameForEditing(id.game()))
             throw new IOException("Unavailable manager");
         var manager = games.getAreaManager(id.game());
-        if (manager == null
-                || manager.renamingMap(id.map())
-                || mapLocks.containsKey(lockKey(id.game(), id.map())))
-            throw new IOException("Map is in use");
+        if (manager == null) throw new IOException("Unavailable manager");
+        if (manager.renamingMap(id.map()) || mapLocks.containsKey(lockKey(id.game(), id.map())))
+            throw MapInstall.busy();
         return manager;
     }
 
@@ -336,13 +335,14 @@ public class PrepareSessionManager extends BaseManager
         if (!ChampionshipPermissions.adminConsole(sender)) return;
         var id = request.id();
         var log = plugin.getLogger();
-        log.info("[MapInstall] START " + id + " " + request.folder());
+        String name = id.mapPath();
+        log.info("[MapInstall] START " + name + " " + request.folder());
+        String result;
         try {
             if (installing
                     || upgrade != null
                     || hasActiveSessions()
-                    || !Bukkit.getOnlinePlayers().isEmpty())
-                throw new IOException(MessageConfig.codeText("admin.command.map-install.busy"));
+                    || !Bukkit.getOnlinePlayers().isEmpty()) throw MapInstall.busy();
             var manager = requireManager(id);
             var system = systemMap(manager, id);
             var schedules = plugin.getScheduleManager();
@@ -350,24 +350,32 @@ public class PrepareSessionManager extends BaseManager
                     || (manager.getMapConfig(id.map()) != null
                             ? !manager.canEditMap(id.map())
                             : schedules != null && schedules.usesMap(id.game(), id.map())))
-                throw new IOException(MessageConfig.codeText("admin.command.map-install.busy"));
+                throw MapInstall.busy();
             var key = lockKey(id.game(), id.map());
             var token = UUID.randomUUID();
-            if (mapLocks.putIfAbsent(key, token) != null)
-                throw new IOException(MessageConfig.codeText("admin.command.map-install.busy"));
+            if (mapLocks.putIfAbsent(key, token) != null) throw MapInstall.busy();
             installing = true;
             try {
-                new MapInstall(this, request).run(manager, system);
+                result = new MapInstall(this, request).run(manager, system);
             } finally {
                 installing = false;
                 mapLocks.remove(key, token);
             }
         } catch (IOException | RuntimeException failure) {
-            log.log(
-                    java.util.logging.Level.SEVERE,
-                    "[MapInstall] FAILED " + id + " " + failure.getMessage(),
-                    failure);
+            String record = "[MapInstall] FAILED " + name + " " + failure.getMessage();
+            if (failure instanceof MapInstall.Refusal && failure.getSuppressed().length == 0) {
+                log.info(record);
+                result =
+                        MessageConfig.codeText(
+                                "admin.command.map-install.refused", name, failure.getMessage());
+            } else {
+                var files = plugin.getLogManager();
+                if (files != null) files.fileError(record, failure);
+                else log.log(java.util.logging.Level.SEVERE, record, failure);
+                result = MessageConfig.codeText("admin.command.map-install.failed", name);
+            }
         }
+        sender.sendMessage(result);
     }
 
     @Override
@@ -524,10 +532,6 @@ public class PrepareSessionManager extends BaseManager
                 && !name.contains("..")
                 && !name.matches("(?s).*[\\\\/:*?\"<>|].*")
                 && name.chars().noneMatch(Character::isISOControl);
-    }
-
-    public void cloneMap(CommandSender sender, GameTypeEnum game, String sourceMap, String newMap) {
-        createMap(sender, game, newMap, sourceMap, null);
     }
 
     public void createAndEnter(Player player, GameTypeEnum game, String name) {
@@ -863,7 +867,7 @@ public class PrepareSessionManager extends BaseManager
         if (!session.replication().generated() || writes.busy(session.getTarget().config()))
             return false;
         try {
-            StudioReplication.syncReplicas(session, player);
+            session.replication().sync(player);
             CoreMessages.sendAdminInfo(
                     player,
                     MessageConfig.codeText(
@@ -989,6 +993,8 @@ public class PrepareSessionManager extends BaseManager
             return MessageConfig.codeText("studio.session.start-failure.unpublished");
         if (config.isPrepareDirty())
             return MessageConfig.codeText("studio.session.start-failure.dirty");
+        String settingsError = config.settingsError();
+        if (settingsError != null) return settingsError;
         if (!config.isPrepareReady())
             return MessageConfig.codeText("studio.session.start-failure.incomplete");
         var owner = mapLocks.get(lockKey(gameType, mapName));

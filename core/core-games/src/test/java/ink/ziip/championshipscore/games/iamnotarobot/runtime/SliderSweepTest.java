@@ -2,7 +2,7 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
+import ink.ziip.championshipscore.games.iamnotarobot.CourseFixture;
 
 import org.junit.jupiter.api.Test;
 
@@ -49,10 +49,11 @@ class SliderSweepTest {
 
     @Test
     void horizontalTrackingIncludesTheFarWallAndUsesTheClientsRange() {
-        assertTrue(SliderHall.inFrameRange(9.5, 28.5, 64));
-        assertTrue(SliderHall.inFrameRange(26.5, 37.96875 + 64, 64));
-        assertFalse(SliderHall.inFrameRange(26.5, 37.96875 + 64.01, 64));
-        assertFalse(SliderHall.inFrameRange(55, 65, 16));
-        assertFalse(SliderHall.inFrameRange(256, 28.5, 64));
+        var room = CourseFixture.course().slider();
+        assertTrue(room.inFrameRange(9.5, 28.5, 64));
+        assertTrue(room.inFrameRange(26.5, 37.96875 + 64, 64));
+        assertFalse(room.inFrameRange(26.5, 37.96875 + 64.01, 64));
+        assertFalse(room.inFrameRange(55, 65, 16));
+        assertFalse(room.inFrameRange(256, 28.5, 64));
     }
 }

@@ -3,21 +3,16 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 import static ink.ziip.championshipscore.support.TestObjects.*;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.game.instance.InstanceFixture;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.games.iamnotarobot.model.VerificationRun;
 import ink.ziip.championshipscore.spi.game.GameStageEnum;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 import ink.ziip.championshipscore.support.TestPlugin;
 
-import org.bukkit.Bukkit;
-import org.bukkit.World;
-import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
@@ -33,45 +28,13 @@ class RobotMilestoneTest {
         }
 
         @Override
-        public String getWorldName() {
-            return "inst_eval16";
-        }
-
-        @Override
         public void addPlayerPoints(UUID id, double amount) {
             InstanceFixture.award(this, id, amount);
         }
     }
 
-    @Test
-    void unsetSpectatorSpawnUsesTheMountedSlotBeforeLanesAreAssigned() throws Exception {
-        var plugin = allocate(TestPlugin.class);
-        set(plugin, "gameManager", allocate(GameManager.class));
-        var slot = allocate(Track.class);
-        set(slot, "plugin", plugin);
-        set(slot, "gameConfig", allocate(RobotConfig.class));
-        InstanceFixture.initialize(slot);
-        var session =
-                new RobotSession(
-                        InstanceFixture.request(slot, List.of(), List.of()),
-                        allocate(SliderMaps.class));
-        var world = mock(World.class);
-        try (var server = mockStatic(Bukkit.class)) {
-            assertNull(session.spectatorSpawn());
-            server.when(() -> Bukkit.getWorld("inst_eval16")).thenReturn(world);
-            var spawn = session.spectatorSpawn();
-            assertSame(world, spawn.getWorld());
-            assertEquals(
-                    VerificationCourse.GRID
-                            .origin(0)
-                            .add(new Vector(9.5, VerificationCourse.HEIGHT, 5.5)),
-                    spawn.toVector());
-        }
-    }
-
     private static RobotSession.Lane lane(VerificationRun run, UUID... members) {
         return new RobotSession.Lane(
-                null,
                 null,
                 null,
                 List.of(members),

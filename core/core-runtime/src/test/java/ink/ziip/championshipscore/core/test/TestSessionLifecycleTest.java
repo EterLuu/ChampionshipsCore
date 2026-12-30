@@ -1003,7 +1003,7 @@ class TestSessionLifecycleTest {
             set(area, "scheduler", plugin.getServer().getScheduler());
             set(area, "gameStageEnum", GameStageEnum.WAITING);
             set(area, "gameTypeEnum", GameTypeEnum.TNTRun);
-            var config = allocate(TestMapConfig.class);
+            var config = new TestMapConfig(plugin, GameTypeEnum.TNTRun, "trial");
             config.setAreaName("trial");
             set(area, "gameConfig", config);
             InstanceFixture.enableReset(area);

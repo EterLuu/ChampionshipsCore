@@ -123,7 +123,7 @@ class CompositeGridScheduleTest extends TemplateWorldFixture {
         var id = new MapTemplateId(TGTTOS, "road");
         publish(id);
         var config =
-                new TestMapConfig(plugin, "road") {
+                new TestMapConfig(plugin, id.game(), id.map()) {
                     @Override
                     public Location getSpectatorSpawnPoint() {
                         return resolveRuntimeLocation(

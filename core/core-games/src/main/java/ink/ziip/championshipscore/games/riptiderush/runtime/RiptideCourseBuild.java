@@ -74,8 +74,12 @@ final class RiptideCourseBuild implements AutoCloseable {
             for (int step = -geometry.halfLength(); step <= reserved.totalSteps(); step += 16)
                 chunks.add(geometry.centerAt(step));
             chunks.add(geometry.centerAt(reserved.totalSteps() + geometry.halfLength()));
-            var finishPlatform = config.resolveFinishPlatform();
-            if (finishPlatform != null) chunks.addAll(finishPlatform.preloadLocations(geometry));
+            var finishPlatform = config.getFinishPlatform();
+            if (finishPlatform != null)
+                finishPlatform
+                        .backgroundBounds(geometry)
+                        .addChunkOrigins(
+                                geometry.centerAt(0).getWorld(), geometry.floorY(), chunks);
             ArenaChunkPreloader.preload(plugin, chunks, 1, courseTickets, current)
                     .whenComplete(
                             (unused, preloadFailure) -> {

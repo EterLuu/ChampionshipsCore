@@ -2,8 +2,6 @@ package ink.ziip.championshipscore.games.iamnotarobot.model;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import ink.ziip.championshipscore.games.iamnotarobot.geometry.SliderHall;
-
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
@@ -13,7 +11,7 @@ class SliderModelTest {
     void sharedDeckIsReproducibleAndEveryRetryChangesTheTarget() {
         var shapes = new HashSet<SliderShape>();
         for (int seed = -40; seed < 160; seed++)
-            for (var station : SliderHall.values())
+            for (var station : SliderStationId.values())
                 for (int round = 1; round <= SliderStationState.ROUNDS; round++) {
                     int last = -1;
                     for (int attempt = 0; attempt < 21; attempt++) {

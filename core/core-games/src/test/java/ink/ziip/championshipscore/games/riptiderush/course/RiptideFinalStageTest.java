@@ -58,7 +58,7 @@ class RiptideFinalStageTest {
             var start = base.centerAt(0);
             var g =
                     RiptideCourseGeometry.resolve(
-                            start, start.clone().add(500 * axis[0], 0, 500 * axis[1]), 7, 9);
+                            RiptideTestFixtures.facing(start, axis), 500, 7, 9);
             var floor = RiptideSideMath.floor(g);
             assertEquals(
                     Set.of(Material.RED_CONCRETE, Material.LIGHT_BLUE_CONCRETE),
@@ -171,6 +171,7 @@ class RiptideFinalStageTest {
                 yaml.load(reader);
             }
         var c = RiptideTestFixtures.config();
+        c.setMaximumCourseLength(650);
         c.setTimer(yaml.getInt("timer"));
         if (yaml.isList("course.pool"))
             c.setTemplates(
@@ -178,7 +179,7 @@ class RiptideFinalStageTest {
                             .map(RiptideLevelTemplate::parse)
                             .toList());
         else
-            c.setPool(
+            c.setTemplates(
                     ink.ziip.championshipscore.games.riptiderush.config.RiptideRushConfig
                             .defaultPool());
         c.setPassCount(yaml.getInt("course.counts.pass"));
@@ -192,7 +193,7 @@ class RiptideFinalStageTest {
         c.setMinimumOperand(yaml.getInt("math.minimum-operand"));
         c.setMaximumOperand(yaml.getInt("math.maximum-operand"));
         String before = yaml.getConfigurationSection("prepare").getValues(true).toString();
-        String poolBefore = c.getPool().toString();
+        var poolBefore = c.getTemplates();
         var challengeGroups = new HashSet<String>();
         for (int seed = 0; seed < 8; seed++) {
             var plan = RiptideCoursePlanner.plan(c, seed);
@@ -221,7 +222,7 @@ class RiptideFinalStageTest {
             var designs = new HashSet<String>();
             var ids = new HashSet<String>();
             for (var level : plan.levels()) {
-                if (level.step() >= 400) {
+                if (level.step() >= plan.totalSteps() * .8) {
                     if (level.type() == RiptideLevelType.MATH || level.isSideSweep()) {
                         assertTrue(level.sideMath());
                         assertEquals(3, level.sideWalls().size());
@@ -271,7 +272,7 @@ class RiptideFinalStageTest {
                 assertTrue(
                         RiptideCoursePlanner.safeTransition(
                                 c,
-                                c.resolveGeometry(),
+                                c.resolveGeometry(plan),
                                 plan.levels().get(i - 1),
                                 plan.levels().get(i)));
             for (var l : plan.levels())
@@ -282,19 +283,22 @@ class RiptideFinalStageTest {
                                     .map(w -> w.template().designKey(w.variant()))
                                     .distinct()
                                     .count());
-            assertTrue(plan.levels().getLast().step() + plan.levels().getLast().extent() < 496);
+            assertTrue(
+                    plan.levels().getLast().step() + plan.levels().getLast().extent()
+                            < plan.totalSteps() - c.getRaftLength() / 2);
             for (var l : plan.levels())
                 if (l.wallGroup() != 0 && !l.isSideSweep()) {
                     var group = plan.trialLevels(l);
                     int first = group.getFirst().step();
                     int count = group.size();
-                    assertTrue(first >= (count == 3 ? 200 : 100));
-                    if (l.type() != RiptideLevelType.PASS && first < (count == 3 ? 300 : 200))
+                    assertTrue(first >= plan.totalSteps() * (count == 3 ? .4 : .2));
+                    if (l.type() != RiptideLevelType.PASS
+                            && first < plan.totalSteps() * (count == 3 ? .6 : .4))
                         challengeGroups.add(l.type() + "_" + count);
                 }
         }
         assertEquals(before, yaml.getConfigurationSection("prepare").getValues(true).toString());
-        assertEquals(poolBefore, c.getPool().toString());
+        assertEquals(poolBefore, c.getTemplates());
         assertTrue(
                 challengeGroups.containsAll(Set.of("MATH_2", "MATH_3")),
                 challengeGroups.toString());

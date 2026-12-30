@@ -121,7 +121,6 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
 
     private boolean canStartConfiguredMap(int teamCount) {
         BuildMartMapGeometry geometry = config.resolveMapGeometry();
-        BuildMartBase base = config.getBaseTemplate();
         boolean configured =
                 teamCount > 0
                         && config.getBaseCount() > 0
@@ -131,10 +130,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                         && geometry.getHub().contains(config.getHubPortalPoint().toVector())
                         && !config.getJumpPads().isEmpty()
                         && geometry.getGoldenDisplay() != null
-                        && base != null
-                        && base.isComplete()
-                        && base.getPortalPoint() != null
-                        && config.isInBaseTemplate(base.getPortalPoint());
+                        && config.isInBaseTemplate(geometry.getBaseTemplate().getPortalPoint());
         if (!configured)
             slot.log(
                     Level.WARNING,
@@ -149,7 +145,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         clearEquipmentMap();
         roundClock().cancel();
         resources = null;
-        if (!slot.usesConsumableWorld()) restoreMapRegion();
+        if (!slot.usesConsumableWorld()) resetSharedArena();
         teamStates.clear();
         normalBlueprintSequence = List.of();
         normalSequenceCursors.clear();
@@ -161,8 +157,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
         goldenBlueprintScheduler = null;
     }
 
-    /** Legacy in-place reset for maps without a published revision. */
-    private void restoreMapRegion() {
+    private void resetSharedArena() {
         World world = Bukkit.getWorld(slot.getWorldName());
         File schematic = config.getBaseSchematicFile();
         if (world == null || !schematic.isFile() || config.getBaseCount() < 1)
@@ -175,7 +170,7 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
             Location goldenDisplay = config.getGoldenDisplayPoint();
             if (currentGolden != null && goldenDisplay != null)
                 ReferenceBuilder.clear(currentGolden, goldenDisplay);
-            restoreMaterialZones(world);
+            for (var zone : config.getMaterialZones()) restoreMaterialZone(world, zone);
             org.bukkit.util.BoundingBox hub = config.resolveMapGeometry().getHub();
             if (hub != null) {
                 world.getNearbyEntities(
@@ -357,12 +352,6 @@ public class BuildMartSession extends MultiTeamMatchSession<BuildMartConfig> {
                             timerBar.show(bossBarTitle(), seconds, config.getTimer());
                         },
                         this::finishBout);
-    }
-
-    private void restoreMaterialZones(@NotNull World world) {
-        for (BuildMartMaterialZone zone : config.getMaterialZones()) {
-            restoreMaterialZone(world, zone);
-        }
     }
 
     private boolean restoreMaterialZone(@NotNull World world, @NotNull BuildMartMaterialZone zone) {

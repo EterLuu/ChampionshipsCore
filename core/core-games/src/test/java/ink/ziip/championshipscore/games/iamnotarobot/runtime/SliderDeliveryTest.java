@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.games.iamnotarobot.runtime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import ink.ziip.championshipscore.games.iamnotarobot.CourseFixture;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderMapIds;
 
 import org.junit.jupiter.api.Test;
@@ -97,13 +98,14 @@ class SliderDeliveryTest {
         var visible = new BitSet();
         visible.set(0, SliderMapIds.COUNT);
         var tracked = new BitSet();
-        SliderAudience.selectTracked(visible, tracked, -71.5, 20 + 1 / 32.0, 64);
+        SliderAudience.selectTracked(
+                CourseFixture.course().slider(), visible, tracked, -71.5, 20 + 1 / 32.0, 64);
         assertEquals(16, tracked.cardinality());
         for (int row = 0; row < 8; row++) {
             assertTrue(tracked.get(row * 16));
             assertTrue(tracked.get(128 + row * 16));
         }
-        SliderAudience.selectTracked(visible, tracked, 9, 28, 64);
+        SliderAudience.selectTracked(CourseFixture.course().slider(), visible, tracked, 9, 28, 64);
         assertEquals(visible, tracked);
     }
 

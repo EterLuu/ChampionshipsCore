@@ -1,6 +1,5 @@
 package ink.ziip.championshipscore.games.prepare.step;
 
-import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.arena.ArenaGrid;
@@ -20,75 +19,21 @@ import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
-import java.util.function.Function;
 
-/**
- * Stamps {@code count} copies into the editable world. This deliberately does not snapshot/reload
- * the world: publish performs that expensive operation once, after every geometry step validates.
- */
-public class StampStep extends PrepareStep {
-
-    private final Function<RuntimePlugin, File> fileResolver;
+/** Stamps additional copies of the hand-built source into the editable world. */
+public final class StampStep extends PrepareStep {
+    private final File schematic;
     private final BiFunction<SetupTarget, Vector, ArenaGrid> gridResolver;
     private final BiConsumer<SetupTarget, Integer> copyCountWriter;
-    private final BiConsumer<SetupTarget, Vector> sizeWriter;
     private final BiConsumer<PrepareSession, World> preStampCleaner;
-    private final int maxCount;
-    private final boolean keepSourceCopy;
 
     public StampStep(
-            @NotNull Function<RuntimePlugin, File> fileResolver,
-            @NotNull ArenaGrid grid,
-            @NotNull BiConsumer<SetupTarget, Integer> copyCountWriter) {
-        this(
-                fileResolver,
-                (target, size) -> grid,
-                copyCountWriter,
-                null,
-                null,
-                Integer.MAX_VALUE,
-                true);
-    }
-
-    public StampStep(
-            @NotNull Function<RuntimePlugin, File> fileResolver,
-            @NotNull ArenaGrid grid,
-            @NotNull BiConsumer<SetupTarget, Integer> copyCountWriter,
-            int maxCount) {
-        this(fileResolver, (target, size) -> grid, copyCountWriter, null, null, maxCount, true);
-    }
-
-    private StampStep(
-            @NotNull Function<RuntimePlugin, File> fileResolver,
-            @NotNull BiFunction<SetupTarget, Vector, ArenaGrid> gridResolver,
-            @NotNull BiConsumer<SetupTarget, Integer> copyCountWriter,
-            BiConsumer<SetupTarget, Vector> sizeWriter,
-            BiConsumer<PrepareSession, World> preStampCleaner,
-            int maxCount,
-            boolean ignored) {
-        this(
-                fileResolver,
-                gridResolver,
-                copyCountWriter,
-                sizeWriter,
-                preStampCleaner,
-                maxCount,
-                false,
-                ignored);
-    }
-
-    private StampStep(
-            @NotNull Function<RuntimePlugin, File> fileResolver,
-            @NotNull BiFunction<SetupTarget, Vector, ArenaGrid> gridResolver,
-            @NotNull BiConsumer<SetupTarget, Integer> copyCountWriter,
-            BiConsumer<SetupTarget, Vector> sizeWriter,
-            BiConsumer<PrepareSession, World> preStampCleaner,
-            int maxCount,
-            boolean keepSourceCopy,
-            boolean ignored) {
+            File schematic,
+            BiFunction<SetupTarget, Vector, ArenaGrid> gridResolver,
+            BiConsumer<SetupTarget, Integer> copyCountWriter,
+            BiConsumer<PrepareSession, World> preStampCleaner) {
         super(
                 "stamp",
                 LegacyText.component(
@@ -97,105 +42,10 @@ public class StampStep extends PrepareStep {
                         GuiConfig.line("map-editor.menus.step-list.items.stamp.lore", 0)),
                 Material.DISPENSER,
                 StepCaptureType.STAMP);
-        this.fileResolver = fileResolver;
+        this.schematic = schematic;
         this.gridResolver = gridResolver;
         this.copyCountWriter = copyCountWriter;
-        this.sizeWriter = sizeWriter;
         this.preStampCleaner = preStampCleaner;
-        this.maxCount = maxCount;
-        this.keepSourceCopy = keepSourceCopy;
-    }
-
-    public StampStep(
-            @NotNull Function<RuntimePlugin, File> fileResolver,
-            @NotNull ArenaGrid grid,
-            @NotNull BiConsumer<SetupTarget, Integer> copyCountWriter,
-            @NotNull BiConsumer<SetupTarget, Vector> sizeWriter) {
-        this(
-                fileResolver,
-                (target, size) -> grid,
-                copyCountWriter,
-                sizeWriter,
-                null,
-                Integer.MAX_VALUE,
-                true);
-    }
-
-    public StampStep(
-            @NotNull Function<RuntimePlugin, File> fileResolver,
-            @NotNull ArenaGrid grid,
-            @NotNull BiConsumer<SetupTarget, Integer> copyCountWriter,
-            @NotNull BiConsumer<SetupTarget, Vector> sizeWriter,
-            int maxCount) {
-        this(
-                fileResolver,
-                (target, size) -> grid,
-                copyCountWriter,
-                sizeWriter,
-                null,
-                maxCount,
-                true);
-    }
-
-    public static StampStep adaptive(
-            @NotNull Function<RuntimePlugin, File> fileResolver,
-            @NotNull BiFunction<SetupTarget, Vector, ArenaGrid> gridResolver,
-            @NotNull BiConsumer<SetupTarget, Integer> copyCountWriter) {
-        return new StampStep(
-                fileResolver, gridResolver, copyCountWriter, null, null, Integer.MAX_VALUE, true);
-    }
-
-    public static StampStep adaptiveKeepingSource(
-            @NotNull Function<RuntimePlugin, File> fileResolver,
-            @NotNull BiFunction<SetupTarget, Vector, ArenaGrid> gridResolver,
-            @NotNull BiConsumer<SetupTarget, Integer> copyCountWriter) {
-        return new StampStep(
-                fileResolver,
-                gridResolver,
-                copyCountWriter,
-                null,
-                null,
-                Integer.MAX_VALUE,
-                true,
-                true);
-    }
-
-    public static StampStep adaptiveKeepingSource(
-            @NotNull Function<RuntimePlugin, File> fileResolver,
-            @NotNull BiFunction<SetupTarget, Vector, ArenaGrid> gridResolver,
-            @NotNull BiConsumer<SetupTarget, Integer> copyCountWriter,
-            @NotNull BiConsumer<PrepareSession, World> preStampCleaner) {
-        return new StampStep(
-                fileResolver,
-                gridResolver,
-                copyCountWriter,
-                null,
-                preStampCleaner,
-                Integer.MAX_VALUE,
-                true,
-                true);
-    }
-
-    public static StampStep adaptive(
-            @NotNull Function<RuntimePlugin, File> fileResolver,
-            @NotNull BiFunction<SetupTarget, Vector, ArenaGrid> gridResolver,
-            @NotNull BiConsumer<SetupTarget, Integer> copyCountWriter,
-            @NotNull BiConsumer<PrepareSession, World> preStampCleaner) {
-        return new StampStep(
-                fileResolver,
-                gridResolver,
-                copyCountWriter,
-                null,
-                preStampCleaner,
-                Integer.MAX_VALUE,
-                true);
-    }
-
-    protected void stampCopies(
-            RuntimePlugin plugin, World world, File file, ArenaGrid grid, int count)
-            throws IOException {
-        if (keepSourceCopy) ArenaPreparer.stampAdditionalCopies(plugin, world, file, grid, count);
-        else ArenaPreparer.stampCopies(plugin, world, file, grid, count);
     }
 
     @Override
@@ -205,21 +55,11 @@ public class StampStep extends PrepareStep {
 
     @Override
     public String stamp(@NotNull PrepareSession session, @NotNull Player player, int count) {
-        return stampInWorld(session, count);
-    }
-
-    public final String stampInWorld(PrepareSession session, int count) {
         if (count < 1) {
             return CoreMessages.formatAdminError(
                     MapEditorMessages.MAP_EDITOR_STEP_ARENA_COUNT_POSITIVE);
         }
-        if (count > maxCount) {
-            return CoreMessages.formatAdminError(
-                    MapEditorMessages.MAP_EDITOR_STEP_ARENA_MAX_COUNT.replace(
-                            "%max%", String.valueOf(maxCount)));
-        }
-        File file = fileResolver.apply(session.getPlugin());
-        if (!file.isFile()) {
+        if (!schematic.isFile()) {
             return CoreMessages.formatAdminError(
                     MapEditorMessages.MAP_EDITOR_STEP_ARENA_TEMPLATE_MISSING);
         }
@@ -234,14 +74,14 @@ public class StampStep extends PrepareStep {
             return CoreMessages.formatAdminError(
                     MapEditorMessages.MAP_EDITOR_STEP_ARENA_INSTANCE_RUNNING);
         }
-        ArenaGrid resolvedGrid;
         try {
-            Vector size = session.getPlugin().getWorldEditManager().getSchematicDimensions(file);
+            Vector size =
+                    session.getPlugin().getWorldEditManager().getSchematicDimensions(schematic);
             if (preStampCleaner != null) preStampCleaner.accept(session, world);
-            resolvedGrid = gridResolver.apply(session.getTarget(), size);
-            stampCopies(session.getPlugin(), world, file, resolvedGrid, count);
+            var resolvedGrid = gridResolver.apply(session.getTarget(), size);
+            ArenaPreparer.stampAdditionalCopies(
+                    session.getPlugin(), world, schematic, resolvedGrid, count);
             session.getFlow().afterStamp(session, world);
-            if (sizeWriter != null) sizeWriter.accept(session.getTarget(), size);
         } catch (Exception e) {
             return CoreMessages.formatAdminError(
                     MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATE_FAILED.replace(
@@ -253,11 +93,8 @@ public class StampStep extends PrepareStep {
             return CoreMessages.formatAdminError(MapEditorMessages.MAP_EDITOR_SESSION_SAVE_FAILED);
         session.setStamped(true);
         return CoreMessages.formatAdminSuccess(
-                keepSourceCopy
-                        ? MapEditorMessages.MAP_EDITOR_STEP_ARENA_TOTAL_SET
-                                .replace("%count%", String.valueOf(count))
-                                .replace("%copies%", String.valueOf(Math.max(0, count - 1)))
-                        : MapEditorMessages.MAP_EDITOR_STEP_ARENA_GENERATED.replace(
-                                "%count%", String.valueOf(count)));
+                MapEditorMessages.MAP_EDITOR_STEP_ARENA_TOTAL_SET
+                        .replace("%count%", String.valueOf(count))
+                        .replace("%copies%", String.valueOf(count - 1)));
     }
 }

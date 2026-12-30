@@ -252,7 +252,7 @@ final class RiptideFinalStage {
             Random random,
             int step) {
         var candidates = new ArrayList<RiptideCoursePlan.Level>();
-        for (var t : c.resolvePool()) {
+        for (var t : c.getTemplates()) {
             if (!t.enabled()
                     || t.type() != RiptideLevelType.PASS
                     || !RiptideDifficulty.allowsPass(t.difficulty(), step, g.totalSteps())

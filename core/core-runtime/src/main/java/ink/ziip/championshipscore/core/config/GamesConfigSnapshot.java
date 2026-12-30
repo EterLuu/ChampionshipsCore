@@ -264,26 +264,12 @@ public record GamesConfigSnapshot(
 
     public record FrostbiteConquestRules(
             int roundLimitSeconds,
-            int overtimeSeconds,
             int sealSeconds,
             int coreSeconds,
             int fastSeconds,
-            int rolloutSeconds) {
-        public FrostbiteConquestRules(
-                int roundLimitSeconds,
-                int overtimeSeconds,
-                int sealSeconds,
-                int coreSeconds,
-                int fastSeconds) {
-            this(roundLimitSeconds, overtimeSeconds, sealSeconds, coreSeconds, fastSeconds, 10);
-        }
-    }
+            int rolloutSeconds) {}
 
-    public record FrostbiteConquestScoring(double capturePointMultiplier, int roundBudgetPoints) {
-        public FrostbiteConquestScoring(double capturePointMultiplier) {
-            this(capturePointMultiplier, 4800);
-        }
-    }
+    public record FrostbiteConquestScoring(double capturePointMultiplier, int roundBudgetPoints) {}
 
     public record FrostbiteConquest(
             FrostbiteConquestRules rules, FrostbiteConquestScoring scoring) {}

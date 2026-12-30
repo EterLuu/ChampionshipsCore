@@ -1,7 +1,7 @@
 package ink.ziip.championshipscore.core.world.template;
 
+import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.VectorConfig;
-import ink.ziip.championshipscore.core.world.template.MapTemplateManifest.Bounds;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
 
 import org.bukkit.World;
@@ -22,7 +22,7 @@ public final class TemplateGeometry {
                 : World.Environment.NORMAL;
     }
 
-    public static Bounds bounds(GameTypeEnum game, YamlConfiguration source) {
+    public static BlockBox bounds(GameTypeEnum game, YamlConfiguration source) {
         // Measure without mutating the caller's document.
         var yaml = new YamlConfiguration();
         copySection(source, yaml);
@@ -73,13 +73,9 @@ public final class TemplateGeometry {
             min = Vector.getMinimum(min, v);
             max = Vector.getMaximum(max, v);
         }
-        return new Bounds(
-                min.getBlockX(),
-                min.getBlockY(),
-                min.getBlockZ(),
-                max.getBlockX(),
-                max.getBlockY(),
-                max.getBlockZ());
+        return new BlockBox(
+                new Vector(min.getBlockX(), min.getBlockY(), min.getBlockZ()),
+                new Vector(max.getBlockX(), max.getBlockY(), max.getBlockZ()));
     }
 
     // Default TNT Run grid shared with the game.
@@ -124,15 +120,21 @@ public final class TemplateGeometry {
 
     public record Regions(int baseX, int baseZ, int count) {}
 
+    public static final class InvalidRegions extends IOException {
+        private InvalidRegions(String message) {
+            super(message);
+        }
+    }
+
     /** Resolves Bukkit/Paper overworld (root), End (DIM1), or Nether (DIM-1) region container. */
     public static Path dimensionRoot(Path world) throws IOException {
-        if (Files.isSymbolicLink(world)) throw new IOException("Linked world directory");
+        if (Files.isSymbolicLink(world)) throw new InvalidRegions("Linked world directory");
         if (Files.isDirectory(world.resolve("region"), LinkOption.NOFOLLOW_LINKS)) return world;
         Path end = world.resolve("DIM1");
-        if (Files.isSymbolicLink(end)) throw new IOException("Linked dimension directory");
+        if (Files.isSymbolicLink(end)) throw new InvalidRegions("Linked dimension directory");
         if (Files.isDirectory(end.resolve("region"), LinkOption.NOFOLLOW_LINKS)) return end;
         Path nether = world.resolve("DIM-1");
-        if (Files.isSymbolicLink(nether)) throw new IOException("Linked dimension directory");
+        if (Files.isSymbolicLink(nether)) throw new InvalidRegions("Linked dimension directory");
         if (Files.isDirectory(nether.resolve("region"), LinkOption.NOFOLLOW_LINKS)) return nether;
         Path dimensions = world.resolve("dimensions");
         if (Files.isDirectory(dimensions, LinkOption.NOFOLLOW_LINKS)) {
@@ -144,7 +146,7 @@ public final class TemplateGeometry {
                                                         && Files.isDirectory(
                                                                 p, LinkOption.NOFOLLOW_LINKS))
                                 .toList();
-                if (roots.size() > 1) throw new IOException("Ambiguous world dimensions");
+                if (roots.size() > 1) throw new InvalidRegions("Ambiguous world dimensions");
                 if (!roots.isEmpty()) return roots.getFirst().getParent();
             }
         }
@@ -156,12 +158,12 @@ public final class TemplateGeometry {
         boolean nonempty = false;
         Path dir = dimensionRoot(world).resolve("region");
         if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS))
-            throw new IOException("Missing region directory: " + dir);
+            throw new InvalidRegions("Missing region directory: " + dir);
         try (var files = Files.newDirectoryStream(dir, "*.mca")) {
             for (var file : files) {
                 var match = AnvilGridComposer.FILE.matcher(file.getFileName().toString());
                 if (!match.matches() || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
-                    throw new IOException("Invalid region " + file);
+                    throw new InvalidRegions("Invalid region " + file);
                 int x = Integer.parseInt(match.group(1)), z = Integer.parseInt(match.group(2));
                 nonempty |= Files.size(file) > 0;
                 minX = Math.min(x, minX);
@@ -169,7 +171,7 @@ public final class TemplateGeometry {
                 count++;
             }
         }
-        if (!nonempty) throw new IOException("No non-empty .mca regions in " + dir);
+        if (!nonempty) throw new InvalidRegions("No non-empty .mca regions in " + dir);
         return new Regions(minX, minZ, count);
     }
 }

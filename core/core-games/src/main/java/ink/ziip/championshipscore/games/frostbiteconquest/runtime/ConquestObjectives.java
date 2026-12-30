@@ -7,7 +7,6 @@ import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.SiteStatus;
 import ink.ziip.championshipscore.games.frostbiteconquest.model.ConquestRound.State;
 import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan;
-import ink.ziip.championshipscore.games.frostbiteconquest.presentation.ConquestFloorPlan.SiteOverlay;
 import ink.ziip.championshipscore.platform.bukkit.hud.SoundCueProfile;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.world.generation.NearbyParticles;
@@ -37,31 +36,21 @@ final class ConquestObjectives {
     }
 
     void initializeMap() {
-        pushOverlaysToPlan(area.floorPlan);
-        if (area.useHalfMaps) {
-            pushOverlaysToPlan(area.halfPlans[0]);
-            pushOverlaysToPlan(area.halfPlans[1]);
+        for (var plan : area.plans) {
+            for (int site = 0; site < ConquestRound.SITE_COUNT; site++)
+                plan.setSite(
+                        site,
+                        area.objectives.get(site),
+                        area.round.open(site, area.tick),
+                        area.round.preview(site, area.tick),
+                        null,
+                        false,
+                        "");
+            plan.update();
         }
-    }
-
-    private void pushOverlaysToPlan(ConquestFloorPlan plan) {
-        var sites = new SiteOverlay[ConquestRound.SITE_COUNT];
-        for (int i = 0; i < ConquestRound.SITE_COUNT; i++) {
-            sites[i] =
-                    plan.site(
-                            i,
-                            area.objectives.get(i),
-                            area.round.open(i, area.tick),
-                            area.round.preview(i, area.tick),
-                            null,
-                            false,
-                            "");
-        }
-        plan.update(sites);
     }
 
     void createMarkers() {
-        initializeMap();
         for (int i = 0; i < area.objectives.size(); i++) {
             Location center = area.objectives.get(i).clone().add(0, 3.6, 0);
             TextDisplay label =
@@ -88,22 +77,10 @@ final class ConquestObjectives {
                         <= Math.pow(ConquestRound.radius(site), 2);
     }
 
-    boolean teamEligibleForSite(int team, int site) {
-        if (!area.dualHarborLayout()) return true;
-        if (area.round.dualHalfActive()
-                && ConquestRound.siteHalf(site) != area.round.halfOfTeam(team)) {
-            return false;
-        }
-        if (!area.round.bridgesOpen(area.tick) && area.round.teamCount() >= 6 && site < 12) {
-            return (site / 3) == area.round.sectorOfTeam(team);
-        }
-        return true;
-    }
-
     int activeSiteAt(Location pos, int team) {
         for (int site = 0; site < ConquestRound.SITE_COUNT; site++) {
             if (area.round.open(site, area.tick)
-                    && teamEligibleForSite(team, site)
+                    && area.round.eligibleForSite(team, site, area.tick)
                     && onSite(pos, site)) {
                 return site;
             }
@@ -150,13 +127,6 @@ final class ConquestObjectives {
     }
 
     String siteName(int site) {
-        if (!area.dualHarborLayout()) {
-            if (site < 8)
-                return MessageConfig.codeText("games.FrostbiteConquest.legacy-outer", site + 1);
-            if (site < 12)
-                return MessageConfig.codeText("games.FrostbiteConquest.legacy-inner", site - 7);
-            return MessageConfig.codeText("games.FrostbiteConquest.legacy-core");
-        }
         if (site < 3)
             return MessageConfig.codeText(
                     "games.FrostbiteConquest.district-oil", String.valueOf((char) ('A' + site)));
@@ -196,7 +166,7 @@ final class ConquestObjectives {
             int team = area.round.seat(id).team;
             for (int site = 0; site < ConquestRound.SITE_COUNT; site++) {
                 if (area.round.open(site, area.tick)
-                        && teamEligibleForSite(team, site)
+                        && area.round.eligibleForSite(team, site, area.tick)
                         && onSite(pos, site)) {
                     dwell[site] = Math.min(200, dwell[site] + 1);
                     siteOccupants.get(site).add(p);
@@ -210,13 +180,8 @@ final class ConquestObjectives {
         }
 
         boolean visualBeat = (area.tick % 20 == 0);
-        Map<Integer, StringJoiner> captured = visualBeat ? new HashMap<>() : null;
-        Map<UUID, String> personalActions = visualBeat ? new HashMap<>() : null;
-        SiteOverlay[] fullOverlays = visualBeat ? new SiteOverlay[ConquestRound.SITE_COUNT] : null;
-        SiteOverlay[] westOverlays =
-                visualBeat && area.useHalfMaps ? new SiteOverlay[ConquestRound.SITE_COUNT] : null;
-        SiteOverlay[] eastOverlays =
-                visualBeat && area.useHalfMaps ? new SiteOverlay[ConquestRound.SITE_COUNT] : null;
+        Map<Integer, StringJoiner> captured = visualBeat ? new HashMap<>() : Map.of();
+        Map<UUID, String> personalActions = visualBeat ? new HashMap<>() : Map.of();
 
         for (int site = 0; site < ConquestRound.SITE_COUNT; site++) {
             boolean open = area.round.open(site, area.tick);
@@ -242,16 +207,8 @@ final class ConquestObjectives {
                     area.works.closeBeacon(site);
                     area.previousOwners[site] = -1;
                     area.previousProducing[site] = false;
-                    fullOverlays[site] =
-                            area.floorPlan.site(site, center, false, preview, null, false, "");
-                    if (area.useHalfMaps) {
-                        westOverlays[site] =
-                                area.halfPlans[0].site(
-                                        site, center, false, preview, null, false, "");
-                        eastOverlays[site] =
-                                area.halfPlans[1].site(
-                                        site, center, false, preview, null, false, "");
-                    }
+                    for (var plan : area.plans)
+                        plan.setSite(site, center, false, preview, null, false, "");
                 }
                 continue;
             }
@@ -260,7 +217,7 @@ final class ConquestObjectives {
             int totalVotes = 0;
             for (int t = 0; t < teamCount; t++) {
                 int v = realVotes[site][t];
-                if (v > 0 && teamEligibleForSite(t, site)) {
+                if (v > 0) {
                     v = Math.min(4, v + area.powerUps().snowmanVotes(site, t));
                 }
                 effectiveVotes[t] = v;
@@ -320,17 +277,8 @@ final class ConquestObjectives {
             }
             area.previousProducing[site] = producingNow;
 
-            fullOverlays[site] =
-                    area.floorPlan.site(
-                            site, center, true, false, owner, status.contested(), rateUnit);
-            if (area.useHalfMaps) {
-                westOverlays[site] =
-                        area.halfPlans[0].site(
-                                site, center, true, false, owner, status.contested(), rateUnit);
-                eastOverlays[site] =
-                        area.halfPlans[1].site(
-                                site, center, true, false, owner, status.contested(), rateUnit);
-            }
+            for (var plan : area.plans)
+                plan.setSite(site, center, true, false, owner, status.contested(), rateUnit);
 
             if (owner != null && producingNow) {
                 captured.computeIfAbsent(ownerTeam, ignored -> new StringJoiner(" · "))
@@ -408,11 +356,7 @@ final class ConquestObjectives {
 
         if (!visualBeat) return;
 
-        area.floorPlan.update(fullOverlays);
-        if (area.useHalfMaps) {
-            area.halfPlans[0].update(westOverlays);
-            area.halfPlans[1].update(eastOverlays);
-        }
+        area.plans.forEach(ConquestFloorPlan::update);
         area.playerSiteActions = personalActions;
         for (int t = 0; t < teamCount; t++) {
             int band = area.round.score(t) / 40;
@@ -494,8 +438,7 @@ final class ConquestObjectives {
             if (!area.round.halfActive(half)) continue;
             StringJoiner names = new StringJoiner(" / ");
             for (int site = 0; site < ConquestRound.SITE_COUNT; site++) {
-                boolean inHalf = !area.dualHarborLayout() || ConquestRound.siteHalf(site) == half;
-                if (inHalf && area.round.preview(site, area.tick)) {
+                if (ConquestRound.siteHalf(site) == half && area.round.preview(site, area.tick)) {
                     names.add(siteName(site));
                 }
             }
@@ -594,30 +537,5 @@ final class ConquestObjectives {
             Player p = Bukkit.getPlayer(id);
             if (p != null && p.isOnline()) p.sendMessage(component);
         }
-    }
-
-    void updateRanking() {
-        var ranked =
-                java.util.stream.IntStream.range(0, area.teams.size())
-                        .boxed()
-                        .sorted(Comparator.comparingInt(area.round::score).reversed())
-                        .toList();
-        List<String> rows = new ArrayList<>();
-        int rank = 0, lastScore = -1;
-        for (int i = 0; i < ranked.size(); i++) {
-            int team = ranked.get(i), score = area.round.score(team);
-            if (score != lastScore) rank = i + 1;
-            lastScore = score;
-            String entry =
-                    MessageConfig.legacyText(
-                            "games.FrostbiteConquest.rank-entry",
-                            rank,
-                            area.teams.get(team).getColoredName(),
-                            score);
-            if (ranked.size() > 15 && i % 2 == 1)
-                rows.set(rows.size() - 1, rows.getLast() + "    " + entry);
-            else rows.add(entry);
-        }
-        area.rankingRows = List.copyOf(rows);
     }
 }

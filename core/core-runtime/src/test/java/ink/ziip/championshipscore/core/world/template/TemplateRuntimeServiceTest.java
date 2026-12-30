@@ -53,7 +53,6 @@ class TemplateRuntimeServiceTest extends TemplateWorldFixture {
         publish(race);
         AtomicInteger callbacks = new AtomicInteger();
         runtime.applyPublishedRevision(race, 2, callbacks::incrementAndGet);
-        assertEquals(2, runtime.pendingRevision(race).orElseThrow());
         assertEquals(Set.of(1), runtime.activeRevisions(race));
         var external = worlds.virtualization().acquire(List.of(first));
         a.close();
@@ -62,7 +61,6 @@ class TemplateRuntimeServiceTest extends TemplateWorldFixture {
         b.close();
         assertEquals(0, callbacks.get());
         external.close();
-        assertTrue(runtime.pendingRevision(race).isEmpty());
         assertEquals(1, callbacks.get());
         assertFalse(Files.exists(root.resolve(first)));
         var next = runtime.acquireNonConsumable(race);
@@ -80,23 +78,20 @@ class TemplateRuntimeServiceTest extends TemplateWorldFixture {
     }
 
     @Test
-    void freshRunsAndStandbyInvalidation() throws Exception {
+    void runningGameKeepsItsRevisionAndNextGridUsesTheNewOne() throws Exception {
         publish(run);
-        String stale = runtime.prestageConsumable(run).get(5, TimeUnit.SECONDS);
-        assertTrue(loaded.isEmpty());
+        var single = runtime.acquireConsumable(run);
+        String first = ready(single.readyWorldName());
         publish(run);
         runtime.applyPublishedRevision(run, 2, () -> {});
-        assertFalse(Files.exists(root.resolve(stale)));
-        String staged = runtime.prestageConsumable(run).get(5, TimeUnit.SECONDS);
-        var single = runtime.acquireConsumable(run);
-        assertEquals(staged, ready(single.readyWorldName()));
-        assertEquals(List.of(new GridCellBinding(run, 0, 0, 2)), single.cells());
-        single.close();
-        single.close();
-        assertFalse(Files.exists(root.resolve(staged)));
         var grid = runtime.acquireCompositeGrid(run.game(), List.of(run, run));
         String name = ready(grid.readyWorldName());
-        assertNotEquals(staged, name);
+        assertNotEquals(first, name);
+        assertEquals(List.of(new GridCellBinding(run, 0, 0, 1)), single.cells());
+        assertEquals(Set.of(1, 2), runtime.activeRevisions(run));
+        single.close();
+        assertFalse(Files.exists(root.resolve(first)));
+        assertEquals(Set.of(2), runtime.activeRevisions(run));
         assertTrue(name.startsWith("run_tgttos_"));
         assertEquals(
                 List.of(
@@ -105,18 +100,16 @@ class TemplateRuntimeServiceTest extends TemplateWorldFixture {
                 grid.cells());
         grid.close();
         assertFalse(Files.exists(root.resolve(name)));
-        runtime.prestageConsumable(run);
-        runtime.acquireConsumable(run).close();
-        runtime.acquireConsumable(run);
+        assertTrue(runtime.activeRevisions(run).isEmpty());
     }
 
     @Test
-    void runtimeNeverMountsRetiredSnapshots() throws Exception {
-        Path legacy = Files.createDirectories(root.resolve("maps/acerace_track"));
-        Files.writeString(legacy.resolve("level.dat"), "legacy");
+    void unpublishedMapLeavesUnmanagedWorldUntouched() throws Exception {
+        Path unmanaged = Files.createDirectories(root.resolve("maps/acerace_track"));
+        Files.writeString(unmanaged.resolve("level.dat"), "unmanaged");
         assertThrows(NoSuchFileException.class, () -> runtime.acquireNonConsumable(race));
         assertTrue(worlds.virtualization().names().isEmpty());
-        assertEquals("legacy", Files.readString(legacy.resolve("level.dat")));
+        assertEquals("unmanaged", Files.readString(unmanaged.resolve("level.dat")));
     }
 
     @Test

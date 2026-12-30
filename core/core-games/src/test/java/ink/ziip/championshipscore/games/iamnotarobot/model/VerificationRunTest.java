@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import ink.ziip.championshipscore.core.config.GamesConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse.Room;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
 
 import org.junit.jupiter.api.Test;
 
@@ -135,13 +136,9 @@ class VerificationRunTest {
         for (int draw = 0; draw < 200; draw++) {
             var code = WarehouseCode.draw(random);
             readers.add(code.materialReader());
-            assertEquals(
-                    ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom.SLOT_COUNT,
-                    code.stock().size());
+            assertEquals(WarehouseRoom.SLOT_COUNT, code.stock().size());
             assertEquals(code.stock().size(), java.util.Set.copyOf(code.stock()).size());
-            assertTrue(
-                    ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom.STOCK_POOL
-                            .containsAll(code.stock()));
+            assertTrue(WarehouseCode.STOCK_POOL.containsAll(code.stock()));
             seenStock.addAll(code.stock());
             assertEquals(
                     4,
@@ -150,10 +147,7 @@ class VerificationRunTest {
                 int slot = code.stock().indexOf(digit.material());
                 assertTrue(slot >= 0, "Target digit must appear on a warehouse shelf");
                 seenTargets.add(digit.material());
-                seenRackIndices.add(
-                        slot
-                                / ink.ziip.championshipscore.games.iamnotarobot.geometry
-                                        .WarehouseRoom.BAYS_PER_RACK);
+                seenRackIndices.add(slot / WarehouseRoom.BAYS_PER_RACK);
                 amounts.add(digit.amount());
             }
         }
@@ -161,9 +155,7 @@ class VerificationRunTest {
         assertEquals(java.util.Set.of(1, 2, 3, 4, 5, 6, 7, 8, 9), amounts);
         assertTrue(seenStock.size() >= 100, "Shelf stock must rotate broadly across the pool");
         assertTrue(seenTargets.size() >= 90, "Captcha digits must rotate broadly across the pool");
-        assertEquals(
-                ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom.RACKS,
-                seenRackIndices.size());
+        assertEquals(WarehouseRoom.RACKS, seenRackIndices.size());
         assertTrue(run.completeWarehouse(40));
         assertFalse(run.completeWarehouse(80));
         assertEquals(40, run.time(Room.WAREHOUSE));
