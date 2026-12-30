@@ -1,24 +1,23 @@
+// Only the game roster belongs here. Local venue names come from --maps.
 const games = {
-  battlebox: ['test_court', 8], lasershowdown: ['test_first', 8], buildmart: ['area'], skyblockle: ['test_second'],
-  tntrun: ['trial'], tgttos: ['trial_1'], dodgebolt: ['dodgebolt', 2],
-  'frostbite-showdown': ['sample_a', 8], laserbox: ['test_laser', 8], acerace: ['sample_cloud'],
-  parkourwarrior: ['test_track'], parkourtag: ['sample_bay', 8], hotycodydusky: ['trial_zone'],
-  'frostbite-conquest': ['sample_port'], skywars: ['test_first'], riptide: ['test_water'],
-  frosthunter: [], // No published default. Only schedule with an explicit map.
-  iamnotarobot: ['trial', 8], craftingfeast: ['test_kitchen', 8], bingo: ['bingo'],
-  sulfursoccer: ['sulfursoccer', 2], dragoneggcarnival: ['test_first', 2],
+  battlebox: 8, lasershowdown: 8, buildmart: null, skyblockle: null,
+  tntrun: null, tgttos: null, dodgebolt: 2, 'frostbite-showdown': 8,
+  laserbox: 8, acerace: null, parkourwarrior: null, parkourtag: 8,
+  hotycodydusky: null, 'frostbite-conquest': null, skywars: null, riptide: null,
+  frosthunter: null, iamnotarobot: 8, craftingfeast: 8, bingo: null,
+  sulfursoccer: 2, dragoneggcarnival: 2,
 };
 
 function planSuite(suite, only, maps = {}) {
   if (!maps || Array.isArray(maps) || typeof maps !== 'object'
       || Object.keys(maps).some(k => !Object.hasOwn(games,k))) throw Error('Invalid map overrides');
-  const match = (game, kind = 'game', teams = games[game][1], native = false) => {
-    const map = Object.hasOwn(maps,game) ? maps[game] : games[game][0];
-    if (typeof map !== 'string' || !/^[\p{L}\p{N}_.-]+$/u.test(map)) throw Error('Invalid map');
+  const match = (game, kind = 'game', teams = games[game] ?? undefined, native = false) => {
+    const map = Object.hasOwn(maps,game) ? maps[game] : game === 'bingo' ? 'bingo' : undefined;
+    if (Object.hasOwn(maps, game) && (typeof map !== 'string' || !/^[\p{L}\p{N}_.-]+$/u.test(map))) throw Error('Invalid map');
     return { game, map, kind, teams: kind === 'game' ? teams : game === 'battlebox' ? 4 : undefined, native };
   };
   const event = g => match(g, 'event');
-  const available = Object.keys(games).filter(g => games[g][0] || Object.hasOwn(maps, g));
+  const available = Object.keys(games).filter(g => g !== 'frosthunter' || Object.hasOwn(maps, g));
   const all = available.map(g => match(g));
   const paired = ['battlebox','parkourtag','laserbox'];
   const finals = ['dodgebolt','sulfursoccer','dragoneggcarnival'];
@@ -49,8 +48,6 @@ function planSuite(suite, only, maps = {}) {
     // Keep launches, gliding and long falls on the native movement clock.
     const nativeMovement = ['acerace', 'dragoneggcarnival', 'tntrun', 'skyblockle', 'skywars'];
     for (const m of schedule) if (nativeMovement.includes(m.game)) m.native = true;
-    if (teams === 16 && !Object.hasOwn(maps, 'skywars'))
-      schedule.find(m => m.game === 'skywars').map = 'sample_large';
     return [...schedule, daily(16)];
   }
   const plans = {

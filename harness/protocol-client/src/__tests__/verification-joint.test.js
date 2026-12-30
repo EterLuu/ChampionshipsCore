@@ -1,3 +1,4 @@
+process.env.CC_ROBOT_MAP = require.resolve('./support/robot-fixture.yml');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
@@ -40,7 +41,7 @@ function rig(start = { x: 5.5, z: 58.5 }) {
   for (const x of [3, 4]) set(x, 8, 63, 'air');
   for (const x of [16, 17, 18]) set(x, 8, 63, 'white_concrete');
   movement.teleport(pos, {});
-  const board = { type: 'text_display', text: '第 2/3 轮', x: origin.x + 9.5, y: origin.y + 13.775, z: 71.95 };
+  const board = { type: 'text_display', text: '第 2/3 轮', x: origin.x + 9, y: origin.y + 11.675, z: 70 };
   const pick = { name: 'iron_pickaxe', itemId: data.itemsByName.iron_pickaxe.id, components: [
     { type: 'custom_data', data: { value: { PublicBukkitValues: { value: {
       'championshipscore:robot_prop': { type: 'string', value: 'JOINT_PICK/test' },
@@ -108,7 +109,7 @@ for (const corrected of [false, true]) {
   test('reacquires the front stairs after a fall with ' + (corrected ? 'a server correction' : 'normal movement'), () => {
     const { client, movement, miner, origin, pos, digs } = rig();
     const target = origin.offset(2, 8, 63);
-    assert.ok(miner.start(target, 'JOINT', origin.offset(0, -80, 0)));
+    assert.ok(miner.start(target, 'JOINT', origin));
     function step() {
       movement.beginDecision();
       miner.tick(pos);

@@ -8,3 +8,8 @@ reports
 .env.*
 .cc-bot-source-manifest.json*
 release.json
+
+maps.json
+map.yml
+compose.override.yml
+compose.override.yaml

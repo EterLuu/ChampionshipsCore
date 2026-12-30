@@ -6,7 +6,8 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const manifest = '.cc-bot-source-manifest.json';
-const excluded = new Set(['.git', 'node_modules', 'reports', 'release.json', '.env']);
+const localFiles = new Set(['maps.json', 'map.yml', 'compose.override.yml', 'compose.override.yaml']);
+const excluded = new Set(['.git', 'node_modules', 'reports', 'release.json', '.env', ...localFiles]);
 const protectedName = name => excluded.has(name) || name.startsWith(manifest)
   || (name.startsWith('.env.') && name !== '.env.example');
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
@@ -64,6 +65,8 @@ function sync(source, production, check, adopt) {
       || Array.isArray(previous.files)) fail('Invalid manifest format');
 
   const before = new Map(Object.entries(previous.files));
+  // Stop tracking local configuration from older manifests without deleting it.
+  for (const name of localFiles) before.delete(name);
   const next = scan(src);
   if (!next.size) fail('Empty source directory');
   const writes = [], deletes = [];

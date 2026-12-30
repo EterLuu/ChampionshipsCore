@@ -25,6 +25,10 @@ test('CLI dry-run is offline and never prints connection secrets', () => {
   }
 });
 
+test('missing venue names stop a live suite before any connection', async () => {
+  await assert.rejects(require('../suite-cli').main(['--suite=faults', '--only=game-tntrun']), /Supply --maps for: tntrun/);
+});
+
 test('CLI validates the endpoint and maps without opening an RCON session', () => {
   const r = options(['--suite','spectator','--only','game-battlebox','--port=35565','--host=stage',
     '--rcon-port','35575','--rcon-host=control','--sqlite-db=x']);
@@ -256,7 +260,7 @@ const { topology } = require('../suite-topology');
 
 test('full, odd and short matrices use the correct admission surfaces and physical capacity', () => {
   for (const [suite,n] of [['four-teams',4],['eight-teams',8],['sixteen-teams',16],['extreme-rosters',5]]) {
-    const plan = planSuite(suite);
+    const plan = planSuite(suite, null, { battlebox: 'arena', parkourtag: 'lane', laserbox: 'room' });
     const group = plan.filter(m=>m.sizes?.every(x=>x===4));
     assert.deepEqual(new Set(group.map(m=>m.game)),new Set(Object.keys(games).filter(g => g !== 'frosthunter')));
     assert.equal(group.filter(m=>m.vote).length,1);
@@ -278,11 +282,11 @@ test('full, odd and short matrices use the correct admission surfaces and physic
     assert.equal(plan.find(m=>m.game==='bingo').remote,true);
     assert.deepEqual(new Set(plan.filter(m=>m.native).map(m=>m.game)),
       new Set(['acerace','dragoneggcarnival','tntrun','skyblockle','skywars']));
-    assert.equal(plan.find(m=>m.game==='skywars').map,suite==='sixteen-teams'?'sample_large':'test_first');
+    assert.equal(plan.find(m=>m.game==='skywars').map,undefined);
   }
   assert.equal(planSuite('sixteen-teams','game-skywars',{skywars:'custom'})[0].map,'custom');
-  const extreme = planSuite('extreme-rosters');
-  assert.equal(startCommand(extreme[0]),'cc game start battlebox test_court all');
+  const extreme = planSuite('extreme-rosters', null, { battlebox: 'arena' });
+  assert.equal(startCommand(extreme[0]),'cc game start battlebox arena all');
   assert.ok(extreme[0].rejectOdd);
   const short = extreme.filter(m=>m.sizes?.includes(1));
   assert.deepEqual(short.filter(m=>m.game==='parkourtag').map(m=>[m.rounds,seats(m.sizes).length]),[[5,14],[7,20]]);
@@ -603,23 +607,23 @@ test('DAILY MineHunt waits for fresh progress and compass use before the hunters
   assert.equal(ctx.result.tracking.length,2);
 });
 
-test('suite loader preserves map-specific test_kitchen clues when the default menu is absent',t=>{
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'test_kitchen-'));
+test('suite loader preserves map-specific clues when the default menu is absent',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'custom-'));
   const previous=process.env.CC_TEST_FEAST_MENU;
   t.after(()=>{
     fs.rmSync(dir,{recursive:true,force:true});
     if (previous==null) delete process.env.CC_TEST_FEAST_MENU;
     else process.env.CC_TEST_FEAST_MENU=previous;
   });
-  const files=['test_kitchen.yml','pool.yml'].map((file,i)=>{
+  const files=['Custom.yml','pool.yml'].map((file,i)=>{
     const target=path.join(dir,file);
-    fs.writeFileSync(target,'  name: '+['test_kitchen','Pool'][i]+'\n  material: STONE\n');
+    fs.writeFileSync(target,'  name: '+['Custom','Pool'][i]+'\n  material: STONE\n');
     return target;
   });
   process.env.CC_TEST_FEAST_MENU=files.join(', ');
   const settings=options(['--suite=four-teams','--only=game-craftingfeast'],{host:'localhost',
     port:35565,leaseTtl:7200,coreRcon:{port:35575}}).settings;
-  assert.deepEqual(settings.feast.dishes,{test_kitchen:['stone'],Pool:['stone']});
+  assert.deepEqual(settings.feast.dishes,{Custom:['stone'],Pool:['stone']});
 });
 
 test('championship export compares independently rounded cells and totals at four decimals',()=>{

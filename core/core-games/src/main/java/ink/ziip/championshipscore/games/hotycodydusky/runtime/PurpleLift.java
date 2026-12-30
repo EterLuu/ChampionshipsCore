@@ -20,8 +20,8 @@ import java.time.Duration;
 import java.util.*;
 
 /**
- * The lift's display cabin, chairs, and collision barriers. Re-parents cabin displays onto the
- * base entity and steps on a two-tick interpolated cadence to minimize multiplayer packet volume.
+ * The lift's display cabin, chairs, and collision barriers. Re-parents cabin displays onto the base
+ * entity and steps on a two-tick interpolated cadence to minimize multiplayer packet volume.
  */
 final class PurpleLift {
     static final double MAX_HEIGHT = 57.0;

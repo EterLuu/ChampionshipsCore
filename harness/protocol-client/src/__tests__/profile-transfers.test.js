@@ -1,3 +1,4 @@
+process.env.CC_ROBOT_MAP = require.resolve('./support/robot-fixture.yml');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
@@ -20,14 +21,14 @@ function warehouse() {
   ctx.squad = new SquadBlackboard('miners');
   ctx.squad.publishCallout('robot:warehouse', 'mat:0', 'stone', 'reader', 0);
   ctx.squad.publishCallout('robot:warehouse', 'count:0', 5, 'reader', 0);
-  ctx.client.player.pos = new Vec3(4.5, 81, 4.5);
+  ctx.client.player.pos = new Vec3(4.5, 1, 4.5);
   Object.assign(ctx.position, ctx.client.player.pos);
   return ctx;
 }
 
 test('warehouse dispatch keeps one pickaxe job through start, three dig ticks and finish', () => {
   const ctx = warehouse();
-  const shelf = new Vec3(5, 81, 7);
+  const shelf = new Vec3(5, 1, 7);
   const block = { ...solid(), stateId: 1, diggable: true, digTime: () => 150 };
   const movement = ctx.client;
   movement.getBlock = pos => pos.equals(shelf) ? block : air;

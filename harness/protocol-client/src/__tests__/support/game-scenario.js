@@ -184,7 +184,7 @@ function runGameScenario(game) {
       'championshipscore:robot_prop': { type: 'string', value: 'JOINT_PICK/scenario' },
     } } } } }];
     client.emit('set_player_inventory', { slotId: 0, contents: pick });
-    client.emit('spawn_entity', { entityId: 101, type: data.entitiesByName.text_display.id, x: 5.5, y: 76.775, z: 12.95 });
+    client.emit('spawn_entity', { entityId: 101, type: data.entitiesByName.text_display.id, x: 5, y: 74.675, z: 13 });
     client.emit('entity_metadata', { entityId: 101, metadata: [{ type: 'component', value: { text: '第 1/3 轮' } }] });
     for (const [x, material] of [[0, 'gray_concrete'], [14, 'white_concrete']])
       client.emit('block_change', { location: { x, y: 65, z: 3 }, type: data.blocksByName[material].defaultState });

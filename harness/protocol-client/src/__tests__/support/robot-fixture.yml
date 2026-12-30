@@ -1,0 +1,38 @@
+# Small synthetic lane on the flat test floor.
+name: test_lane
+bounds: {min: {x: -32, y: 0, z: -16}, max: {x: 48, y: 32, z: 112}}
+replication: {step: {x: 128, y: 0, z: 0}}
+course:
+  entry:
+    tracks:
+      - finish-spawn: {x: 0, y: 1, z: -3}
+      - finish-spawn: {x: 3, y: 1, z: -3}
+      - finish-spawn: {x: 6, y: 1, z: -3}
+      - finish-spawn: {x: 9, y: 1, z: -3}
+  warehouse:
+    area: {min: {x: -5, y: 1, z: 0}, max: {x: 18, y: 6, z: 14}}
+    partitions-x: [-1, 15]
+    chests: [{x: -2, y: 1, z: 3}, {x: 16, y: 1, z: 3}]
+    barrels: [{x: 2, y: 1, z: 12}, {x: 5, y: 1, z: 12}, {x: 8, y: 1, z: 12}, {x: 11, y: 1, z: 12}]
+    racks:
+      - {x: 2, y: 1, z: 2}
+      - {x: 6, y: 1, z: 2}
+      - {x: 10, y: 1, z: 2}
+      - {x: 14, y: 1, z: 2}
+      - {x: 2, y: 1, z: 8}
+      - {x: 6, y: 1, z: 8}
+      - {x: 10, y: 1, z: 8}
+      - {x: 14, y: 1, z: 8}
+  slider:
+    area: {min: {x: 0, y: 1, z: 15}, max: {x: 15, y: 10, z: 31}}
+  joint:
+    entrance: {min: {x: 5, y: 1, z: 32}, max: {x: 12, y: 4, z: 32}}
+    yard: {min: {x: -24, y: 1, z: 33}, max: {x: 40, y: 15, z: 84}}
+    exit: {min: {x: 5, y: 1, z: 85}, max: {x: 12, y: 4, z: 85}}
+    gray-load: {x: 4, y: 2, z: 60}
+    white-load: {x: 13, y: 2, z: 60}
+    button: {x: 8, y: 2, z: 50, yaw: 0}
+    status: {x: 9, y: 12, z: 70}
+  sprint:
+    area: {min: {x: 5, y: 1, z: 86}, max: {x: 12, y: 8, z: 102}}
+    finish-z: 98

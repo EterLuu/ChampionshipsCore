@@ -67,7 +67,7 @@ class VerificationPickaxe {
       world: this.movement.worldName };
     if (room === 'JOINT' && this.movement.player) {
       const lane = origin ?? robotLaneOrigin(pos);
-      this.target.approach = jointApproach(pos, lane);
+      if (lane) this.target.approach = jointApproach(pos, lane);
     }
     if (this.state.heldSlot !== slot) this.selectHeldSlot(slot);
     return true;

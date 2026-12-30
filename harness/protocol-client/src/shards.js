@@ -76,7 +76,7 @@ function shardSettings(settings, plan, report, processes) {
 async function runShards(settings, signal, forkImpl = fork) {
   const startedAt = new Date().toISOString();
   const plans = shardPlans(settings);
-  const env = Object.fromEntries(['PATH', 'LANG', 'TZ', 'TMPDIR', 'TMP', 'TEMP', 'SystemRoot']
+  const env = Object.fromEntries(['PATH', 'LANG', 'TZ', 'TMPDIR', 'TMP', 'TEMP', 'SystemRoot', 'CC_ROBOT_MAP', 'CC_CONQUEST_MAP']
     .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]));
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-test-workers-'));
   const allocations = plans.map((plan, i) =>

@@ -28,6 +28,7 @@
     "@wp2508/prismarine-chunk": "1.41.6",
     "@wp2508/prismarine-physics": "1.12.4",
     "minecraft-data": "npm:@wp2508/minecraft-data@3.111.7",
-    "vec3": "0.2.0"
+    "vec3": "0.2.0",
+    "yaml": "2.9.1"
   }
 }

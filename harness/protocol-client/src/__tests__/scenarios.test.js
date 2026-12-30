@@ -1,3 +1,4 @@
+process.env.CC_ROBOT_MAP = require.resolve('./support/robot-fixture.yml');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runGameScenario } = require('./support/game-scenario');

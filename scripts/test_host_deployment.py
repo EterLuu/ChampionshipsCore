@@ -85,6 +85,10 @@ esac
         for name in [
             ".env",
             ".env.local",
+            "maps.json",
+            "map.yml",
+            "compose.override.yml",
+            "compose.override.yaml",
             "reports/a",
             "release.json",
             "node_modules/a",

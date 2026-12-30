@@ -216,6 +216,10 @@ def resource_errors(relative: Path, text: str, game_resource: bool, games: set[s
                 child = f"{path}.{field}" if path else field
                 if field in keys:
                     errors.append(f"{location}: duplicate key {child}")
+                if relative.parts[-3:-1] == ("test", "events") and field == "map":
+                    errors.append(
+                        f"{location}: keep specific event maps in the server data directory"
+                    )
                 if field == "pitch" and "yaw" not in keys:
                     errors.append(f"{location}: yaw must precede pitch in the same mapping")
                 if local and field in {"world", "world-name"}:
@@ -241,6 +245,13 @@ def resource_errors(relative: Path, text: str, game_resource: bool, games: set[s
                     errors.append(f"{location}: expected canonical game section at {child}")
                 keys.add(field)
                 visit(value, child)
+            if game_resource and name == "map.yml" and path != "replication.step":
+                if {"x", "y", "z"} <= keys:
+                    errors.append(f"line {line}: venue coordinates belong in an external map")
+                if path == "prepare":
+                    for key, value in node.value:
+                        if key.value in {"published", "world-built"} and value.value != "false":
+                            errors.append(f"line {line}: bundled maps must be blank drafts")
             if path in sections:
                 found.add(path)
                 if (name, path) in COMPLETE and (missing := games - keys):
@@ -317,6 +328,10 @@ def test_resource_errors() -> None:
         "p: {world: arena}",
     ):
         assert check("map.yml", bad)
+    assert check("map.yml", "spawns: [{x: 1, y: 2, z: 3}]")
+    assert check("map.yml", "prepare: {published: true}")
+    assert check("test/events/smoke.yml", "rounds: [{game: tntrun, map: sample}]", "")
+    assert not check("map.yml", "replication: {step: {x: 64, y: 0, z: 0}}")
     assert check("bingo/map.yml", "p: {world: a, x: 1, y: 2, z: 3, yaw: 0, pitch: 0}")
     for retired in (
         "minehunt/map.yml",
@@ -392,6 +407,36 @@ def check(root: Path) -> tuple[int, list[str]]:
         if not IGNORED.intersection(pom.relative_to(root).parts)
     ]
     errors.extend(reactor_errors(root, modules))
+    client = root / "harness/protocol-client/src"
+    for source in [client, *(module / "src" for module in modules)]:
+        for file in source.rglob("*"):
+            if file.suffix.lower() in {
+                ".mca",
+                ".mcr",
+                ".nbt",
+                ".schem",
+                ".schematic",
+                ".zip",
+            } or file.name in {"level.dat", "revision.yml"}:
+                errors.append(
+                    f"{file.relative_to(root)}: keep venue assets outside this repository"
+                )
+            if (
+                file.is_relative_to(client)
+                and "__tests__" not in file.parts
+                and file.suffix in {".json", ".yml", ".yaml"}
+            ):
+                data = yaml.safe_load(file.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and data.keys() & {
+                    "bounds",
+                    "replication",
+                    "course",
+                    "works",
+                }:
+                    errors.append(
+                        f"{file.relative_to(root)}: load venue geometry from external map.yml"
+                    )
+
     for module in modules:
         name = module.relative_to(root).as_posix()
         for kind in ("main", "test"):

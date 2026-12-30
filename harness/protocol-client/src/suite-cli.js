@@ -47,6 +47,14 @@ function options(args, base = config()) {
 async function main(args) {
   const run = options(args);
   if (run.dry) return console.log(JSON.stringify(run.plan, null, 2));
+  const missing = new Set(run.plan.filter(m => (m.kind === 'game' || m.sizes) && !m.map).map(m => m.game));
+  if (missing.size) throw Error('Supply --maps for: ' + [...missing].join(', '));
+  const robot = run.plan.find(m => m.game === 'iamnotarobot');
+  if (robot && require('./profiles/venue-maps').robot?.name !== robot.map)
+    throw Error('CC_ROBOT_MAP must match the IAmNotARobot map selected by --maps');
+  const conquest = run.plan.find(m => m.game === 'frostbite-conquest' && m.map);
+  if (conquest && require('./profiles/venue-maps').conquest?.name !== conquest.map)
+    throw Error('CC_CONQUEST_MAP must match the FrostbiteConquest map selected by --maps');
   const { settings, dir } = run;
   if (!settings.coreRcon.password || Buffer.byteLength(settings.leaseSecret || '') < 32)
     throw Error('Set CC_TEST_CORE_RCON_PASSWORD and CC_CORE_HMAC_SECRET');

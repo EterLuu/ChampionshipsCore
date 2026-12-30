@@ -123,6 +123,16 @@ fabric.properties
 *.nar
 *.ear
 *.zip
+*.nbt
+*.mca
+*.mcr
+*.schem
+*.schematic
+level.dat
+/harness/protocol-client/maps.json
+/harness/protocol-client/map.yml
+/harness/protocol-client/compose.override.yaml
+/harness/protocol-client/compose.override.yml
 *.tar.gz
 *.rar
 

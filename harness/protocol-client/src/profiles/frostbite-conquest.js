@@ -1,3 +1,4 @@
+const { conquest } = require('./venue-maps');
 const packets = require('../packets');
 
 const SITE_NAMES = '(?:北岸油井 [ABC]|蒸汽锅炉 [ABC]|冰川船坞 [ABC]|极地港镇 [ABC]'
@@ -20,10 +21,12 @@ function planarDistance(a, b) {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
-function sameHalf(ctx, entity) {
-  const ox = ctx.origin?.x ?? 0;
-  if (!ox) return true;
-  return Math.abs(entity.x) > 14 && Math.sign(entity.x) === Math.sign(ox);
+// Match the server projection even for an asymmetric or translated venue.
+function sameHalf(ctx, target) {
+  if (!conquest || !ctx.origin) return true;
+  const { min, max } = conquest.bounds;
+  const middle = Math.floor((min.x + max.x) / 2);
+  return (target.x < middle) === (ctx.origin.x < middle);
 }
 
 function findSlot(ctx, itemName) {
@@ -74,8 +77,45 @@ function runAfterMove(ctx, fn, target) {
   else fn();
 }
 
-function canPlaceSpawnfire() { return false; }
-function nextPatrolGoal(ctx) { return { ...ctx.origin, mode: 'patrol' }; }
+// ConquestWorks expands each moving span by one column on X and two on Z.
+function onSpan(pos, works) {
+  const x = Math.floor(pos.x), z = Math.floor(pos.z);
+  return [...works.bridges, ...works.gangways].some(({ min, max }) =>
+    x >= min.x - 1 && x <= max.x + 1 && z >= min.z - 2 && z <= max.z + 2);
+}
+
+function canPlaceSpawnfire(ctx, sites, works = conquest?.works) {
+  const pos = ctx.position;
+  const origin = ctx.origin || pos;
+  if (!works || pos.y < Math.ceil(works['water-y'])) return false;
+  if (planarDistance(pos, origin) < 12) return false;
+  if (onSpan(pos, works)) return false;
+  let nearObjective = sites.length === 0;
+  for (const site of sites) {
+    const d = planarDistance(pos, site);
+    // Server rule: capture radius (12 core, 9 onshore) + 6 blocks, plus half a block of slack.
+    const minExclusion = (CORE_SITE_RE.test(site.text || '') ? 12 : 9) + 6.5;
+    if (d < minExclusion) return false;
+    if (d <= 36) nearObjective = true;
+  }
+  return nearObjective;
+}
+
+function nextPatrolGoal(ctx, objectives = conquest?.objectives) {
+  const { position, memory } = ctx;
+  const origin = ctx.origin ?? position;
+  // Without a venue, explore relative to spawn until a marker enters view.
+  const nearby = objectives?.filter(goal => sameHalf(ctx, goal));
+  const goals = nearby?.length
+    ? nearby.sort((a, b) => planarDistance(origin, a) - planarDistance(origin, b))
+    : [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([dx, dz]) =>
+      ({ x: origin.x + dx * 16, y: origin.y, z: origin.z + dz * 16 }));
+  let idx = (memory.patrolIdx ?? ctx.index ?? 0) % goals.length;
+  if (planarDistance(position, goals[idx]) <= 6) idx = (idx + 1) % goals.length;
+  memory.patrolIdx = idx;
+  return { ...goals[idx], mode: 'conquest-patrol-' + idx };
+}
+
 function scanEntities(ctx) {
   const openSites = [];
   const previewSites = [];
@@ -159,7 +199,7 @@ function stepToGoal(ctx, profile, goal, mode, mechanism, stride = 0.28, allowSpr
       if (goal.entityId != null && goal.type === 'item_display') {
         memory.skipLoot.set(goal.entityId, tick + 90);
       } else {
-        memory.patrolIdx = ((memory.patrolIdx ?? 0) + 1) % 4;
+        memory.patrolIdx = (memory.patrolIdx ?? 0) + 1;
       }
       memory.idleSince = tick;
     }
