@@ -180,7 +180,14 @@ class DualModeSidebarTest {
                         mode == 1,
                         text.stream().anyMatch(line -> line.endsWith("• 观战")),
                         type + " " + text);
-                if (mode == 0
+                if (type == GameTypeEnum.MineHunt) {
+                    assertEquals(
+                            mode == 0,
+                            text.stream().anyMatch(line -> line.contains("Team16")),
+                            type + " " + text);
+                    assertFalse(
+                            text.stream().anyMatch(line -> line.contains("81")), type + " " + text);
+                } else if (mode == 0
                         && type != GameTypeEnum.SulfurSoccer
                         && type != GameTypeEnum.Dodgebolt)
                     assertTrue(
