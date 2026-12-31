@@ -202,19 +202,21 @@ public final class WorldWorkerPlugin extends JavaPlugin
             registry = directory.dispatcher();
             visibility = new WorkerVisibilityManager(this, registry, playerPackets);
             var controls = new WorkerPlayCommand(registry);
-            if (getCommand("cc") != null)
-                getCommand("cc")
-                        .setExecutor(
-                                (sender, command, label, args) -> {
-                                    if (args.length == 2
-                                            && args[0].equalsIgnoreCase("world")
-                                            && args[1].equalsIgnoreCase("reload")
-                                            && sender.hasPermission("cc.admin")) {
-                                        scheduler.runGlobal(() -> reloadBorders(sender));
-                                        return true;
-                                    }
-                                    return controls.onCommand(sender, command, label, args);
-                                });
+            var cc = getCommand("cc");
+            if (cc != null) {
+                cc.setTabCompleter(controls);
+                cc.setExecutor(
+                        (sender, command, label, args) -> {
+                            if (args.length == 2
+                                    && args[0].equalsIgnoreCase("world")
+                                    && args[1].equalsIgnoreCase("reload")
+                                    && sender.hasPermission("cc.admin")) {
+                                scheduler.runGlobal(() -> reloadBorders(sender));
+                                return true;
+                            }
+                            return controls.onCommand(sender, command, label, args);
+                        });
+            }
             registerPlaceholderApi();
             var manager = getServer().getPluginManager();
             listener = new WorkerListener(this, registry);

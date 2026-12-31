@@ -13,10 +13,13 @@ import java.util.Map;
 class SpectatorControlsPresentationTest {
     @Test
     void fullTemplatesRoundTripAndFreezeSlotsLoreAndExplicitEmptyFeedback() {
-        var slots = new HashMap<>(Map.of("teleport", 8, "speed", 3));
+        var slots = new HashMap<>(Map.of("teleport", 8, "speed", 3, "leave", 0));
         var items =
                 new HashMap<>(
                         Map.of(
+                                "leave",
+                                        new InventoryItemTemplate(
+                                                "RED_DYE", "Leave", List.of("Return"), false),
                                 "teleport",
                                         new InventoryItemTemplate(
                                                 "ENDER_PEARL", "", List.of(), true),
@@ -46,7 +49,9 @@ class SpectatorControlsPresentationTest {
         for (var change :
                 Map.of(
                                 "version",
-                                "2",
+                                "3",
+                                "leave.slot",
+                                "7",
                                 "card-slot",
                                 "0",
                                 "speed.slot",
@@ -86,12 +91,28 @@ class SpectatorControlsPresentationTest {
         var original = new HashMap<>(presentation.messages());
         var controls = SpectatorControlsPresentation.from(presentation);
         assertEquals(1, controls.cardSlot());
-        assertEquals(Map.of("teleport", 0, "speed", 7), controls.slots());
+        assertEquals(Map.of("teleport", 0, "speed", 7, "leave", 5), controls.slots());
         assertEquals("&d自定义 %speed.name%", controls.items().get("teleport").title());
         assertEquals("速度 %speed%", controls.speedFeedback());
         assertEquals(List.of("加速", "减速"), controls.items().get("speed").lore());
         assertEquals(original, presentation.messages());
         assertEquals("&a&l%value%", SpectatorControlsPresentation.legacyStyle("teleport.title"));
+    }
+
+    @Test
+    void oldFrozenControlsKeepCustomSlotsAndGainAFallbackExit() {
+        var old =
+                new HashMap<>(
+                        SpectatorControlsPresentation.from(new WorldMatchPresentation(legacy()))
+                                .attributes());
+        var prefix = SpectatorControlsPresentation.PREFIX;
+        old.put(prefix + "version", "1");
+        old.keySet().removeIf(key -> key.startsWith(prefix + "leave."));
+        old.put(prefix + "teleport.slot", "5");
+        var controls = SpectatorControlsPresentation.from(new WorldMatchPresentation(old));
+        assertEquals(5, controls.slots().get("teleport"));
+        assertEquals(8, controls.slots().get("leave"));
+        assertEquals("RED_DYE", controls.items().get("leave").material());
     }
 
     private static Map<String, String> legacy() {

@@ -151,6 +151,7 @@ class WorkerMatchSessionTest {
                         org.bukkit.entity.Player.class,
                         (p, method, args) -> {
                             if (method.getName().equals("getUniqueId")) return id;
+                            if (method.getName().equals("isOnline")) return true;
                             if (method.getName().equals("sendMessage")) {
                                 messages.add(
                                         PlainTextComponentSerializer.plainText()
@@ -181,6 +182,24 @@ class WorkerMatchSessionTest {
                             return true;
                         }
                     };
+            var server = proxy(Server.class, (p, m, a) -> player);
+            set(
+                    session,
+                    "plugin",
+                    proxy(
+                            Plugin.class,
+                            (p, m, a) -> m.getName().equals("isEnabled") ? true : server));
+            session.seats()
+                    .requestSpectatorLeave(
+                            player,
+                            new PlayerSnapshot(id, "viewer", ParticipantRole.SPECTATOR, null));
+            assertTrue(messages.isEmpty());
+            session.seats().requestSpectatorLeave(player, viewer);
+            var exit = emitted.poll(5, TimeUnit.SECONDS);
+            assertNotNull(exit);
+            assertEquals(MatchEventType.PLAYER_LEFT, exit.type());
+            assertEquals("spectator-leave", exit.attributes().get("intent"));
+            assertEquals("0", exit.attributes().get("revision"));
             String denial = mode.eventLike() ? "denied" : "daily only";
             for (String subcommand : List.of("play", "spectate")) {
                 assertTrue(command.onCommand(player, cc, "cc", new String[] {subcommand, "leave"}));

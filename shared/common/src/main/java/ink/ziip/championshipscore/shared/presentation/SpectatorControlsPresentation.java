@@ -18,7 +18,7 @@ public record SpectatorControlsPresentation(
         Map<String, InventoryItemTemplate> items,
         String speedFeedback) {
     public static final String PREFIX = "gui.spectator-controls.";
-    public static final List<String> CONTROLS = List.of("teleport", "speed");
+    public static final List<String> CONTROLS = List.of("teleport", "speed", "leave");
 
     public SpectatorControlsPresentation {
         slots = Map.copyOf(slots);
@@ -30,14 +30,15 @@ public record SpectatorControlsPresentation(
         var occupied = new java.util.HashSet<Integer>();
         occupied.add(cardSlot);
         occupied.addAll(slots.values());
-        if (occupied.size() != 3 || occupied.stream().anyMatch(slot -> slot < 0 || slot >= 9))
+        if (occupied.size() != CONTROLS.size() + 1
+                || occupied.stream().anyMatch(slot -> slot < 0 || slot >= 9))
             throw new IllegalArgumentException(
                     "Spectator controls and card require distinct hotbar slots");
     }
 
     public Map<String, String> attributes() {
         var values = new HashMap<String, String>();
-        values.put(PREFIX + "version", "1");
+        values.put(PREFIX + "version", "2");
         values.put(PREFIX + "card-slot", Integer.toString(cardSlot));
         values.put(PREFIX + "speed-feedback", speedFeedback);
         CONTROLS.forEach(
@@ -72,22 +73,40 @@ public record SpectatorControlsPresentation(
                             legacy.put(PREFIX + key, MessageTemplate.render(value, tokens)));
             values = legacy;
         }
-        if (!"1".equals(PresentationAttributes.required(values, PREFIX + "version")))
+        String version = PresentationAttributes.required(values, PREFIX + "version");
+        if (!version.equals("1") && !version.equals("2"))
             throw new IllegalArgumentException("Unknown spectator hotbar schema");
         var slots = new HashMap<String, Integer>();
         var items = new HashMap<String, InventoryItemTemplate>();
         for (String id : CONTROLS) {
+            if (id.equals("leave") && version.equals("1")) {
+                slots.put(id, Integer.parseInt(Legacy.VALUES.get("leave.slot")));
+                items.put(id, PresentationAttributes.readItem(Legacy.VALUES, "leave."));
+                continue;
+            }
             slots.put(
                     id,
                     Integer.parseInt(
                             PresentationAttributes.required(values, PREFIX + id + ".slot")));
             items.put(id, PresentationAttributes.readItem(values, PREFIX + id + "."));
         }
+        int card = Integer.parseInt(PresentationAttributes.required(values, PREFIX + "card-slot"));
+        if (version.equals("1")) slots.put("leave", leaveSlot(slots.get("leave"), card, slots));
         return new SpectatorControlsPresentation(
-                Integer.parseInt(PresentationAttributes.required(values, PREFIX + "card-slot")),
+                card,
                 slots,
                 items,
                 PresentationAttributes.required(values, PREFIX + "speed-feedback"));
+    }
+
+    /** The shared Core exit button may overlap a separately configured worker control. */
+    public static int leaveSlot(int preferred, int card, Map<String, Integer> slots) {
+        var occupied = java.util.Set.of(card, slots.get("teleport"), slots.get("speed"));
+        if (!occupied.contains(preferred)) return preferred;
+        return java.util.stream.IntStream.of(5, 8, 6, 4, 2, 3, 7, 1, 0)
+                .filter(slot -> !occupied.contains(slot))
+                .findFirst()
+                .orElseThrow();
     }
 
     private static final class Legacy {

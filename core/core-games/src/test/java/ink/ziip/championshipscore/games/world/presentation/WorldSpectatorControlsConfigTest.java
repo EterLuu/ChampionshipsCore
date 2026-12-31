@@ -40,6 +40,10 @@ class WorldSpectatorControlsConfigTest {
         }
         var original = WorldSpectatorControlsConfig.snapshot();
         String root = WorldSpectatorControlsConfig.PATH;
+        assertEquals(5, original.slots().get("leave"));
+        assertEquals("RED_DYE", original.items().get("leave").material());
+        document.set("spectator.hotbar.leave.title", "Leave match");
+        document.set("spectator.hotbar.leave.slot", 6);
         document.set(root + ".teleport.slot", 6);
         document.set(root + ".card.slot", 4);
         document.set(root + ".teleport.material", "PAPER");
@@ -49,6 +53,8 @@ class WorldSpectatorControlsConfigTest {
         document.set(root + ".speed.feedback", "");
         var custom = WorldSpectatorControlsConfig.snapshot();
         assertEquals(4, custom.cardSlot());
+        assertEquals("Leave match", custom.items().get("leave").title());
+        assertEquals(5, custom.slots().get("leave"));
         assertEquals(6, custom.slots().get("teleport"));
         assertEquals("PAPER", custom.items().get("teleport").material());
         assertTrue(custom.items().get("teleport").glint());

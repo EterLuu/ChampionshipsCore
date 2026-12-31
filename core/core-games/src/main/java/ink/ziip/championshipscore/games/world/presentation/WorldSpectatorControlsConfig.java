@@ -19,7 +19,12 @@ public final class WorldSpectatorControlsConfig {
         var language = MessageService.global();
         var items = new HashMap<String, InventoryItemTemplate>();
         var slots = new HashMap<String, Integer>();
+        int card = GuiConfig.integer(PATH + ".card.slot", -1);
         for (String id : SpectatorControlsPresentation.CONTROLS) {
+            if (id.equals("leave")) {
+                items.put(id, GuiConfig.itemTemplate("spectator.hotbar.leave", null));
+                continue;
+            }
             String path = PATH + "." + id;
             var template = GuiConfig.itemTemplate(path, null);
             var arguments = new HashMap<String, String>();
@@ -41,8 +46,12 @@ public final class WorldSpectatorControlsConfig {
                             template.glint()));
             slots.put(id, GuiConfig.integer(path + ".slot", -1));
         }
+        slots.put(
+                "leave",
+                SpectatorControlsPresentation.leaveSlot(
+                        GuiConfig.integer("spectator.hotbar.leave.slot", 5), card, slots));
         return new SpectatorControlsPresentation(
-                GuiConfig.integer(PATH + ".card.slot", -1),
+                card,
                 slots,
                 items,
                 MessageTemplate.render(

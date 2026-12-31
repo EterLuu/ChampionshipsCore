@@ -99,7 +99,9 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 
 分区选择菜单按本轮分配统计队伍、总人数和在场人数，以当前玩法资格判断是否在场。同队分在不同区域时分别列出。在场人数多的队伍优先，同队内在场选手排在前面。最多两队且每队不超过三人时，名字后补充离场状态。每区最多展开 4 队，只有 1 到 2 队时每队最多显示两行名字，超过 2 队时每队显示一行。折叠部分标注剩余人数和队数。文案位于 `gui.yml` 的 `spectator.menus.sub-arena-selector.items.destination.roster`。
 
-观众显示按钮优先使用 `spectator.hotbar.audience.slot`（从 0 起算，默认 3）。Core 在进入观战时避开当前场地工具和身份控件，Worker 避开卡片、指南针和速度控件。离开时按进入时保存的槽位还原物品。按钮只有两档。显示（默认）使用玻璃，其他观众始终以弱化效果呈现。隐藏使用灰色染料。玩家偏好保存在本服 PDC 的 `championshipscore:spectator_view`，不随场次重置。旧值 `DIM` 与 `FULL` 均按 `VISIBLE` 读取，`HIDDEN` 保持隐藏。
+观众显示按钮优先使用 `spectator.hotbar.audience.slot`（从 0 起算，默认 3）。Core 在进入观战时避开当前场地工具和身份控件，Worker 避开卡片、指南针、速度和退出控件。离开时按进入时保存的槽位还原物品。按钮只有两档。显示（默认）使用玻璃，其他观众始终以弱化效果呈现。隐藏使用灰色染料。玩家偏好保存在本服 PDC 的 `championshipscore:spectator_view`，不随场次重置。旧值 `DIM` 与 `FULL` 均按 `VISIBLE` 读取，`HIDDEN` 保持隐藏。
+
+两款世界游戏复用 Core 的 `spectator.hotbar.leave` 物品模板和首选槽位（默认从 0 起算的 5）。若该槽位已被 Worker 的卡片、传送或速度控件占用，Core 在冻结清单时另选空位。Worker 最后分配观众显示按钮。新版 Worker 读取第 1 版和无版本的旧快捷栏清单时，会保留原控件并补上默认退出按钮。
 
 共享默认文案在 [spectator-view.yml](../../shared/common/src/main/resources/presentation/spectator-view.yml)。管理员可以在 `gui.yml` 的 `spectator.view` 下按同名路径覆盖。角色名称和分类名称是纯文本，按钮、提示和侧栏行使用主题模板。侧栏的本人身份行优先复用分隔行，离场选手保留原队名。查看另一支队伍时，只有关注目标和数据区随之改变。保留原有的 `{viewer.status}` 与积分排行、页脚，侧栏最多显示 15 行。
 
@@ -150,7 +152,7 @@ Core 的 `BingoManifestFactory` 和 `MineHuntManifestFactory` 在创建远程对
 | 任务名称、说明与胜利条件 | `BingoRuleText` 在 Core 侧按模式生成提示；清单中的每个 Bingo 任务携带 `display.text-version=1`、名称、说明行数与各行文本，由 `WorkerTaskDisplay` 一次解析后供地图、菜单和完成消息共用 |
 | `gui.card.*`、`gui.card-task.*` | `BingoCardMenuConfig` 冻结布局和任务状态，`BingoCardMenu` 按 `CardSize`（3、4、5 阶）选布局，隐藏与锁定格严禁泄露题面 |
 | `spectator.view.*` | Core 冻结身份名称、显示偏好按钮、分类和侧栏模板，以及按钮首选槽位。旧清单沿用原侧栏，其余缺项由共享资源补齐 |
-| `gui.spectator-controls.*` | `SpectatorControlsPresentation` 冻结卡片、传送和速度控件（0 至 8 槽位互异），并保留运行时速度参数 |
+| `gui.spectator-controls.*` | `SpectatorControlsPresentation` 第 2 版冻结卡片槽位、传送、速度和退出按钮（0 至 8 槽位互异），并保留运行时速度参数 |
 | 队友与观战玩家列表 | 冻结标题、布局、按钮和说明；实时名单与操作资格由 Worker 本局 registry 提供，并在目标实体线程复核 |
 
 Core 的 `MessageService` 从 `MessageConfig` 读取文案与说明列表，Worker 只消费清单中的冻结模板，配置与回归核对见 [Bingo 语言与配置迁移](10-bingo-development.md#语言与配置迁移)。

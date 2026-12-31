@@ -89,10 +89,23 @@ public final class WorkerSeats {
     }
 
     public void requestVoluntaryLeave(Player player, boolean spectatorOnly) {
+        requestVoluntaryLeave(player, spectatorOnly, null);
+    }
+
+    public void requestSpectatorLeave(Player player, PlayerSnapshot expected) {
+        requestVoluntaryLeave(player, true, java.util.Objects.requireNonNull(expected));
+    }
+
+    private void requestVoluntaryLeave(
+            Player player, boolean spectatorOnly, PlayerSnapshot expected) {
         UUID id = player.getUniqueId();
         WorkerParticipantAccess access;
         long revision;
         synchronized (host) {
+            // A hotbar callback may race a replacement admission for the same UUID.
+            if (expected != null
+                    && (!host.currentSpectator(expected) || !host.connected(player, expected)))
+                return;
             access = host.access(id);
             revision = host.participants().spectatorRevision(id);
         }

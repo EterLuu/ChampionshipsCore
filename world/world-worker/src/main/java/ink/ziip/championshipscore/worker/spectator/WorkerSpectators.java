@@ -66,19 +66,15 @@ public final class WorkerSpectators {
                         presentation.messages(),
                         ink.ziip.championshipscore.worker.presentation.WorkerTheme.format(
                                 presentation));
-        var occupied =
-                Set.of(
-                        controls.cardSlot(),
-                        controls.slots().get("teleport"),
-                        controls.slots().get("speed"));
+        var occupied = new java.util.HashSet<>(controls.slots().values());
+        occupied.add(controls.cardSlot());
         audienceSlot =
                 SpectatorView.buttonSlot(
                         Integer.parseInt(
                                 presentation.messages().getOrDefault("spectator.view.slot", "3")),
                         occupied);
-        var all = new java.util.HashSet<>(occupied);
-        all.add(audienceSlot);
-        reserved = Set.copyOf(all);
+        occupied.add(audienceSlot);
+        reserved = Set.copyOf(occupied);
         legacy =
                 !presentation
                         .messages()
@@ -224,6 +220,11 @@ public final class WorkerSpectators {
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, .24f, 1.15f);
             return;
         }
+        if (action.equals("leave") && input.slot() == controls.slots().get("leave")) {
+            if (input.rightClick() || input.inventoryClick())
+                session.seats().requestSpectatorLeave(player, snapshot);
+            return;
+        }
         if (action.equals("teleport")) {
             if (input.rightClick() || input.inventoryClick())
                 session.travel().openSpectatorTargets(player);
@@ -282,7 +283,7 @@ public final class WorkerSpectators {
         var values = spectatorControlValues(session.manifest(), player);
         for (String action : SpectatorControlsPresentation.CONTROLS) {
             ItemStack item;
-            if (legacy) {
+            if (legacy && !action.equals("leave")) {
                 var template = controls.items().get(action);
                 var name =
                         legacyControlStyle(

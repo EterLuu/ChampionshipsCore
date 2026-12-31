@@ -48,7 +48,7 @@
 | `/cc vote [游戏]` | 打开投票菜单，或直接投给指定游戏 |
 | `/cc spectate` | 打开观战菜单，观战中再次执行则打开观战控制菜单 |
 | `/cc spectate <游戏> <场地> [实例]` | 直接观战指定场地。省略实例时进入第一个可观战的副本 |
-| `/cc spectate leave` | 退出观战并返回大厅，远程 Bingo 同样适用 |
+| `/cc spectate leave` | 退出观战并返回大厅，远程宾果飞速和速通猎人同样适用 |
 | `/cc rank playerboard` | 查看个人总积分榜前 10 名 |
 | `/cc rank teamboard` | 查看队伍总积分榜 |
 | `/cc rank info` | 查看各游戏当前的积分权重 |
@@ -64,7 +64,7 @@
 
 `/cc play leave` 只处理自由游玩，不能用来退出正式赛或手动测试赛。`/cc spectate leave` 只处理观众身份，参赛选手不能借它退赛。匹配、小队、战绩和排行榜的规则见 [自由游玩模式](../02-games/04-daily-mode.md)。
 
-玩家位于 World Worker 时，可以使用 `/cc play leave` 和 `/cc spectate leave`。其余玩家命令需要回到 Core 后执行。
+玩家位于 World Worker 时，可以用 Tab 补全 `/cc play leave` 和 `/cc spectate leave`。观众也可以右键快捷栏里的「退出观战」（默认第 6 格的红色染料），或在背包中点击该按钮。其余玩家命令需要回到 Core 后执行。
 
 ## 队伍与成员管理
 
@@ -180,7 +180,7 @@ light_gray cyan purple blue brown green red black
 
 `/cc game stop` 的实例参数可以用 Tab 补全。本地游戏填写从 1 开始的副本编号，远程游戏填写比赛 UUID 的前 8 位。同一实例内的多个分区共用一次结算，不能只停止其中一个分区。
 
-在 World Worker 上，管理员可以执行 `/cc game stop bingo --confirm` 或 `/cc game stop minehunt --confirm`。只有一场比赛或自己正在场内时可以省略游戏名，两场同时运行时控制台必须写明。
+在 World Worker 上，持有 `cc.admin` 权限的管理员还可用 Tab 补全 `/cc world reload`、停赛命令的游戏名和 `--confirm`。管理员可以执行 `/cc game stop bingo --confirm` 或 `/cc game stop minehunt --confirm`。只有一场比赛或自己正在场内时可以省略游戏名，两场同时运行时控制台必须写明。
 
 ### 服务器与玩家管理
 
