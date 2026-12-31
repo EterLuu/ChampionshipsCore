@@ -6,11 +6,12 @@ role:
   waiting: 等待中
   guest: 观战
 mode:
-  dim: 弱化
+  visible: 显示
   hidden: 隐藏
-  full: 显示
 button: "<info>其他观众 <subtle>· <primary>%mode%"
-hint: "<muted>点击切换弱化、隐藏或显示"
+hint:
+  visible: "<muted>点击隐藏其他观众"
+  hidden: "<muted>点击显示其他观众"
 filter:
   all: 全部
   playing: 比赛中

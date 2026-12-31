@@ -1175,14 +1175,36 @@ class SpectatorProtocolGatewayTest {
             assertEquals(
                     (flags & ~0x40) | 0x20,
                     Byte.toUnsignedInt(SpectatorProtocolGateway.ghostFlags((byte) flags)));
-        for (var view : List.of(SpectatorView.DIM, SpectatorView.FULL)) {
-            assertEquals(SpectatorView.Detail.NONE, view.detail(1.99 * 1.99));
-            assertEquals(SpectatorView.Detail.LABEL, view.detail(4));
-            assertEquals(SpectatorView.Detail.LABEL, view.detail(256));
-            assertEquals(SpectatorView.Detail.BODY, view.detail(16.01 * 16.01));
-            assertEquals(SpectatorView.Detail.BODY, view.detail(1024));
-            assertEquals(SpectatorView.Detail.NONE, view.detail(32.01 * 32.01));
-        }
+        var view = SpectatorView.VISIBLE;
+        assertEquals(SpectatorView.Detail.NONE, view.detail(1.99 * 1.99));
+        assertEquals(SpectatorView.Detail.LABEL, view.detail(4));
+        assertEquals(SpectatorView.Detail.LABEL, view.detail(256));
+        assertEquals(SpectatorView.Detail.BODY, view.detail(16.01 * 16.01));
+        assertEquals(SpectatorView.Detail.BODY, view.detail(1024));
+        assertEquals(SpectatorView.Detail.NONE, view.detail(32.01 * 32.01));
         assertEquals(SpectatorView.Detail.NONE, SpectatorView.HIDDEN.detail(9));
+    }
+
+    @Test
+    void viewerPreferenceDefaultsToVisibleAndAlternatesWithHidden() {
+        var viewer = mock(Player.class);
+        var data = mock(org.bukkit.persistence.PersistentDataContainer.class);
+        when(viewer.getPersistentDataContainer()).thenReturn(data);
+        var key = org.bukkit.NamespacedKey.fromString("championshipscore:spectator_view");
+        var type = org.bukkit.persistence.PersistentDataType.STRING;
+        assertArrayEquals(
+                new SpectatorView[] {SpectatorView.VISIBLE, SpectatorView.HIDDEN},
+                SpectatorView.values());
+        assertEquals(SpectatorView.VISIBLE, SpectatorView.read(viewer));
+        for (String legacy : List.of("DIM", "FULL", "VISIBLE", "unknown")) {
+            when(data.get(key, type)).thenReturn(legacy);
+            assertEquals(SpectatorView.VISIBLE, SpectatorView.read(viewer));
+        }
+        assertEquals(SpectatorView.HIDDEN, SpectatorView.cycle(viewer));
+        verify(data).set(key, type, "HIDDEN");
+        when(data.get(key, type)).thenReturn("HIDDEN");
+        assertEquals(SpectatorView.HIDDEN, SpectatorView.read(viewer));
+        assertEquals(SpectatorView.VISIBLE, SpectatorView.cycle(viewer));
+        verify(data).set(key, type, "VISIBLE");
     }
 }

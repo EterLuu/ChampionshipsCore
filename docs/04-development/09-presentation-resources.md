@@ -99,7 +99,7 @@ Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `Inventor
 
 分区选择菜单按本轮分配统计队伍、总人数和在场人数，以当前玩法资格判断是否在场。同队分在不同区域时分别列出。在场人数多的队伍优先，同队内在场选手排在前面。最多两队且每队不超过三人时，名字后补充离场状态。每区最多展开 4 队，只有 1 到 2 队时每队最多显示两行名字，超过 2 队时每队显示一行。折叠部分标注剩余人数和队数。文案位于 `gui.yml` 的 `spectator.menus.sub-arena-selector.items.destination.roster`。
 
-观众显示按钮优先使用 `spectator.hotbar.audience.slot`（从 0 起算，默认 3）。Core 在进入观战时避开当前场地工具和身份控件，Worker 避开卡片、指南针和速度控件。离开时按进入时保存的槽位还原物品。默认弱化使用玻璃，隐藏使用灰色染料，显示使用末影之眼。玩家偏好保存在本服 PDC 的 `championshipscore:spectator_view`，不随场次重置。
+观众显示按钮优先使用 `spectator.hotbar.audience.slot`（从 0 起算，默认 3）。Core 在进入观战时避开当前场地工具和身份控件，Worker 避开卡片、指南针和速度控件。离开时按进入时保存的槽位还原物品。按钮只有两档。显示（默认）使用玻璃，其他观众始终以弱化效果呈现。隐藏使用灰色染料。玩家偏好保存在本服 PDC 的 `championshipscore:spectator_view`，不随场次重置。旧值 `DIM` 与 `FULL` 均按 `VISIBLE` 读取，`HIDDEN` 保持隐藏。
 
 共享默认文案在 [spectator-view.yml](../../shared/common/src/main/resources/presentation/spectator-view.yml)。管理员可以在 `gui.yml` 的 `spectator.view` 下按同名路径覆盖。角色名称和分类名称是纯文本，按钮、提示和侧栏行使用主题模板。侧栏的本人身份行优先复用分隔行，离场选手保留原队名。查看另一支队伍时，只有关注目标和数据区随之改变。保留原有的 `{viewer.status}` 与积分排行、页脚，侧栏最多显示 15 行。
 

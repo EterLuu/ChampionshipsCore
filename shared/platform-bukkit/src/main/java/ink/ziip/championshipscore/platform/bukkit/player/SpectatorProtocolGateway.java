@@ -75,9 +75,10 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             double z,
             double top,
             Set<Player> tracking,
-            Component label) {}
+            Component label,
+            SpectatorView preference) {}
 
-    private record Peer(Connection target, int entity, SpectatorView mode, boolean visible) {}
+    private record Peer(Connection target, int entity, boolean visible) {}
 
     private static final class Connection {
         // A new connection must receive its own policy decision before any peer can be shown.
@@ -85,7 +86,6 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         volatile Map<UUID, Peer> peers = Map.of();
         final SpectatorNames names = new SpectatorNames();
         volatile Sample sample;
-        volatile SpectatorView preference = SpectatorView.DIM;
         String name;
         int labelId;
         int originalOrder;
@@ -198,7 +198,6 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         var at = player.getLocation();
         var tracking = Collections.newSetFromMap(new IdentityHashMap<Player, Boolean>());
         tracking.addAll(player.getTrackedBy());
-        c.preference = SpectatorView.read(player);
         var label = identity.style().name(role.watching() ? role : SpectatorRole.WAITING, c.name);
         c.sample =
                 new Sample(
@@ -208,7 +207,8 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                         at.getZ(),
                         at.getY() + player.getHeight() + 0.3,
                         tracking,
-                        label);
+                        label,
+                        SpectatorView.read(player));
         updatePeers(c);
     }
 
@@ -235,10 +235,10 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                         && from.world.equals(at.world)
                         && at.tracking.contains(viewer.player)) {
                     double dx = from.x - at.x, dy = from.y - at.y, dz = from.z - at.z;
-                    detail = viewer.preference.detail(dx * dx + dy * dy + dz * dz);
+                    detail = from.preference.detail(dx * dx + dy * dy + dz * dz);
                 }
                 boolean visible = detail != SpectatorView.Detail.NONE;
-                next.put(target.id, new Peer(target, target.entityId, viewer.preference, visible));
+                next.put(target.id, new Peer(target, target.entityId, visible));
                 if (!visible) continue;
                 members.add(target.name);
                 if (detail == SpectatorView.Detail.LABEL
@@ -300,8 +300,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                 && source != target
                 && target != null
                 && source.mode.projected()
-                && target.mode.projected()
-                && source.preference == SpectatorView.DIM;
+                && target.mode.projected();
     }
 
     public static GameMode clientMode(GameMode mode, boolean scope) {

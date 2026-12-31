@@ -6,9 +6,8 @@ import org.bukkit.persistence.PersistentDataType;
 
 /** A per-viewer preference. It never grants visibility to a player denied by the game. */
 public enum SpectatorView {
-    DIM,
-    HIDDEN,
-    FULL;
+    VISIBLE,
+    HIDDEN;
 
     private static final NamespacedKey KEY =
             NamespacedKey.fromString("championshipscore:spectator_view");
@@ -34,17 +33,12 @@ public enum SpectatorView {
 
     public static SpectatorView read(Player player) {
         var value = player.getPersistentDataContainer().get(KEY, PersistentDataType.STRING);
-        for (var mode : values()) if (mode.name().equals(value)) return mode;
-        return DIM;
+        // Both legacy visible variants (DIM and FULL) use the same subdued presentation.
+        return HIDDEN.name().equals(value) ? HIDDEN : VISIBLE;
     }
 
     public static SpectatorView cycle(Player player) {
-        var next =
-                switch (read(player)) {
-                    case DIM -> HIDDEN;
-                    case HIDDEN -> FULL;
-                    case FULL -> DIM;
-                };
+        var next = read(player) == VISIBLE ? HIDDEN : VISIBLE;
         player.getPersistentDataContainer().set(KEY, PersistentDataType.STRING, next.name());
         return next;
     }

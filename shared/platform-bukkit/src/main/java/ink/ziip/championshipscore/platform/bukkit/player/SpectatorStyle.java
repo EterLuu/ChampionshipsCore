@@ -105,15 +105,15 @@ public final class SpectatorStyle {
         var item =
                 new ItemStack(
                         switch (view) {
-                            case DIM -> Material.GLASS;
+                            case VISIBLE -> Material.GLASS;
                             case HIDDEN -> Material.GRAY_DYE;
-                            case FULL -> Material.ENDER_EYE;
                         });
         item.editMeta(
                 meta -> {
-                    var mode = Component.text(raw("mode." + view.name().toLowerCase(Locale.ROOT)));
+                    var key = view.name().toLowerCase(Locale.ROOT);
+                    var mode = Component.text(raw("mode." + key));
                     meta.displayName(text("button", Map.of("%mode%", mode)));
-                    meta.lore(List.of(text("hint", Map.of())));
+                    meta.lore(List.of(text("hint." + key, Map.of())));
                 });
         return item;
     }
