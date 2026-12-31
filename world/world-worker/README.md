@@ -57,7 +57,7 @@ mvn -B -ntp -pl world/world-worker -am package
 
 1. `WorkerListener` 遇到死亡或零血量连接时，先走原版原生重生；如果 Folia 还没完成活体放置，就在实体线程上等它就绪。旧连接的回调绝不能接管新连接。
 2. `WorkerArrivals` 核对 UUID、槽位、场次和代次，由 `WorkerPlayerRecovery` 按角色选安全落点（不用死亡坐标），等传送落地后再设游戏模式、发题卡和装备。
-3. `WorkerVisibilityManager` 双向维护玩家可见性：比赛旁观者在服务端保持真实旁观模式、向客户端投影冒险模式，Tab 保留完整在线资料；同世界 3 格及以上的服务端传送经 `SpectatorProtocolGateway.teleportAsync` 走 Blink-Cut；观众能看到隐身目标，且不能推进任何任务进度。
+3. `WorkerVisibilityManager` 双向维护玩家可见性：比赛旁观者在服务端保持真实旁观模式、向客户端投影冒险模式，Tab 保留完整在线资料；同世界 3 格及以上的服务端传送经 `SpectatorProtocolGateway.teleportAsync` 走 Blink-Cut；观众能看到隐身选手，其他观众遵循[观众显示偏好与距离规则](../../docs/04-development/03-spectator-visibility-contract.md#旁观者之间的显示)，且不能推进任何任务进度。
 4. 槽位交还前必须确认所有目标玩家都已离开本服，回大厅时清空受管状态，防止身份串场。猎人按有效床或重生锚重生、速通者阵亡转旁观以及宾果重连都遵循 [逐游戏重连表](../../docs/04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)。
 
 ### 冻结展示与宾果出生点搜索

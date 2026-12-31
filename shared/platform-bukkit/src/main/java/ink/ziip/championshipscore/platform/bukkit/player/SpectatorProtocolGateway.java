@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.platform.bukkit.player;
 
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.*;
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
@@ -9,13 +10,17 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Ser
 import com.github.retrooper.packetevents.protocol.player.Equipment;
 import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.sound.SoundCategory;
+import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.*;
 
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 
 import io.papermc.paper.event.player.PlayerUntrackEntityEvent;
+
+import net.kyori.adventure.text.Component;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -35,6 +40,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 
@@ -60,7 +66,32 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         }
     }
 
+    public record Identity(SpectatorRole role, SpectatorStyle style) {}
+
+    private record Sample(
+            UUID world,
+            double x,
+            double y,
+            double z,
+            double top,
+            Set<Player> tracking,
+            Component label) {}
+
+    private record Peer(Connection target, int entity, SpectatorView mode, boolean visible) {}
+
     private static final class Connection {
+        // A new connection must receive its own policy decision before any peer can be shown.
+        final Set<Connection> allowed = ConcurrentHashMap.newKeySet();
+        volatile Map<UUID, Peer> peers = Map.of();
+        final SpectatorNames names = new SpectatorNames();
+        volatile Sample sample;
+        volatile SpectatorView preference = SpectatorView.DIM;
+        String name;
+        int labelId;
+        int originalOrder;
+        int appliedOrder;
+        volatile Set<String> overlay = Set.of();
+
         final UUID id;
         final Player player;
         final com.github.retrooper.packetevents.protocol.player.User user;
@@ -92,6 +123,9 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     private final Map<UUID, Object> joining = new ConcurrentHashMap<>();
     // Serialize changes spanning both indexes, matrix rows and pending snapshots.
     // Never wait for a region or call packet/Bukkit code while holding this lock.
+    private final Map<User, SpectatorTeams> teamViews = new ConcurrentHashMap<>();
+    private volatile Function<UUID, Identity> identities;
+    private io.papermc.paper.threadedregions.scheduler.ScheduledTask viewTask;
     private final Object lifecycle = new Object();
     private final VisibilityMatrix visibility = new VisibilityMatrix();
     private final Set<UUID> discreet = ConcurrentHashMap.newKeySet();
@@ -118,6 +152,158 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
                     });
     }
 
+    /**
+     * Called by the platform once its roster is available. All Bukkit sampling stays on the entity.
+     */
+    public void startViews(Function<UUID, Identity> identities) {
+        this.identities = Objects.requireNonNull(identities);
+        for (var viewer : connections.values())
+            if (viewer.user != null)
+                teamViews.computeIfAbsent(viewer.user, ignored -> new SpectatorTeams());
+        viewTask =
+                scheduler.runGlobalTimer(
+                        () -> {
+                            if (closed) return;
+                            for (var connection : connections.values()) {
+                                owned(scheduler, connection.player, () -> sample(connection));
+                            }
+                        },
+                        1,
+                        4);
+    }
+
+    private void sample(Connection c) {
+        if (!current(c)) return;
+        if (!c.player.isValid() || c.player.isDead()) {
+            c.sample = null;
+            if (!c.peers.isEmpty()) updatePeers(c);
+            return;
+        }
+        var player = c.player;
+        var identity = identities.apply(c.id);
+        var role = identity.role();
+        int order = role.order();
+        if (order != c.appliedOrder) {
+            if (c.appliedOrder == 0) c.originalOrder = player.getPlayerListOrder();
+            player.setPlayerListOrder(order == 0 ? c.originalOrder : order);
+            c.appliedOrder = order;
+        }
+        if (!c.mode.projected() || identity.style() == null) {
+            c.sample = null;
+            if (!c.peers.isEmpty()) updatePeers(c);
+            return;
+        }
+        c.name = player.getName();
+        if (c.labelId == 0) c.labelId = Bukkit.getUnsafe().nextEntityId(player.getWorld());
+        var at = player.getLocation();
+        var tracking = Collections.newSetFromMap(new IdentityHashMap<Player, Boolean>());
+        tracking.addAll(player.getTrackedBy());
+        c.preference = SpectatorView.read(player);
+        var label = identity.style().name(role.watching() ? role : SpectatorRole.WAITING, c.name);
+        c.sample =
+                new Sample(
+                        player.getWorld().getUID(),
+                        at.getX(),
+                        at.getY(),
+                        at.getZ(),
+                        at.getY() + player.getHeight() + 0.3,
+                        tracking,
+                        label);
+        updatePeers(c);
+    }
+
+    public void refreshView(Player viewer) {
+        var c = connection(viewer);
+        if (c != null && identities != null) sample(c);
+    }
+
+    private void updatePeers(Connection viewer) {
+        if (!current(viewer)) return;
+        var from = viewer.sample;
+        var next = new HashMap<UUID, Peer>();
+        var members = new HashSet<String>();
+        var labels = new HashMap<Integer, SpectatorNames.Label>();
+        if (viewer.mode.projected()) {
+            for (var target : connections.values()) {
+                if (viewer == target
+                        || !target.mode.projected()
+                        || !viewer.allowed.contains(target)) continue;
+                var at = target.sample;
+                var detail = SpectatorView.Detail.NONE;
+                if (from != null
+                        && at != null
+                        && from.world.equals(at.world)
+                        && at.tracking.contains(viewer.player)) {
+                    double dx = from.x - at.x, dy = from.y - at.y, dz = from.z - at.z;
+                    detail = viewer.preference.detail(dx * dx + dy * dy + dz * dz);
+                }
+                boolean visible = detail != SpectatorView.Detail.NONE;
+                next.put(target.id, new Peer(target, target.entityId, viewer.preference, visible));
+                if (!visible) continue;
+                members.add(target.name);
+                if (detail == SpectatorView.Detail.LABEL
+                        && !viewer.reveals.containsKey(target.entityId))
+                    labels.put(
+                            target.labelId,
+                            new SpectatorNames.Label(new Vector3d(at.x, at.top, at.z), at.label));
+            }
+        }
+        if (!members.isEmpty()) members.add(viewer.name);
+        overlay(viewer, members);
+        for (var entry : viewer.peers.entrySet()) {
+            var old = entry.getValue();
+            if (!next.containsKey(entry.getKey())
+                    && current(old.target)
+                    && viewer.allowed.contains(old.target)) {
+                boolean allow = !old.target.mode.scope() || viewer.mode.projected();
+                syncPeer(viewer, old.target, allow, old.visible && allow);
+            }
+        }
+        next.forEach(
+                (id, peer) -> {
+                    var previous = viewer.peers.get(id);
+                    if (!peer.equals(previous) || viewer.resync.contains(peer.entity))
+                        syncPeer(
+                                viewer,
+                                peer.target,
+                                peer.visible,
+                                peer.visible && (previous == null || previous.visible));
+                });
+        viewer.peers = Map.copyOf(next);
+        if (current(viewer)) viewer.names.update(labels, p -> send(viewer.player, p));
+    }
+
+    private void overlay(Connection viewer, Set<String> names) {
+        if (viewer.overlay.equals(names) || viewer.user == null) return;
+        var snapshot = Set.copyOf(names);
+        viewer.overlay = snapshot;
+        var user = viewer.user;
+        var teams = teamViews.get(user);
+        if (teams == null) return;
+        ChannelHelper.runInEventLoop(
+                user.getChannel(),
+                () -> {
+                    if (snapshot.isEmpty() || current(viewer) && viewer.overlay == snapshot)
+                        teams.show(snapshot, user::sendPacketSilently);
+                });
+    }
+
+    private void syncPeer(Connection viewer, Connection target, boolean show, boolean replace) {
+        if (replace && !visibility.hidden(viewer.id, target.entityId))
+            applyVisibility(viewer, target, false);
+        applyVisibility(viewer, target, show);
+    }
+
+    private boolean dim(UUID viewer, Connection target) {
+        var source = connections.get(viewer);
+        return source != null
+                && source != target
+                && target != null
+                && source.mode.projected()
+                && target.mode.projected()
+                && source.preference == SpectatorView.DIM;
+    }
+
     public static GameMode clientMode(GameMode mode, boolean scope) {
         return scope && SpectatorStateService.isSpectatorPacket(mode) ? GameMode.ADVENTURE : mode;
     }
@@ -136,6 +322,10 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
 
     public static byte clientFlags(byte flags, boolean targetSpectator, boolean viewerSpectator) {
         return targetSpectator || viewerSpectator ? (byte) (flags & ~0x20) : flags;
+    }
+
+    static byte ghostFlags(byte flags) {
+        return (byte) ((flags | 0x20) & ~0x40);
     }
 
     private boolean inScope(UUID id) {
@@ -159,6 +349,23 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         UUID viewer = event.getUser().getUUID();
         if (viewer == null) return;
         switch (type) {
+            case TEAMS -> {
+                if (identities != null && !event.isCancelled()) {
+                    var user = event.getUser();
+                    if (!teamViews
+                            .computeIfAbsent(user, ignored -> new SpectatorTeams())
+                            .observe(new WrapperPlayServerTeams(event), user::sendPacketSilently))
+                        event.setCancelled(true);
+                }
+            }
+            case HURT_ANIMATION, DAMAGE_EVENT -> {
+                int id =
+                        type == Server.HURT_ANIMATION
+                                ? new WrapperPlayServerHurtAnimation(event).getEntityId()
+                                : new WrapperPlayServerDamageEvent(event).getEntityId();
+                if (blocked(viewer, connections.get(viewer), id) || dim(viewer, entities.get(id)))
+                    event.setCancelled(true);
+            }
             case PLAYER_INFO_UPDATE -> {
                 var packet = new WrapperPlayServerPlayerInfoUpdate(event);
                 packet.setEntries(
@@ -217,11 +424,21 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         var connection = connections.get(viewer);
         if (connection == null) return;
         boolean mask = discreet(viewer);
-        if (!mask && !visibility.filtering(viewer) && connection.reveals.isEmpty()) return;
+        if (!mask
+                && !connection.mode.projected()
+                && !visibility.filtering(viewer)
+                && connection.reveals.isEmpty()) return;
         var packet = new WrapperPlayServerEntityEquipment(event);
         int id = packet.getEntityId();
         if (blocked(viewer, connection, id)) {
             event.setCancelled(true);
+            return;
+        }
+        if (dim(viewer, entities.get(id))) {
+            packet.setEquipment(
+                    packet.getEquipment().stream()
+                            .map(item -> new Equipment(item.getSlot(), ItemStack.EMPTY))
+                            .toList());
             return;
         }
         if (!mask || id == connection.entityId || !entities.containsKey(id)) return;
@@ -258,6 +475,21 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         boolean watched = isProjectedSpectator(target.id);
         if (!watching && !watched) return;
         var data = packet.getEntityMetadata();
+        if (dim(viewer, target)) {
+            var copy = new ArrayList<>(data);
+            for (int i = 0; i < data.size(); i++) {
+                var field = data.get(i);
+                if (field.getIndex() == 0 && field.getValue() instanceof Byte flags)
+                    copy.set(i, new EntityData<>(0, EntityDataTypes.BYTE, ghostFlags(flags)));
+                if (field.getType() == EntityDataTypes.PARTICLES)
+                    copy.set(
+                            i,
+                            new EntityData<>(
+                                    field.getIndex(), EntityDataTypes.PARTICLES, List.of()));
+            }
+            packet.setEntityMetadata(copy);
+            return;
+        }
         for (int index = 0; index < data.size(); index++) {
             var field = data.get(index);
             if (field.getIndex() == 0 && field.getValue() instanceof Byte flags) {
@@ -374,11 +606,13 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             // Seed privacy before the first tracking packet. On Folia the complete
             // policy pass runs later, on each viewer's own entity scheduler.
             for (var other : connections.values()) {
-                if (spectator && !other.mode.scope())
+                if (spectator && (identities != null || !other.mode.scope()))
                     visibility.change(other.id, connection.entityId, false);
-                if (!spectator && other.mode.scope())
+                if ((!spectator || identities != null) && other.mode.scope())
                     visibility.change(connection.id, other.entityId, false);
             }
+            if (identities != null && connection.user != null)
+                teamViews.computeIfAbsent(connection.user, ignored -> new SpectatorTeams());
             connection.mode = new Mode(spectator, false);
             entities.put(connection.entityId, connection);
             connections.put(connection.id, connection);
@@ -396,6 +630,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     @Override
     public void onUserDisconnect(UserDisconnectEvent event) {
         var user = event.getUser();
+        teamViews.remove(user);
         UUID id = user.getUUID();
         if (closed || id == null) return;
         var leaving = connections.get(id);
@@ -416,6 +651,8 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             visibility.disconnect(connection.id, connection.entityId);
             discreet.remove(connection.id);
             changed.remove(connection);
+            for (var other : connections.values()) other.allowed.remove(connection);
+            connection.allowed.clear();
             connection.controls = null;
             invalidateReveals(connection);
         }
@@ -459,6 +696,20 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         boolean projected = connection.mode.projected();
         if (!projected) connection.controls = null;
         if (previous == projected) return;
+        connection.sample = null;
+        if (identities != null) {
+            updatePeers(connection);
+            // Drop old overlays on the viewer region even when the target changed regions.
+            for (var viewer : connections.values()) {
+                if (viewer == connection || !viewer.mode.projected()) continue;
+                owned(
+                        scheduler,
+                        viewer.player,
+                        () -> {
+                            if (current(viewer) && current(connection)) updatePeers(viewer);
+                        });
+            }
+        }
         if (connection.mode.spectator())
             send(
                     connection.player,
@@ -483,6 +734,11 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     public void recache(Player player) {
         var connection = connection(player);
         if (connection == null) return;
+        connection.sample = null;
+        if (identities != null) {
+            connection.names.update(Map.of(), p -> send(player, p));
+            updatePeers(connection);
+        }
         int next = player.getEntityId();
         synchronized (lifecycle) {
             if (!current(connection)) return;
@@ -612,11 +868,34 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
         }
     }
 
+    /** Diagnostics and locator bars must respect a hidden peer without changing gameplay policy. */
+    public boolean hidden(UUID viewer, UUID target) {
+        var connection = connections.get(target);
+        return connection != null && visibility.hidden(viewer, connection.entityId);
+    }
+
     /** Called by visibility policy owners on the viewer thread. */
     public void setVisible(UUID viewerId, UUID targetId, boolean visible) {
         var viewer = connections.get(viewerId);
         var target = connections.get(targetId);
         if (closed || viewer == null || target == null || viewer == target) return;
+        if (identities != null) {
+            synchronized (lifecycle) {
+                if (!current(viewer) || !current(target)) return;
+                if (visible) viewer.allowed.add(target);
+                else viewer.allowed.remove(target);
+            }
+            if (!visible && viewer.peers.containsKey(targetId)) updatePeers(viewer);
+            if (visible && viewer.mode.projected() && target.mode.projected()) {
+                var peer = viewer.peers.get(targetId);
+                visible = peer != null && peer.target == target && peer.visible;
+            }
+        }
+        applyVisibility(viewer, target, visible);
+    }
+
+    private void applyVisibility(Connection viewer, Connection target, boolean visible) {
+        UUID viewerId = viewer.id;
         int id;
         synchronized (lifecycle) {
             if (!current(viewer) || !current(target)) return;
@@ -844,8 +1123,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
     private boolean available(Connection connection, boolean cleanup) {
         if (!cleanup) return current(connection);
         var installed = plugin.getServer().getPluginManager().getPlugin(plugin.getName());
-        return !plugin.isEnabled()
-                && (installed == null || installed == plugin)
+        return (installed == null || installed == plugin)
                 && connection.player.isOnline()
                 && Bukkit.getPlayer(connection.id) == connection.player;
     }
@@ -915,6 +1193,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             if (closed) return;
             closed = true;
         }
+        if (viewTask != null) viewTask.cancel();
         PacketEvents.getAPI().getEventManager().unregisterListener(this);
         HandlerList.unregisterAll(this);
         // A role may have been released during disable, after the last scheduled flush.
@@ -923,8 +1202,28 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             if (connection.mode.projected()) restore.add(connection);
         publish(restore, cleanup, true);
         for (var viewer : connections.values()) {
+            if (identities != null) {
+                // Always queue a final removal, including while a sample is being published.
+                var teams = viewer.user == null ? null : teamViews.get(viewer.user);
+                if (teams != null)
+                    ChannelHelper.runInEventLoop(
+                            viewer.user.getChannel(),
+                            () -> teams.show(Set.of(), viewer.user::sendPacketSilently));
+                owned(
+                        cleanup,
+                        viewer.player,
+                        () -> {
+                            if (!available(viewer, true)) return;
+                            viewer.names.update(Map.of(), p -> send(viewer.player, p));
+                            if (viewer.appliedOrder != 0)
+                                viewer.player.setPlayerListOrder(viewer.originalOrder);
+                        });
+            }
             if (discreet(viewer.id)) resendHands(viewer, cleanup, true);
             var restoreIds = new HashSet<>(visibility.targets(viewer.id));
+            for (var peer : viewer.peers.values())
+                if (peer.visible && entities.get(peer.entity) == peer.target)
+                    restoreIds.add(peer.entity);
             restoreIds.addAll(viewer.reveals.keySet());
             restoreIds.addAll(viewer.resync);
             viewer.reveals.clear();
@@ -934,6 +1233,7 @@ public final class SpectatorProtocolGateway extends PacketListenerAbstract
             }
         }
         changed.clear();
+        teamViews.clear();
         connections.clear();
         entities.clear();
         joining.clear();

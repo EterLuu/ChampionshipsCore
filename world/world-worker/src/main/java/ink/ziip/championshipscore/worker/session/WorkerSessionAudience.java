@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.worker.session;
 
+import ink.ziip.championshipscore.platform.bukkit.text.ChampionshipTabText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.text.PlayerPresentation;
 import ink.ziip.championshipscore.protocol.MatchEventType;
@@ -157,6 +158,7 @@ public final class WorkerSessionAudience {
                         : host.teams.get(participant.teamId());
         boolean daily =
                 host.manifest().runMode() == ink.ziip.championshipscore.protocol.MatchRunMode.DAILY;
+        if (ChampionshipTabText.isTabField(params)) team = host.seats().displayTeam(participant);
         return WorkerChampionshipPlaceholderValues.resolve(
                 participant,
                 team,
@@ -164,7 +166,9 @@ public final class WorkerSessionAudience {
                 params,
                 daily,
                 !daily && params.equals("tab_prefix") && isAdmin(playerId),
-                params.equals("tab_suffix") ? host.seats().sideline(participant) : null);
+                participant != null && ChampionshipTabText.isTabField(params)
+                        ? host.seats().sideline(participant)
+                        : null);
     }
 
     PlayerPresentation playerPresentation(UUID playerId) {

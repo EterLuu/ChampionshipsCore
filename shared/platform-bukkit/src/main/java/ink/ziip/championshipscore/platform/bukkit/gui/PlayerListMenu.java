@@ -2,9 +2,13 @@ package ink.ziip.championshipscore.platform.bukkit.gui;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStyle;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.shared.presentation.InventoryItemTemplate;
 import ink.ziip.championshipscore.shared.presentation.PlayerListPresentation;
+
+import net.kyori.adventure.text.Component;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -27,7 +31,30 @@ import java.util.function.Supplier;
 public final class PlayerListMenu {
     private PlayerListMenu() {}
 
-    public record Target(UUID uuid, Map<String, ?> values) {
+    public record Target(
+            UUID uuid,
+            Map<String, ?> values,
+            SpectatorRole role,
+            String name,
+            String teamName,
+            Component team,
+            boolean teammate,
+            int arena) {
+        public Target(UUID uuid, Map<String, ?> values) {
+            this(uuid, values, SpectatorRole.NONE, "", "", null, false, -1);
+        }
+
+        private void describe(ItemStack item, SpectatorStyle style) {
+            var lore = new java.util.ArrayList<Component>();
+            lore.add(style.text("status", Map.of("%status%", style.role(role))));
+            if (team != null) lore.add(style.text("team", Map.of("%team%", team)));
+            if (arena >= 0)
+                lore.add(style.text("arena", Map.of("%arena%", Component.text(arena + 1))));
+            var hint = item.lore();
+            if (hint != null) lore.addAll(hint);
+            item.lore(lore);
+        }
+
         public Target {
             java.util.Objects.requireNonNull(uuid);
             values = Map.copyOf(values);
@@ -54,9 +81,31 @@ public final class PlayerListMenu {
             BooleanSupplier admitted,
             Supplier<List<Target>> targets,
             Consumer<UUID> select) {
+        open(plugin, viewer, owner, presentation, values, null, admitted, targets, select);
+    }
+
+    public static void open(
+            Plugin plugin,
+            Player viewer,
+            Object owner,
+            PlayerListPresentation presentation,
+            Map<String, String> values,
+            SpectatorStyle style,
+            BooleanSupplier admitted,
+            Supplier<List<Target>> targets,
+            Consumer<UUID> select) {
         if (!connected(viewer) || !admitted.getAsBoolean()) return;
         var holder =
-                new Holder(plugin, viewer, owner, presentation, values, admitted, targets, select);
+                new Holder(
+                        plugin,
+                        viewer,
+                        owner,
+                        presentation,
+                        values,
+                        style,
+                        admitted,
+                        targets,
+                        select);
         holder.inventory =
                 Bukkit.createInventory(
                         holder,
@@ -81,6 +130,13 @@ public final class PlayerListMenu {
                 || !connected(player)
                 || player.getOpenInventory().getTopInventory() != inventory
                 || !holder.admitted.getAsBoolean()) return true;
+        var filter = holder.filters.get(slot);
+        if (filter != null) {
+            holder.filter = filter;
+            holder.page = 0;
+            holder.refresh();
+            return true;
+        }
         String control = holder.controls.get(slot);
         if (control != null) {
             switch (control) {
@@ -97,13 +153,20 @@ public final class PlayerListMenu {
             }
             return true;
         }
-        UUID target = holder.rendered.get(slot);
+        Target target = holder.rendered.get(slot);
         if (target != null
+                && holder.sameConnection(slot, target)
                 && holder.targets.get().stream()
-                        .anyMatch(candidate -> candidate.uuid().equals(target))) {
+                        .anyMatch(
+                                candidate ->
+                                        candidate.uuid().equals(target.uuid())
+                                                && candidate.role() == target.role()
+                                                && candidate.arena() == target.arena())) {
             player.closeInventory();
-            if (connected(player) && holder.admitted.getAsBoolean()) holder.select.accept(target);
-        }
+            if (connected(player)
+                    && holder.admitted.getAsBoolean()
+                    && holder.sameConnection(slot, target)) holder.select.accept(target.uuid());
+        } else if (target != null) holder.refresh();
         return true;
     }
 
@@ -120,7 +183,18 @@ public final class PlayerListMenu {
         private final BooleanSupplier admitted;
         private final Supplier<List<Target>> targets;
         private final Consumer<UUID> select;
-        private final Map<Integer, UUID> rendered = new HashMap<>();
+        private final SpectatorStyle style;
+        private final Map<Integer, SpectatorFilter> filters = new HashMap<>();
+        private SpectatorFilter filter = SpectatorFilter.PLAYING;
+        private final Map<Integer, Player> connections = new HashMap<>();
+
+        private boolean sameConnection(int slot, Target target) {
+            return style == null
+                    || connections.containsKey(slot)
+                            && Bukkit.getPlayer(target.uuid()) == connections.get(slot);
+        }
+
+        private final Map<Integer, Target> rendered = new HashMap<>();
         private final Map<Integer, String> controls = new HashMap<>();
         private Inventory inventory;
         private int page;
@@ -131,6 +205,7 @@ public final class PlayerListMenu {
                 Object owner,
                 PlayerListPresentation presentation,
                 Map<String, String> values,
+                SpectatorStyle style,
                 BooleanSupplier admitted,
                 Supplier<List<Target>> targets,
                 Consumer<UUID> select) {
@@ -139,6 +214,7 @@ public final class PlayerListMenu {
             this.owner = java.util.Objects.requireNonNull(owner);
             this.presentation = presentation;
             this.values = Map.copyOf(values);
+            this.style = style;
             this.admitted = admitted;
             this.targets = targets;
             this.select = select;
@@ -167,7 +243,8 @@ public final class PlayerListMenu {
                                     if (!connected(viewer)
                                             || viewer.getOpenInventory().getTopInventory()
                                                     != inventory
-                                            || !id.equals(rendered.get(slot))
+                                            || rendered.get(slot) == null
+                                            || !id.equals(rendered.get(slot).uuid())
                                             || Bukkit.getPlayer(id) != target
                                             || !admitted.getAsBoolean()) return;
                                     var current = inventory.getItem(slot);
@@ -186,19 +263,40 @@ public final class PlayerListMenu {
         private void refresh() {
             inventory.clear();
             rendered.clear();
+            connections.clear();
             controls.clear();
             var entries = List.copyOf(targets.get());
+            boolean emptyRoster = entries.isEmpty();
             var layout = presentation.layout();
+            if (style != null) {
+                layout = SpectatorFilter.layout(layout, filters);
+                if (!filters.isEmpty()) {
+                    var all = entries;
+                    filters.forEach(
+                            (slot, choice) ->
+                                    inventory.setItem(
+                                            slot, choice.button(style, all, choice == filter)));
+                    entries = filter.entries(entries);
+                }
+            }
             page = layout.clampPage(page, entries.size());
             var values = new HashMap<>(this.values);
             values.put("%page%", Integer.toString(page + 1));
             values.put("%pages%", Integer.toString(layout.pageCount(entries.size())));
             values.put("%count%", Integer.toString(entries.size()));
             for (int slot : layout.border())
-                inventory.setItem(
-                        slot, InventoryItems.render(presentation.items().get("border"), values));
+                if (!filters.containsKey(slot))
+                    inventory.setItem(
+                            slot,
+                            InventoryItems.render(presentation.items().get("border"), values));
             var slots = layout.pageSlots(page, entries.size());
-            if (entries.isEmpty() && values.containsKey("%empty%")) {
+            if (entries.isEmpty()
+                    && style != null
+                    && (!emptyRoster || !values.containsKey("%empty%"))) {
+                var empty = new ItemStack(Material.GRAY_DYE);
+                empty.editMeta(meta -> meta.displayName(style.text("empty", Map.of())));
+                inventory.setItem(layout.content().get(layout.content().size() / 2), empty);
+            } else if (entries.isEmpty() && values.containsKey("%empty%")) {
                 int center = layout.content().get(layout.content().size() / 2);
                 inventory.setItem(
                         center,
@@ -212,8 +310,13 @@ public final class PlayerListMenu {
                 var entryValues = new HashMap<String, Object>(this.values);
                 entryValues.putAll(entry.values());
                 int slot = slots.get(i);
-                rendered.put(slot, entry.uuid());
+                rendered.put(slot, entry);
+                if (style != null) {
+                    var live = Bukkit.getPlayer(entry.uuid());
+                    if (live != null) connections.put(slot, live);
+                }
                 var item = InventoryItems.render(presentation.items().get("player"), entryValues);
+                if (style != null) entry.describe(item, style);
                 if (item.getType() == Material.PLAYER_HEAD) applySkin(slot, entry.uuid(), item);
                 inventory.setItem(slot, item);
             }

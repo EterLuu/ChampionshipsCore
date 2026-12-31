@@ -65,6 +65,24 @@ class WorkerChampionshipPlaceholderValuesTest {
         var presentation = new WorldMatchPresentation(fields);
         presentation.requireSidelineLabels();
         assertEquals(
+                "[Viewer]",
+                WorkerChampionshipPlaceholderValues.resolve(
+                        SPECTATOR, null, presentation, "tab_prefix", true, false, null));
+        assertEquals(
+                "§x§8§8§8§8§8§8",
+                WorkerChampionshipPlaceholderValues.resolve(
+                        SPECTATOR, null, presentation, "tab_name_color", true, false, null));
+        assertEquals(
+                "§x§7§7§7§7§7§7",
+                WorkerChampionshipPlaceholderValues.resolve(
+                        SPECTATOR,
+                        null,
+                        presentation,
+                        "tab_name_color",
+                        false,
+                        false,
+                        Sideline.ELIMINATED));
+        assertEquals(
                 "[Out]",
                 WorkerMenuService.targetBadge(presentation, SPECTATOR, Sideline.ELIMINATED));
         assertEquals(

@@ -1663,8 +1663,8 @@ spectator:
           title: "<primary><bold>%name%</bold>"
           lore: ["<muted>点击前往该分区的比赛出生点"]
           roster:
-            summary: "<info>%teams% 队 <subtle>· <primary>%players% 人"
-            team: "%team% <subtle>· <muted>%count% 人"
+            summary: "<info>%teams% 队 <subtle>· <primary>%players% 人 <subtle>· <success>在场 %active% 人"
+            team: "%team% <subtle>· <muted>%count% 人 <subtle>· <success>在场 %active% 人"
             players: "  <muted>%names%%more%"
             more-players: " <subtle>… 另有 %count% 人"
             more-teams: "<subtle>… 另有 %teams% 队，共 %players% 人"
@@ -1705,6 +1705,7 @@ spectator:
         page: { use: page, slot: 49 }
         next: { use: next, slot: 53 }
   hotbar:
+    audience: { slot: 3 }
     focus-cycler: { slot: 2, material: ENDER_EYE, title: "<info>切换观战区域", lore: ["<muted>左键前往下一区域", "<muted>右键选择区域"] }
     teammate-follow: { slot: 2, material: ENDER_PEARL, title: "<info>观战队友", lore: ["<muted>点击前往下一名队友"] }
     participant-controls:

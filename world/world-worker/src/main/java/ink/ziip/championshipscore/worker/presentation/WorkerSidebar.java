@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.worker.presentation;
 import static ink.ziip.championshipscore.worker.presentation.WorkerPresentationService.teamColor;
 
 import ink.ziip.championshipscore.bingo.engine.BingoResult;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStyle;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.SharedSidebar;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
@@ -100,7 +102,7 @@ public final class WorkerSidebar {
                             raw, gameName(), status, 0, "", viewerStatus);
             lines.add(ComponentTemplates.render(format.parse(raw), tokens));
         }
-        return new Frame(title, lines);
+        return new Frame(title, identity(viewer, sideline, lines));
     }
 
     private String viewerStatus(boolean spectator, Sideline sideline) {
@@ -268,7 +270,26 @@ public final class WorkerSidebar {
                         presentation
                                 .messages()
                                 .getOrDefault("sidebar.title", plainMessage("board.title"))),
-                lines);
+                identity(viewer, sideline, lines));
+    }
+
+    private List<Component> identity(
+            PlayerSnapshot viewer, Sideline sideline, List<Component> lines) {
+        if (!presentation.messages().containsKey("spectator.view.identity")
+                || sideline == null && viewer.role() == ParticipantRole.PLAYER) return lines;
+        var role = sideline == null ? SpectatorRole.GUEST : SpectatorRole.valueOf(sideline.name());
+        var own =
+                sideline == null
+                        ? null
+                        : teams.values().stream()
+                                .filter(team -> team.members().contains(viewer.uuid()))
+                                .findFirst()
+                                .orElse(null);
+        return new SpectatorStyle(presentation.messages(), format)
+                .sidebar(
+                        lines,
+                        role,
+                        own == null ? null : Component.text(own.name(), teamColor(own)));
     }
 
     private void appendConfiguredRanking(

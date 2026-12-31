@@ -173,7 +173,7 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         for (UUID playerId : affected) reconcilePlayer(playerId);
     }
 
-    /** Spectators always see all players; retained cleanup hook has no independent policy. */
+    /** The packet layer applies viewer preferences after this gameplay policy. */
     public void clearManualOverrides(@NotNull UUID viewerId) {
         reconcileViewer(viewerId);
     }
@@ -208,12 +208,18 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
                     if (!viewer.equals(target)
                             && (policies.get(viewer).spectator()
                                     || !policies.get(target).spectator())
-                            && isVisible(policies.get(viewer), target)) allowed.add(target);
+                            && isVisible(policies.get(viewer), target)
+                            && !hiddenByPackets(viewer, target)) allowed.add(target);
                 }
                 result.put(viewer, Set.copyOf(allowed));
             }
         }
         return Map.copyOf(result);
+    }
+
+    private boolean hiddenByPackets(UUID viewer, UUID target) {
+        var packets = plugin.getPlayerPackets();
+        return packets != null && packets.hidden(viewer, target);
     }
 
     public void reconcileAll() {
@@ -270,7 +276,8 @@ public final class PlayerVisibilityManager extends BaseManager implements Listen
         int hidden = 0;
         for (Player target : Bukkit.getOnlinePlayers()) {
             if (target.getUniqueId().equals(playerId)) continue;
-            if (isVisible(playerId, target.getUniqueId())) visible++;
+            if (isVisible(playerId, target.getUniqueId())
+                    && !hiddenByPackets(playerId, target.getUniqueId())) visible++;
             else hidden++;
         }
         List<String> result = new ArrayList<>();

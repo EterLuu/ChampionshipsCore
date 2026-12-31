@@ -17,7 +17,9 @@ import ink.ziip.championshipscore.core.presentation.text.SidelineLabels;
 import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorView;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
@@ -505,20 +507,18 @@ public final class SpectatorManager extends BaseManager implements Listener {
     private void bindControls(Player player, SpectatorSession session) {
         var packets = plugin.getPlayerPackets();
         if (packets == null) return;
-        var slots = new java.util.HashSet<Integer>();
-        if (session.external()) {
-            slots.add(hotbarSlot("night-vision", 0));
-            slots.add(hotbarSlot("player-teleport", 1));
-            slots.add(hotbarSlot("leave", 5));
-            slots.add(hotbarSlot("flight-speed", 7));
-            slots.add(hotbarSlot("venue-selector", 8));
-        } else slots.add(hotbarSlot("participant-controls", 8));
+        var slots = controlSlots(session.external());
         if (activeInArea(session.uuid(), session.area())) {
             slots.addAll(session.area().spectatorToolSlots());
             if (session.area().activeSession() != null
                     && (!session.external() || session.area().activeSession().focus().multi()))
                 slots.add(hotbarSlot(session.external() ? "focus-cycler" : "teammate-follow", 2));
         }
+        slots.add(session.audienceSlot());
+        player.getInventory()
+                .setItem(
+                        session.audienceSlot(),
+                        GuiConfig.spectatorView().button(SpectatorView.read(player)));
         packets.bindControls(player, slots, action -> handleControl(player, session, action));
     }
 
@@ -528,6 +528,13 @@ public final class SpectatorManager extends BaseManager implements Listener {
         var session = sessions.get(expected.uuid());
         int slot = action.slot();
         if (player.getInventory().getItem(slot) == null) return;
+        if (slot == session.audienceSlot()) {
+            player.getInventory()
+                    .setItem(slot, GuiConfig.spectatorView().button(SpectatorView.cycle(player)));
+            plugin.getPlayerPackets().refreshView(player);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, .24f, 1.15f);
+            return;
+        }
         if (activeInArea(session.uuid(), session.area())
                 && session.area().handleSpectatorTool(player, action)) return;
         if (slot == hotbarSlot(session.external() ? "focus-cycler" : "teammate-follow", 2)
@@ -1191,38 +1198,44 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 this,
                 PlayerListMenuConfig.spectatorPlayers(),
                 Map.of("%empty%", MessageConfig.codeText("spectator.list-empty")),
+                GuiConfig.spectatorView(),
                 () -> currentConnectionSession(player, expected),
                 () ->
                         playersInArea(expected.area(), player.getUniqueId()).stream()
-                                .sorted(
-                                        java.util.Comparator.<Player>comparingInt(
-                                                        target ->
-                                                                spectatorTargetPriority(
-                                                                        target, viewerTeam))
-                                                .thenComparing(
-                                                        Player::getName,
-                                                        String.CASE_INSENSITIVE_ORDER))
-                                .map(
-                                        target -> {
-                                            ChampionshipTeam targetTeam =
-                                                    plugin.getTeamManager().getTeamByPlayer(target);
-                                            String badge =
-                                                    targetBadge(
-                                                            target.getUniqueId(),
-                                                            viewerTeam != null
-                                                                    && viewerTeam.equals(
-                                                                            targetTeam));
-                                            return new PlayerListMenu.Target(
-                                                    target.getUniqueId(),
-                                                    Map.of(
-                                                            "%player%",
-                                                            targetLabel(
-                                                                    badge,
-                                                                    target.getName(),
-                                                                    targetTeam)));
-                                        })
+                                .map(target -> menuTarget(target, viewerTeam, expected.area()))
                                 .toList(),
                 targetId -> selectPlayerTarget(player, expected, targetId));
+    }
+
+    private PlayerListMenu.Target menuTarget(
+            Player target, ChampionshipTeam viewerTeam, ArenaSlot<?> area) {
+        var id = target.getUniqueId();
+        var role = gameManager.presence().presenceOf(id).displayRole();
+        var team =
+                role == SpectatorRole.GUEST
+                        ? null
+                        : plugin.getTeamManager().getTeamByPlayer(target);
+        boolean teammate = viewerTeam != null && viewerTeam.equals(team);
+        var badge = targetBadge(id, teammate);
+        var name = target.getName();
+        var label =
+                role.watching()
+                        ? Component.textOfChildren(
+                                LegacyText.component(badge), Component.text(name, role.color()))
+                        : targetLabel(badge, name, team);
+        var match = area.activeSession();
+        int arena = match == null || role == SpectatorRole.GUEST ? -1 : match.focusArena(id);
+        return new PlayerListMenu.Target(
+                id,
+                Map.of("%player%", label),
+                role,
+                name,
+                team == null ? "" : team.getName(),
+                team == null
+                        ? null
+                        : Component.text(team.getName(), TeamColors.parse(team.getColorCode())),
+                teammate,
+                arena);
     }
 
     static Component targetLabel(String badge, String name, ChampionshipTeam team) {
@@ -1236,13 +1249,6 @@ public final class SpectatorManager extends BaseManager implements Listener {
         if (sideline != null) return SidelineLabels.badge(sideline);
         if (isGameSpectator(target)) return MessageConfig.codeText("spectator.viewer-badge");
         return teammate ? MessageConfig.codeText("spectator.teammate-badge") : "";
-    }
-
-    private int spectatorTargetPriority(Player target, ChampionshipTeam viewerTeam) {
-        if (isGameSpectator(target.getUniqueId())) return 2;
-        if (viewerTeam != null
-                && viewerTeam.equals(plugin.getTeamManager().getTeamByPlayer(target))) return 0;
-        return 1;
     }
 
     private void selectPlayerTarget(Player player, SpectatorSession expected, UUID targetId) {
@@ -1312,6 +1318,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
             match.clearSpectatorOverlay(player);
         }
         if (!session.external()) {
+            restoreTool(player, session.audienceSlot());
             restoreTool(player, hotbarSlot("teammate-follow", 2));
             for (int index : session.area().spectatorToolSlots()) restoreTool(player, index);
         }
@@ -1620,6 +1627,26 @@ public final class SpectatorManager extends BaseManager implements Listener {
                 .toList();
     }
 
+    private static java.util.Set<Integer> controlSlots(boolean external) {
+        var reserved = new java.util.HashSet<Integer>();
+        if (external) {
+            reserved.add(hotbarSlot("night-vision", 0));
+            reserved.add(hotbarSlot("player-teleport", 1));
+            reserved.add(hotbarSlot("leave", 5));
+            reserved.add(hotbarSlot("flight-speed", 7));
+            reserved.add(hotbarSlot("venue-selector", 8));
+        } else reserved.add(hotbarSlot("participant-controls", 8));
+        return reserved;
+    }
+
+    private static int resolveAudienceSlot(ArenaSlot<?> area, boolean external) {
+        var reserved = controlSlots(external);
+        reserved.addAll(area.spectatorToolSlots());
+        reserved.add(hotbarSlot(external ? "focus-cycler" : "teammate-follow", 2));
+        return SpectatorView.buttonSlot(
+                GuiConfig.integer("spectator.hotbar.audience.slot", 3), reserved);
+    }
+
     private static int hotbarSlot(String key, int fallback) {
         int slot = GuiConfig.item("spectator.hotbar." + key, Map.of()).slot();
         return slot < 0 ? fallback : slot;
@@ -1645,7 +1672,17 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     private record SpectatorSession(
-            UUID uuid, ArenaSlot<?> area, boolean external, boolean nightVision, UUID token) {
+            UUID uuid,
+            ArenaSlot<?> area,
+            boolean external,
+            boolean nightVision,
+            UUID token,
+            int audienceSlot) {
+        private SpectatorSession(
+                UUID uuid, ArenaSlot<?> area, boolean external, boolean nightVision, UUID token) {
+            this(uuid, area, external, nightVision, token, resolveAudienceSlot(area, external));
+        }
+
         private SpectatorSession(UUID uuid, ArenaSlot<?> area, boolean external) {
             this(uuid, area, external, true, UUID.randomUUID());
         }
@@ -1655,7 +1692,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         }
 
         private SpectatorSession withNightVision(boolean value) {
-            return new SpectatorSession(uuid, area, external, value, token);
+            return new SpectatorSession(uuid, area, external, value, token, audienceSlot);
         }
     }
 }

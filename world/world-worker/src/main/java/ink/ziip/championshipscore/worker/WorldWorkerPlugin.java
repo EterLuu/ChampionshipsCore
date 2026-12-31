@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.worker;
 import ink.ziip.championshipscore.platform.bukkit.anticheat.VulcanBotExemptionBridge;
 import ink.ziip.championshipscore.platform.bukkit.movement.MovementAuthority;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorProtocolGateway;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole;
 import ink.ziip.championshipscore.platform.bukkit.proxy.PluginMessagePlayerRouter;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.ServerTickClock;
@@ -164,6 +165,16 @@ public final class WorldWorkerPlugin extends JavaPlugin
                                 return current != null && current.isSpectator(playerId);
                             },
                             WorkerMenuService::isReadOnly);
+            playerPackets.startViews(
+                    id -> {
+                        var current = registry;
+                        var match = current == null ? null : current.session(id);
+                        if (match == null)
+                            return new SpectatorProtocolGateway.Identity(SpectatorRole.NONE, null);
+                        return new SpectatorProtocolGateway.Identity(
+                                match.seats().displayRole(match.participant(id)),
+                                match.spectators().style());
+                    });
             managed = new ManagedWorldService(this, new FoliaWorldLifecycleBridge(this));
             router = new PluginMessagePlayerRouter(this, workerConfig.proxyChannel());
             connectSlots(0, new RedisFailureLog(getLogger(), "Worker Redis connect"));

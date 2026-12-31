@@ -4,11 +4,13 @@ import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.message.AdminMessages;
 import ink.ziip.championshipscore.core.config.message.DailyMessages;
 import ink.ziip.championshipscore.core.config.message.GameMessages;
+import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.config.message.ScoreMessages;
 import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.presentation.bingo.MessageService;
 import ink.ziip.championshipscore.core.presentation.text.SidelineLabels;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStyle;
 import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
 import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation.Sideline;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
@@ -26,6 +28,10 @@ public final class WorldPresentationFactory {
         MessageService lang = MessageService.global();
         Map<String, String> messages = new java.util.LinkedHashMap<>();
         messages.putAll(MessageConfig.theme().attributes());
+        messages.putAll(SpectatorStyle.snapshot(GuiConfig::text));
+        messages.put(
+                "spectator.view.slot",
+                Integer.toString(GuiConfig.integer("spectator.hotbar.audience.slot", 3)));
         messages.put("duration.seconds", MessageConfig.codeText("presentation.duration.seconds"));
         messages.put(
                 "duration.minutes-seconds",

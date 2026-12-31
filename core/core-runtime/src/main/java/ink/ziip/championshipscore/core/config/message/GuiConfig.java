@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
 import ink.ziip.championshipscore.core.config.PluginPaths;
 import ink.ziip.championshipscore.core.game.model.LaserEquipment;
 import ink.ziip.championshipscore.core.gui.MenuId;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStyle;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.platform.bukkit.text.RichMessageFormat;
@@ -40,6 +41,12 @@ public final class GuiConfig extends BaseConfigurationFile {
                     MenuId.VOTING_BALLOT.item("games"), "voting-game-card");
     private static volatile YamlConfiguration active = new YamlConfiguration();
 
+    private static volatile Map<String, String> viewText = Map.of();
+
+    public static SpectatorStyle spectatorView() {
+        return new SpectatorStyle(viewText, RichMessageFormat.active());
+    }
+
     public GuiConfig(@NotNull RuntimePlugin plugin) {
         super(plugin);
     }
@@ -72,6 +79,7 @@ public final class GuiConfig extends BaseConfigurationFile {
         } catch (IOException | org.bukkit.configuration.InvalidConfigurationException error) {
             throw new IllegalStateException("Cannot load gui.yml defaults", error);
         }
+        viewText = SpectatorStyle.snapshot(configuration::getString);
         active = configuration;
     }
 
@@ -193,6 +201,7 @@ public final class GuiConfig extends BaseConfigurationFile {
                 document,
                 "spectator.hotbar",
                 List.of(
+                        "focus-cycler",
                         "night-vision",
                         "player-teleport",
                         "leave",
@@ -203,6 +212,11 @@ public final class GuiConfig extends BaseConfigurationFile {
                 document,
                 "games.Bingo.hotbar.spectator",
                 List.of("card", "teleport", "speed"));
+        validateHotbarSlots(
+                errors,
+                document,
+                "spectator.hotbar",
+                List.of("participant-controls", "teammate-follow"));
         String taskRoot = MenuId.BINGO_CARD.path() + ".items.task";
         if (document.isConfigurationSection(taskRoot)) {
             for (String state : List.of("hidden", "locked")) {

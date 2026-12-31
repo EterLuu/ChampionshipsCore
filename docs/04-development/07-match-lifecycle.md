@@ -202,7 +202,7 @@ flowchart TD
 
 `ParticipantRecovery` 负责赛前介绍、断线重连、死亡复活、结算等待和退场清理，`GameAudience` 决定消息与音效受众，`GameTimerBar` 按当前连接维护计时条。普通断线会保留玩法允许的名册与回场依据。只有玩家主动永久退出多队实例时，才调用 `removeRuntimePlayers` 并通过 `onRuntimePlayerRemoved` 释放其专属进度与视觉资源，再按剩余名册判断是否完赛，不要把意外掉线当成主动退赛。
 
-比赛旁观者在服务端一律使用真实 `GameMode.SPECTATOR`，在协议层向自己和其他客户端投影为 `ADVENTURE`。参赛者看不到旁观者实体，旁观者之间以及对隐身选手可见。Tab 列表始终保留全部在线玩家和签名头像，只在真实离线时移除。管理员手动 `/gamemode spectator` 不会加入观赛会话。所有玩法入口统一用 `isGameplayParticipant` 检查参赛资格，绝不凭存活、手持物品、客户端模式或队籍去猜。实体显隐由 `PlayerVisibilityManager` 在重连、转旁观、轮间交接、复活和退场时双向重算，完整规则见 [旁观、实体显隐与 Tab 契约](03-spectator-visibility-contract.md)。
+比赛旁观者在服务端一律使用真实 `GameMode.SPECTATOR`，在协议层向自己和其他客户端投影为 `ADVENTURE`。参赛者看不到旁观者实体，旁观者能看到隐身选手，其他观众按个人偏好和距离显示。Tab 列表始终保留全部在线玩家和签名头像，只在真实离线时移除。管理员手动 `/gamemode spectator` 不会加入观赛会话。所有玩法入口统一用 `isGameplayParticipant` 检查参赛资格，绝不凭存活、手持物品、客户端模式或队籍去猜。实体显隐由 `PlayerVisibilityManager` 在重连、转旁观、轮间交接、复活和退场时双向重算，完整规则见 [旁观、实体显隐与 Tab 契约](03-spectator-visibility-contract.md)。
 
 ## 结算、展示结束与会话释放
 

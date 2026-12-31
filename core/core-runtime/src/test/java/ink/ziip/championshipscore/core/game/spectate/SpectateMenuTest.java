@@ -34,6 +34,7 @@ class SpectateMenuTest {
             var entries = new ArrayList<TeamMemberEntry>();
             for (int i = 0; i < 7; i++) {
                 var id = UUID.randomUUID();
+                when(match.isGameplayParticipant(id)).thenReturn(i < 3);
                 when(match.contains(id)).thenReturn(i != 6);
                 when(match.focusArena(id)).thenReturn(i == 5 ? 7 : 2);
                 entries.add(new TeamMemberEntry(i, id, "LongPlayerName" + i, t));
@@ -42,11 +43,16 @@ class SpectateMenuTest {
             teams.add(team);
         }
         when(match.teams()).thenReturn(teams);
-        var roster = new SpectatorArenaRoster(match);
+        var roster =
+                new SpectatorArenaRoster(
+                        match,
+                        id ->
+                                ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole
+                                        .PLAYING);
         var plain = PlainTextComponentSerializer.plainText();
         var lines = roster.lines(2).stream().map(plain::serialize).toList();
         assertEquals(10, lines.size());
-        assertEquals("6 队 · 30 人", lines.getFirst());
+        assertEquals("6 队 · 30 人 · 在场 18 人", lines.getFirst());
         assertTrue(lines.get(1).contains("Team0"));
         assertTrue(lines.get(2).contains("LongPlayerName0, LongPlayerName1"));
         assertTrue(lines.get(2).endsWith("另有 3 人"));

@@ -72,7 +72,7 @@ dont-edit-this:
 
 **身份永远先于视觉表现。** 比赛旁观者由 Core 的 `SpectatorManager` 和 Worker 的名册与 registry 权威决定：`SpectatorStateService` 在服务端设置真实 `GameMode.SPECTATOR`，再由 `SpectatorProtocolGateway` 向玩家自身和其他客户端投影 `ADVENTURE`。管理员手动切换的原版旁观保留原有模式包和自由相机，不获得比赛观赛资格。所有玩法入口和延迟回调都必须复核 `isGameplayParticipant` 或 Worker 等价方法。
 
-- **双向显隐与完整 Tab**：`PlayerVisibilityManager` 和 `WorkerVisibilityManager` 按查看者双向重算可见性：观众能看到其他观众和隐身选手，参赛者看不到观众实体；`PlayerVisibilityPolicy` 保留同队、敌方隐藏、可见距离和冲刺等玩法策略（`ScopedLocatorBar` 仅用于烫手鳕鱼与跑酷追击）。实体显隐操作绝不能移除或 unlist Tab 里的在线玩家，完整保留皮肤签名、名称、比分、延迟和排序，只在真实离线时移除。
+- **双向显隐与完整 Tab**：`PlayerVisibilityManager` 和 `WorkerVisibilityManager` 按查看者双向重算可见性：观众能看到隐身选手，其他观众按个人偏好和距离显示，参赛者看不到观众实体；`PlayerVisibilityPolicy` 保留同队、敌方隐藏、可见距离和冲刺等玩法策略（`ScopedLocatorBar` 仅用于烫手鳕鱼与跑酷追击）。实体显隐操作绝不能移除或 unlist Tab 里的在线玩家，完整保留皮肤签名、名称、比分、延迟和排序，只在真实离线时移除。
 - **Blink-Cut 瞬移**：当同世界已追踪目标的服务端传送距离达到或超过 3.0 格（`BLINK_DISTANCE_SQUARED = 9.0`）时，Folia 侧经 `SpectatorProtocolGateway.teleportAsync` 启用 Blink-Cut：逐查看者登记 `Reveal`，拦截 `ENTITY_TELEPORT`、`ENTITY_POSITION_SYNC`、相对移动和速度包，先在旧位置下发 `WrapperPlayServerDestroyEntities`；再在目标实体线程采集落地后的 `PlayerTrackingSnapshot`，回到查看者线程复核可见性与追踪关系后发送 `WrapperPlayServerSpawnEntity`、元数据、装备与头部朝向，消除客户端 `lerpTo` 3 tick 跨墙滑行。旧请求、切维度、取消或断线都必须释放对应记录，绝不能把被隐藏的目标误显出来。
 - **先隐藏传送、最后显身**：定时复活走 `RespawnAndSpectateTrait.restore` 和 `SpectatorManager.respawnParticipant`，全程保持隐藏、清速度后传送到复活点，抵达后设模式并发装备，最后才释放旁观身份、协调显隐并施加 `TimedPlayerGlow`。传送失败或旧回调绝不能把实体提前暴露在死亡点。
 - **按连接对象退休**：玩家退场先清游戏与旁观状态，网关在 `EventPriority.MONITOR`（配合 PacketEvents 断开事件兜底）于同一把锁内退休旧连接，联动处理连接替换、实体 ID 回收、`VisibilityMatrix` 与待显示记录失效。清理一律按连接对象比对，严禁只凭 UUID 误删已连上的新连接。锁内严禁发包、调用 Bukkit 或等待区域线程，并妥善处理调度拒绝、实体退休、关服和重入，详见 [旁观、实体显隐与 Tab 契约](03-spectator-visibility-contract.md)。

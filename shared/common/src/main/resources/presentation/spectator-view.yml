@@ -1,0 +1,27 @@
+role:
+  playing: 比赛中
+  respawning: 待复活
+  eliminated: 已出局
+  finished: 已完成
+  waiting: 等待中
+  guest: 观战
+mode:
+  dim: 弱化
+  hidden: 隐藏
+  full: 显示
+button: "<info>其他观众 <subtle>· <primary>%mode%"
+hint: "<muted>点击切换弱化、隐藏或显示"
+filter:
+  all: 全部
+  playing: 比赛中
+  sidelined: 离场选手
+  guest: 观战者
+category: "<primary>%filter% <muted>· %count%"
+selected: "<success>%filter% <muted>· %count%"
+empty: "<muted>该分类暂无玩家"
+team: "<muted>队伍 <subtle>· %team%"
+status: "<muted>状态 <subtle>· %status%"
+arena: "<muted>分区 <subtle>· <primary>第 %arena% 区"
+identity: "<muted>你的身份 <subtle>· %status%"
+own-team: "<muted>你的身份 <subtle>· %status% <subtle>· %team%"
+offline: 离线

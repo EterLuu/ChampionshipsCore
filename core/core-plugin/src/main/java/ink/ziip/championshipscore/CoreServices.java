@@ -317,6 +317,12 @@ final class CoreServices implements AutoCloseable {
                                                 .PlayerListMenu.owns(inventory)
                                         || ink.ziip.championshipscore.platform.bukkit.gui
                                                 .BingoCardMenu.owns(inventory));
+        playerPackets.startViews(
+                id ->
+                        new SpectatorProtocolGateway.Identity(
+                                gameManager.presence().presenceOf(id).displayRole(),
+                                ink.ziip.championshipscore.core.config.message.GuiConfig
+                                        .spectatorView()));
     }
 
     private void recoverOnlinePlayers() {

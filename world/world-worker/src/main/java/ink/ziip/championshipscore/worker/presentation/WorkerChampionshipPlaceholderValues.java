@@ -1,5 +1,6 @@
 package ink.ziip.championshipscore.worker.presentation;
 
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole;
 import ink.ziip.championshipscore.platform.bukkit.text.ChampionshipTabText;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.model.ParticipantRole;
@@ -23,6 +24,23 @@ public final class WorkerChampionshipPlaceholderValues {
             Sideline sideline) {
         if (params.equals("tab_suffix"))
             return sideline == null ? "" : presentation.message(sideline.tabKey());
+        boolean guest =
+                player != null && player.role() == ParticipantRole.SPECTATOR && sideline == null;
+        if (guest
+                && params.equals("tab_prefix")
+                && presentation.messages().containsKey(WorldMatchPresentation.VIEWER_BADGE))
+            return LegacyText.translateColorCodes(
+                    presentation.message(WorldMatchPresentation.VIEWER_BADGE),
+                    WorkerTheme.format(presentation));
+        if (params.equals("tab_name_color")
+                && (sideline != null
+                        || guest
+                                && presentation
+                                        .messages()
+                                        .containsKey(WorldMatchPresentation.VIEWER_BADGE))) {
+            var role = guest ? SpectatorRole.GUEST : SpectatorRole.valueOf(sideline.name());
+            return LegacyText.translateLegacy(role.color().asHexString());
+        }
         presentation = WorkerTheme.templates(presentation);
         PlayerTextFormat format = PlayerTextFormat.from(presentation.messages());
         String none = presentation.message("papi.none");
@@ -32,7 +50,9 @@ public final class WorkerChampionshipPlaceholderValues {
                 return ChampionshipTabText.bracketedPrefix(
                         format, LegacyText.translateColorCodes(format.adminLabel()));
             }
-            if (daily && player != null && player.role() == ParticipantRole.PLAYER) {
+            if (daily
+                    && player != null
+                    && (player.role() == ParticipantRole.PLAYER || sideline != null)) {
                 return ChampionshipTabText.gamePrefix(format, presentation.message("game.name"));
             }
             String name =

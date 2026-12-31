@@ -30,6 +30,7 @@ import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.client.*;
 import com.github.retrooper.packetevents.wrapper.play.server.*;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate.PlayerInfo;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams.*;
 
 import net.kyori.adventure.text.Component;
 
@@ -1098,5 +1099,90 @@ class SpectatorProtocolGatewayTest {
         org.mockito.Mockito.verify(player, org.mockito.Mockito.never()).setNoPhysics(true);
         org.mockito.Mockito.verify(player, org.mockito.Mockito.never()).setInvulnerable(true);
         org.mockito.Mockito.verify(player, org.mockito.Mockito.never()).setFlying(true);
+    }
+
+    private static WrapperPlayServerTeams team(String id, TeamMode mode, String... names) {
+        return new WrapperPlayServerTeams(id, mode, (ScoreBoardTeamInfo) null, List.of(names));
+    }
+
+    @Test
+    void viewerProjectionRestoresOnlyTheLatestMembershipAndNeverCrossesConnections() {
+        var first = new SpectatorTeams();
+        var second = new SpectatorTeams();
+        var sent = new ArrayList<WrapperPlayServerTeams>();
+        assertTrue(
+                first.observe(team("red", TeamMode.CREATE, "Self", "Guest", "Runner"), sent::add));
+        assertTrue(first.observe(team("blue", TeamMode.CREATE), sent::add));
+        first.show(Set.of("Self", "Guest"), sent::add);
+        first.show(Set.of("Self", "Guest"), sent::add);
+        assertEquals(1, sent.size());
+        var virtual = sent.removeFirst();
+        assertEquals(TeamMode.CREATE, virtual.getTeamMode());
+        assertEquals(
+                OptionData.FRIENDLY_CAN_SEE_INVISIBLE,
+                virtual.getTeamInfo().orElseThrow().getOptionData());
+        assertEquals(
+                NameTagVisibility.NEVER, virtual.getTeamInfo().orElseThrow().getTagVisibility());
+        assertFalse(first.observe(team("red", TeamMode.REMOVE_ENTITIES, "Guest"), sent::add));
+        assertTrue(second.observe(team("blue", TeamMode.ADD_ENTITIES, "Guest"), sent::add));
+        var mixed = team("blue", TeamMode.ADD_ENTITIES, "Guest", "Runner");
+        assertTrue(first.observe(mixed, sent::add));
+        assertEquals(List.of("Runner"), List.copyOf(mixed.getPlayers()));
+        assertTrue(sent.isEmpty());
+        first.show(Set.of("Self", "New"), sent::add);
+        assertEquals(
+                List.of(TeamMode.REMOVE_ENTITIES, TeamMode.ADD_ENTITIES, TeamMode.ADD_ENTITIES),
+                sent.stream().map(WrapperPlayServerTeams::getTeamMode).toList());
+        assertEquals("blue", sent.getLast().getTeamName());
+        assertEquals(Set.of("Guest"), Set.copyOf(sent.getLast().getPlayers()));
+        sent.clear();
+        assertTrue(first.observe(team("red", TeamMode.REMOVE), sent::add));
+        first.show(Set.of(), sent::add);
+        assertEquals(1, sent.size());
+        assertEquals(virtual.getTeamName(), sent.getFirst().getTeamName());
+        assertEquals(TeamMode.REMOVE, sent.getFirst().getTeamMode());
+    }
+
+    @Test
+    void realTeamCanClaimVirtualNameAndRebuildWhileTheViewerIsWatching() {
+        var teams = new SpectatorTeams();
+        var sent = new ArrayList<WrapperPlayServerTeams>();
+        teams.show(Set.of("Self", "A", "B"), sent::add);
+        var original = sent.removeFirst().getTeamName();
+        var collision = team(original, TeamMode.CREATE, "A", "Player");
+        assertTrue(teams.observe(collision, sent::add));
+        assertEquals(List.of("Player"), List.copyOf(collision.getPlayers()));
+        assertEquals(TeamMode.REMOVE, sent.getFirst().getTeamMode());
+        var replacement = sent.getLast();
+        assertNotEquals(original, replacement.getTeamName());
+        assertEquals(Set.of("Self", "A", "B"), Set.copyOf(replacement.getPlayers()));
+        sent.clear();
+        assertTrue(teams.observe(team(original, TeamMode.REMOVE), sent::add));
+        var rebuilt = team(original, TeamMode.CREATE, "B", "Self");
+        assertTrue(teams.observe(rebuilt, sent::add));
+        assertTrue(rebuilt.getPlayers().isEmpty());
+        assertFalse(teams.observe(team(original, TeamMode.REMOVE_ENTITIES, "Self"), sent::add));
+        teams.show(Set.of(), sent::add);
+        assertEquals(2, sent.size());
+        assertEquals(replacement.getTeamName(), sent.getFirst().getTeamName());
+        assertEquals(original, sent.getLast().getTeamName());
+        assertEquals(Set.of("B"), Set.copyOf(sent.getLast().getPlayers()));
+    }
+
+    @Test
+    void ghostChangesOnlyGlowAndInvisibilityAndPreservesDistanceBoundaries() {
+        for (int flags = 0; flags < 256; flags++)
+            assertEquals(
+                    (flags & ~0x40) | 0x20,
+                    Byte.toUnsignedInt(SpectatorProtocolGateway.ghostFlags((byte) flags)));
+        for (var view : List.of(SpectatorView.DIM, SpectatorView.FULL)) {
+            assertEquals(SpectatorView.Detail.NONE, view.detail(1.99 * 1.99));
+            assertEquals(SpectatorView.Detail.LABEL, view.detail(4));
+            assertEquals(SpectatorView.Detail.LABEL, view.detail(256));
+            assertEquals(SpectatorView.Detail.BODY, view.detail(16.01 * 16.01));
+            assertEquals(SpectatorView.Detail.BODY, view.detail(1024));
+            assertEquals(SpectatorView.Detail.NONE, view.detail(32.01 * 32.01));
+        }
+        assertEquals(SpectatorView.Detail.NONE, SpectatorView.HIDDEN.detail(9));
     }
 }

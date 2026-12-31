@@ -93,6 +93,8 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
     }
 
     private String tabPrefix(OfflinePlayer player) {
+        if (plugin.getGameManager().presence().presenceOf(player.getUniqueId()).external())
+            return MessageConfig.legacyText("spectator.viewer-badge");
         if (isDaily()) {
             ArenaSlot<?> activeGame =
                     plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
@@ -126,6 +128,9 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
     }
 
     private String tabNameColor(OfflinePlayer player) {
+        var role =
+                plugin.getGameManager().presence().presenceOf(player.getUniqueId()).displayRole();
+        if (role.watching()) return LegacyText.translateLegacy(role.color().asHexString());
         ArenaSlot<?> area = plugin.getGameManager().getBasePlayerArea(player.getUniqueId());
         ChampionshipTeam team = visibleTeam(player);
         return ChampionshipTabText.playerNameColor(
@@ -134,7 +139,7 @@ public class ChampionshipPlaceholder extends BasePlaceholder {
                 area != null && team != null);
     }
 
-    /** Only sidelined competitors carry a status. The prefix already names external viewers. */
+    /** Only sidelined competitors carry a suffix. External viewers have a dedicated prefix. */
     private String tabSuffix(OfflinePlayer player) {
         var reason = plugin.getGameManager().presence().presenceOf(player.getUniqueId()).sideline();
         return reason == null ? "" : SidelineLabels.tabSuffix(reason);

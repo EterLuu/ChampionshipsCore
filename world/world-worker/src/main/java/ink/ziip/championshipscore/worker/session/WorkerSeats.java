@@ -1,6 +1,7 @@
 package ink.ziip.championshipscore.worker.session;
 
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole;
 import ink.ziip.championshipscore.protocol.MatchCommand;
 import ink.ziip.championshipscore.protocol.MatchEventType;
 import ink.ziip.championshipscore.protocol.MatchState;
@@ -140,6 +141,26 @@ public final class WorkerSeats {
                     ? Sideline.WAITING
                     : null;
         }
+    }
+
+    public SpectatorRole displayRole(PlayerSnapshot seat) {
+        if (seat == null || !host.current(seat)) return SpectatorRole.NONE;
+        var state = sideline(seat);
+        if (state != null) return SpectatorRole.valueOf(state.name());
+        return seat.role() == ParticipantRole.SPECTATOR
+                ? SpectatorRole.GUEST
+                : SpectatorRole.PLAYING;
+    }
+
+    /** Converted runners lose their gameplay team. Only presentation may read the old side. */
+    public TeamSnapshot displayTeam(PlayerSnapshot seat) {
+        if (seat == null) return null;
+        if (seat.teamId() != null) return host.teams.get(seat.teamId());
+        if (sideline(seat) != Sideline.ELIMINATED) return null;
+        return host.teams.values().stream()
+                .filter(team -> team.members().contains(seat.uuid()))
+                .findFirst()
+                .orElse(null);
     }
 
     // A dead runner still owns a Core participant seat. A later dynamic viewer with the same

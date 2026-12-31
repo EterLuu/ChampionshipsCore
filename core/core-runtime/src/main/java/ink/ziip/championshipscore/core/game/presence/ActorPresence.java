@@ -2,6 +2,7 @@ package ink.ziip.championshipscore.core.game.presence;
 
 import ink.ziip.championshipscore.core.game.setup.SetupTarget;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole;
 import ink.ziip.championshipscore.spi.game.EditorSession;
 import ink.ziip.championshipscore.spi.game.GameRunMode;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -64,6 +65,13 @@ public record ActorPresence(
                 || (role == Role.EDITOR) != (editor != null)
                 || (role == Role.DAILY_QUEUED) != (queuedGame != null))
             throw new IllegalArgumentException("Inconsistent presence: " + role);
+    }
+
+    public SpectatorRole displayRole() {
+        if (external()) return SpectatorRole.GUEST;
+        if (sideline != null) return SpectatorRole.valueOf(sideline.name());
+        if (held) return SpectatorRole.WAITING;
+        return competitor() ? SpectatorRole.PLAYING : SpectatorRole.NONE;
     }
 
     public boolean competitor() {

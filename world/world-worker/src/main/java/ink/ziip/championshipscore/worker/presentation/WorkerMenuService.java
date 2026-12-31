@@ -166,7 +166,7 @@ public final class WorkerMenuService {
             java.util.function.Supplier<List<PlayerSnapshot>> participants,
             java.util.function.Consumer<UUID> select) {
         var presentation = WorkerTheme.templates(session.presentation());
-        var teams = session.manifest().teamsById();
+        var own = session.seats().displayTeam(session.participant(player.getUniqueId()));
         PlayerListMenu.open(
                 session.plugin(),
                 player,
@@ -177,23 +177,12 @@ public final class WorkerMenuService {
                                 .containsKey(PlayerListPresentation.SPECTATOR_PREFIX + "version")
                         ? Map.of()
                         : Map.of("%prefix%", presentation.messages().getOrDefault("prefix", "")),
+                session.spectators().style(),
                 admitted,
                 () ->
                         participants.get().stream()
                                 .filter(candidate -> !candidate.uuid().equals(player.getUniqueId()))
-                                .sorted(
-                                        java.util.Comparator.comparing(
-                                                PlayerSnapshot::username,
-                                                String.CASE_INSENSITIVE_ORDER))
-                                .map(
-                                        target ->
-                                                spectatorEntry(
-                                                        session,
-                                                        presentation,
-                                                        target,
-                                                        target.teamId() == null
-                                                                ? null
-                                                                : teams.get(target.teamId())))
+                                .map(target -> spectatorEntry(session, presentation, target, own))
                                 .toList(),
                 select);
     }
@@ -202,7 +191,9 @@ public final class WorkerMenuService {
             WorkerMatchSession session,
             WorldMatchPresentation presentation,
             PlayerSnapshot target,
-            TeamSnapshot team) {
+            TeamSnapshot own) {
+        var team = session.seats().displayTeam(target);
+        var role = session.seats().displayRole(target);
         var label =
                 team == null
                         ? WorkerPresentationService.message(
@@ -213,17 +204,23 @@ public final class WorkerMenuService {
         var badge =
                 WorkerTheme.format(source)
                         .parse(targetBadge(source, target, session.seats().sideline(target)));
-        var name = Component.text(target.username());
+        var name =
+                Component.text(target.username(), role.watching() ? role.color() : teamColor(team));
         return new PlayerListMenu.Target(
                 target.uuid(),
                 Map.of(
                         "%player%", Component.textOfChildren(badge, name),
-                        "%formatted-player%",
-                                Component.textOfChildren(badge, name.color(teamColor(team))),
+                        "%formatted-player%", Component.textOfChildren(badge, name),
                         "%team-label%", label,
                         "%click-hint%",
                                 WorkerPresentationService.message(
-                                        presentation, "spectator.teleport.click")));
+                                        presentation, "spectator.teleport.click")),
+                role,
+                target.username(),
+                team == null ? "" : team.name(),
+                team == null ? null : Component.text(team.name(), teamColor(team)),
+                team != null && team.equals(own),
+                -1);
     }
 
     static String targetBadge(

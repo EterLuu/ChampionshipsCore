@@ -77,13 +77,25 @@ class WorkerMatchRegistryTest {
         var roster = new WorkerRoster(manifest.participants());
         set(session, "participants", roster);
         set(session, "manifest", manifest);
+        set(session, "teams", manifest.teamsById());
         var seats = new WorkerSeats(session);
         var eliminated = roster.eliminate(manifest.participants().getFirst().uuid());
         assertNotNull(eliminated);
         assertEquals(WorldMatchPresentation.Sideline.ELIMINATED, seats.sideline(eliminated));
+        assertEquals(
+                ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole.ELIMINATED,
+                seats.displayRole(eliminated));
+        assertNotNull(seats.displayTeam(eliminated));
         assertTrue(roster.changeSpectator(eliminated.uuid(), 1, null));
         assertNull(seats.sideline(eliminated));
+        assertEquals(
+                ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole.NONE,
+                seats.displayRole(eliminated));
         assertTrue(roster.changeSpectator(eliminated.uuid(), 2, eliminated));
+        assertEquals(
+                ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole.GUEST,
+                seats.displayRole(eliminated));
+        assertNull(seats.displayTeam(eliminated));
         assertNull(seats.sideline(eliminated));
     }
 

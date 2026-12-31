@@ -3,6 +3,8 @@ package ink.ziip.championshipscore.worker.spectator;
 import ink.ziip.championshipscore.platform.bukkit.gui.InventoryItems;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStyle;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorView;
 import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.protocol.MatchManifest;
@@ -42,6 +44,13 @@ public final class WorkerSpectators {
     private final NamespacedKey spectatorControlKey;
     private final SpectatorControlsPresentation controls;
     private final boolean legacy;
+    private final int audienceSlot;
+    private final SpectatorStyle style;
+
+    public SpectatorStyle style() {
+        return style;
+    }
+
     private final Set<Integer> reserved;
 
     public WorkerSpectators(
@@ -52,11 +61,24 @@ public final class WorkerSpectators {
         this.spectatorControlKey = new NamespacedKey(plugin, "spectator_control");
         var presentation = session.presentation();
         this.controls = controls;
-        reserved =
+        style =
+                new SpectatorStyle(
+                        presentation.messages(),
+                        ink.ziip.championshipscore.worker.presentation.WorkerTheme.format(
+                                presentation));
+        var occupied =
                 Set.of(
                         controls.cardSlot(),
                         controls.slots().get("teleport"),
                         controls.slots().get("speed"));
+        audienceSlot =
+                SpectatorView.buttonSlot(
+                        Integer.parseInt(
+                                presentation.messages().getOrDefault("spectator.view.slot", "3")),
+                        occupied);
+        var all = new java.util.HashSet<>(occupied);
+        all.add(audienceSlot);
+        reserved = Set.copyOf(all);
         legacy =
                 !presentation
                         .messages()
@@ -192,6 +214,16 @@ public final class WorkerSpectators {
                 meta.getPersistentDataContainer()
                         .get(spectatorControlKey, PersistentDataType.STRING);
         if (action == null) return;
+        if (action.equals("audience") && input.slot() == audienceSlot) {
+            var state = cleanup.claim(player, snapshot, true);
+            if (state == null) return;
+            SpectatorView.cycle(player);
+            applyAudienceButton(state);
+            if (plugin instanceof WorldWorkerPlugin worker && worker.playerPackets() != null)
+                worker.playerPackets().refreshView(player);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, .24f, 1.15f);
+            return;
+        }
         if (action.equals("teleport")) {
             if (input.rightClick() || input.inventoryClick())
                 session.travel().openSpectatorTargets(player);
@@ -234,7 +266,18 @@ public final class WorkerSpectators {
                                 net.kyori.adventure.text.format.Style.Merge.Strategy.ALWAYS));
     }
 
+    private void applyAudienceButton(WorkerSpectatorCleanup.Applied state) {
+        var button = style.button(SpectatorView.read(state.player()));
+        button.editMeta(
+                meta ->
+                        meta.getPersistentDataContainer()
+                                .set(spectatorControlKey, PersistentDataType.STRING, "audience"));
+        state.hotbar()
+                .put(state.player().getInventory(), audienceSlot, button, reserved, this::owned);
+    }
+
     private void applySpectatorControls(WorkerSpectatorCleanup.Applied state) {
+        applyAudienceButton(state);
         var player = state.player();
         var values = spectatorControlValues(session.manifest(), player);
         for (String action : SpectatorControlsPresentation.CONTROLS) {

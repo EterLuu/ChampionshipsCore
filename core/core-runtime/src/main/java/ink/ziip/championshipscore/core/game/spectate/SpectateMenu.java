@@ -314,7 +314,16 @@ public final class SpectateMenu {
                                     false));
             var lore = new ArrayList<Component>();
             if (match != null && destination.arena() >= 0) {
-                var roster = rosters.computeIfAbsent(match, SpectatorArenaRoster::new);
+                var roster =
+                        rosters.computeIfAbsent(
+                                match,
+                                session ->
+                                        new SpectatorArenaRoster(
+                                                session,
+                                                id ->
+                                                        manager.presence()
+                                                                .presenceOf(id)
+                                                                .displayRole()));
                 lore.addAll(roster.lines(destination.arena()));
             }
             lore.addAll(icon.lore());

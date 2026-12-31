@@ -93,9 +93,15 @@ items:
 
 Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `InventoryMenuLayout` 展示队友与观战名单。翻页时重新读取最新名单，点击时复核目标资格，关闭窗口后核对原连接、原会话、角色与窗口归属，防止旧局窗口把点击转交给新局。实际场地切换与传送统一交由 `SpectatorManager` 或 Worker 会话执行，见 [旁观、实体显隐与 Tab 契约](03-spectator-visibility-contract.md)。
 
+观战传送菜单首行提供全部、比赛中、离场选手、观战者四个分类，默认选择比赛中。每次切换分类都回到第一页，先按状态分组，同一状态内先列队友，再按队名和玩家名排列。默认每页 36 人。点击头像会复核 UUID、身份和分区，若目标已变化，只刷新当前名单。宾果队友传送沿用原布局。
+
 观战菜单会先按本局主题渲染身份前缀，再拼接纯文本玩家名。头颅使用在线玩家的皮肤资料。Folia 上跨区域查看时，先在目标玩家的实体线程读取资料，回到查看者的实体线程后再核对窗口和槽位。跟随玩家时，侧栏照常切换，动作栏不显示跟随对象的名字。
 
-分区选择菜单按本轮分配统计队伍和选手，同队分在不同区域时分别列出。每区最多展开 4 队，只有 1 到 2 队时每队最多显示两行名字，超过 2 队时每队显示一行。折叠部分标注剩余人数和队数。文案位于 `gui.yml` 的 `spectator.menus.sub-arena-selector.items.destination.roster`。
+分区选择菜单按本轮分配统计队伍、总人数和在场人数，以当前玩法资格判断是否在场。同队分在不同区域时分别列出。在场人数多的队伍优先，同队内在场选手排在前面。最多两队且每队不超过三人时，名字后补充离场状态。每区最多展开 4 队，只有 1 到 2 队时每队最多显示两行名字，超过 2 队时每队显示一行。折叠部分标注剩余人数和队数。文案位于 `gui.yml` 的 `spectator.menus.sub-arena-selector.items.destination.roster`。
+
+观众显示按钮优先使用 `spectator.hotbar.audience.slot`（从 0 起算，默认 3）。Core 在进入观战时避开当前场地工具和身份控件，Worker 避开卡片、指南针和速度控件。离开时按进入时保存的槽位还原物品。默认弱化使用玻璃，隐藏使用灰色染料，显示使用末影之眼。玩家偏好保存在本服 PDC 的 `championshipscore:spectator_view`，不随场次重置。
+
+共享默认文案在 [spectator-view.yml](../../shared/common/src/main/resources/presentation/spectator-view.yml)。管理员可以在 `gui.yml` 的 `spectator.view` 下按同名路径覆盖。角色名称和分类名称是纯文本，按钮、提示和侧栏行使用主题模板。侧栏的本人身份行优先复用分隔行，离场选手保留原队名。查看另一支队伍时，只有关注目标和数据区随之改变。保留原有的 `{viewer.status}` 与积分排行、页脚，侧栏最多显示 15 行。
 
 ### 地图编辑与铁砧输入
 
@@ -143,6 +149,7 @@ Core 的 `BingoManifestFactory` 和 `MineHuntManifestFactory` 在创建远程对
 | `presentation.theme.*`、`presentation.player.*` | 经 `ThemePalette.from` 还原色板、品牌和前缀，按本局会话渲染身份、聊天与计时；跨服整行 `renderedJson` 保留发送端原始组件 |
 | 任务名称、说明与胜利条件 | `BingoRuleText` 在 Core 侧按模式生成提示；清单中的每个 Bingo 任务携带 `display.text-version=1`、名称、说明行数与各行文本，由 `WorkerTaskDisplay` 一次解析后供地图、菜单和完成消息共用 |
 | `gui.card.*`、`gui.card-task.*` | `BingoCardMenuConfig` 冻结布局和任务状态，`BingoCardMenu` 按 `CardSize`（3、4、5 阶）选布局，隐藏与锁定格严禁泄露题面 |
+| `spectator.view.*` | Core 冻结身份名称、显示偏好按钮、分类和侧栏模板，以及按钮首选槽位。旧清单沿用原侧栏，其余缺项由共享资源补齐 |
 | `gui.spectator-controls.*` | `SpectatorControlsPresentation` 冻结卡片、传送和速度控件（0 至 8 槽位互异），并保留运行时速度参数 |
 | 队友与观战玩家列表 | 冻结标题、布局、按钮和说明；实时名单与操作资格由 Worker 本局 registry 提供，并在目标实体线程复核 |
 

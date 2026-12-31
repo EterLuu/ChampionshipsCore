@@ -5,6 +5,7 @@ import ink.ziip.championshipscore.core.BaseManager;
 import ink.ziip.championshipscore.core.ChampionshipPermissions;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.config.BaseConfigurationFile;
+import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.lobby.DailyPlayerSnapshot;
 import ink.ziip.championshipscore.core.game.config.BaseGameConfig;
@@ -18,7 +19,9 @@ import ink.ziip.championshipscore.core.logging.LogText;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.core.presentation.text.SidelineLabels;
 import ink.ziip.championshipscore.core.vote.VoteManager;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.SharedSidebar;
+import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.RankingWindow;
@@ -529,7 +532,19 @@ public final class CoreSidebarManager extends BaseManager implements Listener {
             for (var line : contribution.expand(raw))
                 lines.add(line.replace("{game.score-line}", scoreLine));
         }
-        return renderRaw(player, template.title(), lines, values, config.papiFallback());
+        var rendered = renderRaw(player, template.title(), lines, values, config.papiFallback());
+        if (!spectator) return rendered;
+        var role =
+                view.sideline() == null
+                        ? SpectatorRole.GUEST
+                        : SpectatorRole.valueOf(view.sideline().name());
+        var own = view.sideline() == null ? null : plugin.getTeamManager().getTeamByPlayer(player);
+        var label =
+                own == null
+                        ? null
+                        : Component.text(own.getName(), TeamColors.parse(own.getColorCode()));
+        return new RenderedSidebar(
+                rendered.title(), GuiConfig.spectatorView().sidebar(rendered.lines(), role, label));
     }
 
     static List<String> holderRows(

@@ -4,15 +4,19 @@ import ink.ziip.championshipscore.api.team.ChampionshipTeam;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.game.session.MatchSession;
 import ink.ziip.championshipscore.core.gui.MenuId;
+import ink.ziip.championshipscore.platform.bukkit.player.SpectatorRole;
 import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 
 import net.kyori.adventure.text.Component;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
 
 /** One snapshot per visible match and menu refresh. Physical arena numbers can be sparse. */
 final class SpectatorArenaRoster {
@@ -20,9 +24,12 @@ final class SpectatorArenaRoster {
     private static final int LINE_WIDTH = 34;
     private static final String PATH =
             MenuId.SPECTATOR_SUB_ARENA_SELECTOR.item("destination") + ".roster.";
-    private final Map<Integer, Map<ChampionshipTeam, List<String>>> arenas = new HashMap<>();
 
-    SpectatorArenaRoster(MatchSession<?> match) {
+    private record Seat(String name, boolean active, SpectatorRole role) {}
+
+    private final Map<Integer, Map<ChampionshipTeam, List<Seat>>> arenas = new HashMap<>();
+
+    SpectatorArenaRoster(MatchSession<?> match, Function<UUID, SpectatorRole> roles) {
         for (var team : match.teams()) {
             for (var member : team.getTeamMemberEntries()) {
                 var id = member.getUuid();
@@ -31,9 +38,17 @@ final class SpectatorArenaRoster {
                 if (arena < 0) continue;
                 arenas.computeIfAbsent(arena, ignored -> new LinkedHashMap<>())
                         .computeIfAbsent(team, ignored -> new ArrayList<>())
-                        .add(member.getUsername());
+                        .add(
+                                new Seat(
+                                        member.getUsername(),
+                                        match.isGameplayParticipant(id),
+                                        roles.apply(id)));
             }
         }
+    }
+
+    private static int active(List<Seat> seats) {
+        return (int) seats.stream().filter(Seat::active).count();
     }
 
     List<Component> lines(int arena) {
@@ -43,22 +58,52 @@ final class SpectatorArenaRoster {
         int total = teams.values().stream().mapToInt(List::size).sum();
         rows.add(
                 GuiConfig.component(
-                        PATH + "summary", Map.of("teams", teams.size(), "players", total)));
+                        PATH + "summary",
+                        Map.of(
+                                "teams",
+                                teams.size(),
+                                "players",
+                                total,
+                                "active",
+                                teams.values().stream()
+                                        .mapToInt(SpectatorArenaRoster::active)
+                                        .sum())));
         int shown = 0;
         int remaining = total;
-        for (var entry : teams.entrySet()) {
+        var ordered = new ArrayList<>(teams.entrySet());
+        ordered.sort(Comparator.comparingInt(entry -> -active(entry.getValue())));
+        for (var entry : ordered) {
             if (shown == MAX_TEAMS) break;
             var team = entry.getKey();
-            var names = entry.getValue();
+            var seats = entry.getValue();
+            boolean compact = teams.size() > 2 || seats.size() > 3;
+            var names =
+                    seats.stream()
+                            .sorted(Comparator.comparing(Seat::active).reversed())
+                            .map(
+                                    seat -> {
+                                        String name = shortName(seat.name());
+                                        if (seat.active() || compact) return name;
+                                        var style = GuiConfig.spectatorView();
+                                        String state =
+                                                seat.role().watching()
+                                                        ? style.roleName(seat.role())
+                                                        : style.raw("offline");
+                                        return name + " (" + state + ")";
+                                    })
+                            .toList();
             rows.add(
                     GuiConfig.component(
                             PATH + "team",
                             Map.of(
                                     "team",
-                                            Component.text(
-                                                    shortName(team.getName()),
-                                                    TeamColors.parse(team.getColorCode())),
-                                    "count", names.size())));
+                                    Component.text(
+                                            shortName(team.getName()),
+                                            TeamColors.parse(team.getColorCode())),
+                                    "count",
+                                    names.size(),
+                                    "active",
+                                    active(seats))));
             appendNames(rows, names, teams.size() <= 2 ? 2 : 1);
             remaining -= names.size();
             shown++;
@@ -82,7 +127,7 @@ final class SpectatorArenaRoster {
         for (int line = 0; line < lines && index < names.size(); line++) {
             var text = new StringBuilder();
             while (index < names.size()) {
-                String name = shortName(names.get(index));
+                String name = names.get(index);
                 if (!text.isEmpty() && text.length() + 2 + name.length() > LINE_WIDTH) break;
                 if (!text.isEmpty()) text.append(", ");
                 text.append(name);

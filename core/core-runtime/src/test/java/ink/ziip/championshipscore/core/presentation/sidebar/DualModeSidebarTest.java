@@ -180,9 +180,17 @@ class DualModeSidebarTest {
                         mode == 1,
                         text.stream().anyMatch(line -> line.endsWith("• 观战")),
                         type + " " + text);
+                if (mode == 2)
+                    assertTrue(
+                            text.stream()
+                                    .anyMatch(
+                                            line ->
+                                                    line.contains("你的身份")
+                                                            && line.contains("Team16")),
+                            type + " " + text);
                 if (type == GameTypeEnum.MineHunt) {
                     assertEquals(
-                            mode == 0,
+                            mode != 1,
                             text.stream().anyMatch(line -> line.contains("Team16")),
                             type + " " + text);
                     assertFalse(
