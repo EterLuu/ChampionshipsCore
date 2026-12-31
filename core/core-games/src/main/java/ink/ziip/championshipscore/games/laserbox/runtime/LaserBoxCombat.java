@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.games.laser.presentation.LaserBeam;
 import ink.ziip.championshipscore.games.laser.presentation.LaserCombatMessages;
 import ink.ziip.championshipscore.games.laser.presentation.LaserEquipmentItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunItems;
+import ink.ziip.championshipscore.games.laser.presentation.LaserHealth;
 import ink.ziip.championshipscore.games.laser.presentation.LaserHitFeedback;
 import ink.ziip.championshipscore.games.laser.presentation.LaserImpact;
 import ink.ziip.championshipscore.games.laser.presentation.LaserKillFeedback;
@@ -31,6 +32,7 @@ import java.util.*;
 final class LaserBoxCombat {
     private final LaserBoxSession area;
     private final RuntimePlugin plugin;
+    final LaserHealth vitals = new LaserHealth();
     final LaserHitFeedback feedback = new LaserHitFeedback();
 
     LaserBoxCombat(LaserBoxSession area, RuntimePlugin plugin) {
@@ -227,7 +229,7 @@ final class LaserBoxCombat {
         if (strike && area.round.shield(id) > 0) {
             area.round.destroyShield(id);
             area.syncChestplate(victim);
-            victim.setLevel((int) Math.ceil(area.round.health(id)));
+            vitals.sync(victim, area.round.health(id));
             return false;
         }
         UUID killer = owner != null && area.participants().contains(owner) ? owner : null;
@@ -238,7 +240,7 @@ final class LaserBoxCombat {
         area.loadout.syncGunSelection(victim);
         if (result == LaserBoxRound.DamageResult.SHIELD) {
             area.syncChestplate(victim);
-            victim.setLevel((int) Math.ceil(area.round.health(id)));
+            vitals.sync(victim, area.round.health(id));
             victim.playSound(victim.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1);
             return false;
         }
@@ -249,9 +251,7 @@ final class LaserBoxCombat {
         feedback.hit(victim, bullet);
         if (result == LaserBoxRound.DamageResult.DAMAGED) {
             area.syncChestplate(victim);
-            double hp = area.round.health(id);
-            victim.setLevel((int) Math.ceil(hp));
-            victim.setExp((float) Math.clamp(hp / 100.0, 0.0, 1.0));
+            vitals.sync(victim, area.round.health(id));
             victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.7F, 1.0F);
             return true;
         }
@@ -280,8 +280,7 @@ final class LaserBoxCombat {
         area.pickupHints.clear(id);
         victim.getInventory().clear();
         area.loadout.endAiming(victim);
-        victim.setLevel(0);
-        victim.setExp(0F);
+        vitals.sync(victim, 0);
         victim.removePotionEffect(PotionEffectType.GLOWING);
         area.slot().recoveryMechanic().sideline(victim, SidelineReason.RESPAWNING, null);
         area.loadout.clearMovementSpeed(victim);

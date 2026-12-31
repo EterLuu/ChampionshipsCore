@@ -79,6 +79,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     @Override
     protected void onOpen() {
         bindings.open(events);
+        combat.vitals.bind(events);
     }
 
     public LaserBoxSession(SessionContext<LaserBoxConfig> request) {
@@ -213,6 +214,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         introductionTick = null;
         for (Player player : players()) loadout.clearMovementSpeed(player);
         combat.feedback.clear();
+        combat.vitals.clear();
         loadout.resetEffects();
         if (round != null) round.finish();
         round = null;
@@ -413,7 +415,6 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         kits.clear(player);
         player.getActivePotionEffects()
                 .forEach(effect -> player.removePotionEffect(effect.getType()));
-        player.setHealth(20);
         player.setFoodLevel(20);
         player.setFireTicks(0);
         player.getInventory().setHeldItemSlot(0);
@@ -422,8 +423,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         // Leather boots would let players walk on the powder-snow smoke, so they stay off.
         kits.armor(player, team(id), KitAndEquipmentTrait.Armor.HELMET_AND_LEGGINGS);
         syncChestplate(player);
-        player.setLevel(100);
-        player.setExp(1.0F);
+        combat.vitals.sync(player, round == null ? 100 : round.health(id));
         loadout.syncMovementSpeed(player);
         if (protect && round != null) {
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.3F, 1.35F);
@@ -549,7 +549,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         if ("shield".equals(kind)) {
             if (round.shield(player.getUniqueId()) > 0) return;
             round.shield(player.getUniqueId(), config.games().laserBox().rules().shieldHits());
-            player.setLevel((int) Math.ceil(round.health(player.getUniqueId())));
+            combat.vitals.sync(player, round.health(player.getUniqueId()));
         } else {
             var leftover = player.getInventory().addItem(stack.clone()).get(0);
             if (leftover != null) {
@@ -773,6 +773,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                 player.getInventory().setChestplate(null);
         }
         combat.feedback.clear();
+        combat.vitals.clear();
         loadout.resetEffects();
         firstRoundGunSelectionWindow = false;
         restoreNameTags();
@@ -813,6 +814,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
 
     @Override
     protected void onClose() {
+        combat.vitals.clear();
         restoreNameTags();
         try {
             if (slot.isDisposed()) resetArena();
@@ -825,6 +827,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     public void handlePlayerQuit(PlayerQuitEvent event) {
         if (slot.notAreaPlayer(event.getPlayer()) || round == null) return;
         combat.feedback.clear(event.getPlayer());
+        combat.vitals.clear(event.getPlayer());
         loadout.clearMovementSpeed(event.getPlayer());
         UUID id = event.getPlayer().getUniqueId();
         pickupHints.clear(id);
@@ -857,6 +860,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                 return;
             }
             kits.clear(p);
+            combat.vitals.sync(p, 0);
             respawns.sideline(
                     p,
                     SidelineReason.RESPAWNING,

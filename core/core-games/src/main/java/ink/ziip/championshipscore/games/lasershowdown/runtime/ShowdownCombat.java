@@ -11,6 +11,7 @@ import ink.ziip.championshipscore.games.laser.presentation.LaserBeam;
 import ink.ziip.championshipscore.games.laser.presentation.LaserCombatMessages;
 import ink.ziip.championshipscore.games.laser.presentation.LaserEquipmentItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunItems;
+import ink.ziip.championshipscore.games.laser.presentation.LaserHealth;
 import ink.ziip.championshipscore.games.laser.presentation.LaserHitFeedback;
 import ink.ziip.championshipscore.games.laser.presentation.LaserImpact;
 import ink.ziip.championshipscore.games.laser.presentation.LaserKillFeedback;
@@ -27,6 +28,7 @@ import java.util.*;
 final class ShowdownCombat {
     private final LaserShowdownSession area;
     private final RuntimePlugin plugin;
+    final LaserHealth vitals = new LaserHealth();
     final LaserHitFeedback feedback = new LaserHitFeedback();
 
     ShowdownCombat(LaserShowdownSession area, RuntimePlugin plugin) {
@@ -146,8 +148,7 @@ final class ShowdownCombat {
         area.lockGunSelection(victim);
         feedback.hit(victim, weapon != null);
         if (health > 0) {
-            victim.setLevel((int) Math.ceil(health));
-            victim.setExp((float) Math.clamp(health / 100.0, 0.0, 1.0));
+            vitals.sync(victim, health);
             victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.7F, 1.0F);
             return true;
         }
@@ -169,8 +170,7 @@ final class ShowdownCombat {
         area.clearLaserEffects(victim);
         victimState.die(area.deathTick());
         victim.getInventory().clear();
-        victim.setLevel(0);
-        victim.setExp(0F);
+        vitals.sync(victim, 0);
         area.slot().recoveryMechanic().sideline(victim, SidelineReason.RESPAWNING, null);
         if (victimState.respawnAt() != null) {
             LaserCombatMessages.showDeathBeat(

@@ -306,6 +306,9 @@ class LaserShowdownRecoveryTest {
                                     (p, m, a) ->
                                             switch (m.getName()) {
                                                 case "getUniqueId" -> id;
+                                                case "getHealth" -> 1.0;
+                                                case "isDead" -> false;
+                                                case "getAttribute", "setExp" -> null;
                                                 case "getGameMode" -> mode;
                                                 case "setGameMode" -> {
                                                     mode = (GameMode) a[0];

@@ -29,6 +29,7 @@ class LaserBoxFaultRecoveryTest {
     LaserBoxFaultRecoveryTest() throws Exception {
         set(session, "slot", slot);
         set(session, "plugin", plugin);
+        set(session, "combat", new LaserBoxCombat(session, plugin));
         when(player.getUniqueId()).thenReturn(id);
         when(event.getEntity()).thenReturn(player);
         doReturn(GameStageEnum.COUNTDOWN).when(session).stage();

@@ -128,6 +128,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         zoom = null;
         restoreNameTags();
         combat().feedback.clear();
+        combat().vitals.clear();
         weapons.close();
         firstRoundGunSelectionWindow = false;
         spawnSelector.clear();
@@ -210,10 +211,14 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         spawnSelector.clear();
         hideNameTags();
         for (UUID uuid : participants()) {
-            assignments.player(uuid).beginLife(laserTick);
+            var state = assignments.player(uuid);
+            state.beginLife(laserTick);
             Player player = Bukkit.getPlayer(uuid);
-            if (player != null && isGameplayParticipant(player))
+            if (player != null && isGameplayParticipant(player)) {
+                // The shared countdown clears the level after the initial loadout.
+                combat().vitals.sync(player, state.health());
                 player.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 60, 0));
+            }
         }
 
         int duration = matchDurationSeconds();
@@ -344,6 +349,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         try {
             if (player != null) {
                 combat().feedback.clear(player);
+                combat().vitals.clear(player);
                 clearLaserEffects(player);
             }
         } finally {
@@ -370,6 +376,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         }
 
         combat().feedback.clear(player);
+        combat().vitals.clear(player);
         clearLaserEffects(player);
         if (nameTags != null) nameTags.remove(player.getUniqueId());
         LaserWeaponSelection life = currentLife(player.getUniqueId());
@@ -453,6 +460,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (state == null) return;
         Integer deadline = state.respawnAt();
         if (deadline != null) {
+            combat().vitals.sync(player, 0);
             respawns.sideline(
                     player,
                     SidelineReason.RESPAWNING,
@@ -597,7 +605,6 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         playerInventory.clear();
         player.clearActiveItem();
         player.setGameMode(GameMode.ADVENTURE);
-        player.setHealth(20);
         player.setFoodLevel(20);
         player.setFireTicks(0);
         player.setFallDistance(0);
@@ -611,9 +618,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (championshipTeam != null) {
             kits.armor(player, championshipTeam, KitAndEquipmentTrait.Armor.HELMET);
         }
-        double initHp = assignments.player(player.getUniqueId()).health();
-        player.setLevel((int) Math.ceil(initHp));
-        player.setExp((float) Math.clamp(initHp / 100.0, 0.0, 1.0));
+        combat().vitals.sync(player, assignments.player(player.getUniqueId()).health());
         syncAmmoItem(player, gun);
     }
 
@@ -652,9 +657,6 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
             if (stage() != GameStageEnum.PROGRESS) return;
             if (gun != null) syncAmmoItem(player, gun);
             syncMovementEffects(player, gun);
-            double currentHp = state.health();
-            player.setLevel((int) Math.ceil(currentHp));
-            player.setExp((float) Math.clamp(currentHp / 100.0, 0.0, 1.0));
             if (laserTick % 10 == 0) showStatus(player, gun);
         }
     }
@@ -982,6 +984,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     @Override
     protected void onOpen() {
         bindings.open(events);
+        combat().vitals.bind(events);
     }
 
     public LaserShowdownSession(SessionContext<LaserShowdownConfig> request) {
