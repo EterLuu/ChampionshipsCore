@@ -23,6 +23,7 @@ import ink.ziip.championshipscore.protocol.model.PlayerSnapshot;
 import ink.ziip.championshipscore.protocol.model.TeamSnapshot;
 import ink.ziip.championshipscore.protocol.model.WorldBorderSpec;
 import ink.ziip.championshipscore.protocol.model.WorldMatchPresentation;
+import ink.ziip.championshipscore.worker.presentation.WorkerSidebar;
 import ink.ziip.championshipscore.worker.presentation.WorkerTeamProjection;
 import ink.ziip.championshipscore.worker.routing.WorkerArrivals;
 import ink.ziip.championshipscore.worker.routing.WorkerDeparture;
@@ -34,21 +35,29 @@ import ink.ziip.championshipscore.worker.session.WorkerEvents;
 import ink.ziip.championshipscore.worker.session.WorkerMatchClock;
 import ink.ziip.championshipscore.worker.session.WorkerMatchSession;
 import ink.ziip.championshipscore.worker.session.WorkerRoster;
+import ink.ziip.championshipscore.worker.session.WorkerSessionAudience;
+import ink.ziip.championshipscore.worker.spectator.WorkerSpectators;
 import ink.ziip.championshipscore.worker.world.WorkerTeamScatterService;
 import ink.ziip.championshipscore.worker.world.WorkerWorldController;
 
 import io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.Title;
+
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
@@ -291,6 +300,104 @@ class MineHuntWorkerRuntimeTest {
                                 "spectator-leave",
                                 "revision",
                                 "1"));
+    }
+
+    @Nested
+    class ResultRespawn {
+        private final WorkerMatchSession host = mock(WorkerMatchSession.class);
+        private final WorkerSpectators spectators = mock(WorkerSpectators.class);
+        private final Server server = mock(Server.class);
+        private final Player player = mock(Player.class);
+        private final Player.Spigot spigot = mock(Player.Spigot.class);
+        private final PlayerSnapshot viewer =
+                new WorkerRoster(List.of(runnerRole)).eliminate(runner);
+        private final Queue<Runnable> tasks = new ArrayDeque<>();
+
+        @BeforeEach
+        void settleWithDeadRunner() {
+            var plugin = mock(Plugin.class);
+            var scheduler = mock(PlatformScheduler.class);
+            when(host.showingResults()).thenReturn(true);
+            when(host.connected(player, viewer)).thenReturn(true);
+            when(host.spectators()).thenReturn(spectators);
+            when(host.participant(runner)).thenReturn(viewer);
+            when(player.getUniqueId()).thenReturn(runner);
+            when(player.spigot()).thenReturn(spigot);
+            when(player.isDead()).thenReturn(true);
+            when(plugin.isEnabled()).thenReturn(true);
+            when(plugin.getServer()).thenReturn(server);
+            when(server.isOwnedByCurrentRegion(player)).thenReturn(true);
+            when(scheduler.runEntity(eq(player), any()))
+                    .thenAnswer(inv -> tasks.add(inv.getArgument(1)));
+            var recovery =
+                    new WorkerPlayerRecovery(host, plugin, scheduler, manifest(), null, null);
+            recovery.close(); // stopRound runs before the result is displayed.
+            when(host.recovery()).thenReturn(recovery);
+        }
+
+        @Test
+        void finalRunnerSeesResultsOnlyAfterNativeRespawnOnTheNewRegion() throws Exception {
+            var manifest = manifest();
+            var runtime = new MineHuntWorkerRuntime(manifest);
+            var audience = mock(WorkerSessionAudience.class);
+            var sidebar = mock(WorkerSidebar.class);
+            set(runtime, "sidebar", sidebar);
+            when(host.manifest()).thenReturn(manifest);
+            when(host.audience()).thenReturn(audience);
+            assertTrue(runtime.prepare(host));
+            doAnswer(
+                            inv -> {
+                                BiConsumer<Player, PlayerSnapshot> action = inv.getArgument(0);
+                                action.accept(player, viewer);
+                                return null;
+                            })
+                    .when(audience)
+                    .forEachOnlineParticipant(any());
+
+            var replay = new MineHuntReplayEngine(Set.of(runner), Set.of(hunter));
+            runtime.result(replay.death(runner, hunter, 1000L).orElseThrow());
+            verify(spigot).respawn();
+            verify(player, never()).setFireTicks(anyInt());
+            verifyNoInteractions(spectators, sidebar);
+
+            tasks.remove().run();
+            verify(spigot).respawn();
+            // A health reset alone does not imply placement or ownership.
+            when(player.isDead()).thenReturn(false);
+            when(player.getHealth()).thenReturn(20D);
+            tasks.remove().run();
+            when(player.isValid()).thenReturn(true);
+            when(server.isOwnedByCurrentRegion(player)).thenReturn(false);
+            tasks.remove().run();
+            verifyNoInteractions(spectators, sidebar);
+            verify(player, never()).showTitle(any(Title.class));
+
+            when(server.isOwnedByCurrentRegion(player)).thenReturn(true);
+            tasks.remove().run();
+            var order = inOrder(spectators, sidebar, player);
+            order.verify(spectators).applySpectatorState(player);
+            order.verify(sidebar).result(eq(player), any(), any());
+            order.verify(player).sendMessage(any(Component.class));
+            order.verify(player).showTitle(any(Title.class));
+            assertTrue(tasks.isEmpty());
+        }
+
+        @Test
+        void deathDuringResultsCannotRestoreAReplacedConnection() {
+            host.recovery().recover(player, true, () -> true);
+            verify(spigot, never()).respawn();
+            tasks.remove().run();
+            verify(spigot).respawn();
+            verifyNoInteractions(spectators);
+            when(host.connected(player, viewer)).thenReturn(false);
+            when(player.isDead()).thenReturn(false);
+            when(player.getHealth()).thenReturn(20D);
+            when(player.isValid()).thenReturn(true);
+            tasks.remove().run();
+            verifyNoInteractions(spectators);
+            verify(player, never()).setFireTicks(anyInt());
+            assertTrue(tasks.isEmpty());
+        }
     }
 
     @Test

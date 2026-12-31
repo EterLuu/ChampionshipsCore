@@ -128,16 +128,7 @@ public final class WorkerPlayerRecovery implements AutoCloseable {
         var expected = session.participant(id);
         if (expected == null) return;
         if (session.showingResults()) {
-            scheduler.runEntityLater(
-                    player,
-                    () -> {
-                        if (!active.getAsBoolean()
-                                || !session.showingResults()
-                                || !session.connected(player, expected)) return;
-                        if (player.isDead()) player.spigot().respawn();
-                        waiting(player, expected);
-                    },
-                    1L);
+            scheduler.runEntity(player, () -> waiting(player, expected, active, () -> {}));
             return;
         }
         if (session.state().terminal()) return;
@@ -257,7 +248,47 @@ public final class WorkerPlayerRecovery implements AutoCloseable {
     }
 
     public void waiting(Player player, PlayerSnapshot snapshot) {
-        if (!session.showingResults() || !session.connected(player, snapshot)) return;
+        waiting(player, snapshot, () -> {});
+    }
+
+    public void waiting(Player player, PlayerSnapshot snapshot, Runnable display) {
+        waiting(player, snapshot, () -> true, display);
+    }
+
+    private void waiting(
+            Player player, PlayerSnapshot snapshot, BooleanSupplier active, Runnable display) {
+        // Round recovery is already closed at settlement. Folia removes the player from
+        // the source region during respawn, so even an entity task must yield after it.
+        class ResultPlacement implements Runnable {
+            private boolean requested;
+
+            @Override
+            public void run() {
+                if (!plugin.isEnabled()
+                        || !active.getAsBoolean()
+                        || !session.showingResults()
+                        || !session.connected(player, snapshot)) return;
+                if (!plugin.getServer().isOwnedByCurrentRegion(player)) {
+                    scheduler.runEntity(player, this);
+                    return;
+                }
+                boolean dead = PlayerStateService.needsRespawn(player);
+                if (dead || !player.isValid()) {
+                    if (dead && !requested) {
+                        requested = true;
+                        player.spigot().respawn();
+                    }
+                    scheduler.runEntity(player, this);
+                    return;
+                }
+                applyWaitingState(player, snapshot);
+                display.run();
+            }
+        }
+        new ResultPlacement().run();
+    }
+
+    private void applyWaitingState(Player player, PlayerSnapshot snapshot) {
         player.setFireTicks(0);
         player.setFallDistance(0);
         if (snapshot.role() == ParticipantRole.SPECTATOR)

@@ -274,14 +274,18 @@ public final class MineHuntWorkerRuntime implements WorkerGameRuntime, MineHuntM
 
         session.audience()
                 .forEachOnlineParticipant(
-                        (player, role) -> {
-                            if (!session.showingResults()) return;
-                            if (player.isDead()) player.spigot().respawn();
-                            session.recovery().waiting(player, role);
-                            sidebar.result(player, text, duration);
-                            player.sendMessage(text);
-                            WorkerSessionAudience.showTitle(player, text, duration, 5, 80, 10);
-                        });
+                        (player, role) ->
+                                session.recovery()
+                                        .waiting(
+                                                player,
+                                                role,
+                                                () -> showResult(player, text, duration)));
+    }
+
+    private void showResult(Player player, Component text, Component duration) {
+        sidebar.result(player, text, duration);
+        player.sendMessage(text);
+        WorkerSessionAudience.showTitle(player, text, duration, 5, 80, 10);
     }
 
     public void tick(WorkerMatchSession host, Component time) {
