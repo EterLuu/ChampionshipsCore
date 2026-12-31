@@ -518,6 +518,14 @@ public final class SuiteObserver extends JavaPlugin implements Listener {
                     // Simulate the rig's completion signal, after validating actual group entrance.
                     var callback = field(field(lane, "joint"), "complete");
                     ((Runnable) callback).run();
+                } else if (room == Room.PARK) {
+                    var press =
+                            RobotSession.class.getDeclaredMethod(
+                                    "interactPark", Player.class, org.bukkit.block.Block.class);
+                    press.setAccessible(true);
+                    for (var target : (List<?>) field(field(lane, "park"), "targets")) {
+                        press.invoke(game, miner, field(target, "block"));
+                    }
                 }
             }
             return result;

@@ -207,10 +207,12 @@ class LanguageResourcesTest {
         }
         String robot = "games.IAmNotARobot.";
         keys.add(robot + "entry");
-        for (String room : List.of("warehouse", "slider", "joint", "sprint")) {
+        for (String room : List.of("warehouse", "slider", "joint", "park", "sprint")) {
             keys.add(robot + room);
             keys.add(robot + "approach-" + room);
         }
+        for (String color : List.of("red", "orange", "yellow", "cyan", "pink", "black"))
+            keys.add(robot + "park-" + color);
         for (String hall : List.of("a", "b", "c", "d")) {
             keys.add(robot + "slider-line-" + hall);
             keys.add(robot + "slider-place-" + hall);

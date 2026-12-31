@@ -18,9 +18,13 @@ import ink.ziip.championshipscore.support.TestPlugin;
 
 import org.bukkit.*;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.type.Switch;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitScheduler;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
+import org.bukkit.util.VoxelShape;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,7 +42,8 @@ class RobotPrepareFlowTest {
     private World world;
     private Edits edits;
     private final Map<Vector, Material> changes = new HashMap<>();
-    private int reads;
+    private int reads, checkedSpots;
+    private int supportedSpots = Integer.MAX_VALUE;
     private Player player;
 
     @BeforeEach
@@ -54,12 +59,30 @@ class RobotPrepareFlowTest {
 
         edits.writes = new ArrayList<>();
         set(plugin, "worldEditManager", edits);
+        var solid =
+                proxy(
+                        Switch.class,
+                        (o, m, a) ->
+                                switch (m.getName()) {
+                                    case "isFaceSturdy" -> true;
+                                    case "isSupported" -> ++checkedSpots <= supportedSpots;
+                                    case "setAttachedFace", "setFacing" -> null;
+                                    default -> throw new AssertionError(m);
+                                });
+        var cube = proxy(VoxelShape.class, (o, m, a) -> List.of(new BoundingBox(0, 0, 0, 1, 1, 1)));
         world =
                 proxy(
                         World.class,
                         (p, m, a) ->
                                 switch (m.getName()) {
                                     case "getName" -> "sandbox";
+                                    case "rayTraceBlocks" -> {
+                                        assertEquals(FluidCollisionMode.NEVER, a[3]);
+                                        assertEquals(false, a[4]);
+                                        yield (double) a[2] > 5
+                                                ? new RayTraceResult(new Vector())
+                                                : null;
+                                    }
                                     case "getBlockAt" -> {
                                         reads++;
                                         Vector point =
@@ -74,6 +97,8 @@ class RobotPrepareFlowTest {
                                                                     type == Material.AIR;
                                                             case "isLiquid" -> false;
                                                             case "getType" -> type;
+                                                            case "getBlockData" -> solid;
+                                                            case "getCollisionShape" -> cube;
                                                             default ->
                                                                     throw new AssertionError(
                                                                             method);
@@ -90,6 +115,7 @@ class RobotPrepareFlowTest {
                         (p, m, a) ->
                                 switch (m.getName()) {
                                     case "getScheduler" -> scheduler;
+                                    case "createBlockData" -> solid;
                                     case "getWorld" -> world;
                                     default -> throw new AssertionError(m);
                                 });
@@ -154,7 +180,7 @@ class RobotPrepareFlowTest {
             return (z == 60 || z == 66) && (y == 2 || y == 8)
                     ? Material.IRON_BLOCK
                     : Material.OAK_PLANKS;
-        if (z == -25 || z == -6 || z == -5 || z == 14 || z == 19 || z == 38 || z == 82)
+        if (z == -25 || z == -6 || z == -5 || z == 14 || z == 19 || z == 38 || z == 82 || z == 141)
             return Material.RED_STAINED_GLASS;
         return Material.AIR;
     }
@@ -192,7 +218,9 @@ class RobotPrepareFlowTest {
                 List.of(
                         new Vector(-6, 0, -27),
                         new Vector(4, 0, -17),
-                        new Vector(7, 0, 95),
+                        new Vector(7, 0, 154),
+                        new Vector(7, 0, 83),
+                        new Vector(7, 1, 141),
                         new Vector(7, 0, 41),
                         new Vector(-6, 2, -6),
                         new Vector(-8, 2, -6),
@@ -218,9 +246,52 @@ class RobotPrepareFlowTest {
         changes.put(new Vector(14, 2, -12), Material.STONE);
         assertFalse(flow.validate(editor).isEmpty());
         changes.clear();
-        for (int x = 5; x <= 12; x++) changes.put(new Vector(x, 1, 90), Material.STONE);
+        for (int x = 5; x <= 12; x++) changes.put(new Vector(x, 1, 149), Material.STONE);
         assertFalse(flow.validate(editor).isEmpty());
         assertTrue(edits.writes.isEmpty());
+    }
+
+    @Test
+    void publicationStopsAtFortyAndReportsTheActualShortfall() {
+        // Include the whole inspection with synthetic collision and outline queries. Report the
+        // median across lanes without making test success depend on JVM warm-up or runner load.
+        config.setLanes(5);
+        for (int available : List.of(40, 13)) {
+            supportedSpots = available;
+            long[] times = new long[config.getLanes()];
+            for (int lane = 0; lane < times.length; lane++) {
+                checkedSpots = 0;
+                var inspection = new CourseInspection(world, config.laneDelta(lane));
+                long start = System.nanoTime();
+                var errors = inspection.check(config.getCourse());
+                times[lane] = System.nanoTime() - start;
+                if (available == 40) {
+                    assertTrue(errors.isEmpty(), errors::toString);
+                    assertEquals(40, checkedSpots);
+                } else {
+                    assertEquals(1, errors.size());
+                    assertTrue(
+                            errors.getFirst().contains("13") && errors.getFirst().contains("40"),
+                            errors::toString);
+                }
+            }
+            Arrays.sort(times);
+            System.out.printf(
+                    Locale.ROOT,
+                    "Synthetic park 41x13x58, %d spots, median %.1f ms per lane%n",
+                    available,
+                    times[times.length / 2] / 1e6);
+        }
+    }
+
+    @Test
+    void parkRejectsDecorativeButtonsAndBlockedExits() {
+        var inspection = new CourseInspection(world, new Vector());
+        changes.put(new Vector(9, 1, 109), Material.OAK_BUTTON);
+        for (int x = 7; x <= 11; x++) changes.put(new Vector(x, 1, 140), Material.STONE);
+        var errors = inspection.check(config.getCourse());
+        assertTrue(errors.stream().anyMatch(e -> e.contains("9, 1, 109")), errors::toString);
+        assertTrue(errors.stream().anyMatch(e -> e.contains("7, 1, 140")), errors::toString);
     }
 
     @Test

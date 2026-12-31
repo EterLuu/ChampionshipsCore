@@ -50,8 +50,11 @@ final class RobotEvents {
         if (session.slot().notAreaPlayer(event.getPlayer())) return;
         if (event.getHand() == EquipmentSlot.HAND
                 && event.getAction() == Action.RIGHT_CLICK_BLOCK
-                && session.interactJoint(
-                        event.getPlayer(), event.getClickedBlock(), event.getBlockFace())) {
+                && (session.interactPark(event.getPlayer(), event.getClickedBlock())
+                        || session.interactJoint(
+                                event.getPlayer(),
+                                event.getClickedBlock(),
+                                event.getBlockFace()))) {
             event.setCancelled(true);
             if (RobotProps.kind(event.getItem()) == RobotProps.Kind.JOINT_BLOCK)
                 event.getPlayer().updateInventory();

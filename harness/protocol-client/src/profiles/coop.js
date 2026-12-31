@@ -2,9 +2,9 @@ const { robot: layout } = require('./venue-maps');
 const course = layout?.course;
 const { Vec3 } = require('vec3');
 const packets = require('../packets');
-const { nearbyBlock } = require('./nearby-block');
+const { nearbyBlock, columns } = require('./nearby-block');
 const { cursorItem, matchesStack } = require('./container');
-const { visibleFace } = require('../mining');
+const { visibleFace, visibleButton } = require('../mining');
 const { CAPABILITIES, hasCapability } = require('../squad/capabilities');
 const { readyJoint, grayTargets, robotLaneOrigin } = require('./verification-joint');
 const {
@@ -17,15 +17,15 @@ const {
 } = require('../squad/tactics');
 
 // ---------------------------------------------------------------------------
-// 16. I Am Not A Robot: Full 5-stage state machine without SuiteObserver!
+// 16. I Am Not A Robot: Full 6-stage state machine without SuiteObserver!
 //     Stage 0 ENTRY -> Stage 1 WAREHOUSE (chest clues via SquadBlackboard +
 //     WAREHOUSE_PICK + 4 barrels) -> Stage 2 SLIDER (partner opposite-wall
 //     BlockDisplay X relay via SquadBlackboard + TRIPWIRE_HOOK submit) ->
 //     Stage 3 JOINT (carve GRAY_CONCRETE + repair + RED_CONCRETE piston button)
-//     -> Stage 4 SPRINT.
+//     -> Stage 4 PARK -> Stage 5 SPRINT.
 // ---------------------------------------------------------------------------
 
-const { warehouse, slider, sprint, joint } = course ?? {};
+const { warehouse, slider, sprint, joint, park } = course ?? {};
 const shelves = warehouse?.racks.flatMap(rack => [-1, 1].flatMap(dz =>
   [0, 2].flatMap(dy => [-1, 0, 1].map(dx => new Vec3(rack.x + dx, rack.y + dy, rack.z + dz)))));
 const wallMiddle = slider && (slider.area.min.z + slider.area.max.z + 1) / 2;
@@ -248,6 +248,10 @@ function playRobotJoint(ctx, profile, lane) {
   if (feet && typeof world.getBlock === 'function') {
     const board = ctx.entities && readyJoint(ctx.entities, feet);
     const origin = board?.origin || lane;
+    if (!board && world.getBlock(origin.plus(joint.exit.min))?.name === 'air') {
+      const spawn = park.spawns[(ctx.index ?? 0) % park.spawns.length];
+      return Number(moveToward(ctx, origin.plus(spawn), 'robot-park-entry', profile.mechanism));
+    }
     const pending = grayTargets(world, origin, feet, ctx.index ?? 0);
     if (pending.length === 0 && tick >= (ctx.memory.jointButtonReady ?? 0)) {
       const btn = origin.plus(joint.button);
@@ -272,6 +276,61 @@ function playRobotJoint(ctx, profile, lane) {
   return 0;
 }
 
+function playRobotPark(ctx, profile, lane) {
+  const world = ctx.client, feet = world.player.pos, tick = ctx.tick ?? 0;
+  const min = lane.plus(park.area.min), max = lane.plus(park.area.max);
+  const inside = p => p.x >= min.x && p.x < max.x + 1 && p.z >= min.z && p.z < max.z + 1;
+  let scan = ctx.memory.park;
+  if (!scan || !scan.lane.equals(lane) || scan.world !== world.worldName) {
+    scan = ctx.memory.park = { lane, world: world.worldName, buttons: new Map() };
+  }
+  // Sweep outwards from the bot, revisiting newly loaded chunks on the next pass.
+  scan.columns ??= columns(feet.floored(), Math.max(max.x - min.x, max.z - min.z) + 1);
+  for (let i = 0; i < 64 && scan.buttons.size < 3; i++) {
+    const { value: column, done } = scan.columns.next();
+    if (done) { scan.columns = null; break; }
+    if (!inside(column)) continue;
+    for (let y = min.y; y <= max.y; y++) {
+      const pos = new Vec3(column.x, y, column.z);
+      const block = world.getBlock(pos);
+      if (!block) break;
+      if (block.name.endsWith('_button')) scan.buttons.set(pos.toString(), pos);
+    }
+  }
+
+  let pressed = 0;
+  for (const pos of [...scan.buttons.values()].sort((a, b) => feet.distanceSquared(a) - feet.distanceSquared(b))) {
+    const block = world.getBlock(pos);
+    if (!block?.name.endsWith('_button')) { scan.buttons.delete(pos.toString()); continue; }
+    const properties = block.getProperties();
+    if (properties.powered) { pressed++; continue; }
+    if (ctx.squad && !ctx.squad.claim('robot:park:' + pos, ctx.botId, 40, tick)) continue;
+    const hit = visibleButton(world, feet.offset(0, 1.62, 0), pos, properties);
+    if (hit) {
+      if (tick < scan.retry || !aimAt(ctx, hit.point, 0)) return 1;
+      packets.interactBlock(world, pos, ctx.nextSequence(), hit.face, 0, hit.point.minus(pos));
+      ctx.record('actionTypes', 'block-interact');
+      ctx.record('mechanismPackets', profile.mechanism);
+      scan.retry = tick + 5;
+      return 1;
+    }
+    const approach = {
+      canStand: p => inside(p) && p.y >= min.y && p.y < max.y + 1,
+      canMine: (terrain, node) => !!visibleButton(terrain, new Vec3(node.x, node.y + 1.62, node.z), pos, properties),
+    };
+    return Number(moveToward(ctx, pos, 'robot-park-' + pos, profile.mechanism, { approach, sprint: false }));
+  }
+  const gate = park.exit;
+  if (feet.z >= lane.z + gate.min.z || pressed === 3 || (pressed && world.getBlock(lane.plus(gate.min))?.name === 'air')) {
+    const exit = lane.offset((gate.min.x + gate.max.x + 1) / 2, gate.min.y, gate.max.z + 1.5);
+    return Number(moveToward(ctx, exit, 'robot-park-exit', profile.mechanism));
+  }
+  const corner = (Math.floor(tick / 100) + (ctx.index ?? 0)) % 4;
+  const patrol = new Vec3((corner === 0 || corner === 3 ? min.x : max.x) + .5, min.y,
+    (corner < 2 ? max.z : min.z) + .5);
+  return Number(moveToward(ctx, patrol, 'robot-park-patrol', profile.mechanism));
+}
+
 function playIAmNotARobot(ctx, profile) {
   if (!course) return 0;
   if (!hasCapability(ctx, CAPABILITIES.BREAK_BLOCK)) return 0;
@@ -284,12 +343,13 @@ function playIAmNotARobot(ctx, profile) {
 
   // A translated lane can put the ready board outside the default Z band.
   const board = ctx.entities && readyJoint(ctx.entities, feet);
-  if (board || (relZ >= joint.entrance.min.z && relZ < joint.exit.min.z))
+  if (board || (relZ >= joint.entrance.min.z && relZ < park.area.min.z))
     return playRobotJoint(ctx, profile, board?.origin ?? lane);
   if (ctx.pickaxe?.target && (ctx.pickaxe.target.room !== 'WAREHOUSE' || relZ < warehouse.area.min.z || relZ > warehouse.area.max.z))
     ctx.pickaxe.cancel();
 
-  if (relZ >= joint.exit.min.z) {
+  if (relZ >= park.area.min.z && relZ < sprint.area.min.z) return playRobotPark(ctx, profile, lane);
+  if (relZ >= sprint.area.min.z) {
     const x = (sprint.area.min.x + sprint.area.max.x + 1) / 2;
     const z = Math.min(sprint['finish-z'] + 4, relZ + 14);
     return Number(moveToward(ctx, lane.offset(x, sprint.area.min.y, z), 'robot-sprint', profile.mechanism, { stride: 0.3, sprint: true }));

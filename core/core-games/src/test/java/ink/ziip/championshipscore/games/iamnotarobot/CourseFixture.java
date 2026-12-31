@@ -67,7 +67,7 @@ public final class CourseFixture {
         doc.set("prepare.world-built", true);
         doc.set("timer", 360);
         doc.set("name", "venue");
-        doc.set("bounds", box(-40, -5, -30, 60, 25, 105));
+        doc.set("bounds", box(-40, -5, -30, 60, 25, 164));
         doc.set("replication.count", 1);
         doc.set("replication.step", block(-123, 0, 0));
         doc.set("spawns.spectator", point(0, 10, 0, 45));
@@ -131,10 +131,13 @@ public final class CourseFixture {
         doc.set("course.joint.title", point(9, 12, 75, 180));
         doc.set("course.joint.status", point(9, 11, 75, 180));
         doc.set("course.joint.progress", point(9, 10, 75, 180));
-        doc.set("course.sprint.area", box(5, 1, 83, 12, 8, 100));
-        doc.set("course.sprint.spawns", spawns(84));
-        doc.set("course.sprint.finish-z", 95);
-        doc.set("course.sprint.finish-spawns", spawns(99));
+        doc.set("course.park.area", box(-11, 1, 83, 29, 13, 140));
+        doc.set("course.park.exit", box(7, 1, 141, 11, 4, 141));
+        doc.set("course.park.spawns", spawns(83));
+        doc.set("course.sprint.area", box(5, 1, 142, 12, 8, 159));
+        doc.set("course.sprint.spawns", spawns(143));
+        doc.set("course.sprint.finish-z", 154);
+        doc.set("course.sprint.finish-spawns", spawns(158));
         return doc;
     }
 

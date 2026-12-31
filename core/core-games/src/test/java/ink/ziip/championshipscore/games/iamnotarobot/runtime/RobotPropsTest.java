@@ -156,6 +156,23 @@ class RobotPropsTest {
         slots[4] = new FakeItem(Material.STONE);
         props.recover(player, RobotProps.Kind.JOINT_PICK);
         assertEquals(java.util.List.of(displaced), added);
+
+        for (int i = 0; i < 9; i++) slots[i] = new FakeItem(Material.DIAMOND);
+        var saved = slots.clone();
+        var kinds =
+                java.util.List.of(
+                        RobotProps.Kind.PARK_FIRST,
+                        RobotProps.Kind.PARK_SECOND,
+                        RobotProps.Kind.PARK_THIRD);
+        for (var kind : kinds)
+            props.give(
+                    player,
+                    kind,
+                    new FakeItem(Material.BAMBOO_BUTTON),
+                    RobotProps.SlotPolicy.HOTBAR);
+        assertEquals(3, java.util.Arrays.stream(slots).filter(RobotProps::prop).count());
+        for (var kind : kinds.reversed()) props.recover(player, kind);
+        for (int i = 0; i < 9; i++) assertSame(saved[i], slots[i]);
     }
 
     @Test

@@ -52,6 +52,8 @@ final class RobotSampling {
             sampleEntrance(lane, tick);
             if (!run.begun() || !area.liveLane(lane)) return;
         }
+        if (run.room() == Room.PARK && (tick % 20 < 2 || lane.park().hintDue(tick)))
+            lane.park().tick(tick, presentMembers(lane));
         if (run.room() == Room.WAREHOUSE) reconcileWarehouse(lane, presentMembers(lane));
         if (run.room() == Room.JOINT && liveJoint(lane)) {
             boolean present = lane.members().stream().anyMatch(area::activeInWorld);
@@ -93,6 +95,7 @@ final class RobotSampling {
             if (p == null || !area.admitted(p) || !area.inWorld(p)) {
                 if (p != null) {
                     lane.joint().tools.remove(p);
+                    lane.park().remove(p);
                     lane.props().recover(p, RobotProps.Kind.WAREHOUSE_PICK);
                     leaveStations(lane, p);
                 }
@@ -146,7 +149,7 @@ final class RobotSampling {
         }
     }
 
-    private List<Player> presentMembers(RobotSession.Lane lane) {
+    List<Player> presentMembers(RobotSession.Lane lane) {
         return lane.members().stream()
                 .map(Bukkit::getPlayer)
                 .filter(Objects::nonNull)
@@ -220,6 +223,7 @@ final class RobotSampling {
                                             && station.column(p) >= 0);
             }
             case JOINT -> lane.joint().open();
+            case PARK -> lane.park().open(present, tick);
         }
     }
 

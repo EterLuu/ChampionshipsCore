@@ -25,6 +25,18 @@ function unobstructed(world, eye, point, target) {
   return true;
 }
 
+// Buttons have an outline but no collision shape. Aim at the outer face, not the cell boundary.
+function visibleButton(world, eye, pos, properties) {
+  const side = properties.face === 'wall' ? properties.facing : properties.face;
+  const face = ['ceiling', 'floor', 'north', 'south', 'west', 'east'].indexOf(side);
+  if (face < 0) return visibleFace(world, eye, pos, 4);
+  const normal = new Vec3(...faces[face]);
+  const point = pos.offset(.5, .5, .5).minus(normal.scaled(.375));
+  const line = eye.minus(point), distance = line.norm();
+  if (distance > 4 || line.dot(normal) < .15 * distance || !unobstructed(world, eye, point, pos)) return null;
+  return { face, point };
+}
+
 function visibleSpecificFace(world, eye, pos, targetFace, reach = 4.2) {
   if (![2, 3, 4, 5].includes(targetFace)) return null;
   return visibleFace(world, eye, pos, reach, targetFace);
@@ -98,4 +110,4 @@ class BlockMining {
   }
 }
 
-module.exports = { BlockMining, visibleFace, visibleSpecificFace };
+module.exports = { BlockMining, visibleButton, visibleFace, visibleSpecificFace };

@@ -509,7 +509,7 @@ test('short verification lanes wait for fresh slider pixels and allow staggered 
   const ctx = shortFlow(m);
   ctx.baseline = {slider:1};
   ctx.client(0).maps.slider = 1;
-  const rooms = ['ENTRY','WAREHOUSE','SLIDER','JOINT','SPRINT','DONE'];
+  const rooms = ['ENTRY','WAREHOUSE','SLIDER','JOINT','PARK','SPRINT','DONE'];
   let step = 0;
   ctx.probe = async q => {
     if (q==='roster') return ctx.roles;
@@ -529,7 +529,7 @@ test('short verification lanes wait for fresh slider pixels and allow staggered 
   };
   const flow = topology(ctx);
   await flow.phase({round:1,map:m.map},'PROGRESS');
-  assert.equal(step,6);
+  assert.equal(step,7);
   flow.finish();
 });
 

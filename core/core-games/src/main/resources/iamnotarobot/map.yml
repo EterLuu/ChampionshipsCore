@@ -59,6 +59,10 @@ course:
     title: null # 标题中心。
     status: null # 状态文字中心。
     progress: null # 进度条中心。
+  park:
+    area: null # 紧接广场出口，最低一层为脚所在格。请勿预放按钮。
+    exit: null # 公园南侧紧邻的一排门内玻璃。
+    spawns: [] # 广场出口后方的四个恢复点。
   sprint:
     area: null # 跑道范围，最低一层为脚所在格。
     spawns: [] # 按席位填四个恢复点。

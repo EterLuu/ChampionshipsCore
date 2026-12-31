@@ -138,6 +138,12 @@ public final class VerificationRun {
         return true;
     }
 
+    public boolean completePark(int tick) {
+        if (!begun || room != Room.PARK) return false;
+        complete(tick);
+        return true;
+    }
+
     public boolean crossFinish(boolean gathered, int tick) {
         if (!begun || room != Room.SPRINT || finished() || !gathered) return false;
         complete(tick);

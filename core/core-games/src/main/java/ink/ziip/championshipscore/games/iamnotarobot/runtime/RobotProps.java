@@ -16,7 +16,10 @@ final class RobotProps {
         WAREHOUSE_PICK,
         SLIDER_HANDLE,
         JOINT_PICK,
-        JOINT_BLOCK
+        JOINT_BLOCK,
+        PARK_FIRST,
+        PARK_SECOND,
+        PARK_THIRD
     }
 
     enum SlotPolicy {

@@ -65,7 +65,7 @@ class VerificationRunTest {
         assertTrue(team.begun());
         assertFalse(team.begin());
         for (int slot = 0; slot < 4; slot++) team.arrive(slot, 10);
-        for (Room next : List.of(Room.WAREHOUSE, Room.SLIDER, Room.JOINT, Room.SPRINT)) {
+        for (Room next : List.of(Room.WAREHOUSE, Room.SLIDER, Room.JOINT, Room.PARK, Room.SPRINT)) {
             assertEquals(next, team.room());
             assertFalse(team.begun());
             assertTrue(team.begin());
@@ -75,12 +75,14 @@ class VerificationRunTest {
                 case WAREHOUSE -> assertTrue(team.completeWarehouse(70));
                 case SLIDER -> assertTrue(team.completeSlider(115));
                 case JOINT -> assertTrue(team.completeJoint(160));
+                case PARK -> assertTrue(team.completePark(190));
                 case SPRINT -> assertTrue(team.crossFinish(true, 200));
             }
         }
         assertEquals(60, team.time(Room.WAREHOUSE));
         assertEquals(45, team.time(Room.SLIDER));
         assertEquals(45, team.time(Room.JOINT));
+        assertEquals(30, team.time(Room.PARK));
         assertEquals(200, team.time(Room.SPRINT));
         assertFalse(team.begin());
     }
@@ -205,6 +207,12 @@ class VerificationRunTest {
         assertTrue(run.begin());
         assertTrue(run.completeJoint(80));
         assertFalse(run.completeJoint(90));
+        assertEquals(Room.PARK, run.room());
+        assertFalse(run.completePark(90));
+        assertTrue(run.begin());
+        assertFalse(run.crossFinish(true, 90));
+        assertTrue(run.completePark(90));
+        assertFalse(run.completePark(90));
         assertFalse(run.crossFinish(true, 90));
         assertTrue(run.begin());
         assertFalse(run.crossFinish(false, 90));
@@ -224,9 +232,11 @@ class VerificationRunTest {
         run.begin();
         run.completeJoint(90);
         run.begin();
+        run.completePark(95);
+        run.begin();
         run.crossFinish(true, 100);
         var field = List.of(run, second, incomplete);
-        assertEquals(590, run.points(field));
+        assertEquals(690, run.points(field));
         assertEquals(280, second.points(field));
         assertEquals(200, incomplete.points(field));
     }

@@ -29,6 +29,7 @@ public final class VerificationCourse {
     private final WarehouseRoom warehouse;
     private final SliderRoom slider;
     private final JointPlaza joint;
+    private final ParkGarden park;
     private final SprintStadium sprint;
 
     @Getter(AccessLevel.NONE)
@@ -41,6 +42,7 @@ public final class VerificationCourse {
             WarehouseRoom warehouse,
             SliderRoom slider,
             JointPlaza joint,
+            ParkGarden park,
             SprintStadium sprint) {
         this.bounds = bounds;
         this.grid = grid;
@@ -48,6 +50,7 @@ public final class VerificationCourse {
         this.warehouse = warehouse;
         this.slider = slider;
         this.joint = joint;
+        this.park = park;
         this.sprint = sprint;
         var passage = new ArrayList<>(warehouse.exits());
         passage.add(slider.entrance());
@@ -60,7 +63,9 @@ public final class VerificationCourse {
                         Room.SLIDER,
                         List.of(slider.exit()),
                         Room.JOINT,
-                        List.of(joint.exit()));
+                        List.of(joint.exit()),
+                        Room.PARK,
+                        List.of(park.exit()));
     }
 
     void checkConnections(MapSettings course) {
@@ -83,8 +88,12 @@ public final class VerificationCourse {
             course.reject("slider.exit");
             course.reject("joint.entrance");
         }
-        if (joint.exit().maxBlockZ() + 1 != sprint.area().minBlockZ()) {
+        if (joint.exit().maxBlockZ() + 1 != park.area().minBlockZ()) {
             course.reject("joint.exit");
+            course.reject("park.area");
+        }
+        if (park.exit().maxBlockZ() + 1 != sprint.area().minBlockZ()) {
+            course.reject("park.exit");
             course.reject("sprint.area");
         }
     }
@@ -94,6 +103,7 @@ public final class VerificationCourse {
         WAREHOUSE,
         SLIDER,
         JOINT,
+        PARK,
         SPRINT;
 
         public Room previous() {
@@ -102,7 +112,8 @@ public final class VerificationCourse {
                 case WAREHOUSE -> ENTRY;
                 case SLIDER -> WAREHOUSE;
                 case JOINT -> SLIDER;
-                case SPRINT -> JOINT;
+                case PARK -> JOINT;
+                case SPRINT -> PARK;
             };
         }
     }
@@ -113,6 +124,7 @@ public final class VerificationCourse {
             case WAREHOUSE -> warehouse.area().minBlockZ();
             case SLIDER -> slider.entrance().maxBlockZ() + 1;
             case JOINT -> joint.entrance().minBlockZ();
+            case PARK -> park.area().minBlockZ();
             case SPRINT -> sprint.area().minBlockZ();
         };
     }
@@ -123,6 +135,7 @@ public final class VerificationCourse {
             case WAREHOUSE -> warehouse.contains(slot, p, cleared);
             case SLIDER -> slider.contains(p, cleared);
             case JOINT -> joint.contains(p, cleared);
+            case PARK -> park.area().contains(p) || cleared && park.exit().contains(p);
             case SPRINT -> sprint.area().contains(p);
         };
     }
@@ -146,6 +159,7 @@ public final class VerificationCourse {
             case WAREHOUSE -> warehouse.spawns().get(slot);
             case SLIDER -> slider.spawns().get(slot);
             case JOINT -> joint.spawns().get(slot);
+            case PARK -> park.spawns().get(slot);
             case SPRINT -> sprint.spawns().get(slot);
         };
     }

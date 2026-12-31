@@ -205,7 +205,7 @@ class RobotManagerTest {
         file.set("course.joint.white-load", CourseFixture.point(2, 2, 60, 90));
         file.set("course.slider.stations", List.of());
         var spawns = new ArrayList<>(file.getMapList("course.sprint.spawns"));
-        spawns.set(0, CourseFixture.point(999, 1, 84, 0));
+        spawns.set(0, CourseFixture.point(999, 1, 143, 0));
         file.set("course.sprint.spawns", spawns);
         assertTrue(config.saveOptions());
         assertFalse(config.isPrepareReady());
@@ -220,6 +220,46 @@ class RobotManagerTest {
         assertTrue(config.saveOptions());
         assertNull(config.settingsError());
         assertTrue(config.isPrepareReady());
+    }
+
+    @Test
+    void parkIsRequiredAndMustJoinBothGates(@TempDir Path folder) throws Exception {
+        var config = new RobotConfig(plugin(folder), "venue");
+        var doc = CourseFixture.yaml();
+        doc.set("course.park", null);
+        config.loadFromConfiguration(doc);
+        assertEquals(List.of("course.park"), config.getRejectedSettings());
+        for (var change :
+                Map.of(
+                                "park.area.min.z",
+                                82,
+                                "park.exit.min.x",
+                                -12,
+                                "park.exit.max.z",
+                                142,
+                                "sprint.area.min.z",
+                                141)
+                        .entrySet()) {
+            doc =
+                    YamlConfiguration.loadConfiguration(
+                            new StringReader(CourseFixture.yaml().saveToString()));
+            String key = "course." + change.getKey();
+            doc.set(key, change.getValue());
+            config.loadFromConfiguration(doc);
+            assertNull(config.getCourse());
+            assertTrue(
+                    config.getRejectedSettings().stream().anyMatch(key::startsWith),
+                    config::settingsError);
+        }
+        doc = CourseFixture.yaml();
+        var spawns = new ArrayList<>(doc.getMapList("course.park.spawns"));
+        spawns.set(0, CourseFixture.point(7.5, 1, 141.5, 0));
+        doc.set("course.park.spawns", spawns);
+        config.loadFromConfiguration(doc);
+        assertTrue(
+                config.getRejectedSettings().stream()
+                        .anyMatch(key -> key.startsWith("course.park.spawns")),
+                config::settingsError);
     }
 
     @Test

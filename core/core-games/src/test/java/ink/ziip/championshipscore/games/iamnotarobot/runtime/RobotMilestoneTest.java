@@ -46,6 +46,7 @@ class RobotMilestoneTest {
                 List.of(),
                 null,
                 run,
+                null,
                 null);
     }
 

@@ -50,4 +50,4 @@ function nearbyBlock(ctx, name, radius, low, high) {
   return null;
 }
 
-module.exports = { nearbyBlock };
+module.exports = { nearbyBlock, columns };

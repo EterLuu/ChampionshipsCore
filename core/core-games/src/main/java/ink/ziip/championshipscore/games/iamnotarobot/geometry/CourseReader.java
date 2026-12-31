@@ -10,7 +10,7 @@ import org.bukkit.util.Vector;
 import java.util.Arrays;
 import java.util.List;
 
-/** Constraints common to all five rooms, in source-world coordinates. */
+/** Constraints common to all rooms, in source-world coordinates. */
 public record CourseReader(BlockBox bounds) {
     public static VerificationCourse read(MapSettings settings) {
         var bounds = settings.box("bounds");
@@ -34,6 +34,7 @@ public record CourseReader(BlockBox bounds) {
         var warehouse = WarehouseRoom.read(reader, course.section("warehouse"));
         var slider = SliderRoom.read(reader, course.section("slider"));
         var joint = JointPlaza.read(reader, course.section("joint"));
+        var park = ParkGarden.read(reader, course.section("park"));
         var sprint = SprintStadium.read(reader, course.section("sprint"));
         if (!course.valid() || bounds == null || step == null) return null;
         var result =
@@ -44,6 +45,7 @@ public record CourseReader(BlockBox bounds) {
                         warehouse,
                         slider,
                         joint,
+                        park,
                         sprint);
         result.checkConnections(course);
         return settings.valid() ? result : null;

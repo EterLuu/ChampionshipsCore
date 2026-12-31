@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.iamnotarobot.geometry;
 import ink.ziip.championshipscore.core.config.location.BlockBox;
 import ink.ziip.championshipscore.core.config.location.ConfiguredLocation;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
+import ink.ziip.championshipscore.games.iamnotarobot.model.ButtonHunt;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderPuzzle;
 import ink.ziip.championshipscore.games.iamnotarobot.model.WarehouseCode;
 
@@ -12,7 +13,9 @@ import org.bukkit.block.Block;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
 
 /** Read-only checks of the blocks a round depends on. Run at sync and publication only. */
 public final class CourseInspection {
@@ -111,6 +114,7 @@ public final class CourseInspection {
         warehouse(course.warehouse());
         slider(course.slider());
         joint(course.joint());
+        park(course.park(), course.joint().exit());
         sprint(course.sprint());
         return List.copyOf(faults);
     }
@@ -168,6 +172,42 @@ public final class CourseInspection {
             expect(cell.x(), cell.y(), cell.z(), JointPlaza.BUTTON_IDLE);
         for (var pair : plaza.roundLamps())
             for (var lamp : pair) expect(lamp.x(), lamp.y(), lamp.z(), JointPlaza.LAMP_OFF);
+    }
+
+    private static final int REQUIRED_SPOTS = 40;
+
+    private void park(ParkGarden park, BlockBox entrance) {
+        park.spawns().forEach(this::standing);
+        gate(park.exit(), false);
+        var scene = new ParkScene(world, new Vector(dx, dy, dz));
+        var survey = new ParkSurvey(park, entrance, scene);
+        while (!survey.scan()) {
+            // Publication checks one entire lane synchronously.
+        }
+        for (var cell : scene.buttons)
+            if (park.area().contains(cell.x(), cell.y(), cell.z()))
+                fault("studio.games.IAmNotARobot.park-button", cell.x(), cell.y(), cell.z());
+        var exit = park.exit();
+        if (!survey.reachesExit())
+            fault(
+                    "studio.games.IAmNotARobot.obstruction",
+                    exit.minBlockX(),
+                    exit.minBlockY(),
+                    exit.minBlockZ() - 1);
+        var found = new HashSet<Cell>();
+        for (var spot : survey.candidates(new Random(0))) {
+            if (!found.contains(spot.cell())
+                    && survey.pressable(spot)
+                    && scene.supports(new ButtonHunt.Button(ButtonHunt.Color.RED, spot))
+                    && survey.hidden(spot)) {
+                found.add(spot.cell());
+                if (found.size() == REQUIRED_SPOTS) return;
+            }
+        }
+        if (faults.size() < MAX_FAULTS)
+            faults.add(
+                    MessageConfig.codeText(
+                            "studio.games.IAmNotARobot.park-spots", found.size(), REQUIRED_SPOTS));
     }
 
     private void sprint(SprintStadium stadium) {

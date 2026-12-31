@@ -17,7 +17,17 @@ class VerificationCourseTest {
     @Test
     void entryRequiresBothTheRoomFootprintAndTheEntireBoxBeyondTheGate() {
         for (var entry :
-                Map.of(Room.WAREHOUSE, -4, Room.SLIDER, 20, Room.JOINT, 39, Room.SPRINT, 83)
+                Map.of(
+                                Room.WAREHOUSE,
+                                -4,
+                                Room.SLIDER,
+                                20,
+                                Room.JOINT,
+                                39,
+                                Room.PARK,
+                                83,
+                                Room.SPRINT,
+                                142)
                         .entrySet()) {
             Room room = entry.getKey();
             int z = entry.getValue();
@@ -43,6 +53,7 @@ class VerificationCourseTest {
                         course.restoreSpawn(Room.WAREHOUSE, 1).toVector(),
                         course.restoreSpawn(Room.SLIDER, 1).toVector(),
                         course.restoreSpawn(Room.JOINT, 1).toVector(),
+                        course.restoreSpawn(Room.PARK, 1).toVector(),
                         course.restoreSpawn(Room.SPRINT, 1).toVector());
         for (Room room : Room.values()) {
             for (int i = 0; i < route.size(); i++) {
@@ -69,7 +80,9 @@ class VerificationCourseTest {
         for (int x : new int[] {-7, 7, 11, 25})
             assertTrue(
                     course.gateOccupied(Room.WAREHOUSE, new BoundingBox(x, 1, 14, x + 1, 2, 15)));
-        for (var entry : Map.of(Room.WAREHOUSE, 19, Room.SLIDER, 38, Room.JOINT, 82).entrySet()) {
+        for (var entry :
+                Map.of(Room.WAREHOUSE, 19, Room.SLIDER, 38, Room.JOINT, 82, Room.PARK, 141)
+                        .entrySet()) {
             int z = entry.getValue();
             for (int x = 7; x <= 11; x++)
                 for (int y = 1; y <= 4; y++)

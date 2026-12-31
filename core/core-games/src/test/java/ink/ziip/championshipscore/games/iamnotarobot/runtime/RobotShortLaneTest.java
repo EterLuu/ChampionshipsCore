@@ -57,6 +57,7 @@ class RobotShortLaneTest {
                             List.of(),
                             null,
                             null,
+                            null,
                             null));
         }
         ink.ziip.championshipscore.support.TestObjects.set(area, "lanes", lanes);
@@ -71,7 +72,7 @@ class RobotShortLaneTest {
     }
 
     @Test
-    void onlyAssignedTracksGateAllFiveRoomsAndEveryMissingClueIsDelivered() {
+    void onlyAssignedTracksGateAllSixRoomsAndEveryMissingClueIsDelivered() {
         for (int size = 1; size <= 4; size++) {
             var slots = RobotSession.assignedSlots(size);
             assertTrue(Arrays.stream(slots).anyMatch(WarehouseRoom::miner));
@@ -93,6 +94,7 @@ class RobotShortLaneTest {
                             List.of(),
                             assignment,
                             run,
+                            null,
                             null);
             for (var id : members) assertTrue(run.arrive(lane.slotOf(id), 20));
             assertTrue(run.begin());
@@ -117,6 +119,8 @@ class RobotShortLaneTest {
             assertTrue(run.completeSlider(60));
             assertTrue(run.begin());
             assertTrue(run.completeJoint(80));
+            assertTrue(run.begin());
+            assertTrue(run.completePark(90));
             assertTrue(run.begin());
             assertTrue(run.crossFinish(true, 100));
             assertTrue(run.finished());

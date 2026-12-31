@@ -11,9 +11,12 @@ import ink.ziip.championshipscore.core.presentation.sidebar.SidebarContribution;
 import ink.ziip.championshipscore.core.presentation.text.CoreMessages;
 import ink.ziip.championshipscore.games.iamnotarobot.config.RobotConfig;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.EntryTrack;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.ParkScene;
+import ink.ziip.championshipscore.games.iamnotarobot.geometry.ParkSurvey;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.VerificationCourse.Room;
 import ink.ziip.championshipscore.games.iamnotarobot.geometry.WarehouseRoom;
+import ink.ziip.championshipscore.games.iamnotarobot.model.ButtonHunt;
 import ink.ziip.championshipscore.games.iamnotarobot.model.JointDeck;
 import ink.ziip.championshipscore.games.iamnotarobot.model.JointRigState.Phase;
 import ink.ziip.championshipscore.games.iamnotarobot.model.SliderAssignment;
@@ -70,7 +73,8 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
             List<SliderStation> sliders,
             SliderAssignment assignment,
             VerificationRun run,
-            JointRig joint) {
+            JointRig joint,
+            ParkButtons park) {
         int slotOf(UUID id) {
             int idx = members.indexOf(id);
             return idx >= 0 && idx < slots.length ? slots[idx] : -1;
@@ -225,7 +229,8 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                                     joints,
                                     maps.jointWork,
                                     props,
-                                    this::elapsed));
+                                    this::elapsed),
+                            new ParkButtons(new ParkScene(world, origin), props));
             lanes.add(lane);
             lane.joint.bind(
                     () -> sampling.liveJoint(lane),
@@ -251,8 +256,37 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
             lane.warehouse.prepare(
                     setup, pick, Collections.frequency(assignedLanes, assignedLanes.get(i)) > 1);
         }
+        if (!lanes.isEmpty()) setup.add(new ParkSetup());
         remaining = config.getTimer();
         queuePreparation(generation, setup, () -> true);
+    }
+
+    private final class ParkSetup implements Runnable {
+        private final ParkSurvey survey =
+                new ParkSurvey(course.park(), course.joint().exit(), lanes.getFirst().park.scene);
+        private ButtonHunt hunt;
+
+        @Override
+        public void run() {
+            if (hunt == null) {
+                if (survey.scan())
+                    hunt =
+                            new ButtonHunt(
+                                    survey,
+                                    course.park().spawns(),
+                                    new Random(),
+                                    button ->
+                                            lanes.stream()
+                                                    .allMatch(l -> l.park.scene.supports(button)));
+            } else {
+                var draw = hunt.advance();
+                if (draw != null) {
+                    for (var lane : lanes) setup.addLast(() -> lane.park.prepare(draw));
+                    return;
+                }
+            }
+            setup.addLast(this);
+        }
     }
 
     @Override
@@ -520,6 +554,30 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                 && (lane.joint.press(p, block, elapsed()) || lane.joint.fill(p, block, face));
     }
 
+    boolean interactPark(Player player, Block block) {
+        Lane lane = lane(player.getUniqueId());
+        if (block == null
+                || lane == null
+                || lane.run.room() != Room.PARK
+                || !lane.run.begun()
+                || !liveLane(lane)
+                || !admitted(player)
+                || !inWorld(player)) return false;
+        if (!lane.park.press(block, player, sampling.presentMembers(lane), elapsed())) return false;
+        if (lane.park.complete() && lane.run.completePark(elapsed())) {
+            removeSamples(lane);
+            opened(lane, Room.PARK);
+        }
+        return true;
+    }
+
+    private void removeSamples(Lane lane) {
+        for (UUID id : lane.members) {
+            var player = Bukkit.getPlayer(id);
+            if (player != null) lane.park.remove(player);
+        }
+    }
+
     private void ejectJoint(Lane lane) {
         if (!sampling.liveJoint(lane)) return;
         for (UUID id : lane.members) {
@@ -561,6 +619,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
             lane.joint.operatorLeft(player.getUniqueId());
             sampling.leaveStations(lane, player);
             lane.joint.tools.remove(player);
+            lane.park.remove(player);
             lane.warehouse.clearPlayer(player);
         }
     }
@@ -637,6 +696,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
 
     private void announceRoom(Player player, Room room) {
         if (room != Room.ENTRY
+                && room != Room.PARK
                 && room != Room.SLIDER
                 && announcedRooms.put(player.getUniqueId(), room) != room)
             CoreMessages.sendActionBar(player, text(key(room)));
@@ -665,7 +725,10 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
     void forgetMaps(Player viewer) {
         maps.forget(viewer);
         Lane lane = lane(viewer.getUniqueId());
-        if (lane != null && !inWorld(viewer)) lane.joint.tools.remove(viewer);
+        if (lane != null && !inWorld(viewer)) {
+            lane.joint.tools.remove(viewer);
+            lane.park.remove(viewer);
+        }
     }
 
     /**
@@ -684,7 +747,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
 
     private void resetGates(Lane lane) {
         startGate(lane, false);
-        for (Room room : List.of(Room.ENTRY, Room.WAREHOUSE, Room.SLIDER, Room.JOINT))
+        for (Room room : List.of(Room.ENTRY, Room.WAREHOUSE, Room.SLIDER, Room.JOINT, Room.PARK))
             gate(lane, room, false);
     }
 
@@ -752,6 +815,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         if (lane == null || !admitted(p)) return;
         sampling.leaveStations(lane, p);
         lane.joint.tools.remove(p);
+        lane.park.remove(p);
         p.setGameMode(GameMode.ADVENTURE);
         int slot = lane.slotOf(p.getUniqueId());
         if (slot < 0) return;
@@ -774,6 +838,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
                 sampling.equipMiner(lane, p, lane.warehouseSlot(p.getUniqueId()));
                 if (lane.run.begun()) sampling.sendUnoccupiedConsoleClues(lane, List.of(p));
             } else if (jointPlayer(lane, p)) lane.joint.tools.give(p);
+            else if (room == Room.PARK && lane.run.begun() && liveLane(lane)) lane.park.welcome(p);
         }
         if (lane.run.finished()) tell(p, "done");
         else if (room == Room.ENTRY && lane.run.arrived(slot)) tell(p, "wait-entry");
@@ -809,6 +874,7 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         if (lane != null) {
             sampling.leaveStations(lane, p);
             lane.joint.tools.remove(p);
+            lane.park.remove(p);
             lane.warehouse.clearPlayer(p);
             lane.joint.operatorLeft(p.getUniqueId());
             if (lane.run.room() == Room.JOINT
@@ -878,6 +944,8 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
     public void onSettlementStarted() {
         for (var lane : lanes) {
             retireSliders(lane);
+            lane.park.reset();
+            removeSamples(lane);
             lane.joint.interrupt();
             sampling.removeJointTools(lane);
             lane.warehouse.finish(lane.members);
@@ -901,6 +969,8 @@ public final class RobotSession extends MultiTeamMatchSession<RobotConfig> {
         editionWorld = null;
         edition = null;
         for (var lane : lanes) {
+            lane.park.reset();
+            removeSamples(lane);
             lane.joint.interrupt();
             sampling.removeJointTools(lane);
             lane.warehouse.reset(lane.members);

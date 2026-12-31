@@ -38,7 +38,7 @@ async function playRobot(ctx) {
     }
     return rooms.every(room => ['SPRINT','DONE'].includes(room));
   }, 'verification room transitions', 60000);
-  const order = ['ENTRY','WAREHOUSE','SLIDER','JOINT','SPRINT'];
+  const order = ['ENTRY','WAREHOUSE','SLIDER','JOINT','PARK','SPRINT'];
   ctx.check('all verification lanes advance', history[0].every((_,i) => {
     const path = history.map(rooms=>rooms[i]).filter((room,index,all)=>room!==all[index-1]);
     if (path.at(-1)==='DONE') path.pop();

@@ -1,6 +1,6 @@
 # Small synthetic lane on the flat test floor.
 name: test_lane
-bounds: {min: {x: -32, y: 0, z: -16}, max: {x: 48, y: 32, z: 112}}
+bounds: {min: {x: -32, y: 0, z: -16}, max: {x: 48, y: 32, z: 171}}
 replication: {step: {x: 128, y: 0, z: 0}}
 course:
   entry:
@@ -33,6 +33,14 @@ course:
     white-load: {x: 13, y: 2, z: 60}
     button: {x: 8, y: 2, z: 50, yaw: 0}
     status: {x: 9, y: 12, z: 70}
+  park:
+    area: {min: {x: -12, y: 1, z: 86}, max: {x: 28, y: 13, z: 143}}
+    exit: {min: {x: 5, y: 1, z: 144}, max: {x: 12, y: 4, z: 144}}
+    spawns:
+      - {x: 7.5, y: 1, z: 86.5}
+      - {x: 8.5, y: 1, z: 86.5}
+      - {x: 9.5, y: 1, z: 86.5}
+      - {x: 10.5, y: 1, z: 86.5}
   sprint:
-    area: {min: {x: 5, y: 1, z: 86}, max: {x: 12, y: 8, z: 102}}
-    finish-z: 98
+    area: {min: {x: 5, y: 1, z: 145}, max: {x: 12, y: 8, z: 161}}
+    finish-z: 157
