@@ -24,12 +24,12 @@ import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideRaftBlocks;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideRhythmRun;
 import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideDeparture;
 import ink.ziip.championshipscore.games.riptiderush.runtime.RiptideFallCheck;
+import ink.ziip.championshipscore.games.riptiderush.runtime.RiptidePresentation;
 import ink.ziip.championshipscore.platform.bukkit.lifecycle.ResourceCleanup;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerEffectSnapshot;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.title.Title;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -45,7 +45,6 @@ import org.bukkit.event.player.*;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.time.Duration;
 import java.util.*;
 
 /**
@@ -408,33 +407,9 @@ public final class RiptideCourseTrial implements Listener {
     }
 
     private void showFloor() {
-        player.showTitle(
-                Title.title(
-                        LegacyText.component(
-                                floor.preparing()
-                                        ? RiptideRushMessages.RIPTIDE_RUSH_FLOOR_INTRO_TITLE
-                                        : RiptideRushMessages.RIPTIDE_RUSH_FLOOR_TITLE.replace(
-                                                "%seconds%",
-                                                String.format(
-                                                        Locale.ROOT,
-                                                        "%.1f",
-                                                        floor.remainingTicks() / 20D))),
-                        RiptideColorFloorInventory.indicator(floor),
-                        Title.Times.times(
-                                Duration.ZERO,
-                                Duration.ofMillis(floor.preparing() ? 1500 : 350),
-                                Duration.ZERO)));
-        player.sendActionBar(
-                LegacyText.component(
-                                RiptideRushMessages.RIPTIDE_RUSH_FLOOR_ACTIONBAR
-                                        .replace("%round%", Integer.toString(floor.roundNumber()))
-                                        .replace("%rounds%", Integer.toString(floor.roundCount())))
-                        .replaceText(
-                                b ->
-                                        b.matchLiteral("%block%")
-                                                .replacement(
-                                                        Component.translatable(
-                                                                floor.target().translationKey()))));
+        var display = RiptidePresentation.floor(floor);
+        player.showTitle(display.title());
+        player.sendActionBar(display.actionbar());
     }
 
     private void beginDodge(RiptideCoursePlan.Level stage) {

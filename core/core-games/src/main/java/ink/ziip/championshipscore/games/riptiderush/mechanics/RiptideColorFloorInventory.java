@@ -4,7 +4,6 @@ import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 
 import org.bukkit.inventory.ItemStack;
@@ -26,7 +25,7 @@ public record RiptideColorFloorInventory(ItemStack[] storage, ItemStack offHand)
     public static Component block(RiptideColorFloorRun run) {
         return Component.translatable(
                 "block.minecraft." + run.target().name().toLowerCase(java.util.Locale.ROOT),
-                NamedTextColor.AQUA);
+                RiptideFloorColors.color(run.target()));
     }
 
     public static void show(PlayerInventory inventory, RiptideColorFloorRun run) {

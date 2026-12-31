@@ -5,17 +5,19 @@ import ink.ziip.championshipscore.core.config.message.RiptideRushMessages;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideColorFloorInventory;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideColorFloorRun;
 import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideDodgeRun;
+import ink.ziip.championshipscore.games.riptiderush.mechanics.RiptideFloorColors;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.title.Title;
 
 import java.time.Duration;
 import java.util.Locale;
 
-/** One rendering policy for the real game and its interactive lesson. */
-final class RiptidePresentation {
-    record Floor(Title title, Component actionbar, Component bossBar, float progress) {}
+/** Shared by the live course, interactive lesson and editor trial. */
+public final class RiptidePresentation {
+    public record Floor(Title title, Component actionbar, Component bossBar, float progress) {}
 
     static Component target(String template, RiptideColorFloorRun run) {
         var block = RiptideColorFloorInventory.block(run);
@@ -29,7 +31,13 @@ final class RiptidePresentation {
 
     private RiptidePresentation() {}
 
-    static Floor floor(RiptideColorFloorRun run) {
+    private static Component tint(Component text, TextColor color) {
+        if (text.children().isEmpty()) return text.color(color);
+        return text.color(color)
+                .children(text.children().stream().map(child -> tint(child, color)).toList());
+    }
+
+    public static Floor floor(RiptideColorFloorRun run) {
         Component title =
                 LegacyText.component(
                         run.preparing()
@@ -44,7 +52,7 @@ final class RiptidePresentation {
                         run);
         return new Floor(
                 Title.title(
-                        title,
+                        tint(title, RiptideFloorColors.color(run.target())),
                         indicator(run),
                         Title.Times.times(
                                 Duration.ZERO,
