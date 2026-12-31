@@ -16,8 +16,8 @@ import java.util.Locale;
  */
 public enum LaserGun {
     SNIPER(LaserEquipment.SNIPER, 3, 60, 1.5, 80, 0.1, 0.0, 85, 150, 55, 0, 0.96, 2.0, 10.0),
-    RIFLE(LaserEquipment.RIFLE, 12, 50, 5.25, 80, 0.9, 0.0, 34, 55, 22, 20, 0.55, 1.8, 8.0),
-    SMG(LaserEquipment.SMG, 35, 40, 15, 80, 1.8, 0.45, 18, 27, 11, 10, 0.30, 0.9, 6.0),
+    RIFLE(LaserEquipment.RIFLE, 12, 50, 5.25, 80, 0.9, 0.0, 40, 75, 25, 20, 0.55, 1.8, 8.0),
+    SMG(LaserEquipment.SMG, 25, 40, 15, 80, 1.8, 0.45, 18, 27, 11, 10, 0.30, 0.9, 6.0),
     MACHINE(LaserEquipment.MACHINE, 60, 70, 10, 80, 2.2, 0.6, 20, 30, 14, 20, 0.70, 3.0, 10.0),
     SHOTGUN(LaserEquipment.SHOTGUN, 6, 50, 2.5, 20, 4.5, 4.5, 17, 21, 12, 6, 0.30, 1.0, 18.0);
 

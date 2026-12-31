@@ -127,6 +127,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         if (zoom != null) zoom.close();
         zoom = null;
         restoreNameTags();
+        combat().feedback.clear();
         weapons.close();
         firstRoundGunSelectionWindow = false;
         spawnSelector.clear();
@@ -341,7 +342,10 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     protected void onRuntimePlayerRemoved(
             UUID id, @org.jetbrains.annotations.Nullable Player player) {
         try {
-            if (player != null) clearLaserEffects(player);
+            if (player != null) {
+                combat().feedback.clear(player);
+                clearLaserEffects(player);
+            }
         } finally {
             assignments.remove(id);
             scores.remove(id);
@@ -365,6 +369,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
             return;
         }
 
+        combat().feedback.clear(player);
         clearLaserEffects(player);
         if (nameTags != null) nameTags.remove(player.getUniqueId());
         LaserWeaponSelection life = currentLife(player.getUniqueId());
@@ -615,6 +620,7 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
     private void tickLaserCombat() {
         if (stage() != GameStageEnum.PROGRESS) return;
         laserTick++;
+        combat().feedback.tick();
         lastCombatTick = ServerTickClock.currentTick();
         if (laserTick % 5 == 0 && nameTags != null) nameTags.refresh(participants());
         for (Player player : players()) {
@@ -680,18 +686,8 @@ public class LaserShowdownSession extends MultiTeamMatchSession<LaserShowdownCon
         return LaserGunItems.type(stack, laserItemKey);
     }
 
-    LaserGun gun(String type) {
-        if (type == null) return null;
-        return LaserGun.fromId(type);
-    }
-
     LaserGun gun(ItemStack stack) {
-        String type = type(stack);
-        if (type != null) {
-            LaserGun parsed = gun(type);
-            if (parsed != null) return parsed;
-        }
-        return stack == null ? null : LaserGun.fromMaterial(stack.getType());
+        return LaserGunItems.gun(stack, laserItemKey);
     }
 
     private LaserWeaponSelection currentLife(UUID id) {

@@ -13,6 +13,7 @@ import ink.ziip.championshipscore.games.laser.presentation.LaserBeam;
 import ink.ziip.championshipscore.games.laser.presentation.LaserCombatMessages;
 import ink.ziip.championshipscore.games.laser.presentation.LaserEquipmentItems;
 import ink.ziip.championshipscore.games.laser.presentation.LaserGunItems;
+import ink.ziip.championshipscore.games.laser.presentation.LaserHitFeedback;
 import ink.ziip.championshipscore.games.laser.presentation.LaserImpact;
 import ink.ziip.championshipscore.games.laser.presentation.LaserKillFeedback;
 import ink.ziip.championshipscore.games.laser.presentation.LaserReloadFeedback;
@@ -30,6 +31,7 @@ import java.util.*;
 final class LaserBoxCombat {
     private final LaserBoxSession area;
     private final RuntimePlugin plugin;
+    final LaserHitFeedback feedback = new LaserHitFeedback();
 
     LaserBoxCombat(LaserBoxSession area, RuntimePlugin plugin) {
         this.area = area;
@@ -222,10 +224,6 @@ final class LaserBoxCombat {
         UUID id = victim.getUniqueId();
         if (area.round.protectedFromHits(id)) return false;
         if (gas && area.smoke.contains(victim)) return false;
-        if (bullet) {
-            area.loadout.slow(id, area.round.tick());
-            area.loadout.syncMovementSpeed(victim);
-        }
         if (strike && area.round.shield(id) > 0) {
             area.round.destroyShield(id);
             area.syncChestplate(victim);
@@ -244,16 +242,19 @@ final class LaserBoxCombat {
             victim.playSound(victim.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1);
             return false;
         }
+        if (bullet) {
+            area.loadout.slow(id, area.round.tick());
+            area.loadout.syncMovementSpeed(victim);
+        }
+        feedback.hit(victim, bullet);
         if (result == LaserBoxRound.DamageResult.DAMAGED) {
             area.syncChestplate(victim);
             double hp = area.round.health(id);
             victim.setLevel((int) Math.ceil(hp));
             victim.setExp((float) Math.clamp(hp / 100.0, 0.0, 1.0));
-            victim.playHurtAnimation(0F);
             victim.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.7F, 1.0F);
             return true;
         }
-        victim.playHurtAnimation(0F);
         Location deathLoc = victim.getLocation();
         if (deathLoc != null && deathLoc.getWorld() != null) {
             deathLoc.getWorld().playSound(deathLoc, Sound.ENTITY_PLAYER_DEATH, 0.7F, 1.0F);

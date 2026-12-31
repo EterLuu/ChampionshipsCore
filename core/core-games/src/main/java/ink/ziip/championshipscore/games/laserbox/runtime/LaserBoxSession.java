@@ -212,6 +212,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
         if (introductionTick != null) introductionTick.cancel();
         introductionTick = null;
         for (Player player : players()) loadout.clearMovementSpeed(player);
+        combat.feedback.clear();
         loadout.resetEffects();
         if (round != null) round.finish();
         round = null;
@@ -602,6 +603,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     private void tick() {
         if (!live()) return;
         round.advance();
+        combat.feedback.tick();
         if (round.tick() % 5 == 0) enforceNameTagsHidden();
         for (Player player : players()) {
             if (!tickPlayer(player, false)) return;
@@ -641,6 +643,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     private void tickIntroduction() {
         if (introductionRun == null || !introductionRun.current() || round == null) return;
         round.advance();
+        combat.feedback.tick();
         for (Player player : introductionRun.participants()) {
             if (!tickPlayer(player, true)) return;
         }
@@ -769,6 +772,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
                             || chestplate.getType() == Material.DIAMOND_CHESTPLATE))
                 player.getInventory().setChestplate(null);
         }
+        combat.feedback.clear();
         loadout.resetEffects();
         firstRoundGunSelectionWindow = false;
         restoreNameTags();
@@ -820,6 +824,7 @@ public class LaserBoxSession extends PairedMatchSession<LaserBoxConfig> {
     @Override
     public void handlePlayerQuit(PlayerQuitEvent event) {
         if (slot.notAreaPlayer(event.getPlayer()) || round == null) return;
+        combat.feedback.clear(event.getPlayer());
         loadout.clearMovementSpeed(event.getPlayer());
         UUID id = event.getPlayer().getUniqueId();
         pickupHints.clear(id);

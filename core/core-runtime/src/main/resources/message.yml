@@ -3166,7 +3166,7 @@ games:
         description: "<primary>精准点射 • 爆头致命，开镜更稳"
       rifle:
         name: "<accent>步枪"
-        description: "<primary>中距精准点射 • 20格内身体三枪击倒"
+        description: "<primary>中距精准点射 • 42格内身体三枪击倒"
       smg:
         name: "<muted>冲锋枪"
         description: "<primary>近距连射 • 轻装快速推进"

@@ -246,7 +246,7 @@ function playBattleBox(ctx, profile) {
 const LASER_GUNS = Object.freeze({
   golden_shovel: { kind: 'sniper', fire: 'left', scope: true, range: 80, headHeight: 1.52, mag: 3 },
   copper_hoe: { kind: 'rifle', fire: 'right-tap', scope: false, range: 80, headHeight: 1.52, mag: 12 },
-  iron_spear: { kind: 'smg', fire: 'right-hold', scope: false, range: 50, headHeight: 1.52, mag: 35 },
+  iron_spear: { kind: 'smg', fire: 'right-hold', scope: false, range: 50, headHeight: 1.52, mag: 25 },
   stone_spear: { kind: 'machine', fire: 'right-hold', scope: false, range: 60, headHeight: 1.52, mag: 60 },
   diamond_axe: { kind: 'shotgun', fire: 'right-tap', scope: false, range: 20, headHeight: 1.52, mag: 6 },
 });

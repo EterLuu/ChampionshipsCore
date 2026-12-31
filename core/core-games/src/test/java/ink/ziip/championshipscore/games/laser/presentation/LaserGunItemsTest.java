@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import ink.ziip.championshipscore.core.config.ConfigurationStateExtension;
+import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.LaserBoxMessages;
 import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.games.laser.model.LaserGun;
@@ -14,6 +15,7 @@ import ink.ziip.championshipscore.support.BundledYaml;
 import ink.ziip.championshipscore.support.TestPlugin;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -81,6 +83,20 @@ class LaserGunItemsTest {
     }
 
     @Test
+    void bothGamesRequireTheirOwnWeaponMarkerEvenOnGunMaterials() {
+        var box = new org.bukkit.NamespacedKey("test", "laserbox-item");
+        var showdown = new org.bukkit.NamespacedKey("test", "lasershowdown-item");
+        var item = mock(ItemStack.class, RETURNS_DEEP_STUBS);
+        when(item.getType()).thenReturn(Material.COPPER_HOE);
+        when(item.hasItemMeta()).thenReturn(true);
+        var data = item.getItemMeta().getPersistentDataContainer();
+        when(data.get(box, org.bukkit.persistence.PersistentDataType.STRING))
+                .thenReturn("gun:rifle");
+        assertEquals(LaserGun.RIFLE, LaserGunItems.gun(item, box));
+        assertNull(LaserGunItems.gun(item, showdown));
+    }
+
+    @Test
     void secondSlotCountsRoundsAsPoppiesAndMarksAnEmptyMagazineWithOneWitherRose() {
         var key = new org.bukkit.NamespacedKey("test", "item");
         var player = mock(Player.class);
@@ -100,6 +116,42 @@ class LaserGunItemsTest {
                     List.of(List.of(Material.POPPY, 12), List.of(Material.WITHER_ROSE, 1)), made);
             verify(inventory).setItem(1, stacks.constructed().get(0));
             verify(inventory).setItem(1, stacks.constructed().get(1));
+        }
+    }
+
+    @Test
+    void ammoAndSwordUseUprightNamesAndTheSwordIgnoresOldLore() throws Exception {
+        var gui = BundledYaml.load("gui.yml");
+        assertTrue(gui.getStringList("laser.equipment.melee.lore").isEmpty());
+        gui.set("laser.equipment.melee.lore", List.of("Old instructions"));
+        field(GuiConfig.class, "active").set(null, gui);
+        ink.ziip.championshipscore.support.MessageConfigurations.defaults();
+        var key = new org.bukkit.NamespacedKey("test", "item");
+        var player = mock(Player.class);
+        when(player.getInventory()).thenReturn(mock(org.bukkit.inventory.PlayerInventory.class));
+        try (var stacks =
+                mockConstruction(
+                        ItemStack.class,
+                        (item, context) -> {
+                            var meta =
+                                    mock(
+                                            org.bukkit.inventory.meta.ItemMeta.class,
+                                            RETURNS_DEEP_STUBS);
+                            when(item.getItemMeta()).thenReturn(meta);
+                        })) {
+            LaserGunItems.syncAmmo(player, key, 25);
+            LaserGunItems.syncAmmo(player, key, 0);
+            var sword = LaserGunItems.meleeItem(key);
+            verify(sword.getItemMeta(), never()).lore(anyList());
+            assertEquals(3, stacks.constructed().size());
+            for (var stack : stacks.constructed()) {
+                verify(stack.getItemMeta())
+                        .displayName(
+                                argThat(
+                                        name ->
+                                                name.decoration(TextDecoration.ITALIC)
+                                                        == TextDecoration.State.FALSE));
+            }
         }
     }
 

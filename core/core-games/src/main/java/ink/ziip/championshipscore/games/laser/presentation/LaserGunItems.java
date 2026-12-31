@@ -9,6 +9,8 @@ import ink.ziip.championshipscore.games.laser.model.LaserGun;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.shared.presentation.MessageTemplate;
 
+import net.kyori.adventure.text.format.TextDecoration;
+
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
@@ -35,6 +37,9 @@ public final class LaserGunItems {
     public static final String AMMO_TYPE = "ammo";
     public static final String MELEE_TYPE = "melee";
 
+    private static final String AMMO_TEMPLATE = "laser.equipment.ammo";
+    private static final String MELEE_TEMPLATE = "laser.equipment.melee";
+
     private LaserGunItems() {}
 
     /** Reads only this game's item marker; unrelated item metadata never identifies a weapon. */
@@ -43,6 +48,10 @@ public final class LaserGunItems {
         return item.getItemMeta()
                 .getPersistentDataContainer()
                 .get(itemKey, PersistentDataType.STRING);
+    }
+
+    public static LaserGun gun(ItemStack item, NamespacedKey itemKey) {
+        return LaserGun.fromId(type(item, itemKey));
     }
 
     public static ItemStack gunItem(
@@ -131,16 +140,19 @@ public final class LaserGunItems {
         var template = GuiConfig.itemTemplate(path, state);
         var replacements = new HashMap<String, String>();
         values.forEach((key, value) -> replacements.put("%" + key + "%", value));
-        // Equipped weapons retain their native italic default; selection menus set their own style.
-        meta.displayName(
-                LegacyText.component(MessageTemplate.render(template.title(), replacements)));
-        meta.lore(
-                template.lore().stream()
-                        .map(
-                                line ->
-                                        LegacyText.component(
-                                                MessageTemplate.render(line, replacements)))
-                        .toList());
+        var title = LegacyText.component(MessageTemplate.render(template.title(), replacements));
+        if (AMMO_TEMPLATE.equals(path) || MELEE_TEMPLATE.equals(path))
+            title = title.decoration(TextDecoration.ITALIC, false);
+        meta.displayName(title);
+        // Installed GUI files can still contain the old sword instructions.
+        if (!MELEE_TEMPLATE.equals(path))
+            meta.lore(
+                    template.lore().stream()
+                            .map(
+                                    line ->
+                                            LegacyText.component(
+                                                    MessageTemplate.render(line, replacements)))
+                            .toList());
         if (template.glint()) meta.setEnchantmentGlintOverride(true);
     }
 
@@ -185,7 +197,7 @@ public final class LaserGunItems {
         if (meta != null) {
             applyPresentation(
                     meta,
-                    "laser.equipment.ammo",
+                    AMMO_TEMPLATE,
                     null,
                     Map.of(
                             "name",
@@ -209,16 +221,13 @@ public final class LaserGunItems {
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) return stack;
         applyPresentation(
-                meta,
-                "laser.equipment.melee",
-                null,
-                Map.of("name", LaserEquipmentItems.name(MELEE_TYPE)));
+                meta, MELEE_TEMPLATE, null, Map.of("name", LaserEquipmentItems.name(MELEE_TYPE)));
         meta.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, MELEE_TYPE);
         meta.addAttributeModifier(
                 Attribute.ATTACK_DAMAGE, meleeModifier(itemKey, "laser-melee-damage", -1.0D));
         meta.addAttributeModifier(
                 Attribute.ATTACK_SPEED, meleeModifier(itemKey, "laser-melee-speed", -2.4D));
-        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE);
         meta.setUnbreakable(true);
         stack.setItemMeta(meta);
         return stack;

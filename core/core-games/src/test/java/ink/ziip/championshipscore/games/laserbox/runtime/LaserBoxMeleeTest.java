@@ -96,6 +96,28 @@ class LaserBoxMeleeTest {
     }
 
     @Test
+    void shieldAndProtectionBlockBulletFeedbackAndSlow() {
+        round.shield(blue.getUniqueId(), 1);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertFalse(
+                    combat.hit(
+                            blue,
+                            red.getUniqueId(),
+                            true,
+                            false,
+                            false,
+                            40,
+                            "rifle",
+                            LaserGun.HitRegion.BODY,
+                            true));
+            round.protect(blue.getUniqueId());
+        }
+        verify(blue, never()).playHurtAnimation(anyFloat());
+        verify(loadout, never()).slow(any(), anyInt());
+        assertEquals(100D, round.health(blue.getUniqueId()));
+    }
+
+    @Test
     void lessonKeepsAmmunitionAndSwordInTheirMatchSlots() {
         Map<Integer, String> slots = new HashMap<>();
         var inventory = red.getInventory();

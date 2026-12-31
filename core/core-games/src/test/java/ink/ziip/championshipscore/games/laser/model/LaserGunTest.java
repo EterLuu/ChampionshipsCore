@@ -13,11 +13,12 @@ class LaserGunTest {
     @Test
     void rifleKeepsThreeBodyHitsThroughMidrangeAndFallsOffBeyondIt() {
         for (double distance : new double[] {0, 10, 20}) {
-            assertEquals(34D, LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, distance));
+            assertEquals(40D, LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, distance));
             assertEquals(3, hitsToKill(LaserGun.RIFLE, LaserGun.HitRegion.BODY, distance));
         }
-        assertEquals(4, hitsToKill(LaserGun.RIFLE, LaserGun.HitRegion.BODY, 24));
-        assertEquals(18.7D, LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, 80), 1e-9);
+        assertEquals(3, hitsToKill(LaserGun.RIFLE, LaserGun.HitRegion.BODY, 42));
+        assertEquals(4, hitsToKill(LaserGun.RIFLE, LaserGun.HitRegion.BODY, 43));
+        assertEquals(22D, LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, 80), 1e-9);
     }
 
     @Test
@@ -73,8 +74,8 @@ class LaserGunTest {
     @ParameterizedTest
     @CsvSource({
         "SNIPER, GOLDEN_SHOVEL, 3, 60, 1.5, 1, 80, 150, 85, 55",
-        "RIFLE, COPPER_HOE, 12, 50, 5.25, 1, 80, 55, 34, 22",
-        "SMG, IRON_SPEAR, 35, 40, 15.0, 1, 80, 27, 18, 11",
+        "RIFLE, COPPER_HOE, 12, 50, 5.25, 1, 80, 75, 40, 25",
+        "SMG, IRON_SPEAR, 25, 40, 15.0, 1, 80, 27, 18, 11",
         "MACHINE, STONE_SPEAR, 60, 70, 10.0, 1, 80, 30, 20, 14",
         "SHOTGUN, DIAMOND_AXE, 6, 50, 2.5, 8, 20, 21, 17, 12"
     })

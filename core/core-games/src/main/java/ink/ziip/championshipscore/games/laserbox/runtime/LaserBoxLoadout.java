@@ -171,7 +171,7 @@ final class LaserBoxLoadout {
     }
 
     LaserGun gun(ItemStack stack) {
-        return LaserGun.fromId(type(stack));
+        return LaserGunItems.gun(stack, itemKey);
     }
 
     boolean holdsGun(Player player) {
