@@ -21,6 +21,16 @@ class LaserGunTest {
         assertEquals(22D, LaserGun.RIFLE.damage(LaserGun.HitRegion.BODY, 80), 1e-9);
     }
 
+    @ParameterizedTest
+    @CsvSource({"SMG, 6, 16", "MACHINE, 5, 20"})
+    void automaticWeaponsKeepTheirBodyHitCountsAndNeedFourHeadshots(
+            LaserGun gun, int bodyHits, int range) {
+        for (int distance = 0; distance <= range; distance++) {
+            assertEquals(bodyHits, hitsToKill(gun, LaserGun.HitRegion.BODY, distance));
+            assertEquals(4, hitsToKill(gun, LaserGun.HitRegion.HEAD, distance));
+        }
+    }
+
     @Test
     void onlyTheSniperEliminatesAFullHealthPlayerWithOneHeadshot() {
         for (double distance : new double[] {0, 24, 48}) {
@@ -75,8 +85,8 @@ class LaserGunTest {
     @CsvSource({
         "SNIPER, GOLDEN_SHOVEL, 3, 60, 1.5, 1, 80, 150, 85, 55",
         "RIFLE, COPPER_HOE, 12, 50, 5.25, 1, 80, 75, 40, 25",
-        "SMG, IRON_SPEAR, 25, 40, 15.0, 1, 80, 27, 18, 11",
-        "MACHINE, STONE_SPEAR, 60, 70, 10.0, 1, 80, 30, 20, 14",
+        "SMG, IRON_SPEAR, 25, 40, 15.0, 1, 80, 30, 18, 11",
+        "MACHINE, STONE_SPEAR, 60, 70, 10.0, 1, 80, 32, 20, 14",
         "SHOTGUN, DIAMOND_AXE, 6, 50, 2.5, 8, 20, 21, 17, 12"
     })
     void weaponsUseRequestedTransportMagazineCadenceAndPointBlankDamage(
