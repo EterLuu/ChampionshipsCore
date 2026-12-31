@@ -2165,7 +2165,10 @@ daily:
           title: "<special><bold>我的计时纪录</bold>"
           lore: ["%records%", "", "<highlight>各地图分开排名"]
           states: { empty: { lore: ["<muted>尚未上榜"] } }
-        category: { use: daily-record, lore: ["%records%", "", "<muted>%maps%张地图可查看前三榜单", "", "<success><bold>点击查看完整榜单</bold>"] }
+        category:
+          use: daily-record
+          states: { detail: { title: "<accent><bold>排行榜 · %board%</bold>" } }
+          lore: ["%records%", "", "<muted>%maps%张地图可查看前三榜单", "", "<success><bold>点击查看完整榜单</bold>"]
         row: { lore: ["  <muted>第%rank%名 <primary>%player% <subtle>• <accent>%value%"] }
         empty:
           use: empty
@@ -2328,6 +2331,7 @@ daily:
           lore: ["<muted>完整场次：<primary>%games%", "", "<muted>按游戏分类，点击卡片查看分图明细"]
         game:
           use: daily-record
+          states: { detail: { title: "<info><bold>个人战绩 · %game%</bold>" } }
           lore:
             - "%records%"
             - "<muted>参与场次：<primary>%games%"

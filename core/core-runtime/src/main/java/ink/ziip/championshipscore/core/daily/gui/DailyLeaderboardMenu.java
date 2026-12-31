@@ -4,6 +4,7 @@ import static ink.ziip.championshipscore.core.gui.GuiMenu.clickSound;
 
 import ink.ziip.championshipscore.core.config.message.ConfiguredGui;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
+import ink.ziip.championshipscore.core.config.message.MessageConfig;
 import ink.ziip.championshipscore.core.daily.DailyManager;
 import ink.ziip.championshipscore.core.daily.stats.DailyLeaderboardEntry;
 import ink.ziip.championshipscore.core.daily.stats.DailyMetric;
@@ -64,15 +65,16 @@ public final class DailyLeaderboardMenu {
         else refreshBoard(holder);
     }
 
+    static Component detailTitle(GameTypeEnum game) {
+        return GuiConfig.component(
+                MENU_PATH + ".items.category.states.detail.title",
+                Map.of("board", MessageConfig.gameDisplay(game).name()));
+    }
+
     private void openBoard(Player player, GameTypeEnum game, int returnPage) {
         LeaderboardHolder holder = new LeaderboardHolder(player.getUniqueId(), game, returnPage);
         holder.bindInventory(
-                Bukkit.createInventory(
-                        holder,
-                        holder.layout.size(),
-                        GuiConfig.component(
-                                MENU_PATH + ".items.category.states.detail.title",
-                                Map.of("board", game.toString()))));
+                Bukkit.createInventory(holder, holder.layout.size(), detailTitle(game)));
         refreshBoard(holder);
         player.openInventory(holder.getInventory());
     }

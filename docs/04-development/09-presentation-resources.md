@@ -77,6 +77,8 @@ items:
 
 ### 大厅、组队与排行榜菜单
 
+个人战绩和排行榜的详情窗口标题分别读取 `daily.menus.statistics-screen.items.game.states.detail.title`（`%game%`）和 `daily.menus.leaderboard-screen.items.category.states.detail.title`（`%board%`）。名称取自游戏目录，和入口卡片一致。地图工作室的协作确认框与提示文案位于 `message.yml` 的 `studio.visit`，其中 `%map%` 按纯文本插入。
+
 | 菜单消费者 | 从游戏目录取得 | 菜单自身的局部职责 |
 | --- | --- | --- |
 | `DailyGameMenu` | 图标、名称、分类与简介 | 按队列状态套用 `buttons.daily-game-card` 的 `available`、`waiting`、`selected`、`selected-waiting` |

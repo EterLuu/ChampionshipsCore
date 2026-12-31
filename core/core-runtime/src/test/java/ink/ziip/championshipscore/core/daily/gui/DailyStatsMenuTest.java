@@ -39,6 +39,20 @@ class DailyStatsMenuTest {
     }
 
     @Test
+    void detailTitlesRenderTheCatalogNameAndRespectOverrides() {
+        var plain = PlainTextComponentSerializer.plainText();
+        for (var game : GameTypeEnum.values()) {
+            var name = MessageConfig.gameDisplay(game).name();
+            assertEquals("个人战绩 · " + name, plain.serialize(DailyStatsMenu.detailTitle(game)));
+            assertEquals("排行榜 · " + name, plain.serialize(DailyLeaderboardMenu.detailTitle(game)));
+        }
+        document.set(ITEMS + ".game.states.detail.title", "<accent>%game% / 明细");
+        assertEquals(
+                MessageConfig.gameDisplay(GameTypeEnum.Bingo).name() + " / 明细",
+                plain.serialize(DailyStatsMenu.detailTitle(GameTypeEnum.Bingo)));
+    }
+
+    @Test
     void recordCardsUseCatalogIconsAndColorsWhileMapNamesStayLiteral() {
         for (var game : GameTypeEnum.values()) {
             var display = MessageConfig.gameDisplay(game);
