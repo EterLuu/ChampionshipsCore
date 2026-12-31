@@ -35,7 +35,7 @@ class FormalEventMapResolverTest {
         var guide = Files.readString(root.resolve("docs/04-development/06-game-integration.md"));
         var rows =
                 guide.lines()
-                        .dropWhile(line -> !line.equals("## 游戏接入表"))
+                        .dropWhile(line -> !line.equals("## Game integration table"))
                         .skip(1)
                         .takeWhile(line -> !line.startsWith("## "))
                         .filter(line -> line.startsWith("| `"))
@@ -52,37 +52,37 @@ class FormalEventMapResolverTest {
                     var topology = GameStartRules.topology(game);
                     String label =
                             switch (topology) {
-                                case PAIRED_COPIES -> "双队副本";
-                                case PAIRED_FINAL -> "决赛";
-                                case MULTI_TEAM -> "多队";
+                                case PAIRED_COPIES -> "Paired copies";
+                                case PAIRED_FINAL -> "Final";
+                                case MULTI_TEAM -> "Multi-team";
                             };
                     assertEquals("`" + game.commandName() + "`", cells[2].strip(), game.name());
                     assertEquals(label, cells[3].strip(), game.name());
                     assertEquals(
-                            GameStartRules.internalArenas(game) ? "是" : "否",
+                            GameStartRules.internalArenas(game) ? "Yes" : "No",
                             cells[4].strip(),
                             game.name());
                     assertEquals(
-                            DailyGameRegistry.supportedGames().contains(game) ? "有" : "无",
+                            DailyGameRegistry.supportedGames().contains(game) ? "Yes" : "No",
                             cells[6].strip(),
                             game.name());
                     String rotation = cells[5].strip();
                     if (game == GameTypeEnum.MineHunt) {
-                        assertEquals("仅日常", rotation);
-                        assertEquals("有", cells[6].strip());
+                        assertEquals("Daily only", rotation);
+                        assertEquals("Yes", cells[6].strip());
                         return;
                     }
                     if (FinaleGameRegistry.isRegistered(game)) {
-                        assertEquals("决赛", rotation, game.name());
+                        assertEquals("Final", rotation, game.name());
                         return;
                     }
                     var maps = List.of("a", "b");
                     List<String> expected =
                             switch (rotation) {
-                                case "按序" -> maps;
-                                case "首图三轮" -> List.of("a", "a", "a");
-                                case "循环三轮" -> List.of("a", "b", "a");
-                                case "配对" ->
+                                case "In order" -> maps;
+                                case "First map three times" -> List.of("a", "a", "a");
+                                case "Cycle three rounds" -> List.of("a", "b", "a");
+                                case "Pairings" ->
                                         Collections.nCopies(
                                                 FormalPairingScheduler.totalRounds(6), "a");
                                 default -> throw new AssertionError(game.name() + " " + rotation);

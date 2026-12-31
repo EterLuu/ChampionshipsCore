@@ -1,86 +1,58 @@
-# 比赛启动与分区验证
+# Test match startup and arena allocation
 
-本手册用于验收比赛启动链路的五个核心环节：参数解析、地图容量校验、场地占用保护、动态分区与跨轮交接。命令格式见 [比赛启动指南](../02-games/02-game-start.md)，模块职责与接入规则见 [游戏接入指南](../04-development/06-game-integration.md)。
+Startup selects a published map, reserves arenas, assigns registered seats and hands them to the next round only after recovery. Use [start commands](../02-games/02-game-start.md) and the [integration table](../04-development/06-game-integration.md#game-integration-table) to exercise every entry point.
 
-## 准备工作
+Use an isolated database and Paper server. Keep 16 teams of four registered UUIDs throughout the full test. Prepare a published 64-seat map, a smaller published map and an unpublished draft. Add a WorldGuard lobby region that sets game mode. Record the selected revision, physical IDs and any retained player or venue claims after each command.
 
-在隔离数据库和测试服中提前准备好以下数据：
+## Capacity and selection
 
-- **名册**：16 支 4 人队伍，共 64 个已登记 UUID。整轮验证共用这套名册，方便比对席位分配。
-- **测试地图**：为待测项目准备三份地图：一张满足 64 席容量要求的已发布图、一张席位不足的已发布图、一份尚未发布的草稿。
-- **大厅保护区**：准备一台带 WorldGuard 大厅模式区域的测试服，用来验证规则介绍阶段的状态切换顺序。
+1. Start with an empty roster. Run `/cc admin reload --confirm` with a small roster and again with all 16 teams. `FormalMapAudit` simulates 16 teams of four only when empty. With teams present it uses actual registrations. The three finals use two teams. Expect capacity warnings without blocking unrelated games.
+2. Try automatic selection, voting and explicit `auto`. Repeat after disconnecting several players. Every path must exclude drafts and undersized maps. Disconnects never reduce registered capacity.
+3. Name a small published map as administrator. Require an override warning. Reject missing or unpublished maps, occupied copies, repeated zone IDs, empty zones, duplicate teams and game-specific hard limits.
+4. With four teams and one paired copy, require automatic rejection. Explicit selection must run two batches. Fail restoration in the first and require the second to stop. Repeat with two positions in CraftingFeast and IAmNotARobot. Explicit selection must cycle four teams in input order over the original physical IDs.
+5. Start eight LaserBox tutorial pairs together. Balance four lanes and share spawn occupancy across pairs. Keep damage and cooldowns local to each pair. End one early and require the other seven to continue.
+6. Remount and inspect [arena geometry](../02-games/03-map-editing.md#arena-geometry). Require intact mechanisms in all four basins, 64 distinct safe spawns and clean removal and landing for four-player glass cages.
+7. Enter and reconnect during the introduction. Require teleport before mode change and tutorial gear. Cancel teleport and make sure that the lobby receives neither mode nor gear.
 
-每次执行启动命令时，记录选中的地图修订号、物理区号，以及失败后是否残留场地或名册占用。
+## Startup cases
 
-## 容量校验与选图
+| Case | Pass condition |
+| --- | --- |
+| Parsing | `GameStartArguments`, `GameStartRules` and `GameStartService` cover 22 manual and official games. MineHunt accepts daily play only. |
+| Admission | `GameAdmission` evaluates registration, state, preparation, edit locks and reservations. `ParticipantRegistry` owns participants and between-round holds. |
+| Concurrent copies | Start idle copies on one map. Reject reserved, running and out-of-range numbers with distinct reasons. Automatic selection preserves accepted plans. |
+| Finals | Dodgebolt, DragonEggCarnival and SulfurSoccer require two teams. Official finals default to the top two. Require all online at acceptance and countdown end. Only Dodgebolt `--force` permits one or more online per team. |
+| Paired games | BattleBox, ParkourTag and LaserBox reject odd manual counts. Five official teams play five rounds with one bye each and no repeat opponents. Keep bye players spectating across reconnect and camera changes. Size ParkourTag by actual rounds and members. |
+| Ordinary games | All 19 allocate seats even with everyone offline. Include the three paired games, remote Bingo and four seats per IAmNotARobot team. |
+| Rotation | Exercise `EventStartSelection` with two, four, fixed and empty map pools. Freeze teams, members, maps and copies on acceptance. Inspect sequential, first-map three-round, cyclic three-round and pairing plans. |
+| Handoff | Wait for countdown and score registration before first entry. Collect settlement and restoration from every parallel copy before advancing. Stop on any recovery failure. On immediate restart clear countdowns, weapon choices and hunter counts. |
+| Failure and stop | Fail warmup and release only the current batch. `/cc event stop` settles started targets and preserves manual and daily matches on the same map. `/cc event undo` removes only the latest official registration after all releases. |
+| Scoring | Manual scores stay in-match. Official, daily and test scores use their own records and test markers. Finals write no ordinary points. |
+| Shared results | Keep fish holders and transfers local to each HotyCodyDusky zone but settle survival and tied team bonuses across the instance. Compare frozen Bingo manifest ownership on Core and Worker. |
+| Cleanup | Count overlapping chunk tickets by reference. Unload only after the last release. After reset or disposal, reject old restoration, fish, supply and respawn callbacks. |
 
-依次执行下表场景，确认容量检查既能拦住不合规的自动选图，又不影响无关项目。
+## Zones and seats
 
-| 场景 | 执行动作 | 通过标准 | 拒收条件 |
-| --- | --- | --- | --- |
-| 空名册与满编名册校验 | 空名册状态下启动服务端，再分别在少量队伍和 16 队满编状态下执行 `/cc admin reload --confirm` | `FormalMapAudit` 在空名册时按 16 队、每队 4 人模拟检查，有队伍时按实际登记人数校验；三项决赛固定按两队检查 | 容量告警阻断其他无关游戏启动，或满编缺席位时未告警 |
-| 自动选图、投票与手动 `auto` | 触发自动选图、投票选图和手动 `auto`，中途再临时踢掉几名在线玩家重测 | 容量不足的地图和未发布草稿全部被拦截；临时踢人不降低已登记名册的容量要求 | 选出草稿、选出容量不足的地图，或踢人后绕过容量校验 |
-| 管理员点名容量不足的图 | 由管理员显式指定一张容量不足的已发布图开赛 | 允许覆盖容量警告并记录日志；但缺图、未发布、占用冲突、非法分区号和玩法硬限制依然被拦截 | 未记录覆盖日志，或连带放行了占用冲突等硬约束 |
-| 8 对激光方盒并发教学 | 同时开启 8 对激光方盒教学，中途让其中 1 对提前退出 | 4 条跑道负载均衡，出生占位跨对统计，伤害判定与复活冷却按对隔离；1 对退出后其余 7 对不受影响 | 跨对误伤、冷却串扰，或单对退场波及同跑道其他对局 |
-| 地图重挂与几何检查 | 按 [场地几何验收](../02-games/03-map-editing.md#场地几何验收) 重新挂载并进场检查 | 四盆机制树完整，64 个安全出生格互不重叠，四人玻璃笼清理与落地表现正常 | 出生格重叠、机制树缺失或玻璃笼残留方块 |
+Give LaserShowdown, FrostbiteShowdown, HotyCodyDusky and TNTRun four valid zones and four registered players per team. Compare `PartitionedGridFixture` with omitted selection, `--arena auto`, `--arena all` and `--arena 2,4`. Record team and physical zone per registered player, including offline seats.
 
-在配置了大厅 WorldGuard 区域的测试服上，额外验证规则介绍阶段的首次入场和断线重连：系统必须先将玩家传送进目标世界，再切换游戏模式并发放教学装备。人为取消传送后，大厅内不能残留教学模式或教学装备。
-
-### 容量覆盖对照测试
-
-针对管理员显式点名覆盖容量警告这一入口，按以下三组对照逐一核实，确认放宽容量不会破坏其他硬约束：
-
-1. **双队副本超额分批。** 用 4 支队伍，在只有 1 个可用副本的地图池中先试 `auto`，再由管理员点名该地图。`auto` 必须拒绝；显式点名后保留容量警告并拆成两批执行。人为制造首批场地恢复失败时，第二批必须中止，不能继续开场。
-2. **多房间循环分配。** 为合成盛宴和人机验证各保留 2 个有效物理位置，用 4 支队伍测试。自动选图必须因容量不足被拒绝；管理员点名覆盖后，按输入顺序循环分配到这 2 个位置，且实际落点保持原有物理编号。
-3. **硬约束不可绕过。** 在点名覆盖的前提下，分别传入重复分区号、清空了出生点的空区、正在占用的副本以及重复队伍名。这四类请求都必须明确拒绝。
-
-## 全项启动检查清单
-
-对照 [游戏接入表](../04-development/06-game-integration.md#游戏接入表) 逐项核对以下 12 个维度：
-
-| 检查项 | 核对要点 | 通过标准 |
-| --- | --- | --- |
-| 参数解析与规则校验 | 检查 `GameStartArguments`、`GameStartRules` 和 `GameStartService` 覆盖全部 22 项手动与正式赛项目 | 速通猎人只接受自由游玩入口，拒绝手动、正式轮次和决赛启动 |
-| 场地准入与暂留登记 | 核对 `GameAdmission` 的地图注册、场地状态、准备任务、编辑锁和预留校验 | 准入后由 `ParticipantRegistry` 统一登记参赛者与轮间暂留 |
-| 副本编号与并发隔离 | 同地图下同时启动多个空闲副本，再尝试占用已预留、运行中或越界的副本号 | 空闲副本可并发开局；非法副本号各自给出准确报错，自动选择不篡改已受理的正式计划 |
-| 决赛选队与在线核验 | 测试躲避箭、龙蛋狂欢和硫方足球的正式决赛与手动局 | 固定只接受两队，正式决赛默认取总榜前二；排程受理与倒计时结束都核验双方全员在线，仅躲避箭带 `--force` 时放宽为各队至少 1 人 |
-| 双队副本与轮空机制 | 测试斗战方框、跑酷追击和激光方盒的奇数队手动局和 5 队正式赛 | 手动局拒绝奇数队；正式赛 5 队打 5 轮，每队恰好轮空 1 次且不重复交手，轮空期间重连与切视角均保持旁观；跑酷追击按实际出赛轮数和队内人数计算容量 |
-| 普通项目名册准入 | 覆盖全部 19 项普通游戏，包括三项双队副本、远程宾果飞速和每队 4 席的人机验证 | 即使全员暂时离线，也按登记名册照常开赛并完成席位分配 |
-| 正式赛计划与多图轮换 | 分别用 2 张图、4 张图、固定单图和空图池测试 `EventStartSelection` | 命令受理即锁定队伍、成员、地图和副本，按序轮换、首图三轮、循环三轮和配对逻辑均符合规则 |
-| 跨轮交接与重启隔离 | 连续跑完多轮正式赛，结束后立即重开同一项目 | 首轮同时等待倒计时和计分登记完成后才入场；轮间收齐全部并发副本的结算与恢复回执，任意副本恢复失败都停止推进；重开不残留倒计时、选枪偏好或追击次数 |
-| 失败回滚、停止与撤销 | 制造预热失败，并分别执行 `/cc event stop` 和 `/cc event undo` | 失败只释放本批次占用，不误停无关对局；`/cc event stop` 不影响同图手动局或日常局，已开赛目标局平滑转入结算；`/cc event undo` 仅撤销最近一次正式登记，且等全部释放确认后才生效 |
-| 计分域隔离 | 对比手动局、普通正式局、自由游玩、测试会话和决赛的落库结果 | 手动局仅显局内分，正式局写正式分，自由游玩写日常战绩表，测试会话写测试标记分，决赛不写普通项目分，五者互不串写 |
-| 烫手鳕鱼与远程宾果 | 分别检查烫手鳕鱼多物理区与远程宾果飞速的开局清单 | 烫手鳕鱼各区独立持鱼传鱼，全实例统一结算生存分与团队并列奖励；远程宾果把冻结名册写入清单，Core 与 Worker 归属一致 |
-| 区块票据与延迟回调 | 在重叠副本并发运行及场地 reset、dispose 后观察票据与旧任务 | 区块票据按引用计数管理，最后一个使用者释放后才卸载；reset 或 dispose 后旧局恢复、持鱼、补给和重生回调全部失效 |
-
-## 动态分区与分席
-
-为激光乱斗、霜冻决斗、烫手鳕鱼和 TNT飞跃各准备一张含 4 个有效分区的地图，并配置每队 4 名登记队员。对照 `PartitionedGridFixture`，依次测试省略参数、`--arena auto`、`--arena all` 和 `--arena 2,4` 四种写法。核对时统计每名登记队员分到的队号和物理区号，不要只数在线实体。
-
-| 队数 | `--arena auto` 启用的物理区 | 各区总席位分布 |
+| Teams | Automatic zones | Seats by zone |
 | --- | --- | --- |
 | 2 | 1 | 8 |
 | 4 | 1 | 16 |
-| 5 | 1、2 | `10+10` |
-| 8 | 1、2 | `16+16` |
-| 12 | 1、2、3 | `16+16+16` |
-| 16 | 1、2、3、4 | `16+16+16+16` |
+| 5 | 1, 2 | 10 + 10 |
+| 8 | 1, 2 | 16 + 16 |
+| 12 | 1, 2, 3 | 16 + 16 + 16 |
+| 16 | 1, 2, 3, 4 | 16 + 16 + 16 + 16 |
 
-逐条验收以下三项要求：
+1. Require equal totals and each team in every active zone with at most one seat difference. `all` enables four. Explicit 2 and 4 keep their numbers. Compare `LaserShowdownGridTest`, `FrostbiteGridTest`, `HotyCodyDuskyGridTest` and `TNTRunGridTest`. Include four round indices across three frost zones, two solo teams in one basin and random single-zone daily LaserShowdown.
+2. Empty one LaserShowdown zone of spawns. Require automatic recalculation over remaining IDs and rejection for `all` or explicit empty selection. `SpectateMenu`, warmup, items, mechanisms and boundaries must include only active zones.
+3. Follow `ArenaSlotSessionLifecycleTest` for settlement, abort and immediate restart. Before reusing `ArenaSlot`, require empty `activeSession`, closed `MatchSession` and revoked `EventScope`. Old movement, warmup, respawn and timing callbacks must have no effect.
 
-1. **分席均衡且物理编号稳定。** 上表每个样本中，每支队伍都要覆盖全部活动分区，同队在各区的席位差不超过 1，各区总人数相等。`--arena all` 强制全选 4 个区，`--arena 2,4` 保留物理编号 2 和 4。离线对照见 `LaserShowdownGridTest`、`FrostbiteGridTest`、`HotyCodyDuskyGridTest` 和 `TNTRunGridTest`。另外补充核对三项边界：霜冻决斗三分区下的四种轮次索引、两支单人队同盆，以及激光乱斗自由游玩随机单区。
-2. **空区剔除与未启用区隔离。** 清空激光乱斗某一个分区的全部出生点后，`auto` 必须跳过该区并按剩余有效区重算，同时保留它们的原物理编号；传入 `all` 或显式点名该空区则必须报错拒绝。打开 `SpectateMenu`，确认菜单只列出当前活动分区。未启用区不能预热落点、刷新道具或触发环境机制，也不能计入活动边界。
-3. **会话回收与槽位复用。** 参照 `ArenaSlotSessionLifecycleTest` 走完正常结算、中止和立即重开。复测同一 `ArenaSlot` 前，确认 `activeSession` 已清空、旧 `MatchSession` 已关闭且 `EventScope` 已撤销，上一轮的移动、预热、复活和计时回调不会渗入新局。
+## Evidence
 
-## 原生服验收与回归命令
+Run single, partial, full, paired and final cases on isolated Paper. Record spawns, instance counts, timers, tickets, fish or collision boundaries and final scores. Use [lifecycle tests](06-lifecycle-regression.md) for command contention, substitutes and database differences. Use real clients and full shared presentation for [Tab and mode packets](02-spectator-visibility-validation.md).
 
-在隔离的 Paper 26.3 环境中创建测试地图和多支队伍，实际运行单区、部分分区、全部分区、双队批量和决赛对局，现场核对出生坐标、运行实例数、计时任务、区块票据、传鱼或碰撞边界以及最终结算。
-
-- 结合 [比赛生命周期隔离回归](06-lifecycle-regression.md) 验证同图副本并发、同 tick 命令争用、轮间保护、替补重连和数据库分数差额。
-- 用真实协议客户端核对完整 Tab 列表与游戏模式包，并按 [旁观与玩家可见性验证](02-spectator-visibility-validation.md) 启用完整共享呈现服务，避免简化探针漏掉包拦截逻辑。
-- 涉及地图配置迁移时，逐张核对源地图的边界、朝向、规则、自定义参数和发布状态，按玩法固定约束校验分区数量和坐标；历史积分中的地图名只在明确的改名事务中迁移。
-
-每次改动完成后，在仓库根目录执行完整构建与静态检查：
+For migrations compare each map's boundaries, orientation, rules, overrides, publication, zone counts and coordinates. Move historical names only through explicit rename transactions. Run from the repository root.
 
 ```bash
 mvn -B -ntp -pl core/core-plugin,world/world-worker -am clean package
@@ -90,4 +62,4 @@ python3 scripts/check-docs.py
 python3 scripts/check-spectator-contract.py --strict
 ```
 
-验收记录要写清测试版本、地图配置、实际执行的场景以及失败或跳过项。构建通过、隔离服复测通过和正式赛事验收属于不同层次的证据，不能互相替代。
+Record build, map configuration, cases, failures and skips. Distinguish build, isolated runtime and official event evidence.

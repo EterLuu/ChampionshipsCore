@@ -1,133 +1,113 @@
-# 自由游玩模式（DAILY）
+# Free play (DAILY)
 
-自由游玩模式让玩家在非正式赛期间自己排队开局。系统会根据排队人数、同行小队和空闲场地自动匹配，分配临时队伍并单独记录战绩，不会影响正式赛事的总积分和排名。正式地图池的 16 队 × 4 人容量要求不限制日常局的最低人数，管理员点名覆盖也不适用于日常自动匹配。
+Free play matches solos and parties to available arenas. It creates temporary teams and keeps records separate from championship standings. Tournament capacity targets and named map overrides do not apply. Set the default lobby in `config.yml` under `mode`.
 
-排队参数和并发上限配置在 `config/games.yml` 的 `games.<PascalCase>.daily`，菜单名称与图标来自 `config/message.yml` 的 `catalog.games.<PascalCase>`，游戏卡片和战绩卡片样式分别复用 `buttons.daily-game-card` 与 `buttons.daily-record`。自定义方法见 [菜单与覆盖](../03-operations/01-configuration-reference.md#菜单与覆盖)。
+## Lobby commands
 
-## 大厅切换与常用命令
-
-- `/cc switch daily`：切到自由游玩大厅，不会打断正在进行的比赛。
-- `/cc switch championship`：切回正式赛大厅，停止日常匹配并清空等待队列，已经开打的日常局继续打完。
-- `/cc event ...` 与 `/cc game start ...`：两种大厅模式下都能照常使用，各自按正式赛和手动局处理。
-- `/cc play`：打开自由游玩菜单，只显示同时开启 `enabled` 和 `daily.enabled` 的已适配项目（默认开放前 6 项，合成盛宴默认关闭）。
-- `/cc play leave`：退出日常排队、对局或观战。同行小队会整队退出，场内无人后实例立刻结束；在 World Worker 上执行同样会通知 Core 完成全队退局。
-- `/cc play leaderboard`：打开日常排行榜，查看榜首、前三名、个人名次和分地图计时纪录。
-- `/cc daily leave`、`/cc daily stats [游戏]`：兼容命令，用于退局或查看个人日常统计。
-- `/cc party invite|accept|leave|disband|info`：管理内存中的临时同行小队。创建者为队长，但所有成员都可以从菜单一起切换排队的游戏。
-
-同行小队只存在于内存中，不写入数据库。任何队员切换游戏，全队都会一起切到新队列；有队员离线会暂停全队排队，全员离线则自动解散；比赛开始后不能再改队伍结构。菜单只接受当前开放的队列，点击旧菜单里已经关闭的项目不会改变当前排队状态。
-
-已经被正式赛（含倒计时和轮间等待期）锁定的玩家和副本不会被日常队列占用。地图正在编辑、准备或恢复时也不会分配给日常局，但同一张图上其他空闲的独立副本仍可照常开日常局。
-
-## 日常项目总览与分队规则
-
-大厅默认模式由 `config.yml` 的 `mode` 决定。目前有 7 项游戏接入了日常匹配，系统按排队组数（单人玩家和同行小队各算 1 组）与人数阈值决定是否开始倒计时：
-
-| 游戏 | 默认开关 | 最少排队组 | 人数与队形 | 倒计时与并发 | 网页榜同步 |
-| --- | --- | ---: | --- | --- | --- |
-| [速通猎人](#速通猎人日常局) | 开启 | 1 | 2 至 16 人，2 个阵营 | 15 秒，1 实例 | 默认开启（仅日常榜） |
-| [宾果飞速](#宾果飞速日常局) | 开启 | 2 | 2 至 16 人，最多 4 队 × 4 人 | 60 秒，1 实例 | 默认开启 |
-| [王牌竞速](#王牌竞速日常局) | 开启 | 1 | 1 至 16 人，最多 4 队 × 4 人 | 60 秒，同图 2 实例 | 默认开启 |
-| [跑路战士](#跑路战士日常局) | 开启 | 1 | 1 至 16 人，最多 4 队 × 4 人 | 60 秒，同图 2 实例 | 默认开启 |
-| [龙蛋狂欢](#龙蛋狂欢日常局) | 开启 | 2 | 2 至 8 人，固定 2 队 × 4 人 | 60 秒，每图 1 实例 | 默认开启 |
-| [激光乱斗](#激光乱斗日常局) | 开启 | 1 | 2 至 16 人，最多 16 队 × 1 人 | 60 秒，1 实例 | 默认开启 |
-| [合成盛宴](#合成盛宴日常局) | 关闭 | 2 | 2 至 16 人，最多 4 队 × 4 人 | 30 秒，1 实例 | 默认关闭 |
-
-分队时，速通猎人会在阵营人数允许的情况下尽量把同行小队分到同一边，装不下时才拆分；其余 6 个项目都把同行小队当成整体分配，大队先落位，散人随机补空。全员散人时同样随机分队。分好后创建临时颜色队伍，不写进正式队伍缓存和数据库。
-
-王牌竞速和跑路战士支持同一张地图同时跑两个日常实例，两局共用地形，但起跑门按查看者独立渲染，计时、进度和玩家显隐彼此隔离。新增日常适配器的开发步骤见 [接入 DAILY](../04-development/06-game-integration.md#接入-daily)。
-
-## 逐游戏日常规则
-
-### 速通猎人日常局
-
-在 `/cc play` 选择 [速通猎人](01-games.md#速通猎人)，人数达到 2 至 16 人且场地空闲后，先进入 15 秒排队倒计时，接着弹出 15 秒阵营偏好菜单。阵营选择期间可以反复打开菜单改选速通者、猎人或随机，未选择按随机处理。如果此时有人退队导致不足 2 人，开局会取消并通知仍在排队的玩家。
-
-选边结束后，系统按每 3 名猎人配 1 名速通者的比例分成两队（2 至 4 人配 1 名速通者，5 至 8 人配 2 名速通者），优先满足明确偏好并在容量允许时保留同行小队。开局后名册锁定，只允许原参赛者重连，旁人可通过观战进入；猎人从正式开赛起原地冻结 30 秒。
-
-执行 `/cc daily stats minehunt` 或打开 `/cc play leaderboard` 可以查看总胜场、速通者胜场、猎人胜场、猎人淘汰次数、速通者击杀猎人次数和最快屠龙用时。只有击杀末影龙获胜时，仍在名册上的速通者才会写入屠龙用时，猎人弃权不计入屠龙榜。屠龙榜按毫秒升序排列，显示为 `分:秒.毫秒`，本地与远程模式共用同一份统计。
-
-### 宾果飞速日常局
-
-需要至少 2 个排队组、2 至 16 人（最多 4 队、每队 4 人），排队倒计时 60 秒。进场后依次投票决定模式、难度和目标线数，前三页每页使用 `daily-vote.seconds`（默认 15 秒）；如果抽中创世奇遇，会额外增加 `genesis-seconds` 选物时间。右键副手卡片可以随时查看当前胜利条件。
-
-四种模式的胜负规则如下：
-
-- **积分模式**：比队伍总分。
-- **`DOMINATION`**：每格只有首个完成的队伍能占下，先凑齐票选线数获胜。
-- **`SPEEDRUN`**：各队独立完成格子，先凑齐票选线数获胜。
-- **`QUANTITY`**：先填满整张任务卡获胜。
-- **合作奇遇**：全场共享同一张卡片的完成进度。
-
-基础时长按五档难度依次为 15、30、45、60 和 90 分钟；改变卡片结构的奇遇额外加 10 分钟，合作模式固定 60 分钟。队伍有人中途退局时，留场队友继续累计连线和完成数；全零局没有胜者，局内分数不进正式榜。统计记录胜场、连线数、总完成数、单场最多完成、单场最多连线和单场最多抢先完成，并同步到日常排行榜和网页榜。
-
-### 王牌竞速日常局
-
-支持单人开跑，最少 1 个排队组、1 至 16 人即可触发 60 秒倒计时。同一张已发布赛道默认允许 2 个并发实例（`concurrent-instances: 2`），靠玩家显隐和独立起跑门彼此隔离，互不遮挡视线。
-
-局内完全沿用 [王牌竞速](01-games.md#王牌竞速) 的地图圈数、装备切换和方块机关：默认 3 圈、总限时 10 分钟，第 1 名冲线后如果剩余时间超过 90 秒会自动收紧到 90 秒。
-
-个人最快单圈（`ACERACE_FASTEST_LAP`）和完整三圈最快总耗时（`ACERACE_FASTEST_THREE_LAPS`）会按地图、地图版本和规则版本写入 `daily_player_records`，同步展示在游戏内排行榜与网页榜中。
-
-### 跑路战士日常局
-
-支持单人开跑，最少 1 个排队组、1 至 16 人触发 60 秒倒计时。同一张已发布地图默认支持 2 个并发实例，借助玩家显隐隔离，彼此看不到非本局玩家。
-
-基础限时 10 分钟，最后 30 秒进入突然死亡。主线和支线星级加分与 [跑路战士](01-games.md#跑路战士) 一致，但终局倍率改为按个人独立计算：普通终点 1.5 倍，困难终点 2.5 倍，简单终点或提前退出 1.0 倍，超时未完赛 0.5 倍。
-
-每通过一个检查点或冲过终点，系统都会刷新个人日常进度（星数、完赛状态和最短完赛毫秒数），保存在 `daily_pkw_records` 并同步展示在游戏内与网页排行榜。
-
-### 龙蛋狂欢日常局
-
-需要至少 2 个排队组、2 至 8 人，固定分成 2 支临时队伍（每队最多 4 人），排队倒计时 60 秒。每张空闲的已发布末地地图同时运行 1 个实例，准备阶段会自动确认原版末影龙和黑曜石柱水晶就绪。
-
-全套装备、摧毁水晶强化、20% 龙伤施加负面状态，以及三选二进度目标均与 [龙蛋狂欢](01-games.md#龙蛋狂欢) 一致。率先完成【解放末地】【下一世代】【远程折跃】中任意两项的队伍获胜。
-
-胜方全员记 1 点胜场分（`round-win-team-points: 1`），同时记录单场对末影龙最高伤害和三项进度的抢先完成率，写入日常统计并同步网页榜。
-
-### 激光乱斗日常局
-
-最少只需 1 个排队组，但总人数要在 2 至 16 人之间，每队 1 人各自为战。同行小队可以一起排队、切换游戏和退出，开局后成员会分入不同队伍。系统从已发布地图里随机选一个非空物理分区开打，倒计时 60 秒，单局最长 15 分钟（`daily-timer: 900`），任意选手先到 40 杀立刻结算，同击杀并列获胜。
-
-每次出生后都有 8 秒换枪窗口，准备和倒计时期间也能自由切换。只要开枪（包括未命中）、近战命中或受到有效敌方伤害，本条命的枪械就会锁定并收回选枪指南针；如果 8 秒到期时选枪菜单还开着，允许这次选完再锁定。死亡复活重新获得 8 秒窗口，重连和越界回传不会重置同一条命的窗口。五种激光枪的手感、散布和换弹与正式赛完全一致。
-
-日常统计记录胜场、场均击杀（按有战斗记录的场次算）、爆头率（命中头部弹数除以命中敌方总弹数，空枪和误伤队友不计，霰弹逐颗计算，无命中显示暂无记录）和枪械偏好（按每条命最终锁定的枪械累计，不做数字排行）。
-
-### 合成盛宴日常局
-
-同时开启 `games.CraftingFeast.enabled` 和 `games.CraftingFeast.daily.enabled` 后才会出现在 `/cc play` 菜单里，玩法见 [合成盛宴](01-games.md#合成盛宴)。默认需要至少 2 个排队组、2 至 16 人（最多 4 队、每队 4 人，单组 4 人仍需等待对手），倒计时 30 秒。分队时保留同行小队并尽量均衡各队人数，不要求满 4 人才能开局。
-
-如果本局最大队伍不足 4 人，所有餐厅都会自动放缓进客速度，并把单批外卖数量上限降到该队人数，让小队也能顺畅经营。
-
-侧栏实时显示订单进度与队伍分数。局末个人均分记入 `daily_match_results`，不写入正式总榜，默认也不开启网页榜同步。
-
-## 断线与主动退局
-
-| 阶段 | 处理方式 |
+| Command | Effect |
 | --- | --- |
-| 排队等待中 | 离线按队列规则暂停或移出，不拥有在局身份 |
-| 本地对局中 | 重连先走完原版复活，再按本局角色恢复（定时复活继续原冷却，已淘汰或完赛者保持旁观） |
-| 远端对局中 | 核对 UUID、槽位、场次和世界代次；宾果恢复原题卡，速通猎人按阵营和重连宽限恢复 |
-| 主动退出或结束 | 立刻释放场地占用和受管状态，迟到的转服或恢复回调不会覆盖大厅或下一局 |
+| `/cc switch daily` | Open free play without interrupting matches. |
+| `/cc switch championship` | Stop matchmaking and clear queues. Active matches finish. |
+| `/cc play` | Show supported games with both `enabled` and `daily.enabled` on. Stale buttons for closed queues leave your selection unchanged. |
+| `/cc play leave` | Leave a queue, match or spectator session with your party. Empty instances end immediately. Worker notifies Core of the group exit. |
+| `/cc play leaderboard` | Show leaders, top three, personal ranks and map times. |
+| `/cc daily leave` and `/cc daily stats [game]` | Leave or view personal records through compatibility commands. |
+| `/cc party invite`, `accept`, `leave`, `disband`, `info` | Manage an in-memory party. The creator leads it. |
 
-各个游戏的重连细节见 [逐游戏重连表](../04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)。远程局的赛果上报和世界交还各自独立确认。
+Both lobbies support `/cc event ...` and `/cc game start ...`. Championship players and copies stay reserved through countdowns and round breaks. Matchmaking skips edits, preparation and restoration but can use other independent copies of the same map.
 
-## 数据与 PAPI
+Any party member can switch the group's queue. One offline member pauses it. If everyone goes offline, the party dissolves. Membership locks at match start. Temporary color teams never enter the championship cache or database.
 
-日常战绩的数据表定义在 `core/core-runtime/src/main/resources/database/`，共五张表：
+## Queue defaults
 
-- `daily_player_stats`：按玩家和游戏汇总场次与胜场；宾果另存连线数、完成总数和单场最多完成数。
-- `daily_match_results`：保存每场逐人明细（含单场积分和宾果进度），用 `(matchId, uuid)` 防止重复记账。
-- `daily_player_records`：按游戏、地图、地图版本、规则版本和纪录类型保存最快耗时（例如王牌竞速圈速、速通猎人每人最快三次屠龙）。
-- `daily_map_player_stats`：按玩家、游戏和地图保存 `metricsJson` 累加指标，地图改名合并与赛果重放共用明细去重规则。
-- `daily_pkw_records`：保存跑路战士的星数与完赛路线纪录。
+Each solo or party counts as one group. A countdown requires enough groups, enough players and a free arena. Configure limits in `config/games.yml` under `games.<PascalCase>.daily`. The first six games and their web rankings default to enabled. CraftingFeast defaults to disabled for both.
 
-每局日常赛果在同一个数据库事务里写入五张表，只有首次插入的明细才会累加汇总计数。事务提交并生成新的只读内存快照后才刷新榜单，写入期间界面继续展示上一份完整快照。遇到瞬态连接故障会换新连接重试一次，但**自由游玩没有正式赛那样的持久 WAL**。如果持续写库失败，会在日志中报错，排查缺失战绩时可按 `matchId` 核对日志和明细，详见 [日常战绩](../04-development/08-data-and-delivery.md#日常战绩)。
+| Game | Groups required | Players | Teams | Countdown | Concurrent matches |
+| --- | ---: | --- | --- | --- | --- |
+| [MineHunt](#minehunt) | 1 | 2 to 16 | Two sides | 15 s | 1 |
+| [Bingo](#bingo) | 2 | 2 to 16 | Up to 4 × 4 | 60 s | 1 |
+| [AceRace](#acerace) | 1 | 1 to 16 | Up to 4 × 4 | 60 s | 2 per map |
+| [ParkourWarrior](#parkourwarrior) | 1 | 1 to 16 | Up to 4 × 4 | 60 s | 2 per map |
+| [DragonEggCarnival](#dragoneggcarnival) | 2 | 2 to 8 | Two teams of up to 4 | 60 s | 1 per map |
+| [LaserShowdown](#lasershowdown) | 1 | 2 to 16 | One per player | 60 s | 1 |
+| [CraftingFeast](#craftingfeast) | 2 | 2 to 16 | Up to 4 × 4 | 30 s | 1 |
 
-日常相关的 PlaceholderAPI 变量只读内存快照，不在 PAPI 线程查数据库，离线或空上下文返回稳定默认值：
+Team games place larger parties first and fill gaps randomly with solos. Solo-only groups draw random teams. MineHunt can split parties to fit sides. LaserShowdown always separates players. AceRace and ParkourWarrior share terrain across copies but isolate start gates per viewer, timing, progress and visibility. See [DAILY integration](../04-development/06-game-integration.md#daily-integration).
 
-- **队列与局内状态**：`%cc_daily_mode%`、`%cc_daily_party_leader%`、`%cc_daily_party_size%`、`%cc_daily_selected_game%`、`%cc_daily_queue_state%`、`%cc_daily_queue_players%`、`%cc_daily_countdown%`、`%cc_daily_active_game%`、`%cc_daily_active_map%`、`%cc_daily_match_id%`、`%cc_daily_games%`。自由游玩没有通用的累计积分或通用最佳成绩变量，统计和纪录要按具体游戏取用。
-- **临时队伍与正式变量**：日常大厅里，`%cc_player_team_name%`、`%cc_player_team_name_no_color%`、`%cc_player_team_color%` 和 `%cc_player_team_color_code%` 只反映当局临时队伍（速通猎人显示绿色速通者与红色猎人，其余按颜色命名），无队时取 `config/message.yml` 的 `papi.spectator` 或 `papi.none`。日常大厅里，`%cc_player_team_points%` 返回 `0`，`%cc_player_team_rank%` 返回 `-`；`%cc_player_points%` 和 `%cc_player_rank%` 仍直接读取正式榜数据（未上榜时名次返回 `-`）。
-- **Tab 展示**：复用 `%cc_tab_prefix%`、`%cc_tab_name_color%`、`%cc_tab_suffix%` 和 `%cc_tab_footer_status%`，大厅玩家名字为白色，局内活动选手显示当局队色，完整说明见 [Tab 展示](05-presentation.md#tab-展示)。
-- **排行榜变量**：格式为 `%cc_daily_lb_<榜单>_<名次>%`，末尾加 `_name` 或 `_value` 只取玩家名或数值。常用榜单包括 `wins`、`bingo_wins`、`bingo_lines`、`bingo_completed_tasks`、`bingo_max_completed`、`acerace_fastest_lap_<地图>` 和 `acerace_fastest_three_laps_<地图>`。地图名在 PAPI 里转为小写下划线标识；如果同一榜单下有两张地图转成同一个标识，PAPI 会跳过不返回，但游戏内菜单和网页端仍按精确注册名展示。
-- **侧栏与网页同步**：自由游玩大厅侧栏读取 `config/scoreboards.yml` 的 `boards.daily-lobby`，未配置时使用内置回退模板。哪些项目的日常榜同步到 cc-web，由 `config/games.yml` 中的 `games.<PascalCase>.leaderboard-sync` 决定。
+### MineHunt
+
+After the queue countdown, choose speedrunner, hunter or random in a second 15-second window. Reopen the menu to change your choice. No choice means random. If fewer than two remain, Core cancels and alerts the queue. Core favors explicit choices and keeps parties together where possible. It assigns roughly three hunters per runner, with one runner for two to four players and two for five to eight. Hunters freeze for the first 30 seconds. Only roster members can rejoin as players. Others can spectate.
+
+Use `/cc daily stats minehunt` or the leaderboard for overall and side wins, hunter eliminations, hunters killed by runners and fastest dragon kills. Only rostered runners who win by killing the dragon receive a time. Hunter forfeits never qualify. Local and remote records share millisecond ordering and display `mm:ss.SSS`.
+
+### Bingo
+
+Vote for mode, difficulty and target lines in sequence. Each page uses `daily-vote.seconds` (15 by default). Genesis adds `genesis-seconds` for item selection. Right-click the offhand card to see victory conditions.
+
+| Mode | Win condition |
+| --- | --- |
+| Points | Highest team score |
+| `DOMINATION` | Claim squares first and reach the line target. |
+| `SPEEDRUN` | Complete squares independently and reach the line target. |
+| `QUANTITY` | Fill the entire card first. |
+| Cooperative modifier | Everyone shares progress on one card. |
+
+Difficulty sets 15, 30, 45, 60 or 90 minutes. Card layout modifiers add 10 minutes. Cooperative play always lasts 60 minutes. Remaining teammates keep progress after departures. An all-zero game has no winner. Local and web rankings track wins, lines, completed tasks and single-match highs for completions, lines and first completions.
+
+### AceRace
+
+[Race rules](01-games.md#acerace) govern equipment, blocks and laps. Defaults are three laps, ten minutes and `concurrent-instances: 2`. The first finish caps remaining time at 90 seconds. Game and web leaderboards show `ACERACE_FASTEST_LAP` and `ACERACE_FASTEST_THREE_LAPS` by map, revision and rules.
+
+### ParkourWarrior
+
+The last 30 seconds of ten minutes are sudden death. [Route and branch stars](01-games.md#parkourwarrior) use individual multipliers of 1.5 for normal, 2.5 for hard, 1.0 for easy or early exit and 0.5 for timeout. Each checkpoint and finish refreshes stars, completion and shortest time in milliseconds for game and web rankings.
+
+### DragonEggCarnival
+
+Preparation requires the vanilla dragon and pillar crystals on a published End map. [Equipment, crystal upgrades and the 20% damage penalty effect](01-games.md#dragoneggcarnival) follow tournament rules. Win any two of Free the End, The Next Generation and Remote Getaway. Winners each get `round-win-team-points: 1`. Rankings also track maximum dragon damage per game and first completion rates for all three goals.
+
+### LaserShowdown
+
+Core picks one random nonempty zone on a published map. Play lasts 15 minutes (`daily-timer: 900`) or until someone reaches 40 kills. Tied leaders share victory. All five guns retain tournament spread and reload behavior.
+
+Choose freely during preparation and countdown, then for eight seconds after each spawn. Firing even a miss, landing a melee hit or taking valid enemy damage locks the gun and removes the compass. An open menu at expiry allows one last selection. Respawn renews the window. Reconnects and boundary returns preserve it.
+
+Records include wins, kills per match with combat, and head hits divided by enemy hits. Count pellets individually and exclude misses and friendly fire. Without hits, show no record. Gun preference counts the final locked gun per life without a numeric ranking.
+
+### CraftingFeast
+
+Enable `games.CraftingFeast.enabled` and `games.CraftingFeast.daily.enabled`. A party of four still needs another group. Core balances intact parties without requiring full teams. If the largest team has fewer than four players, every restaurant slows arrivals and caps delivery batches at that team's size. The sidebar tracks orders and points. Each player's average goes to `daily_match_results`. See [restaurant rules](01-games.md#craftingfeast).
+
+## Disconnects
+
+A queued player can pause or leave the queue without a match role. In local games, complete native respawn before restoring the [current role](../04-development/11-engineering-constraints-and-standards.md#reconnection-by-game). Timers continue and eliminated or finished players spectate. For remote games, match UUID, slot, match and world generation before restoring a Bingo card or MineHunt side within its grace period. Results and world release require separate acknowledgments. Exit or completion frees reservations and managed state immediately. Stale transfer callbacks cannot replace lobby or later match state.
+
+## Records and PAPI
+
+The [database resources](../../core/core-runtime/src/main/resources/database/) define five tables.
+
+| Table | Data |
+| --- | --- |
+| `daily_player_stats` | Games and wins per player and game, plus Bingo line counts, completions and best completion count |
+| `daily_match_results` | Points and progress per `(matchId, uuid)` |
+| `daily_player_records` | Timings by game, map, revision, rules and record type, including each runner's three fastest dragon kills |
+| `daily_map_player_stats` | Cumulative `metricsJson` per player, game and map. Renames and replays deduplicate by result. |
+| `daily_pkw_records` | Stars and route finishes |
+
+One transaction covers all five. Only new result rows increment totals. Rankings keep the old complete snapshot until commit and replacement. A transient failure retries once on a fresh connection. Free play lacks a durable write-ahead log. If writes keep failing, compare logs with result rows by `matchId`. See [daily records](../04-development/08-data-and-delivery.md#daily-records).
+
+PlaceholderAPI reads memory only. Offline and missing contexts get stable defaults. Use game-specific statistics for totals and bests.
+
+| Context | Placeholders |
+| --- | --- |
+| Lobby and party | `%cc_daily_mode%`, `%cc_daily_party_leader%`, `%cc_daily_party_size%`, `%cc_daily_games%` |
+| Queue | `%cc_daily_selected_game%`, `%cc_daily_queue_state%`, `%cc_daily_queue_players%`, `%cc_daily_countdown%` |
+| Match | `%cc_daily_active_game%`, `%cc_daily_active_map%`, `%cc_daily_match_id%` |
+| Temporary team | `%cc_player_team_name%`, `%cc_player_team_name_no_color%`, `%cc_player_team_color%`, `%cc_player_team_color_code%` |
+| Standings | `%cc_player_team_points%` returns `0` and `%cc_player_team_rank%` returns `-`. `%cc_player_points%` and `%cc_player_rank%` retain championship values or `-` for no rank. |
+
+MineHunt uses green runners and red hunters. Other teams use color names. Without a team, use `papi.spectator` or `papi.none` from `config/message.yml`. See [Tab display](05-presentation.md#tab-display).
+
+Use `%cc_daily_lb_<board>_<rank>%`. Append `_name` or `_value` before the closing percent for one field. Boards include `wins`, `bingo_wins`, `bingo_lines`, `bingo_completed_tasks`, `bingo_max_completed`, `acerace_fastest_lap_<map>` and `acerace_fastest_three_laps_<map>`. Map tokens use lowercase and underscores. PAPI skips collisions on the same board. Menus and cc-web keep exact registered names.
+
+Set `games.<PascalCase>.leaderboard-sync` for web sync. `boards.daily-lobby` in `config/scoreboards.yml` falls back to the built-in template. Names and icons come from `catalog.games.<PascalCase>` in `config/message.yml`. Customize `buttons.daily-game-card` and `buttons.daily-record` through [menu overrides](../03-operations/01-configuration-reference.md#menus-and-overrides).

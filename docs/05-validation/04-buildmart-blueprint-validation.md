@@ -1,99 +1,53 @@
-# BuildMart 蓝图、完成判定与遮挡验证
+# Test BuildMart blueprints
 
-本手册按“YAML 源文件、二进制缓存、编辑沙盒、发布修订、实际比赛”五个环节，核验匹配赛建蓝图的加载、判定、保护和遮挡行为。源文件位于 `games/buildmart/blueprints/*.yml`，派生缓存位于 `state/cache/buildmart-blueprints/*.ccbp`，验证过程中已发布资产保持只读。
+BuildMart reads `games/buildmart/blueprints/*.yml` and derives `state/cache/buildmart-blueprints/*.ccbp`. Compare names, stars, relative positions and block states throughout editing, publication and play. Keep published assets read-only. See [editor steps](../02-games/03-map-editing.md#buildmart-blueprints) and [cache design](../04-development/05-world-templates-and-virtualization.md#template-normalization-and-blueprint-cache).
 
-编辑器操作见 [匹配赛建蓝图](../02-games/03-map-editing.md#匹配赛建蓝图)，缓存格式见 [模板规范化与蓝图缓存](../04-development/05-world-templates-and-virtualization.md#模板规范化与蓝图缓存)。
+## Load and audit
 
-## 蓝图加载与离线审查
-
-对照源 YAML 和 `.ccbp` 缓存核对蓝图名称、星级、相对坐标与方块状态，并依次验证四种加载情形：
-
-1. **无缓存文件**：从 YAML 加载并写出 `.ccbp` 缓存。
-2. **缓存已过期**：YAML 修改时间更新后重新解析并覆盖旧缓存。
-3. **缓存文件损坏**：忽略损坏的 `.ccbp` 并回退到 YAML 重建缓存。
-4. **仅存在 `.ccbp` 缓存**：直接从二进制缓存加载，若该缓存本身损坏则明确报错。
-
-加载与整理蓝图时核对三条基本要求：
-
-- 蓝图不能为空，所有目标方块必须落在 7×7×7 范围内，坐标唯一且 BlockData 合法。遇到非法数据时，报错必须指明文件名和条目位置，不能静默跳过坏行导致目标方块数悄悄变少。
-- 清理多余底板时，只移除纯展示性质的地形。船底、台基、舞池以及植物生长必需的基质属于建筑主体，不能按最低层一刀切删除。
-- 修改方块、布局或难度后，重新评星并确认材料清单覆盖全部所需材料。
-
-保存材料区会自动生成最新的 `assets/material-manifest.yml`。若清单缺失或过期，先重新保存材料区，再用只读审查脚本批量检查难度与材料可达性。脚本需要 Python 3.11 及以上版本，详细用法见 [维护脚本说明](../../scripts/README.md#buildmart-审查)：
+1. Remove the test cache and require a rebuild from YAML. Make YAML newer and expect replacement. Corrupt the cache and require the same fallback. With cache alone, load valid data and report damage explicitly.
+2. Reject empty patterns, duplicate coordinates, invalid BlockData and targets outside 7×7×7. Require filename and entry position. Never silently drop invalid rows.
+3. Remove only decorative terrain. Preserve hulls, foundations, dance floors and plant substrates. Regrade after changing blocks, layout or difficulty and compare required materials.
+4. Save the material area to refresh missing or stale `assets/material-manifest.yml`. Follow the [Python audit requirements](../../scripts/README.md#buildmart-review). Set `BLUEPRINTS` to the blueprint file or directory and `MAP_DIR` to the map directory.
 
 ```bash
-python3 scripts/buildmart_blueprint_audit.py <蓝图文件或目录> \
-  --manifest <材料清单.yml> --area-config <地图.yml> \
+python3 scripts/buildmart_blueprint_audit.py "$BLUEPRINTS" \
+  --manifest "$MAP_DIR/assets/material-manifest.yml" --area-config "$MAP_DIR/map.yml" \
   --markdown /tmp/buildmart-audit.md --csv /tmp/buildmart-audit.csv
 ```
 
-执行时把尖括号占位替换为实际路径。离线脚本只检查理论加工路径，不能替代 Paper 真机配方和生存模式手工摆放校验。
+The audit covers theoretical processing paths. Test real recipes and manual Survival placement on isolated Paper. For external migrations review a separate inventory, preserve metadata and publication and keep temporary reports and scripts in `/tmp`.
 
-## 完成判定规则
+## Completion rules
 
-展示区与玩家建造区都以各自地板最小角上方一格作为原点。完整提交和部分得分共用 `BuildMartBlueprint.blockMatches`：系统只比对蓝图记录的目标方块，玩家在别处多放的方块不计入完成比例。
+Place the origin one block above the minimum floor corner of each display and build area. Full and partial credit use `BuildMartBlueprint.blockMatches` for targets only. Extra blocks elsewhere have no effect.
 
-| 方块类型 | 匹配规则 |
+| Type | Match rule |
 | --- | --- |
-| 普通方块 | 材质与 BlockData 完全匹配；草方块与泥土、菌岩与下界岩互不等价 |
-| `Fence` 栅栏数据 | 忽略与相邻方块的自动连接方向，要求材质和含水状态一致 |
-| 关闭状态的活板门 | 忽略水平朝向，要求上下半格位置一致 |
-| 打开状态的活板门 | 忽略上下半格位置，要求水平朝向一致 |
-| 活板门的其他状态 | 开合、含水和通电状态均严格一致 |
-| 栅栏门 | 水平朝向按轴等价，即南北等价、东西等价；开合、嵌墙和通电状态严格一致 |
-| 可生长方块 | 忽略生长年龄，其余状态一致 |
-| 树叶 | 忽略自动计算的叶距，树种、持久性和含水状态严格一致 |
-| 铜方块 | 同形状、同氧化阶段的涂蜡与未涂蜡版本等价，其余状态一致 |
-| 门 | 材质与全部状态严格匹配 |
+| Ordinary blocks and doors | Exact material and BlockData. Distinguish grass from dirt and nylium from netherrack. |
+| `Fence` | Ignore automatic connections. Match material and waterlogging. |
+| Trapdoors | Match open, waterlogged and powered state. Closed doors require matching half but ignore facing. Open doors require facing but ignore half. |
+| Fence gates | Match facing axis, open, in-wall and powered states. |
+| Growth | Ignore age only. |
+| Leaves | Ignore calculated distance. Match species, persistence and waterlogging. |
+| Copper | Ignore wax with identical shape, oxidation and other state. Saving removes wax and normalizes selected parts. Live judging still distinguishes oxidation. |
 
-注意区分两个阶段：保存蓝图时会自动去蜡，并把指定铜部件规范化为未氧化版本；比赛运行中进行完成判定时，依然严格区分不同氧化阶段。
+## Protection and occlusion
 
-## 交互保护与生命周期
+- Test paste position and orientation in ordinary and golden zones. Compare submission messages and partial scores for missing blocks, wrong materials and wrong states. Keep full and partial rules identical.
+- Protect the whole display cube and floor against either hand, buckets, physics, growth, fire and explosions. Block water, lava and piston push or pull across build and material borders in both directions. Test every occupied cell of doors and beds.
+- Require main-hand golden confirmation. Isolate teams and slots and clear confirmations on rotation or departure. At zero, retain the last order for partial credit. Reject spectator collection, placement and submission and stale supplies after settlement, reset or disposal.
 
-| 检查项 | 核心验证点 | 拒收条件 |
-| --- | --- | --- |
-| 粘贴与提交原点 | 普通区与黄金区均以各自地板最小角上方一格为原点粘贴和判定 | 粘贴偏移、朝向错位或判定错格 |
-| 完整与部分得分 | 分别制造缺块、错材质、错状态，核对提交反馈和得分比例 | 三类差异提示混淆，或完整与部分判定规则不一致 |
-| 展示区保护 | 对整个 7×7×7 展示空间及底部地面测试主副手、桶类、物理更新、植物生长、火焰与爆炸 | 展示区被破坏、引燃或发生方块变化 |
-| 流体与活塞边界 | 在建筑区与材料区边缘双向测试水、熔岩与活塞推拉 | 流体漫出边界，或活塞向内、向外跨区推拉方块 |
-| 多格方块摆放 | 在边界处摆放门、床等多格方块 | 只检查点击格而放行越界格 |
-| 黄金订单二次确认 | 测试主手触发、跨队隔离、订单轮换与玩家退出的确认状态 | 副手误触发、订单轮换后残留旧确认或跨槽串单 |
-| 终点结算 | 比赛倒计时归零瞬间检查当前订单状态 | 到达终点时提前轮换清空最后一张订单，丢失部分得分 |
-| 延迟回调与旁观隔离 | 结赛、reset、dispose 后测试延迟补给，并用旁观者尝试交互 | 旧回调继续发料，或旁观者能采集、放置、提交 |
+At editor submission inspect the six adjacent 1×1 faces. A full opaque contact on all six sides warns but permits saving. Invalid data or unreachable materials block saving. Glass leaves a face open. Evaluate actual slab halves, stair corners and trapdoor orientation and state. A distant face or projection cannot seal the near boundary.
 
-## 六面遮挡检查
+Read actual floor BlockData in each build area. Distinguish self-enclosure from floor-dependent enclosure. Walk around the model to judge other sightlines. Test transparent and opaque floors, upper slab gaps, stair corners and both trapdoor faces. Record build, blueprint, relative target, six neighbor states, floor dependency and reason.
 
-在编辑器中提交蓝图时，程序会检查每个目标方块的东、南、西、北、上、下六个 1×1 紧邻接触面，判断相邻方块是否在边界处形成完整的不透明封堵。更远位置的背面或视觉投影不能代替紧邻接触面。
+## Publish and recover
 
-某个目标方块的六个面全被封死时，系统会发出提醒，但仍允许保存。材料不可达或数据非法的蓝图则按规则直接拒绝。
+1. Change a distinctive block in a separate sandbox and save only the draft. Start from the published revision and require the original model.
+2. Publish and remount. Inspect orientation, materials and completion against the new revision. Roll back and require the old revision from disk. Test support, neighboring updates, redstone and scheduled ticks in ordinary, golden and shared areas.
+3. Disconnect at base, construction and gathering areas. Recover ownership, tools, map and lobby flight limits. Complete vanilla respawn before death recovery. Release tools and timers on return.
 
-| 方块或环境 | 遮挡判定要点 |
-| --- | --- |
-| 完整不透明方块 | 封堵紧邻的一侧接触面 |
-| 玻璃等透明方块 | 属于透明材质，不计作不透明遮挡 |
-| 上下半砖 | 按半砖实际占据的半格位置判断，不简单按向下投影处理 |
-| 楼梯 | 按原生方块形状精确判定缺角与开放侧 |
-| 活板门 | 按朝向、开合和紧贴目标的近面判断，远离边界的完整面不封堵当前接触面 |
-| 建筑区地面 | 读取该建筑区实际地板 BlockData，普通区与黄金区分别核对 |
-
-验收记录必须区分“蓝图自身封闭”和“依赖场地地面封闭”两类情况。前者只看蓝图本身，后者取决于建筑区的实际地板材质，一种地板的测试结果不能直接推广到其他建筑区。另外，该检查只发现被紧邻外壳完全封死的方块，其余位置是否一眼可见，仍需在游戏内绕行观察确认。
-
-## 发布、回滚与回场复验
-
-1. **草稿与发布隔离。** 在独立编辑工作区修改蓝图中一处容易辨认的方块，只保存草稿不发布。用已有发布修订开赛，展示区必须仍显示修改前的原建筑。
-2. **发布重挂与回滚。** 发布新草稿并重新挂载地图，确认方块朝向、材料清单和完成判定全部切到新修订。随后执行回滚，确认重新读取原修订。验证全程不要手工替换已发布资产文件。
-3. **断线重连与死亡恢复。** 分别在队伍基地、施工区和资源采集区注入断线，重连后核对工作区归属、工具、地图与大厅禁飞约束。死亡后必须先完成原生复活再恢复状态。赛后回厅确认工具和计时器全部释放。
-
-## 原生服验收与回归命令
-
-在隔离的 Paper 26.3 环境中，分别针对普通建造区、黄金建造区和共享展示区执行真机验证。重点核对以下四项：
-
-- 方块支撑、六面邻接更新、红石与计划刻行为。
-- 玩家在生存模式下手工摆放后的实际 BlockData。管理员直接粘贴成功，不代表生存模式玩家一定能摆出相同状态。
-- 遮挡真机复核覆盖上半砖空隙、楼梯缺角、活板门近远面，以及透明与不透明地面。记录服务端版本、源蓝图、目标相对坐标、六面邻居状态、是否依赖地面和具体原因，确保可复现。
-- 只读审查脚本不修改蓝图、世界或发布状态，原生测试一律在隔离场地完成。需要迁移外部图库时，先生成并审核独立清单，保留原有元数据和发布状态，临时脚本与报告统一放 `/tmp`。
-
-在仓库根目录执行核心模块单元测试：
+Run from the repository root.
 
 ```bash
 mvn -B -ntp -pl core/core-plugin -am test

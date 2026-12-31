@@ -1,68 +1,72 @@
-# Bingo 共享引擎与 Folia Worker 开发准则
+# Bingo on Core and Folia Worker
 
-本文面向维护 Bingo 玩法、扩充题库与奇遇，以及排查 Core 与 Folia Worker 跨服问题的开发者。所有运行配置以 Core 插件目录为准；跨服部署与消息流见 [世界服架构](../01-getting-started/02-world-remote-architecture.md)，回归与排障步骤见 [Bingo 回归与排障](../05-validation/07-bingo-regression.md)，世界换代与监督脚本接入见 [World Worker 说明](../../world/world-worker/README.md#世界重置接入)。
+Core selects tasks, freezes a round plan and owns scoring. Worker executes the manifest without access to Core's database, card pool or configuration files. Paths below are relative to the Core plugin directory unless they point to source modules. See [remote architecture](../01-getting-started/02-world-remote-architecture.md), [regression tests](../05-validation/07-bingo-regression.md) and [world reset](../../world/world-worker/README.md#world-reset).
 
-## 代码入口速查
+## Implementation map
 
-| 改动目标 | 核心实现位置 | 同步核对的范围 |
+| Change | Owners | Also test |
 | --- | --- | --- |
-| 卡池、难度与抽题 | Core 的 `games/bingo/task/pool`、`TaskGenerator`、`BingoRoundPlan` | 运营卡池、注册表解析、开局装备排除、投票、差异卡与换题 |
-| 玩法模式或奇遇 | `shared/common` 的 `BingoMode`、`BingoRemix`、`BingoVariantRules` 与引擎的 `BingoBoard` | 开局请求、两端执行、文案、判胜、重放与战绩 |
-| 新增观察条件 | `shared/platform-bukkit` 的 `bingo` 包、Core 的 `BingoRound`、Worker 的 `WorkerObjectives` 和 `WorkerProgress` | 题目 ID、资格校验、线程安全、基线、换题重置与热路径开销 |
-| 准备、散布与回场 | `BingoConfig.startRules`、`BingoSession`、`BingoArrivals`、`WorkerPreparation`、`WorkerArrivals` | `BingoStartRules`、断线重连、迟到回调、倒计时与超时保护 |
-| 卡片地图、菜单与消息 | `BingoTaskSpecMapper`、`FrozenBingoTaskText`、`WorkerTaskDisplay`、`BingoCardPainter`、`BingoCardMenu` | 统一文案、3/4/5 阶尺寸、选手与观众视角、原版图标及数量 |
-| 完成判定、积分与排名 | 引擎的 `BingoScoringEngine` 与 `BingoResult` | `RemoteBingoScoring`、`DailyStatsManager`、正式积分 WAL 与两端展示 |
-| 跨服命令与崩溃恢复 | Core 的 `games/world/execution`、`games/world/bingo`、`games/bingo/execution`，Worker 的 `WorkerCommands`、`WorkerMatchRegistry` | 共享协议、Redis、数据库、Worker 磁盘凭据与进程重启 |
+| Pool and difficulty | `games/bingo/task/pool`, `TaskGenerator`, `BingoRoundPlan` | Registry expansion, starting equipment exclusions, voting, personal cards and replacements |
+| Modes and modifiers | `BingoMode`, `BingoRemix`, `BingoVariantRules`, `BingoBoard` | Requests, both runtimes, messages, victory, replay and records |
+| Objective observers | Platform `bingo`, `BingoRound`, `WorkerObjectives`, `WorkerProgress` | IDs, eligibility, thread ownership, baselines, replacements and cost |
+| Preparation and recovery | `BingoConfig.startRules`, `BingoSession`, `BingoArrivals`, `WorkerPreparation`, `WorkerArrivals` | `BingoStartRules`, reconnects, stale callbacks, countdowns and timeouts |
+| Cards and text | `BingoTaskSpecMapper`, `FrozenBingoTaskText`, `WorkerTaskDisplay`, `BingoCardPainter`, `BingoCardMenu` | Sizes 3, 4 and 5, both roles, names, icons and counts |
+| Results | `BingoScoringEngine`, `BingoResult` | `RemoteBingoScoring`, `DailyStatsManager`, score journal and displays |
+| Delivery and recovery | `games/world/execution`, `games/world/bingo`, `games/bingo/execution`, `WorkerCommands`, `WorkerMatchRegistry` | Protocol, Redis, database, receipts and restarts |
 
-Core 侧的 `games/bingo/` 根包只放注册入口 `BingoManager`。数据库读写留在 Core 的 `database/`，平台无关的纯规则放在 `world/bingo-rules`，两端共用的 Bukkit 逻辑放在 `shared/platform-bukkit`。Worker 绝不直连 Core 数据库，也不读取 Core 的卡池或本地配置文件。修改跨服接口时，同步更新调用方、默认资源、实际配置、测试和文档；删除旧分支前先排查现网配置与历史持久化消息。
+Keep only `BingoManager` at the root of `games/bingo/`. Put SQL in Core's `database/`, platform-independent rules in `world/bingo-rules`, protocol models in `shared/common` and shared Bukkit behavior in `shared/platform-bukkit`. For interface changes update callers, defaults, runtime configuration, tests and guides. Inspect deployed configuration and persisted messages before removing compatibility paths.
 
-## 开局和配置边界
+## Execution and start rules
 
-Bingo 和速通猎人在世界服上各自独占一个槽位，并在 Core 的 `config.yml` 中独立选择执行模式。世界边界和预生成半径可通过管理命令调整，见 [世界游戏执行与调参](../03-operations/01-configuration-reference.md#世界游戏执行与调参)。`world-games.bingo.execution-mode` 按 `WorldExecutionMode` 取值，只接受 `LOCAL` 和 `REMOTE`：
+Bingo and MineHunt have independent Worker slots and execution choices. In `config.yml`, `world-games.bingo.execution-mode` accepts only `WorldExecutionMode` values `LOCAL` and `REMOTE`. See [world game tuning](../03-operations/01-configuration-reference.md#world-game-tuning) for borders and pregeneration.
 
-| 执行模式 | Core 侧场地与执行 | 事件、展示与释放边界 |
-| --- | --- | --- |
-| `LOCAL` | `BingoManager` 注册常驻 `BingoSlot`，用 `BingoVenue` 管理三维度；每次准入新建 `BingoSession`，共用名册、时钟和计分 | `onOpen()` 经 `EventScope` 注册 `BingoEvents`，`BingoSidebar` 读本局任务；赛后关闭作用域、释放会话并轮换 `WorldTriad` |
-| `REMOTE` | `RemoteBingoAdmission` 创建一次性 `RemoteBingoSlot`（`RemoteClusterVenue` 无本地几何或落点）；Core 只追踪场次、代次、名册与结算，不建本地 `BingoSession` | Worker 侧由 `WorkerMatchSession`、`BingoWorkerRuntime`、`WorkerListener` 和 `WorkerSidebar` 执行；Core 等待该场真实 `RELEASED` |
+`BingoStartRequest` implements `WorldStartRequest`. `WorldExecutionRouter` dispatches by execution mode.
 
-在 `LOCAL` 模式下，卡片菜单、题卡物品和指南针按 `BingoManager` 的生命周期装卸。每局 `BingoSession` 持有当前 `WorldTriad` 并按维度应用 `BingoWorldRules`，开赛后经 `MultiWorldPortalRouter` 绑定同代传送门，赛后释放通道并异步预热下一代，三维度全部就绪后整组切换。
+- Locally, `BingoManager` registers a persistent `BingoSlot` with `BingoVenue` and owns card menus, card items and compasses. Each new `BingoSession` shares one roster, clock and score across its `WorldTriad`. `onOpen()` registers `BingoEvents` through `EventScope`. `BingoSidebar` reads current tasks. Apply `BingoWorldRules` per dimension. Bind same-generation portals via `MultiWorldPortalRouter` after start. Close scope, session and routes after play. Warm the next generation asynchronously and switch only when all dimensions are ready.
+- Remotely, `RemoteBingoAdmission` creates a one-use `RemoteBingoSlot`. `RemoteClusterVenue` has no local geometry or spawns. Core tracks match, generation, roster and scoring without a local session. `WorkerMatchSession`, `BingoWorkerRuntime`, `WorkerListener` and `WorkerSidebar` execute. Wait for that match's real `RELEASED`.
 
-`BingoStartRequest` 实现 `WorldStartRequest`，由 `WorldExecutionRouter` 按执行模式分发。`BingoManager` 在后台线程读取卡池 YAML，只有当前加载代次能回主线程解析运行时注册项、构建配方索引并发布题库；已经开局的种子、队伍、题面与参数保持冻结不变。修改执行模式、目标 Worker 或代理通道必须重启生效；热重载停用 Bingo 时会先撤销准入与活动场次，但回程心跳、收件箱和遗留资源交还仍由 Core 持续兜底。
+Restart after changes to execution, target Worker or proxy channel. Disabling Bingo on reload revokes admission and active runs. Core continues return heartbeats, inbox processing and outstanding release work. Active seeds, teams, tasks and parameters stay frozen across content reloads.
 
-四种运行模式在开局条件、时长与结算上的区别如下：
+| `GameRunMode` | Admission and scoring |
+| --- | --- |
+| `GAME` | Registered roster with late joins, fixed `POINTS`, preset duration and `cards.difficulty-weights`. Display only. |
+| `EVENT` | Official roster, `POINTS`, preset duration and event multipliers. Use frozen awards and deterministic transaction IDs. Allow adjacent official round handoff. |
+| `DAILY` | Queue, voting and modifiers with required arrivals. Use difficulty time and weights and separate daily records. |
+| `TEST`, `TEST_EVENT` | Explicit opt-in, test identity, session, generation and round. Permit difficulty and modifier overrides with difficulty weights, map duration and tagged isolated scores. |
 
-| `GameRunMode` | 开局条件与规则 | 时长、难度权重与结算 |
-| --- | --- | --- |
-| `GAME` | 登记名册，固定 `POINTS` 模式，离线成员可晚到入场 | 读取地图预设秒数与 `cards.difficulty-weights`，仅局内展示分数 |
-| `EVENT` | 正式赛名册，固定 `POINTS` 模式，支持正式赛相邻轮世界交接 | 读取预设秒数与赛事倍率，按冻结奖励和确定性交易 ID 入正式账 |
-| `DAILY` | 排队、投票与奇遇机制，开赛核对必到选手 | 使用难度基础时长与权重，写入独立日常战绩 |
-| `TEST`、`TEST_EVENT` | 需显式启用测试入口，按测试身份、会话、代次与轮次准入 | 支持指定难度与奇遇，按难度权重和地图秒数运行，积分严格隔离打标 |
+Keep introductions in `config/rules.yml` under `games.Bingo`. `BingoManifestFactory` freezes remote starts. Local games execute the plan directly. Reserve 45 seconds for enabled introductions. Fall back to world spawn if necessary. Withhold usable cards and gear until introduction and preparation clocks finish.
 
-赛前规则介绍写在 `config/rules.yml` 的 `games.Bingo` 下，地图本身只管空间与参数。远端由 `BingoManifestFactory` 冻结清单，本地直接执行回合计划。开启介绍时预留 45 秒（缺介绍点回退世界出生点），介绍与准备时钟未结束前严禁提前发可用题卡或装备。
+### Presets and placement
 
-### 预设、散布与日常投票边界
+`BingoConfig` and `MineHuntConfig` are read-only views. [Presets](../02-games/03-map-editing.md#bingo-presets) under `games.Bingo.presets` in `config/games.yml` supply `timer`, scatter settings and `permanent-effects`. Fall back to `games.Bingo.rules.default-timer`. Prepare for ten seconds, place all teams, count down five seconds and protect against PvP for 180 seconds.
 
-- **预设与准备时钟**：[Bingo 预设](../02-games/03-map-editing.md#bingo-预设) 维护在 `config/games.yml` 的 `games.Bingo.presets`（`BingoConfig` 和 `MineHuntConfig` 都是只读配置视图），提供 `timer`、散布参数和 `permanent-effects`，缺时限时回退 `games.Bingo.rules.default-timer`。准备阶段默认 10 秒，全队安置后再走 5 秒最终倒计时，开局附带 180 秒 PvP 保护。
-- **本地散布与超时保护**：本地普通局在 `scatter-jitter` 为 0 时按圆盘采样，正值按环形采样，`scatter-radius` 单位为格。`DAILY` 固定半径 180、抖动 32、尝试 40 次且不给常驻药水效果。`scatter-max-tries` 在本地限制单人候选次数，在 Worker 限制每队可加载的候选区块总额度（跨所有搜索阶段共享）。本地散布等待上限 1200 tick；Worker 找落点与执行全队安置各有 1200 tick 无进展保护，测试连接入场放置另设 10 秒上限。
-- **远程多队分区散布**：`WorkerScatterPlan` 在默认 16,000 格边长的世界内留出 3,000 格边界缓冲，候选区块落在两轴 `[-5000, 4999]`（更小世界按比例收缩缓冲）。单队从全区采样；多队按方格间距分配专属区，本区预算为 `clamp(limit / 2, 1, 8)`，前半段搜首选区、后半段搜扩展区，剩余额度再跨区搜索并全程跳过已试区块。满编 16 队时，任意两队候选区块间隔至少 1,024 格且分属不同的 512×512 分区，更密网格取 1,024 与中心间距一半向下取整的较小值。未定址前整块扩展区保持预留，定址后只保留落点区块；跨区换点前必须先拿新预留，绝不与其他队伍的搜索范围重叠。
-- **安全找点与原子安置**：`WorkerTeamScatterService` 每队最多同时发 1 个区块请求、全局最多 4 个，`SafeScatterService.findSafeLocationInChunk` 在区域线程内单区块最多扫 256 列。地形不安全就把该队排回队尾继续找，区块加载报错直接终止。无论额度耗尽、取消还是超时，**绝不能把找不到落点的队伍塞回公共出生点**。`WorkerPreparation` 找点期间有玩家重连时，先恢复等待状态，不把整批找点绑在单次重连上。所有队伍定好落点并在全局线程受理后，再重读本轮在线连接，统一发装备、同队共落点传送并启动 5 秒倒计时。`WorkerTeamScatterService` 只合并同一实体的在途传送（同 UUID 的两个 `Player` 可能是不同连接），回调与提交传送前都要复核场次、阶段、连接与角色，结束时清除实体引用：失效连接不计入安置也不应中止比赛，但有效连接的真实传送失败必须阻断开赛。
-- **日常投票与奇遇**：`DailyBingoVoteController` 持有当前投票与资格（模式、难度、线数共用 `daily-vote.seconds`，创世另用 `genesis-seconds` 和 `genesis-options`），点击必须匹配当前投票、页面和连接。奇遇由 `games.Bingo.rules.remix.enabled` 和 `remix.chance`（0 至 100 百分比）控制。`dailyDurationSeconds()` 按难度取 15、30、45、60 或 90 分钟，改卡类奇遇加 10 分钟，合作模式固定 60 分钟。
+| Scope | Search limits |
+| --- | --- |
+| Local | Use a disk when `scatter-jitter` is zero and a ring otherwise. Measure `scatter-radius` in blocks. `scatter-max-tries` limits candidates per player. Wait up to 1,200 ticks. |
+| Daily | Radius 180, jitter 32, 40 tries and no permanent effects |
+| Worker | Share the candidate chunk budget per team across all searches. Stop after 1,200 ticks without progress separately for search and placement. Test connection placement also has a ten-second limit. |
 
-## 卡池与题型扩展
+`WorkerScatterPlan` reserves a 3,000-block margin on a default 16,000-block side. Candidates fall within `[-5000, 4999]` on both axes. Scale the buffer down for smaller worlds. One team samples the whole area. For multiple teams, assign exclusive grid regions.
 
-`BingoManager` 在配置生效时构建任务池：后台线程读 YAML，主线程解析原版进度、实体、材质和合成配方。创世投票与正式题卡共用已解析任务，局内复用生成器与标签匹配结果，锁定与完成状态按卡隔离。服务端配方变化后重新加载内容并校验回调代次。
+1. Spend `clamp(limit / 2, 1, 8)` attempts locally. Search the preferred area for the first half, then the expanded area. Spend remaining budget across regions. Skip tried chunks throughout.
+2. For 16 teams keep candidates at least 1,024 blocks apart in distinct 512 × 512 regions. On denser grids use the smaller of 1,024 and half the center spacing rounded down. Reserve the expanded area until placement, then keep only the destination chunk. Secure a new reservation before crossing regions. Avoid overlapping searches.
+3. `WorkerTeamScatterService` permits one concurrent chunk request per team and four globally. `SafeScatterService.findSafeLocationInChunk` scans at most 256 columns on the region thread. Requeue unsafe terrain at the tail. Abort on load errors. Never use shared spawn on exhaustion, cancellation or timeout.
+4. During search, `WorkerPreparation` restores reconnects to waiting without tying the whole batch to them. After global acceptance of all destinations, reread live round connections, place teammates together, issue gear and start the five-second countdown.
+5. Merge pending teleports only for the same entity. The same UUID can have two `Player` objects. Before submission and on callback, recheck match, phase, connection and role. Release references afterward. Ignore stale connections for placement and failure. A failed teleport for a valid connection blocks start.
 
-`world/bingo-rules` 中的 `BingoBoard` 统一管理格位状态、锁定、换题和终局判断，视差排列、还原与变体时钟也在共享引擎内完成，平台层只负责调度与视图投影。最后一格被锁定时立即触发终局判断；换题后旧题面的迟到观察会被丢弃，但整场累计事件计数与完成序号继续保留。
+`DailyBingoVoteController` validates ballot, page and connection. Mode, difficulty and line votes use `daily-vote.seconds`. Genesis uses `genesis-seconds` and `genesis-options`. Set `games.Bingo.rules.remix.enabled` and `remix.chance` from 0 to 100 percent. `dailyDurationSeconds()` selects 15, 30, 45, 60 or 90 minutes by difficulty. Card changes add ten minutes. Cooperative play fixes 60.
 
-### 添加已有类型的题目
+## Extend a task pool
 
-1. **指定目标卡池**：在 `config/games.yml` 的 `games.Bingo.rules.cards.selected` 填写 `games/bingo/cards/<名称>.yml` 的文件名主体，启动后核对日志中的实际文件名、有效总数与排除数。写错名称可能回退默认池，调试新题建议新建独立测试池文件。
-2. **编写分组条目**：共享瓶颈的题目放进 `categories`（同分类每张卡最多抽 1 项，组内共享抽中概率），独立题目放进 `singletons` 下对应分组。通配符支持 `*` 和 `?`，星号开头的 YAML 标量要加引号。
-3. **配置难度与标签**：按稳定的 `objectiveId` 在 `games/bingo/tierlists/<名称>.yml` 的 `tiers` 下覆盖难度（`cards.tierlist` 指定表名，未匹配则用条目内联难度，默认 `MEDIUM`）；在 `games/bingo/tags/<标签>.yml` 的 `values` 下按相同 ID 模式打标签，配合 `filters.exclude` 排除或 `filters.caps` 限额，维度标签（如 `dim:the_end`）会自动生成。
-4. **核对过滤后容量**：综合开局装备排除、维度、注册表校验、难度权重和主体去重，确保覆盖 3/4/5 阶尺寸、换题奇遇和个人差异卡后仍有足够候选。凑不齐整卡会直接拒绝生成，不会拿无关物品凑数。`REMOTE` 模式在通配符展开后还会对照 `RemoteBingoContent` 基线，并在生成清单与 Worker 编译阶段做二次校验。
-5. **双语与实机复核**：在中英文环境下检查地图绘制、卡片菜单、聊天通知和完成判定，并确认现网配置指向目标卡池。
+`BingoManager` reads YAML off-thread. Only the current load generation can resolve advancements, entities, materials and recipes on the main thread, build indices and publish. Reload after recipe changes. Genesis and match cards share resolved tasks. Reuse generators and tag matches within play but isolate each card's completion and locks.
 
-下面是一段追加条目的结构示例，需合并到目标卡池的同名列表中（单靠这几条不足以抽出整卡）：
+1. Set `games.Bingo.rules.cards.selected` to the stem of `games/bingo/cards/<name>.yml`. Prefer a separate test pool. Inspect the actual filename and accepted and excluded counts in logs. A typo can select the default pool.
+2. Put tasks sharing a bottleneck in `categories`. Members share selection probability and at most one appears per card. Put independent tasks under `singletons`. Patterns support `*` and `?`. Quote YAML scalars starting with `*`.
+3. Select `cards.tierlist` and override stable `objectiveId` entries under `tiers` in `games/bingo/tierlists/<name>.yml`. Fall back to inline difficulty then `MEDIUM`. Match IDs under `values` in `games/bingo/tags/<tag>.yml`. Use `filters.exclude` and `filters.caps`. Dimension tags such as `dim:the_end` are automatic.
+4. After equipment, dimension, registry, weight and duplicate-subject filters, require enough candidates for all sizes, replacements and individual cards. Reject incomplete boards. After expansion, remote selection applies `RemoteBingoContent` and revalidates at manifest creation and Worker compilation.
+5. In both languages, test drawing, menu, notifications and completion. Confirm the actual server selects the intended pool.
+
+Merge this example into the corresponding lists. It cannot fill a board alone.
 
 ```yaml
 categories:
@@ -81,154 +85,169 @@ singletons:
     - { path: story/mine_stone }
 ```
 
-各卡池分组对应的稳定 `objectiveId` 与跨服任务类型如下：
-
-| 卡池分组与字段 | 稳定 `objectiveId` | 协议类型与校验要点 |
+| Source | Stable ID | Protocol and validation |
 | --- | --- | --- |
-| `items.material` | 材质名 | `item`，校验数量并区分获取与合成 |
-| `sets.one_of` | `set:<名称或图标>` | `item_set`，多项任选，校验全部成员与显示图标 |
-| `sets.all_of` | `all:<图标>` | `all_of`，要求同一次库存快照（含副手）集齐全部成员 |
-| `potions.effect` + `form` | `potion:<形式>:<效果>` | `potion`，严格区分饮用、喷溅和滞留，不能只看玻璃瓶材质 |
-| `advancements.path` | `advancement:<路径>` | `advancement`，首次入卡只撤销本题目标条件，重复入场不重复撤销 |
-| `mine.block`、`craft.item`、`kill.entity`、`statistics.stat` | 分别以 `mine:`、`craft:`、`kill:`、`stat:` 开头 | `statistic`，明确主体、计量单位与本局增量基线 |
-| `events.trigger` + `param` + `count` | `event:<触发器>:<参数>`，`count > 1` 时追加次数 | `event`，按触发器核对世界、事件取消状态、目标与持续时间 |
+| `items.material` | Material name | `item` requires a count and distinguishes collection from crafting. |
+| `sets.one_of` | `set:<name-or-icon>` | `item_set` accepts any member. Validate all members and icon. |
+| `sets.all_of` | `all:<icon>` | `all_of` requires all items in one inventory snapshot including offhand. |
+| `potions.effect` and `form` | `potion:<form>:<effect>` | `potion` distinguishes drinkable, splash and lingering effects beyond bottle type. |
+| `advancements.path` | `advancement:<path>` | `advancement` resets only relevant criteria on first inclusion. |
+| `mine.block`, `craft.item`, `kill.entity`, `statistics.stat` | `mine:`, `craft:`, `kill:`, `stat:` prefixes | `statistic` requires a subject, units and match baseline. |
+| `events.trigger`, `param` and `count` | `event:<trigger>:<param>` plus count when above one | `event` checks world, cancellation, target and duration. |
 
-`TaskGenerator` 按本轮种子和候选索引抽题。五档单题难度依次为 `EASY`、`MEDIUM`、`ADVANCED`、`HARD`、`VERY_HARD`，固定积分局默认权重 `[3,5,2,1,0]`（权重为 0 的档位直接排除）。日常与测试选择的 `BingoDifficulty` 是玩家局难度，与单题难度是两套维度。创世预选、颜色和下界分批抽取共用同一张卡的主体、分类和标签限额。可合成物品有一定概率转为合成题，做固定样例验收时要确认实际生成的任务类型。
+`TaskGenerator` uses the round seed and candidate index. Task levels `EASY`, `MEDIUM`, `ADVANCED`, `HARD` and `VERY_HARD` default to `[3,5,2,1,0]` in fixed points play. Zero excludes a tier. Player-selected `BingoDifficulty` in daily and test games is independent. Genesis preselection, color and Nether batches share subject, category and tag caps across a card. Craftable items can become crafting tasks. Inspect the actual generated type for fixed cases.
 
-### 事件题的准入与路由
+## Event routing
 
-`shared/common` 中的 `BingoEventTrigger` 是事件触发器键名、观察类别、计数范围和参数约束的唯一定义源，枚举名按 `Locale.ROOT` 转小写即 YAML 与清单使用的稳定键。不要在 Worker 中另写一套字符串白名单；重命名触发器会波及 `objectiveId`、难度表、标签、语言包和已生成清单，改动前先全局排查引用。
+`BingoEventTrigger` in `shared/common` defines keys, observation class, count and parameter constraints. Use lowercase enum names via `Locale.ROOT` for YAML and manifests. Avoid a second Worker allowlist. Before renaming, trace objective IDs, tiers, tags, translations and stored manifests.
 
-| 观察类别 | 支持的触发器 | 参数与计数约束 |
+| Class | Triggers | Constraints |
 | --- | --- | --- |
-| 单次事件（`SIGNAL`） | `eat`、`drink`、`break_item` | 填具体食物材质、`WATER_BOTTLE`、具体物品或 `TOOL`/`ARMOR`；蛋糕按方块交互判定 |
-| 单次事件（`SIGNAL`） | `die`、`tame`、`breed`、`leash`、`enrage` | 死因取 `BingoEventSignals.resolveDeathCause`；实体题限事件可产生的实体；激怒仅认 `ENDERMAN` 与 `ZOMBIFIED_PIGLIN` |
-| 单次事件（`SIGNAL`） | `use`、`place`、`name` | 分别支持 `COMPOSTER`、`PAINTING`/`HANGING_SIGN`，以及 `BingoNameTagObjective` 识别的命名目标 |
-| 单次事件（`SIGNAL`） | `toot_goat_horn`、`remove_effect_milk`、`shield_disabled`、`shoot_firework_crossbow`、`use_brush`、`use_golden_dandelion`、`fill_campfire`、`construct_copper_golem`、`explode_end_crystal` | 不填 `param`；山羊角要求原生乐器事件与使用中物品，烟花弩同时校验发射来源与弹射物 |
-| 当前状态（`STATE`） | `wear`、`wear_full_enchanted`、`wear_dyed`、`effect`、`effect_at_once` | `wear` 填盔甲家族（`CHAIN` 穿任一件即可）；染色按不同颜色去重，最多 4 件；状态效果填实际效果标识，同时效果用 `count` |
-| 当前状态（`STATE`） | `reach_level`、`reach`、`hunger_empty`、`spy`、`leash_unique` | 等级填正整数 `param`；地点取 `BEDROCK`、`HEIGHT_LIMIT`、`NETHER_ROOF`；望远镜填实体类型；拴绳数按当前拴住的不同生物种数计算 |
-| 当前状态（`STATE`） | `unique_collect`、`all_collect`、`stack_of_64`、`fill_inventory_unique` | 集合由 `param` 展开成员，分别要求集齐不同种数、全部成员、一整组 64 个或主背包全槽位互异 |
-| 跨次累计（`TRACKED`） | `craft_unique`、`eat_unique`、`breed_unique`、`spy_unique`、`compost_unique`、`advancement_count` | 按单人去重统计，进度键排除配方解锁与重复授予；前五项分别累计合成结果、食物、繁殖生物、望远镜物种和堆肥食物 |
-| 跨次累计（`TRACKED`） | `eat_all`、`kill_family`、`kill_unique`、`visit_biomes`、`wear_duration` | 吃全集合取已吃与本题成员交集；家族击杀用 `UNDEAD`、`ARTHROPOD`，不同敌怪用 `HOSTILE`；群系按键去重；持续佩戴 `CARVED_PUMPKIN` 的 `count` 单位为分钟 |
+| `SIGNAL` | `eat`, `drink`, `break_item` | Food material, `WATER_BOTTLE`, specific item or `TOOL` or `ARMOR`. Cake uses block interaction. |
+| `SIGNAL` | `die`, `tame`, `breed`, `leash`, `enrage` | Use `BingoEventSignals.resolveDeathCause` and entities the event can produce. Enrage accepts `ENDERMAN` or `ZOMBIFIED_PIGLIN`. |
+| `SIGNAL` | `use`, `place`, `name` | `COMPOSTER`, `PAINTING` or `HANGING_SIGN`, and `BingoNameTagObjective` targets respectively |
+| `SIGNAL` | `toot_goat_horn`, `remove_effect_milk`, `shield_disabled`, `shoot_firework_crossbow`, `use_brush`, `use_golden_dandelion`, `fill_campfire`, `construct_copper_golem`, `explode_end_crystal` | Omit `param`. Horns require the native instrument event and active item. Firework shots require both source and projectile. |
+| `STATE` | `wear`, `wear_full_enchanted`, `wear_dyed`, `effect`, `effect_at_once` | Armor family (any `CHAIN` piece), up to four distinct dye colors, actual effect ID or simultaneous `count` |
+| `STATE` | `reach_level`, `reach`, `hunger_empty`, `spy`, `leash_unique` | Positive level, `BEDROCK`, `HEIGHT_LIMIT` or `NETHER_ROOF` location, spyglass entity type and currently leashed distinct species |
+| `STATE` | `unique_collect`, `all_collect`, `stack_of_64`, `fill_inventory_unique` | Expand `param`. Require distinct types, all members, a full stack of 64 or unique items across all main inventory slots. |
+| `TRACKED` | `craft_unique`, `eat_unique`, `breed_unique`, `spy_unique`, `compost_unique`, `advancement_count` | Deduplicate results, foods, bred species, observed species, composted foods and advancements per player. Exclude recipe unlocks and repeat awards. |
+| `TRACKED` | `eat_all`, `kill_family`, `kill_unique`, `visit_biomes`, `wear_duration` | Intersect consumed items with members. Families use `UNDEAD` or `ARTHROPOD`. Unique enemies use `HOSTILE`. Deduplicate biome keys. Count continuous `CARVED_PUMPKIN` wear in minutes. |
 
-事件题从配置读取到运行判定有三条约束必须守住：
+`count` defaults to one and accepts integers from 1 through 64. Signals always require one. For `unique_collect`, `eat_all` and `visit_biomes`, require at least that many distinct valid members. `all_collect` needs one or more. Icons contribute to set IDs. Avoid ID collisions.
 
-- **计数与集合校验**：`count` 默认 1，显式值须为 1 至 64 的整数，`SIGNAL` 类固定为 1，不要给单次事件塞 `count` 硬凑累计题。`unique_collect`、`eat_all`、`visit_biomes` 展开后的不同有效成员数不能少于 `count`，`all_collect` 至少有 1 个成员。集合图标也参与构成稳定 ID，同类题避免 ID 撞车。
-- **加载与基线过滤**：`TaskPoolLoader` 对拼写错误、非法次数和空集合告警，`TaskPoolSpec` 解析注册项，`EventTask` 校验展开目标，`REMOTE` 抽题前还会过一遍 `RemoteBingoContent` 和 `BingoContentCatalog`。非法条目被过滤会悄悄缩小题池，验收时既要确认能抽出整卡，也要确认期望的 ID 留了下来并实机可触发。
-- **共享观察与编译求值**：共享监听器放在平台层 `BingoObjectiveListener`，本地经 `BingoSession.onOpen` 挂在 `EventScope` 的 `BingoEvents` 上，远端由 `WorkerListener` 订阅，常规观察统一用 `MONITOR` 且 `ignoreCancelled = true`。Core 旁观门禁与 Worker 会话校验继续兜底；装备、实体和方块交互必须确认真实生效，不能把被取消的操作算作完成。`BingoEventObjectiveRule` 按当前题面编译（本地归 `BingoRound.LayoutProgress`，远端归 `WorkerObjectives`）：单次事件只匹配信号格，状态和累计题由 `BingoEventObjectiveEvaluator` 求值，计数更新只重查可轮询事件。换题时保留 `BingoObjectiveProgressTracker` 的整场累计，暂停连续计时并重建题面索引、统计基线和短期方块动作，绝不复用旧布局回调。
+`TaskPoolLoader` warns about typos, invalid counts and empty sets. `TaskPoolSpec` resolves entries and `EventTask` validates expanded targets. Remote draws also filter through `RemoteBingoContent` and `BingoContentCatalog`. Test that the whole card generates and each expected ID survives and triggers.
 
-### 新增全新题型或玩法奇遇
+Use shared `BingoObjectiveListener`. `BingoSession.onOpen` binds `BingoEvents` through `EventScope` locally. `WorkerListener` subscribes remotely. Normal observers use `MONITOR` and `ignoreCancelled = true`. Confirm actual equipment, entity and block effects after spectator and session gates.
 
-**新增全新题型**（能用现有事件、统计或集合表达的优先扩充 YAML 资源）：
+Compile `BingoEventObjectiveRule` per layout in `BingoRound.LayoutProgress` or `WorkerObjectives`. Signals match signal cells only. `BingoEventObjectiveEvaluator` evaluates state and tracked tasks. Count updates recheck only pollable events. On replacement, keep `BingoObjectiveProgressTracker` totals, pause continuous timers, rebuild indices, statistical baselines and short-lived block actions and expire old callbacks.
 
-1. 先在所属模块同包测试里写出四个最小用例：满足条件、不满足条件、重复触发和失去资格。
-2. 在 `TaskData` 及实现类声明语义，在 `PoolEntrySpec`、`TaskPoolLoader`、`TaskPoolSpec` 完成解析、展开和注册表校验，保证稳定 ID、难度表和标签共用主体，并明确未知注册项、空集合、非法数量和缺图标的处理方式。
-3. 在 `RemoteBingoContent`、`BingoTaskSpecMapper` 和 `shared/common` 校验中补齐跨服基线、冻结展示字段与二进制往返测试。如果新增字段无法被旧端无损读写，需升级 `ProtocolVersion` 并成对发布。
-4. 把共享观察放进 `shared/platform-bukkit` 并接入本地与 Worker，在 `WorkerManifestValidation` 对基础卡、差异卡和全部换题批次做开局前检查，绝不把非法题目留到第 4 分钟换题时才报错。
-5. 无关事件第一时间返回；单次观察只建一份 `BingoItemCounts` 供物品、套装和药水复用，不要为每个候选格重复扫背包、查配方或解析富文本。
+## New task types and modifiers
 
-**新增玩法奇遇或变体**：
+Prefer YAML for existing event, statistic or set semantics. For a new type, start with success, failure, repeated trigger and lost eligibility tests in the owning package.
 
-1. 先明确改动落在抽题、可见性、可尝试资格、观察、胜负、时长还是世界规则，只在对应所有者修改。同步检查 `BingoRemix.random()` 是否纳入随机池，显式维护 `modifiesCard()`、投票展示、测试覆写、物资和死亡规则。
-2. 所有随机结果必须在 Core 预先生成并冻结：`DIFFERENTIAL` 固定各队与个人 UUID 题面，重连续用原卡；`VARIATION` 预先生成每 4 分钟一次的替换批次，按逻辑格号升序替换无人完成的格子；`SCALE` 选 3 或 4 阶；奇遇 `SPEEDRUN` 固定 3 阶，与同名的连线模式分属两个独立字段。
-3. `BingoBoard` 统一管理格位、锁定、隐藏、换题和终局：`CHAIN` 从第二格起必须与已有格四邻接，`FINALE` 在剩余格全完成或锁定时结束，`PARALLAX` 的菜单与地图共用查看者排列并在完成后归位。改动后同时验证逻辑格号、画面位置与连线归属。
-4. 题面变化时作废旧观察回调，重建依赖当前题目的基线和索引，同时保留整场累计完成序号。题面版本与 `displayRevision` 分开管理，画面未变时复用不可变视图，绝不把比赛、`Player` 或临时队伍挂在全局渲染器上。
+1. Define `TaskData` semantics. Use `PoolEntrySpec`, `TaskPoolLoader` and `TaskPoolSpec` for parsing, expansion and registry validation. Align stable IDs, tiers and tags. Specify handling for unknowns, empty sets, bad counts and missing icons.
+2. Extend `RemoteBingoContent`, `BingoTaskSpecMapper` and shared validation. Freeze display fields and test binary round trips. If older peers cannot preserve fields, update `ProtocolVersion` and deploy both sides.
+3. Share observations through `shared/platform-bukkit`. Before start, `WorkerManifestValidation` must cover base cards, personal layouts and every replacement batch, including future four-minute changes.
+4. Return early on unrelated events. Reuse one `BingoItemCounts` snapshot per observation for items, sets and potions. Avoid per-cell inventory scans, recipe lookups and text parsing.
 
-## 判题与线程安全
+For a modifier, identify which component owns drawing, visibility, eligibility, observation, victory, duration or world behavior. Review `BingoRemix.random()` inclusion, `modifiesCard()`, voting text, test overrides, supplies and death rules. Freeze all randomness on Core.
 
-- **实体线程与锁边界**：Core 调度、Worker 全局阶段、实体操作、区域访问和异步 I/O 遵循 [比赛生命周期](07-match-lifecycle.md)。操作背包、药水、统计、传送和 UI 必须在目标实体线程执行，跨区域只传不可变快照。会话锁内只做资格判断和序号分配，绝不阻塞等待 SQL、Redis、区块加载或其他实体回调。
-- **每次判定复核完整身份**：无论同步触发还是 `WorkerProgress.Check` 的异步回调，执行前都要复核原场次、阶段、当前玩家连接对象、角色、真实游戏模式、题面和可尝试格，不要只拿 UUID 查在线玩家。动态旁观按角色版本增删，受管旁观和原版手动旁观都没有计分资格。
-- **进度与统计基线**：`BingoAdvancementBaselines` 只作用于当前题面上的进度题，首次准备和换题仅撤销新加入题目的已获条件，不影响无关进度，重连和连续布局间也不重复撤销。统计题按本局增量计算，持续佩戴或状态类题目只累计在线且具备资格的时间，离线或失格立即切断计时区间。
-- **矿石、行程与方块交互**：`BingoStatistics` 统一统计目标与基线，普通矿石和深层矿石分别只读、互不丢数；`StatisticTask.threshold` 将行程题每单位 10 格换算为 1,000 厘米。Core 侧移动经 `ScopedEventRouter` 的 `EventScope.onMove`（HIGH 优先级）路由到 `BingoEvents.handleRoutedPlayerMoveHigh`，不要为每个场地单独注册 `PlayerMoveEvent`。移动只按当前载具统计定位候选格，同一批同一统计最多读一次，无关载具绝不扫背包。`BingoRidingTravel` 区分载具类别并保留往返、小数和垂直距离，与原版统计增量取较大值（不相加也不写回统计），取消移动和传送不计。`BingoBlockActions` 按玩家、世界和方块记录短期交互，刷子只认同一目标的限时掉落，篝火延迟检查绑定原布局。
-- **时间截止与终局展示顺序**：两端按 50 毫秒折算 1 个比赛 tick。Worker 在会话锁内再次核对单调时钟，防止倒计时 UI 延迟放过越界完成；Core 重放严格拒绝 `observedGameTick >= durationSeconds * 20`。超时、中止、自然胜利和重复结束只封存唯一终态。`WorkerResultDisplay` 允许同一连接在展示期收到结算前已确认的完成消息，短音效与动作栏限制在运行阶段；在目标实体线程先发最后完成与胜利消息、结算动作栏和标题，再在 `finally` 中切入正式赛等待保护或刷新终态侧栏，保证通知抛错也能收尾。验收时逐端核对“最后一格完成、胜利提示、终态侧栏”的先后顺序，`END` 阶段仅收到目标移除包不能当成分数更新。
-
-## 计分与战绩
-
-`BingoTeamAdapter` 把正式队伍和日常负编号临时队伍映射为本局稳定的计分 ID，名册在开局冻结。`BingoScoringEngine` 按 `matchId`、`epoch`、连续 `completionSeq`、队伍、选手 UUID、逻辑格号和比赛 tick 重放计分：同序号同载荷允许幂等重放，载荷冲突或缺号直接报错。Worker 只上报完成观察，所有最终积分由 Core 独立重算并核验结果哈希，绝不信任对端传来的分值。
-
-| 模式或奇遇 | 接受规则与结束条件 | 计分与判胜规则 |
-| --- | --- | --- |
-| `POINTS` | 每队每格可完成一次；全格至少被一队完成或时间到结束 | 单格按完成名次给完成者加分，新连线给该队每位冻结成员加连线奖 |
-| `DOMINATION` | 首抢即锁格；先达目标线数或全格占满结束 | 每格记 1 分，先达目标线数的队伍优先获胜 |
-| `SPEEDRUN` | 各队独立占格互不抢占；先达目标线数结束 | 每格记 1 分，先达目标线数的队伍优先获胜，完成数不能盖过线数胜者 |
-| `QUANTITY` | 先填满整张卡获胜 | 超时比较完成总数 |
-| `COOP` 奇遇 | 全部队伍共享整卡进度，填满整卡达成目标 | 走合作分支按单格记数，不叠加名次分和连线分 |
-
-固定积分模式下，单格按完成名次依次给 60、50、40、30、20、10 分（第 6 名及以后按 10 分计）。每队前 4 条连线每人每条 50 分，第 5 条起每人每条 25 分，一格同时成多条线时逐条跨档结算，且没有额外的全卡奖。例如 2 人队在 3×3 卡片上独占全部 9 格并形成 8 条线，总分为 `9 × 60 + 2 × (4 × 50 + 4 × 25) = 1140`。
-
-`BingoResult` 排序优先取首支达成规则胜出的队伍；没有显式规则胜者时，依次按总分降序、最后完成 tick 升序、计分 ID 升序排列，全零分则无胜者。结果摘要哈希只在存在显式规则胜者时附带 `rule-winner` 字段，测试必须同时覆盖有无该字段的向量。`DailyStatsManager` 记录完成数、连线、首抢、里程碑和显式胜者，队友离场仍为留场者记账，战绩层不能自行推选获胜队。
-
-## 会话与实体线程
-
-在 `world/world-worker` 内，`WorkerMatchSession` 统筹本局生命周期，`WorkerRoster` 保存本次准入的角色快照，`WorkerProgress` 在观察、进度、骑乘和延迟扫描时复核连接、资格、阶段与题面，`WorkerCards` 在查看、拾取和打开指南针前执行同一组校验，回收时只卸载本场创建的地图渲染器。
-
-- **观战与观众传送**：`WorkerSpectators` 管理旁观状态与快捷栏，`WorkerTravel` 处理目标选择，`WorkerSpectatorTeleports` 为每位观众保留最新请求。传送前先在目标实体线程取坐标并预热区块，确认目标仍在线、存活且在合法世界；再切回观众实体线程，提交前复核双方名册对象、原连接、目标世界和最新请求。期间发生新请求覆盖、退出、死亡、交接或结算切换时，旧请求立即失效（结果展示期允许重新选人）。
-- **队色投影与锁内封存**：`WorkerTeamProjection` 在查看者实体线程通过 PacketEvents 发送队色创建、成员变更与移除，队聊只发给当前队友。状态恢复、侧栏和标题同样在接收者实体线程执行，妥善处理调度拒绝、实体退休和关服，角色释放时清 `MovementAuthority` 临时豁免与旁观状态。计分封存与事件序号分配共用同一把会话锁：`WorkerBoard.finish` 只冻结一次 `WorkerOutcome`，随后 `WorkerResultDisplay` 展示结果，`WorkerEvents` 串行分配序号入队，杜绝迟到任务、换题或重复结束在结算后改写成绩。
-
-### 重连与多轮资源上限
-
-- `WorkerListener` 遇到死亡或零血量连接先执行原生重生；`WorkerArrivals` 复核连接、场次与世界代次；`WorkerPlayerRecovery` 排除死亡坐标，传送到本场有效落点后再恢复模式、题卡、装备和已提交进度序号。
-- 同世界 3 格及以上的传送走 `SpectatorProtocolGateway.teleportAsync`（Blink-Cut）。旁观与冷却期禁止推进任务，回程前清理受管状态，赛后重连不留飞行或永久无敌。
-- 多轮压测时两边分开盯指标：Folia 端按代跟踪三维度 UUID、区块票据、加载任务、区域线程和旧代卸载；Node 协议客户端跟踪 `detachChunkBytes`、`WorkerChunkPool`、堆外缓冲区和回厅内存基线。
-- Redis 控制命令和阻塞读按 [Redis 流与持久化](../01-getting-started/02-world-remote-architecture.md#redis-流与持久化) 验证超时与重连退避，断线重投不能多出重复进度、成绩或释放事件。
-
-## 远端提交与资源交还
-
-跨服通信依赖 Redis Streams 的至少一次投递：消费成功 `XACK`，失联待确认由 `XAUTOCLAIM` 接管，格式错误或超限重投入死信流。Worker 重启先重放本地 outbox 再处理遗留占用，已交还的 `slots/bingo/matches/settled/*.receipt` 阻止旧 `PREPARE` 重入。**`FINISHED` 或 `ABORTED` 只代表比赛终态，槽位是否空闲一律以真实 `RELEASED` 和 Core 的 `workerReleased=1` 为准。**
-
-跨进程协作中各类身份严格分开：`matchId + epoch` 标识单次执行，`workerId` 与 `slotId` 标识节点与槽位，`ownerInstance` 标识所属 Core，`commandId` 标识单条命令，`eventSeq` 覆盖全部有序事件，`completionSeq` 只随接受的完成记录递增；轮次、计分登记、观众席位版本和玩家连接也各自独立。
-
-| 阶段 | 核心不变量 | 异常与恢复策略 |
-| --- | --- | --- |
-| 登记 | `RemoteWorldManager` 先登记运行对象，写库确认后再发 manifest 和 `PREPARE` | 首次写库未完成前取消不能留无主记录；仅确定未发 `PREPARE` 时可直接回收预留，已发出则必须追踪真实交还 |
-| 准入 | `WorkerCommands` 校验目标与去重，`WorkerMatchJournal` 在改世界前落盘占用，`WorkerMatchRegistry` 持有本槽唯一会话 | 重投并入原请求；准入拒绝也要回传失败并完成未占用交还；等待外部操作不能阻塞后续 `ABORT` |
-| 路由 | 收到 `READY` 进入 `ROUTING` 并计时，`MatchManifest.requiresArrival` 判定必到者，`PLAYER_ARRIVED` 确认到场 | 必到者转服失败同样超时；晚到与重连沿用原角色、题卡与落点；旧席位回执不能转走新连接 |
-| 比赛 | `WorkerEvents` 串行分配序号，`DurableEventOutbox` 先落盘写检查点再投递，`RemoteWorldInbox` 只允许当前待确认序号推进 | 写盘重试沿用原 ID 和序号；SQL 瞬态失败按 100 毫秒至 5 秒退避且不重放已执行动作；永久冲突隔离不跳号 |
-| 封存 | `RemoteBingoScoring.seal` 校验最后完成序号与结果摘要并一次性冻结奖励，`SETTLING` 等待同一批积分 WAL 刷盘 | 首次 `stageAll` 未落盘且批次仍在时继续等原批次写入，禁止另起交易、提前报成功或被心跳超时覆盖 |
-| 轮间 | `RemoteBingoRounds` 核对同赛程相邻轮、前任场次与代次，`WorkerRoundHandoff` 交接在场成员并在前任交还记录后继身份 | 任一匹配中止都可打断交接；旧清理不能伤及后继；交接失败退回前任完整退场，后继等交接成功才启动 |
-| 终局 | `WorkerDeparture` 清状态，`WorkerRelease` 等玩家真实离服并封存最后事件，确认三维度换代后发 `RELEASED`，`RemoteWorldStore` 单独记 `workerReleased` | 清理失败安排重试并复用原释放事件；换代确认新三维度 UUID 与旧集合无交集；赛终前不得删未交还记录 |
-
-`RemoteWorldRecovery` 按 Core 实例维度以 `RemoteWorldReservation.Key(matchId, epoch)` 恢复未交还记录。SQL 只解码本实例尚未交还的清单并核对场次、代次、`workerId` 和 `slotId`（仅测试局附带冻结参赛快照）；旧清单损坏或身份不匹配时告警并按原行发普通 `ABORT`，绝不挪用其他行的名单。孤局只对账合法交还，不续跑旧局。`RemoteWorldLobby` 的回程心跳续期独立于玩法开关，`WorkerReturnRouter` 批量读取就绪状态并在发送前复核原连接与退场资格，每次重试按有效租约与持久预留重算 `disconnectPlayers`。
-
-### 受管会话与正式轮次
-
-`TEST` 与 `TEST_EVENT` 均由 `TestSessionManager` 持有临时队伍和 `GameExecutionContext`，绝不触碰正式赛程。**`TEST_EVENT` 的相邻两轮 Bingo 每轮结束后都会回大厅并要求重新认证，只有正式 `EVENT` 的相邻轮才由 `RemoteBingoRounds` 在 Worker 内直接交接世界。**
-
-- **一次性预登录与 AuthMe 确认**：`PendingLogins` 用 UUID 和套接字地址关联预登录与加入，同 UUID 的新连接获得新的预登录记录；`TestIdentityRegistry` 按对象身份一次性消费，旧连接退出或过期回调不会影响新连接，续租保留等待中的凭据。AuthBridge 在 AuthMe 成功后回调 `ListenerManager.onTestLoginConfirmed`，下一 tick 复核监听器、当前 `Player`、会话代次与预登录记录；`PlayerListener` 为待确认连接设 2400 tick 超时（确认、退出或卸载时取消），身份缓存就绪后才将席位标为已认证并调用 `GameManager.initializeOnlinePlayer` 恢复比赛。修改这条回调链必须成对构建和部署 Core 与 AuthBridge。
-- **轮间重认与就绪状态区分**：退出 Core 清除本次认证；准备期离服解绑席位并撤销就绪，开赛后保留冻结名册。首轮与续轮共用 `isRosterReadyForRound`，分批首发经 `RemoteWorldSeats` 检查 `canTransferParticipant`，重连转服经 `WorldPlayerRoutes` 复核场次与身份（测试 Bot 需重新认证，已占席开发者沿用正式身份，外部旁观走旁观准入）。`TestSessionState.READY` 表示 64 席全部认证完成（临时队伍可能在下一 tick 建好），与跨服收件箱里的 `READY` 是两套独立状态机。
-- **正常收尾与租约安全**：测试局结束需等游戏结果、恢复和 `awaitTestResources()`，最终 `COMPLETED` 供读取成绩，但仍须管理端显式关闭会话。认证统一走 `TestLeaseAdmission` 校验签名、会话代次、时效和一次性 nonce：先持久化 nonce 与身份预留再发布内存，预留写失败后已消费的 nonce 不可复用，重试需重新签发。`TestRoster` 仅在开发者替换或归还席位时递增 `botSeatRevision`，防止替补期间迟到的旧响应覆盖当前名册，归还后只补签缺失的 Bot。程序化控制走 [受管命令协议](../06-unattended-testing/01-game-test-research.md#受管命令协议)，不要解析本地化文案做判断。
-- **精准断开已撤销测试身份**：停止会话先撤销准入，`TestSessionManager.requiresTestDisconnect` 只选出在 `state/test/identity-reservations.tsv` 留有预留且已无有效回程租约的测试 UUID，绝不靠用户名前缀、断线原因或缓存缺失去猜。自然轮间仍在有效期的 Bot、开发者和普通玩家照常回大厅。`WorkerRoster.revoke` 只接收当前名册内 UUID 且撤销集合单调递增，`WorkerReturnRouter` 在实体线程复核后对已撤销者直接断开（不等回程心跳），继续等真实离服和 `RELEASED`，清理失败保留清理权不让新会话抢占。测试积分带 `testRun` 标记，验收时确认测试账、正式榜与日常榜互不干扰，见 [受管测试会话](../05-validation/07-bingo-regression.md#受管测试会话)。
-
-### 世界换代与持久化变更
-
-空闲时每槽仅保留一代同种子三维度世界，经全局调度器整组发布并按 UUID 绑定场次，旧代确认无人、无区块票据、无活动区域后才关闭，细节见 [世界重置接入](../../world/world-worker/README.md#世界重置接入)。修改跨服持久化或文件格式时守住四条规范：
-
-- 改动 `remote_bingo_matches` 或 `remote_bingo_inbox` 时同步更新三份基线脚本和 `DatabaseMigrationController`，在四方言上测试空库、旧库升级、半完成迁移和中断恢复；旧库升级前排空在途终局，运行期以 `workerReleased` 为准。
-- `RemoteWorldStore` 在事务内按所有者、场次和代次锁定推进：提交成功但响应丢失时识别同一事件并补完剩余本地动作，跨代或同 ID 不同载荷冲突绝不能算作重放成功。
-- 正式交易 ID 由 `DeterministicIds.scoreTransaction` 绑定比赛、代次、完成序号、受奖 UUID 与奖励类型，绝不拿当前队伍成员、显示名、墙钟时间或自增 ID 重算。预写、提交与撤销顺序见 [正式积分与撤销](08-data-and-delivery.md#正式积分与撤销)。
-- 修改占用日志、已结凭据、outbox 或 [world-reset-loop.sh](../../scripts/world-reset-loop.sh)（含旧版 `WorkerWorldRetirement` 三行硬链接交接格式）时，在 Linux 上跑通 `WorkerWorldSupervisorTest` 并完成 [监督进程与真实换图](../05-validation/07-bingo-regression.md#监督进程与真实换图) 复核。严禁靠删目录、伪造 `RELEASED` 或关校验绕过冲突，并给旧版本留出排空在途交还的发布窗口。
-
-## 语言与配置迁移
-
-Core 和 Worker 的受管配置均以 `dont-edit-this.version: 2` 为基线，Worker 启动时通过 `WorkerConfig.migrateIfNeeded` 升级槽位配置。Bingo 和速通猎人按代生成自然世界，不参与 `/cc map upgrade-world`。
-
-`GameDisplayCatalog` 从 `catalog.games.Bingo` 读取图标和名称，`games.Bingo` 与 `logs.games.Bingo` 分别放玩家文案与运维日志（小写连字符语义键，无数字尾缀和方法名），`gui.yml` 用 `use:` 引用 `buttons.*`。任务、卡片、观战控件、玩家列表与 `ThemePalette` 的 MiniMessage 标签在开局打包进 `PresentationBundle`（含 `presentation.theme.*`），参数做单次 `%...%` 插值，侧栏用原生 `{...}`。
-
-| 配置文件 | 维护与兼容要点 |
+| Modifier | Invariant |
 | --- | --- |
-| `config/message.yml` 的 `games.Bingo` | 卡片胜利提示覆盖积分、支配、速通、数量和合作五种分支，保留命名参数与 MiniMessage 标签 |
-| `config/message.yml` 的难度说明列表 | 由 `MessageService` 按列表读取，结合本轮实际难度权重和时长动态渲染 |
-| `config/gui.yml` | `games.Bingo.menus.card.items.info.lore` 保留 `%win-hint%`，兼容自定义标题、布局、继承和颜色 |
-| `config/rules.yml` | `games.Bingo.announcement.points` 准确写明单格名次分和每位成员的连线奖，明确无全卡奖 |
-| `config/games.yml` 与自定义卡池 | 按键合并，保留管理员已有预设、权重、散布参数和卡池选择 |
+| `DIFFERENTIAL` | Bind team and individual cards by UUID. Reconnect with the same card. |
+| `VARIATION` | Precompute four-minute batches. Replace untouched cells in ascending logical order. |
+| `SCALE` and `SPEEDRUN` | Scale selects size 3 or 4. The speedrun modifier fixes size 3 independently of the line mode. |
+| `CHAIN` | From the second square, require an edge adjacent to an existing square. |
+| `FINALE` | End when every remaining square is complete or locked. |
+| `PARALLAX` | Use one viewer permutation for menu and map. Restore positions after completion. |
 
-`BingoRuleText.winHint` 在 Core 侧渲染成确定字符串随 `card.win_hint` 下发。跨服清单中的每个任务都必须带 `display.text-version=1`、名称、说明行数和各行文本，由 `WorkerTaskDisplay` 一次解析后供地图、菜单和完成消息共用，不在 Worker 侧按注册名猜标题或另写翻译。任务文本的严格校验与其他独立模板的默认回退各自维护，见 [跨服任务与卡片资源](09-presentation-resources.md#跨服任务与卡片资源)。
+`BingoBoard` owns cells, locks, hidden state, replacements, variant clocks and terminal rules. Evaluate immediately on the last lock. Test logical IDs, visual positions and line ownership. Invalidate old observers and rebuild baselines while retaining match counts and completion sequence. Keep layout changes independent of `displayRevision`. Reuse immutable views for unchanged displays. Never retain matches, `Player` or temporary teams in global renderers.
 
-配置测试逐键核对有效值与列表顺序，覆盖自定义文案、继承、显式空值与非法参数；在隔离服分别比对 `LOCAL` 和 `REMOTE` 题面并验证热重载只影响新局，最后按 [三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级) 成对交付。
+## Scoring and records
 
-## 评审验收清单
+`BingoTeamAdapter` assigns stable scoring IDs to official and negative-ID temporary teams at roster freeze. `BingoScoringEngine` replays `matchId`, `epoch`, consecutive `completionSeq`, team, player UUID, logical square and game tick. Identical retries are safe. Gaps or conflicting payloads fail. Worker reports observations. Core recalculates final scores and compares the result hash independently.
 
-- [ ] 在所属模块同包测试写出最小失败用例与修复断言，玩法规则、协议编解码、平台层、两端执行与持久化各司其职分别验证。
-- [ ] 覆盖 `LOCAL` 与 `REMOTE`，以及 `GAME`、`EVENT`、`DAILY` 和受管测试模式，验证取消、重连、旧回调、重复投递、时间截止和连开下一局。
-- [ ] 对照默认与实际运行配置、中英双语、完整卡池、冻结名册与积分交易；配置或库表迁移写清版本号、顺序与回退条件。
-- [ ] 按 [Bingo 回归与排障](../05-validation/07-bingo-regression.md) 记录可复核结果、未覆盖项与运行边界；跨服共享变更成对交付，单端发布说明另一端兼容依据。
+| Mode | Completion and victory |
+| --- | --- |
+| `POINTS` | One completion per team per cell. Finish when every cell has a completion or time expires. Award the completing player by rank and every frozen teammate for new lines. |
+| `DOMINATION` | First claim locks a cell for one point. Stop at target lines or a full board. The first team to reach the line target wins. |
+| `SPEEDRUN` | Independent team claims earn one each. First to the line target wins even with fewer completions. |
+| `QUANTITY` | First full card wins. Compare completed counts at timeout. |
+| `COOP` | Fill one shared card. Count cells without rank or line bonuses. |
+
+In fixed points play, pay 60, 50, 40, 30 and 20 for the first five completions of each square and 10 thereafter. Pay each member 50 per line through four, then 25. Apply tiers separately even for simultaneous lines. There is no full-card bonus. Two players claiming all nine squares and eight lines score `9 × 60 + 2 × (4 × 50 + 4 × 25) = 1140`.
+
+`BingoResult` prioritizes the first explicit rule winner. Otherwise sort by descending score, earliest last completion tick, then ascending scoring ID. No one wins an all-zero result. Include `rule-winner` in the digest only for explicit winners. Test both forms. `DailyStatsManager` stores completions, lines, first claims, milestones and explicit winners. Continue counting for remaining teammates after departures. Statistics cannot elect a winner.
+
+## Sessions and entity threads
+
+Follow [match scheduling](07-match-lifecycle.md). Use the target entity thread for inventory, effects, statistics, teleports and UI. Pass only immutable snapshots between regions. Keep eligibility, ordering and final state transitions under the session lock. Never wait there for SQL, Redis, chunks or other entity callbacks.
+
+`WorkerMatchSession` owns lifecycle and `WorkerRoster` snapshots roles. For synchronous events and asynchronous `WorkerProgress.Check` callbacks, match the original run, phase, connection object, role, real mode, layout and eligible cell. Use role revisions for spectator changes. Neither managed nor vanilla spectators can score. `WorkerProgress` repeats these checks for observations, advancements, mounts and delayed scans. `WorkerCards` checks viewing, pickups and compass use. Remove only renderers created by this match.
+
+### Observation baselines
+
+- `BingoAdvancementBaselines` resets only acquired criteria for newly added objectives during initial preparation or replacements. Preserve unrelated progress. Avoid repeat resets on reconnect or consecutive layouts. Statistics use match deltas. Stop wear and state timers immediately on disconnect or loss of eligibility.
+- `BingoStatistics` maintains independent read-only normal and deepslate ore counts. `StatisticTask.threshold` converts ten blocks per unit to 1,000 centimeters. Route Core movement through `ScopedEventRouter` and `EventScope.onMove` at `HIGH` to `BingoEvents.handleRoutedPlayerMoveHigh`. Avoid per-arena `PlayerMoveEvent` subscriptions.
+- Filter candidate cells by current vehicle. Read each statistic once per batch. Skip inventory scans on unrelated vehicles. `BingoRidingTravel` tracks vehicle type, return travel, fractions and vertical distance. Use the greater of observed distance and vanilla delta without adding them or writing back. Exclude canceled movement and teleports.
+- `BingoBlockActions` keys recent interactions by player, world and block. Require timely brush drops from the same target. Bind delayed campfire checks to the original layout.
+
+### Deadlines and displays
+
+Use 50 ms per game tick on both ends. Under lock, recheck the monotonic clock on Worker. Core replay rejects `observedGameTick >= durationSeconds * 20` even if the UI lags. Timeout, abort, victory and duplicate finish requests must converge on one terminal state.
+
+`WorkerBoard.finish` freezes one `WorkerOutcome` under the same lock that protects event sequencing. `WorkerEvents` serializes enqueue order. Late jobs and replacements cannot change sealed scores. `WorkerResultDisplay` can send preconfirmed completions to the same connection during results. Keep short sounds and gameplay action bars in the running phase. On the recipient thread send the final completion, victory message, result action bar and title before activating event waiting protection or refreshing the terminal sidebar in `finally`. Test this order on both ends. Objective removal alone at `END` proves no score update.
+
+### Spectators and recovery
+
+`WorkerSpectators` manages state and controls. `WorkerTravel` selects targets. `WorkerSpectatorTeleports` retains only the newest request per viewer. Read location and warm chunks on the target thread. Require an online, living target in an allowed world. Before submitting on the viewer thread, recheck both roster objects, original connections, target world and latest request. Supersession, exit, death, handoff or settlement invalidates old requests. Allow a new selection during results.
+
+`WorkerTeamProjection` sends PacketEvents team colors, membership changes and removal on the viewer thread. Team chat goes only to current teammates. Restore state, sidebar and titles on each recipient's thread. Handle scheduling rejection, retired entities and shutdown. Clear `MovementAuthority` exemptions and spectator state on release.
+
+`WorkerListener` runs native respawn for dead or zero-health players. `WorkerArrivals` checks connection, match and generation. `WorkerPlayerRecovery` avoids corpse coordinates and teleports to a valid point before restoring mode, card, equipment and submitted sequence. Use `SpectatorProtocolGateway.teleportAsync` for same-world Blink-Cut moves of three or more blocks. Block progression during spectating and cooldowns. Clear managed state before return. Post-match reconnects must leave no flight or permanent immunity.
+
+For repeated rounds, track dimension UUIDs, tickets, loads, region threads and old-generation unloads on Folia. On Node, monitor `detachChunkBytes`, `WorkerChunkPool`, external buffers and lobby memory baseline. Exercise [Redis timeouts and reconnects](../01-getting-started/02-world-remote-architecture.md#redis-streams-and-storage). Retries must preserve one progress, result and release record per action.
+
+## Remote commit and release
+
+Redis Streams deliver at least once. Use `XACK` after success and `XAUTOCLAIM` for abandoned pending entries. Dead-letter malformed and over-retried messages. On Worker restart, replay the local outbox before resolving old reservations. Receipts in `slots/bingo/matches/settled/*.receipt` block previous `PREPARE` commands. `FINISHED` or `ABORTED` ends gameplay. Require an actual `RELEASED` and Core `workerReleased=1` before treating a slot as free.
+
+Use `matchId + epoch` for execution, `workerId` and `slotId` for destination, `ownerInstance` for Core and `commandId` per command. `eventSeq` orders all events. Only accepted completions advance `completionSeq`. Keep rounds, score registrations, spectator revisions and connections separate.
+
+| Stage | Required behavior |
+| --- | --- |
+| Registration | `RemoteWorldManager` registers the run and waits for database confirmation before manifest and `PREPARE`. Cancellation during the initial write cannot orphan records. Release directly only if certain that preparation never went out. Otherwise await actual release. |
+| Admission | `WorkerCommands` validates destination and deduplicates. `WorkerMatchJournal` persists occupancy before world changes. `WorkerMatchRegistry` holds one session per slot. Merge retries. Report rejection and release even without occupancy. External waits cannot block `ABORT`. |
+| Routing | `READY` starts `ROUTING` and its timer. `MatchManifest.requiresArrival` defines attendance. `PLAYER_ARRIVED` confirms it. Required transfer failures still time out. Preserve role, card and location for late joins. Old seat replies cannot transfer new connections. |
+| Play | `DurableEventOutbox` writes and checkpoints before sending. `RemoteWorldInbox` advances only the next pending sequence. Retry disk writes with identical ID and sequence. Back off transient SQL failures from 100 ms to five seconds without repeating completed actions. Isolate permanent conflicts without skipping. |
+| Seal | `RemoteBingoScoring.seal` validates final sequence and digest and freezes awards once. `SETTLING` waits for that score journal batch. While an unflushed `stageAll` batch exists, keep waiting. Never replace the transaction, report early success or let heartbeat timeout override it. |
+| Handoff | `RemoteBingoRounds` matches schedule, adjacent rounds, predecessor and epoch. `WorkerRoundHandoff` transfers present members and records the successor on predecessor release. Either matching abort can interrupt. Protect the successor from stale cleanup. On failure fully depart the predecessor. Start the successor only on success. |
+| Release | `WorkerDeparture` clears state. `WorkerRelease` waits for real departures, seals the final event and confirms three new dimension UUIDs disjoint from the old set before `RELEASED`. `RemoteWorldStore` records `workerReleased` separately. Retry cleanup with the original release event. Retain unreleased records. |
+
+`RemoteWorldRecovery` resolves unreleased records for this owner by `RemoteWorldReservation.Key(matchId, epoch)`. Decode only these manifests and compare match, epoch, worker and slot. Include frozen participants only for tests. On corruption or mismatch, warn and send a normal `ABORT` for the original row. Never substitute another roster. For orphan matches reconcile valid releases without resuming play.
+
+`RemoteWorldLobby` renews return heartbeats independently of game enablement. `WorkerReturnRouter` reads readiness in batches and rechecks original connection and departure eligibility before transfer. Recompute `disconnectPlayers` on every retry from active leases and persisted reservations.
+
+### Managed sessions and rounds
+
+`TestSessionManager` owns temporary teams and `GameExecutionContext` for `TEST` and `TEST_EVENT` outside official schedules. Adjacent test rounds return through the lobby and authenticate again each time. Only adjacent official `EVENT` rounds use direct Worker handoff.
+
+1. `PendingLogins` associates prelogin and join by UUID and socket address. Give each connection a fresh record. `TestIdentityRegistry` consumes once by object identity. Old expiry and quit callbacks cannot affect replacements. Renewals preserve pending credentials.
+2. After AuthMe success AuthBridge calls `ListenerManager.onTestLoginConfirmed`. On the next tick, recheck listener, current `Player`, session generation and prelogin. `PlayerListener` cancels the 2,400-tick timeout on confirmation, exit or unload. Wait for identity cache readiness before authenticating the seat and calling `GameManager.initializeOnlinePlayer`. Build and deploy Core and AuthBridge together after callback changes.
+3. Leaving Core clears authentication. During preparation, departure unbinds the seat and withdraws readiness. After start, retain the frozen roster. Use `isRosterReadyForRound` for first and later rounds. `RemoteWorldSeats` checks `canTransferParticipant` for initial batches. `WorldPlayerRoutes` matches run and identity on reconnect. Bots reauthenticate, seated developers retain regular identity and outside viewers use spectator admission.
+4. `TestSessionState.READY` means all 64 seats authenticated. Temporary teams can appear next tick. Inbox `READY` is a separate state. Wait for result, restoration and `awaitTestResources()` before `COMPLETED`. Read results and explicitly close the session through administration.
+
+`TestLeaseAdmission` validates signature, generation, validity and one-use nonce. Persist nonce and identity reservation before publishing memory state. If reservation fails, obtain a fresh signature because the nonce remains consumed. `TestRoster` advances `botSeatRevision` only when developers replace or return seats. Reject stale replies and reissue only missing bots after return. Automate through [managed commands](../06-unattended-testing/01-game-test-research.md#managed-commands) without parsing translated text.
+
+On stop, revoke admission first. `TestSessionManager.requiresTestDisconnect` selects only UUIDs reserved in `state/test/identity-reservations.tsv` without a valid return lease. Never infer from names, disconnect reasons or absent cache entries. Valid bots between rounds, developers and regular users return normally. `WorkerRoster.revoke` accepts current roster UUIDs only and grows monotonically. On the entity thread, `WorkerReturnRouter` rechecks and disconnects revoked players immediately without waiting for heartbeats. Still wait for actual departure and `RELEASED`. On failure keep cleanup ownership against replacement. Test `testRun` isolation from official and daily records in [managed sessions](../05-validation/07-bingo-regression.md#managed-test-sessions).
+
+### Persistence and world rotation
+
+Keep one idle generation of three same-seed dimensions per slot. Publish together on the global scheduler and bind by UUID. Retire only after all players, tickets and active regions leave. See [world reset](../../world/world-worker/README.md#world-reset).
+
+- For `remote_bingo_matches` or `remote_bingo_inbox`, update all three baseline scripts and `DatabaseMigrationController`. Test fresh databases, upgrades, partial migrations and interruption across four dialects. Drain pending terminal work before upgrading. Use `workerReleased` during operation.
+- `RemoteWorldStore` locks owner, match and epoch in one transaction. If a response disappears after commit, recognize that event and finish remaining local work. Reject epoch conflicts and changed payloads under the same ID.
+- Bind `DeterministicIds.scoreTransaction` to match, epoch, completion sequence, recipient UUID and award type. Never derive it from mutable membership, names, wall time or generated database IDs. See [scoring and undo](08-data-and-delivery.md#scoring-and-undo).
+- For journals, receipts, outbox or [world-reset-loop.sh](../../scripts/world-reset-loop.sh), cover the legacy `WorkerWorldRetirement` three-line hard-link handoff. Run `WorkerWorldSupervisorTest` on Linux and test [real world replacement](../05-validation/07-bingo-regression.md#supervisor-and-world-replacement). Allow older deployments to drain. Never delete directories, fabricate releases or disable validation to resolve conflicts.
+
+## Language and migration
+
+Preserve managed `dont-edit-this.version` headers. `WorkerConfig.migrateIfNeeded` upgrades slot configuration on startup. Generated Bingo and MineHunt worlds bypass `/cc map upgrade-world`.
+
+`GameDisplayCatalog` reads `catalog.games.Bingo` icons and names. Put player messages in `games.Bingo` and logs in `logs.games.Bingo` using lowercase hyphenated semantic keys without numeric suffixes or method names. Use `use:` for shared `buttons.*`. Freeze tasks, cards, viewer controls, Tab and `ThemePalette` MiniMessage tags in `PresentationBundle` including `presentation.theme.*`. Interpolate `%...%` once. Sidebars use native `{...}`.
+
+| Resource | Required behavior |
+| --- | --- |
+| `config/message.yml` | Cover all five victory branches. Preserve named parameters and tags. `MessageService` renders ordered difficulty lines with actual weights and duration. |
+| `config/gui.yml` | Keep `%win-hint%` in `games.Bingo.menus.card.items.info.lore` with custom titles, layouts, inheritance and colors. |
+| `config/rules.yml` | `games.Bingo.announcement.points` explains rank and per-member line awards without a full-card bonus. |
+| `config/games.yml` and custom pools | Merge by key to preserve local presets, weights, scatter and selection. |
+
+Core renders `BingoRuleText.winHint` into `card.win_hint`. Each manifest task needs the supported `display.text-version` marker, name, description count and lines. `WorkerTaskDisplay` parses once for cards, menus and completion messages. Never guess names or translate again. Keep strict task validation separate from fallback for independent templates. See [remote tasks and cards](09-presentation-resources.md#remote-tasks-and-cards).
+
+## Review checklist
+
+- [ ] Write a minimal failing case and fix assertion in the owning package. Test rules, codecs, platform logic, both execution paths and storage separately.
+- [ ] Cover every run mode locally and remotely. Exercise cancellation, reconnects, stale callbacks, duplicate delivery, cutoff and immediate reuse.
+- [ ] Compare defaults and actual configuration by key and list order. Cover custom text, inheritance, explicit empty values and invalid arguments. Compare both languages, complete pools, frozen rosters and score transactions. Document migration order, compatibility and rollback conditions.
+- [ ] Compare local and remote cards on isolated servers. Confirm that reload affects only new matches. Record evidence, gaps and limits in [regression results](../05-validation/07-bingo-regression.md). Follow [rolling upgrades](../03-operations/01-deployment-and-migration.md#rolling-upgrade) for paired releases. For a single endpoint, explain peer compatibility.

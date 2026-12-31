@@ -1,80 +1,63 @@
-# 激流勇进 HITW 建筑目录
+# RiptideRush HITW wall catalog
 
-新建激流勇进地图时，插件会读取随包资源 `riptiderush/map.yml` 和 `riptiderush/hitw-walls.json`，为这张新图生成一份独立的关卡池 `course.pool` 快照。遇到墙体形状、洞口或难度与预期不一致时，先按下面三层确认数据来源：
+New maps copy `riptiderush/map.yml` and `riptiderush/hitw-walls.json` into an independent `course.pool` snapshot. If a wall, opening or difficulty looks wrong, identify which copy you see.
 
-| 排查对象 | 实际数据来源 | 正确的修改方式 |
-| --- | --- | --- |
-| 新地图的默认墙体 | 随包内置 JSON 目录 | 更新资源文件并运行目录测试 |
-| 编辑中的墙体 | 当前地图的草稿 | 在地图工作室中校验洞口和通行空间 |
-| 比赛里出现的墙体 | 本轮加载的发布修订与冻结赛道计划 | 发布新修订后再开一局复测，不要直接改动发布目录 |
-
-## 目录规格与来源
-
-内置目录 [hitw-walls.json](../../core/core-games/src/main/resources/riptiderush/hitw-walls.json) 使用独立的目录格式版本（当前为 `6`，与地图配置文件结构和模板修订号互不影响），共收录 **379 面墙体**：
-
-- 354 面改编自 [MCC Island Wiki Hole in the Wall](https://mccisland.wiki/Hole_in_the_Wall)（修订 32764，覆盖 13 个子地图，保留原始 E/D/X 分组标签）。
-- 25 面 ChampionshipsCore 原创墙体。
-
-内置建筑快照统一为宽 15 格、高 5 格，保存完整 BlockData 和通行元数据。管理员在工作室自建的墙体按编辑器尺寸校验，不受这个内置尺寸限制。建筑外框、木筏有效通行区和实体碰撞空间分开计算，不要直接把外框宽度当成可通行面积。
-
-目录源文件放在 `core/core-games/src/main/resources/riptiderush/`。修改内置 JSON 后，建议新建一张空白草稿核对默认快照。已有地图保存的都是独立快照，插件不会自动覆盖旧图，以免冲掉作者的手工调整。如果想给旧图补入新增的原创墙体，只追加缺失 ID 的条目，保留原有权重、启停、建筑、配额和布局，最后把 `course.hitw-catalog-version` 更新为 `6`。
-
-## 有效通行面积与难度评级
-
-内置目录的难度评级统一在 7 格甲板宽、脚面以上 3 格高的有效范围内统计可通行截面积：
-
-- 洞宽至少 0.6 格才算可通行。
-- 平地或半格台阶计入 1.5 格潜行洞，1 格高的门槛需要至少 1.8 格净高。
-- 够不着的高窗和过窄的缝隙不计入，重叠洞口去重，多层厚墙取各非空墙面中的最小值。
-
-| 有效通行面积 | 默认难度 |
+| Context | Source and action |
 | --- | --- |
-| 6 格² 及以上 | 1（简单） |
-| 3 格² 至 6 格²（不含 6） | 2（中等） |
-| 小于 3 格² | 3（困难） |
+| New map | Edit the bundled [catalog](../../core/core-games/src/main/resources/riptiderush/hitw-walls.json), run catalog tests and inspect a fresh draft. |
+| Editor | Test the current draft's openings and clearance in Map Studio. |
+| Match | The round uses the published revision and frozen course plan. Publish a new revision and start another match. Never edit a published directory. |
 
-比赛运行时直接读取关卡池中保存的 `difficulty`（1 至 3）。作者可以在编辑器里手动微调难度；手动改过墙体方块后，插件不会自动重算难度，需要作者自己重新评估并试玩。
+## Sources and updates
 
-编排连续墙时还会检查前后两面墙之间的换位距离和动作时间。只有快照与内置目录完全一致的墙体，才会复用目录洞口元数据参与连续墙组合；改过方块或完全自建的墙体不沿用旧洞口信息，只会作为单面墙出现。
+Of 379 walls, 354 adapt designs from [MCC Island Wiki, Hole in the Wall](https://mccisland.wiki/Hole_in_the_Wall) across 13 submaps with their E/D/X labels. ChampionshipsCore adds 25 original walls. Built-in snapshots store full BlockData and passage metadata for a 15 × 5 wall. Studio validates custom walls against their editor dimensions.
 
-## 原创墙体清单
+Catalog changes leave existing maps intact. To add original walls, append only missing IDs. Preserve weights, enabled states, structures, quotas and layout. Copy `course.hitw-catalog-version` from the bundled map. This marker is independent of the configuration schema and map revision.
 
-以下 25 面原创墙体全部进入穿越与侧向共用的 PASS 池，每局同一建筑最多出现一次。所有洞口都落在 7 格甲板宽度内且支持左右镜像，默认难度按有效通行面积评定：
+## Passage area
 
-| ID | 名称 | 难度 | 通行面积（格²） | 通行方式 |
-| --- | --- | --- | ---: | --- |
-| `riptide_tidal_arch` | 潮汐拱廊 | 1 | 9 | 中央三格高通道直行 |
-| `riptide_twin_harbor` | 双港分流 | 1 | 10 | 两侧不同净高平走口 |
-| `riptide_offset_steps` | 错阶航道 | 1 | 6 | 半格台阶配合一格跳口 |
-| `riptide_split_levels` | 高低岔口 | 1 | 6 | 平走口配合双格跳口 |
-| `riptide_low_bridge` | 低桥伏行 | 2 | 4.5 | 中央潜行通过 |
-| `riptide_harbor_notch` | 半阶舷窗 | 2 | 3.0 | 登半格台阶后潜行 |
-| `riptide_jump_fork` | 双礁跃门 | 2 | 4 | 左右单格跳口 |
-| `riptide_duck_or_jump` | 俯跃双选 | 2 | 3.5 | 潜行或跳跃任选 |
-| `riptide_needle_step` | 窄阶潜口 | 3 | 1.5 | 半阶潜行 |
-| `riptide_low_keyhole` | 偏心锁眼 | 3 | 1.5 | 偏侧潜行 |
-| `riptide_delta_locks` | 三汊船闸 | 1 | 7 | 左侧直行、中线平走或右侧跳槛 |
-| `riptide_quay_steps` | 顺岸石阶 | 1 | 9 | 左侧平走，往右可踏上半格台阶 |
-| `riptide_sail_loft` | 风帆高阁 | 1 | 11 | 左边跳槛，中央三格可直行 |
-| `riptide_mangrove_roots` | 红树盘根 | 1 | 8 | 两边潜行，内圈走半格高窗 |
-| `riptide_fish_market` | 鱼市连廊 | 1 | 7 | 左侧双门直行，右侧双门潜行 |
-| `riptide_weir_bridge` | 堰桥双孔 | 2 | 5.5 | 靠左双格跳槛，靠右单格潜行 |
-| `riptide_signal_box` | 信号亭 | 2 | 4.5 | 左外侧登阶潜行或中央高门直行 |
-| `riptide_ballast_hold` | 压舱水仓 | 2 | 5 | 相邻三孔依次为潜行、平走和登阶潜行 |
-| `riptide_oyster_beds` | 牡蛎浅滩 | 2 | 4 | 两侧各有一个半格门槛的站立窗口 |
-| `riptide_sluice_wheel` | 闸轮轴孔 | 2 | 3.5 | 中央潜行，右邻单格跳跃 |
-| `riptide_gangway_lip` | 舷梯踏口 | 3 | 2 | 左内侧踏上半格，从两格净高舷口穿过 |
-| `riptide_capstan_eye` | 绞盘轴眼 | 3 | 2 | 右外侧单格跳过一格木槛 |
-| `riptide_cabin_hatch` | 船舱检修口 | 3 | 1.5 | 正中登上半格台阶后潜行 |
-| `riptide_lee_scupper` | 背风排水口 | 3 | 1.5 | 贴左舷通过低矮排水口 |
-| `riptide_lookout_slit` | 瞭望侧窗 | 3 | 2.5 | 右内侧单格踏上半格从高窗穿过 |
+The outer frame, usable deck and entity collision space differ. Measure openings within seven blocks across the deck and three above foot level. Require 0.6 blocks of width. A flat or half-step entrance allows 1.5 blocks of sneaking clearance. A full-block sill needs 1.8 blocks of headroom. Exclude unreachable windows and narrow slits. Count overlapping space once. For thick walls, use the smallest area among nonempty layers.
 
-## 回归与试玩
+| Usable area in square blocks | Default difficulty |
+| --- | --- |
+| At least 6 | 1, easy |
+| At least 3 but below 6 | 2, medium |
+| Below 3 | 3, hard |
 
-修改内置目录或默认资源后，先在仓库根目录运行自动测试：
+Play uses the saved `difficulty` from 1 to 3. After editing blocks, reassess the difficulty manually and playtest. Only exact catalog snapshots use stored openings for chains. The planner tests distance and reaction time between walls. Custom and modified walls appear alone.
 
-```bash
-mvn -B -ntp -pl core/core-plugin -am test
-```
+## Original walls
 
-资源解析和面积计算只能验证静态数据，不能替代真机碰撞手感。改动后请在 Paper 服务端逐关试玩，重点检查半砖、楼梯、潜行洞、门槛、左右镜像和连续墙换位的通过体验，再跑通整条赛道复核。
+Forward and sideways challenges share the PASS pool. Each building appears at most once per game. All openings fit the seven-block deck and support mirroring.
+
+| ID | Difficulty | Area (blocks²) | Route |
+| --- | --- | ---: | --- |
+| `riptide_tidal_arch` | 1 | 9 | Walk through the three-high center. |
+| `riptide_twin_harbor` | 1 | 10 | Walk through either side at different heights. |
+| `riptide_offset_steps` | 1 | 6 | Use the half step and one-block jump. |
+| `riptide_split_levels` | 1 | 6 | Walk or jump through a two-block opening. |
+| `riptide_low_bridge` | 2 | 4.5 | Sneak through the center. |
+| `riptide_harbor_notch` | 2 | 3.0 | Step up half a block and sneak. |
+| `riptide_jump_fork` | 2 | 4 | Jump through either single opening. |
+| `riptide_duck_or_jump` | 2 | 3.5 | Sneak or jump. |
+| `riptide_needle_step` | 3 | 1.5 | Sneak on the half step. |
+| `riptide_low_keyhole` | 3 | 1.5 | Sneak off center. |
+| `riptide_delta_locks` | 1 | 7 | Walk left or center, or jump right. |
+| `riptide_quay_steps` | 1 | 9 | Walk left or take the half step to the right. |
+| `riptide_sail_loft` | 1 | 11 | Jump left or walk through the middle three. |
+| `riptide_mangrove_roots` | 1 | 8 | Sneak at the sides or take an inner half step. |
+| `riptide_fish_market` | 1 | 7 | Walk through two left doors or sneak through two right doors. |
+| `riptide_weir_bridge` | 2 | 5.5 | Jump through two left blocks or sneak through one right block. |
+| `riptide_signal_box` | 2 | 4.5 | Step up and sneak far left or walk through the high middle door. |
+| `riptide_ballast_hold` | 2 | 5 | Sneak, walk or step up and sneak through adjacent holes. |
+| `riptide_oyster_beds` | 2 | 4 | Stand on either half-block sill. |
+| `riptide_sluice_wheel` | 2 | 3.5 | Sneak in the center or jump one space to its right. |
+| `riptide_gangway_lip` | 3 | 2 | Take the inner left half step with two blocks of headroom. |
+| `riptide_capstan_eye` | 3 | 2 | Jump a full sill through one opening on the far right. |
+| `riptide_cabin_hatch` | 3 | 1.5 | Take the center half step and sneak. |
+| `riptide_lee_scupper` | 3 | 1.5 | Hug the left side through the low drain. |
+| `riptide_lookout_slit` | 3 | 2.5 | Step up half a block through the narrow inner right window. |
+
+## Regression tests
+
+After a resource change, run `mvn -B -ntp -pl core/core-plugin -am test` from the repository root. Parsing and area tests cover static data. On Paper, try slabs, stairs, crouch openings, sills, mirrors and chained movements separately, then run the whole course.

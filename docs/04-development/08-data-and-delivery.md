@@ -1,151 +1,158 @@
-# 四方言数据库、积分 WAL 与交付准则
+# Data, scoring and delivery
 
-修改持久化、榜单或同步逻辑前，先确认四个问题：哪些数据会同时变化、谁拥有唯一写入权、玩家什么时候能看到结果，以及提交结果不明时如何安全恢复。单场状态机与释放顺序见 [比赛生命周期](07-match-lifecycle.md)，安装路径与包名规范见 [插件升级](../../README.md#插件升级)。
+Before changing persistence, identify the records that change together, the single writer, when readers see results and how to recover if a commit acknowledgment disappears. See the [match lifecycle](07-match-lifecycle.md) for release order and [plugin updates](../../README.md#plugin-updates) for artifact names and paths.
 
-## 四方言数据库与迁移
+## Database setup and migration
 
-Core 通过 `config.yml` 中的 `database.type` 选择数据库方言。网络数据库必须为 Core 分配独立的数据库和账号，不要与 cc-web 共用库。切换方言前应先完成数据迁移与核对，修改数据库连接配置后必须重启生效。
+Set `database.type` in `config.yml`. Give Core a database and account separate from cc-web. Before switching engines, migrate and compare the data. Restart after connection changes.
 
-| 方言 | 空库基线脚本 | 连接与验证要点 |
+| Engine | Empty database script | Requirements |
 | --- | --- | --- |
-| `MARIADB`、`MYSQL` | `schema.sql` | 分别在真实 MariaDB 和 MySQL 上验证建库、增量升级、事务提交与幂等写入 |
-| `POSTGRESQL` | `schema-postgresql.sql` | 基于 PostgreSQL 18，预先建好 `database.schema`（默认 `public`），用 `database.ssl-mode` 和 `database.ssl-root-cert` 配置加密连接 |
-| `SQLITE` | `schema-sqlite.sql` | 默认写入 `state/championships.db`，单连接配合 SQLite WAL 模式，适合单服和本地隔离测试 |
+| `MARIADB`, `MYSQL` | `schema.sql` | Test creation, upgrades, commits and repeated writes on each real engine. |
+| `POSTGRESQL` | `schema-postgresql.sql` | Create `database.schema` first (default `public`). Configure encrypted connections with `database.ssl-mode` and `database.ssl-root-cert`. |
+| `SQLITE` | `schema-sqlite.sql` | The default file is `state/championships.db`. One connection with write-ahead logging suits standalone servers and isolated tests. |
 
-三份空库基线放在 `core/core-runtime/src/main/resources/database/`。既有数据库的增量升级由 `DatabaseMigrationController` 按 `cc_schema_migrations` 顺序执行至 v25。三份基线、增量迁移和 [隔离数据库测试](02-testing.md#隔离数据库与-redis-集成测试) 必须始终同步。
+Keep the three scripts in `core/core-runtime/src/main/resources/database/`, the migrations and the [database tests](02-testing.md#database-and-redis-integration) in sync. `DatabaseMigrationController` upgrades existing databases in `cc_schema_migrations` order. Database migrations, `dont-edit-this.version` in YAML and published map revisions advance independently.
 
-核心数据域与近期迁移脚本的关键约束如下：
-
-| 迁移或数据域 | 表结构与约束 |
+| Domain or migration | Required behavior |
 | --- | --- |
-| 地图登记与禁言 | `cc_maps` 用 `mapId` 关联地图登记、日常写库和地图改名；`cc_public_chat_mutes` 持久化公共聊天禁言 |
-| v22 `team-entrant-kind` | `teams` 表增加 `entrantKind` 区分 `HUMAN` 与 `BOT`，历史行默认按 `HUMAN` 处理；不能靠队名或玩家名前缀猜账号类型 |
-| v23 `event-finale-outcome` | `cc_active_event` 增加可空列 `finaleJson`，由 `EventStateStore.recordFinale` 按准入时捕获的赛事 ID 持久化 `FinaleOutcome`（游戏、冠军队名、裁定方式、时间）；迟到结算不能覆盖新赛事，测试局和 DAILY 不写该字段 |
-| v24 `vote-pool-state` | 新建单行表 `cc_vote_pool`（固定 `id=1`），`restricted` 表示是否限定投票范围，`gamesJson` 存有序去重的计分游戏列表，`updatedAt` 记录更新时间 |
-| v25 `frostbite-showdown-name` | 将积分、日常战绩、地图登记和两处 `gamesJson` 中的旧名 `FrostbiteFrenzy` 统一为 `FrostbiteShowdown`；已发布地图清单和历史积分日志不做原地改写，读取时由 `GameTypeEnum.fromStored` 兼容 |
+| Maps and chat | `cc_maps.mapId` ties registration to free-play writes and map renames. `cc_public_chat_mutes` records public chat restrictions. |
+| `team-entrant-kind` | `teams.entrantKind` distinguishes `HUMAN` and `BOT`. Existing rows default to `HUMAN`. Never infer identity from player or team names. |
+| `event-finale-outcome` | `EventStateStore.recordFinale` writes `FinaleOutcome` to nullable `cc_active_event.finaleJson`. Use the event ID captured at admission to record the game, champion, decision method and time. Late results cannot overwrite a new event. Tests and DAILY leave this field untouched. |
+| `vote-pool-state` | The single `cc_vote_pool` row uses `id=1`. `restricted` limits eligibility, `gamesJson` stores distinct scoring games in order and `updatedAt` records the change. |
+| `frostbite-showdown-name` | Replace `FrostbiteFrenzy` with `FrostbiteShowdown` in scores, daily records, map registration and both `gamesJson` fields. Preserve published manifests and score journals. Read historical names with `GameTypeEnum.fromStored`. |
 
-### 迁移与升级验收
+For each engine, test an empty database and an upgrade from historical data. Make sure that old teams keep members and default to human, null finals load and decided results match the leaderboard after restart. An empty voting pool must inherit the active unarchived event. An explicit `all` must survive restart and refresh ballots on other Core nodes. Repeated startup must neither add duplicate columns nor count points twice.
 
-验证数据库升级时，要在四种方言上分别准备两套库：一套空库从头跑完基线与迁移，另一套保留历史结构数据的旧库做升级演练。
+In `RedisConsumerLoop`, separate control and blocking connections and their timeout budgets. Set read timeout to `max(10s, block + cmd)`. Use backoff with jitter and rate-limited warnings during disruption. Reset on recovery. Match redeliveries by original transaction ID and inbox sequence. Never clear the database or discard pending Redis entries to hide a backlog.
 
-重点核对以下行为：
+## Writers and visibility
 
-- 旧库升过 v22 后，历史队伍默认 `HUMAN` 且成员关联完整。
-- 升过 v23 后，空 `finaleJson` 兼容读取正常，已裁定的赛果在重启后与榜单一致。
-- 从 v23 升至 v24 时，空投票池能正确继承当前未归档赛事，显式放开为 `all` 重启后仍然生效，且同库其他 Core 节点的投票界面同步刷新。
-- 重复启动不会重复加列，也不会重复登记分数。
-
-数据库结构版本、YAML 配置的 `dont-edit-this.version` 和地图发布修订是三套彼此独立的版本体系，互不绑定。
-
-涉及跨服或缓存通知时，同步核对 `RedisConsumerLoop` 的连接隔离：控制命令和阻塞读使用独立连接和超时预算（读超时为 `max(10s, block + cmd)`），网络抖动时带抖动退避与限频告警，恢复后自动复位。重投消息一律比对原事务 ID 和 inbox 序号，绝不靠清空数据库或丢弃 Redis pending 来掩盖积压。
-
-## 写入边界与线程规范
-
-| 数据类别 | 唯一写入入口 | 对外可见时机 |
+| Data | Write path | When readers see it |
 | --- | --- | --- |
-| 普通正式赛积分 | `GameSettlement`、`ScoreJournal`、`RankDaoImpl` | 积分 WAL 完成 fsync 确认后即可公布局内结果，数据库提交与总榜刷新异步追平 |
-| 日常战绩（DAILY） | `DailySession`、`DailyStatsManager`、`DailyMatchWriter` | 单笔事务提交成功，且后台新只读快照构建完成后 |
-| 赛中独立计时纪录 | `DailyStatsManager.recordPlayerTime` 及对应 DAO | 独立纪录落库成功后，不能据此推断整场比赛已结算 |
-| 玩家身份 | `PlayerDaoImpl`、`PlayerIdentityRows` | 身份事务确认，并通过对应连接与会话校验后 |
-| 正式队伍 | `TeamManager`、`TeamDaoImpl` | 数据库持久化成功且原修改请求仍有效，再在主线程发布 |
-| 地图改名 | `MapRenameService`、`MapRecordRenameTransaction` | 提交前锁定源名与目标名，提交成功后开放新注册并刷新读模型 |
+| Regular event scores | `GameSettlement`, `ScoreJournal`, `RankDaoImpl` | Announce local results after the score log reaches disk. Database and overall rankings catch up asynchronously. |
+| DAILY records | `DailySession`, `DailyStatsManager`, `DailyMatchWriter` | After transaction commit and a complete replacement snapshot |
+| Independent times | `DailyStatsManager.recordPlayerTime` and its DAO | After that record commits. The match can still be unsettled. |
+| Player identity | `PlayerDaoImpl`, `PlayerIdentityRows` | After commit and connection and session validation |
+| Formal teams | `TeamManager`, `TeamDaoImpl` | On the main thread after commit, while the original request remains valid |
+| Map names | `MapRenameService`, `MapRecordRenameTransaction` | Lock both names before commit. Open new registration and refresh readers after commit. |
 
-所有 SQL、连接池、事务、schema 和 DAO 都集中在 Core 的 `database/` 包内。上层服务只通过领域入口传入不可变参数：调用方确认当前会话和业务资格，DAO 负责加锁、校验前置条件、控制事务边界、保证幂等并传播错误。命令、GUI、玩法监听器和 PAPI 扩展严禁直写 SQL，tick 线程和玩家实体线程严禁阻塞等待数据库返回。
+Keep SQL, pools, transactions, schema and data access objects (DAOs) inside Core’s `database/` package. Callers establish current session and eligibility and pass immutable parameters. DAOs lock records, test preconditions, control transactions, suppress duplicate effects and propagate errors. Commands, menus, listeners and PlaceholderAPI extensions cannot write SQL directly. Never wait for the database on a tick or player entity thread.
 
-`DatabaseManager.loadAsync()` 在启动阶段先建连接池并跑完迁移，全部成功后才开放依赖数据库的服务。初始化失败时记录根因并禁用插件，绝不让命令或监听器在半初始化状态下运行。后台写入走各服务专属的有序队列，只接收不可变值快照（不能把可变的玩家、队伍、场地或世界对象传到异步线程读），并用 `LifecycleTasks` 令牌核对加载代次，防止重载或停服后的旧任务覆写新缓存。读侧始终读取完整的不可变快照，不能先清空共享缓存再逐行回填。取消、同步抛错、调度拒绝、回滚失败和回调异常都必须明确反馈给调用方。
+`DatabaseManager.loadAsync()` initializes the pool and finishes migrations before dependent services start. On failure, log the root cause and disable the plugin. Keep partially initialized commands and listeners inactive.
 
-## 正式积分与撤销
+Use an ordered queue per service. Pass immutable snapshots only. Do not read mutable players, teams, arenas or worlds on background threads. Compare `LifecycleTasks` tokens before changing caches after a reload or shutdown. Publish complete snapshots in one step. Report cancellation, synchronous exceptions, rejected scheduling, rollback failures and callback errors to the caller.
 
-正式积分按五条硬契约流转，确保服务崩溃或数据库短时抖动时既不丢分也不重加：
+## Scoring and undo
 
-1. **赛前登记计分场次**：普通正式项目开局前先登记计分场次。`ownerSessionId` 区分当次赛程，`scoringRunId` 标识排名登记（未撤销、未重置的同一项目重开可复用登记），每笔积分另带全局唯一的事务 ID，写入与重放始终沿用原 ID。本地 `GameSettlement` 在 `player_points.round` 中写入固定值 `scc` 以兼容既有表结构，不要拿它当小轮号或去重键。
-2. **先写本地 WAL 再异步入库**：结算前先冻结本局名册和分数，`ScoreJournal.append` 经 `PendingPointTransactionStore` 把整批分数追加成 `state/pending-point-transactions.wal` 的一帧，并执行 `FileChannel.force(true)` 刷盘后才确认接收。后台按待写批次在同一个数据库事务内提交。如果首次 `stageAll` 失败但日志仍保留了冻结批次，原调用保持待确认，直到重试真正落盘才完成确认，绝不另建新批次或提前宣布完赛。重启恢复时会重读未确认批次并持续重试，直到数据库确认后再移出待写集合。
-3. **数据库暂不可用时的原则**：只要 WAL 已确认接收而数据库暂时失败，系统会保留原事务，每 1200 tick 重试落库并刷新排行榜。看到榜单暂未更新时，应核对日志、待写项和库里的事务 ID，**切勿手工补发积分**，否则数据库恢复重试后会造成双倍加分。`flush` 要求所有已验证的待写项都获得数据库确认。
-4. **整笔锁定撤销**：`/cc event undo --confirm` 锁定最近一条状态行、游戏和 `scoringRunId`。先在主线程停局并等释放完成，再在数据库事务内撤销同一登记下的全部轮次、副本以及本地 WAL 中尚未落盘的事务。数据库提交成功后再清理本地待写项，确保中途崩溃重放时已撤销的分数不会复活。
-5. **重置、换人与测试隔离**：重置赛程只删登记、保留原始分数记录；跨届导入在同一事务内使旧分失效并清理赛程；同届换人保留登记和积分。正式榜单与成绩归档只统计当前有效登记。测试成绩带测试标记和会话身份，绝不混入正式总榜。
+The score write-ahead log (WAL) preserves batches across crashes and temporary database failures. SQLite’s own WAL is separate.
 
-### 积分 WAL 文件与榜单同步
+1. Register a scoring run before a regular event game. `ownerSessionId` identifies this schedule session. `scoringRunId` identifies the ranking entry. A replay of the same game can reuse the entry until undo or reset. Assign a globally unique transaction ID to each award and reuse it for every retry. Local `GameSettlement` writes `scc` to `player_points.round` for compatibility. Never use it as a round number or deduplication key.
+2. Freeze roster and scores before settlement. `ScoreJournal.append` uses `PendingPointTransactionStore` to append the entire batch as one frame of `state/pending-point-transactions.wal`. Acknowledge it only after `FileChannel.force(true)`. If `stageAll` fails but the journal retains the frozen batch, keep the original call pending until a successful disk retry. Do not create another batch or announce completion early.
+3. Commit each pending batch in one background transaction. Replay unconfirmed batches on startup and remove them only after database acknowledgment. If the database fails after WAL acknowledgment, keep the original IDs and retry with a ranking refresh every 1200 ticks. For stale standings, compare logs, pending entries and database IDs. Never add points manually. Automatic retries can double the award. A successful `flush` requires database confirmation for every validated pending item.
+4. `/cc event undo --confirm` locks the latest status row, game and `scoringRunId`. Stop the game on the main thread and wait for release. In one transaction reverse all rounds, copies and pending local log transactions for that registration. Clear the local entries only after commit so a crash cannot revive the score.
+5. Schedule reset removes registrations but retains raw scores. Importing another event invalidates old scores and clears the schedule in one transaction. Substitutions within the same event retain scores and registrations. Rankings and archives count only current valid registrations. Mark test results with test and session identities and exclude them from formal totals.
 
-积分 WAL 与 SQLite 自带的 WAL 互不相关。`PendingPointTransactionStore` 的文件以魔数 `CCWAL001` 开头，每帧自带 CRC32C 校验，必须等 `FileChannel.force(true)` 完成后才确认写入。地图改名失败时只按捕获的事务 ID 补偿，详见 [地图重命名契约](05-world-templates-and-virtualization.md#地图重命名契约)。
+### Log recovery and rankings
 
-启动恢复时，如果文件尾部有截断的不完整帧，会自动裁剪并保留之前所有完整批次。如果文件头损坏或完整帧校验失败，则立即中止恢复并保留原文件供人工排查。待写集合清空或累计满 64 次确认时，通过刷盘后的临时文件原子替换完成压实。旧格式遗留的 `state/pending-point-transactions.yml` 在启动升级时自动导入，落盘确认后重命名为 `.yml.migrated`。
+Preserve the file signature defined by `PendingPointTransactionStore` and the CRC32C checksum on each frame. Startup trims an incomplete final frame and retains earlier complete batches. If the header or checksum of a complete frame fails, stop recovery and preserve the original for investigation. Compact through a flushed temporary file and atomic replacement when no entries remain or after 64 acknowledgments. Import legacy `state/pending-point-transactions.yml` on startup and rename it to `.yml.migrated` only after durable acknowledgment.
 
-排行榜在启动、积分提交、撤销、游戏顺序变更、名单导入和收到 Redis 通知时触发刷新；每 1200 tick 还会检查一次，存在待写项、脏标记或距上次成功刷新已满 1 分钟时重读总榜。活动赛事状态和公共禁言保存在 `cc_active_event` 与 `cc_public_chat_mutes`，修改后经 Redis 的 `EVENT` 和 `CHAT_MUTE` 通道通知同库其他 Core 节点刷新缓存。数据库就绪且对应表为空时，会自动一次性导入旧的 `state/active-event.yml` 或 `state/mutes.yml` 并追加 `.migrated` 后缀；表里已有记录时始终以数据库为准。
+Refresh rankings on startup, score commit, undo, game order changes, roster import and Redis notifications. Every 1200 ticks, reread if pending entries remain, the cache is dirty or at least one minute passed since the last successful refresh.
 
-`GAME` 模式的局内分、DAILY 模式的日常战绩以及三项决赛的裁判结果都不走普通正式积分通道。远程对局必须先核对原场次、代次、序号、冻结名册和结果摘要再按协议入账，见 [停赛与撤销](07-match-lifecycle.md#停赛与撤销) 和 [世界服架构](../01-getting-started/02-world-remote-architecture.md)。
+Changes to `cc_active_event` and `cc_public_chat_mutes` notify peers via Redis `EVENT` and `CHAT_MUTE`. Once the database is ready, import `state/active-event.yml` or `state/mutes.yml` only if the corresponding table is empty. Append `.migrated` after import. Existing database rows take precedence.
 
-### 远程世界游戏对账与交还
+Local `GAME` points, DAILY records and all three finals use separate result paths. For [map renames](05-world-templates-and-virtualization.md#map-renames), compensate only captured transaction IDs. For remote games, compare the original match, generation, sequence, frozen roster and result digest before crediting points.
 
-Bingo 与速通猎人共用 `remote_bingo_matches` 和 `remote_bingo_inbox` 保存跨服状态，按 Worker、槽位和场次恢复。`remote_bingo_matches` 用 `state` 和 `workerReleased` 分别表示“比赛是否结束”和“世界槽位是否已交还”，并记录 `lastEventSeq` 和交还凭据。
+### Remote reconciliation
 
-`RemoteWorldStore` 在同一个数据库事务内推进连续事件序号、inbox 和状态变更。如果事务已提交但丢失了响应，恢复时按已提交的事件身份继续完成确认，不会重复发奖。失去原运行对象的孤局只允许凭有效的末次交还凭据跨序号缺口对账，绝不续跑旧局。
+Bingo and MineHunt share `remote_bingo_matches` and `remote_bingo_inbox`. Recover by Worker, slot and match. In the match row, `state` records the game outcome and `workerReleased` records slot return separately. Keep `lastEventSeq` and the release receipt.
 
-远端的完成序号和事件序号各自严格连续。`RemoteBingoScoring` 始终按冻结名册和确定性交易 ID 提交已封存奖励，`SETTLING` 等待这一批积分 WAL 完成确认。生产验收时要同时核对未交还场次数、待写积分交易、Redis 积压和登录就绪状态，查询方法见 [只读核查](../05-validation/07-bingo-regression.md#只读核查)。
+`RemoteWorldStore` advances contiguous event sequences, inbox entries and state in one transaction. After a lost commit response, acknowledge the existing event identity without issuing another reward. If the run object is gone, reconcile a sequence gap only with a valid final release receipt. Never resume an orphaned match.
 
-## 跨主机赛事同步
+Completion and event sequences must each remain contiguous. `RemoteBingoScoring` commits sealed rewards with frozen rosters and deterministic transaction IDs. `SETTLING` waits for the batch’s WAL acknowledgment. Compare outstanding releases, pending points, Redis backlog and login readiness using [read-only inspection](../05-validation/07-bingo-regression.md#read-only-inspection). See [remote architecture](../01-getting-started/02-world-remote-architecture.md).
 
-`WebEventApiClient` 只与配置的 cc-web 主机通信，跨主机部署必须启用 HTTPS。它复用 `config.yml` 中的 `leaderboard-sync.base-url` 和 `leaderboard-sync.hmac-secret`（固定客户端身份为 `cc-core`）。这把 CORE 密钥同时用于测试租约请求和派生验票密钥，与 AUTH 和 BOT 两域严格隔离，见 [签名密钥](../03-operations/01-configuration-reference.md#签名密钥)。这组连接参数也供赛事管理命令使用，定时推送 DAILY 榜单由 `leaderboard-sync.enabled` 单独开关。Core 和 Web 各自维护独立数据库，不共享数据库连接或文件系统。
+## Event sync
 
-| 命令 | 执行内容与数据边界 |
+`WebEventApiClient` connects only to the configured cc-web host. Use HTTPS across hosts. Set `leaderboard-sync.base-url` and `leaderboard-sync.hmac-secret` in `config.yml`. The fixed client ID is `cc-core`. The CORE secret also supports test leases and ticket key derivation. Keep it separate from AUTH and BOT [signing keys](../03-operations/01-configuration-reference.md#signing-keys). Event commands use the connection independently of `leaderboard-sync.enabled`, which controls scheduled DAILY pushes. Core and Web use separate databases and filesystems.
+
+| Command | Behavior |
 | --- | --- |
-| `/cc event teams import <链接或令牌> --confirm` | 提取令牌，校验赛事与名册后提交。同届导入保留积分和轮次，跨届导入在同一事务内使旧分失效并清理赛程 |
-| `/cc event sync` | 仅在赛程空闲时经 HMAC 拉取当前未归档赛事的最新阵容，核对赛事 UUID 后更新队伍成员与替补 |
-| `/cc event export [冠军队伍]` | 生成 `state/exports/<slug>-results.json`。省略冠军时仅本地预览；指定冠军且凭据有效时签名上传并归档，上传失败则保留本地文件供幂等重试 |
+| `/cc event teams import <link-or-token> --confirm` | Extract the token and validate event and roster. Preserve rounds and scores within the same event. For another event, invalidate scores and clear the schedule together. |
+| `/cc event sync` | Only while idle, retrieve the active unarchived roster with HMAC, compare the event UUID and update members and substitutes. |
+| `/cc event export [champion]` | Write `state/exports/<slug>-results.json`. Omit the champion for a local preview. With a champion and valid credentials, sign, upload and archive. Retain failed uploads for safe retry. |
 
-完整赛事操作顺序见 [正式赛事建议流程](../03-reference/01-commands.md#正式赛事建议流程)。
+Both import and sync replace temporary administrator edits to the [voting pool](../02-games/05-presentation.md#voting-and-scoring) with the returned game list. Load `VotePoolStore` when the database becomes ready. Publish Redis `EVENT` on save or clear. Peers sharing the database reread the event and pool. Changes trigger `VoteManager.ballotInputsChanged()` on the main thread. Periodic reconciliation uses the same path. Reserve `state/vote-pool.yml` for lightweight tests without database initialization. See [run an event](../03-reference/01-commands.md#run-an-event).
 
-导入和同步都会按返回的游戏列表重置 [正式赛投票池](../02-games/05-presentation.md#投票与计分)，覆盖管理员之前的临时调整。数据库就绪时预加载 `VotePoolStore`，每次保存或清空后发布 Redis `EVENT` 通知，同库其他 Core 节点重读赛事和投票池并在变化时回主线程调用 `VoteManager.ballotInputsChanged()` 刷新投票界面，周期对账也走同一路径。本地文件 `state/vote-pool.yml` 只用于数据库未初始化的轻量测试环境。
+## Daily records
 
-## 日常战绩
+Local and remote [MineHunt](../02-games/04-daily-mode.md#minehunt) share a settlement snapshot for wins and four side statistics. Only `DRAGON_SLAIN` records the runner’s dragon time. The shortest time wins. Bingo records completions, lines, first claims and explicit rules winners. Credit remaining teammates after departures. All-zero scores have no winner. Never infer a winner from raw points in the statistics layer.
 
-- **速通猎人与 Bingo 战绩规则**：[速通猎人](../02-games/04-daily-mode.md#速通猎人日常局)无论本地还是远程执行都读同一份结算快照，累加总胜场与四项阵营统计，只有 `DRAGON_SLAIN` 才写入速通者的屠龙计时纪录（榜单取最短耗时）。Bingo 记录完成数、连线、首抢和显式规则胜者。即使部分队友中途离场，仍为留场者记账，全零分不设胜者，战绩层不能从原始积分自行推选胜者。
-- **一次性冻结进度**：`DailyMatchProgress` 随 `DailySession` 保存本场进度、里程碑和去重状态，开局、退出与结束按实际场次归属判定。`startSettlement()` 只允许成功一次，用来冻结待提交的玩家、统计和纪录。进入结算后迟到的进度更新不会再混入这场比赛。
-- **单事务聚合与去重**：`DailyStatsDaoImpl.saveMatch` 在同一个数据库事务内写入明细 `daily_match_results`、总榜 `daily_player_stats`、单图统计 `daily_map_player_stats`、跑路战士纪录 `daily_pkw_records` 以及速通猎人纪录 `daily_player_records`。聚合计数只对本次新插入的明细累加，任一玩家写入失败则整批回滚。明细唯一键是 `(matchId, uuid)`，重复投递不会重复累加，部分重放只补写新玩家。由于错误分流依赖这组唯一键，后续新增任何唯一约束时都要重新核对重复键判断，防止把字段超长或格式非法误判为幂等重放。
-- **失败重试与无 WAL 边界**：遇到瞬态错误、可恢复异常或 SQLState 以 `08` 开头的连接错误时，会换新连接重试一次；提交应答丢失但库里已有记录时从库中重读。**DAILY 模式没有与正式积分等价的持久 WAL。** 持续写入失败会打错误日志并可能导致该场战绩未能入库，排障时直接按 `matchId` 查明细表与聚合表，不要因为玩家已回大厅就以为战绩一定落盘。
-- **只读快照与榜单查询**：`DailyStatsManager` 在同一后台队列构建 `DailyStatsTables`、`DailyLeaderboards` 与不可变的 `DailyStatsSnapshot`，慢写期间继续提供上一份完整快照；某次更新失败后，下一次成功更新会自动触发全量重读。主线程菜单和 PAPI 绝不回库查询，地图改名后直接读取事务合并后的结果。网页和菜单按地图注册名精确查询，PAPI 缩写标识遇到重名冲突时宁可不返回也不给错榜。独立计时纪录的键包含地图版本、规则版本和类型，前三名排序统一复用 `DailyRecordEntry.podium`。新增指标时，同步核对总榜、单图、同分并列、空值、数值格式、网页展示和占位符。
+`DailyMatchProgress` belongs to `DailySession`. Track progress, milestones and duplicate suppression by actual match at start, exit and finish. `startSettlement()` succeeds once and freezes players, statistics and records. Ignore later progress.
 
-## 队伍与身份
+`DailyStatsDaoImpl.saveMatch` writes all five tables in one transaction.
 
-正式队伍维护按 UUID 索引的 `formalTeamByPlayer` 反向映射，增删成员、转队、身份替换和数据库对账都会同步更新这张索引。日常和测试用的临时队伍各有独立生命周期，绝不触碰正式名册。
+| Table | Contents |
+| --- | --- |
+| `daily_match_results` | Details unique by `(matchId, uuid)` |
+| `daily_player_stats` | Overall totals |
+| `daily_map_player_stats` | Per-map totals |
+| `daily_pkw_records` | Parkour Warrior records |
+| `daily_player_records` | MineHunt records |
 
-- **严格按 UUID 认人**：普通建档只接受当前身份模式确认的 UUID。如果目标用户名已经被其他 UUID 占用，必须走显式身份迁移流程，历史积分表里的同名记录不能证明账号归属。玩家改名或迁移时保留原有队伍关系和 `isSubstitute` 替补标记，见 [玩家身份、登录链路与 UUID 契约](04-player-uuid-contract.md)。
-- **异步落库与主线程发布**：`TeamManager.edit` 为单次队伍修改申请资源，`TeamEdit` 在所属生命周期内完成后台写库和主线程发布。创建、删除、全量替换、增删成员和转队都要妥善处理同步异常、异步失败、取消和插件卸载。数据库确认前不能提前删除内存缓存，旧请求也不能释放后来请求的保护锁。
-- **转队与受保护队伍延后**：转队前核对源队伍 ID、目标队伍对象和成员 UUID，直接更新原成员行。展示玩家队伍时清楚区分正式队伍、临时队伍和大厅身份。`TeamDaoImpl.readRoster` 通过一次左连接把全部队伍（含空队）与成员读成快照。`FormalRosterUpdate` 协调队伍和成员变更，**正在受正式赛保护的队伍，连同涉及该队的转队操作必须整组延后**，无关队伍可以继续刷新。绝不能前面跳过了受保护队伍，后面又在统一成员遍历里把新成员写进受保护队伍。
+Increment totals only for newly inserted details. Repeated delivery adds nothing and partial replay adds only missing players. Any failed player write rolls back the batch. When adding unique constraints, retest duplicate detection. Invalid formats and excess field lengths must remain errors.
 
-## 数据库与配置演进原则
+Retry once with a fresh connection for transient errors, recoverable exceptions and SQLState prefixes of `08`. After a lost acknowledgment, reread committed results. DAILY has no equivalent durable score journal. Persistent failures can leave a match unrecorded even after players return to the lobby. Inspect logs and compare detail and aggregate rows by `matchId`.
 
-1. **先定语义再改表**：新增或修改字段前，先明确它属于哪个实体、何时可为空、如何判重以及历史数据怎么回填，并排查对登录、改名、批量 UUID 迁移、地图改名、成绩归档、日志重放、撤销、删号、排行榜和缓存的影响。
-2. **三份基线与尾部追加迁移**：改动表结构时同步更新 `schema.sql`、`schema-postgresql.sql` 和 `schema-sqlite.sql`。已有安装的升级只在 `DatabaseMigrationController` 尾部追加连续唯一的新版本，严禁编辑或调换已发布迁移。迁移脚本要能承受中途中断后重试和并发初始化，并在四种方言上测试空库、旧库升级、重复启动和中途失败。
-3. **接入地图改名迁移**：只要新表保存了地图注册名，就必须接入 `MapRecordRenameMigration`。模板目录移动由 `MapTemplateStore.renameTemplate` 负责，会自动记录逆操作并检查目标冲突。数据库提交前可回退目录移动，提交后如果内存刷新失败则应重读数据库，不能反向改写已提交记录。
-4. **严格配置 schema 与空值语义**：每个配置键归属唯一 schema，见 [数据目录与配置管理](01-development.md#数据目录与配置管理)。加载时区分缺键、显式空值、类型错误和未知版本。新增文案全部放进默认资源并核对已有覆盖值，不要在 Java 里硬编码兜底文字来掩盖缺失资源。
-5. **安全淘汰旧格式**：删除旧格式前，先排查现网配置、默认模板、外部依赖、历史快照和读取入口。确需迁移时写清源版本、目标版本、增量转换、未知项拒绝策略和保留项。配置版本升级必须与对应 JAR 同批交付，不要靠降版本号、覆盖整份配置或留旧转发方法来敷衍失败。
+`DailyStatsManager` builds `DailyStatsTables`, `DailyLeaderboards` and immutable `DailyStatsSnapshot` on the same background queue. Serve the last complete snapshot during slow writes. The next successful update after failure triggers a full reread. Main-thread menus and PAPI never query storage. Use the merged transaction result after a map rename.
 
-## 合并前的评审清单
+Web and menus use exact registered map names. Return no PAPI result for ambiguous abbreviations. Independent time keys include map revision, rule revision and type. Use `DailyRecordEntry.podium` for the top three. Test new metrics across totals, individual maps, ties, missing values, numeric formats, web and placeholders.
 
-- [ ] 写清本次改动的玩家可见变化、受影响模块、操作入口、调用方、持久数据和保留的管理员自定义配置；删旧入口前全局排查反射、命令、事件、序列化、资源引用、文档和测试。
-- [ ] 每份可变状态都有唯一维护者，说得清有效期、触发者、最后一次写入和回收时机；跨线程传值全用不可变快照并核对请求代次。
-- [ ] 覆盖成功、拒绝、部分成功、超时、重复投递、迟到回调、断线重连、停赛后立即复用和插件卸载路径；测试失败场景时确认未参与的队伍、副本或新连接不受影响。
-- [ ] 涉及跨服共享逻辑时，已同步核对 Core 与 Worker 两端实现、默认资源、实际配置和协议测试；只发单端时说明另一端保持兼容的依据。
-- [ ] 按 [测试体系](02-testing.md) 跑通静态检查与受影响模块及依赖测试（跨模块重构或共享逻辑改动跑完整回归），记录验证命令、测试数量、跳过项、服务端版本和环境边界。
-- [ ] 文档已同步更新：运营手册写最终行为，开发契约写责任边界，验证文档写可复现输入与预期；一次性脚本、日志、截图和临时迁移工具不提交进仓库。
+## Teams and identity
 
-## 发布、验收和回退
+Keep the UUID index `formalTeamByPlayer` current through membership changes, transfers, identity replacement and reconciliation. Temporary DAILY and test teams have separate lifetimes and cannot edit formal rosters.
 
-### 交付前准备
+Only the current identity mode can confirm a UUID. If another UUID owns the name, use [explicit migration](04-player-uuid-contract.md). Historical names in scores cannot prove ownership. Preserve membership and `isSubstitute` on rename or migration.
 
-- 根据实际源码改动列出所有要重新打包的插件制品，从仓库根目录用 `-pl` 和 `-am` 构建，跨模块清理用 `mvn -B -ntp clean package`。共享模块会打进依赖它的插件，不能只编中间模块。逐项核对测试失败、错误和跳过项；纯文档改动只需跑文档静态检查。
-- 核对目标生产目录里现存的精确 JAR 文件名、配置版本、更新目录和尚未消费的其他待更新文件。涉及配置迁移时，先在临时目录用生产配置副本做一次加载演练，确认自定义值、显式空值和地图发布状态无损。开发记录和日志中不能出现真实凭据。
-- 只把受影响的同名制品投放进对应目录：Core 与 AuthBridge 放进 Paper 的 `plugins/update/`，World Worker 放进 Folia 的 `plugins/update/`，严禁直接覆写运行中的 JAR。AuthProxy 在 BungeeCord 的 `plugins/` 根目录按同名替换。保留其他无关待更新文件，不要在插件目录留备份 JAR。
+`TeamManager.edit` reserves resources for one request. `TeamEdit` writes in the background and publishes on the main thread within its lifetime. Handle synchronous exceptions, asynchronous failures, cancellation and unload for creation, deletion, full replacement, membership changes and transfers. Keep caches until commit. An old request cannot release a newer lock.
 
-### 生效与验收
+Before moving a member, compare source ID, target object and member UUID. Update the existing row. Distinguish formal, temporary and lobby identities in displays. `TeamDaoImpl.readRoster` snapshots all teams, including empty ones, with one left join. `FormalRosterUpdate` defers protected teams and every transfer involving them as a unit. Refresh unrelated teams independently. Later member passes must respect the same protection.
 
-1. 把“构建通过”“更新包已投放”“重启已生效”和“功能验收完成”四个状态分开记录，前一步不能替代后一步。现场要求暂停验收时，保持运行实例和在线会话原状。
-2. 更新前先关闭新玩家准入，排空进行中的赛程、积分写队列和跨服世界交还。**每次重启前，必须分别确认主服和世界服的 `list` 以及代理服的 `glist` 全为 0。** 只要任一节点有在线玩家或查询失败就立刻中止。确认无误后按 [三服滚动升级](../03-operations/01-deployment-and-migration.md#三服滚动升级) 依次处理代理服、世界服和主服中受影响的节点。
-3. 重启后逐项核对启动时间、更新目录已被消费、插件正常启用、数据库迁移、地图加载、语言展示、队伍信息、命令与占位符。代理节点额外检查 `proxy.log.0` 中的 AuthProxy 启用日志与监听状态；跨服改动额外核对路由、就绪、到场、回程和世界重置。
-4. 在批准范围内验证真实行为。完整三轮压测、异常中断、故障注入和破坏性数据库用例全部放在隔离环境，不要在生产服运行隔离数据库或测试世界命令。
+## Evolve storage and configuration
 
-### 失败与回退
+1. Define ownership, nullability, duplicate rules and historical backfill. Review login, renames, bulk UUID migration, map changes, archives, replay, undo, deletion, rankings and caches.
+2. Update all three schema scripts. Append a unique consecutive migration to `DatabaseMigrationController`. Never edit or reorder released steps. Test fresh and old databases, concurrent initialization, repeat startup, interruption and retry on all four engines.
+3. Register tables containing map names with `MapRecordRenameMigration`. `MapTemplateStore.renameTemplate` detects collisions and records reverse moves. Before commit, reverse directory moves if needed. After commit, recover failed cache updates by rereading storage.
+4. Give each key one [configuration schema](01-development.md#data-and-configuration). Distinguish missing keys, explicit nulls, wrong types and unknown formats. Add text to defaults and test existing overrides. Never hide missing resources with Java fallback strings.
+5. Before removing old formats, inspect deployments, templates, external clients, snapshots and readers. Document source and target formats, incremental conversion, rejected unknowns and preserved values. Deliver configuration migration with its JAR. Never lower the header, replace the entire configuration or retain forwarding methods to mask failures.
 
-- 启动失败时先确认实际加载的是哪一份制品和哪一版配置，完整保留**最早抛出的根因异常**、后续清理异常和受影响范围。配置校验失败往往会引发菜单、PAPI 等下游连锁报错，排查时先解第一个异常。
-- 尚未重启时，确认待更新文件归属本次发布后再替换为经验证的制品，不要动正在运行的包和其他待更新文件。已经重启且需要代码回退时，按已知稳定提交重新构建，走同一套更新流程。
-- 如果数据库、积分 WAL、世界目录或跨服持久消息已经写入了新格式数据，先停止相关写入，再评估新旧读写兼容性与恢复点。旧代码无法安全回读新数据时，优先向前修复，或按同一时间点备份整体恢复程序、配置与数据，绝不拿旧版计分逻辑混写新版登记。任何生产数据恢复或删除都必须在明确授权下执行。
+## Merge checklist
+
+- [ ] Describe player-visible changes, modules, entry points, callers, stored data and retained administrator overrides. Search reflection, commands, events, serialization, resources, docs and tests before removing entry points.
+- [ ] Identify each state owner, lifetime, triggers, final write and cleanup. Pass immutable snapshots across threads and compare request generations.
+- [ ] Test success, rejection, partial completion, timeout, duplicate delivery, late callbacks, reconnects, immediate reuse after stopping and unload. Protect unrelated teams, arenas and newer connections.
+- [ ] Compare Core and Worker code, defaults, live configuration and protocol tests for shared changes. Explain compatibility for one-sided delivery.
+- [ ] Run [tests](02-testing.md) and static checks for affected modules and dependencies. Run full regression for shared logic or cross-module refactoring. Record commands, counts, skips, server builds and environment limits.
+- [ ] Update operations, development and reproducible validation guides. Keep one-off scripts, logs, screenshots and temporary migration tools outside Git.
+
+## Deployment and rollback
+
+For documentation alone, run static documentation checks. For code, identify every dependent plugin that bundles a changed module. Build from the root with `-pl` and `-am`, or use `mvn -B -ntp clean package` for cross-module cleanup. Review failures, errors and skips.
+
+Compare exact installed filenames, configuration headers, update directories and pending updates. Rehearse migrations on temporary configuration copies. Preserve overrides, explicit nulls and map publication state. Keep credentials out of notes and logs.
+
+Stage only matching affected JARs. Core and AuthBridge go into Paper’s `plugins/update/` and Worker into Folia’s `plugins/update/`. Never overwrite running backend JARs. Replace AuthProxy by exact name under BungeeCord’s `plugins/`. Leave unrelated updates intact and keep backup JARs out of plugin directories.
+
+### Activate and test
+
+1. Record build, staging, activation and functional acceptance separately. If acceptance pauses, preserve running instances and player sessions.
+2. Suspend admission. Drain schedules, score queues and world returns. Before every restart, require explicit zero counts from `list` on Core and Worker and `glist` on the proxy. Stop on any failed query or online player. Follow the [rolling upgrade](../03-operations/01-deployment-and-migration.md#rolling-upgrade) in proxy, Worker, Core order for affected servers.
+3. Inspect startup time, consumed updates, enabled plugins, migrations, maps, language, teams, commands and placeholders. On the proxy, inspect AuthProxy startup and listener state in `proxy.log.0`. For remote changes, test routing, readiness, arrivals, returns and world reset.
+4. Stay within approved production tests. Reserve full three-round load tests, forced interruption, fault injection, destructive database cases and test world commands for isolation.
+
+### Recover from failure
+
+Identify the actual loaded JAR and configuration. Preserve the first root exception, later cleanup errors and affected scope. Resolve initial configuration failures before downstream menu or PAPI errors.
+
+Before restart, replace only pending files confirmed to belong to this delivery. After restart, rebuild a known stable commit and use the same delivery process.
+
+If database, score log, world or persistent messages changed format, stop related writers first. Assess compatibility and recovery points. If older code cannot read new data safely, fix forward or restore code, configuration and data from one consistent backup. Never mix scoring formats. Production data restoration and deletion require explicit authorization.

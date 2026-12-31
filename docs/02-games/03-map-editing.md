@@ -1,241 +1,210 @@
-# 地图编辑与发布（Map Studio）
+# Map Studio
 
-持有 `cc.admin` 权限的管理员在大厅输入 `/cc map`，可以打开地图工作室总览界面。界面列出全部 21 个使用本地模板的游戏，并显示每个游戏的启用状态、已发布地图数和草稿数。同一张地图可以同时拥有正在服役的发布版和编辑中的草稿。点击游戏进入地图列表，左键打开编辑。浏览未启用的游戏不会改动全局开关，进入编辑时插件会按需加载对应管理器。
+In the lobby, use `/cc map` with `cc.admin`. The overview lists the 21 local template games, their enabled state and counts of drafts and published maps. Select a game and left-click a map to edit. Browsing a disabled game leaves it disabled. Editing loads its manager on demand.
 
-工作室的通用提示在 `config/message.yml` 的 `studio` 段（采点画笔提示在 `studio.template.brush` 与 `<prefix:studio>`，各游戏专用提示在 `studio.games.<PascalCase>`，图标与配色取 `catalog.games.<PascalCase>`），专用界面与步骤布局在 `config/gui.yml` 的 `map-editor.games.<PascalCase>` 和 `map-editor.menus.step-list.games.<PascalCase>`。
+Every edit locks one map and runs in an isolated sandbox. Matches can still use its published revision. Keep `templates/<game>/<map>/revisions/rev_<N>/` read-only, including `map.yml`, `.mca` regions and `.schem` snapshots. Never write through a hard link. Back up the data directory and database during an idle period before major edits.
 
-## 不可变发布原则
+## Publish your first map
 
-每张正在编辑的地图都会加编辑锁，所有修改都在独立的临时沙盒世界中进行。已发布的修订目录 `templates/<game>/<map>/revisions/rev_<N>/`（内含 `map.yml`、区域文件 `.mca` 和同版建筑快照 `.schem`）全部只读，严禁手工改写、覆盖或用硬链接写回发布目录。
+Leave matches, spectator mode and free-play queues first. Make sure that no official schedule reserves the map.
 
-| 想做的事 | 推荐入口 | 提交前核对要点 |
-| --- | --- | --- |
-| 修改已有地图 | `/cc map edit <游戏> <地图>` | 核对草稿基准修订、边界与点位 |
-| 基于已有图做变体 | `/cc map create <游戏> <新图> --clone <源地图>` | 确认新名称未被占用，明确来源是草稿还是发布版 |
-| 安装仓库里的地图 | 控制台 [Agent 改图](#agent-改图) | 先核对输入目录和人工草稿 |
-| 升级 Paper 世界格式 | `/cc map upgrade-world --all --dry-run` | 核对 DataVersion、布局、当前占用与磁盘剩余空间 |
+1. Run `/cc map create laserbox practice`. Core creates a draft and teleports you into its sandbox. You need no existing world.
+2. Build source arena zero beside the platform. Select the whole structure with the WorldEdit axe. Sneak and press F. Under spatial tools, record bounds, both teams' spawns, spectator positions and supplies.
+3. On the replication page, set the total copy count and sync all copies. Maintain only arena zero from now on.
+4. Run `/cc map save`. Wait for success. Open validation, fix each error and inspect boundaries and views.
+5. Run `/cc map publish` to publish and exit or add `--stay` to keep editing. [Start a match](02-game-start.md) to test spawning, spectators, reset and lobby return. Test official scoring in [isolation](../05-validation/06-lifecycle-regression.md).
 
-发布前，系统会自动同步副本、校验配置，并确认改动的区块和 `world/entities/*.mca` 已经写入磁盘。使用 `/cc map publish --stay` 发布并继续留场时，不要只凭当前画面判定落盘成功，验收时应另行从磁盘挂载独立副本核对地形、机制实体和乘客层级。完整切版与持久化原理见 [编辑沙盒与发布](../04-development/05-world-templates-and-virtualization.md#编辑沙盒与发布)。
+Publishing syncs copies, validates configuration and confirms that modified chunks and `world/entities/*.mca` reach disk. Even after `--stay`, mount an independent copy from disk to inspect terrain, mechanism entities and passenger trees. See [editing and publication](../04-development/05-world-templates-and-virtualization.md#editing-and-publication).
 
-## 新建地图到首次发布
+## Open or create
 
-进入编辑前，请先退出当前比赛、观战和日常排队，并确认目标地图没有被正式赛程预留。以新建一张激光方盒地图为例，完整流程如下：
+Use the [command column](01-games.md) for `<game>`. Map names allow up to 32 characters. Reject leading underscores or dots, trailing dots, consecutive dots, path separators and control characters. Prefer lowercase names without spaces.
 
-1. 执行 `/cc map create laserbox practice`。插件会自动建立独立草稿并将你传送到临时沙盒世界，无需提前准备或绑定世界。
-2. 在起始平台旁搭好 0 号主场地，用 WorldEdit 木斧框选完整建筑。按 **潜行 + F** 打开检查器，在“空间与点位”中录入主场地边界，并采集双方出生点、观战点和补给点。
-3. 切到“副本与场地拓扑”，设置需要的副本总数并点击“一键同步副本”。后续改图只需维护 0 号主场地，其余副本靠同步重建。
-4. 执行 `/cc map save` 保存草稿，看到保存成功提示后再继续。切到“空间透视、校验与版本”，逐项处理报错并复核边界和视角。
-5. 执行 `/cc map publish` 发布新修订并退出（想继续留场修改则用 `/cc map publish --stay`）。发布后按 [比赛启动指南](02-game-start.md) 试跑一局，确认出生、观战、场地重置和回大厅正常；正式计分另按 [隔离回归](../05-validation/06-lifecycle-regression.md) 验证。
-
-## 创建、打开与克隆
-
-`/cc map edit <游戏>` 打开该游戏的地图列表，`/cc map edit <游戏> <地图>` 直接进入指定地图；已经在编辑中时再次输入 `/cc map` 会重新打开检查器。游戏参数填 [游戏指南](01-games.md) 第二列的命令标识。地图名最长 32 个字符，不能以 `_` 或 `.` 开头，不能以 `.` 结尾，不能包含连续点、路径分隔符或控制字符，建议使用不含空格的小写英文名。
-
-| 创建方式 | 初始内容与行为 |
+| Command | Result |
 | --- | --- |
-| `/cc map create <游戏> <地图>` | 空白地图首次打开时，在原点 Y=64 生成 5×1×5 起始平台（中心海晶灯、四周平滑石，末地环境为末地石砖），编辑者出生在平台上方 |
-| `/cc map create <游戏> <地图> --clone <源地图>` | 在同一游戏内优先复制源地图已保存草稿的配置、世界与资产，没有草稿世界时回退到当前发布版。新图从版本 0 起步，不影响源图历史 |
-| `/cc map create <游戏> <地图> --from-world <世界目录>` | 仅用于新建地图，从服务端内未加载的独立世界目录复制地形，进入后需核对点位和副本布局 |
+| `/cc map edit <game>` | List maps. Add `<map>` to enter directly. During editing, `/cc map` reopens the inspector. |
+| `/cc map create <game> <map>` | Spawn above a 5 × 1 × 5 platform at the origin, Y=64. A sea lantern sits amid smooth stone or End stone bricks. |
+| `/cc map create <game> <map> --clone <source>` | Copy the same game's saved draft world, configuration and assets. Without a draft world, use the published revision. Start a separate history. |
+| `/cc map create <game> <map> --from-world <directory>` | Copy an unloaded, independent server world into a new map. Inspect points and layout afterward. |
 
-`--clone` 和 `--from-world` 互斥，只适用于 21 个本地模板游戏。玩家执行创建后会自动进入沙盒，控制台创建后由玩家用 `/cc map edit` 进入。替换已有地图地形的方法见 [导入、回滚和改名](#导入回滚和改名)。
+Use only one creation flag. Players enter automatically. After console creation, enter with `/cc map edit`. Studio resumes the draft first. Otherwise it copies the current revision to `edit_<game>_<map>` with autosave off and isolated configuration and assets in `state/.edit-*`. Unpublished drafts cannot host matches.
 
-打开已有地图时，工作室优先恢复本地草稿；没有草稿时才从当前发布版复制临时工作世界 `edit_<游戏>_<地图>`（关闭自动保存，配置与资产隔离在 `state/.edit-*`）。编辑草稿期间，已发布的修订照常参与开赛；从未发布过的草稿不能开赛。
+## Collaborative building
 
-## 一人管理，多人建造
+The initiator owns the lock, inspector, point configuration and revisions. Saving or discarding affects everyone's work. Other idle administrators with `cc.admin` can teleport with `/tp <initiator>` and choose to join editing. Choosing a visit or closing the prompt gives read-only access. Both roles keep their inventory, mode and existing permission limits. Saving, course generation and BuildMart blueprint work pause collaborative writes.
 
-发起人用 `/cc map edit <游戏> <地图>` 打开沙盒，独占地图锁、检查器、点位配置和版本管理。多人共用同一份草稿，由发起人执行 `/cc map save` 保存所有人的改动。放弃草稿也会丢弃所有人的未发布修改。
+Use `/cc map` to change roles. Visitors and builders can leave with `/cc map exit` without saving or closing the session. Reconfirm after a world change or disconnect. If the initiator leaves, disconnects, discards or publishes, everyone else returns to the lobby. Only the initiator stays with `--stay`. Others must rejoin.
 
-其他持有 `cc.admin` 的空闲管理员可以用已有的传送命令（如 `/tp <发起人>`）进入沙盒。到达后选择 **加入编辑** 即可协作建造。选 **仅参观** 或直接关闭首次弹窗时，只能参观。两种身份都保留自己的背包和游戏模式，建造仍受当前模式和原有权限限制。保存、赛道生成或匹配赛建蓝图施工期间暂停协作写入。
+## Inspector controls
 
-- 在沙盒内用 `/cc map` 重新选择身份，切换到仅参观后不能继续建造。
-- 访客和协作者用 `/cc map exit` 返回大厅，不会保存或结束整场编辑。跨世界、断线后再次进入需要重新确认。
-- 发起人退出、断线、丢弃或发布时，其他人返回大厅。`--stay` 只让发起人继续编辑，协作者需要重新传送加入。
+Core saves the initiator's state, teleports them, then applies Creative mode and tools. The sandbox axe in slot 1 and compass in slot 9 can move, drop or be replaced. All nine slots remain usable.
 
-## 工作台快捷操作与连续采点
-
-发起人进入沙盒前，系统先保存其原状态，传送完成后再切为创造模式并放入工具。**工作室不锁定快捷栏槽位**，第 1 格的沙盒木斧和第 9 格的指南针都可以自由移动、丢弃或替换，建造时可以放心使用全部 9 格。
-
-| 操作 | 效果 |
+| Action | Effect |
 | --- | --- |
-| 潜行 + F | 随时打开四页检查器；正在连续采点时则结束采点并返回列表 |
-| 主手右键指南针 / 潜行右键指南针 | 打开检查器 / 保存草稿并继续留场 |
-| `/cc map tool` | 在背包空位补回缺少的指南针和沙盒木斧（背包满时先腾空位） |
-| 在点位列表中启用画笔 | 暂借当前手持槽位并暂存原物品：右键新增点位、左键撤销末点，动作栏实时显示当前点数，按 Q 或潜行 + F 结束采点并归还原物品 |
+| Sneak + F | Open the four-page inspector or end point collection and return to the list. |
+| Right-click a main-hand compass | Open the inspector. Sneak while clicking to save and stay. |
+| `/cc map tool` | Restore missing tools to empty inventory slots. Make room first. |
+| Enable the brush in a point list | Borrow the held slot. Right-click adds a point and left-click undoes the last. The action bar shows the count. Press Q or sneak + F to finish and restore the item. |
 
-## 四页检查器
+The top bar switches pages and shows game, map, revision, completeness and sync state. The bottom bar saves, discards, publishes with or without exit, or exits. Esc closes only the window.
 
-检查器顶栏用于切换四个功能页，顶部状态卡实时显示游戏、地图名、修订号、配置完成度和副本同步状态；底栏提供保存、放弃、发布留场、发布退出和退出按钮。直接按 Esc 关闭窗口不会退出编辑会话。
+### Positions and regions
 
-### 空间与点位
+Left-click to capture position and orientation, read a WorldEdit selection or open a list. Right-click a point to teleport or a region to restore the selection. Without a selection, Studio tries the region center and a particle outline. Shift-right-click clears the introduction point and restores the spectator fallback. Review list order before syncing. SulfurSoccer's team color block lists are optional. Stand on a target to record the block beneath you.
 
-- 左键录入当前位置与朝向、读取 WorldEdit 选区或进入点位列表；右键已录点位可直接传送复核，右键区域可恢复 WorldEdit 选区（没有 WorldEdit 选区时尝试传送到区域中心并用粒子描边）。
-- 介绍参观点支持 Shift + 右键清空，留空时回退到观战出生点；点位列表请先确认顺序再同步副本。
-- 硫方足球的左右队换色方块列表允许留空；采点时直接站在目标方块上，工作室会记录脚下方块的整数坐标。
-- 所有本地模板都使用源世界坐标。复制场地以 0 号主场地为准。带朝向的点位写 `{x, y, z, yaw, pitch}`（位置最多 4 位小数，角度最多 2 位小数），方块和区域端点写 `{x, y, z}`，严禁带入世界名或网格偏移。匹配赛建的材料清单同样不带世界名。
+Use source coordinates relative to arena zero without world names or grid offsets. This includes BuildMart material manifests. Store positions as `{x, y, z, yaw, pitch}` with at most four decimal places for coordinates and two for angles. Blocks and corners use `{x, y, z}`.
 
-### 副本与场地拓扑
+### Replication
 
-单场地游戏不用配置复制。支持多副本的游戏应先在“空间与点位”确认 0 号主场地源区，再到本页设置复制模式和数量：
+Single arenas need no replication. For multiple copies, define the source region first.
 
-| 模式 | 适用场景与行为 |
+| Mode | Behavior |
 | --- | --- |
-| `PREBUILT`（预置） | 保留所有手建场地，数量固定，逐场核对边界、间距和各自出生点 |
-| `GENERATED`（生成） | 以 0 号主场地为源，保留原建筑，按布局清理旧副本并重建其余场地；首次同步未录源区时会读取当前 WorldEdit 选区 |
+| `PREBUILT` | Keep a fixed number of handmade arenas. Inspect each boundary, gap and spawn. |
+| `GENERATED` | Keep arena zero, clear old copies and rebuild the rest. The first sync can read a missing source from the current WorldEdit selection. |
 
-目前只有霜冻决斗、激光乱斗和烫手鳕鱼支持在两种模式间切换，且要在 15 秒内二次点击确认。切回生成模式前务必核对覆盖范围，避免清掉手建建筑。霜冻决斗和激光乱斗固定为 4 个场地。
+Only FrostbiteShowdown, LaserShowdown and HotyCodyDusky allow switching. Confirm with a second click within 15 seconds. Inspect the overwrite area before selecting generated mode. It can erase handmade structures. FrostbiteShowdown and LaserShowdown always use four arenas.
 
-修改源区选框、调整副本数，或在源区内放置、破坏方块后，状态卡会提示“待同步”。点击“一键同步副本”即可重建并预览布局；生成模式下如果存在源区且处于待同步状态，发布前也会先自动同步再校验。如果用了外部命令或插件批量改方块，建议手动点一次同步，避免漏掉未触发事件的改动。
+Source selection, count and source block edits mark copies pending. Sync to rebuild and preview. Publication syncs pending generated copies with a source before validation. After bulk external edits, sync manually because edits can bypass events.
 
-### 地图参数覆盖
+### Map overrides
 
-`timer` 单位为秒，留空时继承 `config/games.yml` 中对应游戏的默认值。左键加 15 秒、右键减 15 秒（最低 10 秒），Shift + 左键输入精确秒数，Shift + 右键清除覆盖恢复默认，改动只作用于当前地图。
+An empty `timer` inherits seconds from `config/games.yml`. Left-click adds 15 seconds and right-click removes 15 down to 10. Shift-left-click enters an exact value. Shift-right-click clears it. Left and right cycle enumerations. Changes apply to this map alone.
 
-枚举项用左右键切换。各游戏也在此页调整专属参数，例如王牌竞速圈数与坠落高度、TGTTOS 倒计时消块、空岛边界和缩圈表（Shift + 右键删除单条缩圈行）、躲避箭缩圈、硫方足球目标进球数、匹配赛建传送门冷却、合成盛宴客流与外卖参数、TNT 飞跃淘汰高度、烫手鳕鱼道具以及冰霜猎手容量等。
+Other controls cover AceRace laps and fall height, TGTTOS countdown blocks, island borders, Dodgebolt shrinking, SulfurSoccer goals, BuildMart portal cooldowns, CraftingFeast arrivals and deliveries, TNTRun elimination height, HotyCodyDusky items and FrostHunter capacity.
 
-### 空间透视、校验与版本
+For both island games, enter `shrink-time` rows in descending remaining seconds as `"start:end:target-radius:target-upper-height"`. The lower bound contracts in proportion to the upper bound's remaining distance from center height. Borders hold between intervals. Shift-right-click removes one row.
 
-沙盒默认开启空间透视，可在底栏随时开关。开启时，系统每 15 tick 只向编辑者发送一帧粒子（按 96 格裁剪、每帧最多 320 个粒子，不改任何方块）：绿色框出主场地，紫色表示其他区域，青色标示观战点，金色标示介绍点或单点，橙色标示列表点。距离太远看不见时，靠近或右键传送过去检查即可。
+### Inspect, validate and publish
 
-点击校验项可立即重检，点击具体报错会直接跳到对应页面或列表。本页同时显示当前修订、上一修订、消耗模式和草稿状态；有上一修订时，15 秒内连续点击两次可执行一键回滚（工作室会先保存草稿并退出，再切换版本）。
+The bottom bar toggles the default spatial overlay. Every 15 ticks the editor alone receives up to 320 particles within 96 blocks without changing terrain. Green marks the source, purple other regions, cyan spectator points, gold introductions or single points and orange list entries. Move closer or teleport to inspect.
 
-## 保存、发布与退出
+Click validation to rerun it or an error to open its page or list. Review current and previous revisions, consumption mode and draft status. If a previous revision exists, click twice within 15 seconds to save, exit and roll back.
 
-| 命令 | 对模板与会话的影响 |
+| Command | Effect |
 | --- | --- |
-| `/cc map save` | 保存世界、配置和资产到草稿并继续留场（同义命令 `/cc map draft save`） |
-| `/cc map publish` | 必要时先同步副本，校验通过后生成不可变新修订、清理已发布草稿并退出会话 |
-| `/cc map publish --stay` | 执行相同的发布流程，但继续留在沙盒编辑；之后再保存会基于新修订创建草稿 |
-| `/cc map exit` | 保存草稿，恢复玩家原位置、物品栏和游戏模式，释放沙盒与编辑锁（断线或停服也会尝试收尾） |
-| `/cc map discard` | 退出并丢弃当前修改，**同时删除本地已保存草稿**；从未发布过的地图还会移除登记（界面操作需二次确认，命令直接生效） |
+| `/cc map save` or `/cc map draft save` | Save the world, configuration and assets and keep editing. If blocks changed during saving, wait for success and save again as needed. |
+| `/cc map publish` | Sync, validate, publish a read-only revision, clear the published draft and exit. Idle copies switch now. Active matches keep their revision until release. |
+| `/cc map publish --stay` | Publish and stay. The next save bases a draft on the new revision. |
+| `/cc map exit` | Save, restore location, inventory and mode, then release the sandbox and lock. Disconnect and shutdown also attempt cleanup. |
+| `/cc map discard` | Delete unsaved changes and the saved local draft. Never-published maps also lose registration. The menu asks twice. The command takes effect immediately. |
 
-保存过程中如果继续改了方块，请以保存完成提示为准，必要时再存一次。发布后空闲副本立刻启用新修订，已经在进行的对局沿用原修订直到结束释放。批量维护命令见 [Map Studio 命令参考](../03-reference/01-commands.md#map-studio)。
+See [Studio commands](../03-reference/01-commands.md#map-studio) for bulk maintenance.
 
-## Bingo 预设
+## Bingo presets
 
-宾果飞速和速通猎人使用动态生成的三维度世界，两项游戏都不进入地图工作室建图或发布。
+Bingo and MineHunt generate all three dimensions outside Studio. Register Bingo names under `games.Bingo.presets` in `config/games.yml` and list event selections in `games.Bingo.formal-maps`. Presets own time limits, spawn spread and permanent effects. All presets share dimension borders and pregeneration radii. See [world game tuning](../03-operations/01-configuration-reference.md#world-game-tuning).
 
-宾果飞速在 `config/games.yml` 的 `games.Bingo.presets` 下按预设名登记，再把需要的预设名写进 `games.Bingo.formal-maps` 供正式赛轮次选用。时限、出生分散和常驻药水效果归各自预设，三维度边界与预生成半径由所有预设共享，详见 [世界游戏执行与调参](../03-operations/01-configuration-reference.md#世界游戏执行与调参)。
+## Import, rollback and rename
 
-## 导入、回滚和改名
+- When no one edits the target, run `/cc map import <game> <map> <directory>` or Shift-left-click the list entry. Use an independent server directory with chunks, unloaded, unmounted and outside reserved worlds. Import creates a registration or replaces draft terrain while preserving configuration and assets. Inspect points before publishing.
+- With editing closed, run `/cc map rollback <game> <map>` or Shift-right-click in the list. The previous revision must pass admission. The RiptideRush lesson needs valid configuration even if disabled. Success switches world, configuration and assets together. Failure changes nothing. Either result preserves the separate draft.
+- Close all edits and free all copies and reservations. Wait for official play in this game to finish. Run `/cc map rename <game> <old> <new>` to migrate registration, templates, assets and database history [in one transaction](../04-development/05-world-templates-and-virtualization.md#map-renames).
+- To remove only a draft, use `/cc map discard`. Right-clicking the same map twice within 30 seconds permanently deletes the registration, every published revision and the draft.
 
-- **导入地形**：执行 `/cc map import <游戏> <地图> <世界目录>`（或在地图列表 Shift + 左键输入目录名），要求目标地图无人编辑。既可新建登记，也可**替换已有草稿的地形**（保留原配置与资产）。源目录必须是服务端内含区块、未加载、未挂载且非内置保留的独立世界目录；导入后请用 `/cc map edit` 核对点位再发布。
-- **版本回滚** 普通地图的上一修订通过开赛检查后才能回滚。激流勇进教学地图只需配置有效，停用的修订也能回滚。无人编辑时执行 `/cc map rollback <游戏> <地图>`，或在地图列表中按 Shift + 右键。插件会再次检查目标修订。检查通过后，世界、配置和资产一起切换。检查失败则保持原状。两种情况都保留独立草稿。
-- **地图改名**：执行 `/cc map rename <游戏> <旧名> <新名>`，在事务内同步迁移登记、模板目录、资产和数据库历史记录。执行前要确认无人编辑、所有副本空闲、无赛程预留且该游戏没有进行中的正式赛。
-- **永久删除**：在地图列表 30 秒内右键同一项两次，会永久删除地图登记、全部发布修订和草稿。只想放弃本次草稿请用 `/cc map discard`，不要误删地图。
+## Copy layouts
 
-## 各类游戏的副本布局要点
+BattleBox, LaserBox, LaserShowdown, FrostbiteShowdown, ParkourTag, HotyCodyDusky, TNTRun, BuildMart, CraftingFeast and IAmNotARobot each save snapshots and layout per map.
 
-支持场地复制的游戏包括斗战方框、激光方盒、激光乱斗、霜冻决斗、跑酷追击、烫手鳕鱼、TNT 飞跃、匹配赛建、合成盛宴和人机验证，每张图独立保存快照与布局：
+| Game | Source and spacing |
+| --- | --- |
+| LaserBox | Include arena zero in the total. Copy along X by source width plus 128 blocks, rounded up to a chunk boundary. Maintain source spawns, spectator point, supplies and bounds. Allow half as many copies as teams per concurrent round. The optional shared `lesson` stays fixed. |
+| FrostbiteShowdown and LaserShowdown | Generate a 2 × 2 grid. Add 128 to each X/Z dimension and align to chunks. Translate spawns and frost supplies. Inspect each prebuilt laser spawn. |
+| ParkourTag | Provide A and B waiting points and mirrored tracks. On `right-area`, A chases B. Reverse on `left-area`. Each needs bounds, a chaser spawn and runner spawns. |
+| TNTRun | The source defines paste origin, footprint and top height. Falling below `elimination-y` eliminates immediately. Negative and decimal heights work. |
+| BuildMart | Keep the shared resource hall. Base zero supplies copies only. Assignable bases and command numbers start at 1. Set portal destinations in hall and base. |
 
-- **激光方盒**：总数包含 0 号主场地，沿 X 轴按“主场地宽度 + 128 格并向上对齐区块”复制。只需维护 0 号主场的出生点、观战点、补给点和边界。正式赛同轮至少需要队数一半的副本。可选的 `lesson` 教学区由所有场地共用，教学区坐标不随副本平移。
-- **霜冻决斗与激光乱斗**：生成模式按 2×2 矩阵排布（X/Z 间距为对应尺寸 + 128 格并对齐区块），出生点及霜冻补给点随 0 号主场地自动平移；激光乱斗预置模式需逐场核对出生点。
-- **跑酷追击**：每个副本包含两条镜像赛道和 A、B 两个准备点。赛道 1（`right-area`）为 A 队追击、B 队逃脱，赛道 2（`left-area`）对调；两条赛道分别配置边界、追击者出生点和逃脱者出生点组。
-- **TNT 飞跃**：源选区决定粘贴原点、水平范围和顶层高度，配置时务必核对淘汰高度 `elimination-y`（支持负数与小数），低于该高度立刻淘汰。
-- **匹配赛建**：保留手建公共资源大厅，0 号基地仅作复制模板，可分配基地从 1 号开始计数；大厅与基地各设一个传送门落点，开赛命令编号从 1 起算。
+## Agent workflow
 
-## Agent 改图
+Keep maps in the separate map repository. Record source arena coordinates and settings in each `map.yml`. Never edit server `templates/` directly.
 
-地图保存在独立的地图仓库中。设置和坐标写在各图的 `map.yml` 中，坐标取自 0 号主场地。不要手动修改服务器 `templates/` 下的文件。
-
-每次安装都要将完整的 `world/` 和 `map.yml` 放入 Core 插件的 `state/incoming/<目录>/`。有素材时一并提供 `assets/`，省略表示本版没有素材。目录名只允许英文字母、数字、下划线和连字符，不能以连字符开头。目录及其内容不能使用符号链接。安装不会改动输入目录。
-
-等所有玩家离线，确认工作室没有会话或任务，目标地图没有比赛或赛程预留。在有 `cc.admin` 权限的本服控制台执行以下命令。
+1. Under Core data, stage a complete `world/` and `map.yml` in `state/incoming/<directory>/`. Include `assets/` if present. Omission means no assets. Use ASCII letters, digits, underscores and hyphens without a leading hyphen. Exclude symlinks throughout. Installation leaves input unchanged.
+2. Wait for everyone to log off. Make sure that Studio has no sessions or jobs and that no match or reservation holds the map.
+3. On Core's local console with `cc.admin`, run the install command.
 
 ```text
-cc admin map-install <游戏> <地图> <目录> [--publish] [--replace-draft]
+cc admin map-install <game> <map> <directory> [--publish] [--replace-draft]
 ```
 
-默认保存草稿。加 `--publish` 会直接发布，工作室下次打开新修订。系统地图没有编辑器，必须同时发布，示例见 [激流勇进教学地图](08-riptide-introduction.md#安装与配置)。
+The default saves a draft. Add `--publish` to make this revision the next Studio source. System maps require publication because they lack an editor. See [RiptideRush setup](08-riptide-introduction.md#setup).
 
-遇到人工草稿时，安装会停止并显示基准修订和按服务器时区计算的保存时间。确认可以覆盖后再加 `--replace-draft`。安装命令保存的草稿可以直接替换。工作室保存、导入和克隆的草稿都受人工草稿保护。
+Installation can replace earlier installer drafts. Studio saves, imports and clones count as manual drafts. The command stops and shows the base revision and server-local save time. Only after confirming replacement, add `--replace-draft`.
 
-命令结束时，控制台显示地图名、草稿的基准修订或新发布的修订号，以及[可回滚的版本](#导入回滚和改名)。新图草稿会标明尚未发布。
+The console reports map, base or published revision and rollback target. New drafts show as unpublished. Logs progress through `START`, `VERIFIED`, `DRAFT` and `DONE` with `PUBLISHED rev_N` on publication. For failures, read the console reason or `FAILED` log. Failure before saving preserves the old draft and current revision. Failed publication of an existing map preserves the validated draft and current revision. A failed new install removes registration.
 
-插件日志依次记录 `START`、`VERIFIED`、`DRAFT` 和 `DONE`。发布成功时还会记录 `PUBLISHED rev_N`。安装失败时，控制台会说明原因或提示查看日志中的 `FAILED` 记录。保存前失败会保留原草稿和当前修订。已有地图发布失败会保留已验证的草稿和当前修订。新图安装失败会撤销登记。
+## Arena geometry
 
-## 场地几何验收
+| Game | Acceptance criteria |
+| --- | --- |
+| HotyCodyDusky | Use `ceiling-offset` if set. Otherwise take the greatest relative Y among basin spawns, items and meteors. For a positive value round up and add 16, otherwise use 12. Spawns must be strictly below the ceiling and above any `safe-floor-offset`. Sync twice under the [entity rules](../04-development/11-engineering-constraints-and-standards.md#capacity-and-geometry). Counts, unique UUIDs and passenger trees must stay stable without preview or temporary tags. |
+| TGTTOS | Select floor Y explicitly. Studio never searches downward. Require solid support and clear feet and head space in 64 distinct cells. Shuffle one per entrant. Overflow reuse cannot qualify a tournament map. |
+| SkyWars and SkyBlockle | Fit a 3 × 3 glass floor, solid 3 × 3 landing below and 5 × 5 outer wall three high inside ±5 on each axis. Use plain glass and exclude decorative glass. For radius 90 keep walkable edges at R ≤ 87. Test drops on every island. |
 
-- **烫手鳕鱼**：`ceiling-offset` 显式配置优先；未填时取各盆出生、道具和陨石最高相对 Y，正值向上取整加 16（无正值取 12）。校验要求出生点低于限高且严格高于 `safe-floor-offset`。复制机制实体遵循 [机制实体白名单](../04-development/11-engineering-constraints-and-standards.md#三满编容量与几何验收)；连续同步两次后，各盆实体总数、独立 UUID 和乘客层级都不能膨胀，也不得残留临时或预览标签。
-- **去到另一边**：起点选区的 Y 指向脚下地板层（不会自动向下寻找替代层），工作室逐格校验脚底实心支撑及脚、头两格安全净空。正式图至少要保证 64 个独立安全格，开局洗牌一人一格；虽然超额时实现会循环分配，但不能据此作为正式满编验收依据。
-- **空岛乱斗与空岛纷争**：四人玻璃笼统一使用原版玻璃（脚下 3×3 玻璃、下方 3×3 实心落地面、外圈 5×5 三格高围墙），全部落在清笼范围（各轴 ±5 格）内，区域里不能混入装饰玻璃。半径 90 的地图应把可走外缘控制在 R ≤ 87，并逐岛试落确认安全。
+## IAmNotARobot maps
 
-## 人机验证地图版本
+Import a built world or clone a map. Each draft or revision keeps `world/` with `map.yml`. The server can start without maps. Plugin replacements leave construction to map authors.
 
-每张地图的 `map.yml` 和 `world/` 保存在同一份草稿或发布版本中。先导入已建好的世界或克隆一张地图，再编辑草稿。没有地图时也可以启动服务器。更换插件不会建造场地或修改地图。
+Use `bounds` around all buildings and decorations of arena zero. Supply inclusive integer `min` and `max` corners with `x`, `y` and `z`. Positions include `yaw` and `pitch`, with Y at foot level. Set `spawns.spectator` per source. `replication.count` includes arena zero and accepts 1 through 16. Set integer displacement `replication.step` to prevent overlap.
 
-`bounds` 是 0 号场地的完整复制范围，包含建筑和装饰。所有坐标都按这个场地的世界坐标填写。方框的 `min` 和 `max` 各填整数 `x`、`y`、`z`，两端都算在内。位置另填 `yaw` 和 `pitch`。站位的 Y 是脚所在的高度。`spawns.spectator` 是本场地的观战点。`replication.count` 包含 0 号场地，可填 1 到 16。`replication.step` 是相邻场地的整数位移，复制范围不能相交。
+Join the five `course` sections along +Z. Enclose only moving glass in gate boxes. Enter four recovery points per stage in seat order.
 
-`course` 中的五段沿 Z 正方向相接。门的方框只圈住会开关的玻璃。各关的四个恢复点都按席位顺序填写。
+| Section | Required geometry |
+| --- | --- |
+| `entry.tracks` | Four ordered individual tracks. Each has bounds, a gate, four trigger and respawn pairs starting at the start line, a finish trigger and a waiting point. |
+| `warehouse` | Match four entrances to tracks. Align three exits and include the passage beyond. List `partitions-x` left to right, two chests by console and four barrels by submission number. Anchor eight shelves at the lower middle block. Each north and south face holds two rows of three. |
+| `slider.stations` | Order A through D. Set `screen` at the viewer's upper left backing block facing north or south, 16 blocks right and 8 down. `rail` faces east or west from the first grip across 23 blocks including the start. Place the froglight entrance one block behind. Set `outside` for exit. |
+| `joint` | Gray faces east, white west. Anchor both at the northernmost lower contact block with matching Y and Z. Each is 9 × 7 × 7 with six blocks of engagement. Center `button` on a 3 × 3 north or south face with indicator columns on both sides. Put `ejection` on a safe X row. Center title, status and progress separately. |
+| `sprint.area` | Follow the inner track edge from foot level. Set `finish-z` to the first crossing row and `finish-spawns` to recovery points beyond it. |
 
-- `entry.tracks` 依次列出四条个人赛道。每条填写活动范围、起跑门、四组检查点触发区和重生点、终点触发区和等候点。第一组检查点就是起点。
-- `warehouse` 的四个入口与赛道一一对应，三扇出口在同一排。活动范围包括出口后的通道。`partitions-x` 从左到右填写隔墙位置。两个箱子按左右控制台排列，四个木桶按提交编号排列。八座货架各填下层中间的方块，货物分布在南北两面，每面上下两层各三格。
-- `slider.stations` 按 A、B、C、D 排列。`screen` 是从观众方向看去左上角的背板方块，朝南或北。屏幕向右铺 16 格，向下铺 8 格。`rail` 是第一个握持点，面朝东或西，连同起点共有 23 格。起点后方一格是亮蛙灯标记的入口。`outside` 是退出滑轨的落点。
-- `joint` 的灰块朝东，白块朝西，都用接合面下沿最北的方块定位。两块的 Y、Z 对齐，尺寸各为 9×7×7，可拼合深度为 6 格。`button` 填 3×3 按钮的中心方块，朝南或北，两侧各留一列指示灯。`ejection` 是沿 X 方向的一排安全落脚格。标题、状态和进度条各填显示中心。
-- `sprint.area` 沿跑道内缘圈定，最低一层是脚所在格。`finish-z` 是冲线的第一排，`finish-spawns` 是冲线后的恢复点。
+Missing or out-of-range fields allow registration but need repairs before play. Follow paths in logs or Studio. Malformed coordinates or text lane counts cause the loader to log the field, skip this map and continue. Sync validates arena zero and rebuilds only other lanes. After interruption, `prepare.pending-lanes` marks cleanup ranges. Review count and sync again before publishing.
 
-地图缺少必填设置或数值超出范围时仍会登记，开赛前须按日志或工作室清单列出的路径修正。若把赛道数量写成文字或坐标格式不完整，服务器会在日志中指出出错的设置，跳过这张地图并继续加载其他地图。在“副本与场地拓扑”中点“一键同步副本”，工作室检查 0 号场地并只重建其余赛道。复制中断后，`prepare.pending-lanes` 记录重试时要清理的范围。核对赛道数量并重新同步后才能发布。
+Inspect floors and headroom, frames and glass, containers and shelves, rails and screens, joints and sprint paths in every lane. The slider hall entrance can remain open when warehouse exits close. Repair reported coordinates in arena zero, sync and retest.
 
-发布前逐道检查落脚点的地板和净空、门框和玻璃、箱桶与货架、滑轨和屏幕、拼合装置及冲刺通路。仓库出口封闭时，滑轨厅的入口可以整扇敞开。检查失败时按提示坐标修复 0 号场地，再同步并复查。
+## Rule introductions
 
-## 赛前规则介绍配置
+Official games announce shared rules from `config/rules.yml` under `games.<PascalCase>`. Manual starts skip them. Write `goal`, `play`, `score` and `tips` as one to four plain lines each, up to 30 characters per line. Global `titles` allow ten characters each. Core supplies game name, pagination, colors and prefix. See [introduction format](../04-development/06-game-integration.md#introduction-format).
 
-正式赛程在开赛前播报规则介绍，手动 `/cc game start` 会跳过介绍。规则文案集中维护在 `config/rules.yml` 的 `games.<PascalCase>` 下，所有地图共用同一套文案，书写规范见 [游戏介绍的统一格式](../04-development/06-game-integration.md#游戏介绍的统一格式)：
+Maps supply safe `spawns.introduction` (defaults to spectator spawn), `spawns.introduction-game-mode` and tutorial switches. Teleport before applying mode to avoid WorldGuard lobby overrides. Exit Studio before `/cc admin reload --confirm`. Atomic reload rejects missing games, unknown keys, long lines and embedded colors. Running presentations and remote matches keep their snapshots. See [RiptideRush planning](06-riptide-stage-mechanics.md) and [editor performance](../05-validation/05-riptide-editor-performance.md).
 
-- 每项游戏按 `goal`、`play`、`score`、`tips` 四节播报，每节写 1 至 4 行纯文本，每行不超过 30 个字符；全局 `titles` 定义四节标题，每个不超过 10 个字符。系统自动拼接游戏名、页码、配色和前缀，正文中不要嵌颜色标签。
-- 地图本身只设置参观点 `spawns.introduction`（留空回退观战点）、参观模式 `spawns.introduction-game-mode` 以及玩法专属的互动教学开关。参观点要放在目标世界安全区；运行时先传送再切模式，避免大厅 WorldGuard 规则覆盖目标模式。
-- 修改 `config/rules.yml` 后先退出地图编辑，再执行 `/cc admin reload --confirm` 原子重载。缺少游戏、未知键、超长行或非法内嵌颜色会直接拒绝加载；进行中的播报和远程比赛继续沿用开局快照。
+## BuildMart blueprints
 
-空岛两项游戏的 `shrink-time` 按剩余秒数降序填写，每条格式为 `"开始秒数:结束秒数:目标半径:目标上界高度"`，下界按上界到中心高度的剩余比例同步收拢，两段之间边界静止。激流勇进的关卡编排与性能检查见 [激流勇进关卡与编排](06-riptide-stage-mechanics.md) 和 [编辑性能检查](../05-validation/05-riptide-editor-performance.md)。
+In `/cc map edit buildmart <map>`, open the small structure editor under spatial tools. Existing designs load into base zero's first regular plot and retain name and stars. New designs need a name, start empty and receive automatic ratings. Studio teleports you there. Submit with the physical button, the menu or `/cc map save`. The menu can cancel construction. `/cc map exit` cancels unsubmitted work before saving the map draft and leaving. Success updates the library, restores the plot and returns you to the hall portal.
 
-## 匹配赛建蓝图
+Submission compares blocks to `assets/material-manifest.yml`. Materials must be obtainable by gathering, supported crafting, smelting or stonecutting. Rejection preserves the work for repairs. Six opaque faces around a block trigger a warning. Slabs and stairs count by adjacent face. Glass leaves visibility open.
 
-### 蓝图编辑、导出与审查
-
-在 `/cc map edit buildmart <地图>` 的“空间与点位”里进入“小建筑修改与新建”：选已有蓝图时，插件会把它放进 0 号基地首个普通建筑区并把你传过去；新建蓝图先输入名字再进空建筑区（修改保留原名称与星级，新建自动评星）。搭好后右键该区的实体提交按钮、点菜单提交或执行 `/cc map save` 保存，取消施工用菜单里的取消按钮；`/cc map exit` 会先取消未提交施工，再保存整图草稿并退出。提交成功后蓝图库立刻更新，临时建筑区复原并把你传回大厅传送门点。
-
-提交时会对照当前地图的 `assets/material-manifest.yml` 检查材料是否拿得到：无法直接采集，也无法经由支持的合成、烧炼或切石获得的方块会被拒收并保留现场让你修改。六个方向都被完整不透明面封死的方块会发出提醒（楼梯、台阶按紧邻面形状算，玻璃不算遮挡）。
-
-也可以用 WorldEdit 框选成品建筑，通过命令导出、审查或预览（源文件保存在 `games/buildmart/blueprints/<名称>.yml`，二进制缓存位于 `state/cache/buildmart-blueprints/<名称>.ccbp`）：
+Select a finished build with WorldEdit to export, audit or preview.
 
 ```text
-/cc map blueprints create <蓝图名> [星级]
-/cc map blueprints audit <蓝图名|all> [地图] [页码]
-/cc map blueprints preview <蓝图名|all> [地图] [页码]
+/cc map blueprints create <name> [stars]
+/cc map blueprints audit <name|all> [map] [page]
+/cc map blueprints preview <name|all> [map] [page]
 ```
 
-导出会忽略空气并保存相对选区最小角的偏移，长、宽、高都不能超过 7 格，且拒绝现场悬空缺支撑的方块。蓝图不要包含纯装饰用的地面底板，但船底、篮底、表盘、站台、舞池、主体台基以及植物必需的局部基质属于主体结构，应保留。完成判定和视觉等价细则见 [BuildMart 蓝图验证](../05-validation/04-buildmart-blueprint-validation.md)，离线批量审查脚本见 [BuildMart 审查脚本](../../scripts/README.md#buildmart-审查)。
+Export ignores air and stores offsets from the minimum corner. Each dimension must fit seven blocks. Supply required support at export. Exclude decorative flooring but keep structural bases such as hulls, basket bottoms, dials, platforms, dance floors, plinths and local plant substrates. See [blueprint validation](../05-validation/04-buildmart-blueprint-validation.md) and [offline review](../../scripts/README.md#buildmart-review).
 
-### 材料牌、区域保护与铜规范化
+### Materials and protection
 
-各队三个普通建筑区的提交按钮正上方 3 格会自动挂出材料牌，列出当前蓝图所需全部材料（每行两种，如“橡木 × 4  切制铜台阶 × 1”，使用客户端原版译名；双层台阶计 2 块，门、床和双格植物按 1 件计，盆栽同时列出花盆与植物，黄金区不显示）。普通展示区和共享黄金展示区按完整 7×7×7 空间与底部地面受保护，液体和活塞不能跨区，门、床等多方块放置逐格校验；黄金蓝图提交需要主手二次确认。每个建材区独立补货，在最后一次采集后连续 20 秒无人挖掘即恢复方块快照，开赛和重置时全量复原。
+Each of three regular plots shows a material list three blocks above its submit button with two localized entries per line. Count double slabs twice, doors, beds and tall plants once each, and potted plants as pot plus plant. Gold plots omit lists and require a second main-hand confirmation.
 
-匹配赛建里铜方块不会自然氧化，蓝图比对和材料审查都不区分涂蜡状态。保存蓝图时会自动去蜡，并把无法由同氧化阶段完整铜块即时合成或切石得到的部件（铜栏杆、铜链、铜箱、铜门、铜傀儡雕像、铜灯笼、铜活板门、避雷针）统一规范为未氧化版本。保存材料区时同样会把涂蜡铜规范为普通铜，并生成最新的 `assets/material-manifest.yml`。清单缺失或快照变化时会拒绝提交小建筑，先重新保存材料区即可。
+Protect each regular and shared gold display volume of 7 × 7 × 7 plus its floor. Block cross-zone fluids and pistons. Validate every block of multi-block placements. Restore each material zone independently after 20 seconds without mining since its last harvest. Restore all at start and reset.
 
-## 世界兼容性与升级
+Copper never oxidizes during play. Matching and audits ignore wax. Saving strips wax and resets parts unavailable directly from matching oxidation blocks through crafting or cutting to unoxidized copper. These include bars, chains, chests, doors, golem statues, lanterns, trapdoors and lightning rods. Saving materials also removes wax and refreshes the manifest. If missing or stale, save the zone again before submission.
 
-配置文件结构版本（`dont-edit-this.version`）、内容修订号（`current-revision` 指向 `rev_<N>`）和世界区块格式（`world` 记录的布局、区块 DataVersion 范围与 Paper 版本）三者相互独立。升级 Paper 大版本后，先执行 `/cc map upgrade-world --all --dry-run` 扫描，清理草稿并释放挂载后，按 [升级 Paper 世界](../03-operations/01-deployment-and-migration.md#升级-paper-世界) 逐图执行 `/cc map upgrade-world <游戏> <地图>` 转换发布；需要撤回时使用 `/cc map rollback <游戏> <地图>`。
+## Storage and upgrades
 
-## 资源目录
+All paths start at `plugins/ChampionshipsCore/`. Each bundled `<game_slug>/map.yml` lists required fields. `replication` controls copies. Startup reads published configuration and matching assets and skips underscore-prefixed system templates.
 
-以下路径均相对于 Core 的插件数据目录 `plugins/ChampionshipsCore/`：
+| Path | Contents |
+| --- | --- |
+| `config.yml` and `config/` | Server configuration plus games, GUI, messages, rules and scoreboards |
+| `games/bingo/` | `cards/`, `tags/` and `tierlists/` |
+| `games/buildmart/blueprints/<name>.yml` | Shared designs compiled to `state/cache/buildmart-blueprints/<name>.ccbp`. Audits write `state/audits/buildmart/latest.json`. |
+| `templates/<game>/<map>/manifest.yml` | Current and previous revisions, environment, consumption and fingerprint |
+| `draft/` and `revisions/rev_<N>/` inside the template | Configuration, world and assets. Published revisions include `revision.yml`. |
+| `state/` and `logs/` | Score WAL, Redis instance ID, default SQLite database, exports, `championshipscore.log` and `archive/` |
 
-```text
-config.yml
-config/                         # games.yml、gui.yml、message.yml、rules.yml、scoreboards.yml
-games/
-  bingo/                        # cards/、tags/、tierlists/
-  buildmart/blueprints/         # 跨地图共享的 YAML 蓝图
-templates/<游戏目录名>/<地图>/
-  manifest.yml                  # 当前版、上一版、环境、消耗模式与世界指纹
-  draft/                        # 草稿配置、世界与资产
-  revisions/rev_<N>/            # 只读发布快照：world/、map.yml、assets/、revision.yml
-state/                          # 积分 WAL、Redis 实例 ID、默认 SQLite 库与导出文件
-  cache/buildmart-blueprints/   # 同名 .ccbp 编译缓存
-logs/                           # championshipscore.log 与 archive/
-```
+Draft `prepare.revision` starts at zero and tracks `draft/draft-meta.yml` field `based-on-revision`. Publication advances `prepare.revision` with `current-revision`. These are independent of `dont-edit-this.version` and the `world` layout, chunk DataVersion range and Paper build. After a major Paper upgrade, scan with `/cc map upgrade-world --all --dry-run`. Review layout, format, occupancy and free disk. Clear drafts and mounts before [converting each map](../03-operations/01-deployment-and-migration.md#upgrade-paper-worlds) with `/cc map upgrade-world <game> <map>`. Use rollback to revert.
 
-各游戏的默认配置位于 `<game_slug>/map.yml`，列出地图需要填写的设置。边界、观战点和介绍点使用源世界坐标，复制布局由 `replication` 指定。启动时优先读取当前发布版的 `map.yml` 与同版 `assets/`，跳过以下划线开头的系统模板；未发布草稿不能开赛。
+Under `assets/`, regular copies use `schematics/arena.schem`, IAmNotARobot uses `schematics/venue.schem` and CraftingFeast uses `restaurant.schem`. BuildMart uses `schematics/base.schem`, `schematics/material-zones/` and `material-manifest.yml`.
 
-修订号流转规则统一且透明：首次发布前，`draft/map.yml` 的 `prepare.revision` 为 `0`；基于 `rev_1` 保存草稿时，该值与 `draft/draft-meta.yml` 的 `based-on-revision` 都是 `1`；发布成 `rev_2` 后，`revisions/rev_2/map.yml` 的 `prepare.revision` 与 `manifest.yml` 的 `current-revision` 同步变为 `2`。
-
-各游戏模板资产路径如下：常规副本为 `assets/schematics/arena.schem`，人机验证为 `assets/schematics/venue.schem`，合成盛宴为 `assets/restaurant.schem`，匹配赛建为 `assets/schematics/base.schem`、`assets/schematics/material-zones/` 与 `assets/material-manifest.yml`。蓝图审查报告输出到 `state/audits/buildmart/latest.json`。地图改名的事务细节见 [地图重命名契约](../04-development/05-world-templates-and-virtualization.md#地图重命名契约)；大改地图前，建议在空闲窗口先备份数据目录和数据库。
+In `config/message.yml`, edit `studio`, `studio.template.brush`, `<prefix:studio>` and `studio.games.<PascalCase>` for prompts and `catalog.games.<PascalCase>` for icons and colors. In `config/gui.yml`, use `map-editor.games.<PascalCase>` and `map-editor.menus.step-list.games.<PascalCase>` for layouts.

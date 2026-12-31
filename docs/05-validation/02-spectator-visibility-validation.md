@@ -1,97 +1,80 @@
-# 旁观与玩家可见性验证
+# Test spectators and player visibility
 
-本手册对照 [旁观、实体显隐与 Tab 契约](../04-development/03-spectator-visibility-contract.md)，提供 23 项游戏的资格检查清单、四视角原生验证场景、Blink-Cut 与原子复活探针，以及结算交接的验收标准。
+Games decide when players become spectators and regain eligibility. Shared managers enforce the [visibility contract](../04-development/03-spectator-visibility-contract.md). Test direct calls, scans and delayed callbacks as well as Bukkit cancellation. Record whether each observation came from source, offline protocol tests, isolated servers or live review. Real packet behavior needs real clients.
 
-记录验收结果时，要明确写清每条结论来自源码审查、协议客户端离线测试、隔离原生服还是线上复核，不能用低层次结论代替真机网络包检查。
+## Eligibility by game
 
-## 23 项游戏资格检查清单
+Extend this table with every new `GameTypeEnum` entry.
 
-在统一旁观架构下，各游戏负责决定玩家何时转入旁观以及如何恢复参赛身份，统一管理器负责维护旁观状态和显隐策略。逐项检查时，既要确认常规 Bukkit 事件已被取消，也要确认所有直接方法调用、周期扫描任务和延迟回调都校验了统一的游戏资格。
+| Game | Test these paths |
+| --- | --- |
+| `Bingo` | Task scans, event signals, potions, fireworks, reconnect and read-only cards on both Core and Worker |
+| `MineHunt` | Stop compass tracking after runner elimination. Keep spectators in their selected slot and preserve Tab through reconnect and other-slot replacement. |
+| `IAmNotARobot` | Four seats, lane capacity, introduction, checkpoints, finish, warehouse collection and submission, rail partners, assembly and item cleanup |
+| `CraftingFeast` | Restaurant capacity, unscored tutorial, kitchen recovery, ingredients, customer delivery, stations, pickup shelves and cleanup |
+| `BuildMart` | Submission, collection, bucket filling, placement, launch pads and delayed supplies |
+| `BattleBox` | Damage, wool removal and placement, elimination, reconnect and round reset |
+| `ParkourTag` | Hunter selection, touch capture, skills, elimination and return next round |
+| `ParkourWarrior` | Direct checkpoint calls, finish, death recovery and teammate visibility |
+| `SkyWars` | Continuous shrinkage, border damage, combat, void elimination and cleanup |
+| `SkyBlockle` | Staged shrinkage, happy ghast access and riding, elimination and entity cleanup |
+| `TGTTOS` | Direct finish chicken hits, collisions, damage and movement |
+| `TNTRun` | Delayed block removal, fall boundary, elimination, reconnect and bounds |
+| `LaserShowdown` | Hits, zone, death deadline and weapon choice. Reconnect after cooldown and respawn exactly once. |
+| `DragonEggCarnival` | Quit on the death tick. Keep cooldown and crystal eligibility. Pay kill and finish rewards once. |
+| `HotyCodyDusky` | Holder selection, periodic damage, cross-zone transfers and duplicate deaths |
+| `Dodgebolt` | Elimination, round reset, arrow pickup, shooting and referee commands |
+| `AceRace` | Checkpoints, finish, start visibility, distance and sprint outline |
+| `RiptideRush` | Math, color pads, rhythm gates, collisions, falls, silent camera and phase bonuses |
+| `FrostbiteShowdown` | Freeze, cold exposure, supplies, shooter eligibility and direct respawn |
+| `FrostHunter` | Frozen action locks, thaw and finish attribution, individual bounds, ice gates, eliminated spectators and cleanup |
+| `FrostbiteConquest` | Capture, contest, scoring, cold elimination, wave return, reconnect and cleanup |
+| `LaserBox` | Separate tutorial and competition cooldowns. On four shared lanes inspect pair-specific hits, shared spawns, departure and readmission. |
+| `SulfurSoccer` | Practice kicks, disconnect pause, delayed pearls, shootout goalkeeper rights and reconnect |
 
-| 游戏 | 配置名称 | 重点核对的玩法资格与生命周期入口 |
-| --- | --- | --- |
-| 宾果飞速 | `Bingo` | 任务扫描、事件信号、药水与烟花、断线重连和只读卡片，Core 本地与 Worker 远端两端均须核对 |
-| 速通猎人 | `MineHunt` | 速通者出局转旁观后猎人指南针停止追踪；双槽并发时观众只进所选槽位，Tab 完整，重连与另一槽换代不串场 |
-| 人机验证 | `IAmNotARobot` | 四人席位与赛道容量、规则介绍、检查点与冲线、仓库采集提交、滑轨搭档、拼合及道具清理 |
-| 合成盛宴 | `CraftingFeast` | 餐厅选区容量、不计分教学、厨房恢复、食材采集、顾客交付、制作工位、外卖架与赛后清理 |
-| 匹配赛建 | `BuildMart` | 建筑提交、材料采集与装桶、方块放置、跳板触发与延迟补给 |
-| 斗战方框 | `BattleBox` | 战斗伤害判定、拆放羊毛、死亡淘汰、断线重连与回合重置 |
-| 跑酷追击 | `ParkourTag` | 追击者分配、触碰抓捕、技能道具、淘汰转旁观与新回合恢复 |
-| 跑路战士 | `ParkourWarrior` | 检查点直接入口、完赛判定、死亡恢复与队友可见性 |
-| 空岛乱斗 | `SkyWars` | 连续缩圈、边界伤害、战斗与虚空淘汰、赛后场地清理 |
-| 空岛纷争 | `SkyBlockle` | 分段缩圈、乐魂权限与骑乘控制、淘汰处理与赛后实体清理 |
-| 去到另一边 | `TGTTOS` | 终点击鸡的直接方法入口、碰撞物理、伤害判定与移动事件 |
-| TNT飞跃 | `TNTRun` | 脚下方块延迟消失、坠落边界、死亡淘汰、断线重连与边界约束 |
-| 激光乱斗 | `LaserShowdown` | 命中记录、所属分区、死亡截止 tick 与选枪状态；断线跨越冷却期后重连只能复活一次 |
-| 龙蛋狂欢 | `DragonEggCarnival` | 死亡同 tick 退出时保留原冷却和水晶资格，击杀与完成奖励只结算一次 |
-| 烫手鳕鱼 | `HotyCodyDusky` | 持鱼者挑选、周期扣血、跨分区传鱼与死亡去重 |
-| 躲避箭 | `Dodgebolt` | 淘汰处理、新回合恢复、取箭射箭资格与裁判控制命令 |
-| 王牌竞速 | `AceRace` | 检查点判定、完赛结算、开场显隐、距离显隐与冲刺描边 |
-| 激流勇进 | `RiptideRush` | 数学答题、踩色判断、节奏门、躲避碰撞、坠落判定、静默视角与阶段增益 |
-| 霜冻决斗 | `FrostbiteShowdown` | 冻结与失温、补给拾取、发射者资格校验与直接重生 |
-| 冰霜猎手 | `FrostHunter` | 冻结操作锁、解冻与补刀归因、逐人边界和冰门复原、出局留观与轮间清理 |
-| 霜冻纷争 | `FrostbiteConquest` | 据点占领资格、争夺与计分、失温淘汰与波次返场、重连及轮间清理 |
-| 激光方盒 | `LaserBox` | 正赛与教学独立冷却；多对共用四道时核查跨对命中隔离、出生占位、单对退场与重新准入 |
-| 硫方足球 | `SulfurSoccer` | 试踢、掉线暂停、珍珠延迟补发、点球门将权限与断线恢复 |
+## Four client perspectives
 
-`GameTypeEnum` 新增游戏项目时，必须同步补充上表检查项。
+On isolated Paper and Folia, connect an active player, an eliminated participant, an outside spectator and an invisible competitor. Record server and PacketEvents builds, mode packets, Tab, metadata and thread logs for each.
 
-## 四视角原生验证
+1. Use `/gamemode spectator` as administrator. Preserve vanilla camera, inventory, packets and Tab. Join managed viewing and leave. Require the client to switch to Adventure and back to Spectator even when server mode stays constant.
+2. Start a match and a final and test login. Leave uncommitted lobby players in place. Carry existing viewers into the next official round.
+3. Require spectators to see invisible competitors and subdued fellow viewers. Players must see no spectators. Apply game rules to others. Retain every online Tab entry with avatar, name, team or score, latency, ordering and signed profile until actual logout.
+4. Keep server `GameMode.SPECTATOR` while login, mode, player info, respawn and dimension packets show Adventure to self and others. Restore metadata and prior state on exit. Never restart or extend timed effects.
+5. Exercise join, quit, reconnect, hot loading, death, normal finish, abort, reload and plugin reinstall. Reject stale listeners or visibility.
+6. Compare [locator bars](../04-development/03-spectator-visibility-contract.md#locator-bars). HotyCodyDusky targets must share match, basin and visibility session. Refresh immediately on spectator basin changes. ParkourTag enables only during `PROGRESS`. Group 0 pairs left hunter with right runners. Group 1 reverses this. Switch hunters, copies and outside viewers and leave without stale marks.
+7. Include invisible, sneaking, headgear, stationary and spectator targets, game changes and full Tab. Disable locators in lobby, other 21 games and Worker. Inspect Paper packet filtering and Folia entity ownership for collection and delivery.
 
-在隔离的 Paper 26.3 和 Folia 26.3 环境中，至少接入四类真实连接：正常参赛选手、本局已淘汰转旁观的参赛者、主动加入的外部观众，以及带有隐身效果的选手。按以下七点逐一核对协议包和客户端画面：
+## Viewer preferences and commands
 
-1. **原版旁观与受管观赛互不干扰。** 管理员执行 `/gamemode spectator` 切换原版旁观后，自由视角、物品栏、模式包和 Tab 列表都保持原样。若原版旁观玩家主动加入观战后再退出，即便服务端底层模式未变，客户端也必须在 Adventure 和 Spectator 之间完成双向切换。
-2. **不强拉大厅玩家。** 开赛、玩家登录和决赛启动都不能把未选观战的大厅玩家强行拉进赛场。已经在观战的观众，在正式项目换轮时应自动跟随进入下一轮。
-3. **显隐矩阵与完整 Tab。** 旁观者能看清隐身选手，其他观众默认弱化；正常参赛者看不到任何旁观实体；其余实体显隐按各游戏自身策略执行。所有在线连接的 Tab 列表都必须完整保留全部在线玩家，包括头像、名称、队伍或比分、延迟、排序和签名资料，玩家真实下线时再移除。
-4. **模式伪装与状态还原。** 服务端始终保持真实 `GameMode.SPECTATOR`，下发给本人和他人的登录、模式变化、玩家信息、复活和跨维度包统一呈现为 Adventure。退出旁观后恢复真实实体元数据和原始状态，已有的有限时长药水效果不能被重置或延长。
-5. **全生命周期压力。** 依次走完登录、退出、重连、热加载、死亡、正常结赛、中途中止、重载以及插件卸载重装，确认没有残留监听器或陈旧显隐状态。
-6. **分区定位栏。** 对照 [烫手鳕鱼与跑酷追击定位栏](../04-development/03-spectator-visibility-contract.md#烫手鳕鱼与跑酷追击定位栏) 检查两项游戏：
-   - `HotyCodyDusky` 只显示同场、同盆且同显隐会话内的目标，外部观众切换鱼盆后标记立即刷新。
-   - `ParkourTag` 只在 `PROGRESS` 阶段开启定位栏，0 组显示左追击者与右逃跑者，1 组显示右追击者与左逃跑者；换追击者、换副本、非名册观众和退场都不能残留或串组。
-   - 两项都要覆盖旁观、隐身、潜行、头饰、静止目标、切场和完整 Tab，并确认大厅、其他 21 项游戏以及 World Worker 均关闭定位栏。Paper 端核对原生包过滤，Folia 端核对目标采集与查看者发送线程。
-7. **传送竞态与 Folia 线程安全。** 观众连续选择新目标时，新请求立即覆盖旧请求；断线或退出观战时取消在途传送；旧场地的赛后清理不能影响新会话。在 Folia 上，所有实体读写都在正确的实体线程内执行，不能出现 ownership 异常，调度拒绝、实体 retired 和关服路径都能干净收尾。
+Set two viewers to opposite preferences. Test each direction at 1.99, 2, 16, 16.01, 32 and 32.01 blocks against the [distance rules](../04-development/03-spectator-visibility-contract.md#spectator-distance). Inspect model, equipment and nameplate. Toggle twice to restore translucent models without gear or held items. Reconnect to test persistence. First-time viewers default to visible. Competitors receive no spectator names or virtual teams.
 
-验收时同步记录服务端与 PacketEvents 版本、各视角模式包、Tab 与元数据快照以及线程日志。仅对策略函数跑单元测试不能证明真机网络包呈现正确。
+Join a team before viewing, change teams, leave, disband, recreate the name and hand off across games. Test elimination, respawn, departure, same-UUID reconnect and disable. Preserve real teams and ordinary clients. Restore current membership and clear virtual names on exit. Eliminate a player after paging the menu. Old icons must never trigger another category. Inspect Tab order, zone counts, sidebar identity and team.
 
-### 观众显示回归
+- On Worker, complete `/cc ` as an ordinary player. Expect only `play` and `spectate`, both with `leave`. Admins also get `world reload`, `game stop`, slot names and `--confirm`. Invalid parameters must omit player suggestions.
+- In Bingo and MineHunt use the exit control by right-click and inventory click. Compare event, revision and return with `/cc spectate leave`. Delay a previous click through reentry and preserve the new seat.
+- Have an eliminated runner exit. Treat the original seat as voluntary departure. Test hotbar conflict and full inventory without losing restored items.
 
-让两位观众分别选择显示和隐藏，移动到 1.99、2、16、16.01、32、32.01 格。按[距离表](../04-development/03-spectator-visibility-contract.md#旁观者之间的显示)逐方向检查模型、装备和名牌。连续点击两次，确认从显示切到隐藏再回到显示。恢复显示后仍为半透明模型，装备和手持物不可见。重连确认偏好，首次观战默认显示。正常选手的客户端不得收到观众名牌或虚拟队伍。
+## Blink-Cut and respawn
 
-在观战前已组队、观战中换队、离队、解散、同名重建以及跨场交接后，依次测试出局、复活、退场、同 UUID 重连和插件停用。核对服务器原队伍与未观战客户端完全不变，退出观战后查看者恢复最新队籍，所有虚拟名牌消失。菜单翻页后让选手出局，旧头像不能把点击传给其他分类。复核 Tab 排序、分区在场人数、侧栏本人身份和原队伍。
+On both servers capture packets for self, teammate, policy-hidden opponent and outside viewer within tracking range in the same world. Tag packets with connection, entity ID, world and tick. Compare [tracking snapshots](../04-development/03-spectator-visibility-contract.md#blink-cut-and-tracking).
 
-### 世界服命令与退出按钮
+| Action | Required result |
+| --- | --- |
+| Teleport 2.99, 3.00 and 3.01 blocks and vertically | At three blocks or more destroy the entity for visible trackers first. After arrival rebuild position, metadata, equipment and head rotation. Block teleport, position sync, relative movement and velocity leaks and three-tick wall trails. |
+| Change visibility, teleport again, switch dimension or quit mid-flight | Show only the last valid result. Preserve Tab and hidden opponents without flashes. |
+| Cooldown expires | Hide, zero velocity and teleport. Apply mode and equipment after landing. Reveal and glow last. Reject corpse flashes, unequipped frames and duplicate rewards. |
+| Quit on death tick | Record deadline or elimination synchronously. Complete vanilla respawn before restoring round state. Reject corpse destinations, skipped cooldowns, double scores and stuck death screens. |
+| Leave invisible or viewing and reconnect after finish | Return to clean Adventure lobby without flight, collision defects, invisibility, permanent invulnerability or managed markers. Preserve manual vanilla spectator state. |
+| Fast same-UUID reconnect and reused entity IDs | Retire old callbacks and packet fallbacks once per connection object. Preserve new visibility and profiles. |
 
-1. 普通玩家输入 `/cc ` 后按 Tab，应只列出 `play` 和 `spectate`，两者的下一段都能补全 `leave`。管理员另有 `world reload`、`game stop`、游戏槽位和 `--confirm`，无效参数不应补全玩家名。
-2. 在宾果和速通猎人中分别让外部观众右键使用退出按钮或从背包点击。核对与 `/cc spectate leave` 相同的离场事件、修订号和回程。将旧按钮点击延迟到重新入场后，确认新席位仍有效。
-3. 让出局速通者使用退出按钮，核对原参赛席位按自愿离场处理。测试快捷栏槽位冲突、背包已满及恢复物品，确保原物品未丢失。
+On Folia, test scheduling refusal, retired entities and shutdown. Require correct entity threads without cross-region access, deadlock, ownership exceptions or pending reveals. Cancel in-flight requests on exit or disconnect. Rapid selection must replace earlier targets immediately. Old arena cleanup must leave new sessions intact.
 
-## Blink-Cut 与原子复活探针
+## Settlement and handoff
 
-在同世界且互相追踪的四个视角下，分别在 Paper 与 Folia 采集网络包证据。四个视角包括目标本人、队友、被策略隐藏的对手和外部观众。每个协议包都要关联到当前连接、实体 ID、所在世界和服务端 tick。设计原理见 [Blink-Cut 与追踪快照](../04-development/03-spectator-visibility-contract.md#blink-cut-与追踪快照)。
+Reconnect a player and outside viewer during settlement. Inspect server mode, teleport controls, full Tab and frozen results sidebar. After handoff keep sidebars only for the new roster. Late quits cannot clear new connections. Follow [entity and session ownership](../04-development/10-bingo-development.md#sessions-and-entity-threads) for remote transfer and results.
 
-| 测试动作 | 预期协议与画面表现 | 拒收条件 |
-| --- | --- | --- |
-| 同世界 2.99、3.00、3.01 格及垂直传送 | 距离达到 3.00 格起，对可见追踪者先发销毁实体包，目标落地后再按到达后快照重建位置、元数据、装备与头部朝向 | 瞬移、位置同步、相对移动或速度包穿透切换窗口，画面出现约 3 tick 的穿墙拖影 |
-| 传送途中变更显隐、二次传送、换维或退出 | 只有最新有效请求最终显身，所有在线连接的 Tab 列表保持完整 | 旧实体闪现、被隐藏的目标暴露给对手，或 Tab 列表闪退缺人 |
-| 复活冷却到期 | 保持隐藏清空速度并传送至目标点，落地后再设游戏模式与装备，最后释放显身与发光标记 | 在尸体位置先显身、短暂无装备闪现，或重复发放复活奖励 |
-| 死亡同 tick 断线 | 服务端同步记账冷却截止点或淘汰状态；重连后先完成原生复活，再按本轮状态恢复 | 记录尸体坐标作重连落点、绕过冷却等待、重复计分或卡在死亡界面 |
-| 隐身或旁观中退服并跨终局重连 | 回到干净大厅的冒险模式，无残留飞行、碰撞异常、隐身或永久无敌，所有受管标记已清除 | 将 Paper 跨维度临时保护固化为永久无敌，或改写管理员手动原版旁观 |
-| 同 UUID 快速重连与实体 ID 复用 | 旧连接退出回调和协议兜底按连接对象幂等退休，不影响新连接建立的显隐矩阵与资料 | 迟到的旧清理操作抹掉新连接的显隐状态或玩家资料 |
-
-在 Folia 上额外验证实体线程调度拒绝、实体 retired 和关服中断，确认不会出现跨区域访问、等待死锁或遗留的待显身请求。
-
-## 结算窗口与轮间交接
-
-在比赛结算窗口内，分别让参赛选手和外部观众断线重连，核对四项表现：原生游戏模式、观战传送控件、完整 Tab 列表以及冻结的赛果侧栏。
-
-轮间交接完成后，确认只有新名册成员继续持有比赛侧栏，旧连接延迟退出不能清空新连接的侧栏。观众短时间内连选多个传送目标时，前序请求立即取消，只有最后一次选择落地。跨服传送校验与赛果归属规则见 [会话与实体线程](../04-development/10-bingo-development.md#会话与实体线程)。
-
-## 回归命令与部署核对
-
-在仓库根目录运行 Core 与 World Worker 的单元测试：
+Run from the repository root. For shared changes, compare default resources and deployment configuration on Core and Worker. Follow the [development guide](../04-development/01-development.md) for packaging and restart order.
 
 ```bash
 mvn -B -ntp -pl core/core-plugin,world/world-worker -am test
 ```
-
-凡涉及共享协议或显隐模块改动，必须同步核对 Core 与 World Worker 两端的默认资源及部署配置。打包发布与重启顺序见 [开发指南](../04-development/01-development.md)。

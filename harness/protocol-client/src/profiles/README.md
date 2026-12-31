@@ -1,70 +1,76 @@
-# 游戏行为脚本（Action Profiles）
+# Game action profiles
 
-`harness/protocol-client/src/profiles/` 根据每名协议客户端当前的比赛阶段和已收到的服务端状态生成操作包，所有发包都经过 `src/packets.js`。阶段识别优先读 `cc:test_telemetry` 遥测帧；还没收到有效遥测时，由 `src/phase.js` 结合标题、ActionBar、系统消息和窗口包推断。
+Profiles turn a client's match phase and observed server state into inputs through `src/packets.js`. Until the first valid `cc:test_telemetry` frame, `src/phase.js` infers the phase from titles, action bars, system messages, and windows. Core and Worker decide rules, results, and scores. Profiles never invent coordinates or award points.
 
-规则裁定、胜负与计分始终归 Core 和 World Worker。行为脚本从不编造坐标，也不伪造任何分数。
-
-## 可用运行模式
-
-| 模式 | 行为说明 | 适用场景 |
-| --- | --- | --- |
-| `idle` | 完成登录、AuthMe 认证和保活心跳，不发玩法输入 | 常驻连接基线、核对登录与转服 |
-| `look` | 周期发视角包，不改玩家位置 | 检查动作包链路和实体线程 |
-| `walk` | 通用周期移动脚本 | 轻量移动链路回归 |
-| `bingo-walk` | 保留兼容旧脚本，在受限路径上发送带 `onGround` 的移动包 | 兼容既有测试命令 |
-| `game` | 默认按遥测或开赛提示切游戏，也可通过 `CC_TEST_GAME` 锁定单游戏 | 驱动 23 项游戏的完整阶段动作 |
-| `spectator-probe` | 外部观众探针，校验旁观交互拦截与显隐 | 旁观套件与沙箱观察会话 |
-
-## 通用输入纪律与内存边界
-
-所有行为脚本都要遵守四条红线：
-
-1. **20 Hz 确定性物理**：登录没完成、服务端传送没确认、正在跨服切换或旧连接退休时，不能发移动包。双座载具只有驾驶者有控制权。
-2. **契约阶段边界**：只在可执行矩阵允许的阶段发对应操作。投票严格按窗口 ID 和 `window.revision` 去重；死亡、进入冷却或淘汰转旁观后，立即停止战斗和世界修改，等角色与落点重新确认。
-3. **正确响应 Blink-Cut**：服务端执行 Blink-Cut 时会先销毁旧实体再在新位置重建。脚本要清掉过期目标并重读元数据和装备，不能把实体销毁当成玩家下线。
-4. **及时释放区块内存**：换世界时释放旧世界区块引用，回厅时确认无引用缓存已收缩清空，结束时分批错峰离服。正式赛 Bot 的监督和排空见 [正式赛纯 Bot 参赛守护进程](../../README.md#正式赛纯-bot-参赛守护进程competition-supervisor)。
-
-每个行为脚本都会与 `src/matrix.js` 里的可执行契约合并。`phaseActions` 和 `phaseMechanisms` 限定各阶段允许的动作和机制标签，`actions` 是 `PROGRESS` 阶段的合法词表，`signatureActions` 是报告校验默认要求触发的特征动作。契约同时声明掉线阶段、重连保留项、服务端证据、积分信号和生命周期检查点，全部 23 项离线场景测试都会逐阶段核对。
-
-## 游戏行为脚本
-
-进入 `PROGRESS` 阶段后，脚本的所有决策都基于服务端已经下发的状态：
-
-- **目标来自真实网络包**：实体位置取自 `spawn_entity`、`sync_entity_position`、`rel_entity_move`、`entity_move_look`、`entity_teleport`；方块取自 `block_change`；物品栏取自 `window_items`、`set_slot`、`set_player_inventory`。
-- **先测距再交互**：超出 4.5 格不原地挥空，先转向靠近，进了有效距离再发 `attack` 或 `use_entity`。
-- **出手前先瞄准**：按目标实际三维坐标算出 `yaw` 和 `pitch` 并先发 `look`，不随机乱晃视角。
-- **战斗前切真实武器**：从快捷栏 36 到 44 槽选剑、斧、弓或三叉戟并切 `held_item_slot`，背包还没同步时安全跳过。
-- **有界移动节奏**：跑酷和移动类按各脚本的 `stride` 和 `jumpEvery` 做有界奔跑、冲刺和跳跃；追击类沿目标三维位置持续推进。
-
-### 逐游戏动作与确认要点
-
-| 游戏 | 脚本核心行为与确认条件 |
+| Mode | What it exercises |
 | --- | --- |
-| 斗战方框（`battlebox`） | 准备期右键套件告示牌；开赛后选武器、近战攻击并拆放羊毛 |
-| 激光乱斗 / 激光方盒（`lasershowdown`、`laserbox`） | 准备或开赛后从菜单选枪，按枪型瞄准射击与近战 |
-| 躲避箭（`dodgebolt`） | 找掉落箭矢、瞄准目标、拉弓蓄力并松手放箭 |
-| 空岛乱斗 / 空岛纷争（`skywars`、`skyblockle`） | 开箱后检查背包容量（未确认槽位等 12 tick 后最多重试一次），再执行近战和投掷 |
-| 匹配赛建（`buildmart`） | 按队伍清单采集，分批搜索并缓存传送门（单次决策最多扫 384 个候选方块），完成摆放和提交；只有非竞赛合成夹具会对最近方块变化交替挖放 |
-| 硫方足球（`sulfursoccer`） | 只锁定 `sulfur_cube` 实体踢球或投掷末影珍珠 |
-| 龙蛋狂欢（`dragoneggcarnival`） | 走近目标实体交互，向折跃门扔珍珠后等待服务端传送或切世界 |
-| 跑酷追击（`parkourtag`） | 准备期右键选人按钮；按羽毛或末影之眼辨认追逃角色，追击者拍人，逃生者远离追击者 |
-| TNT飞跃（`tntrun`） | 确认胸甲槽有鞘翅才起滑，收到服务端滑翔确认后停止重复发送 |
-| 冰霜猎手（`frosthunter`） | 和平期在出生点附近走动；快捷栏 0 拿到弓、2 拿到钻石镐后进入追猎，优先用冰镐救人或补刀再拉弓预瞄，加时收镐后继续射箭 |
-| 霜冻纷争（`frostbite-conquest`） | 优先救援冰冻队友，再按双槽道具空位、换装条件和距离去领补给箱，并前往开放据点争夺 |
+| `idle` | Login, AuthMe, keep-alive, and transfers without gameplay |
+| `look` | Periodic view updates without movement |
+| `walk` | Basic movement |
+| `bingo-walk` | Legacy bounded movement with `onGround` |
+| `game` | All 23 games by telemetry or start prompt. Set `CC_TEST_GAME` to select one. |
+| `spectator-probe` | Visibility and blocked spectator interactions from an external observer |
 
-### 复杂机制游戏的专项说明
+## Input rules
 
-- **人机验证（`iamnotarobot`）**：通过 [VerificationPickaxe](verification-pickaxe.js) 控制仓库镐和广场刻刀。每个连接拿独立实例：选定目标后调 `start(方块坐标, 'WAREHOUSE' 或 'JOINT')`，每个客户端 tick 在移动结算前调 `tick(位置和视角)`，场景结束调 `cancel()`。工地目标被遮挡或够不着时，Bot 沿实际碰撞面换位，也能经灰块叉车正面楼梯上车顶挖掘。自动游戏模式在工地看板显示当前轮次、手里有刻刀且获准改世界时，从灰块与白块重合处选块。仓库连续采掘保留进度，以背包材料增加为准；分组投桶逐次核对来源槽和桶内总数，多余材料退回背包；工地挖掘以服务端发回灰块变空气为准。
-- **冰霜猎手（`frosthunter`）**：只按侧栏「追猎目标」的队名、计分板队伍和染色队甲认猎物，`spawn_position` 指南针只用来寻路；队友或别的队伍挡视线时收弓。玩家位置的 `ice` 展示实体表示冻结，`blue_ice` 表示出局残冰，背包变冰或转旁观后立刻停手。客户端按个人边界包逐 tick 算方形边界并留至少 4 格余量，缩圈时去目标圈内各自落脚点避免扎堆中心；每 4 个编号为一组，奇数组每 400 tick 停 200 tick 埋伏以制造同速相遇。`mechanismPackets` 分开统计 `hunt-shot`、`ice-rescue`、`ice-finish` 和 `border-retreat`；编号对 16 取余为 14 的 Bot 每轮试一次 `wrong-shot`（因为猎手队身份隐藏，碰巧射中猎手时要看服务端冷却或警告确认处罚），余数为 15 的 Bot 停在墙内等缩圈越过自己记 `border-linger`。`serverEvidence` 分开统计 `freeze`（冰壳或背包变冰）、`thaw`（冰冻背包恢复弓）、`elimination`（残冰或转旁观）和 `border`（边界包），最终击杀和计分以服务端为准。
-- **宾果飞速（`bingo`）**：交互间隙保持走动并按节拍使用物品，优先交互 4.5 格内可达实体。只有附近没有合适实体、获准改世界且服务端给出可达方块时才挖掘。回归时可以让队友整场停在附近，确认 `PROGRESS` 仍产生 `move-ground`、`entity-interact` 和 `use-item`，并核对服务端物品和计分板反馈（完整步骤见 [受管测试会话](../../../../docs/05-validation/07-bingo-regression.md#受管测试会话)）。
-- **烫手鳕鱼（`hotycodydusky`）**：结合第 5 格物品、其他玩家与替身的头盔、道具展示物和交互实体做决策。空闲时分散跑动，靠近持鱼者时逃跑，持鱼后持续追人并放第 5 格技能；捡道具前先查两格空位（穿戴背心标记占一格）。
-- **合成盛宴（`craftingfeast`）**：走近正在点餐的顾客右键接单；配了菜单且获准改世界后，按服务端下发的配方依次完成备料、制作、上菜和交外卖。同场次、队伍和场地的厨师重连后自动复用订单状态；转材料时逐步核对槽位与光标，超时就关窗重新同步。配置方法见 [合成盛宴整厨与运行中发指令](../../README.md#合成盛宴整厨与运行中发指令)。
+1. Step physics at 20 Hz. Wait for login and teleport confirmation. Send no movement during transfers or from retired connections. Only the driver controls a two-seat vehicle.
+2. Follow the allowed phases in `src/matrix.js`. Deduplicate votes by window ID and `window.revision`. After death, cooldown, or elimination, stop combat and world changes until the server confirms role and position.
+3. During Blink-Cut, discard stale targets and read metadata and equipment again. An entity can disappear and return at a new location while the player stays online.
+4. Release old chunks on world change. On lobby return, make sure that unreferenced caches shrink and clear. Stagger departures in batches. See the [competition supervisor](../../README.md#competition-supervisor).
 
-## 准备阶段交互与断线注入
+The matrix combines each profile with `phaseActions` and `phaseMechanisms`. In `PROGRESS`, `actions` lists allowed inputs and `signatureActions` lists the evidence the report normally requires. The contract includes disconnect phases, preserved state, server evidence, scoring signals, and lifecycle checkpoints. Offline scenarios test each phase for every game.
 
-准备阶段的方块交互同样只用服务端实际观察到的坐标，例如斗战方框套件告示牌和跑酷追击选人按钮。赛中挖掘和放置严格受游戏、阶段和授权开关约束。纯等待不计动作数，客户端动作计数和按阶段归类的 `serverEvidence` 分开记录，服务端证据用来证明机制确实触发了。
+## Game profiles
 
-CI 场景可以用 `CC_TEST_DISCONNECT_PHASE` 在切阶段后注入断线，配合 `CC_TEST_RECONNECT_ATTEMPTS` 验证重连后的身份、队伍、模式、装备和当前回合。报告会自动记下 `phaseTransitions`、`mechanismPackets`、`injectedDisconnects` 以及死亡和重生计数：
+Use only targets from server packets. Track `spawn_entity`, `sync_entity_position`, `rel_entity_move`, `entity_move_look`, and `entity_teleport` for positions. Read block changes from `block_change` and inventory from `window_items`, `set_slot`, and `set_player_inventory`.
+
+Approach targets beyond 4.5 blocks. Calculate `yaw` and `pitch` from the target position and send `look` before `attack` or `use_entity`. Select a sword, axe, bow, or trident from slots 36 through 44 with `held_item_slot`. Wait for inventory sync before combat. Use the profile's `stride` and `jumpEvery` for bounded movement. Pursuit follows the target in three dimensions.
+
+| Game token | Actions and evidence |
+| --- | --- |
+| `battlebox` | Right-click the kit sign during preparation. Select a weapon, attack, and remove or place wool during play. |
+| `lasershowdown`, `laserbox` | Choose a gun in preparation or play. Aim and shoot by weapon type or use melee. |
+| `dodgebolt` | Find a dropped arrow, aim, draw, and release. |
+| `skywars`, `skyblockle` | Open chests and confirm inventory space before melee or projectiles. For an unconfirmed slot, wait 12 ticks and retry at most once. |
+| `buildmart` | Gather from the team list. Cache portal searches in batches of up to 384 candidate blocks per decision. Place and submit builds. Only noncompetitive synthetic fixtures alternate digging and placing at recent changes. |
+| `sulfursoccer` | Target only `sulfur_cube` to kick or throw an ender pearl. |
+| `dragoneggcarnival` | Approach and interact. After a pearl throw toward a gateway, wait for teleport or dimension change. |
+| `parkourtag` | Select a role during preparation. Read the feather or eye of ender to decide whether to chase and tag or flee. |
+| `tntrun` | Require chest-slot elytra before gliding. Stop resending once the server confirms flight. |
+| `frostbite-conquest` | Rescue frozen teammates first. Choose supplies by distance, two-slot capacity, and replacement rules. Contest open points. |
+| `hotycodydusky` | Read slot five, player and decoy helmets, item displays, and interaction entities. Spread out, flee carriers, or chase and use the slot-five skill while carrying. Count vest markers against the two available item slots. |
+| `bingo` | Move and use items between interactions. Prefer reachable entities within 4.5 blocks. Dig only with permission, a reachable server block, and no suitable entity. |
+| `craftingfeast` | Approach a waiting customer and right-click to take an order. With a menu and write permission, prepare ingredients, cook, serve, and deliver. |
+
+For [Bingo regression](../../../../docs/05-validation/07-bingo-regression.md#managed-test-sessions), keep a teammate nearby throughout play. Require `move-ground`, `entity-interact`, and `use-item` in `PROGRESS` plus server inventory and scoreboard evidence.
+
+[Crafting Feast](../../README.md#crafting-feast-and-live-commands) restores orders after reconnect to the same match, team, and venue. Compare each slot and cursor change during transfers. On timeout, close the window and sync again.
+
+### I am not a ROBOT
+
+Give each `iamnotarobot` connection its own [VerificationPickaxe](verification-pickaxe.js) for the warehouse pickaxe and square chisel. Call `start` with block coordinates and `WAREHOUSE` or `JOINT`. Each client tick, call `tick` with position and view before movement resolves. On exit, call `cancel()`.
+
+For blocked or distant targets, use observed collision surfaces to reposition. The forklift's front stairs give access to higher blocks. With an active round on the display, a chisel, and permission to change blocks, select gray blocks that overlap the white pattern. Require the server to replace gray with air.
+
+Preserve continuous warehouse mining progress. Confirm material gains in inventory. For grouped deposits, compare the source slot and bucket total after each transfer. Return any excess to inventory.
+
+### Frost Hunter
+
+During peace, stay near spawn. Start hunting with a bow in hotbar slot 0 and a diamond pickaxe in slot 2. Identify prey from the target sidebar, scoreboard team, and dyed armor. Use `spawn_position` only for navigation. Lower the bow if a teammate or another team blocks the shot.
+
+Use the pickaxe at close range to rescue or finish a target before aiming the bow. Continue shooting in overtime after the server removes the pickaxe. An `ice` display at a player indicates a freeze. `blue_ice` marks elimination. Stop immediately on an ice inventory or spectator mode.
+
+Recompute the square border every tick from personal border packets. Keep four blocks of clearance. Assign separate destinations inside the next border. Group IDs in fours. Odd groups pause for 200 ticks every 400 ticks to let equally fast players meet.
+
+Track `hunt-shot`, `ice-rescue`, `ice-finish`, and `border-retreat` under `mechanismPackets`. IDs with remainder 14 modulo 16 try one `wrong-shot` per round. Hidden hunter roles require a server warning or cooldown to prove a penalty. Remainder 15 waits just inside the wall until it passes for `border-linger`.
+
+Under `serverEvidence`, count `freeze` from ice shells or inventory, `thaw` from the returning bow, `elimination` from residual ice or spectator mode, and `border` from border packets. Use server records for kills and points.
+
+## Disconnect tests
+
+Require observed block positions even during preparation. Restrict mining and placement by game, phase, and authorization. Waiting counts as no action. Keep client actions separate from per-phase `serverEvidence`.
+
+Use `CC_TEST_DISCONNECT_PHASE` after a transition and `CC_TEST_RECONNECT_ATTEMPTS` for retries. Compare identity, team, mode, equipment, and round after reconnect. Inspect `phaseTransitions`, `mechanismPackets`, `injectedDisconnects`, deaths, and respawns.
 
 ```bash
 CC_TEST_ACTION=game \
@@ -73,4 +79,4 @@ CC_TEST_DISCONNECT_PHASE=PROGRESS \
 npm run connect
 ```
 
-新增或改动任何行为脚本后，同步更新 [无人测试游戏矩阵](../../../../docs/06-unattended-testing/02-game-test-matrix.md) 和对应的 Harness 单元测试。
+After profile changes, update the [test matrix](../../../../docs/06-unattended-testing/02-game-test-matrix.md) and matching harness tests.

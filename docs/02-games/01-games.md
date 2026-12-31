@@ -1,267 +1,320 @@
-# 游戏指南
+# Game guide
 
-本页介绍 ChampionshipsCore 内置的全部 23 项游戏。每项游戏都按赛制与流程、核心机制、计分与胜负、地图与配置四个部分说明，方便选手、赛事组织者和地图作者按需查阅。
+Use the command token when [starting a match](02-game-start.md) or [editing a map](03-map-editing.md). The configuration name identifies the game under `games` in `config/games.yml` and `config/rules.yml`. The first column uses the English names from `catalog.games.<PascalCase>.english-name` in `config/message.yml`.
 
-下表第二列是开局与地图编辑使用的命令标识，第三列是 `config/games.yml` 与 `config/rules.yml` 中的配置名称，第一列显示名称来自 `config/message.yml` 的 `catalog.games.<PascalCase>.name`。正文按表格顺序排列。
-
-相关文档见 [比赛启动指南](02-game-start.md)、[地图编辑与发布](03-map-editing.md)、[游戏接入表](../04-development/06-game-integration.md#游戏接入表) 和 [配置参考](../03-operations/01-configuration-reference.md)。
-
-| 显示名称 | 命令标识 | 配置名称 |
+| Game | Command | Configuration name |
 | --- | --- | --- |
-| [宾果飞速](#宾果飞速) | `bingo` | `Bingo` |
-| [速通猎人](#速通猎人) | `minehunt` | `MineHunt` |
-| [人机验证](#人机验证) | `iamnotarobot` | `IAmNotARobot` |
-| [合成盛宴](#合成盛宴) | `craftingfeast` | `CraftingFeast` |
-| [匹配赛建](#匹配赛建) | `buildmart` | `BuildMart` |
-| [斗战方框](#斗战方框) | `battlebox` | `BattleBox` |
-| [跑酷追击](#跑酷追击) | `parkourtag` | `ParkourTag` |
-| [跑路战士](#跑路战士) | `parkourwarrior` | `ParkourWarrior` |
-| [空岛乱斗](#空岛乱斗) | `skywars` | `SkyWars` |
-| [空岛纷争](#空岛纷争) | `skyblockle` | `SkyBlockle` |
-| [去到另一边](#去到另一边) | `tgttos` | `TGTTOS` |
-| [TNT飞跃](#tnt飞跃) | `tntrun` | `TNTRun` |
-| [激光乱斗](#激光乱斗) | `lasershowdown` | `LaserShowdown` |
-| [龙蛋狂欢](#龙蛋狂欢) | `dragoneggcarnival` | `DragonEggCarnival` |
-| [烫手鳕鱼](#烫手鳕鱼) | `hotycodydusky` | `HotyCodyDusky` |
-| [躲避箭](#躲避箭) | `dodgebolt` | `Dodgebolt` |
-| [王牌竞速](#王牌竞速) | `acerace` | `AceRace` |
-| [激流勇进](#激流勇进) | `riptide` | `RiptideRush` |
-| [霜冻决斗](#霜冻决斗) | `frostbite-showdown` | `FrostbiteShowdown` |
-| [冰霜猎手](#冰霜猎手) | `frosthunter` | `FrostHunter` |
-| [霜冻纷争](#霜冻纷争) | `frostbite-conquest` | `FrostbiteConquest` |
-| [激光方盒](#激光方盒) | `laserbox` | `LaserBox` |
-| [硫方足球](#硫方足球) | `sulfursoccer` | `SulfurSoccer` |
+| [Bingo](#bingo) | `bingo` | `Bingo` |
+| [MineHunt](#minehunt) | `minehunt` | `MineHunt` |
+| [I am not a ROBOT](#iamnotarobot) | `iamnotarobot` | `IAmNotARobot` |
+| [Crafting Feast](#craftingfeast) | `craftingfeast` | `CraftingFeast` |
+| [Build Mart](#buildmart) | `buildmart` | `BuildMart` |
+| [Battle Box](#battlebox) | `battlebox` | `BattleBox` |
+| [Parkour Tag](#parkourtag) | `parkourtag` | `ParkourTag` |
+| [Parkour Warrior](#parkourwarrior) | `parkourwarrior` | `ParkourWarrior` |
+| [Sky Wars](#skywars) | `skywars` | `SkyWars` |
+| [Sky Blockle](#skyblockle) | `skyblockle` | `SkyBlockle` |
+| [TGTTOS](#tgttos) | `tgttos` | `TGTTOS` |
+| [TNT Run](#tntrun) | `tntrun` | `TNTRun` |
+| [Laser Showdown](#lasershowdown) | `lasershowdown` | `LaserShowdown` |
+| [Dragon Egg Carnival](#dragoneggcarnival) | `dragoneggcarnival` | `DragonEggCarnival` |
+| [Hoty Cody Dusky](#hotycodydusky) | `hotycodydusky` | `HotyCodyDusky` |
+| [Dodgebolt](#dodgebolt) | `dodgebolt` | `Dodgebolt` |
+| [Ace Race](#acerace) | `acerace` | `AceRace` |
+| [Riptide Rush](#riptiderush) | `riptide` | `RiptideRush` |
+| [Frostbite Showdown](#frostbiteshowdown) | `frostbite-showdown` | `FrostbiteShowdown` |
+| [Frost Hunter](#frosthunter) | `frosthunter` | `FrostHunter` |
+| [Frostbite Conquest](#frostbiteconquest) | `frostbite-conquest` | `FrostbiteConquest` |
+| [Laser Box](#laserbox) | `laserbox` | `LaserBox` |
+| [Sulfur Soccer](#sulfursoccer) | `sulfursoccer` | `SulfurSoccer` |
 
-## 通用入场与回场规则
+## Shared rules
 
-常规正式地图统一按 16 队、每队 4 人（64 席）的满编容量设计和验收。自动选图会按已登记名册计算人数，暂时离线的队员也计入席位。正式赛进入规则介绍时，系统会先把选手传送到目标世界，再切换游戏模式，避免被大厅区域规则覆盖；手动试赛跳过规则介绍。
+Unless a game specifies a rotation, official play runs one round per selected map or preset. See the [integration table](../04-development/06-game-integration.md#game-integration-table) and [configuration reference](../03-operations/01-configuration-reference.md). Test regular tournament maps with 16 teams of four. Automatic admission counts registered players even when offline. For official introductions, Core teleports before applying the game mode to avoid lobby rules. Manual matches skip introductions.
 
-死亡后断线重连会先走完原版复活流程，再按本轮身份恢复：已淘汰的选手留在旁观状态，定时复活的选手继续读完剩余冷却，连续推进类玩法则恢复本轮进度，详见 [逐游戏重连表](../04-development/11-engineering-constraints-and-standards.md#逐游戏重连表)。
+On reconnect after death, native respawn precedes [role recovery](../04-development/11-engineering-constraints-and-standards.md#reconnection-by-game). Eliminations stand, cooldowns continue and progress persists. Spectators see invisible competitors and dimmed viewers. Competitors cannot see spectators. Tab retains every online player on the server. After play, Core restores lobby position and facing or uses lobby spawn if the record is missing or the world changed.
 
-旁观者看得到所有选手，包括隐身选手，其他观众默认弱化显示，正常选手看不到旁观实体，所有人的 Tab 列表始终保留当前服务器的全部在线玩家。比赛结束后，选手回到入场前在大厅站立的位置和朝向；如果记录缺失或大厅世界已更换，则回到大厅出生点。
+## Bingo
 
-## 宾果飞速
+Teams share a task card in a fresh Overworld, Nether and End. Core and Folia Worker use identical rules. After ten seconds of preparation, start at a safe Overworld location with tools, elytra, recurring fireworks, permanent night vision and 180 seconds of PvP protection. The default limit is 15 minutes (`default-timer: 900`). Right-click the offhand card for details or left-click the compass to teleport to teammates.
 
-多队在独立生成的主世界、下界和末地中共用一张宾果任务卡，分工采集、合成、达成进度或触发特定事件，抢先完成格子并连成线得分。
+The default 5 × 5 card also supports 3 × 3 and 4 × 4 layouts. Daily modifiers can change size or assign individual cards. Tasks cover items, sets, potions, advancements, statistics and events. Riding tasks count one unit per ten blocks of 3D travel without changing vanilla statistics. Mounts include horses, donkeys, mules, camels, pigs, striders, happy ghasts, both nautilus variants, boats and minecarts.
 
-- **赛制与流程**：正式赛按预设序列打 1 轮，同时支持自由游玩多模式投票。本地运行和远端 Folia Worker 共用同一套规则、判题与计分逻辑。开局前有 10 秒准备期，随后在主世界安全落点发放出门装备，并附带 180 秒 PvP 保护和持续夜视，默认限时 15 分钟（`default-timer: 900`）。
-- **核心机制**：默认使用 5×5 任务卡，也支持 3×3 和 4×4，部分日常奇遇会调整尺寸或发给每人不同题面。题目涵盖物品收集、套装、药水、原版进度、统计和事件。骑乘路程题覆盖马科（含驴、骡、骆驼）、猪、炽足兽、快乐恶魂、鹦鹉螺及其僵尸变种、船与矿车，按三维移动距离每 10 格计 1 单位，不改写原版统计。选手出门自带鞘翅、工具和定时补给烟花，右键副手卡片查看任务详情，左键指南针传送到队友身边。
-- **计分与胜负**：正式赛和手动局采用积分制，每队每个格子最多完成一次。同一格按全队完成先后发放阶梯分，默认依次为 60、50、40、30、20 和 10 分。每连成一条横线、竖线或对角线，全队每人获得连线奖，前 4 条各 50 分，之后每条 25 分。整张卡的所有格子都被至少一队完成时提前结算。
-- **地图与配置**：无需人工预建地图，主世界、下界和末地默认边界均为 16,000 格，题库筛选、难度权重、奇遇概率和预设都在 `games.Bingo` 下配置。在 Worker 上执行 `/cc game stop bingo --confirm` 可安全结束当前场次。日常投票见 [宾果飞速日常局](04-daily-mode.md#宾果飞速日常局)，开发准则见 [Bingo 开发准则](../04-development/10-bingo-development.md)。
+Manual and official matches credit each square once per team. Completion order pays 60, 50, 40, 30, 20 and 10 points by default. Each horizontal, vertical or diagonal line gives each teammate 50 for the first four and 25 thereafter. End early once every square has at least one completion.
 
-## 速通猎人
+All three generated borders default to 16,000 blocks. Set filters, difficulty weights, modifiers and presets under `games.Bingo`. On Worker, use `/cc game stop bingo --confirm` to end safely. See [free-play voting](04-daily-mode.md#bingo) and [Bingo development](../04-development/10-bingo-development.md).
 
-非对称三维度生存追猎玩法。速通者要在主世界、下界和末地间推进流程并击败末影龙，猎人则负责追踪并淘汰所有速通者。
+## MineHunt
 
-- **赛制与流程**：只在自由游玩大厅通过 `/cc play` 排队开局，2 至 16 人成局。默认每 4 人分配 1 名速通者（向上取整），分队尽量保留同行小队。达到人数后先进行 15 秒排队倒计时，再给 15 秒选择阵营偏好（速通者、猎人或随机，未选按随机处理），随后进入本局独立三维度，比赛不限总时长。
-- **核心机制**：速通者在半径 180 格（±24 格抖动）的环形落点率先出发；猎人默认原地冻结 30 秒，解冻后获得绑定指南针。指南针可在背包、快捷栏和副手间移动，不能丢弃、合成或存箱，右键切换追踪目标。同维度下提供五档平面距离和高低差提示（默认 12 格阈值），跨维度则指向目标最后离开的传送门。速通者首次抵达要塞时会向全场播报坐标。猎人无限重生并优先使用本局有效的床或重生锚，速通者阵亡立刻转旁观，掉线默认保留 60 秒重连宽限；末影箱为本局独立背包。
-- **计分与胜负**：按阵营胜负结算，不计入正式总榜。末影龙死亡或猎人全员弃权时速通者获胜，所有速通者出局时猎人获胜，胜场和屠龙用时记入日常统计。
-- **地图与配置**：主世界、下界和末地默认边界直径分别为 6,000、2,000 和 4,000 格。默认床与重生锚爆炸伤害降至原版 30%，岩浆接触伤害降至 70%，猪灵交易有 15% 概率改为给出 2 至 4 颗末影珍珠。日常规则见 [速通猎人日常局](04-daily-mode.md#速通猎人日常局)，完整调参见 [速通猎人参数](../03-operations/01-configuration-reference.md#速通猎人参数)。
+Queue through `/cc play` in [free play](04-daily-mode.md#minehunt) with 2 to 16 players. After 15 seconds, take another 15 seconds to prefer runner, hunter or random (default). Assign one runner per four players, rounded up, preserving parties where possible. There is no time limit. Runners win by killing the dragon or if all hunters forfeit. Hunters win by eliminating every runner. Daily records track wins and dragon times.
 
-## 人机验证
+Runners start on a ring of radius 180 ±24 blocks. After a 30-second freeze, hunters receive a bound compass. Move it among inventory, hotbar and offhand. It cannot drop, enter storage or serve as crafting material. Right-click to cycle targets. Within a dimension, five horizontal bands and an elevation hint (12-block threshold) guide pursuit. Across dimensions, follow the last exit portal. The first runner's stronghold arrival broadcasts coordinates.
 
-团队多关卡协作闯关赛（I am not a ROBOT）。每支队伍在自己的独立赛道里依次突破四段主题关卡并冲线，同局内所有队伍面对完全相同的随机题面和色码。
+Hunters respawn indefinitely at valid match beds or anchors first. Dead runners spectate. Disconnects allow 60 seconds by default. Ender chests are match-specific. Default border diameters are 6,000, 2,000 and 4,000 blocks for Overworld, Nether and End. Bed and anchor blasts deal 30% of vanilla damage and lava contact deals 70%. Piglin trades have a 15% chance to yield two to four pearls. See [MineHunt options](../03-operations/01-configuration-reference.md#minehunt-options).
 
-- **赛制与流程**：正式赛按地图序列打 1 轮，每队 1 至 4 人按队序独占一条赛道。基础默认限时 6 分钟（`default-timer: 360`），可由地图单独覆盖。上一关通关后自动开门并开启下一关计时；当至少一名队员在场，且本世界内所有在线合格队员都越过门框、门格无人时，大门关闭并正式开场。离线队员不卡开门，重连或复活回到本队当前房间。
-- **核心机制**：全程道具锁定，不能丢弃或移位，过关后自动清理当关实体与道具。四段关卡依次推进：
-  - **第零关**：四小段空中跑酷（天桥穿障、双路线天台、高架捷运梁、蓝冰或史莱姆冲刺），跌落只回本小段起点，全队冲线开门。
-  - **第一关**：按人数分侧廊线索位和中央仓库采集位，空缺侧廊由聊天报出。仓库队员用不可破坏铁镐从 8 组轮换 24 种方块的货架采料（方块直接入包不毁货架），按顺序与数量装进 1 至 4 号木桶。
-  - **第二关**：在南北墙四块 16×8 明信片地图屏上，由隔厅搭档互相指挥对齐白色拼图块并右键验证三题。后两题带有干扰缺口，答错回起点并锁 2 秒；只剩一人时动作栏直接提示方向与距离。
-  - **第三关**：共三轮，对照白块开挖灰块（必挖 20 至 32、24 至 40、32 至 48 格，首轮先演示一次），右键红钮让活塞推动白块，行程由两块的间距和接合深度决定，最后全队冲过终点线完赛。
-- **计分与胜负**：第零关至第三关按每关耗时独立排名，第 1 名 100 分，往后逐名减 10 分，保底 10 分。全程冲线按总耗时排名且分值翻倍。同 tick 完赛并列，超时保留已完成关卡的分数，队伍总分由参赛成员平分。
-- **地图与配置**：正式满编图需准备 16 条赛道。管理员导入或克隆场地后，在地图的 `map.yml` 中填写赛道范围、复制步长和各关坐标。滑轨屏从 22 种场景与 4 个时段生成 8 张明信片，占用虚拟地图 ID `1,100,000` 至 `1,101,023`（追踪距离 64 格，建议客户端视距至少 4 区块）。启动可用 `/cc game start iamnotarobot <地图> all` 或指定 `--arena 2,5`，版本规范见 [人机验证地图版本](03-map-editing.md#人机验证地图版本)。
+## IAmNotARobot
 
-## 合成盛宴
+Each team of one to four gets a separate lane with identical random puzzles and color codes. The map can override six minutes (`default-timer: 360`). Clearing a stage opens a gate and starts the next timer. The gate closes to begin play when at least one teammate is present, all eligible online teammates in the world cross and the doorway clears. Respawns and reconnects return to the team's current room. Items stay locked. Each stage clears its own entities and tools.
 
-队内合作的餐厅经营赛（Crafting Feast）。每支队伍经营一间带开放式后厨与堂食大堂的独立餐厅，分工采料、加工原版成品，服务堂食顾客并抢单外卖。
+| Stage | Challenge |
+| --- | --- |
+| 0 | Cross skybridge obstacles, split rooftops, elevated rails and a blue ice or slime sprint. Falls reset the current section. The team must finish together. |
+| 1 | Split clue readers into side corridors and gatherers into the warehouse. Chat supplies missing clues. Use an unbreakable iron pick on eight shelves rotating 24 blocks. Samples enter inventory without breaking shelves. Fill barrels 1 to 4 in order and quantity. |
+| 2 | Guide a partner across rooms to align white pieces on four north/south 16 × 8 postcard screens. Right-click to submit three puzzles. The last two include decoy gaps. Errors reset position and lock movement for two seconds. A solo player gets direction and distance on the action bar. |
+| 3 | Match white shapes by mining 20 to 32, 24 to 40 and 32 to 48 gray blocks in three rounds. Watch the first demonstration. Right-click red to move the piston by gap and joint depth. Sprint across the final line together. |
 
-- **赛制与流程**：正式赛按地图序列打 1 轮，同时支持自由游玩，建议 4 人分工，未满员也能开局。默认营业 8 分钟（`default-service-seconds: 480`），可按地图调整营业时间。正式赛首轮默认附带 180 秒不计分 [新手教学](09-crafting-feast-tutorial.md)。赛中会临时解锁全配方书并关闭原版进度刷屏，四名队友按固定 UUID 分站后厨两排两列安全位。
-- **核心机制**：用开局不可破坏工具挖掘本队资源墙（方块保留可反复采集），右键七类补给桶取无限原料（左键 1 份、右键 4 份、Shift 点击 16 份，不可堆叠单次最多 3 份，Shift 点击背包空铁桶可直接回收）。材料经工作台、切石机和自带燃料的熔炉、烟熏炉、高炉加工后，手持成品右键入座顾客交付，或放进外卖架木桶自动抢单；堆肥桶作为 27 格个人垃圾桶。顾客到窗口点餐停留 8 秒（右键可提前接单），入座后开始 75 秒耐心倒数。每第 5 位未抽中稀客时为贵宾（耐心 70%、基础分加 50%），约 5% 概率出现八类稀客；基础进客间隔 14 秒，客流节奏从 80% 渐升至晚高峰 150%（最短 3 秒）。左右订单板分别展示堂食余时和外卖抢单进度。
-- **计分与胜负**：堂食营业额由基础分、小费和连单加成组成。口碑初始 3 星，1 至 5 星对应 50% 至 150% 倍率；小费最高 40 分，按剩余耐心折算；连单每累计 1 单加 2.5% 基础分，10 连封顶 25%。顾客超时离店会降口碑并断连单，不扣已有分数。外卖在开门 30 秒出首单、限时 90 秒、间隔 20 秒，前 6 名基础分加成依次为 100%、83%、67%、50%、33%、17%，第 7 名起无加成，超时不断连单。最终营业额乘以 `order-point-multiplier`（默认 0.15）换算队分，由参赛人数平分。
-- **地图与配置**：可在地图配置中开启扩充订单池（`supplement-orders` 默认开启）。地图配置包含动线座位、厨房工位补给与外卖路线三组点位。日常规则见 [合成盛宴日常局](04-daily-mode.md#合成盛宴日常局)，对账日志写入 `plugins/ChampionshipsCore/logs/`（可用 `grep 经营记录` 检索）。
+Rank each stage by time. First earns 100, then subtract 10 per place down to 10. Double the scale for overall finish time. Same-tick finishes tie. Timeout preserves completed stages. Divide team points equally among entrants.
 
-## 匹配赛建
+Provide 16 lanes for full capacity. [Configure](03-map-editing.md#iamnotarobot-maps) bounds, replication step and stage points in `map.yml`. Eight postcards draw from 22 scenes and four times of day. Reserve virtual map IDs 1,100,000 through 1,101,023. Tracking spans 64 blocks. Use at least four chunks of client view distance. Start with `/cc game start iamnotarobot <map> all` or select `--arena 2,5`.
 
-团队建筑复刻赛。各队在公共资源大厅和独立基地之间往返，按参考蓝图收集方块并精准还原，考验分工、路线规划和摆放效率。
+## CraftingFeast
 
-- **赛制与流程**：正式赛按地图序列打 1 轮，默认限时 12 分钟（`default-timer: 720`）。每队独占一座基地，内含 3 块普通建筑区和 1 块黄金建筑区。普通蓝图完成后立刻刷新新题；黄金蓝图每 `golden-refresh-seconds`（默认 180 秒）全场同步轮换，并在资源大厅中央公开展示。
-- **核心机制**：选手穿过基地传送门前往公共资源大厅采集物资。大厅包含 24 座材料岛和快照材料区，方块被挖后连续 20 秒无人采集自动补满。选手落在大厅跳板上时会向上弹起并略微前移。选手免疫摔落和鞘翅撞墙伤，开局带效率 III 不可破坏剪刀，正式开赛后每 10 秒补发 1 枚 3 级烟花火箭（满包掉在脚下）。四名队友按固定 UUID 分站基地门前安全位，死亡回资源大厅，重连回基地站位。提交时逐格校验方块类型和朝向，黄金蓝图需主手二次确认，失败会清空已摆方块且不退材料。
-- **计分与胜负**：按蓝图星级和比赛阶段计分，默认 0 至 5 分钟每星 10 分，5 至 10 分钟每星 15 分，10 分钟后每星 20 分。黄金蓝图源难度 2 星，完成按 7 星结算（`golden-score-stars: 7`）。时间耗尽时，未完工建筑按还原比例折算分数。另外按总星数、完成数与平均星级发放前三名排名奖，依次为 25、15、5 分。
-- **地图与配置**：0 号基地仅作复制模板，包含传送门落点、3 块普通地块与参考区、1 块黄金地块和 4 个提交点，由编辑器按区块对齐复制排布；大厅另配传送门落点、黄金展示点和材料区。填写 `jump-pads` 后，须在同一级填写 `jump-pad-target-y`。它是跳跃最高点的世界 Y 坐标，须高于每块跳板的起跳面。蓝图导出、材料牌和铜规范化见 [匹配赛建蓝图](03-map-editing.md#匹配赛建蓝图)。
+Run a restaurant with an open kitchen, dining room and delivery route. Four players can split duties, but smaller teams work too. The first official round includes a [180-second practice](09-crafting-feast-tutorial.md). Service defaults to eight minutes (`default-service-seconds: 480`) with map overrides. UUID order sets a 2 × 2 kitchen formation. The match unlocks recipes and suppresses advancement spam.
 
-## 斗战方框
+Mine the reusable resource wall with unbreakable tools. Seven supply barrel types provide unlimited ingredients. Left-click takes one, right-click four and Shift-click 16. Nonstackables cap at three. Shift-click empty iron buckets in inventory to recycle. Use crafting tables, stonecutters and fueled furnaces, smokers and blast furnaces. Composters provide 27 personal trash slots. Right-click seated guests with dishes or use delivery barrels. The left board shows dining time, the right delivery progress.
 
-经典双队快节奏团战占点玩法。两支队伍在对称小竞技场里正面交锋，率先用本队羊毛铺满中央 3×3 方框或全歼对手获胜。
+Guests order for eight seconds at the window. Right-click to accept early. Patience lasts 75 seconds after seating. About 5% are one of eight rare guests. Every fifth non-rare slot produces a VIP with 70% patience and 50% more base points. Arrivals average a 14-second base interval with pace rising from 80% to 150% and a three-second minimum.
 
-- **赛制与流程**：正式赛按配对赛制循环对阵：偶数队最多打 `min(9, 队数 - 1)` 轮，奇数队最多打 `min(9, 队数)` 轮且每轮一队轮空。每对独占一张复制副本。每轮先有 15 秒选装准备，再经过 5 秒倒计时开战，默认战斗限时 60 秒（`default-timer: 60`）。
-- **核心机制**：准备期每队在各自准备区点击木牌选职业套组，同队不可重复，未选由系统自动补齐。全员基础装备为石剑、弓、8 支箭、剪刀、队色羊毛与队色皮帽皮靴；四套专属加成分别是武装（金护腿）、加速（30 秒速度 II 药水）、治愈（2 瓶喷溅治疗 III 药水）和拉扯（额外 8 支箭）。开战后场地刷药点会刷新带发光效果的喷溅伤害 II 药水。阵亡不复活，当轮转旁观；受伤后 10 秒内或残血掉线直接判被击杀淘汰，无伤掉线重连则保留原血量与背包继续打。
-- **计分与胜负**：中央 3×3 区域任意一方率先填满 9 格本队羊毛即立刻锁胜结束；超时则比较占格数多寡，相同判平局。默认每次击杀得 15 分，胜方全员每人 40 分，平局双方全员每人 15 分。
-- **地图与配置**：`battlebox/map.yml` 在 0 号主场地配置中央 3×3 羊毛区（开赛自动铺成与双方队色不同的中性羊毛）、左右出生点、左右准备点、药水刷新点和复制网格，默认复制 8 份供 16 队并行。
+| Revenue | Calculation |
+| --- | --- |
+| Dining | Reputation starts at three stars. One to five stars give 50% to 150%. Remaining patience yields tips up to 40. Each consecutive order adds 2.5% of base up to 25% at ten. Timeout lowers reputation and breaks the streak without deducting points. |
+| Delivery | First order at 30 seconds, 90-second limit and 20-second intervals. First six gain 100%, 83%, 67%, 50%, 33% and 17% extra. Later teams get base points. Timeout preserves streaks. |
+| Total | Multiply revenue by `order-point-multiplier` (0.15) and divide evenly among entrants. |
 
-## 跑酷追击
+Set paths and seats, stations and supplies, and courier routes. `supplement-orders` defaults on. Search `plugins/ChampionshipsCore/logs/` with `grep 经营记录` to reconcile results. See [free play](04-daily-mode.md#craftingfeast).
 
-双半场镜像追逃对抗赛。两支队伍在同一副本的两条对称赛道里，同时各派一名追击者抓捕对方半场的逃脱者。
+## BuildMart
 
-- **赛制与流程**：正式赛按配对赛制循环对阵，每对占用一张包含左右两条赛道的副本。每轮先有 20 秒选人准备期，队员右键准备区墙上按钮报名追击者；全程每人追击次数受 `max-chaser-times` 限制（默认最多 4 次，未选由系统按剩余额度自动指派）。随后经过 5 秒倒计时开跑，单轮默认限时 60 秒（`default-timer: 60`）。
-- **核心机制**：A 队追击者在右赛道追捕 B 队其余逃脱者，同时 B 队追击者在左赛道追捕 A 队其余逃脱者，两条赛道的发光描边与定位栏互不干扰。追击者免疫摔落伤害，徒手拍中逃脱者即一击淘汰，并配有一根一次性羽毛，右键获得 6 秒速度 II。逃脱者手持末影之眼，右键可让对面追击者透视发光 3 秒，全队逃脱者共享 10 秒冷却。逃脱者赛中掉线直接按当下时刻被抓结算。
-- **计分与胜负**：逃脱者每存活 10 秒得 2 分，撑到时间结束再得 20 分存活奖。追击者每抓一人得 6 分；若抓完所有逃脱者，按剩余时间比例额外获清场分 `floor(60 × 剩余秒数 / 总时长)`。轮末比较两队逃脱者总存活时间，更长的一方全员得 30 分胜场奖，相同不发。
-- **地图与配置**：`parkourtag/map.yml` 维护左右准备点、选人按钮（编辑器自动在按钮下挂发光白桦告示牌）以及 `left-area`、`right-area` 两条赛道的边界、追击者出生点和逃脱者出生点列表，默认复制 8 份。
+Travel through portals between a private base and a shared hall to reproduce blueprints in 12 minutes (`default-timer: 720`). Three regular plots refresh on completion. One gold design rotates globally every `golden-refresh-seconds` (180) and appears at hall center.
 
-## 跑路战士
+The hall has 24 material islands and snapshot zones that refill after 20 seconds without mining. Pads launch players up and slightly forward. Fall and elytra collision damage are off. Start with unbreakable Efficiency III shears. Every ten seconds during play, receive one flight-duration-three rocket, dropped at your feet if full. UUID order assigns four safe spots by the base portal. Death returns to the hall and reconnects to base.
 
-限时立体跑酷闯关赛。选手在主线赛道与多星级支线之间自行取舍路线，平衡稳健推进与高难冲分，并在最后选择不同难度的终点冲线。
+Submission compares block type and orientation. Gold requires a second main-hand confirmation. Failure clears placed blocks without refunds. Each star earns 10 in the first five minutes, 15 in the next five and 20 thereafter. Two-star gold sources count as seven (`golden-score-stars: 7`). Timeout gives partial credit by completion ratio. Top three for total stars, completed builds and average rating earn 25, 15 and 5.
 
-- **赛制与流程**：正式赛按地图序列打 1 轮，同时支持自由游玩（日常允许单人开跑，同图支持 2 个并发实例通过玩家显隐隔离）。默认总时长 10 分钟（`default-timer: 600`），最后 30 秒进入突然死亡阶段（`sudden-death-seconds: 30`）。选手之间关闭碰撞且只看得到队友，减少遮挡。
-- **核心机制**：经过主线或支线检查点自动存档，跌落虚空立刻回到最近检查点重试。进入支线或终点挑战后，快捷栏第 9 格发放屏障回溯道具，连续两次右键即可退回当前分支入口（重连后同样保留进度与道具）。最后 30 秒突然死亡期间，坠落或尝试回溯都会立刻淘汰转旁观；冲过终点同样完赛转旁观，全员完赛或淘汰则提前结束。
-- **计分与胜负**：每个主线小节（2 星）固定 2 分。支线按段数分为 3 星（首段 5 分）、4 星（首段 10 分）和 5 星（首段 15 分），同一星级每多过一个递增 5 分，即第 n 个同星支线得 `基础分 + (n - 1) × 5`。团队赛冲过简单、普通、困难终点分别为全队结算倍率叠加 `+0.15`、`+0.35`、`+0.80`（基础 1.0）；日常模式改按个人独立倍率结算（普通 1.5、困难 2.5、超时未完赛 0.5）。
-- **地图与配置**：`parkourwarrior/map.yml` 配置全场边界、起始出生点及分层 `checkpoints`（按 `main`、`sub`、`fin` 三类注册入口、小节和回退重生点）。日常排行榜记录个人星数与最快完赛用时。
+Base zero supplies chunk-aligned copies with a portal, three regular plots and references, a gold plot and four buttons. Set hall portal, gold display and materials separately. With `jump-pads`, set sibling `jump-pad-target-y` above every pad surface as absolute peak Y. See [blueprints](03-map-editing.md#buildmart-blueprints).
 
-## 空岛乱斗
+## BattleBox
 
-快节奏四分钟空岛生存混战（SkyWars）。各队从环绕中心岛的外岛出发，迅速搜箱、搭桥抢中并争夺缩圈前的最终生存权。
+Each [pair](02-game-start.md#paired-copies) gets a symmetric arena. Choose distinct kits on signs for 15 seconds. Core fills gaps before a five-second countdown and 60 seconds of combat (`default-timer: 60`). Everyone gets a stone sword, bow, eight arrows, shears, team wool and dyed leather cap and boots. Kits add gold leggings, a 30-second Speed II potion, two splash Healing III potions or eight arrows. Glowing splash Harming II potions appear during combat.
 
-- **赛制与流程**：正式赛按地图序列打 1 轮，与空岛纷争分开报名、投票和选图，默认限时 4 分钟（`default-timer: 240`）。开局前各队站在四人标准玻璃笼中，5 秒倒计时结束瞬间清笼开战并锁定出场名单：倒计时内重连仍算参赛，届时缺席直接按出局结算且缺席者不互得分。场上存活队伍不超过 1 支时下一 tick 提前结算。
-- **核心机制**：选手落地外岛搜箱备战，搭桥冲向中心岛抢高阶物资。TNT 需要手动点燃，阵亡者掉落物收入死亡位置生成的箱子（装不下再掉落），苦力怕或虚空击退致死同样正确归属击杀者。本模式不刷乐魂。默认开局 30 秒（剩余 210 秒）后边界向中心连续收缩，最后 5 秒闭合，越界持续受伤并出现红屏提示；最后 20 秒全员持续掉饥饿值。赛中阵亡或退赛即本轮淘汰转旁观。
-- **计分与胜负**：默认每次击杀敌方得 40 分（误杀队友不计分），存活到整局结束得 50 分。每淘汰 1 名选手，所有存活者各得 8 分（开局缺席人数一次结算）；开赛后每团灭 1 支队伍，存活者再各得 4 分。
-- **地图与配置**：`skywars/map.yml` 配置边界中心、16 队出生点、玻璃笼开关、边界高度与半径，以及缩圈表（格式 `开始剩余秒:结束剩余秒:目标半径:目标顶高`，默认 `210:5:0:142`）。外岛边缘和玻璃笼验收标准见 [场地几何验收](03-map-editing.md#场地几何验收)。
+Fill the center 3 × 3 with team wool or wipe the opposition. On timeout compare occupied cells. Equal counts draw. Kills earn 15, winners get 40 each and draws give both teams 15 each. Dead players spectate. Disconnecting within ten seconds of damage or at low health counts as a kill. Safe disconnects preserve health and inventory.
 
-## 空岛纷争
+In `battlebox/map.yml` define the neutral center, both spawns and preparation points, potion points and replication grid in arena zero. Neutral wool differs from both colors. Eight copies serve 16 teams by default.
 
-资源发育与空战结合的长周期空岛生存赛（SkyBlockle）。相比空岛乱斗节奏更纵深，允许采矿、合成、酿造与附魔，并引入团队专属飞行坐骑乐魂。
+## ParkourTag
 
-- **赛制与流程**：正式赛按地图序列打 1 轮，与空岛乱斗共用底层框架但规则池和地图池独立。基础默认 10 分钟（`default-timer: 600`），标准 16 分钟模板 `skyblockle/map.yml` 覆盖为 16 分钟（`timer: 960`）。同样在 5 秒玻璃笼倒计时结束时锁定参赛名单，剩余不超过 1 支队伍时提前结算。
-- **核心机制**：选手在广阔空岛群中发育备战，禁止进入下界和末地，TNT 需手动点燃，阵亡生成战利品箱。开局 4 分钟（16 分钟赛制剩余 720 秒）在各存活队伍的原始出生岛刷新一只仅本队可骑乘的队色挽具乐魂；无人骑乘时乐魂缓慢游荡，全队出局后消失，从乐魂坠亡归属击落者。开局 5 分钟起边界分七段收缩（每段 30 秒收窄半径与顶高），最后 10 秒完全闭合；最后 20 秒持续扣饥饿值。
-- **计分与胜负**：与空岛乱斗完全一致，默认每次击杀 40 分、存活到底 50 分；每淘汰 1 名选手，存活者各得 8 分；开赛后每团灭 1 支队伍，存活者再各得 4 分。
-- **地图与配置**：`skyblockle/map.yml` 除出生岛和边界中心外，配置默认 240 格半径的七段 `shrink-time` 缩圈表、禁止回血时机 `time.disable-health-regain`（默认最后 20 秒）和乐魂刷新时机 `time.spawn-happy-ghast`（默认剩余 720 秒）。
+Each pair runs mirrored chases. A hunts B on the right and B hunts A on the left. Glows and locator bars stay separate. During 20 seconds of preparation, right-click the wall button to chase. `max-chaser-times` defaults to four with [roster adjustments](02-game-start.md#paired-copies). Core assigns remaining quota if needed. After five seconds, chase for 60 (`default-timer: 60`).
 
-## 去到另一边
+Chasers ignore fall damage and tag with one bare-hand hit. Right-click a single-use feather for six seconds of Speed II. Runners can right-click an Eye of Ender to reveal their hunter through walls for three seconds with a shared ten-second cooldown. Disconnect counts as capture at that instant.
 
-短距障碍冲刺赛（TGTTOS）。所有选手在风格各异的赛道上竞速穿越，冲到终点区拍打一只属于自己的鸡即算完赛。
+Runners earn 2 per ten seconds and 20 for surviving. Chasers earn 6 per catch plus `floor(60 × remaining seconds / duration)` for clearing the field. Higher cumulative runner survival awards 30 per teammate. Ties give no bonus.
 
-- **赛制与流程**：正式赛按地图序列每张图打 1 轮，每轮默认限时 90 秒（`default-timer: 90`），多张图轮换不同地形和工具模式。开局前从起点单层选区中洗牌安全格，确保每人独享出发格并统一朝向，经 5 秒倒计时同时出发。
-- **核心机制**：每张地图通过 `area-type` 决定玩法：搭路模式（`ROAD`，生存模式带不可破坏钻石镐与副手 64 个队色混凝土）、划船模式（`BOAT`，生存模式带橡木船）、鞘翅模式（`ELYTRA`，冒险模式穿不可破坏鞘翅，中途在非起终点安全区迫降或坠亡自动回起点）和空手跑酷模式（`NONE`，冒险模式仅穿队色帽靴）。赛道支持配置倒计时消失的阻挡墙和定点刷新的流浪者干扰生物。未完赛选手阵亡或掉线重连回起点并补齐工具，打到终点鸡立刻转旁观。
-- **计分与胜负**：个人基础分从第 1 名 64 分起逐名减 1 分（`individual-base: 64`）。前 15 名额外叠加名次奖，第 1 名加 80 分，往后逐名减 5 分（`top-bonus-base: 80`、`top-bonus-decrement: 5`）。前 3 支全员完赛的队伍触发团队加成，按先后顺序全队每人分别加 24、18、12 分（`team-bonus-base: 24`、`team-bonus-decrement: 6`）。
-- **地图与配置**：`tgttos/map.yml` 配置 `area-type`、起点和终点鸡生成单层选区、统一出发朝向、可选 `countdown-block-disappearance` 倒计时消块区与干扰生物刷新点。
+Set both waiting points, buttons and `left-area` and `right-area` bounds, chaser and runner spawns in `parkourtag/map.yml`. Studio adds glowing birch signs below buttons. Default capacity is eight copies.
 
-## TNT飞跃
+## ParkourWarrior
 
-经典多层坍塌生存赛。选手在多层塔楼上不断奔跑跳跃，踩过的方块延迟消失，同时还要躲避定时落下的 TNT 雨。
+Choose main sections, starred branches and a finish difficulty within ten minutes (`default-timer: 600`). Players see only teammates and cannot collide. Checkpoints save automatically. Falls return to the latest one. On branches and finishes, right-click the barrier in slot 9 twice to return to the entrance. Reconnects preserve tools and progress. In the final 30 seconds (`sudden-death-seconds: 30`), falls or retreat eliminate. Finished and eliminated players spectate. End early when nobody remains.
 
-- **赛制与流程**：正式赛在首张地图连打 3 轮，每轮默认限时 3 分钟（`default-timer: 180`）。支持按队伍规模动态启用多座物理塔楼副本，每轮洗牌队内顺序轮流分塔，避免固定对手总挤在一起；全场共享时钟、存活分和终局排名。场上只剩 1 人或无人存活时下一 tick 立即结算。
-- **核心机制**：倒计时期间可自由走动，掉到出生高度以下 4 格立刻拉回；开赛瞬间仍在滑翔、下落或离开顶层的选手统一复位。开赛前 60 秒全员穿戴救命鞘翅，第 30 秒提醒、最后 10 秒倒数，满 60 秒强制收回并结束滑翔。脚下方块经 `floor-grace-ticks`（默认 25 tick）缓冲后消失；剩余 135、90、50 和 20 秒时各下 10 秒 TNT 雨，每座启用副本每秒 6 颗，密度不随人数变化。跌破 `elimination-y` 或赛中掉线即本轮淘汰转旁观。
-- **计分与胜负**：每有一名选手先于自己出局，存活者得 4 分（`survival-step: 4`）。轮末前三名额外奖励 100、70、30 分；若轮末有多人同时存活，所有存活者并列平分所占名次的奖金并向下取整（例如 2 人存活各 85 分，6 人存活各 33 分），其后的名次才轮到最后出局者。
-- **地图与配置**：`tntrun/map.yml` 采用单塔模板复制，保存 0 号塔 `arena.schem` 后记录复制网格与塔内出生点，并须核对绝对淘汰高度 `elimination-y`。每名选手的出局或存活记录都会写入平衡复盘日志。
+Two-star main sections earn 2. Three-, four- and five-star branches start at 5, 10 and 15 respectively. The nth branch of a rating pays `base + (n - 1) × 5`. Each easy, normal or hard finish adds 0.15, 0.35 or 0.80 to the team's 1.0 multiplier. [Free play](04-daily-mode.md#parkourwarrior) uses individual multipliers and tracks stars and fastest finishes. Solo runs and two isolated copies per map are available.
 
-## 激光乱斗
+Set bounds, starting spawns and `checkpoints` in `parkourwarrior/map.yml`. Register entrances, sections and fallback spawns under `main`, `sub` and `fin`.
 
-多人快节奏激光射击混战。所有队伍成员打散分进多座物理分场同时交火，依靠枪法和爆头精准度为本队累计总击杀数。
+## SkyWars
 
-- **赛制与流程**：正式赛在首张地图连打 3 轮，动态启用 1 至 4 个物理分场并尽量拆散同队成员，默认每轮 5 分钟（`default-timer: 300`，单图可按需覆盖，如 90 秒快局）。同时支持自由游玩单人混战，随机选 1 个分场，默认最长 15 分钟（`daily-timer: 900`）或先到 40 杀结束。正式赛只在首轮开局给 15 秒选枪窗口，后续轮次沿用个人选枪；每次出生后仍有 8 秒窗口可临时换枪。
-- **核心机制**：提供狙击枪、步枪、冲锋枪、机枪和霰弹枪五种激光武器，各自拥有独立的弹匣、换弹时长、射速、散布、后坐力与距离衰减，射线按头、身、腿分区结算伤害。快捷栏第 1 格为枪械，第 2 格虞美人数量实时显示余弹（打空变成凋零玫瑰，按 F 手动换弹），第 3 格为三刀击倒且无击退的钻石剑，第 9 格为选枪指南针（开火、近战命中或受敌方有效伤害后立刻锁定收回）。阵亡后短暂旁观 4 秒，在远离敌人的安全点重生，并获得 4 秒重生保护和 3 秒同场敌人透视。
-- **计分与胜负**：每次有效激光击杀得 4 分（`kill: 4`）。每轮结束按全实例队伍总击杀数排名（零击杀队伍同样参与排名，同分并列同奖），第 1 名全队每人 60 分，往后逐名减 5 分，保底 10 分。
-- **地图与配置**：`lasershowdown/map.yml` 只需维护 `area1` 模板与 `player-spawn-points.area1`，编辑器生成其余三个分场并自动平移 `area2` 至 `area4` 的出生点。完整枪械数值与换弹规则见 [Laser 枪械系统](../03-reference/02-laser-weapons.md#换弹规则)。
+Loot outer islands and bridge to stronger supplies at center within four minutes (`default-timer: 240`). At the end of the five-second countdown, clear the four-player glass cages and lock entrants. Rejoin during countdown to play. Absentees count as one elimination batch without mutual points. Death or departure means spectating. When at most one team survives, settle next tick.
 
-## 龙蛋狂欢
+Light TNT manually. Death chests hold loot with overflow on the ground. Creeper and void knockback kills retain attribution. No happy ghasts spawn. After 30 seconds the border shrinks continuously until five seconds remain. Outside it, players take repeated damage and see red. Hunger drains over the last 20 seconds.
 
-末地双队竞速讨伐决赛。两支队伍从相对的黑曜石平台同时出发，围绕原版末影龙、黑曜石柱水晶与末地折跃门展开三选二进度争夺。
+Enemy kills pay 40 and survival to the end pays 50. Survivors gain 8 per elimination including absentees and 4 more per team wipe after start. Friendly kills earn nothing.
 
-- **赛制与流程**：作为正式赛决赛由专属流程启动，同时也支持自由游玩双队 4v4 模式。开局前系统自动准备末地战斗并确保原版末影龙和水晶就绪，5 秒倒计时后开打（续局为 15 秒）。默认每轮限时 2 分钟（`default-round-timer: 120`），倒计时归零时若双方进度相同，比赛继续直到分出高下。
-- **核心机制**：两队分别出生在 `X = +100` 与 `X = -100`（`Y = 48`）的黑曜石平台，开局全员配全套钻石甲、不可破坏钻石剑、力量 I 无限弓、钻石镐、钻石斧、自动补满 64 个的队色混凝土、6 颗末影珍珠、水桶、橡木船、64 只熟鸡、1 支箭和不可破坏盾牌。每摧毁一颗末影水晶，为全队每人补 2 颗末影珍珠，并随机给全队剑斧（锋利）、护甲（保护）或弓（力量）叠加一级附魔；对末影龙每累计造成 20% 最大生命值伤害，给敌方全员施加 8 秒缓慢、挖掘疲劳、虚弱和饥饿。阵亡保留背包，复活冷却随死亡次数每次加 5 秒（上限 30 秒），复活回平台时获 10 秒力量 II、急迫 II、速度 II、抗性提升 II 与生命恢复 II。
-- **计分与胜负**：三项核心进度为【解放末地】（`end/kill_dragon`）、【下一世代】（`end/dragon_egg`）和【远程折跃】（`end/enter_end_gateway`），率先完成其中任意 2 项（`advancements-to-win: 2`）的队伍立即获胜；超时则进度领先方获胜。正式决赛只定冠军不加总榜分，日常模式胜方全员记 1 点胜场分。
-- **地图与配置**：使用末地环境模板 `decarnival/map.yml`，只需配置全场边界与观战点，出生平台和原版末影龙复活仪式由运行时自动维护。
+Set center, 16 team spawns, cages, height, radius and shrink rows in `skywars/map.yml`. Rows use `start-remaining:end-remaining:radius:top-y`, default `210:5:0:142`. See [arena geometry](03-map-editing.md#arena-geometry).
 
-## 烫手鳕鱼
+## SkyBlockle
 
-多人多盆“击鼓传花”生存淘汰赛。每趟随机点名持鱼者，持鱼者必须在倒计时归零前拍中同盆对手把鳕鱼传出去，否则当场淘汰。
+SkyBlockle shares SkyWars' cage lock, early finish and scoring but uses separate registration, votes, rules and maps. Mine, craft, brew and enchant without entering the Nether or End. TNT needs manual ignition. Death creates a loot chest. The ten-minute default (`default-timer: 600`) becomes 16 minutes in `skyblockle/map.yml` (`timer: 960`).
 
-- **赛制与流程**：正式赛按地图池循环连打 3 轮，默认单轮上限 4 分钟（`default-timer: 240`）。支持多物理盆并行分流（每盆独立传鱼，盆数不超过总人数一半以防空盆），全场共享时钟、存活奖和跨盆终局排名。赛中离线淘汰后重连只能旁观本轮。
-- **核心机制**：开局全员加速分散 15 秒。首趟 55 秒，之后每趟减 5 秒、保底 20 秒，趟间休整 5 秒。点名后有 3 秒抢跑免疫，3 人以上分区有 3 秒反传保护，2 人对决缩至 1.5 秒；第 5 趟起每趟点名前把存活者送回出生地。
-  - **持鱼六招**：持鱼后快捷栏第 5 格解锁六种技能，右键或按 F 出招、潜行切换，共用 15 秒冷却并在换趟刷新，包括甩尾冲刺、隐身开溜、蒙眼恶作剧、泼鱼汁（连踩 1.5 秒被标记）、长臂传鱼和分身追人。
-  - **场内道具**：每区每 5 秒有 75% 概率在空道具点刷新道具（地面最多 10 件），放进快捷栏 1、2 格。共 16 种道具：防鱼背心、脱身蜂蜜、传鱼三叉戟、细雪烟雾弹、缩身菇、闪身果、传送珍珠、旋风弹、显形号角（前 3 趟常规关定位栏，第 4 趟和最后 10 秒冲刺常开）、寻鱼指南针、鱼笼钥匙、替身人偶、拍浪粘球、拦路渔网，以及三张移植图独占的偷闲怀表和护身图腾。
-- **计分与胜负**：当趟曾持鱼且结算时脱手存活得 12 分（`round-survive: 12`），最后 10 秒冲刺期亲手传出并存活再得 8 分（`frenzy-escape: 8`）。每淘汰 1 人存活者得 12 分（`wave-survive: 12`），每团灭 1 队存活者另得 15 分（`team-wipe: 15`）；终局跨盆按密集并列发放前五档排名奖，依次为 40、30、22、15、10 分。
-- **地图与配置**：地图可配置道具点、安全区和专属机关（机制参考 Stuffy 与 nightlibra 的 The Purple v1.0.11）。具体范围和机关参数由各自的 `map.yml` 决定。安全区外逗留满 6 秒会被直接标记。
+After four minutes, each surviving team gets a happy ghast with a matching harness on its starting island. Only teammates can ride it. Idle mounts drift and disappear after a team wipe. Fatal falls credit the attacker who knocked the rider down.
 
-## 躲避箭
+Set spawns, center and `shrink-time` for the default 240-block radius. Five minutes in, seven 30-second stages shrink radius and top height to closure with ten seconds left. Hunger drains for the last 20 seconds. Set `time.disable-health-regain` (last 20 seconds) and `time.spawn-happy-ghast` (720 seconds left).
 
-经典的五局三胜制两队决赛。双方隔空站在镜像平台上用弓箭对射，一箭淘汰，平台随局势层层收缩，决出整届赛事冠军。
+## TGTTOS
 
-- **赛制与流程**：正式决赛默认由总榜前两名对阵，五局三胜（`wins-to-champion: 3`）。单局默认限时 3 分钟（`default-timer: 180`，到时未全灭则存活多者胜，同数继续打至分出胜负），局间默认休整 10 秒（`round-restart-delay: 10`）。任意存活选手掉线会立刻冻结全场与飞行中的箭矢并暂停，全员上线且回到各自半场后由裁判恢复。
-- **核心机制**：开局按双方队色自动替换场地里的红蓝混凝土与地毯占位块。选手持弓且只能在己方半场和射击区内活动，走出射击区会暂时收起手上的箭但不销毁。首局由高顺位队先获 2 支箭，之后每局双方各获 1 支箭。箭命中敌人立刻一击淘汰转旁观，无论落地还是命中都会在 1 tick 后刷新到对方半场。每次淘汰以及每累计射出 6 箭（`shots-per-shrink: 6`）都会触发 3 秒边缘地毯闪烁预警，随后削去一圈外围平台（最多缩 8 层，`max-shrink-levels: 8`），坠落同样淘汰。
-- **计分与胜负**：全灭对方赢下一局，先胜 3 局夺冠并触发夺冠庆典。默认 `champion-team-points: 0`，决赛只决出冠军不改总积分榜，可按赛事需要调整。
-- **地图与配置**：`dodgebolt/map.yml` 配置平台范围、左右半场、左右射击区、观战区、双方出生点列表和箭矢刷新点，建图时用红色和蓝色方块分别标记右侧与左侧队色区。赛中暂停、恢复、重开当前局、强制淘汰与判胜均使用 `/cc finale dodgebolt`。
+Race to hit your own finish chicken in 90 seconds (`default-timer: 90`). Shuffle separate safe cells in one floor layer and face everyone the same way. Start after five seconds. Death or reconnect before completion restores tools at the start. Finishers spectate.
 
-## 王牌竞速
+| `area-type` | Equipment and rules |
+| --- | --- |
+| `ROAD` | Survival with an unbreakable diamond pick and 64 team concrete blocks offhand |
+| `BOAT` | Survival with an oak boat |
+| `ELYTRA` | Adventure with unbreakable elytra. Landing outside safe start or finish areas or crashing resets you. |
+| `NONE` | Adventure with only team hat and boots |
 
-高速多圈个人竞速赛。选手沿着立体赛道依次穿过进度门和各式加速、弹射与装备切换区，角逐最快圈速与完赛名次。
+First place earns `individual-base: 64` minus one per later place. The first 15 add `top-bonus-base: 80` decreasing by `top-bonus-decrement: 5` per place. Each member of the first three complete teams adds 24, 18 or 12 (`team-bonus-base: 24`, `team-bonus-decrement: 6`).
 
-- **赛制与流程**：正式赛按地图序列打 1 轮，同时支持自由游玩（日常允许单人开跑，同图默认支持 2 个并发实例通过玩家显隐隔离）。默认限时 10 分钟（`default-timer: 600`）跑完 3 圈（`default-laps: 3`）；第 1 名冲线后，若剩余时间超过 90 秒会自动收紧到 90 秒（`post-first-finish-seconds: 90`）。全员在起点线后分组排队，5 秒倒计时后起跑，跑动期间开启 8 格近距显隐避免挡视野。
-- **核心机制**：赛道由起点线、顺序进度点、自动绑定的近距重生点和终点线组成，必须按顺序通过全部进度点并正向穿过终点线才算完成一圈；坠破当前赛段 `fall-y` 或越界会立即回到最近重生点。每个进度点可自动切换该赛段装备（空手、不可破坏鞘翅或不可破坏激流 I 三叉戟）。赛道内置固定方块机关：黄色带釉陶瓦提供 4 秒速度 III，黄绿色提供 2 秒跳跃提升 VII，红色带釉陶瓦 2 格内提供短暂速度 X 与海豚的恩惠（入水清除速度 III 保持基础速度 I）；红色和橙色羊毛为定向弹射板（行走踩中 0.1 秒、空降 0.2 秒后按朝向弹射，橙色更强，蓄力期内主动跳跃可取消弹射）。
-- **计分与胜负**：按完赛顺位发放个人分，未在限时内完赛不得分。基础分从第 1 名 500 分起每后一名减 10 分，保底 80 分；前 19 名另有分档奖励：第 1 至 3 名分别加 320、260、200 分，第 4 至 9 名加 140 分，第 10 至 14 名加 80 分，第 15 至 19 名加 35 分。日常模式同步记录个人最快单圈和最快三圈成绩。
-- **地图与配置**：`acerace/map.yml` 用 WorldEdit 水平底线定义 `start-line`、`finish-line` 与有序 `progress-points`（含每段 `fall-y` 与 `equipment`），并维护 `respawn-points` 列表（经过 3 格内自动存档，不用手排顺序）。
+In `tgttos/map.yml` set type, single-layer start and finish chicken regions, direction, optional `countdown-block-disappearance` regions and stray spawns.
 
-## 激流勇进
+## TNTRun
 
-木筏行进闯关生存赛。所有选手共乘一条不断加速的 7×9 木筏，连续应对沿途出现的穿墙、解题、停船挑战和节奏门。
+Keep moving across collapsing tower floors. Play three rounds on the first map, three minutes each (`default-timer: 180`). Core scales tower count by teams and shuffles teammates across towers each round. All share a clock and rankings. At zero or one survivors, scoring starts next tick.
 
-- **赛制与流程**：正式赛按地图池循环打 3 轮，每轮按随机种子或固定种子现场生成新赛道，轮末展示 10 秒、轮间留场旁观 5 秒。地图模板默认每轮 5 分 30 秒（`riptiderush/map.yml` 为 330 秒，`games.yml` 兜底 `default-timer: 300`），正式赛首轮默认附带 90 秒 [规则体验场地](08-riptide-introduction.md)。队友之间关闭碰撞推挤，木筏速度从 2.2 格/秒在 6 个航程节点逐步升至 5.2 格/秒。
-- **核心机制**：沿途关卡在木筏前沿距离它 10 格时整座显现，分为四类：穿越（穿洞墙，默认 14 座）、解题（算术或观察题，提前预览后选左红或右蓝门，默认 5 座）、停顿（停船后限时完成踩色、躲避冲刺生物或侧向扫墙，默认 8 座）和节奏门（跟随红绿灯与音符节拍穿门，默认 5 座）。开局每人带 1 次护盾挡下首次失误，航程到 30% 时未消耗的护盾统一破碎；之后连续离筏 20 tick（掉到甲板下超 0.5 格或入液）、死亡或断线均淘汰转旁观。
-- **计分与胜负**：每有一名选手先于自己出局，存活者得 4 分（`elimination-step: 4`，同一检测批次淘汰不互得分）。轮末前三名额外奖励 100、70、30 分，同时出局或同时完赛按并列跳位处理。
-- **地图与配置**：`riptiderush/map.yml` 控制 `course.counts` 关卡数量、`stopped-allocation` 停顿权重、`movement` 速度曲线和 `math` 出题范围。`start-point` 指定起点和航向，`course.layout` 指定长度范围。最短和最长赛道长度不同时，必须提供 `course.finish-platform` 的建筑和背景快照。完整编排规则与墙体库见 [激流勇进关卡与编排](06-riptide-stage-mechanics.md) 和 [激流勇进 HITW 建筑目录](07-riptide-hitw-catalog.md)。
+During countdown, move freely. Falling four blocks below spawn resets you. Start resets anyone gliding, falling or off the top level. Rescue elytra last 60 seconds with a reminder at 30 and a final ten-second countdown. Removal ends gliding. Floors disappear after `floor-grace-ticks` (25). At 135, 90, 50 and 20 seconds left, each active tower receives ten seconds of TNT at six per second regardless of attendance. Dropping below `elimination-y` or disconnecting eliminates.
 
-## 霜冻决斗
+Survivors gain `survival-step: 4` per earlier elimination. Top bonuses are 100, 70 and 30. Tied survivors split occupied prizes rounded down. Two receive 85 each and six receive 33 each. The last eliminated player takes the next place. Logs record each outcome for balance analysis.
 
-四分区快节奏冰霜乱斗赛。每支队伍的成员被正交打散派往不同物理分场，依靠近战冻结和 15 种冰火道具争夺全队总击杀数。
+Save tower zero as `arena.schem`. In `tntrun/map.yml` set the replication grid, internal spawns and absolute elimination height.
 
-- **赛制与流程**：正式赛按地图池循环连打 3 轮，支持 2 至 16 队（每队 1 至 4 人）。系统动态启用 1 至 4 个物理分场并在三轮中正交交叉分席，让各队尽量碰上不同对手。`games.yml` 默认每轮 3 分钟（`default-timer: 180`，单图可覆盖为 3 分 30 秒等），选手之间关闭碰撞。
-- **核心机制**：近战命中敌人会将其冰封定身 5 秒（`freeze-seconds: 5`），失温归零即淘汰。淘汰后不进旁观，直接传到远离敌人的安全点复活，获得 3 秒保温免疫（`heat-seconds: 3`）和 3 秒同场敌人透视。落水、入岩浆或越界会直接重生。
-  - **冰火道具**：金色补给点每 30 秒刷新（`item-respawn-seconds: 30`），靠近拾取，被冻结时清空身上道具。共 15 种：冰镐（满蓄力一击秒杀，保温可挡）、冰雪狙击弓（3 发冻结箭）、霜爆雪球（5 格群冻）、雪崩（减速药水云）、西伯利亚雪爆（6 格连自己一起冻）、冰霜陷阱（6 秒脚下冰区）、冰锥（近战冻结换 2 件新道具）、暖焰棒（3.5 秒保温）、热能信标（8 秒保温区）、回归营火（30 秒内被冻自动传回解冻）、凤凰余烬（被动挡一次冻结但清包无保温）、追踪光点（8 秒最近敌发光）、隐形药剂（10 秒隐身，攻击现形）、疾速（12 秒速度 III）和神秘补给箱。
-- **计分与胜负**：每次有效击杀得 6 分（`kill: 6`，单次冻结未导致淘汰不计分，冻结中掉线同样把击杀算给冻结者）。每轮按全实例队伍总击杀数排名，前 11 名队伍全员每人依次得 60 至 10 分（每名减 5 分，同击杀并列同奖、后续名次跳位，第 12 名起不加分）。
-- **地图与配置**：`frostbite-showdown/map.yml` 在 0 号主场地维护 `spawn-points`、`item-points` 与 `replication` 网格（默认间距 256 格）。坐标写法见 [坐标配置](../04-development/01-development.md#坐标配置)。
+## LaserShowdown
 
-## 冰霜猎手
+Play three five-minute rounds (`default-timer: 300`) on the first map. Individual maps can override time. Spread teammates across one to four active arenas. [Free play](04-daily-mode.md#lasershowdown) uses one random zone for solo combat until 40 kills or 15 minutes (`daily-timer: 900`). The first official round gives 15 seconds to choose a weapon. Choices persist across rounds.
 
-成环式多队匿踪狩猎赛。2 至 16 支队伍首尾相接排成狩猎环：每队只追猎唯一一支目标队，同时提防身后隐藏猎手队的伏击。
+Sniper rifles, rifles, submachine guns, machine guns and shotguns differ in magazines, reload, fire rate, spread, recoil and range loss. Rays distinguish head, torso and leg hits. See [reload rules](../03-reference/02-laser-weapons.md#reload-rules).
 
-- **赛制与流程**：正式赛按地图池循环打 3 轮，单轮主体默认 3 分钟（`default-timer: 180`），分四阶段推进：开局 30 秒和平期不发武器用于看地形（重连回队伍出生点）；进入追猎期后开外圈冰门并发装备，剩余 90 秒开中央冰门；最后 60 秒亮起目标队在场成员的发光描边（队友描边全程可见）；时间耗尽时若仍有两队以上存活，触发 20 秒加时，收回破冰镐并继续缩圈。
-- **核心机制**：追猎期发弓、破冰镐、自动绘制的场地平面图和指向目标队的指南针。弓箭命中目标队或猎手队直接冻结（初始热量 50、每秒减 5，归零淘汰），误射无关队伍不生效且弓进 5 秒冷却。破冰镐敲击冻结队友立刻解冻并给 2 秒免疫，敲击冻结敌人直接补刀淘汰，共用 15 秒冷却（敲空不冷却）；可选参数 `melee-rescue-heat` 与 `melee-chill-heat` 支持徒手加热或降温。目标队全员淘汰后，猎手自动接管它的下一环目标。边界按剩余时间与存活队数双条件分三段收缩，界外连待 5 秒出局；启用上层严寒的地图在缩圈达标后，上层停留满 10 秒也会自然冻结。
-- **计分与胜负**：对手在冻结中出局（包括冻着掉线或终场仍未解冻）时，最后冻结者得 28 分，补刀者另得 12 分（自己冻自己补刀可兼得；上层严寒冻结只计补刀分）；存活到结束得 20 分；全轮至少冻结过 1 名对手且零误射得 16 分（出局后仍保留冻结分与准度奖）。队伍名次先比存活人数再比团灭早晚，按 16 档总分池（320 至 16 分）由并列队伍取平均后平分给本局名册；狩猎开始时全队缺席不参与排名。
-- **地图与配置**：`frosthunter/map.yml` 配置 `team-spawn-points`、三段 `border.stages`、外圈与中央 `gates` 及可选 `upper-floor` 严寒层；副手平面图以首个出生点高度为基准自动渲染墙体与通道。地图需单独导入发布，容量设置见 [地图参数覆盖](03-map-editing.md#地图参数覆盖)。
+| Hotbar | Use |
+| --- | --- |
+| 1 | Fire the selected gun. |
+| 2 | Count poppies for ammunition. A wither rose means empty. Press F to reload. |
+| 3 | A diamond sword takes three hits without knockback. |
+| 9 | Use the compass for eight seconds after spawn. Firing, a melee hit or valid enemy damage locks the choice. |
 
-## 霜冻纷争
+After death, spectate four seconds and respawn away from enemies with four seconds of protection and three seconds of enemy outlines in the arena. Laser kills earn `kill: 4`. Rank team kills across arenas including zero scores. First earns 60 per member, decreasing by 5 per place to a minimum of 10. Ties earn equal awards.
 
-团队据点能源争夺战。2 至 16 支队伍围绕定时轮换的热点展开攻防，用双槽冰火道具抢夺控制权与双倍核心。
+Maintain `area1` and `player-spawn-points.area1` in `lasershowdown/map.yml`. Studio generates and translates spawns for `area2` through `area4`.
 
-- **赛制与流程**：正式赛按地图池循环打 3 轮，单轮固定 5 分钟无加时（`round-limit-seconds: 300`）。2 至 8 队在一个半区作战，9 至 16 队分到东、西两个半区。2 至 5 队和 9 至 11 队时，每个启用的半区只开一处热点，其余规模开两处。开局 10 秒抢补给，随后争夺岸上热点。5 队和 9 至 11 队时跨河桥从开局起通行，其余规模在 1:40 降桥。3:20 降下登船坡道，每个启用的半区开放一处双倍核心，替换一处岸上热点，全图补给加快刷新。
-- **核心机制**：下波热点提前 8 秒以光柱预告。真人在热点内站满 0.5 秒计入人数，唯一人数领先方维持 3 秒即可占领，之后每秒产 1 点能源（甲板核心 2 点），人数持平暂停、无人留守清空。
-  - **冻结与返场**：普攻可冻结敌人或解冻队友。被冻先经历 1.2 秒定身，再转 2.8 秒霜缓（可缓步找掩体或右键传回己方重生篝火）。4 秒未获救、被蓄力破冰镐击碎或坠海都会汇入每 5 秒一次的波次返场（享 2 秒出生保护），全程不永久淘汰；获救解冻享 1.8 秒保温并保留道具。
-  - **双槽道具**：快捷栏第 1 格为进攻槽、第 2 格为支援槽，按丢弃键销毁、潜行踩台替换。常规台每 18 秒刷新（过载 10 秒），高阶箱每 30 秒刷新（过载 16 秒且提前 5 秒预告），共 10 种：进攻槽含冷酷狙击弓、霜爆雪球、五连雪崩、占点雪人（点内有本队真人时加 1 占点人数）和高阶蓄力破冰镐；支援槽含极地冰爪、喷气加速、热弹弩，以及高阶重生篝火与凤凰余烬。
-- **计分与胜负**：每轮按半区队数独立拆分预算池（默认 `round-budget-points: 4800`）：68% 按据点能源占比分配（含 50% 保底分母防止消极刷分），22% 奖励热点 14 格内的冻结、救援与拆障个人贡献，10% 发放半区能源排名奖，三轮累计。
-- **地图与配置**：每张地图在 `map.yml` 中记录观战点、16 个出生点（`spawn-points`）、14 个据点（`objectives`）、常规补给点（`supply-points`）和战术补给点（`item-points`）。选手的副手会收到本半区战术地图。
-  - 每张地图都要用 `works.bridges` 逐座列出四座跨河桥，用 `works.gangways` 逐条列出八条登船坡道。每项的 `min` 和 `max` 是桥面两角的方块坐标，包含两端。所有桥面同高、互不重叠，沿 Z 轴通行。桥面和上方三格都要在 `bounds` 内。
-  - `works.water-y` 是落水判定线，向下取整得到极地冰爪能到达的最低方块层，向上取整得到放置重生篝火的最低高度。水位须在地图边界内并低于桥面。
+## DragonEggCarnival
 
-## 激光方盒
+Two finalists or [free-play teams](04-daily-mode.md#dragoneggcarnival) start on opposite End platforms at X ±100, Y 48. Core prepares the dragon and crystals before a five-second countdown (15 for later bouts). Each round lasts two minutes (`default-round-timer: 120`). A tie extends play until one side leads.
 
-双队对决版激光竞技场。两支队伍在对称封闭场地里围绕 50 对 50 的共享进度条展开高强度拉锯，前期控节奏、后期靠高额击杀翻盘。
+Each player receives diamond armor, an unbreakable diamond sword, a Power I Infinity bow, diamond pick and axe, replenishing 64 team concrete, six pearls, water bucket, oak boat, 64 cooked chicken, an arrow and an unbreakable shield. Each crystal gives teammates two pearls and randomly adds one Sharpness level to swords and axes, Protection to armor or Power to bows. Every 20% of maximum dragon health dealt inflicts Slowness, Mining Fatigue, Weakness and Hunger on opponents for eight seconds.
 
-- **赛制与流程**：正式赛按配对赛制循环对阵，每对独占一张复制副本，每轮限时 90 秒（`default-timer: 90`）。设有教学区的地图首轮可进行 90 秒教学试枪。多对选手共用四条赛道，命中、冷却与弹药按对隔离。首轮选枪窗口为 15 秒，后续换对手或换副本均沿用各自选枪直到整场结束。
-- **核心机制**：与激光乱斗共用五种枪械和快捷栏布局（第 1 格枪、第 2 格余弹花、第 3 格三刀钻石剑），每次出生后 8 秒内可用指南针微调选枪，开火、挥剑命中或受有效伤害即锁定；阵亡 4 秒后重生并享 4 秒保护。双方穿队色头盔、胸甲和护腿（不发皮靴以免踩过细雪烟幕），重生保护时胸甲变钻石、持护盾时变铁；队友全程带专属发光轮廓。补给点定时刷新四类战术道具：护盾（默认挡 1 次命中，`shield-hits: 1`）、烟幕弹（投出细雪掩体）、定点爆破（锁定附近最多 2 名战斗敌人并延迟引爆）和追踪脉冲（令敌方显形 3.5 秒）。
-- **计分与胜负**：开局双方各持 50 点进度（`initial-side-score: 50`），每次击杀直接从对方夺取进度并随时间升档：0:00 至 0:30 每次 5 点，0:30 至 1:00 每次 7 点，1:00 至 1:30 每次 10 点。清空对方进度或到时领先方获胜，全员掉线直接判负。默认每次击杀得 15 分，胜方全员每人另得 40 分，平局双方全员每人 15 分。
-- **地图与配置**：`laserbox/map.yml` 维护 `left-spawn-point`、`right-spawn-point`、`supply-points` 与 `replication` 网格。可选的 `lesson` 段用 `spectator` 记录教学观战点，用 `lanes` 依次列出四条互不重叠的赛道。每条赛道在 `bounds.min` 和 `bounds.max` 内至少有一个 `spawns` 出生点，边界包含两端。所有副本共用这组世界坐标。省略整个 `lesson` 段时跳过互动试枪。枪械数值与命中轨迹见 [Laser 枪械系统](../03-reference/02-laser-weapons.md#命中反馈与轨迹)。
+Death preserves inventory. Cooldown increases by five seconds per death to 30. Platform respawn grants ten seconds of Strength, Haste, Speed, Resistance and Regeneration at level II.
 
-## 硫方足球
+Win two advancements (`advancements-to-win: 2`) or lead at timeout. The goals are `end/kill_dragon`, `end/dragon_egg` and `end/enter_end_gateway`. Finals decide the champion without leaderboard points. Free-play winners get one win point each. In `decarnival/map.yml` set bounds and spectator point. Core maintains platforms and the dragon respawn ritual.
 
-两队空手击球破门的体育决赛项目。比赛使用吸收了白桦木板的成年硫方怪作为足球，包含赛前试踢热身、12 分钟常规赛和点球大战。
+## HotyCodyDusky
 
-- **赛制与流程**：正式决赛由两支队伍（每队 1 至 4 人）对决。规则介绍结束后先进行 3 分钟不计分试踢（`warmup-seconds: 180`），随后比分归零进入常规赛，常规赛限时 12 分钟（`regulation-seconds: 720`，进球重开倒计时计入限时，试踢和掉线暂停不计入）。任意选手掉线会自动暂停比赛，全员重连后恢复。跳过试踢直接开赛用 `/cc finale sulfursoccer start-direct <场地> <队伍1> <队伍2>`，取消决赛用 `/cc finale sulfursoccer cancel`。
-- **核心机制**：全程禁止攻击玩家、破坏球场或用桶和剪刀操作足球，只能空手击球推进。球心进入对方球门空气区即计 1 球（乌龙算对手），出界或球体失效回中圈重开。每人快捷栏第 9 格配 1 颗可复用末影珍珠（8 秒冷却、投后自动补回、无摔落伤，落点须在球场边界内且不高于地面 2 格；暂停、介绍、倒计时与点球期间禁用）。常规赛战平则保留正赛比分进入点球大战：双方交替先射 4 轮（`shootout-attempts: 4`，不足 4 人循环轮换），仍平进入突然死亡逐轮对射；每球 3 秒准备、15 秒内空手击球一次、最多 8 秒判定，射手不得越隔离线，守门员在门内用快捷栏前 3 格切换挡左、挡中或挡右玻璃板。
-- **计分与胜负**：常规赛率先达到 `goals-to-win`（默认 5 球，`default-goals-to-win: 5`）或 12 分钟结束时领先者夺冠，平局则以点球大战胜负定冠军。点球比分单独记录，不写入总榜积分，默认 `champion-team-points: 0`。
-- **地图与配置**：`sulfursoccer/map.yml` 配置球场边界、互不重叠的 `left/right-area-pos1/2`、球门内部空气区 `left/right-goal-pos1/2`（满足点球须至少宽 3 高 2、门前 8 格净空、门口外留 1 格空气）、`ball-spawn-point`、两侧染色坐标 `left/right-team-color-blocks` 以及每队 4 个出生参考点（前 3 个中场点自动均匀展开，第 4 个放在球门外独立石英或白色混凝土标记上且上方 2 格净空）。
+Play three rotating maps for up to four minutes each (`default-timer: 240`). Random holders tag opponents in their basin to pass the cod before expiry or face elimination. Use at most half as many basins as players. All share time, survival points and final ranks. Disconnects eliminate for the round.
 
-## 虚拟地图
+Spread out with 15 seconds of speed. Waves start at 55 seconds and shorten by five down to 20 with five-second breaks. Initial immunity lasts three seconds. Return passes lock for three seconds with at least three players or 1.5 in duels. From wave five, return survivors to spawn before selection.
 
-宾果飞速任务卡（含 Folia Worker）、人机验证拼图屏、匹配赛建地图、霜冻纷争战术图和冰霜猎手平面图都通过 PacketEvents 虚拟发包渲染，统一占用虚拟地图编号 `1,048,576` 至 `1,999,999`。玩家重连时重发整图，运行期间只发送发生变化的矩形区域或图标更新。
+In slot 5 sneak to cycle a tail dash, invisibility, blindness, fish juice that marks after 1.5 seconds of contact, long reach and a chasing decoy. Right-click or press F to use the selected skill. All share a 15-second cooldown reset each wave.
 
-- **宾果旁观卡**：观众手持卡片左键按队顺序切换（末队之后回到汇总卡），右键打开当前卡片的任务详情菜单。
-- **匹配赛建地图**：选手装备在副手、观众放在快捷栏第 5 格，以公共资源大厅为中心采样 512×512 已加载区域（未加载处显示深灰色），红针标示自己，绿标标示队友，超出范围时在边缘标示自己的方向。
-- **霜冻纷争战术图**：固定上北下南。封闭据点只显地形，下波预告热点画青色虚线圈，开放空点画冰蓝圈，争夺中画琥珀斜纹与交叉标记；控制方以队色圆盘和旗帜标明产速，边缘出现琥珀分段表示敌方正在争夺，蓝色雪花标记表示冻结或霜缓的队友。
+Every five seconds each basin has a 75% chance to spawn an item at a free point, up to ten on the ground. Slots 1 and 2 hold a vest, escape honey, passing trident, powder snow smoke, shrinking mushroom, blink fruit, pearl, wind charge, reveal horn, compass, cage key, dummy, sticky ball or net. Three adapted maps also offer a pocket watch and totem. The locator bar normally stays off for three waves and on from the fourth and during the final ten seconds.
+
+| Award | Points |
+| --- | --- |
+| Hold the fish and survive without it | `round-survive: 12` |
+| Personally pass in the final ten seconds and survive | `frenzy-escape: 8` extra |
+| Survive an elimination or team wipe | `wave-survive: 12` per player plus `team-wipe: 15` per team |
+| First five dense ranks across basins | 40, 30, 22, 15, 10 |
+
+Set item points, safe areas and mechanisms in each `map.yml`. Six seconds outside safety marks the player. Mechanisms draw on The Purple by Stuffy and nightlibra.
+
+## Dodgebolt
+
+The top two teams normally play best of five (`wins-to-champion: 3`). Each bout lasts three minutes (`default-timer: 180`) with ten seconds between bouts (`round-restart-delay: 10`). Eliminate everyone or lead on survivors at timeout. Equal counts extend play. If a survivor disconnects, freeze players and airborne arrows until everyone returns to their half and the referee resumes.
+
+Stay on your half. Leaving the shooting zone temporarily removes held arrows. The higher seed gets both arrows first. Later bouts give each side one. Hits eliminate immediately. After impact or landing, arrows respawn opposite one tick later. Each elimination and every six shots (`shots-per-shrink: 6`) flash edge carpets for three seconds before removing a ring, up to eight (`max-shrink-levels: 8`). Falls eliminate too.
+
+Three wins trigger the celebration. `champion-team-points: 0` leaves standings unchanged by default. Use `/cc finale dodgebolt` for pause, resume, replay, elimination or adjudication. Configure platform bounds, halves, shooting zones, spectator area, spawns and arrow points in `dodgebolt/map.yml`. Red concrete and carpets on the right and blue on the left take team colors at start.
+
+## AceRace
+
+Start in groups behind the line after five seconds. Complete three laps (`default-laps: 3`) in ten minutes (`default-timer: 600`). The first finish caps remaining time at `post-first-finish-seconds: 90`. Nearby players hide within eight blocks. [Free play](04-daily-mode.md#acerace) supports solo runs and two isolated copies with lap and three-lap records.
+
+Pass every progress gate in order and cross forward to count a lap. Dropping below segment `fall-y` or leaving bounds restores the latest respawn. Gates switch between empty hands, unbreakable elytra or an unbreakable Riptide I trident.
+
+| Block | Effect |
+| --- | --- |
+| Yellow glazed terracotta | Speed III for four seconds |
+| Lime glazed terracotta | Jump Boost VII for two seconds |
+| Within two blocks of red glazed terracotta | Brief Speed X and Dolphin's Grace. Water clears Speed III and keeps baseline Speed I. |
+| Red or orange wool | Launch after 0.1 seconds walking or 0.2 landing. Orange is stronger. Jump during charge to cancel. |
+
+Finishers earn 500 minus 10 per later place down to 80. Add 320, 260 and 200 for first through third, 140 for fourth through ninth, 80 for tenth through fourteenth and 35 for fifteenth through nineteenth. Unfinished runs earn nothing.
+
+In `acerace/map.yml` use horizontal WorldEdit baselines for `start-line`, `finish-line` and ordered `progress-points` with `fall-y` and `equipment`. Unordered `respawn-points` save within three blocks.
+
+## RiptideRush
+
+Share a 7 × 9 raft across three rounds cycling the map pool. A fixed or random seed generates each course. The first round includes a [90-second lesson](08-riptide-introduction.md). The template sets 330 seconds over `games.yml` fallback `default-timer: 300`. Results last ten seconds and between-round spectating lasts five. Teammate collisions stay off as speed climbs in six steps from 2.2 to 5.2 blocks per second.
+
+At ten blocks ahead, stages appear. Defaults are 14 walls, five puzzles with left red or right blue answers, eight stops for colors, dodges or sideways walls and five gates timed to lights and notes. One shield absorbs the first mistake and expires at 30% distance. After that, 20 consecutive ticks off deck (including more than half a block below it or in liquid), death or disconnect eliminate.
+
+Survivors earn `elimination-step: 4` per earlier elimination, excluding simultaneous losses. The top three earn 100, 70 and 30 with shared ranks and skipped places.
+
+In `riptiderush/map.yml` set `course.counts`, `stopped-allocation`, `movement`, `math`, `start-point` and `course.layout`. Variable lengths require both `course.finish-platform` snapshots. See [stage planning](06-riptide-stage-mechanics.md) and the [wall catalog](07-riptide-hitw-catalog.md).
+
+## FrostbiteShowdown
+
+Two to 16 teams of one to four play three rotating rounds. Reassign teammates across one to four zones each round to vary opponents. Collision stays off. Maps can override three minutes (`default-timer: 180`). Melee freezes enemies for five seconds (`freeze-seconds: 5`). Zero heat eliminates. Respawn immediately away from enemies with three seconds of warmth (`heat-seconds: 3`) and local enemy outlines. Water, lava and leaving bounds also trigger respawn.
+
+Gold supplies refill every 30 seconds (`item-respawn-seconds: 30`). Approach to collect. Freezing clears items.
+
+| Supply | Effect |
+| --- | --- |
+| Ice pick, sniper bow, frost snowball | Charged kill blocked by warmth, three freezing arrows or five-block area freeze |
+| Avalanche, Siberian blast, frost trap, icicle | Slowing cloud, six-block freeze including self, six-second ice patch or melee freeze for two fresh items |
+| Flame rod, beacon, return campfire, phoenix ember | 3.5 seconds of warmth, eight-second warm zone, automatic return and thaw if frozen within 30 seconds, or one prevented freeze that clears inventory without warmth |
+| Tracker, invisibility, speed, mystery crate | Highlight nearest enemy for eight seconds, hide for ten until attacking, Speed III for 12 seconds or random supplies |
+
+Only lethal freezes count (`kill: 6`), including disconnects while frozen. Rank team kills across zones. First through eleventh pay 60 down to 10 per teammate in steps of five. Ties share awards and skip places. Later ranks get zero. Set `spawn-points`, `item-points` and `replication` in arena zero of `frostbite-showdown/map.yml` with default spacing 256. See [coordinates](../04-development/01-development.md#coordinates).
+
+## FrostHunter
+
+Two to 16 teams form a ring. Hunt the next team and evade the hidden team behind you. When a target disappears, inherit its target. Play three rotating rounds of three minutes (`default-timer: 180`).
+
+Explore unarmed for 30 seconds. Reconnects return to team spawn. When the hunt starts, outer ice gates open and each player receives a bow, ice pick, automatic floor plan and target compass. Central gates open with 90 seconds left. Teammates glow throughout and targets glow for the final 60 seconds. With multiple teams left at timeout, remove picks and keep shrinking for 20 seconds of overtime.
+
+Arrows freeze targets or pursuers at 50 heat with five lost per second. Zero eliminates. Hitting unrelated teams wastes the shot and locks the bow for five seconds. A pick thaws teammates with two seconds of immunity or finishes frozen enemies. Both share 15 seconds of cooldown. Misses cost nothing. Optional `melee-rescue-heat` and `melee-chill-heat` adjust bare-hand effects.
+
+Three border stages depend on time and surviving teams. Five seconds outside eliminates. On cold upper floors, ten seconds above after the shrink threshold causes natural freezing.
+
+A frozen elimination, disconnect or frozen finish gives the freezer 28 and the finisher 12. One player can earn both. Natural cold awards only the finish. Survival gives 20. At least one freeze with no stray shots gives 16. Eliminated players keep accuracy and freeze points. Rank teams by survivors then later wipe. Average tied shares of 16 prizes from 320 to 16 and divide across the round roster. Entirely absent teams at hunt start are unranked.
+
+Import and publish `frosthunter/map.yml` with `team-spawn-points`, `border.stages`, `gates` and optional `upper-floor`. Offhand plans render walls and paths at first spawn height. See [map overrides](03-map-editing.md#map-overrides).
+
+## FrostbiteConquest
+
+Fight for rotating objectives over three five-minute rounds (`round-limit-seconds: 300`) without overtime. Two to eight teams share one half. Nine to 16 split east and west. With 2 to 5 or 9 to 11 teams, open one hotspot per active half. Otherwise open two.
+
+Collect supplies for ten seconds before contesting shore points. With five or nine to eleven teams, bridges open immediately. Otherwise they lower at 1:40. At 3:20 gangways drop, a double-value deck core replaces one shore point per half and supplies accelerate. Beams mark new points eight seconds early.
+
+Players count after 0.5 seconds inside. Hold a unique numbers lead for three seconds to capture. Earn one energy per second or two on deck. Ties pause production and an empty point clears control. Basic attacks freeze enemies or rescue teammates. Freeze immobilizes for 1.2 seconds then slows for 2.8. Walk to cover or right-click to return to a team campfire. Four seconds without rescue, a charged pick shatter or falling into the sea sends players to the next five-second respawn wave with two seconds of protection. Rescue preserves items and grants 1.8 seconds of warmth. Nobody leaves permanently.
+
+| Slot | Items |
+| --- | --- |
+| 1, attack | Sniper bow, frost snowball, five-shot avalanche, snowman worth one occupant with a teammate present, advanced charged pick |
+| 2, support | Ice claws, jet boost, heat crossbow, advanced respawn campfire and phoenix ember |
+
+Drop destroys an item. Sneak on a pad to swap. Regular pads refresh in 18 seconds or ten during overload. Advanced chests refresh in 30 or 16 with five seconds of warning.
+
+Split `round-budget-points: 4800` by team count per half. Energy share gets 68% with a 50% denominator floor. Freezes, rescues and obstacle removal within 14 blocks earn 22%. Energy ranks in each half take 10%. Sum all three rounds.
+
+Set spectator point, 16 `spawn-points`, 14 `objectives`, `supply-points` and tactical `item-points` in `map.yml`. List four `works.bridges` and eight `works.gangways` with inclusive `min` and `max` corners. Keep decks level, separate, traversable along Z and inside `bounds` with three clear blocks above. Set `works.water-y` within bounds below decks. Round down for the lowest claw layer and up for minimum campfire height.
+
+## LaserBox
+
+Each pair fights in its own enclosed arena for 90 seconds (`default-timer: 90`). An optional 90-second first lesson shares four lanes across pairs but isolates hits, cooldown and ammo. Choose guns for 15 seconds in round one. Preferences persist through opponent and copy changes.
+
+Use [LaserShowdown](#lasershowdown) weapons, hotbar and eight-second spawn selection with the same locking conditions. Respawn after four seconds with four seconds of protection. Team helmets, chestplates and leggings omit boots so snow smoke works. Diamond chestplates show protection and iron shows shields. Teammates glow throughout. Supplies offer shields (`shield-hits: 1`), powder snow smoke, delayed blasts on up to two nearby active enemies and tracking pulses that reveal opponents for 3.5 seconds.
+
+Each side starts at `initial-side-score: 50`. Kills transfer 5, 7 and 10 points across successive 30-second periods. Empty the opposing score or lead at timeout. A fully disconnected team forfeits. Kills pay 15 and wins add 40 each. Draws give everyone 15.
+
+Set `left-spawn-point`, `right-spawn-point`, `supply-points` and `replication` in `laserbox/map.yml`. Optional `lesson` requires `spectator` and four nonoverlapping `lanes` with at least one entry in `spawns` inside inclusive `bounds.min` and `bounds.max`. All copies share these coordinates. Omit the section to skip practice. See [hits and trails](../03-reference/02-laser-weapons.md#hits-and-trails).
+
+## SulfurSoccer
+
+Two teams of one to four hit an adult sulfur cube carrying birch planks with bare hands. After rules, practice unscored for three minutes (`warmup-seconds: 180`). Reset scores for 12 minutes (`regulation-seconds: 720`) including goal restarts. Disconnection pauses until everyone returns. Skip practice with `/cc finale sulfursoccer start-direct <arena> <team1> <team2>` or cancel with `/cc finale sulfursoccer cancel`.
+
+Never attack players, damage the field or use buckets or shears on the ball. A goal counts when the center enters goal air. Own goals benefit opponents. Reset invalid or out-of-bounds balls at center. Slot 9 supplies a reusable pearl with eight-second cooldown and no fall damage. Land inside bounds within two blocks above ground. Pearls disable during introductions, countdowns, pauses and penalties.
+
+Reach `goals-to-win` (`default-goals-to-win: 5`) or lead at timeout. If tied, retain regulation scores and record penalties separately. Alternate four attempts each (`shootout-attempts: 4`), cycling smaller teams, then paired sudden death. Prepare for three seconds. Hit once within 15 seconds and allow eight for judgment. Shooters stay behind the line. Goalkeepers use slots 1 to 3 for left, center and right glass. Finals award `champion-team-points: 0` by default.
+
+Set bounds, disjoint `left/right-area-pos1/2`, goal air `left/right-goal-pos1/2`, `ball-spawn-point` and `left/right-team-color-blocks` in `sulfursoccer/map.yml`. Goals need width three, height two, eight clear blocks ahead and one air block outside the opening. Supply four spawn references per team. Three spread automatically across midfield. Place the fourth outside goal on a separate quartz or white concrete marker with two clear blocks above.
+
+## Virtual maps
+
+PacketEvents reserves IDs 1,048,576 through 1,999,999 for Bingo cards including Worker, IAmNotARobot puzzles and the BuildMart, FrostbiteConquest and FrostHunter maps. Reconnects receive full images. Play updates only changed rectangles or icons.
+
+- Bingo spectators left-click to cycle teams and return to the summary after the last. Right-click for task details.
+- BuildMart uses the offhand for players and slot 5 for spectators. The 512 × 512 hall view marks unloaded terrain dark gray, self red and teammates green. The edge points toward you when outside.
+- FrostbiteConquest offhand maps show the player's half with north up. Closed points show terrain only, upcoming points dashed cyan, empty points ice blue and contests amber hatching and crosses. Team discs and flags show control and production. Amber edge segments warn of challengers. Blue snowflakes mark frozen or slowed teammates.

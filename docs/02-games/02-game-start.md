@@ -1,99 +1,84 @@
-# 比赛启动指南
+# Start a match
 
-开赛有两个主入口：`/cc game start` 用于管理员手动试赛，`/cc event start` 用于启动正式赛程。两条命令使用同一套游戏、地图、队伍和分区解析规则，但成绩去向不同。**手动局只在场内展示得分，不写入正式总榜**；正式赛按赛程轮次把成绩写入数据库，决赛则直接裁定冠军。
+Use a manual match to rehearse. Players see scores in game. An event writes each round to the official standings, and a final decides the champion.
 
 ```text
-/cc game start <游戏> <地图|auto> [all|队伍...] [--arena auto|all|编号]
-/cc event start <游戏> [地图|auto] [all|队伍...] [--arena auto|all|编号]
+/cc game start <game> <map|auto> [all|teams...] [--arena auto|all|numbers]
+/cc event start <game> [map|auto] [all|teams...] [--arena auto|all|numbers]
 ```
 
-地图填写地图工作室里的注册名。手动局填 `auto` 会按名称顺序选取第一张可用地图；正式赛省略地图或填 `auto` 时，按 `config/games.yml` 的 `games.<PascalCase>.formal-maps` 安排轮次。队伍可填内部队名或 `#ID`，普通项目省略队伍或填 `all` 表示全部已登记队伍。
+Use the [game command](01-games.md), the map's registered name and internal team names or `#ID`. Quote names with spaces in double quotes. Replace the example names below with published maps and registered teams. For regular games, omit teams or use `all` for the whole roster. Never repeat a team or combine names with `all`. Busy teams keep their current match. [MineHunt](04-daily-mode.md#minehunt) accepts only free-play queues.
 
-输入参数时注意四点：
+## Admission
 
-- 含空格的地图名或队名要用英文双引号包裹。
-- 不能重复选队，也不能把 `all` 和具体队名混在一起写。
-- 正在参加其他比赛的队伍不会被抢占。
-- 速通猎人只在 [自由游玩](04-daily-mode.md#速通猎人日常局) 中排队开局，不支持手动局、正式赛或决赛。
+Core requires a published map, valid capacity and team counts, nonempty rosters and no conflicting reservations. IAmNotARobot requires one to four registered players per team and one lane each. Regular local games use registered seats even if players are offline. Late arrivals follow the [reconnection rules](../04-development/11-engineering-constraints-and-standards.md#reconnection-by-game).
 
-下文示例里的 `example_map`、`red`、`blue` 都是占位名，实际执行时请替换成已发布的地图和已登记的队伍。
+When Core accepts a regular event, it locks the teams, player UUIDs and required copies across the countdown and all rounds. You cannot delete teams, change membership or move players during this period. Other copies on the same map remain available for manual matches and free play. Players stay in the match world through scoring, resets and reconnects between rounds. They return to the lobby after the last round or an abort.
 
-## 名册准入与到场要求
+### Remote Bingo
 
-不同比赛对选手在线的要求不同：
+For manual and official games, `FormalTransferGate` groups transfers by team. At world readiness, Core counts players already on Worker as present. Players offline at that point can still join later without holding up the start. Defaults under `world-games.formal-transfer` in `config.yml` allow eight concurrent transfers, three attempts per player and 35 seconds per attempt. The wait ends after 45 seconds without progress or 240 seconds total.
 
-| 比赛类型 | 开局前的到场要求 | 离线或晚到怎么处理 |
+1. If every expected online player arrives, start immediately.
+2. When the queue finishes or time runs out, start if at least 90% arrive and every team has at least one player. Core alerts administrators and continues to transfer missing players.
+3. Otherwise Core aborts with `formal-arrival-shortfall`. Players can reconnect while time remains. See [remote world games](../01-getting-started/02-world-remote-architecture.md).
+
+## Capacity and map selection
+
+Local games load the current published revision. Drafts have no effect. Bingo uses names from `games.Bingo.presets` in `config/games.yml`. For manual games, `auto` takes the first available map in name order. For events, `auto` or an omitted map uses `games.<PascalCase>.formal-maps`. An empty list selects all published registrations in name order. A missing or unpublished entry in an explicit list raises an error. An administrator can still name another published map directly.
+
+| When | Capacity rule |
+| --- | --- |
+| Startup or `/cc admin reload --confirm` | Audit the tournament pool against registered rosters. With no roster, simulate 16 teams of four or two finalists. Missing, unpublished or undersized maps generate warnings without blocking other games. |
+| Automatic selection, voting or scheduling | Filter by registered teams, largest team, total seats and active zones before planning rounds. Reject the start if no map qualifies. |
+| Administrator names a map | Log any excess and allow a capacity override only. Publication, conflicts, zone validity, safety and game limits still apply. Naming teams, `--arena all`, `auto` and `--force` grant no override. |
+
+Test regular tournament maps separately at 64 seats. Two teams cannot prove that eight paired copies or 16 team positions exist.
+
+| Event rotation | Games |
+| --- | --- |
+| Play each candidate once | Regular games without another rotation |
+| First candidate for three rounds | TNTRun, LaserShowdown |
+| Cycle through candidates for three rounds | FrostbiteShowdown, FrostbiteConquest, FrostHunter, HotyCodyDusky, RiptideRush |
+| Pair by team count | BattleBox, ParkourTag, LaserBox |
+
+If you specify one map, fixed multi-round games reuse it. See the [integration table](../04-development/06-game-integration.md#game-integration-table).
+
+## Arena numbers
+
+Physical numbers start at 1. Reservations keep their numbers. Omit `--arena` for `auto`. For independent copies, `auto` and `all` allocate free copies. AceRace and ParkourWarrior can run concurrently on a single map. Use `--arena 2` for the second copy. Single arenas have only number 1.
+
+In one match with multiple zones, `--arena` selects zones that share a clock, scores and spectator state. You cannot start a second match in unused zones of a busy instance. Events carry the selection through all rounds. Core recalculates `auto` each round and keeps explicit numbers in input order.
+
+For TNTRun, HotyCodyDusky, FrostbiteShowdown and LaserShowdown, `auto` takes the first `ceil(teams × available zones / 16)` usable zones, between one and all. On a four-zone map with four players per team, the allocation is as follows.
+
+| Argument | Teams | Active zones |
 | --- | --- | --- |
-| 普通本地项目（手动与正式） | 不要求全员在线，按已登记名册直接开局 | 保留名册资格，上线后按对应游戏的回场或淘汰规则处理 |
-| 远程宾果飞速（手动与正式） | 等候准备就绪时正在 Core 在线的名册成员分批转服 | 全部到场即开局；未全到但在超时后达到每队至少 1 人且总到场率 90% 以上也开局；其余中止 |
-| 三项最终对决 | 要求双方名册全员在 Core 在线 | 缺人即拒绝开局，只有躲避箭支持 `--force` 以在线阵容开赛 |
+| `--arena auto` | 1 to 4 | 1 (16 seats) |
+| `--arena auto` | 5 to 8 | 1 and 2 (32 seats) |
+| `--arena auto` | 9 to 12 | 1 through 3 (48 seats) |
+| `--arena auto` | 13 to 16 | All four (64 seats) |
+| `--arena all` | 8 | Select and validate all four |
+| `--arena 2,4` | 8 | Only 2 and 4 |
 
-普通本地项目开赛前，系统会核对地图是否已发布、场地容量、队伍数量、非空名册以及是否存在占用冲突。人机验证另外要求每队登记 1 至 4 人，每队独占一条赛道。
+```text
+/cc game start tntrun example_map all --arena 1
+/cc game start frostbite-showdown example_map red blue --arena all
+/cc game start lasershowdown example_map all --arena 2,4
+/cc event start hotycodydusky example_map red blue --arena all
+/cc event start craftingfeast example_map red blue --arena 2,5
+/cc game start iamnotarobot example_map red blue --arena 2,5
+```
 
-普通正式赛一旦受理，就会锁定参赛队伍、成员 UUID 和各轮需要的副本。在首轮倒计时和轮间等待期间，不能删队、增删成员或调队，其他比赛也不能占用这些副本。如果同一张地图上还有未被预留的独立副本，仍可以拿来开手动局或自由游玩。
+Only active zones appear in spectator menus or run floor collapse, TNT rain, laser fire, respawns and ice or fire supplies. Kills and rankings span the instance. LaserShowdown skips zones without spawns in `auto` and rejects them in explicit selections or `all`.
 
-多轮游戏在轮间结算、等待和重置期间，选手留在比赛世界，结算时重连也不会被提前送回大厅。全部轮次结束或主动中止后，才统一返回大厅。
+HotyCodyDusky can reduce the basin count so each chase includes players from at least two teams. Fish stay in their basin. All basins share time, survival bonuses and rankings. Survive a handoff for 12 points, plus 8 for passing in the final 10 seconds. Survivors gain 12 per elimination and 15 more per team wipe. The first five dense ranks earn 40, 30, 22, 15 and 10.
 
-### 远程宾果的分批转服与到场判定
+CraftingFeast and IAmNotARobot allocate restaurants or lanes in team order. The last two examples give red position 2 and blue position 5. Automatic selection requires enough positions. Only a named map override can cycle through positions again. Shared positions cannot pass full-capacity acceptance.
 
-为了避免 64 人同时切服压垮代理和 World Worker，手动局和正式赛的远程宾果通过 `FormalTransferGate` 按队分批发送。默认同时转送 8 人，每人最多尝试 3 次、每次等待 35 秒；整个等待过程受 45 秒无进展超时和 240 秒总超时限制。世界就绪时已经离线的名册成员不会被卡着等待，上线后仍可按原名册入场；已经留在 Worker 上等待下一场的玩家直接计为到场。
+## Paired copies
 
-Core 按三条规则决定是否放行开局：
-
-1. 所有应到场的在线名册成员都抵达 Worker，立刻开局。
-2. 转送队列处理完毕或等待超时后，只要每支队伍至少有 1 人到场，且总到场率不低于 90%，就以当前到场阵容开局，同时通知管理员并继续尝试转送剩余玩家。
-3. 仍不满足条件时，中止本次比赛，原因记为 `formal-arrival-shortfall`。等待时间未耗尽前，暂时断线的玩家仍有机会重连补进。
-
-分批转服的各项参数可以在 `config.yml` 的 `world-games.formal-transfer` 下调整，排查步骤见 [世界服架构](../01-getting-started/02-world-remote-architecture.md)。
-
-## 容量告警与点名例外
-
-| 检查时机 | 查什么 | 没通过怎么处理 |
-| --- | --- | --- |
-| 启动或 `/cc admin reload --confirm` | 扫描每个游戏的正式地图池。已有队伍按当前名册算，空名册按 16 队 × 4 人（64 席）模拟，决赛按 2 队 | 输出缺图、未发布和容量不足的警告，不影响其他游戏加载 |
-| 自动选图、投票或正式排程 | 按本轮登记队数、单队最大人数、总人数和分区检查地图容量 | 先筛掉不合格的地图再展开轮次；没有可用候选就拒绝开局 |
-| 管理员明确写出地图名 | 对比实际人数和场地上限，超出时记录操作警告 | 只放行容量告警；缺图、未发布、占用冲突、非法分区和玩法硬限制仍然生效 |
-
-常规正式地图在交付前，都要按 16 队 × 4 人满编独立验收。测试时只有两支队伍能跑通，不代表 8 个双队副本或 16 个独立位置都已备齐。只指定队伍、`--arena all`、`auto` 和躲避箭的 `--force`，都不算显式点名地图。
-
-## 选图规则与 `--arena` 编号
-
-本地地图始终加载当前已发布的修订版本，未发布的草稿不会影响开赛。宾果飞速使用 `config/games.yml` 中 `games.Bingo.presets` 下的预设名。
-
-普通正式赛先筛出容量合格的候选图，再按赛制展开轮次：
-
-- **按序项目**：每张候选图打 1 轮。
-- **首图三轮**：使用第一张候选图连打 3 轮（TNT 飞跃、激光乱斗）。
-- **循环三轮**：按候选图顺序循环打满 3 轮（霜冻决斗、霜冻纷争、冰霜猎手、烫手鳕鱼、激流勇进）。
-- **配对项目**：按队数生成循环对阵轮次（斗战方框、跑酷追击、激光方盒）。
-
-如果管理员明确写出了单张地图名，固定多轮项目就会重复使用这张地图。如果 `formal-maps` 留空，系统默认选用该游戏全部已发布的注册地图并按名称排序。一旦 `formal-maps` 明确列出了地图名，列表里有图缺失或未发布时会直接报错，不会悄悄换图；不过管理员显式点名其他已发布注册图时，依然可以直接开赛。完整分类见 [游戏接入表](../04-development/06-game-integration.md#游戏接入表)。
-
-`--arena` 编号统一从 **1** 开始，保留物理位置编号不重排。已被预留或占用的位置仍然占着原来的号，省略 `--arena` 等同于 `--arena auto`。它的含义分两种：
-
-| 场地结构 | `--arena` 控制什么 | 示例 |
-| --- | --- | --- |
-| 独立副本 | 本次开局选用哪几个独立实例；省略、`auto` 或 `all` 自动分配空闲副本 | 王牌竞速 `--arena 2` 只用 2 号副本，1 号副本仍可给其他队使用 |
-| 单实例多分区 | 这一局内启用哪些物理分区，所有启用区共用时钟与结算；`all` 强制选中并校验全部区 | 激光乱斗 `--arena 2,4` 只启用第 2、4 区 |
-
-TNT 飞跃、烫手鳕鱼、霜冻决斗和激光乱斗这四个多区项目，在 `auto` 模式下按 `ceil(本轮队数 × 可用区数 / 16)` 启用前几个可用区，最少 1 区、最多全开。以一张 4 区全可用、每队 4 人的地图为例：
-
-| 参数 | 本轮队数 | 启用的分区与容量 |
-| --- | --- | --- |
-| `--arena auto` | 1 至 4 | 第 1 区（最多 16 席） |
-| `--arena auto` | 5 至 8 | 第 1、2 区（共 32 席） |
-| `--arena auto` | 9 至 12 | 第 1、2、3 区（共 48 席） |
-| `--arena auto` | 13 至 16 | 全部 4 区（共 64 席） |
-| `--arena all` | 8 | 强制启用并校验全部 4 区 |
-| `--arena 2,4` | 8 | 只启用第 2、4 区 |
-
-正式赛会把原始 `--arena` 参数带到所有轮次，每轮重新计算 `auto`，显式编号则保留输入顺序。激光乱斗在 `auto` 下会跳过缺少出生点的分区，但显式点中空区或使用 `all` 碰到空区会拒绝开局。烫手鳕鱼会进一步缩减盆数，保证每个追逐盆里至少有两名不同队伍的玩家。观战菜单只列出本局实际启用的分区。
-
-合成盛宴和人机验证不按上面的四区比例分配，而是按队伍顺序一队一间餐厅或一队一条赛道。
-
-## 双队副本比赛
-
-斗战方框、跑酷追击和激光方盒的每个副本容纳两支队伍。手动局至少需要两队且队数必须是偶数，按输入顺序两两配对；正式赛允许奇数队，每轮有一队轮空。
+BattleBox, ParkourTag and LaserBox use one copy per pair. Manual games need an even number of teams, at least two. Core pairs adjacent entries.
 
 ```text
 /cc game start battlebox example_map red blue green yellow
@@ -101,36 +86,17 @@ TNT 飞跃、烫手鳕鱼、霜冻决斗和激光乱斗这四个多区项目，�
 /cc game start laserbox example_map red blue --arena 3
 ```
 
-正式赛每轮并发需要 `⌊队数 / 2⌋` 个副本：
+Tournament rounds need `floor(teams / 2)` concurrent copies. Even fields play `min(9, teams - 1)` rounds. Odd fields play `min(9, teams)` with one bye per round. With five teams, each team meets four opponents and sits out once over five rounds.
 
-- **总轮数**：偶数队打 `min(9, 队数 - 1)` 轮；奇数队打 `min(9, 队数)` 轮，每轮 1 队轮空。例如 5 队共打 5 轮，每轮 2 场，每队轮空 1 次并与其他 4 队各交手 1 次。
-- **配对方式**：前半程（奇数轮向上取整）在开赛时抽签轮转排定；后半程每轮结束后重新配对，优先从轮空次数最少的队伍里挑积分最低的轮空，其余队伍按胜负战绩（胜 1 分、平 0.5 分）就近交手，尽量避免重复对阵。
-- **轮空待遇**：轮空队本轮不得分，在线队员自动进入首场观战并可用快捷栏第 3 格切场，重连保持观战身份，下一轮自动恢复参赛。
+Core draws a rotation for the first half, rounded up. For each later round, it gives the bye to the lowest scorer among teams with the fewest byes. It pairs similar records (1 per win, 0.5 per draw) and avoids rematches where possible. Teams on a bye earn no points. Online members spectate the first match and can switch with hotbar slot 3. Reconnects stay in spectator mode until the next round.
 
-**显式点名时的自动分批**：如果 4 支队伍需要 2 个副本，但管理员明确指定了一张只有 1 个副本的地图，系统会按容量覆盖自动把这两场分成两批打。首批结束且场地完全恢复后才开下一批；只要恢复失败、地图被替换或副本仍被占用，系统不会强行复用。自动选图不会走这条分批路径。
+If you name a map with one copy for four teams, Core runs the matches in two batches. It waits for complete restoration and never reuses a failed, replaced or busy copy. Automatic selection excludes undersized maps. Core warms up all destinations before admitting the batch and releases its resources on any failure.
 
-跑酷追击还会根据每队的出赛轮数与人数，动态调整单人追击次数上限，取 `max-chaser-times` 和 `ceil(本队出赛轮数 / 登记人数)` 的较大值。单人队由唯一队员当追击者，对手追击者开局直接拿空场清场分；若双方都没有逃脱者则直接结算。启动整批副本前会统一预热落点，任何一步失败都会释放本次占用的全部资源，不影响其他正在进行的比赛。
+ParkourTag allows each chaser the larger of `max-chaser-times` and `ceil(team appearances / registered players)`. A solo player chases. The opposing chaser immediately earns clear points for an empty field. If neither team has runners, scoring starts immediately.
 
-## 单实例多分区比赛
+## Finals
 
-TNT 飞跃、烫手鳕鱼、霜冻决斗、激光乱斗、合成盛宴和人机验证都由单个实例管理多个物理分区。`--arena` 只决定这一局开哪些区，不会另建一套时钟、结算或旁观状态；实例运行期间，不能用别的分区号对同一实例重复开局。
-
-```text
-/cc game start tntrun example_map all --arena 1
-/cc game start frostbite-showdown example_map red blue --arena all
-/cc game start lasershowdown example_map all --arena 2,4
-/cc event start hotycodydusky example_map red blue --arena all
-```
-
-- **合成盛宴与人机验证**：按队序独占餐厅或赛道。例如 `/cc event start craftingfeast <地图> red blue --arena 2,5` 或 `/cc game start iamnotarobot <地图> red blue --arena 2,5` 会依次把两队分到第 2、第 5 个位置。自动选图会过滤位置不够的地图；管理员显式点名触发容量覆盖时允许按队序循环复用位置，但共享位置不能当成正式满编验收结果。
-- **TNT 飞跃、激光乱斗与霜冻决斗**：方块坍塌、TNT 雨、激光射击、复活点和冰火补给都限定在已启用分区内，队伍击杀与轮末排名按整个实例统一结算。
-- **烫手鳕鱼**：各个追逐盆独立传鱼，全场共用计时、存活奖和跨盆排名。持鱼脱手存活得 12 分，最后 10 秒冲刺期传出再得 8 分，每淘汰一人存活者得 12 分，团灭一队再得 15 分，终局前五档密集并列奖依次为 40、30、22、15、10 分。
-
-王牌竞速和跑路战士支持同图并发多个独立副本，用 `--arena <编号>` 指定具体副本，省略时自动挑空闲副本。没有副本机制的单场地图只有 1 号。
-
-## 最终对决
-
-躲避箭、龙蛋狂欢和硫方足球固定由两支队伍对阵，不走多队配对。正式决赛省略队伍时默认取总积分榜前两名，手动测试可以直接指定两队：
+Dodgebolt, DragonEggCarnival and SulfurSoccer require two teams. If you omit teams for an official final, Core selects the top two in the standings.
 
 ```text
 /cc game start dodgebolt example_map red blue
@@ -139,12 +105,12 @@ TNT 飞跃、烫手鳕鱼、霜冻决斗、激光乱斗、合成盛宴和人机�
 /cc event start sulfursoccer example_map red blue
 ```
 
-三项决赛在排程受理前和倒计时结束时各做一次检查，要求双方名册全员在 Core 在线。有人离线时，系统会列出每队的在线人数与应到人数，不会占用场地。只有躲避箭的 `/cc finale dodgebolt start` 和 `start-direct` 允许加 `--force` 以当前在线阵容开赛（双方仍至少各需 1 人在线）。龙蛋狂欢和硫方足球都不支持 `--force`，硫方足球另要求每队 1 至 4 人。
+Both rosters must be online on Core before admission and at the end of the countdown. On failure, Core lists actual and required counts per team without holding the arena. Only `/cc finale dodgebolt start` and `start-direct` accept `--force`, with at least one online player per side. SulfurSoccer requires one to four per team.
 
-比赛和决赛开场都不会把大厅里的旁人强行拉进观战，观众通过 `/cc spectate` 自行入场。暂停、恢复、重开当前局、强制淘汰和判胜等裁判控制使用 `/cc finale` 系列命令，用法见 [决赛命令](../03-reference/01-commands.md#决赛命令)。
+Spectators join voluntarily with `/cc spectate`. Referees use [finals commands](../03-reference/01-commands.md#finals) to pause, resume, replay a bout, eliminate a player or declare a winner.
 
-## 停赛与撤销成绩
+## Stop and undo
 
-- **停掉单个实例**：执行 `/cc game stop <游戏> <地图> <实例> --confirm`。本地游戏填从 1 开始的副本号，远程游戏填比赛 UUID 前 8 位。停赛作用于整个实例，不能只停其中一个分区。
-- **停掉正式赛程**：执行 `/cc event stop <游戏>`。注意某个项目正在进行时，再次执行它的 `/cc event start` 也会触发紧急停止，查看赛况请用观战菜单，不要重复执行启动命令。还没开打的正式局会直接撤回并恢复场地，已开打的按当前进度结算；同图上的手动局和自由游玩不受影响。
-- **撤销最近一次正式成绩**：停赛不会删除已经入库的分数。需要回退时，等停赛和场地恢复完成后执行 `/cc event undo --confirm`，这会撤销**最近一次正式登记下的全部轮次和副本成绩**，不能指定更早的历史场次。详见 [正式赛事命令](../03-reference/01-commands.md#正式赛事命令)。
+- To stop one instance, run `/cc game stop <game> <map> <instance> --confirm`. Supply the local copy number or the first eight characters of a remote match UUID. This stops every zone.
+- To stop an event, run `/cc event stop <game>`. Repeating `/cc event start` during the event also triggers an emergency stop. Use the spectator menu to view progress. Unstarted games restore their arenas. Active games score current progress. Manual matches and free play continue.
+- To remove recorded results, wait for shutdown and restoration, then run `/cc event undo --confirm`. This reverses every round and copy of the latest official registration only. Stopping alone preserves scores. See [event commands](../03-reference/01-commands.md#event-commands).

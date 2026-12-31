@@ -1,261 +1,160 @@
-# 旁观、实体显隐与 Tab 契约
+# Spectators, visibility and Tab
 
-旁观涉及四个容易混淆的问题：玩家能否参加玩法、客户端显示什么模式、谁能看到谁，以及 Tab 列表包含哪些人。本文规定这四部分的边界，适用于 Paper Core、Folia World Worker 和全部 23 项游戏。
+Across all 23 games on Paper and Folia, the server roster determines participation. The protocol controls the displayed mode, the visibility manager evaluates each viewer and Tab lists every player online on that server. Hiding an entity leaves its Tab entry intact. A sidelined player can fly without triggering gameplay.
 
-| 问题 | 由谁决定 | 原则 |
-| --- | --- | --- |
-| 能否参加玩法 | 游戏名册和当前身份 | 由服务端判断，不能根据客户端状态推测 |
-| 客户端显示什么 | 协议层 | 服务端保持真实旁观模式，客户端显示为冒险模式 |
-| 能看到哪些玩家 | 显隐管理器 | 分别按每位查看者计算 |
-| Tab 列表有哪些人 | 服务端玩家列表 | 始终保留全部在线玩家 |
+## Eligibility
 
-分开处理可以避免一项修改影响其他结果。例如，隐藏玩家实体时不应把玩家从 Tab 删除，淘汰选手能自由观战也不代表还能触发玩法。
+Use `isGameplayParticipant` or the Worker equivalent at every gameplay entry. Team membership alone, spectator tools, client mode and cached `Player` objects cannot establish eligibility.
 
-## 观赛身份与资格
-
-| 进入方式 | 身份 | 能否参与玩法 |
-| --- | --- | --- |
-| 使用 `/cc spectate` 选择场地 | 外部观众 | 否 |
-| 参赛者淘汰、完赛或等待复活 | 仍属于本局名册，暂时旁观 | 恢复参赛身份前不能 |
-| 断线重连或轮间等待 | 重新核对本局名册和当前连接 | 由当前轮次决定 |
-| 管理员使用 `/gamemode spectator` | 不属于比赛观众 | 否 |
-
-管理员手动进入原版旁观时，插件不会发放观赛控件，也不会改写客户端模式或限制附身镜头。
-
-所有玩法入口都用 `isGameplayParticipant` 或 World Worker 的对应接口检查资格。不要用“没有队伍”“正拿着观赛道具”“客户端显示冒险模式”或缓存的 `Player` 对象推断身份。
-
-## 离场原因
-
-参赛者转为旁观时必须提供 `SidelineReason`。原因和身份保存在同一份不可变的 `ActorPresence` 中。外部观众没有离场原因。
-
-| 原因 | 含义 | 使用场景 | 显示文字 |
-| --- | --- | --- | --- |
-| `RESPAWNING` | 本轮还会复活 | 激光方盒、激光乱斗、龙蛋狂欢、霜冻争夺的死亡冷却 | 待复活 |
-| `ELIMINATED` | 本轮已经出局 | TNT 飞跃、空岛乱斗、激流勇进、躲避箭等 | 已出局 |
-| `FINISHED` | 已完成本轮目标 | 王牌竞速、去到另一边、跑路战士 | 已完成 |
-| `WAITING` | 未出局，正在等待 | 对局已经分出结果、规则介绍、轮间等待 | 等待中 |
-
-霜冻决斗通常把阵亡选手标记为 `ELIMINATED`，只有回场失败并等待重试时才使用 `RESPAWNING`。
-
-### 转入旁观
-
-游戏统一调用 `RespawnAndSpectateTrait` 的两个方法：
-
-- `sideline` 用于可以立即转为旁观的情况。
-- `deferSideline` 用于死亡事件。它立即登记身份和原因，下一 tick 再处理重生、传送和界面。
-
-延迟处理时会重新检查连接、比赛和旁观会话。如果期间有更新的请求，旧请求自动作废。玩家已经在旁观时，只更新原因和目标位置，不会覆盖进入旁观前保存的背包。
-
-### 使用离场原因
-
-离场原因只用于解释状态，不能决定玩法规则。复活时间、淘汰名次和完赛顺序由各游戏自己保存。不要根据 `SidelineReason` 分支处理计分、声音、保护或显隐。
-
-重连时，游戏根据本局记录重新给出原因。一轮结束后统一改为 `WAITING`。
-
-Core 从 `SidelineLabels` 读取显示文字，并用于 Tab、侧栏、传送菜单和 `/cc admin visibility`。World Worker 由 `WorkerSeats.sideline` 根据席位推导，文字来自比赛开始时的展示快照，见 [跨服任务与卡片资源](09-presentation-resources.md#跨服任务与卡片资源)。
-
-## 玩家可见性与 Tab 规则
-
-| 查看者 | 正常参赛者 | 旁观玩家 | Tab 列表 |
-| --- | --- | --- | --- |
-| 旁观者 | 可以看到全部 | 按个人观众显示偏好和距离 | 全部在线玩家 |
-| 正常参赛者 | 遵守当前游戏的隐藏规则 | 看不到 | 全部在线玩家 |
-
-“可以看到全部”只表示显隐规则不会排除目标。玩家位于其他世界或超出原版追踪距离时，客户端仍然不会显示。
-
-旁观者看选手时不受队友、距离、冲刺和隐身规则限制。传送菜单只改变观看位置。比赛身份由 Core 的名册和离场原因、Worker 的当前席位与修订号决定。显示偏好不能改变参赛资格、队伍归属或跨场次权限。
-
-### 旁观者之间的显示
-
-快捷栏按钮只有「显示」和「隐藏」两档，默认显示。显示时统一弱化其他观众。偏好按服务器保存在玩家持久数据中。先检查场次权限、世界和原版追踪关系，再按三维直线距离计算。隐藏档在所有距离均隐藏其他观众。
-
-| 距离 | 显示（默认） | 隐藏 |
-|---|---|---|
-| 小于 2 格 | 隐藏 | 隐藏 |
-| 2 至 16 格，含两端 | 半透明模型和灰色身份名牌 | 隐藏 |
-| 大于 16 格至 32 格，含 32 格 | 仅半透明模型 | 隐藏 |
-| 大于 32 格 | 隐藏 | 隐藏 |
-
-显示时隐藏其他观众的装备和手持物，抑制药水粒子、发光和受伤动画。头顶标签区分外部观众、待复活、已出局、已完成与等待中。名牌使用仅发给对应查看者的文字展示实体。Folia 在各自实体线程采集位置和追踪快照，网络线程不得查询 Bukkit 对象。
-
-**队伍仅在查看者连接内投影。** 旁观模块通过 PacketEvents 在客户端建立临时队伍，启用原版队友隐身可见，关闭统一头顶名牌。禁止注册、修改或解散服务器原版队伍。每条连接独立记录服务器下发的成员归属，覆盖期间继续处理建队、换队、踢出和解散。退出覆盖时按最新有效归属回填，禁止回放已经解散的旧队伍。新连接不继承旧连接的投影、实体编号、名牌或任务。
-
-只有查看者和目标都处于受管旁观模式，本次连接已获显隐管理器放行，且存在可见观众时，网关才向查看者下发临时队伍。成员包括查看者自己和当前可见的观众。其他连接照常收到原始队伍包。每 4 tick 在玩家所属线程采集位置与追踪关系，网络通道按顺序处理服务器队伍包和旁观显示增量。真实队伍占用临时名称时，先撤掉临时队伍，换名重建，再转发原始建队包。
-
-离开追踪范围、切换世界、切换隐藏、退出观战或恢复参赛时，撤销对应成员和文字名牌。最后一名可见观众离开后，查看者也恢复原队籍。从隐藏切回显示时重发弱化后的实体快照。目标恢复参赛后，按玩法规则恢复其装备和发光状态。玩家下线按连接清理，重连后等待显隐管理器重新授权。停用插件时清掉剩余投影并还原客户端状态。
-
-正常参赛者继续使用各游戏自己的规则。例如，跑路战士只显示队友，王牌竞速会根据开场阶段、距离和冲刺状态隐藏其他人，激流勇进有专门的隐身机制。修复旁观问题时，不能把参赛者也改成全部可见。
-
-Tab 排序依次为比赛中、待复活、已出局或已完成、等待中、外部观众。头像、名称、队伍、比分、延迟和聊天签名都应保持正常。不要因为身份、分区或显隐状态删除在线条目。玩家真正离线后要及时移除，重连后不能留下重复条目。
-
-人机验证第二关会对题目持有者隐藏自己的拼图展示实体。这些实体不是玩家，不受本节规则约束，队友和观众仍能看到。
-
-## 静默视角
-
-隐藏玩家后，对方的脚步、落地和入水声仍可能传给客户端。原因是声音包只有坐标，没有发声者身份。激流勇进通过 `PlayerVisibilityState.discreetly()` 开启静默视角，解决这个问题。
-
-静默视角会改变两类内容：
-
-| 内容 | 处理方式 |
+| Entry | Role |
 | --- | --- |
-| 玩家动作声音 | 不发送 `PLAYER` 类别的坐标声音，可见队友的脚步也会静音 |
-| 其他玩家的手持物 | 主手和副手显示为空，护甲保留 |
+| `/cc spectate` | Outside viewer without gameplay access |
+| Elimination, finish or respawn delay | Roster member without gameplay access until restored |
+| Reconnection or round break | Reassess the current connection, roster and round. |
+| Manual `/gamemode spectator` | Vanilla spectator without match access. Preserve camera behavior and mode packets. Give no match controls. |
 
-新增玩法提示音时，不要使用 `PLAYER` 类别，否则静默视角下无法听到。`MASTER` 等类别不受影响。
+## Sideline reasons
 
-原版只在装备变化时发送手持物，因此进入或离开静默视角时，需要为正在显示的玩家补发一次。旁观的优先级更高，玩家淘汰并转为旁观后，应立即恢复正常声音和手持物。断线、释放或关闭插件时会清除静默状态。
+Store `SidelineReason` and role together in immutable `ActorPresence` for roster members. Outside spectators have no reason.
 
-## 旁观者音效边界
-
-外部观众、已淘汰选手和等待复活的选手使用相同规则：
-
-| 方向 | 可以播放 | 不应播放 |
-| --- | --- | --- |
-| 旁观者发出 | 淘汰时在原位置播放一次死亡音效 | 脚步、入水、更换装备等世界声音 |
-| 旁观者收到 | 周围环境、公共倒计时、自己的得分与复活提示、所关注队伍的提示 | 只对存活参赛者有意义的玩法提示和警报 |
-
-服务端必须使用真正的 `GameMode.SPECTATOR`，原版才会停止产生脚步和入水声。只给冒险模式玩家增加飞行和隐身，无法得到同样效果。聊天消息和标题仍正常发送。
-
-## 烫手鳕鱼与跑酷追击定位栏
-
-定位栏只在两项游戏中启用，大厅、其余 21 项游戏和 World Worker 都不显示。
-
-| 游戏 | 启用时间 | 同组规则 |
-| --- | --- | --- |
-| 烫手鳕鱼 | 比赛进行期间 | 参赛者按分配的盆分组，外部观众按当前所在的活动盆分组 |
-| 跑酷追击 | 正式追逐阶段 | 一方追击者和另一方逃跑者为一组 |
-
-不在活动盆内的观众，以及跑酷追击名册外的玩家没有分组，因此看不到定位栏。同一组内仍要遵守普通可见规则，参赛者不会看到旁观者的标记。
-
-Minecraft 自带的定位栏按整个世界计算，无法区分同一世界中的多个分区，也会在玩家移动时频繁检查所有连接。Paper 和 Folia 都关闭了原生计算，由 `ScopedLocatorBar` 每 5 tick 更新一次，只发送新增、变化和移除的标记。
-
-采样仍会考虑世界、潜行、隐身、距离和头饰。Paper 在主线程完成采样，Folia 在目标玩家的实体线程采样，再切换到查看者的线程发送。玩家换场地、换分区或换世界时，应立即清除旧标记。
-
-## 真实模式与客户端投影
-
-比赛旁观者在服务端始终使用 `GameMode.SPECTATOR`。`SpectatorProtocolGateway` 只修改发给客户端的数据，使旁观者看起来处于冒险模式。这样既能保留原版旁观保护，也能正常使用快捷栏和菜单。
-
-以下数据包都可能携带游戏模式，必须一起处理：
-
-- `PLAYER_INFO_UPDATE`
-- `CHANGE_GAME_STATE`
-- `JOIN_GAME`
-- `RESPAWN`
-
-升级 Minecraft、Paper 或 PacketEvents 时，要重新检查是否有新的模式字段。只修改 Tab 数据会造成界面、控制方式和实体显示不一致。
-
-网关清除参赛选手发给旁观者的隐身标记。其他观众按上表处理。普通参赛者继续遵守隐身规则。退出旁观时要重新发送真实数据。
-
-`SpectatorStateService` 负责保存和恢复玩家状态。旁观期间，玩家可以飞行，但不会碰撞、受伤、拾取物品、影响刷怪或睡眠，也不能骑乘和附身其他实体。恢复药水时要扣除旁观期间经过的时间。
-
-## Blink-Cut 与追踪快照
-
-客户端会在约 3 tick 内平滑移动其他玩家。远距离传送时，画面会出现一道穿墙残影。Blink-Cut 先让查看者销毁旧实体，到达目标后再重新创建，从而跳过这段动画。
-
-同一世界内移动 3 格或更远时启用 Blink-Cut，代码使用平方距离 `9.0` 比较。更短的移动使用原版更新，跨世界时客户端本来就会重建实体。
-
-| 阶段 | 处理 | 目的 |
-| --- | --- | --- |
-| 传送前 | 记录正在查看目标的玩家，向他们发送销毁实体的数据包 | 不影响 Tab，也不销毁目标自己的实体 |
-| 传送中 | 拦截旧实体的位置、旋转和速度更新 | 防止残影重新出现 |
-| 到达后 | 在目标线程取得 `PlayerTrackingSnapshot`，再检查每位查看者 | 确认连接、世界、距离和显隐仍然有效 |
-| 恢复显示 | 依次发送实体、元数据、装备和头部朝向 | 避免缺少装备或残留旧状态 |
-
-Folia 传送使用 `SpectatorProtocolGateway.teleportAsync`。它会处理失败、取消和调度拒绝。目标断线、再次传送或变为不可见时，旧请求只能清理自己的记录。
-
-销毁后不保证一定重新显示。最终结果始终以到达后的最新显隐规则为准。
-
-## 死亡、原子复活与连接退休
-
-### 死亡
-
-在 `PlayerDeathEvent` 内立即登记死亡归因、淘汰结果和复活截止时间。只有传送、装备和界面可以留到下一 tick。这样即使玩家在死亡同一刻断线，结果也不会丢失。
-
-不要把尸体位置当作之后的返回点。
-
-### 复活
-
-复活统一使用 `RespawnAndSpectateTrait.restore` 和 `SpectatorManager.respawnParticipant`，顺序如下：
-
-1. 保持玩家隐藏，并清除速度。
-2. 传送到有效的复活点。
-3. 设置游戏模式和装备。
-4. 解除旁观，重新计算双方可见性，再恢复发光状态。
-
-任一步失败时，玩家都不能提前在旧位置显示。
-
-### 断线与重连
-
-玩家断线时，先由游戏和旁观模块保存状态，再由协议网关清理连接。PacketEvents 的断开事件作为最后保障。
-
-每项清理都要核对具体连接。同一玩家重连后，旧连接的延迟事件不能删除新连接的状态。更新连接和实体编号时使用同一把锁，锁内不能调用 Bukkit API、发送数据包或等待其他线程。
-
-重连后先用 `PlayerStateService.needsRespawn` 判断是否要执行原生重生，再按 [逐游戏重连表](11-engineering-constraints-and-standards.md#逐游戏重连表) 恢复。原比赛已经结束时，根据受管标记送回大厅，但不改变管理员自己开启的旁观。
-
-Paper 切换世界时可能短暂给予玩家无敌。`SpectatorSnapshot` 会区分这种状态和插件明确设置的无敌，避免恢复时变成永久无敌。
-
-## 统一所有者与接入限制
-
-| 组件 | 负责内容 |
+| Reason | Use |
 | --- | --- |
-| Core `SpectatorManager` | 旁观身份、状态保存、控件、传送和恢复 |
-| Core `SpectatorRouting` | 外部观众当前关注的场地，以及换场和轮间保留 |
-| Core `PlayerVisibilityManager` | 计算并应用玩家显隐 |
-| Worker `WorkerRoster`、`WorkerMatchRegistry` | 比赛归属、角色和观赛请求的先后 |
-| Worker `WorkerVisibilityManager` | World Worker 中的玩家显隐 |
-| 共用 `SpectatorStateService`、`SpectatorSnapshot` | 保存和恢复原始玩家状态 |
-| 共用 `SpectatorProtocolGateway` | 模式、实体、装备和声音的协议处理 |
+| `RESPAWNING` | Cooldown in LaserBox, LaserShowdown, DragonEggCarnival or FrostbiteConquest |
+| `ELIMINATED` | Out for this round in TNTRun, SkyWars, RiptideRush, Dodgebolt and similar games |
+| `FINISHED` | Goal complete in AceRace, TGTTOS or ParkourWarrior |
+| `WAITING` | Decided match, introduction or round break |
 
-游戏、菜单和命令不要建立自己的隐藏名单，也不要直接调用 `hidePlayer`、`showPlayer`、`hideEntity` 或 `showEntity`。应把规则交给显隐管理器，否则多个来源会互相覆盖。
+FrostbiteShowdown normally marks death `ELIMINATED` and uses `RESPAWNING` only while retrying a failed return.
 
-### 轮间等待
+Use `RespawnAndSpectateTrait.sideline` for immediate transitions. In a death event, `deferSideline` records the role and reason now and handles respawn, teleport and UI next tick. Recheck connection, match, spectator session and request freshness. For existing viewers, update only the reason and destination. Preserve the original inventory snapshot.
 
-轮间等待时，观众仍受保护，但当前场地可能已经释放。查询正在显示的场地使用 `SpectatorManager.areaOf`，查询保留身份使用 `GameManager.getPlayerSpectatorStatus`。
+Reasons explain status. Games own timers, ranks and finish order. Never branch on a reason for scoring, audio, protection or visibility. Reconstruct it from match records on reconnect and switch everyone to `WAITING` at round end. Core uses `SidelineLabels` for Tab, sidebars, menus and `/cc admin visibility`. `WorkerSeats.sideline` derives labels from the seat and [start snapshot](09-presentation-resources.md#remote-tasks-and-cards).
 
-下一局不能继承上一局的观众、侧栏、题卡或传送请求。即使仍使用同一个场地对象，也要让旧菜单失效。
+## Visibility
 
-### 远程观赛
+Viewers can see every tracked competitor in the same world regardless of team, invisibility, sprint or distance filters. Vanilla tracking still applies. Competitors never see spectator entities. Preserve game rules such as teammate-only ParkourWarrior, AceRace phase, proximity and sprint hiding, and RiptideRush invisibility. IAmNotARobot hides puzzle displays from their owners only. Teammates and viewers can see them.
 
-玩家可能快速切换 Bingo 和速通猎人的观赛请求。`RemoteWorldSpectators` 为请求分配版本，`WorkerRoster` 只接受最新版本，旧的移除操作不能删除新席位。
+Teleport menus change viewpoint. Neither preferences nor teleports can change roles, teams or cross-match access. Core uses roster and sideline records. Worker uses the current seat and revision.
 
-World Worker 的「退出观战」按钮和 `/cc spectate leave` 共用 `WorkerSeats` 的离场流程。右键使用或在背包中点击按钮时，先检查槽位和物品标记，再在读取席位修订号时核对原连接与观众席位。外部观众发送带修订号的 `spectator-leave` 请求。已出局速通者仍占用原参赛席位，按 `voluntary` 处理。回程和名册变更由 Core 协调，旧按钮不能移除后来重新加入的观众。仅在介绍阶段临时进入旁观模式的参赛者不会获得这个按钮。
+### Spectator distance
 
-World Worker 为观众放置控件时，会先把该槽位原有物品移到空位。没有空位则保留原物品，不放置控件。离开时只在物品没有变化、原位置也为空的情况下移回，夜视效果按剩余时间恢复。
+Save the hotbar show/hide preference in player data per server. Hide suppresses all other spectators. For the default show mode, test match permission, world and vanilla tracking before measuring straight-line 3D distance.
 
-速通猎人的速通者死亡并转为旁观后，不能继续作为指南针目标。观众也不能选择另一场比赛的玩家。
-
-### 事件与线程
-
-`ScopedEventRouter` 每种事件和优先级只注册一次，再根据玩家身份交给对应比赛。执行每个处理器前都要重新检查资格，因为同一 tick 中前一个处理器可能刚刚淘汰玩家。
-
-`MatchProtectionTrait` 统一处理旁观者的丢弃、放置、破坏、交互、拾取和伤害。轮间等待时，移动和坠落由大厅保护继续处理。
-
-数据包线程只能读取已经准备好的快照。玩家点击观赛控件后，`SpectatorControlAction` 会切换到玩家线程，再检查连接和绑定。
-
-## 生命周期、线程要求与原生验证
-
-| 场景 | 必须满足的结果 |
+| Distance in blocks | Other spectators |
 | --- | --- |
-| 加入与重连 | 身份与当前比赛一致，双向显隐正确，Tab 没有缺失或重复 |
-| 开赛、介绍和倒计时 | 仍在旁观的参赛者继续受保护，恢复后使用游戏规则 |
-| 死亡与复活 | 旁观期间不能得分或触发玩法，恢复后装备和可见性正确 |
-| 结束、中止和重置 | 任务、控件和隐藏关系全部清除，旧回调不能重新创建 |
-| 退出与转服 | 未完成的传送取消，比赛只按 UUID 保留身份，不保存旧连接 |
-| 配置重载 | 不重复注册监听器或任务 |
-| 插件卸载与中途加载 | 卸载后回调失效，加载时只恢复能够确认归属的玩家 |
+| Below 2 | Hidden |
+| 2 through 16 | Translucent model and gray role label |
+| Above 16 through 32 | Translucent model only |
+| Above 32 | Hidden |
 
-旁观传送要先异步加载目标区块，再到正确线程检查玩家、比赛和请求。Paper 使用主线程，Folia 使用对应实体的线程，任何情况下都不能阻塞线程等待异步结果。
+Hide held items and equipment. Suppress particles, glow and hurt animations. Viewer-specific text displays identify outside spectators and all four sideline states.
 
-多人同时切换模式时，合并每位查看者的更新，不要让每次切换都触发全员互相同步。
+### Client teams
 
-### 检查方法
+Use PacketEvents to create a temporary team only on an authorized viewer connection when both parties are managed spectators and another viewer is visible. Include the viewer and visible spectators. Enable vanilla visibility of invisible teammates and suppress ordinary nameplates. Never mutate server teams. Other connections retain normal packets.
 
-修改相关代码后先运行静态检查：
+Every four ticks, sample position and tracking on the player's owning thread. Process server team packets and display changes in channel order. Track creation, reassignment, removal and dissolution per connection even during projection. If a real team claims the temporary name, remove and recreate the temporary team under another name before forwarding creation.
+
+Remove membership and labels on tracking loss, world change, hiding, exit or return to play. When the last visible spectator leaves, restore the viewer's latest valid membership. Never replay dissolved teams. Switching back to show resends subdued snapshots. Returning players regain game equipment and glow. Retire all projections, entity IDs, labels and tasks on disconnect. A new connection requires fresh authorization. Restore remaining client state on plugin disable.
+
+### Tab list
+
+Order active players, pending respawns, eliminated or finished players, waiting players and outside spectators. Preserve portraits, names, teams, scores, latency and chat signatures. Remove entries only on disconnect. Reconnects must leave exactly one entry.
+
+## Silent view
+
+Coordinate sound packets lack a source player ID. RiptideRush enables `PlayerVisibilityState.discreetly()` to suppress `PLAYER` coordinate sounds such as footsteps, landings and splashes even for visible teammates. Send gameplay cues through an unaffected category such as `MASTER`.
+
+Render both hands empty on other players but preserve armor. Vanilla normally sends only equipment changes, so resend visible equipment on entry and exit. Spectating takes precedence and immediately restores normal sounds and held items. Clear silent state on disconnect, release and shutdown.
+
+Outside spectators, eliminated players and those awaiting respawn can emit one death sound at elimination but no world noises such as movement or equipment changes. Deliver ambient sounds, public countdowns, personal scores and respawn hints and followed-team cues. Exclude active-only alerts. Chat and titles continue. Real server spectator mode suppresses movement sounds. Flying invisibly in Adventure mode still produces them.
+
+<a id="烫手鳕鱼与跑酷追击定位栏"></a>
+
+## Locator bars
+
+Only HotyCodyDusky during play and ParkourTag during active pursuit use `ScopedLocatorBar`. In the former, group entrants by assigned basin and external viewers by current active basin. In the latter, group each chaser with opposing runners. Spectators outside active basins and players outside the chase roster have no group. Normal visibility still hides spectator markers from competitors. Disable bars in the lobby, other 21 games and Worker.
+
+Native locator calculations scan connections across a whole world, so disable them on Paper and Folia. Send only new, changed and removed markers every five ticks. Sample world, sneaking, invisibility, distance and headgear on Paper's main thread or the target entity thread on Folia. Send on the viewer thread. Clear markers immediately on arena, zone or world changes.
+
+## Mode projection
+
+`SpectatorStateService` saves and restores state. Managed spectators use server `GameMode.SPECTATOR`. They fly without collision, damage, pickups, spawning or sleep effects. Disable riding and camera attachment. Subtract elapsed viewing time from restored effects.
+
+`SpectatorProtocolGateway` projects Adventure mode for controls and menus. Handle `PLAYER_INFO_UPDATE`, `CHANGE_GAME_STATE`, `JOIN_GAME` and `RESPAWN` together. Inspect new fields after Minecraft, Paper or PacketEvents upgrades. Editing Tab alone leaves controls and entities inconsistent. Clear participant invisibility flags for spectator clients only. Restore real data on exit.
+
+## Blink-Cut and tracking
+
+Clients interpolate remote moves over about three ticks, which can show players sliding through walls. For same-world teleports of at least three blocks (squared distance `9.0`), replace the tracked entity. Shorter moves use normal updates and world changes already rebuild entities.
+
+1. Capture current viewers and destroy the old entity for them. Preserve Tab and the target's own entity.
+2. Suppress stale position, rotation and velocity packets in transit.
+3. After landing, capture `PlayerTrackingSnapshot` on the target thread. Recheck each viewer's connection, world, range, tracking and visibility.
+4. Only for authorized viewers, send spawn, metadata, equipment and head direction in order.
+
+On Folia use `SpectatorProtocolGateway.teleportAsync` for failures, cancellation and scheduling rejection. On disconnect, replacement teleport or visibility loss, an old request can clear only its own records. Destruction never guarantees a later reveal.
+
+## Death, respawn and connection cleanup
+
+In `PlayerDeathEvent`, synchronously record attribution, elimination and respawn deadline before a same-tick disconnect can lose them. Only movement, equipment and UI can wait. Never save corpse coordinates as a return point.
+
+Use `RespawnAndSpectateTrait.restore` and `SpectatorManager.respawnParticipant` in order.
+
+1. Keep the player hidden and clear velocity.
+2. Teleport to a valid spawn.
+3. Apply the game mode and equipment.
+4. Release spectator state, reconcile visibility in both directions and restore glow.
+
+A failure must never reveal the old position. `SpectatorSnapshot` distinguishes explicit invulnerability from transient Paper world-change protection.
+
+On disconnect, save game and spectator state before gateway cleanup. Use PacketEvents disconnect as fallback. Match each cleanup to the connection object so old callbacks cannot delete a reconnect. Use one lock for connections and entity IDs. Never call Bukkit, send packets or wait for other threads under that lock.
+
+On reconnect, use `PlayerStateService.needsRespawn` before [role recovery](11-engineering-constraints-and-standards.md#reconnection-by-game). If the match ended, use managed markers to return to the lobby. Preserve manual spectator mode.
+
+## Owners and integration
+
+| Owner | Responsibility |
+| --- | --- |
+| Core `SpectatorManager` | Identity, snapshots, controls, teleport and restoration |
+| Core `SpectatorRouting` | Followed arena, switches and round breaks |
+| Core `PlayerVisibilityManager` | Compute and apply per-viewer policy |
+| Worker `WorkerRoster`, `WorkerMatchRegistry` | Membership, roles and request ordering |
+| Worker `WorkerVisibilityManager` | Worker visibility |
+| Shared `SpectatorStateService`, `SpectatorSnapshot` | Original state and restoration |
+| Shared `SpectatorProtocolGateway` | Mode, entity, equipment and audio packets |
+
+Games, commands and menus pass policies to managers. Never maintain additional hidden lists or call `hidePlayer`, `showPlayer`, `hideEntity` or `showEntity` directly.
+
+Between rounds, spectators retain protection even after arena release. Query `SpectatorManager.areaOf` for the displayed arena and `GameManager.getPlayerSpectatorStatus` for retained identity. Expire old menus, viewers, sidebars, cards and teleport requests even when the next match reuses the arena object.
+
+### Remote spectators
+
+`RemoteWorldSpectators` sequences requests when viewers switch between Bingo and MineHunt. `WorkerRoster` accepts only the latest revision. Old removal requests cannot displace a newer seat.
+
+The Worker exit button and `/cc spectate leave` use `WorkerSeats`. For right-click or inventory actions, validate slot and item marker. While reading the seat revision, recheck connection and spectator seat. Outside spectators send revisioned `spectator-leave`. Eliminated runners retain participant seats and leave as `voluntary`. Core coordinates return and roster changes. Old buttons cannot remove rejoined spectators. Temporary introduction spectators receive no button.
+
+Before placing controls, move existing items into free slots. Without space, keep the original and skip the control. Restore only unchanged items to empty original slots. Restore remaining night vision duration. Exclude dead runners from compass tracking and prohibit targets across matches.
+
+### Events and threads
+
+`ScopedEventRouter` registers once per event and priority. Route by identity and recheck before each handler because an earlier one may eliminate in the same tick. `MatchProtectionTrait` handles drops, placement, breaking, interaction, pickups and damage. Lobby protection covers movement and falls between rounds.
+
+Packet threads read prepared snapshots only. `SpectatorControlAction` switches to the player thread before checking connection and binding. Load teleport chunks asynchronously, then recheck player, match and request on Paper's main thread or Folia's owning entity thread. Never block on asynchronous results. Combine simultaneous role changes per viewer to avoid repeated full synchronization.
+
+## Validation
 
 ```bash
 python3 scripts/check-spectator-contract.py --strict
 ```
 
-然后按 `GameTypeEnum` 检查 23 项游戏的事件、保护、周期任务和重连入口。共享代码还要同时检查 Core、World Worker、默认资源和测试。
+Inspect events, protection, periodic jobs and reconnect paths for every `GameTypeEnum` entry. For shared changes include Core, Worker, defaults and tests. For packets, reflection, Folia scheduling or dependency changes, run [multi-view validation](../05-validation/02-spectator-visibility-validation.md) on isolated servers. Resolve compatibility issues while preserving full Tab and real spectator mode.
 
-涉及数据包、反射、Folia 调度或依赖升级时，必须在隔离服务器完成 [旁观与玩家可见性验证](../05-validation/02-spectator-visibility-validation.md) 中的多视角验收。如果新版本无法兼容，应先解决协议问题，不要删除 Tab 条目，也不要改用非真实旁观模式。
+| Transition | Required result |
+| --- | --- |
+| Join or reconnect | Correct roles and two-way visibility with no missing or duplicate entries |
+| Introduction or countdown | Protection until actual return to play |
+| Death and respawn | No spectator scoring or triggers. Restore equipment and visibility on return. |
+| End, abort or reset | Clear tasks, controls and hidden relationships permanently for the old session. |
+| Leave or transfer | Cancel pending teleports and retain UUID identity only. |
+| Reload | No duplicate tasks or listeners |
+| Disable or load mid-match | Invalidate callbacks and restore only confirmed members. |

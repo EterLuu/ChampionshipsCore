@@ -1,24 +1,18 @@
-# 部署、世界升级与回滚
+# Deploy plugins and upgrade worlds
 
-本页说明三件事：地图模板怎样保存，Paper 升级到新的 Minecraft 大版本时怎样处理已有地图，以及怎样安全地更新三台服务器。首次安装请看 [快速开始](../../README.md#快速开始)。
+For a new server, follow [Quick start](../../README.md#quick-start). Use [`map-install`](../02-games/03-map-editing.md#agent-workflow) with `--publish` for each map. Confirm each publication before you inspect the event pool. Plugin updates do not install maps.
 
-更新之前，先判断这次改动会影响什么：
-
-| 改动内容 | 需要做的事 |
+| Change | Action |
 | --- | --- |
-| 文档或静态检查脚本 | 不需要打包或重启 |
-| 配置文件 | 多数可以热重载，例外见 [配置参考](01-configuration-reference.md) |
-| 地图内容 | 从控制台安装地图或在工作室里发布新修订，不需要重启 |
-| 插件 | 按 [三服滚动升级](#三服滚动升级) 更新受影响的服务器 |
-| Paper 大版本 | 先更新服务端，再 [升级 Paper 世界](#升级-paper-世界) |
+| Documentation or static checks | Skip packaging and restarts. |
+| Configuration | Reload unless the [reference](01-configuration-reference.md) requires a restart. |
+| Map | Install from the console or publish a revision in Studio. No restart is necessary. |
+| Plugin | Follow the [rolling upgrade](#rolling-upgrade) for affected servers. |
+| Paper with a new world format | Update the server first, then [convert the maps](#upgrade-paper-worlds). |
 
-## 新服务器安装地图
+## Map storage
 
-新服务器按 [Agent 改图](../02-games/03-map-editing.md#agent-改图) 逐图执行 `map-install`，加上 `--publish`。确认每张图发布成功，再检查正式地图池。替换插件不会安装或更新地图。
-
-## 本地模板的目录结构
-
-21 个使用固定地图的游戏，把地图保存在主服的 `plugins/ChampionshipsCore/templates/` 下。`<game-slug>` 是游戏的模板目录名，`<map>` 是地图的注册名：
+Core stores the 21 fixed-map games under `plugins/ChampionshipsCore/` on Paper. Each game has a template directory. Each registered map has its own subdirectory.
 
 ```text
 templates/<game-slug>/<map>/
@@ -36,82 +30,32 @@ templates/<game-slug>/<map>/
     assets/
 ```
 
-| 路径 | 作用 |
+Core reads `manifest.yml` at match start. The selected revision supplies configuration, terrain, and assets together. Each published directory is immutable. Its `revision.yml` describes the publication. Core stages and validates new content before it switches the pointer. If activation fails, it restores the old pointer.
+
+Use [Studio](../02-games/03-map-editing.md) to edit a draft. A new draft can contain only configuration. A match cannot load it. `draft-meta.yml` stores the save time and base revision, or zero for an unpublished map. Back up the whole directory, including the draft. Bingo and MineHunt use [generated worlds](../../world/world-worker/README.md#world-reset) instead.
+
+## Read the manifest
+
+The YAML header `dont-edit-this.version` controls how the plugin reads the file. Leave upgrades to the plugin. In the manifest, `current-revision` selects published content and `previous-revision` selects the rollback target. Zero means that no previous revision exists. A new publication can still contain old chunks.
+
+Core measures the `world` fields. Do not fill them in by hand.
+
+| Field | What it records |
 | --- | --- |
-| `manifest.yml` | 指出当前使用哪个修订、上一个修订是什么，以及这份世界的格式信息 |
-| `revisions/rev_<N>/` | 一次发布的完整内容，包括配置、世界和素材。发布后不再改动 |
-| `revision.yml` | 这个修订的说明信息 |
-| `draft/` | 正在编辑的内容，不能用来开赛。刚创建的空白图可能只有配置文件 |
-| `draft-meta.yml` | 草稿基于哪个修订，以及最后保存时间。从未发布过时，基准为 0 |
+| `format-version` | Directory layout |
+| `min-data-version` | Oldest chunk format. Older chunks need conversion. |
+| `max-data-version` | Newest chunk format. If it exceeds the server format, use newer Paper. |
+| `server-data-version` | Server format at publication. Individual chunks can differ. |
+| `paper-world-version` | Paper world configuration format, or zero if unavailable |
 
-比赛开始时，Core 先读取 `manifest.yml`，再加载它指向的整份修订。配置、世界和素材总是来自同一次发布，所以不会出现新坐标配旧地形的情况。
+Core can hard-link unchanged files into match worlds when it knows the server format, the layout is current, and neither the oldest chunk nor any known Paper world configuration predates the server. Otherwise it warns and copies the entire world. Copies take more time and disk space, but prevent automatic conversion from changing a published map through a shared file. Schedule conversion when this warning appears.
 
-发布新修订时，程序会先把内容写到暂存位置并检查，通过后才切换到新修订。如果新修订无法启用，会恢复原来的指向。
+<a id="升级-paper-世界"></a>
+## Upgrade Paper worlds
 
-备份时请保留整个地图目录，包括草稿。在服务器上编辑地图请使用[地图工作室](../02-games/03-map-editing.md)。
+Back up configuration and `templates/` under `plugins/ChampionshipsCore/`. On a separate server, test startup with Paper and its dependencies. Make sure that permissions and free space allow conversion. Pause admission and wait for matches, edits, saves, and world loads to finish. Publish drafts you want to keep and explicitly discard the others. Include published tutorial maps.
 
-宾果飞速和速通猎人的世界由程序生成和更换，不保存在这里，见 [世界重置接入](../../world/world-worker/README.md#世界重置接入)。
-
-## 三种不同的版本
-
-部署时会遇到三种版本，它们互不相关，不要混在一起判断：
-
-| 版本 | 在哪里看 | 说明 |
-| --- | --- | --- |
-| 配置结构 | 各 YAML 顶部的 `dont-edit-this.version` | 插件能不能读懂这个文件。由程序自动升级，见 [配置升级与原子落盘](01-configuration-reference.md#配置升级与原子落盘) |
-| 地图内容 | `manifest.yml` 的 `current-revision` | 比赛使用第几次发布的地图。`previous-revision` 是可以退回的上一版，0 表示没有 |
-| 区块格式 | `manifest.yml` 的 `world` 段 | 区块由哪个 Minecraft 版本写入，决定当前 Paper 能不能直接使用 |
-
-例如，一张地图可能处于第 8 次发布，区块却仍是旧版本 Minecraft 的格式。这时地图内容没有问题，但区块需要升级。
-
-`world` 段由程序测量后写入，不需要手动填写：
-
-```yaml
-current-revision: 8
-previous-revision: 7
-world:
-  format-version: 2
-  min-data-version: 5023
-  max-data-version: 5023
-  server-data-version: 5023
-  paper-world-version: 31
-```
-
-| 字段 | 含义 |
-| --- | --- |
-| `format-version` | 世界文件的目录布局 |
-| `min-data-version` | 最旧的区块版本，低于当前服务端时需要升级 |
-| `max-data-version` | 最新的区块版本，高于当前服务端时说明地图来自更新的版本，不能使用 |
-| `server-data-version` | 发布时服务端的版本，只作记录，不能代替区块的实际版本 |
-| `paper-world-version` | Paper 自己的世界配置版本，读不到时记为 0 |
-
-### 运行时的硬链接与复制回退
-
-开赛时要为比赛准备一份世界副本。区块文件通常很大，全部复制会拖慢开局，所以 Core 会尽量用硬链接共用没有变化的文件。
-
-硬链接的前提是 Paper 不会改写这些文件。如果区块格式较旧，Paper 一加载就会把它转换成新格式，写入会直接落到已发布的地图上。因此，只有同时满足以下条件时，才会使用硬链接：
-
-1. 能确定当前服务端的区块版本。
-2. 地图使用当前的目录布局。
-3. 最旧的区块不低于当前服务端版本。
-4. 已知的 Paper 世界配置版本不低于当前服务端。
-
-不满足时，Core 会完整复制一份世界，并在控制台输出警告。比赛仍能安全进行，只是准备时间更长、占用更多磁盘。看到这类警告后，应安排时间升级地图。
-
-## 升级 Paper 世界
-
-Paper 升级到新的 Minecraft 大版本后，用下面的命令把已有地图转换成新的区块格式。转换结果会作为新修订发布，原来的修订仍然保留。
-
-### 准备工作
-
-1. 完整备份 `plugins/ChampionshipsCore/` 下的配置和 `templates/`。
-2. 在服务器副本上，确认新版 Paper 和前置插件能正常启动，文件权限和剩余磁盘空间足够。
-3. 暂停玩家进入，等比赛、地图编辑、保存和世界加载全部结束。
-4. 处理未发布的草稿。需要保留的先发布，不需要的明确放弃。
-
-已发布的教学场地也是地图模板，同样需要检查。
-
-### 执行升级
+An administrator or the console can run these commands. Put `--dry-run` last.
 
 ```text
 /cc map upgrade-world --all --dry-run
@@ -120,76 +64,42 @@ Paper 升级到新的 Minecraft 大版本后，用下面的命令把已有地图
 /cc map upgrade-world --all
 ```
 
-命令可以由管理员或控制台执行，`--dry-run` 要写在最后。
+1. Run the all-map dry run. Skip `UP_TO_DATE` maps. Review the chunk range for each `NEEDS_UPGRADE` map. The command cannot downgrade a newer world.
+2. Preview and convert one unused map with no pending draft.
+3. Inspect terrain, spawn position and facing, checkpoints, tutorial areas, and the BuildMart material list.
+4. Run `/cc map upgrade-world --all`. Core handles maps in sequence. A failed conversion leaves the original revision active and does not stop other maps.
+5. Repeat the all-map dry run. Make sure that every map reports `UP_TO_DATE`.
 
-1. **只检查，不修改。** 执行 `/cc map upgrade-world --all --dry-run`，列出每张地图的区块版本范围和状态。`UP_TO_DATE` 不需要处理，`NEEDS_UPGRADE` 需要升级。如果最高区块版本已经超过当前服务端，要换用更新的 Paper，这条命令不能降低地图版本。
-2. **先升级一张。** 选一张没有人使用、没有未处理草稿的地图，执行单图命令。
-3. **检查转换结果。** 重点看地形、出生点位置和朝向、检查点、教学区，以及 BuildMart 的材料清单。
-4. **升级其余地图。** 执行 `/cc map upgrade-world --all`。地图会一张一张处理，某张失败时保留原来的修订，不影响其他地图。
-5. **再检查一遍。** 重新执行第一条命令，确认所有地图都显示 `UP_TO_DATE`。
+Core copies each map to a temporary world. Paper converts up to four existing chunks at once without generating terrain. After saving, Core compares chunks, entities, and points of interest. It removes additions and fails if original data is missing. Before publication, it measures the format again and makes sure that the source did not change.
 
-### 转换时发生了什么
+To restore the original map, pause admission and wait for matches to finish. Follow the [rollback procedure](../02-games/03-map-editing.md#import-rollback-and-rename). Core can resume full copies for older chunks.
 
-程序把地图复制到独立的临时世界，每次加载最多 4 个已有区块，让 Paper 完成格式转换。这个过程不会生成新的地形。保存后，程序会把区块、实体和兴趣点数据与原地图对照：多出来的内容会被去掉，缺少任何一处原有数据都会让升级失败。
+<a id="三服滚动升级"></a>
+## Rolling upgrade
 
-之后重新测量区块版本，并确认原地图在此期间没有被改动，才会发布新修订。
+Paths below start at each server's working directory. Identify each directory, instance, Worker ID, and proxy server name separately.
 
-### 退回原来的地图
+1. Pause admissions, daily queues, automated tests, and automatic competition bot reconnects.
+2. Drain matches, schedule reservations, and map edits. Finish score writes and remote releases on the running system. Resolve Worker outbox entries, live `.claim` files, Redis backlog, and dead letters.
+3. Compare [build output](../../README.md#build-and-deploy) with installed filenames in `plugins/`. Require exact matches, including case. Review configuration, data mounts, and database permissions.
+4. Before every restart, run `list` on Paper and Folia and `glist` on BungeeCord. All three must report zero players. If any response is missing, inconsistent, or nonzero, stop. A running process tells you nothing about the player count.
 
-暂停玩家进入，等比赛结束后按[地图回滚步骤](../02-games/03-map-editing.md#导入回滚和改名)操作。恢复后的地图可能仍是旧区块格式，开赛时会再次使用完整复制。
+Use the order below. Skip an unchanged server only after you establish compatibility. Use one build for shared Core and Worker changes. Never move, delete, or overwrite live Paper or Folia JARs. Keep backups out of `plugins/` and leave unrelated staged files alone.
 
-## 三服滚动升级
-
-以下步骤适用于三服部署。所有插件路径都相对于对应服务器的工作目录。
-
-| 服务器 | 运行内容 |
-| --- | --- |
-| 代理服 | BungeeCord 和 AuthProxy |
-| 世界服 | Folia 和 World Worker |
-| 主服 | Paper、Core 和 AuthBridge |
-
-操作前，分别核实工作目录、实例名称、Worker 编号和代理服务名。这些名称可能相似，但属于不同的设置，不能互相推断。
-
-### 重启前的零在线检查
-
-1. **停止接收新比赛。** 暂停玩家进入、自由游玩排队、自动化测试和正式 Bot 的自动重连。
-2. **等待工作完成。** 确认没有进行中的比赛、赛程预留和地图编辑，积分已经全部写入数据库。跨服比赛还要确认 Worker 没有待发送的事件和未释放的 `.claim`，Redis 没有积压或死信。没有结束的远端比赛，先由当前版本完成。
-3. **核对新文件。** 把 [构建与部署](../../README.md#构建与部署) 得到的文件名，与服务器 `plugins/` 里已安装的文件逐字对比，大小写和版本号都要一致。同时检查配置改动、数据目录挂载和数据库权限。
-4. **确认没有玩家。** 在主服和世界服控制台分别执行 `list`，在代理服执行 `glist`，三处都必须返回 0 人。
-
-**第 4 步在每次重启任何一台服务器之前都要重做**，不能沿用上一台的检查结果。有一处查不到、不为 0，或结果互相矛盾，就停下来查明原因。面板显示服务器在线，只说明进程还在运行，不能代替人数检查。
-
-### 逐台更新与启动验收
-
-按代理服、世界服、主服的顺序更新。没有改动的服务器可以跳过，但要确认它与新版本兼容。每台验收通过后，再处理下一台。
-
-| 服务器 | 更新方法 | 验收标准 |
+| Order | Install and restart | What to confirm from this startup |
 | --- | --- | --- |
-| 代理服 | 直接替换 `plugins/` 中的同名 AuthProxy，然后重启 | `proxy.log.0` 显示 AuthProxy 已启用、端口监听成功，后端服务器可以连接 |
-| 世界服 | 把同名 World Worker 放进 `plugins/update/`，然后重启 | 更新文件已被取走，日志里有两条 `World slot ready`，两组世界和监督脚本都正常 |
-| 主服 | 把有改动的同名 Core 或 AuthBridge 放进 `plugins/update/`，然后重启 | 更新文件已被取走，数据库升级、正式地图检查、Redis、大厅就绪和账号同步都正常 |
+| BungeeCord | Replace the matching AuthProxy file in `plugins/`. | `proxy.log.0` shows AuthProxy enabled and the port open. Backends are reachable. |
+| Folia | Stage World Worker in `plugins/update/`. | The update clears. Two `World slot ready` messages appear. Both world sets and the supervisor work. |
+| Paper | Stage changed Core and AuthBridge files in `plugins/update/`. | Updates clear. Database migration, event maps, Redis, lobby readiness, and account sync succeed. |
 
-看日志时，要确认内容来自这次启动，不要把之前的成功记录当成结果。放置文件时注意：
+Wait for each server to pass before proceeding. If a step fails, keep admission closed. Before rollback, make sure that the old plugins can read the database, match history, and world claims. See [remote recovery](../01-getting-started/02-world-remote-architecture.md#upgrade-and-rollback).
 
-- 不要覆盖、移动或删除 Paper 和 Folia 正在运行的插件文件。
-- 不要在 `plugins/` 中留下旧版本或备份文件，服务器可能会把它们一起加载。
-- 不要动 `plugins/update/` 里与这次更新无关的文件。
-- Core 和 World Worker 有共同改动时，要使用同一次构建的产物，不要混用版本。
+## Reopen the servers
 
-任何一台验收失败，都继续保持玩家无法进入，先找出原因。需要换回旧版插件时，先确认它能读取当前的数据库、比赛记录和世界占用信息。跨服部分的注意事项见 [升级与回退](../01-getting-started/02-world-remote-architecture.md#升级与回退)。
+Test the affected features before you restore queues, bot reconnects, and player access.
 
-## 启动后常规检查
-
-开放玩家进入之前，按下面的清单走一遍。只更新了一部分时，至少检查受影响的项目。
-
-| 检查项 | 怎样确认 |
-| --- | --- |
-| 日志 | 三台服务器都没有配置版本错误、YAML 解析失败、监听器注册失败或异常恢复记录 |
-| 配置 | 自定义内容仍在，再次加载时文件没有被重复改写 |
-| 投票池 | 执行 `/cc admin vote pool list`，内容与本届赛事安排一致 |
-| 游戏目录 | 23 个游戏的开关、名称和图标正确，参加正式赛的项目有可用的地图池 |
-| 局内展示 | 抽查规则公告、侧栏、完整的 Tab 列表、跨服聊天、观战显隐和断线重连 |
-| 地图工作室 | 在测试图中新建地图、采点，用 `/cc map save` 保存后重新打开，再测试发布和回退。确认副本位置正确，坐标没有重复偏移 |
-| 远端游戏 | 宾果飞速和速通猎人可以同时开局，展示内容与 Core 一致。其中一个更换世界时，另一个不受影响 |
-
-全部通过后，再恢复排队、Bot 重连和玩家进入。
+- Review all three startup logs for schema, YAML, listener, or recovery errors. Reload and make sure that custom values survive without repeated file rewrites.
+- Compare `/cc admin vote pool list` with the event plan. Inspect all 23 game switches, names, and icons. Each scheduled game needs a usable pool.
+- Test rules, sidebars, the full Tab list, cross-server chat, spectator visibility, and reconnects.
+- On a test map, record points and run `/cc map save`. Reopen, publish, and roll back. Make sure that instances appear in the right place and offsets apply once.
+- Run Bingo and MineHunt together. Compare the displays with Core. Rotate one set of worlds while the other game continues.

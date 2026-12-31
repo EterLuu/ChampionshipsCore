@@ -1,94 +1,53 @@
-# Bingo 容量与性能验证
+# Measure Bingo capacity
 
-宾果飞速的正式容量基线是 16 支队伍、每队 4 人，共 64 个真实参赛连接。推进容量验证时，按以下四步由浅入深执行：功能回归、小规模基线、64 人满编多轮、双槽并发热换代。
+A full match uses 16 teams of four real connections. First run the isolated [Bingo regression](07-bingo-regression.md) and make sure that judging, scores and world return leave no claims behind. Then measure a small baseline, repeated full matches and concurrent slot replacement. See [remote architecture](../01-getting-started/02-world-remote-architecture.md) and [Worker setup](../../world/world-worker/README.md).
 
-开始压测前，先在隔离环境跑通 [Bingo 回归与排障](07-bingo-regression.md)，确认判题、计分和世界交还都没有逻辑缺陷或残留占用。跨服拓扑和部署要求见 [世界服架构](../01-getting-started/02-world-remote-architecture.md) 与 [World Worker 说明](../../world/world-worker/README.md)。
+## Prepare repeatable runs
 
-## 压测准备与环境记录
+Use disposable worlds with a stop and cleanup plan. Record Core, Worker and proxy commits, Java and Folia builds, plugins, redacted configuration, CPU quota, heap, GC, disk, bandwidth, borders and generation coverage. Start each run from the same clean warm state. Vary one parameter group at a time.
 
-为了确保多次调优结果能够横向对比，每次压测前固定并记录三类环境信息：
+Pregenerate all three dimensions before official play and repeat for each new generation. Cover the playable area, view margin and dimension landing points. The default Worker border is 16000×16000 blocks. Use actual bounds. Never pregenerate a live match world.
 
-- **构建与软件**：Core、World Worker 和代理的提交号，Java 与 Folia 版本，已加载插件列表，以及脱敏后的服务端配置。
-- **硬件与 JVM**：宿主机或容器的 CPU 配额、JVM 堆内存与 GC 参数、磁盘类型和网络带宽。
-- **世界参数**：测试世界的边界尺寸和三维度预生成范围。
-
-压测一律使用独立可丢弃的世界，并提前准备好停止和清理流程。正式比赛世界必须在开赛前完成三维度预生成；换代后的新世界同样需要重新预生成，不能指望旧缓存。Worker 的宾果世界边界默认为 16,000×16,000 格，预生成范围要覆盖允许活动区、视距边缘和维度传送落点，按当前部署的实际边界核对，不要照搬其他环境的半径。
-
-## 两层压测分工
-
-容量验证拆成两个层次。每一层解决不同问题，低层通过不能替代高层验收：
-
-| 验证层次 | 使用工具 | 覆盖范围 | 不能证明什么 |
-| --- | --- | --- | --- |
-| 区块与实体压力 | [World LoadTest](../../world/world-loadtest/README.md) 的逻辑加载者 | 区块加载窗口、高速移动、大量 AI 实体、单 region 热点与赛后清理 | 真实发包开销、背包与任务扫描、代理转服与入账 |
-| 64 人端到端比赛 | `harness/protocol-client` 或真实玩家连接 | 真实网络发包与实体追踪、任务观察、UI 合并、代理转服、Redis、数据库落盘、结算与世界换代 | 超出赛场常规密度的极端实体上限 |
-
-调优时从低压力阶梯起步，每轮都从同一份干净预热世界开始，每次只改动一类参数。同时对照 [会话与实体线程](../04-development/10-bingo-development.md#会话与实体线程)，观察跨区域移动、重连和退场时是否出现调度拒绝或迟到回调。
-
-仓库内 LoadTest 的默认配置为 8 个宏观锚点、8 / 32 / 64 加载者阶梯，以及 4,000 / 8,000 / 16,000 世界实体目标。这些数值只用于摸底压测，不是正式比赛的推荐实体数。
-
-## 关键调优方向
-
-| 调优方向 | 操作方法与判断依据 |
-| --- | --- |
-| 世界预生成 | 开赛前完成三维度预生成，检查安全散布落点和边界外生成；比赛进行中绝不运行预生成工具 |
-| 视距与模拟距离 | 在玩法和鞘翅飞行体验可接受的前提下对比 `view-distance` 和 `simulation-distance`。例如视距从 10 降到 8 时，理想方形加载窗口从 441 块降到 289 块，理论面积减少约 34.5%；实际加载量还受队伍重叠、服务端规则和区块票据影响，以实测为准 |
-| 区块 I/O | 重点观察区块加载 P95、P99、pending 队列和磁盘延迟；pending 持续攀升时，先查磁盘吞吐和预生成覆盖，不要盲目拉高线程数 |
-| Folia 线程预算 | 按宿主机可用 CPU 合理划分 tick、chunk、I/O、网络和 GC 线程；只有多 region 并发且出现 tick 饱和时，增加 tick 线程才有收益 |
-| 空间布局与热点 | Folia 的并行能力依赖玩家空间分散；压测时模拟队友传送、集中采集和重新分散，重点排查多队扎堆触发 region 合并时的帧率波动 |
-| 实体负载 | 按单个 region 统计实体数、AI 开销、掉落物和投射物，不要只看全服总数而掩盖局部热点 |
-| Worker 任务观察 | 核对每玩家每 tick 的扫描合并率、已完成任务跳过、UI 刷新合并和心跳开销 |
-
-## 必须采集的指标
-
-压测过程中同步采集以下五类指标。LoadTest 会把结果追加写入插件数据目录的 `results.jsonl`，并在控制台日志中输出 `CHUNK_STRESS`：
-
-- **Folia 区域指标**：region 总数、活跃玩家所在 region 的 TPS 和 MSPT、已加载区块数、实体数和 CPU 利用率。
-- **区块指标**：区块加载和生成速率、P95 与 P99 耗时、失败次数、pending 数量、过期请求和区块票据数。
-- **Worker 指标**：任务观察合并率、UI 更新频率、心跳状态、outbox 积压、事件序号与完成序号。
-- **Redis 与数据库指标**：消费组 pending、reclaim、死信队列、事件重放耗时、数据库事务延迟与重复积分拦截数。
-- **宿主机与 JVM 指标**：CPU 配额使用率、GC 停顿时间、堆内存与堆外直接内存、磁盘延迟和网络吞吐。
-
-每次压测完整保留配置、结果文件和 profiler 报告，只在同一代码版本和同一测试场景下横向比较重复运行的差异。
-
-## 多轮运行与回厅对照
-
-单轮峰值容易掩盖慢性资源泄漏。多轮压测时，每一轮都在五个固定节点同口径采样：开局前、全员到达、赛中峰值、回厅后、旧代交还后。重点比较多轮回厅后的稳定值：
-
-| 进程 | 核心观测量 | 异常排查方向 |
+| Tool | Measures | Limits |
 | --- | --- | --- |
-| Folia Worker | 各 region 耗时、已加载区块、实体数、区块票据、旧代世界 UUID 和堆内存 | 全员离服后旧代世界无法退役时，先查残留区块票据和未完成的待传送请求 |
-| Node 24 队伍进程 | RSS、堆外缓冲区、`WorkerChunkPool` 引用计数与缓存条目数 | 核对 `detachChunkBytes` 是否正常分离切片、换维是否释放区块列、回厅后是否清空无引用缓存 |
-| Core 与 Redis | pending 积压、消费滞后、重试间隔、恢复速度和交还延迟 | 将控制命令超时与阻塞读超时分开采样，确认短暂抖动不会导致日志刷屏或重复入账 |
-| 协议客户端 | 移动纠正日志、载具控制重置、投票点击和分批退场 | `moved too quickly` 和载具控制重置必须为 0，同一投票窗口修订不能反复点击 |
+| [World LoadTest](../../world/world-loadtest/README.md) | Logical loading windows, fast movement, AI density, regional hotspots and cleanup | Cannot demonstrate packet costs, inventory scans, transfers or scoring |
+| `harness/protocol-client` or real players | Tracking, tasks, UI, proxy, Redis, database, settlement and replacement | Ordinary match density cannot establish extreme entity limits |
 
-## 双槽并发与 64 人满编验收
+LoadTest starts with eight anchors, 8, 32 and 64 loaders and world entity targets of 4000, 8000 and 16000. Use these for exploration only. Watch for rejected scheduling and late callbacks during movement, reconnect and departure under the [thread rules](../04-development/10-bingo-development.md#sessions-and-entity-threads).
 
-单槽基线达标后，按 [速通猎人与双槽轮换](06-lifecycle-regression.md#速通猎人与双槽轮换) 在同一 Worker 上叠加一场速通猎人，让两个槽位交替结赛换代。按世界 UUID 分别记录玩家、区块、实体、预生成进度和磁盘 I/O 峰值，确认一槽换代不拖慢另一槽的比赛时钟和玩家登录。
+## Tune and measure
 
-满编 64 人端到端验收逐项核对下表标准。表中的性能目标作为基线参考，实际阈值按部署硬件和赛事标准最终冻结：
-
-| 验收项 | 通过标准 |
+| Area | Measurements and action |
 | --- | --- |
-| 比赛规模与时长 | 16 队 × 4 人真实连接跑完完整时长，外加准备、结算和世界回收。地图未覆盖时默认取 `games.Bingo.rules.default-timer` 的 15 分钟，自由游玩按难度与奇遇取值；外部观众单独统计 |
-| 服务端帧率 | 活跃玩家所在 region 接近 20 TPS，任何持续低于 18 TPS 的窗口都须记录原因并分析 |
-| 区块加载延迟 | 预生成范围内 P95 小于 1 秒、P99 小于 3 秒，pending 队列不持续堆积 |
-| 稳定性与线程安全 | 全程零 Watchdog 警告、零 Folia ownership 异常、零区块加载或生成失败 |
-| 开局与到达语义 | 覆盖两类路径：正式名册走 `FormalTransferGate` 分批转服，离线成员可晚到入场；自由游玩和测试局在必到成员缺席时触发到达超时并干净释放 |
-| 玩法与客户端健康 | 卡片、菜单、散布、队友传送、进度判定、死亡重生、跨维度、旁观与完整 Tab 均正常；`moved too quickly` 和载具控制重置均为 0 |
-| 计分完整性 | 完成序号连续、结果哈希一致、消息重投不重复加分 |
-| 故障与回收 | Redis、Worker、Core、数据库和代理故障均能按设计中止或恢复；赛后全员回 Core，临时任务、实体和票据完全释放，本槽进程内热换代，旧三维度排空后异步回收 |
-| 第二局洁净度 | 紧接开启的第二局无旧 ownership、旧回调、残留资源或脏世界污染 |
+| Folia | Capture region count, active-region TPS and MSPT, loaded chunks, CPU, AI, items and projectiles per region. Exercise teammate teleports, gathering and dispersal. Watch for region merges. |
+| Distance | Compare `view-distance` and `simulation-distance` while preserving play and elytra flight. A square window drops from 441 chunks at 10 to 289 at 8, about 34.5%. Measure actual overlap, rules and tickets. |
+| Chunk I/O | Capture load and generation rates, P95, P99, failures, pending and expired requests and tickets. For rising backlog inspect disk and generation coverage before increasing threads. Test safe scatter and out-of-bounds generation. |
+| CPU and JVM | Record quota usage, GC pauses, heap, direct memory, disk latency and throughput over the network. Budget tick, chunk, I/O, network and GC threads together. Add tick threads only for concurrent saturated regions. |
+| Worker | Measure merged scans per player per tick, completed-task skips, combined UI updates, heartbeats, outbox, event and completion sequences. |
+| Redis and database | Record consumer pending, reclaim, dead letters, replay time, transaction latency and duplicate score rejection. |
 
-> [!WARNING]
-> 压测全部结束后，务必从服务端卸载 LoadTest 插件 JAR，再冻结正式发布版本与配置。
+LoadTest appends `results.jsonl` under plugin data and logs `CHUNK_STRESS`. Retain configuration, results and profiler reports. Compare repeats only within the same code and scenario.
 
-协议包、实体线程与旁观细节另按 [旁观、实体显隐与 Tab 契约](../04-development/03-spectator-visibility-contract.md) 验收。
+## Repeat and recover
 
-## 参考资料
+Sample before start, at full arrival, at peak, after lobby return and after old-world release. Compare stable post-return values across rounds.
 
-- [Folia FAQ](https://docs.papermc.io/folia/faq/)
-- [Folia region overview](https://docs.papermc.io/folia/reference/overview/)
-- [Paper global configuration](https://docs.papermc.io/paper/reference/global-configuration/)
-- [Paper world configuration](https://docs.papermc.io/paper/reference/world-configuration/)
-- [Paper profiling](https://docs.papermc.io/paper/profiling/)
+- Worker must release old world UUIDs, chunks, entities and tickets. If retirement stalls, inspect outstanding tickets and teleports alongside heap and regional timing.
+- In each Node team process track RSS, external buffers and `WorkerChunkPool` references and entries. Inspect `detachChunkBytes`, column release on dimension changes and removal of unreferenced cache on return.
+- Track Core and Redis backlog, lag, retries, recovery and handback. Separate control timeouts from blocking read timeouts. Reject log floods and duplicate credit after transient delays.
+- Inspect protocol movement corrections, vehicle resets, votes and staggered exits. Permit only one click per vote window revision.
+
+Add [MineHunt rotation](06-lifecycle-regression.md#minehunt-and-slot-rotation) after the single-slot baseline. Alternate slot endings on one Worker. Track players, chunks, entities, generation and peak disk I/O per world UUID. Replacing one slot must leave the other clock and logins responsive.
+
+## Full-match criteria
+
+Freeze thresholds for the deployment hardware and event. Use the following baseline.
+
+1. Run all 64 through preparation, full play, settlement and recycling. Count outside spectators separately. Without map overrides `games.Bingo.rules.default-timer` defaults to 15 minutes. Daily play varies with difficulty and encounters.
+2. Target 20 TPS in occupied regions. Investigate sustained windows below 18. Within generated areas require P95 below one second and P99 below three without sustained backlog. Reject watchdog warnings, ownership errors and chunk failures.
+3. Test batched `FormalTransferGate` and late official arrivals. Missing required daily or test players must time out and release cleanly.
+4. Exercise cards, menus, scatter, teammates, progress, death, dimensions, [spectators and Tab](../04-development/03-spectator-visibility-contract.md). Require zero `moved too quickly` and vehicle resets.
+5. Require contiguous completion numbers, identical result hashes and no duplicate points on redelivery. Inject Redis, Worker, Core, database and proxy faults and require planned recovery or abort.
+6. Return everyone to Core. Release temporary tasks, entities and tickets. Replace the slot in process. Retire the three drained dimensions asynchronously. Immediately start another match without stale ownership, callbacks or dirty worlds.
+
+Remove the LoadTest JAR before freezing the release and configuration. For background see the [Folia FAQ](https://docs.papermc.io/folia/faq/), [regions](https://docs.papermc.io/folia/reference/overview/), [global configuration](https://docs.papermc.io/paper/reference/global-configuration/), [world configuration](https://docs.papermc.io/paper/reference/world-configuration/) and [profiling](https://docs.papermc.io/paper/profiling/).

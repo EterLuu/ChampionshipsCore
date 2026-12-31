@@ -1,50 +1,23 @@
-# Riptide 编辑器性能检查
+# Measure Riptide editor performance
 
-在激流勇进地图编辑过程中，周期刷新的侧栏只运行轻量校验，耗时的完整赛道搜索仅留给显式校验和发布操作，避免编辑期间拖慢服务端主线程。编辑沙盒机制见 [编辑沙盒与发布](../04-development/05-world-templates-and-virtualization.md#编辑沙盒与发布)。
+The sidebar checks draft completeness during editing. Only explicit validation and publication run the full course search. Use two independent drafts, one published revision and one fixed large stage pool in an isolated Paper [editing sandbox](../04-development/05-world-templates-and-virtualization.md#editing-and-publication).
 
-开始检查前，同时准备两份独立草稿、一份已发布修订和一套固定的较大关卡池，避免单会话缓存命中掩盖跨草稿串污染或缓存过期问题。
+| Entry | Scope |
+| --- | --- |
+| `PrepareFlowDefinition.validateForDisplay` | Required fields, geometry, materials, speed, seed, structure sizes and basic pool capacity |
+| [Studio validation](../02-games/03-map-editing.md#inspect-validate-and-publish), revalidation or `/cc map publish` | Stage quotas, uniqueness, difficulty curve, action timing and overall limit |
 
-## 轻量展示校验与完整规划
+Zero missing fields cannot establish feasibility. Measure sidebar refresh, explicit search and particle preview every 15 ticks separately.
 
-两套校验入口分工明确，采样时不要混在一起统计：
+## Exercise cache isolation
 
-| 入口 | 触发时机 | 校验内容 |
-| --- | --- | --- |
-| `PrepareFlowDefinition.validateForDisplay` | 编辑侧栏周期刷新 | 只查必填字段、几何范围、材料、速度、种子、建筑尺寸与关卡池基本容量 |
-| 完整赛道规划器 | 打开 [Map Studio 校验页](../02-games/03-map-editing.md#空间透视校验与版本)、点击重新校验或执行 `/cc map publish` | 核验关卡配额、唯一性、难度曲线、动作时间与总限时 |
+1. Refresh one draft repeatedly. Record refresh count, planner calls and main-thread time. Periodic refresh must never run the full search.
+2. Change weights and wall openings. Reparse replaced lists and atomically publish only valid immutable snapshots. Invalid changes retain the last valid snapshot. Test returned lists and nested structures against external mutation.
+3. Compare both drafts. Require immediate local changes without shared static caches or stale input. Reuse forward and mirrored HITW passage metadata only for built-ins. Recompute custom and changed walls from exact block snapshots.
+4. Reject infeasible maps during full validation and publication. After publish, reload, reopen and rollback, inspect revision, planner state and first-frame time. Preserve old published data and invalidate old geometry. Repeat with the same seed for deterministic plans.
+5. Enter and leave repeatedly. Inspect ticks, GC, sidebar state and cleanup of particles and delayed callbacks. Keep Bukkit calls off asynchronous threads.
 
-侧栏缺项数为 0 不代表完整规划一定通过，绝不能用轻量展示校验代替完整赛道搜索。记录主线程耗时时，把侧栏刷新、显式完整校验和每 15 tick 一次的粒子预览分别统计。
-
-## 缓存与会话隔离要求
-
-- **不可变关卡池与原子替换**：地图配置持有不可变的关卡池和解析缓存；替换原始关卡列表时重新解析，并在校验通过后整体原子发布，遇到非法输入必须保留原有有效快照。
-- **返回值不可变**：任何调用方都不能通过返回的列表或嵌套建筑对象直接改动内部缓存。
-- **墙体通行性重算**：内置 HITW 墙体的正向与镜像通行元数据可以安全复用，管理员自建或修改过的墙体必须按精确方块快照重新计算通行性。
-- **线程与会话边界**：禁止引入跨编辑会话的静态缓存，禁止在异步线程中直接调用 Bukkit API。
-
-## 采样场景与拒收条件
-
-在隔离的 Paper 26.3 上，针对两份草稿与一份已发布修订依次重复采样：
-
-| 验证场景 | 应记录的证据 | 拒收条件 |
-| --- | --- | --- |
-| 同一草稿连续刷新侧栏 | 侧栏刷新次数、完整规划调用次数、主线程耗时 | 每次渲染或刷新侧栏都触发完整赛道搜索 |
-| 修改关卡池权重或墙体洞口 | 当前草稿与另一份独立草稿的对照结果 | 旧缓存覆写新输入，或改动串污染到另一份草稿 |
-| 发布、重载与再次打开 | 当前修订号、规划器状态、首帧展示耗时 | 原已发布修订被篡改、沿用旧会话几何，或遗留粒子预览 |
-
-## 回归检查与命令
-
-回归验证必须确认五件事：
-
-1. 侧栏周期刷新不触发完整赛道搜索。
-2. 完整校验与发布依然拒绝不可行地图。
-3. 草稿编辑结果立即可见，且关卡池外部不可修改。
-4. 重载与回滚后缓存正确失效，同一随机种子的规划结果具有确定性。
-5. 原生服上反复进出编辑模式时，主线程 tick、GC 表现、侧栏状态与延迟回调清理干净。
-
-计时采样同步记下关卡池规模、随机种子、服务端版本和多次运行的耗时分布。离线单测的算法耗时不等同于真机服务端 MSPT，真实侧栏刷新还包含文本拼装、渲染和发包开销；不要拿单次本机耗时充当通用性能结论。
-
-在仓库根目录执行核心模块单元测试：
+Record pool size, seed, server build and repeated timing distributions. Native MSPT includes formatting, rendering and packets. Offline algorithm timings and a single local sample cannot establish live performance.
 
 ```bash
 mvn -B -ntp -pl core/core-plugin -am test

@@ -1,276 +1,148 @@
-# 激光武器系统
+# Laser weapons
 
-激光方盒（LaserBox）和激光乱斗（LaserShowdown）共用一套枪械代码，位于 `core/core-games/src/main/java/ink/ziip/championshipscore/games/laser`。它负责枪械数值、弹药、散布、命中计算、换弹反馈、近战和选枪菜单。
+Laser Box and Laser Showdown share weapons, ammunition, spread, hit detection, reloads, melee, and selection menus. Each game owns its arena, teams, scores, spectator scope, and item markers. The shared code runs on the Paper main thread. World Worker does not run these games.
 
-场地、队伍、计分和观众范围仍由各游戏处理。这样可以让两种玩法保持一致的射击手感，也便于新的射击游戏直接复用。
+## Weapon values
 
-## 模块组成
+Full health is 100. `LaserHealth` mirrors combat health on the hearts and experience bar. Only the game decides eliminations. Players normally see other players within 48 blocks. Each weapon has a useful range inside that distance. The shotgun fires eight independent pellets. Its damage values apply to one pellet.
 
-| 职责 | 入口 |
-| --- | --- |
-| 枪械数值与外观材质 | `LaserGun` |
-| 弹药、换弹进度、射击与近战间隔 | `LaserWeaponState` |
-| 移动、离地与落地状态 | `LaserStance` |
-| 散布角度与命中部位 | `LaserGunMechanics` |
-| 射线、遮挡和单次射击的伤害汇总 | `LaserShotEngine` |
-| 武器物品和快捷栏布局 | `LaserGunItems`、`LaserEquipmentItems` |
-| 选枪窗口与菜单 | `LaserWeaponSelection`、`LaserGunMenu` |
-| 换弹、轨迹、开镜和击杀反馈 | `LaserReloadFeedback`、`LaserBeam`、`LaserZoom`、`LaserKillFeedback` |
-| 头顶名牌与队伍颜色 | `LaserNameTags` |
-
-玩家看到的内容分别由两份配置控制：
-
-| 内容 | 配置位置 |
-| --- | --- |
-| 选枪菜单 | `config/gui.yml` 的 `laser.menus.gun-selection` 与 `buttons.laser-gun` |
-| 子弹的标题、说明和近战剑的标题 | `config/gui.yml` 的 `laser.equipment.ammo` 与 `laser.equipment.melee` |
-| 枪名、枪械说明和击杀播报 | `config/message.yml` 的 `games.LaserBox` 与 `games.common.laser` |
-
-文字与道具样式的写法见 [世界文字与玩法道具](../04-development/09-presentation-resources.md#世界文字与玩法道具)。
-
-## 枪械数值
-
-玩家满血为 100。Minecraft 默认只在 48 格内显示其他玩家，所以各枪的优势距离都落在这个可视范围内。
-
-| 枪械 | 身体伤害 | 爆头伤害 | 腿部伤害 | 射速（发/秒） | 弹匣 | 换弹 |
+| Weapon | Body | Head | Legs | Shots per second | Magazine | Reload in seconds |
 | --- | --- | --- | --- | --- | --- | --- |
-| 狙击枪 | 85 | 150 | 55 | 1.5 | 3 | 3 秒 |
-| 步枪 | 40 | 75 | 25 | 5.25 | 12 | 2.5 秒 |
-| 冲锋枪 | 18 | 30 | 11 | 15 | 25 | 2 秒 |
-| 机枪 | 20 | 32 | 14 | 10 | 60 | 3.5 秒 |
-| 霰弹枪（每颗弹丸） | 17 | 21 | 12 | 2.5 | 6 | 2.5 秒 |
+| Sniper | 85 | 150 | 55 | 1.5 | 3 | 3 |
+| Rifle | 40 | 75 | 25 | 5.25 | 12 | 2.5 |
+| SMG | 18 | 30 | 11 | 15 | 25 | 2 |
+| Machine gun | 20 | 32 | 14 | 10 | 60 | 3.5 |
+| Shotgun | 17 | 21 | 12 | 2.5 | 6 | 2.5 |
 
-霰弹枪每次射出 8 颗弹丸，逐颗判断命中。伤害随距离逐渐降低：
+Damage decreases with distance. All distances below use blocks.
 
-| 枪械 | 开始衰减 | 最大射程 | 最远处剩余伤害 | 优势距离 |
-| --- | --- | --- | --- | --- |
-| 狙击枪 | 0 格 | 80 格 | 96% | 30 格以外 |
-| 步枪 | 20 格 | 80 格 | 55% | 16 至 34 格 |
-| 冲锋枪 | 10 格 | 80 格 | 30% | 7 至 16 格 |
-| 机枪 | 20 格 | 80 格 | 70% | 16 至 34 格，适合蹲伏射击 |
-| 霰弹枪 | 6 格 | 20 格 | 30% | 7 格以内 |
+| Weapon | Falloff starts | Maximum range | Damage left at maximum | Best range |
+| --- | ---: | ---: | ---: | --- |
+| Sniper | 0 | 80 | 96% | Beyond 30 |
+| Rifle | 20 | 80 | 55% | 16 to 34 |
+| SMG | 10 | 80 | 30% | 7 to 16 |
+| Machine gun | 20 | 80 | 70% | 16 to 34, especially while crouched |
+| Shotgun | 6 | 20 | 30% | Within 7 |
 
-只有狙击枪能一枪爆头击倒满血玩家。步枪在 20 格后开始衰减，42 格内仍能命中身体三枪或爆头两枪击倒满血玩家。
+Only a sniper can eliminate a full-health player with one direct hit to the head. Through 42 blocks, a rifle needs three body hits or two headshots. Against full health without a shield, the SMG needs six body hits through 16 blocks and the machine gun needs five through 20. Both need four headshots in these ranges.
 
-对满血且无护盾的玩家，冲锋枪在 16 格内需要命中身体 6 枪，机枪在 20 格内需要命中身体 5 枪。在上述距离内，两把枪都需要 4 枪爆头才能击倒对手。
+## Equipment and selection
 
-修改数值时，要同步检查 `LaserGunTest`、`config/message.yml` 中的枪械说明，以及 `harness/protocol-client/src/profiles/combat.js` 使用的弹匣和射程。
-
-## 射击流程
-
-每场比赛创建一个 `LaserWeaponState`，按玩家 UUID 保存武器状态。一次射击按以下顺序处理：
-
-1. 游戏检查玩家能否行动，然后调用 `shoot`。返回结果表明开火成功、仍在冷却、正在换弹或武器未就绪。
-2. 开火成功后调用 `LaserShotEngine.fire`，由引擎计算散布、遮挡和命中。
-3. 引擎合并同一目标受到的伤害，再交给游戏处理护盾、保护、扣血和计分。
-
-射速按每秒发数定义，服务器每秒只有 20 tick，两者不一定能整除。`LaserWeaponState` 会保留小数余量，长时间连射时平均射速仍然准确。
-
-引擎不了解具体玩法，所以由游戏通过 `LaserShotEngine.Context` 提供规则：
-
-| 回调 | 游戏需要回答的问题 |
+| Hotbar slot | Item and use |
 | --- | --- |
-| `current` | 场地、比赛轮次和射手资格是否仍然有效 |
-| `collidable` | 哪些实体会挡住射线 |
-| `intercept` | 射线打中特殊物体时如何处理，例如激光方盒的烟幕弹 |
-| `enemy` | 哪些目标可以受伤 |
-| `beam` | 哪些玩家能看到这条轨迹 |
-| `pelletHit` | 如何统计每颗弹丸的命中 |
-| `damage` | 如何处理合并后的伤害、部位和命中位置 |
+| 1 | Current gun. Its material identifies the weapon. |
+| 2 | A stack of poppies counts remaining rounds. One wither rose marks an empty magazine. |
+| 3 | Left-click with the diamond sword for melee. |
+| 4 to 8 | Game items. The Laser Box tutorial places the other four guns in slots 4 to 7. |
+| 9 | Compass to open weapon selection |
 
-引擎在每颗弹丸和每次扣血前都会重新检查 `current`。前一次伤害可能已经结束本局，后面的弹丸不能继续影响新状态。友军会挡住射线，但不会受伤，也不计入命中。
+Use upright names for ammunition, empty magazines, and swords. The sword hides lore even if an old template includes it.
 
-## 快捷栏与近战
+Both games open selection during the first 15-second countdown. Later rounds keep the previous choice and count down for five seconds. Players can move inside the arena and change guns throughout preparation.
 
-| 槽位 | 物品 | 用途 |
+At combat start and each respawn, the player has 160 ticks (eight seconds) to change guns. Firing, landing a melee hit, or taking actual enemy damage locks the selection. Fully blocked attacks do not count as damage. At timeout, an open menu stays usable until it closes. The compass cannot reset a lock. Each menu belongs to one connection, match, and life. Ignore old clicks after death, exit, or settlement.
+
+Melee deals 34 damage with at least 12 ticks between valid hits. Three hits defeat a full-health opponent. A shield absorbs one strike and respawn protection blocks damage. Melee causes no knockback or laser slowdown. Cancel vanilla melee before damage and set the sword attack attribute to zero. Otherwise client hit prediction can interrupt the attacker's sprint.
+
+## Shot processing
+
+Each match creates a `LaserWeaponState` keyed by player UUID. The game tests whether the player can act before calling `shoot`. A shot can fire, wait for cooldown, reload, or report an unready weapon. Fractional tick deadlines maintain the average fire rate at 20 ticks per second.
+
+After a successful shot, `LaserShotEngine.fire` calculates spread, obstruction, and hits. It combines damage per target before the game applies shields, protection, health, and scoring. Supply these rules through `LaserShotEngine.Context`.
+
+| Callback | Responsibility |
+| --- | --- |
+| `current` | Confirm the arena, round, and shooter are still active. |
+| `collidable` | Identify entities that block a ray. |
+| `intercept` | Handle special objects such as smoke in Laser Box. |
+| `enemy` | Identify targets that can take damage. |
+| `beam` | Select viewers for the trail. |
+| `pelletHit` | Count individual pellet hits. |
+| `damage` | Apply combined damage with hit location and body region. |
+
+The engine calls `current` before each pellet and damage application. An earlier hit can end a round. Friendly players stop rays without taking damage or counting as hits.
+
+## Reload rules
+
+An empty magazine reloads automatically. With ammunition left, press F to start a reload. Firing stays disabled during reload. Switching away from a partly full gun cancels the reload and allows immediate fire on return. Switching away from an empty gun pauses the reload and preserves progress until the player returns.
+
+Call `hold` every tick, before a hotbar change, and before firing. Pass `null` without a gun. `LaserReloadFeedback` sends cooldown packets only at start, pause, cancellation, and completion. Each packet restarts the client animation. Use the action bar for remaining time.
+
+| Transition | Method | Effect |
 | --- | --- | --- |
-| 第 1 格 | 当前枪械 | 射击，材质由枪型决定 |
-| 第 2 格 | 虞美人 | 数量表示余弹，弹匣打空时换成一朵凋零玫瑰 |
-| 第 3 格 | 钻石剑 | 左键近战 |
-| 第 4 至 8 格 | 玩法道具 | 激光方盒教学在第 4 至 7 格放置其余四把枪 |
-| 第 9 格 | 指南针 | 打开选枪菜单 |
+| Change weapon in the same life | `equip` | Replace the magazine and clear reload progress. Keep the firing cooldown to prevent rapid swaps from bypassing it. |
+| Start a life | `forget` | Clear ammunition, reload, burst, and melee state. |
+| Reconnect alive | `setAmmo` | Restore remaining rounds after equipment. |
+| End, abort, or release | `close` | Reject further actions. Create a fresh instance for the next match. |
 
-子弹、空弹匣和近战剑的名称均为正体。近战剑不显示物品说明，旧配置中的说明也不会显示。
+Cancel game tasks and clear zoom, cooldown, and movement effects on death, exit, and match end. See [clocks and tasks](../04-development/07-match-lifecycle.md#clocks-and-tasks).
 
-近战每次造成 34 点伤害，击倒满血玩家需要三剑。两次有效攻击至少间隔 12 tick，连续点击不会加快攻速。护盾可以挡下一剑，重生保护期间不会受伤。近战不会击退，也不会触发激光命中的减速。
+## Spread and movement
 
-原版近战攻击在计算伤害前就会取消，再由游戏自己的战斗逻辑结算。钻石剑的攻击伤害属性也必须设为 0。否则客户端会先按原版预测一次命中，打断攻击者的疾跑。
+Spread reaches its maximum over the next three shots after the first. Eight ticks without firing restore initial accuracy. First, maximum, moving, and airborne values are angles in degrees.
 
-## 换弹规则
+| Weapon | First | Maximum | Crouch multiplier | Moving penalty | Airborne penalty |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sniper | 0 | 0.1 | 0.70 | 2.0 | 10 |
+| Rifle | 0 | 0.9 | 0.70 | 1.8 | 8 |
+| SMG | 0.45 | 1.8 | 0.70 | 0.9 | 6 |
+| Machine gun | 0.6 | 2.2 | 0.55 | 3.0 | 10 |
+| Shotgun | 4.5 | 4.5 | 0.70 | 1.0 | 18 |
 
-| 情况 | 结果 |
+A scoped sniper multiplies base spread by 0.25. Without the scope, add six degrees even on a crouched first shot. Reloading closes the scope until completion or cancellation. The last shot uses the scope state at fire time. Zoom changes the client field of view and leaves movement attributes alone.
+
+Movement penalties apply after base spread even with a scope. Crouching halves the grounded movement penalty only. Airborne spread fades over six ticks after landing. Use the larger remaining penalty.
+
+`LaserStance` samples position each tick and averages three ticks of displacement to smooth jitter. A rise above 0.1 blocks or drop over 0.6 counts as airborne. Stairs and slabs count as movement. A step over four blocks resets sampling as a teleport. Avoid `Player.getVelocity()`. Paper often reports zero for walking and can keep a stale sprint-jump value for seconds.
+
+| Held item | Effect |
 | --- | --- |
-| 弹匣打空 | 自动开始换弹 |
-| 还有余弹时按 F | 手动开始换弹 |
-| 换弹中开火 | 不会射击 |
-| 还有余弹时切到其他格 | 取消换弹，切回后可以立即开火 |
-| 弹匣已空时切到其他格 | 暂停换弹并保留进度，切回后自动继续 |
+| Rifle | None |
+| Shotgun | Speed I |
+| SMG, ammunition, sword, or empty hand | Speed II |
+| Machine gun or sniper | Slowness I |
+| Scoped sniper | Slowness III |
 
-游戏在每 tick、切换快捷栏前和开火前都调用 `hold`，告知玩家当前手持的枪械。没有持枪时传入 `null`。
+Hotbar changes update effects immediately. An unblocked laser hit reduces movement by one level for one second.
 
-客户端每次收到物品冷却包，都会从头播放冷却动画。因此 `LaserReloadFeedback` 只在换弹开始、暂停或取消，以及完成时发送。不要用定时重发的方式刷新进度，剩余时间由动作栏显示。
+## Hits and trails
 
-## 生命周期、姿态散布与移动效果
+General ray tests expand the hitbox by 0.15 blocks. A headshot requires intersection with the actual head area, 0.4 blocks wide in the top 20% of the current hitbox. Crouching changes its height. The bottom 35% counts as legs. The rest, including shoulder and neck grazes, counts as body. A shotgun uses each pellet's hit region for damage. More than half the pellets that hit must strike the head to count the shot as a headshot.
 
-### 武器状态的生命周期
+- Laser Box uses team-colored trails within a copy. Laser Showdown uses pale neutral trails within a zone. Select viewers once per shot. Spectators can see trails within 64 blocks.
+- Draw a particle every 1.25 blocks for the first 24 blocks, then every 2.25. Density does not affect ray accuracy.
+- A damaging hit shows one dark red particle per target within 32 blocks, even for multiple pellets. Ordinary hits add no sound or crosshair marker. Kills add team particles, gold for a headshot, and a sound for the attacker.
+- A bullet hit gives only the victim a 50% frost border. It fades linearly over 20 ticks (one second). Each new hit restarts at 50%. Server freeze values stay unchanged and the camera does not shake. Fully blocked shots trigger neither frost nor hit particles.
 
-| 时机 | 调用 | 效果 |
-| --- | --- | --- |
-| 同一条命内换枪 | `equip` | 换上新弹匣并清除换弹进度，保留射击冷却 |
-| 开始新生命 | `forget` | 清除弹药、换弹、连射和近战状态 |
-| 同一条命断线重连 | `setAmmo` | 装备恢复后写回原有余弹 |
-| 比赛结束、中止或释放 | `close` | 不再接受操作，新比赛必须创建新实例 |
+Respawn protection lasts 80 ticks, even after firing or using an item. The action bar shows remaining time. Laser Showdown excludes pellets blocked by this protection from accuracy and headshot rates. Kill messages use `games.LaserBox.hit` and `games.LaserBox.headshot`. Team-colored names alone avoid wrapping. Custom templates can include `%game%` and `%gun%`.
 
-换枪时保留射击冷却，是为了防止玩家靠快速切枪绕过射速限制。游戏还要负责取消自己的任务，并在死亡、退出和比赛结束时清除开镜、冷却和移动效果。延迟回调的处理方式见 [比赛生命周期](../04-development/07-match-lifecycle.md#时钟阶段任务与异步安全)。
+## Team visibility
 
-### 基础散布
+Laser Box uses team leather for helmets and leggings. The chestplate is team leather normally, iron with a shield, and diamond during respawn protection. Do not issue leather boots. They let players stand on powder snow and defeat smoke cover.
 
-连射时，散布会在首发后的三发内逐渐增至上限。停火 8 tick 后恢复首发精度。
+Living teammates see each other's outlines through walls. Enemies appear only during tracking pulses. `LaserBoxOutlines` resends every ten ticks because client entity reloads lose glow. Clear outlines on exit and settlement.
 
-| 枪械 | 首发散布 | 连射上限 | 蹲伏时 |
-| --- | --- | --- | --- |
-| 狙击枪 | 0° | 0.1° | ×0.70 |
-| 步枪 | 0° | 0.9° | ×0.70 |
-| 冲锋枪 | 0.45° | 1.8° | ×0.70 |
-| 机枪 | 0.6° | 2.2° | ×0.55 |
-| 霰弹枪 | 4.5° | 4.5° | ×0.70 |
+`LaserNameTags` hides names in both games. For existing scoreboard teams, change only name visibility. Preserve membership, colors, prefixes, suffixes, and collision. Create a temporary team only when necessary. Restore only this match's changes so cleanup cannot affect later matches. Entity and Tab visibility stay independent.
 
-狙击枪开镜时，基础散布再乘 0.25。不开镜会增加 6°，首发和蹲伏都不能免除。
+## Respawn and scoring
 
-开始换弹时，狙击枪立即退出开镜。换弹完成或取消前不能再次开镜。触发自动换弹的最后一发仍按开火瞬间的开镜状态计算。开镜只改变客户端视野，不修改玩家的移动属性。
+Laser Showdown starts a new life with full health, ammunition, and protection on first entry or after the death countdown. A live reconnect keeps health, ammunition, and remaining protection. The match clock continues a pending death countdown during disconnects. Returning from outside the boundary resets only position, velocity, and fall distance.
 
-### 移动与离地惩罚
+Choose a spawn in the active zone. Avoid enemies within 12 blocks, enemy sight lines within 80, points used in the last five seconds, and locations within 16 blocks of the last death.
 
-移动、跳跃和坠落会在基础散布之外增加固定角度，首发和开镜都不能抵消。
+Each kill earns four points. At round end, team kills determine each member's bonus. The top tier earns 60 points. Each lower tier loses five down to ten. Equal totals share a tier and teams with zero kills still rank.
 
-| 枪械 | 移动 | 跳跃或坠落 |
-| --- | --- | --- |
-| 狙击枪 | +2.0° | +10° |
-| 步枪 | +1.8° | +8° |
-| 冲锋枪 | +0.9° | +6° |
-| 机枪 | +3.0° | +10° |
-| 霰弹枪 | +1.0° | +18° |
+Laser Box pairs can share a tutorial map. Assign each new group to the least occupied of four lanes across all sessions. Keep weapon state, reloads, damage, and cooldowns separate. In tutorials and matches, restore players in this order to prevent visible gaps in equipment or position.
 
-蹲伏会使移动惩罚减半，在空中无效。落地后，离地惩罚在 6 tick 内逐渐消失，期间与移动惩罚取较大值。
+1. Keep the player hidden after respawn and clear velocity.
+2. Teleport to a valid spawn.
+3. Restore the weapon and team equipment.
+4. Exit spectator state before restoring visibility.
 
-`LaserStance` 每 tick 记录位置，用最近 3 tick 的平均位移判断移动，以减轻网络抖动的影响。上升超过 0.1 格或下落超过 0.6 格才算离地，因此走楼梯和半砖只算移动。一次移动超过 4 格会视为传送，并重新开始采样。
+## Source and tests
 
-不要改用 `Player.getVelocity()`。Paper 不模拟玩家的普通步行速度，读到的水平速度通常是零，疾跑起跳后的旧值又可能残留数秒。
+The [laser package](../../core/core-games/src/main/java/ink/ziip/championshipscore/games/laser) contains `LaserGun` for values and materials, `LaserGunMechanics` for spread and body regions, and `LaserGunItems` and `LaserEquipmentItems` for inventory. `LaserWeaponSelection` and `LaserGunMenu` handle choices. `LaserBeam`, `LaserZoom`, and `LaserKillFeedback` handle display effects.
 
-### 移动速度
+Edit `laser.menus.gun-selection`, `buttons.laser-gun`, `laser.equipment.ammo`, and `laser.equipment.melee` in `config/gui.yml`. Gun text and announcements use `games.LaserBox` and `games.common.laser` in `config/message.yml`. See [item text](../04-development/09-presentation-resources.md#world-text-and-items).
 
-| 手持物品 | 效果 |
-| --- | --- |
-| 步枪 | 无 |
-| 霰弹枪 | 速度 I |
-| 冲锋枪、子弹、剑或空手 | 速度 II |
-| 机枪、狙击枪 | 缓慢 I |
-| 狙击枪开镜 | 缓慢 III |
-
-切换快捷栏时立即更新效果。玩家被激光有效命中后，移动效果会降低一级，持续 1 秒。护盾和重生保护完全挡下的攻击不算有效命中。
-
-## 选枪窗口
-
-两种玩法在首次准备时都会打开选枪菜单，首个回合倒计时 15 秒。后续回合沿用上次选择，倒计时 5 秒。倒计时期间，玩家可以在场地范围内移动并随时换枪。
-
-正式开战和每次重生后，玩家有 160 tick（8 秒）更换枪械。以下情况会锁定选择：
-
-- 玩家开枪，或近战命中敌人。
-- 玩家受到敌方的实际伤害。被护盾或重生保护完全挡下的攻击不算。
-- 时间用完且菜单没有打开。菜单仍打开时可以继续选择，关闭后锁定。
-
-第 9 格的指南针只能打开菜单，不能重置已经锁定的窗口。菜单与当前连接、比赛和生命绑定，玩家死亡、退出或比赛结束后，旧菜单的点击不再生效。
-
-## 命中反馈与轨迹
-
-### 命中部位
-
-射线检测会把实体边界放宽 0.15 格，让普通命中更容易一些。爆头采用更严格的标准，射线必须穿过头部区域。
-
-| 部位 | 判定范围 |
-| --- | --- |
-| 头部 | 碰撞箱顶部 20% 高度，宽 0.4 格，随蹲伏变化 |
-| 腿部 | 碰撞箱底部 35% 高度 |
-| 身体 | 其余位置，包括擦过肩颈的射线 |
-
-霰弹枪按每颗弹丸的部位计算伤害。超过半数的命中弹丸打中头部时，这一枪才算爆头。
-
-### 轨迹与粒子
-
-| 效果 | 显示规则 |
-| --- | --- |
-| 激光颜色 | 激光方盒使用射手的队伍颜色，激光乱斗使用中性浅色 |
-| 轨迹密度 | 前 24 格每 1.25 格一粒，之后每 2.25 格一粒 |
-| 观众范围 | 与轨迹距离不超过 64 格的观众可以看到 |
-| 受击反馈 | 命中位置显示一颗暗红色粒子，32 格内可见 |
-| 击杀反馈 | 受击处显示队伍颜色粒子，爆头附带金色，击杀者听到提示音 |
-
-轨迹密度只影响显示，不影响射线精度。每次射击只确定一次可见玩家。激光乱斗按所在分区筛选参赛者，激光方盒则使用当前副本的参赛者。
-
-子弹命中后，受击者的画面立即出现 50% 强度的冰霜边缘，随后在 20 tick（1 秒）内线性淡出。连续命中会从 50% 重新开始。该效果只发给受击者，不改变服务端的冰冻值，也不播放受伤抖动。护盾和重生保护挡下的子弹不会触发冰霜。
-
-同一目标被多颗霰弹击中时只显示一颗受击粒子。攻击被护盾或重生保护挡住时不显示。普通命中没有额外音效和准星标记。
-
-### 重生保护与击杀播报
-
-重生保护持续 80 tick，开枪和使用道具不会让它提前结束。动作栏会显示剩余时间。激光乱斗的命中率和爆头率不统计被重生保护挡下的弹丸。
-
-击杀播报由 `games.LaserBox.hit` 和 `games.LaserBox.headshot` 控制，只显示带队伍颜色的玩家名，避免长名字换行。自定义模板仍可使用 `%game%` 和 `%gun%`。
-
-## 敌我识别
-
-激光方盒通过装备和轮廓区分队伍：
-
-| 状态 | 胸甲 |
-| --- | --- |
-| 正常 | 队伍颜色的皮革胸甲 |
-| 持有护盾 | 铁胸甲 |
-| 重生保护 | 钻石胸甲 |
-
-头盔和护腿始终使用队伍颜色的皮革装备。游戏不发放靴子，因为皮革靴能让玩家站在细雪上，会破坏细雪烟幕弹的遮蔽效果。
-
-存活队友带有可穿墙看到的轮廓，只对本队可见。敌人只在追踪脉冲生效时显示轮廓。客户端重新加载实体时会丢失发光状态，所以 `LaserBoxOutlines` 每 10 tick 重发一次，并在退出或结算时清除。
-
-两种玩法都由 `LaserNameTags` 隐藏头顶名牌。玩家已有记分板队伍时，只改名牌可见性，保留原有成员、颜色、前后缀和碰撞设置。没有队伍时才创建临时队伍。每场比赛只恢复自己做过的修改，因此旧比赛清理时不会影响新比赛。隐藏名牌也不会改变玩家实体和 Tab 列表的可见性。
-
-## 回场、选点与教学并发
-
-### 激光乱斗
-
-首次入场、断线重连和越界返回必须分开处理：
-
-| 情况 | 保留或重置的内容 |
-| --- | --- |
-| 首次入场或死亡倒计时结束 | 开始新生命，恢复满血和弹药，给予重生保护 |
-| 同一条命内重连 | 保留血量、余弹和剩余保护时间 |
-| 死亡等待中掉线 | 倒计时按比赛时间继续，不能靠重连缩短或重置 |
-| 越界返回 | 只重置位置、速度和摔落距离 |
-
-出生点从当前分区的配置中选择。系统会尽量避开以下位置：
-
-- 12 格内有敌人。
-- 80 格内暴露在敌人视线中。
-- 最近 5 秒刚使用过。
-- 距离上次死亡位置不足 16 格。
-
-激光乱斗每次击杀得 4 分。回合结束时，按队伍总击杀发放每人排名分，第一档 60 分，之后每档减 5 分，最低 10 分。击杀数相同的队伍属于同一档，没有击杀的队伍也参与排名。
-
-### 激光方盒
-
-多组配对可以同时使用同一张教学图。教学区有四条射击道，系统统计所有会话的占用，把新的一组安排到人数最少的射击道。每组的武器状态、换弹、伤害和冷却仍然相互独立。
-
-教学和正式比赛都按固定顺序恢复玩家：
-
-1. 重生后先保持隐藏，并清除速度。
-2. 传送到有效出生点。
-3. 发放枪械和队伍装备。
-4. 解除旁观状态，再恢复对其他玩家的显示。
-
-顺序不能颠倒，否则其他玩家可能短暂看到位置错误或没有装备的选手。验收方法见 [旁观与玩家可见性验证](../05-validation/02-spectator-visibility-validation.md)。
-
-## 接入与测试约束
-
-- 枪械代码只在 Paper 主线程运行。World Worker 不运行激光玩法，不需要增加 Folia 分支。
-- 改变玩家显隐时遵守 [旁观契约](../04-development/03-spectator-visibility-contract.md)，处理身份时遵守 [玩家 UUID 契约](../04-development/04-player-uuid-contract.md)。
-- 物品标记由具体游戏提供，避免与其他道具冲突。
-- 共用算法和状态的单元测试位于 `core/core-games/src/test/java/ink/ziip/championshipscore/games/laser`。
+After balance changes, compare [unit tests](../../core/core-games/src/test/java/ink/ziip/championshipscore/games/laser), especially `LaserGunTest`, with weapon descriptions and the range and magazine values in `harness/protocol-client/src/profiles/combat.js`. Follow the [visibility](../04-development/03-spectator-visibility-contract.md) and [UUID](../04-development/04-player-uuid-contract.md) contracts. Run [visibility tests](../05-validation/02-spectator-visibility-validation.md).

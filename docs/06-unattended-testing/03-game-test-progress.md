@@ -1,86 +1,63 @@
-# 无人测试能力与验收边界
+# What unattended tests establish
 
-本手册说明 ChampionshipsCore 无人值守测试体系目前具备哪些能力，以及每一层测试的结果能证明什么、不能替代什么。动手跑自动化回归前，先按 [无人测试架构与协议指南](01-game-test-research.md) 选定身份通道与控制协议，再按 [无人测试游戏矩阵](02-game-test-matrix.md) 查清动作契约、断线注入点与断言口径。
+Select an [identity and control path](01-game-test-research.md) and the [game matrix](02-game-test-matrix.md) before running. Keep each run's logs, counts and failure samples under `/tmp`. Separate environments and builds. Mark cases as untested, failed, observer-assisted or passed.
 
-单次运行的日志、计数和失败样本统一放到 `/tmp` 下，不要把不同代码版本或不同环境的记录混在一起。
+## Choose evidence
 
-## 测试体系提供的能力
-
-| 能力模块 | 提供的核心能力 |
-| --- | --- |
-| Core 单局 `TEST` | 16 队 × 4 席标准临时名册、临时队伍、签名租约、开发者替补/离队/旁观和统一清场 |
-| Core 多轮 `TEST_EVENT` | 按 YAML 赛程顺序跑多轮隔离测试，轮间保留临时队伍与累计成绩，自然结赛后停在 `COMPLETED` 供读数，等显式收尾 |
-| [RCON JSON 受管控制](01-game-test-research.md#受管命令协议) | 创建回执绑定 `sessionId`，支持轮询异步签发与就绪状态、自动开赛、等终局、收齐分片报告并只关闭原会话 |
-| 常驻协议客户端（Harness） | `resident` 无限窗口加 `stop file` 控制，默认用 8 个 Node 24 worker 进程承载 64 个常驻连接并输出逐人报告 |
-| 阶段感知动作脚本 | 覆盖全部 23 项游戏，识别等待、投票、准备、倒计时、进行和结束六大阶段；按服务端实体、方块和背包实时驱动，出手前先算距离、瞄准并切真实武器槽 |
-| 可执行矩阵契约 | `src/matrix.js` 声明每项游戏的动作词表、必测特征动作、阶段边界、服务端反馈、掉线保留项和积分信号，直接驱动汇总断言 |
-| 离线场景回归 | `npm run test:scenarios` 不连服务端即可校验 23 项游戏契约的阶段切换、投票点击、动作包、重连恢复、计分板和终态断言 |
-| cc-web 集成与离线身份 | 真实集成支持账号预配、`CUSTOM_UUID` 资料、`lease web`、CIDR 同步和 AuthMe/UUID 核对；无 cc-web 的隔离服支持 `OfflinePlayer:<用户名>` 离线签名租约 |
-| 远程宾果飞速与正式模式兼容 | `TEST` 与 `TEST_EVENT` 复用远端到场、计分与三维度世界交还（多轮测试轮间回厅重认证）；没有测试会话时，正式 `GAME`、`EVENT`、`DAILY` 全程沿用原链路 |
-
-## 各验证层次的证据边界
-
-判断改动是否站得住，要分清四个验证层次各自的证明范围。低层单测和合成场景跑得很快，但永远不能代替真机协议和跨服交还：
-
-| 验证层次 | 需要保留的证据 | 无法单独证明（仍需下一层复核） |
+| Layer | Evidence to retain | Still requires separate testing |
 | --- | --- | --- |
-| Node 离线测试（`npm test`、`npm run test:scenarios`） | 客户端阶段状态机、包解析、动作契约、重连逻辑与报告断言结果 | 真实服务端分区调度、网络延迟和地图几何 |
-| Maven 定向与全量单元测试 | 执行的测试类、通过数、跳过条件与失败堆栈，覆盖算法、配置、事务与契约表 | 原生网络发包、客户端渲染、实体碰撞与磁盘落盘 |
-| 隔离 Paper 单服回归 | 真实玩家角色、位置、实体追踪包、Blink-Cut、菜单、侧栏和数据库计分流水 | 跨服转服到达、Folia 实体线程所有权与双槽世界交还 |
-| 隔离代理 + Core + Worker | 全链路 UUID 一致性、双槽代次热换代、回厅重认证与世界交还 | 生产硬件容量上限与正式凭据生命周期 |
+| Node `npm test` and `npm run test:scenarios` | Parsing, six phases, voting, actions, reconnects, scoreboard and terminal assertions across 23 synthetic games | Server scheduling, latency and map geometry |
+| Targeted and full Maven tests | Classes, passes, skips and causes, failure traces for algorithms, configuration, transactions and contracts | Native packets, rendering, collisions and disk writes |
+| Isolated Paper | Player role, location, tracking packets, Blink-Cut, menus, sidebar and score ledger | Proxy arrivals, Folia ownership and dual-slot release |
+| Isolated proxy, Core and Worker | UUID continuity, slot replacement, return authentication and release | Production capacity and official credential lifetime |
 
-## 推荐的逐级验收顺序
+`TEST` supplies 16 temporary teams of four, signed leases, developer replacement, departure, viewing and cleanup. `TEST_EVENT` follows YAML rounds and retains teams and cumulative results between rounds. [RCON control](01-game-test-research.md#managed-commands) binds creation, issue, start, reports and stop to one `sessionId`. Both keep `COMPLETED` for inspection.
 
-接入新游戏或改动核心生命周期时，建议按四步由浅入深推进，前一步跑稳再叠下一层复杂度：
+The `resident` harness keeps 64 connections across eight Node processes by default until a stop file appears. Profiles inspect live entities, blocks and inventory, measure reach, aim and select real weapon slots. `src/matrix.js` supplies action and evidence requirements to aggregate assertions.
 
-1. **连接与认证基线**：先用 `resident + idle` 跑通 64 个连接的登录、AuthMe 确认、临时分队、传送、旁观和正常退场。
-2. **基础比赛闭环**：在真实地图上跑通准备、进行、死亡重生、唯一结算以及第二场干净解锁。
-3. **机制与故障注入**：开启 `game` 动作脚本并指定 `CC_TEST_GAME`，叠加断线、虚空和死亡故障注入，逐项核对机制反馈和恢复落点。
-4. **远程世界闭环**：涉及远程宾果飞速时，对同一场次核对 `READY`、`STARTED` 和终态（注意中止可能发生在开局之前）。终局先验三维度世界 UUID 全部换新，再查 `RELEASED` 和 Core 侧 `workerReleased=1`。读完 `COMPLETED` 成绩后发 `stop --confirm`，确认临时队伍清空且下一场解锁。完整步骤见 [Bingo 受管测试会话](../05-validation/07-bingo-regression.md#受管测试会话)。
+Use cc-web for provisioning, `CUSTOM_UUID`, `lease web`, CIDR sync and AuthMe comparisons. For isolated servers without it, use `OfflinePlayer:<username>` leases. Outside test sessions, `GAME`, `EVENT` and `DAILY` keep their normal paths.
 
-## 宾果飞速的原生验收范围
+## Run in stages
 
-在原生环境验收宾果飞速时，要通过 `cc:test_telemetry` 采集每名连接的阶段、轮次和角色，逐连接核对 AuthMe 确认和租约，并同时保留五类证据：[结构化遥测](01-game-test-research.md#结构化遥测)、代理路由、Worker 事件、Core 计分与世界交还。
+1. Establish a `resident` and `idle` baseline for 64 clients. Inspect login, AuthMe confirmation, temporary teams, teleports, viewing and normal departure.
+2. Play a real map through preparation, gameplay, death, respawn and one settlement. Start a second match without residual claims.
+3. Use `game` with `CC_TEST_GAME`. Inject disconnects, falls and deaths separately. Compare actions, feedback and recovery points.
+4. For remote Bingo correlate `READY`, `STARTED` and terminal events by match. An abort can precede start. Require three fresh dimension UUIDs, `RELEASED` and Core `workerReleased=1`. Read `COMPLETED` before `stop --confirm`. Inspect temporary team removal and next admission. Follow [managed sessions](../05-validation/07-bingo-regression.md#managed-test-sessions).
 
-| 验收场景 | 核心核对项 |
+## Bingo evidence
+
+Compare [telemetry](01-game-test-research.md#structured-telemetry), proxy routing, Worker events, Core scores and world release. For each connection inspect `cc:test_telemetry` phase, round and role alongside lease and AuthMe confirmation.
+
+| Case | Evidence |
 | --- | --- |
-| `LOCAL` 本地手动局 | 普通玩家手动开局，外部观众不计分；核对卡片投影、采集、断线重连与退场 |
-| `TEST` 与 `TEST_EVENT` | 单轮和连续两轮分别核对 64 人真实到场、临时队伍、个人与团队卡、测试积分、回厅重认证和次轮解锁 |
-| 三阶段重连与交接 | 在 `PREPARATION`、`PROGRESS`、`END` 分别注入断线，核对重连后的 UUID、角色、题面、位置和冻结成绩，确保旧回调不会覆盖新连接 |
-| 并发判题与计分隔离 | 同格并发只按规则首次接受，单格双线准确跨档；核对完成序号、结果摘要、逐人交易和正式榜隔离 |
-| 异常中断与世界换代 | 在隔离环境注入散布失败、转服中止、进程意外退出和签发失败，核对租约撤销、outbox 重放、三维度换新与 `RELEASED` |
+| `LOCAL` manual | Ordinary players, unscored external viewers, card projection, collection, reconnect and exit |
+| `TEST` and `TEST_EVENT` | Single and consecutive rounds with 64 actual arrivals, temporary teams, personal and team cards, test scores, return authentication and next-round unlock |
+| Disconnect in `PREPARATION`, `PROGRESS` and `END` | Stable UUIDs, roles, card, location and frozen scores without stale callbacks |
+| Concurrent tasks | First valid team completion only, simultaneous lines across tiers, sequence, summary, individual transactions and unchanged official totals |
+| Failure | Scatter, transfer, process and issuer interruptions with revocation, outbox replay, world replacement and release |
 
-详细操作和排障对照见 [Bingo 回归与排障](../05-validation/07-bingo-regression.md)。验收报告要如实说明是否使用了直连、签名替身或世界复用开关；真实的 cc-web 账号预配、代理切服和外部监督重置需要单独验收。
+Disclose direct connections, simulated signing and world reuse in the report. Exercise actual cc-web provisioning, proxy transfer and external reset independently. See [Bingo troubleshooting](../05-validation/07-bingo-regression.md).
 
-## 原生回归的阶段核对要点
+## Native review
 
-做原生回归时，每个场景都要独立记下构建版本、地图修订、名册规模、运行模式、目标阶段、注入刺激，以及预期和实际结果。报告里要把“未执行”“失败”“观察器辅助操作”和“正常通过”分开标出，普通开局通过不能反推重连也通过：
+Record build, map revision, roster size, mode, target phase, stimulus, expected result and observation per case. A normal start leaves reconnect behavior untested.
 
-| 检查阶段 | 必须核对的证据与判定标准 |
+| Stage | Requirement |
 | --- | --- |
-| 赛前准备 | 确认 16 队 × 4 席名册准确（外部观众单列），记录正式池容量、队伍构成和可用副本数 |
-| 规则介绍 | 确认从大厅切入目标世界后再设游戏模式与发装备；激光方盒 8 对并发时 4 道共享占位且跨对事件严格隔离 |
-| 倒计时 | 核对首次受理、全员实际到场和队伍归属；断线重连不能重复发装备或抢占别的场地 |
-| 进行中 | 死亡事件同步记账，冷却与淘汰状态按 [逐游戏重连表](../04-development/11-engineering-constraints-and-standards.md#逐游戏重连表) 恢复；交叉核对客户端动作、服务端反馈和数据库分数增量 |
-| 实体追踪与复活 | 四视角核对 3 格 Blink-Cut、冷却到期隐藏传送、落地设模式发装备后再显身，以及完整 Tab 列表 |
-| 轮间与终局 | 留场等待者沿用归属，新轮开赛后旧回调全部失效；终局回厅后 `dirtyLobby=0`，计分落盘与世界交还都独立完成 |
+| Before play | Count 16 teams of four separately from viewers. Record formal capacity, team composition and available copies. |
+| Introduction | Enter the target world before mode and equipment changes. For eight LaserBox pairs share occupancy across four lanes and isolate events by pair. |
+| Countdown | Require one admission, actual arrivals and correct teams. Reconnect without duplicate kit or conflicting reservation. |
+| Play | Record deaths synchronously. Compare [cooldown and elimination recovery](../04-development/11-engineering-constraints-and-standards.md#reconnection-by-game), actions, feedback and score deltas. |
+| Tracking | Use four perspectives for three-block Blink-Cut, hidden respawn teleport, mode and gear after landing, final reveal and complete Tab. |
+| Between rounds and finish | Retain waiting identities, invalidate old callbacks at next start and require `dirtyLobby=0` after return. Inspect score persistence and world release independently. |
 
-## 多场套件结果判读
+## Multi-match and official runs
 
-- **队伍规模与轮空**：用 4 队、8 队、16 队、5 队轮空和非满员阵容分别核对投票数、并发副本、赛道、餐厅和追击轮数。决赛另验双方在线与暂停条件，速通猎人通过自由游玩不同人数验证阵营分配。
-- **旁观与状态恢复**：对照 [旁观与玩家可见性验证](../05-validation/02-spectator-visibility-validation.md) 检查外部观众、淘汰参赛者、原版手动旁观和隐身选手。观察器里的 `genericProtection` 允许记录跨维临时保护，`dirtyLobby` 必须严格为 0。
-- **成绩与观察器边界**：逐笔比对交易 ID、撤销前后的榜单和重赛结果。人工授予进度只能证明结算入口正常，观察器注入操作只能证明对应机制正常，绝不能拿它们宣称 Bot 独立通关。
-- **多轮资源压力**：用同一口径记录每轮回厅后的 Node 进程 RSS、无引用区块缓存、Folia region 耗时和 Redis pending。验收要求 `moved too quickly` 和载具控制重置都为 0，不能靠频繁断线重连来掩盖内存或区块泄漏。
+- Test four, eight and sixteen teams, five-team byes and partial teams. Inspect votes, parallel copies, lanes, restaurants and chase rounds. Test finalist attendance and pauses separately. Vary daily MineHunt faction counts.
+- Compare [external viewers, eliminated players, vanilla spectators and invisible competitors](../05-validation/02-spectator-visibility-validation.md). `genericProtection` can include temporary dimension protection. Require zero `dirtyLobby`.
+- Compare transaction IDs, standings before and after undo and replay results. Granted progress demonstrates settlement only. Injected observer actions demonstrate the affected mechanism only. Report independent completion only after bots perform the actions.
+- After every return compare Node RSS, unreferenced chunk caches, Folia region timing and Redis pending counts. Require zero `moved too quickly` and vehicle resets. Repeated reconnects can conceal leaks.
 
-## 正式 Bot 验收边界与源码入口
+cc-web owns official registration, assignments and confirmation. On the live host use operational commands such as `cc-botctl status` for supervisor, active and sleeping teams. Sample wake, transfer, drain and credential deactivation on a redacted timeline. Never import test rosters, reset scores, inject faults or run isolated suites there.
 
-正式赛纯 Bot 队伍的报名、分队和阵容确认归 cc-web 管理。生产主机只用 `cc-botctl status` 这类运维命令核对监督进程、活动队和休眠队，抽查唤醒、换服、排空退场和临时凭据停用，并保留脱敏时间线。严禁在生产环境导入测试名册、重置成绩、注入故障或跑隔离多场套件。
-
-Core 和 Worker 的 `test.enabled` 默认都是 `false`，协议客户端只保留在 `harness/protocol-client`，不打包进任何游戏服插件。新增或扩展游戏自动化测试时，按以下入口同步维护：
-
-- **动作契约与脚本**：`harness/protocol-client/src/matrix.js`、`harness/protocol-client/src/profiles/`
-- **报告断言与校验**：`harness/protocol-client/src/validation.js`
-- **Core 会话与赛程预设**：`core/core-runtime/src/main/java/ink/ziip/championshipscore/core/test/`、`core/command/game/`、`core/core-runtime/src/main/resources/test/events/`
-- **配套文档**：本手册、[无人测试游戏矩阵](02-game-test-matrix.md) 和 [协议客户端使用指南](../../harness/protocol-client/README.md)
-
-涉及跨服协议或认证组件改动时的升级顺序，见 [世界服架构](../01-getting-started/02-world-remote-architecture.md) 和 [可选认证组件部署](../01-getting-started/01-auth-deployment.md)。
+Core and Worker default `test.enabled` off. Keep `harness/protocol-client` outside plugin packages. For added coverage update `src/matrix.js`, `src/profiles/` and `src/validation.js` under the harness, Core test sessions and `core/command/game/`, `core/core-runtime/src/main/resources/test/events/`, this guide, the [matrix](02-game-test-matrix.md) and the [client guide](../../harness/protocol-client/README.md). Follow [remote deployment](../01-getting-started/02-world-remote-architecture.md) and [authentication setup](../01-getting-started/01-auth-deployment.md) for shared changes.

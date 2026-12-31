@@ -421,7 +421,11 @@ def parse_game_names(message_yml):
     section = re.search(r"^catalog:\n  games:\n((?:    .*\n|\n)*)", message_yml, re.MULTILINE)
     if not section:
         return {}
-    entries = re.findall(r'^    (\w+):\n      name: "([^"]+)"$', section[1], re.MULTILINE)
+    entries = re.findall(
+        r'^    (\w+):\n      name: "[^"]+"\n      english-name: "([^"]+)"$',
+        section[1],
+        re.MULTILINE,
+    )
     if len(dict(entries)) != len(entries):
         raise ValueError("Duplicate message.yml catalog game")
     return dict(entries)
@@ -560,9 +564,9 @@ def check_game_names(games):
     row = re.compile(r"\| \[([^\]]+)\]\(#[^)]+\) \| `([^`]+)` \| `([^`]+)` \|")
     problems = []
     dev = Path(DOCS, "04-development")
-    problems += check_game_table(dev / "06-game-integration.md", "游戏接入表", 7, commands)
+    problems += check_game_table(dev / "06-game-integration.md", "Game integration table", 7, commands)
     problems += check_game_table(
-        dev / "11-engineering-constraints-and-standards.md", "逐游戏重连表", 3, commands, False
+        dev / "11-engineering-constraints-and-standards.md", "Reconnection by game", 3, commands, False
     )
     if difference := set(names) ^ set(games):
         problems.append(
@@ -619,7 +623,7 @@ def check_game_names(games):
             f"docs/02-games/01-games.md differs from GameTypeEnum: {sorted(difference)}"
         )
     readme = Path(ROOT, "README.md").read_text(encoding="utf-8")
-    count = re.search(r"(\d+) 个游戏项目", readme)
+    count = re.search(r"(\d+) games\b", readme)
     if not count or int(count[1]) != len(games):
         problems.append(f"README.md: expected {len(games)} games")
     return problems

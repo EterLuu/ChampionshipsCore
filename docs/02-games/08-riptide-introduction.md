@@ -1,61 +1,55 @@
-# 激流勇进规则体验场地
+# RiptideRush tutorial
 
-发布系统地图 `riptiderush/_introduction` 并在该修订的 `map.yml` 中开启 `enabled` 后，正式赛首轮提供 90 秒交互教学。地图未发布、已停用或配置无效时，改用聊天介绍规则。未安装时日志会提示地图名，配置无效时会列出有问题的设置。
+Publish `riptiderush/_introduction` with `enabled` set in `map.yml` to give players 90 seconds of practice before the first tournament round. Missing, disabled or invalid maps fall back to chat. Logs identify the missing map or invalid fields. Practice rescues players without elimination or score loss. The selected competition map determines actual stages and difficulty.
 
-教学期间落水或失误会直接救回当前木筏，不扣分也不淘汰；真正进入正式赛后，关卡组合和难度仍以实际选中的比赛地图为准。
+## Setup
 
-## 入场、重连与退出
-
-1. **安全入场**：教学世界和落点就绪后，插件先把在线选手传送到教学区，再切换为冒险模式并应用教学状态，避免离开大厅区域时被 WorldGuard 规则覆盖模式。
-2. **断线重连**：中途掉线重连会先走完原版复活流程，再回到当前木筏位置，并补发当前踩色提示物和末段速度效果（不补发护盾）。
-3. **观战与退场**：旁观者保持统一观赛身份，不会触发任何关卡或救回计时。教学结束、跳过或中止时，立即取消定时任务、复原关卡遮挡与节奏门、清理冲刺生物、临时文字和速度效果，把木筏恢复到起点并释放租约。正赛期间掉线则按 [激流勇进](01-games.md#激流勇进) 的淘汰规则处理。
-
-## 90 秒教学航线
-
-教学地图提供海面和沿途建筑。移动木筏是 7×9 橡木甲板（海面在甲板下方 2 格，木筏驶离后甲板原位还原为空气），路侧说明牌不会遮挡任何洞口。两面穿越墙直接复用正式 HITW 目录的“冰场 D06”与“高楼 E06”快照，红蓝答题门、金色停泊挑战入口、铁质节奏门和绿色终点标记全部由正式生成器构建：
-
-| 时间段（约） | 体验内容 |
-| --- | --- |
-| 0 至 4 秒 | 起航营地集合与 4 秒发船倒数，介绍跟筏闯关目标 |
-| 4 至 8.5 秒 | 跟随木筏移动，熟悉甲板安全范围 |
-| 8.5 至 19.5 秒 | 两面正式 HITW 墙临近显现，观察洞口并换位穿过 |
-| 19.5 至 27.2 秒 | 行进中算术答题，从左红或右蓝正确答案门通过 |
-| 27.2 至 54.7 秒 | 停船完成完整 7 轮踩色挑战，随后等 2 秒再启航 |
-| 54.7 至 62.7 秒 | 重新航行前往下一处停泊挑战入口 |
-| 62.7 至 73.7 秒 | 停船完成完整 9 秒躲避冲刺生物挑战，等 2 秒再启航 |
-| 73.7 至 75.8 秒 | 恢复航行，提示后段加速与即将到来的节奏门 |
-| 75.8 至 82.5 秒 | 看红绿灯、听音符穿过动态节奏门（木筏不停） |
-| 82.5 至 90 秒 | 抵达救援港等待教学结束，进入正式赛准备流程 |
-
-这套节奏由 140 格实际航程、正式默认船速和关卡耗时推算而来：航速在 12%、26%、40%、55%、68% 和 80% 节点依次从 2.2 格/秒升至 2.7、3.2、3.7、4.2、4.7 和 5.2 格/秒；航程到达 30% 时未消耗的护盾自动破碎，80% 时给予速度 I。踩色和躲避沿用对应航段的正式参数（算术操作数在 10 至 20 之间），停船和 2 秒启航等待期间木筏静止，但仍继续检测掉落。
-
-教学只演示固定示例，不包含全部正式变体（完整变体见 [激流勇进关卡与编排](06-riptide-stage-mechanics.md)）。每段开始在聊天说明玩法，随筏引导牌显示当前阶段和简短提示，护盾破碎提示不会顶掉答题标题。掉落检测沿用正式 20 tick 确认（踩色允许跳跃）：护盾还在时首次失误消耗护盾，之后失误会救回甲板安全位（避开墙体，踩色优先落到目标材质上），答错走正式恢复逻辑，避免重复交卷。穿过终点入口或在木筏停靠时仍在甲板上即停止离筏检测，可在终点自由走动。
-
-## 安装与配置
-
-教学地图没有工作室入口。按 [Agent 改图](03-map-editing.md#agent-改图) 准备目录，在控制台直接发布。若目录名为 `lesson`，执行以下命令。
+This system map has no Studio entry. Prepare a directory with the [agent workflow](03-map-editing.md#agent-workflow). For a directory named `lesson`, run this command on the console.
 
 ```text
 cc admin map-install riptide _introduction lesson --publish
 ```
 
-教学地图的 `map.yml` 需要以下设置。
-
-| 设置 | 含义 |
+| Field | Value in `map.yml` |
 | --- | --- |
-| `enabled` | 设为 `true` 开启教学，设为 `false` 使用聊天介绍 |
-| `spawn` | 0 号场地的木筏起点，用 `x`、`y`、`z` 标出位置。`yaw` 与正赛一样取四个轴向之一，`pitch` 填 0。航线沿该方向延伸 140 格 |
-| `bounds.min`、`bounds.max` | 0 号场地教学区的两个方块角点，各填整数 `x`、`y`、`z`，包含边界。范围须在世界高度内并包含起点 |
+| `enabled` | Set `true` for practice or `false` for chat. |
+| `spawn` | Set the raft start for arena zero with `x`, `y` and `z`. Use an axial `yaw` and `pitch` 0. Leave 140 blocks ahead. |
+| `bounds.min`, `bounds.max` | Set inclusive integer block corners for arena zero inside world height. Include the start. |
 
-教学区决定预加载的区块和旁观者的活动范围。正式赛把起点和教学区一起平移到比赛世界的教学分区。建筑需为移动木筏、关卡和路侧说明牌留出空间。比赛地图的 `spawns.introduction` 仍是等待点。
+Bounds govern chunk loading and spectator movement. Core translates the start and bounds together into the tutorial zone. Leave room for the raft, structures and signs. The competition map still uses `spawns.introduction` as its waiting point.
 
-## 代码结构与验证
+## Practice route
 
-| 组件 | 职责 |
+Supply the sea and surroundings. The 7 × 9 oak deck sits two blocks above water and leaves air behind. Side signs keep openings clear. The two walls reuse the ice D06 and high-rise E06 catalog snapshots. Match generators supply the red and blue doors, gold stop entrance, iron gate and green finish.
+
+| Approximate seconds | Action |
 | --- | --- |
-| `ArenaSlot` | 控制教学总时序、重连、复活与取消 |
-| `RiptideIntroductionSession` | 预加载教学区并管理区块票 |
-| `RiptideIntroductionLesson` | 定义教学关卡、路牌位置和航程时序 |
-| `RiptideIntroductionRun` | 复用正式生成器、木筏与关卡引擎，每 tick 校验连接与资格 |
+| 0 to 4 | Gather at camp for the launch countdown and goal. |
+| 4 to 8.5 | Follow the moving deck within its edges. |
+| 8.5 to 19.5 | Watch two walls appear and move through the openings. |
+| 19.5 to 27.2 | Solve arithmetic with operands from 10 to 20. Take red left or blue right. |
+| 27.2 to 54.7 | Stop for seven color rounds, then wait two seconds. |
+| 54.7 to 62.7 | Sail to the next stop. |
+| 62.7 to 73.7 | Dodge charging mobs for nine seconds, then wait two seconds. |
+| 73.7 to 75.8 | Resume travel with speed and gate hints. |
+| 75.8 to 82.5 | Follow lights and notes through the moving gate without stopping. |
+| 82.5 to 90 | Wait at the rescue harbor for match preparation. |
 
-单元测试覆盖全程时序、7 轮踩色与 2 秒等待、船速曲线、答题反应距离、教学区边界与文案。真机验收请在 Paper 服务端核对教学区落点、遮挡恢复、全程航行和中途取消后的现场复原。
+Over 140 blocks, speed rises from 2.2 blocks per second to 2.7, 3.2, 3.7, 4.2, 4.7 and 5.2 at 12%, 26%, 40%, 55%, 68% and 80%. Unused shields break at 30% without interrupting puzzle titles. Speed I starts at 80%. Chat and moving signs explain each fixed example. Colors and dodges use the [competition settings](06-riptide-stage-mechanics.md) for their segment.
+
+Fall detection continues through stops and departure waits. Jumping during colors is valid. A confirmed fall takes 20 ticks. The first mistake consumes an available shield. Further rescues avoid walls and favor the target color. Wrong answers follow normal recovery to prevent duplicate submissions. Crossing the finish or staying aboard until docking ends fall detection.
+
+## Entry and cleanup
+
+Once the destination loads, teleport online entrants before applying Adventure mode and practice state. This prevents lobby WorldGuard exit rules from overriding the mode. On reconnect, finish native respawn first, return to the moving raft and restore the current color item and late speed effect without renewing the shield. Spectators trigger neither stages nor rescues. [Match eliminations](01-games.md#riptiderush) apply after practice.
+
+On finish, skip or abort, cancel timers, restore hidden stages and gates, remove mobs, temporary text and speed effects, reset the raft and release the lease.
+
+| Component | Responsibility |
+| --- | --- |
+| `ArenaSlot` | Timing, reconnection, respawn and cancellation |
+| `RiptideIntroductionSession` | Chunk loading and tickets |
+| `RiptideIntroductionLesson` | Stages, sign placement and timing |
+| `RiptideIntroductionRun` | Shared generators, raft and stage engines, connection and eligibility each tick |
+
+Unit tests cover timing, seven color rounds, the two-second pause, speed, puzzle distance, bounds and messages. On Paper, test entry, restoration, a full trip and cleanup after early cancellation.

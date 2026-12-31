@@ -1,23 +1,20 @@
-# 比赛生命周期隔离回归
+# Test the match lifecycle
 
-本手册提供一套可在隔离环境快速复现的端到端回归流程。先用 5 个真实协议客户端验证副本并发、正式赛名册保护、跨轮交接、自由游玩并行以及死亡重连，再按 [比赛启动与分区验证](01-game-start-validation.md) 扩到 16 队 × 4 人满编，最后验证速通猎人与宾果飞速的双槽并发热换代。
+Start with five protocol clients to expose conflicts between copies, official rosters, daily play and reconnects. Then expand to [64 seats](01-game-start-validation.md) and two concurrent world slots. For each case record the baseline, trigger, settlement and full restoration. Keep an unrelated copy or lobby client as a control. Use the [Bingo tests](07-bingo-regression.md) for fixed cards and remote faults.
 
-每个场景都记录四个固定时刻：开局前基线、关键动作触发、结算完成、场地彻底恢复。全程保留一个无关副本或大厅连接作为对照组，确认改动没有波及无关对象。宾果飞速的固定题卡、跨服转服与故障注入见 [Bingo 回归与排障](07-bingo-regression.md)。
+## Isolated setup
 
-## 隔离环境准备
+Never use production, a shared development database or live Redis. These tests alter player data, state and worlds.
 
-> [!WARNING]
-> 严禁在生产环境、共享开发库或线上 Redis 上执行本手册步骤。
+1. Follow [quick start](../../README.md#quick-start) on isolated Paper with disposable MariaDB and Redis bound to loopback or a closed network. Separate data, worlds, accounts, instance IDs, Redis namespace and score logs. Disable external board sync and exclude production addresses, secrets and player data.
+2. Connect `Racer01` through `Racer05`. Put the first two on `Red` with `Racer01` a substitute, the next two on `Blue` and `Racer05` on no team. Keep only those teams. Record UUIDs and membership rows. Require five Tab entries everywhere. Use ordinary `EVENT` identities for official points. Managed sessions write `testRun` scores.
+3. Publish one `trial` map each for AceRace, ParkourWarrior and LaserShowdown. Give the races two copies. Let parkour players stop midway and at the finish. Give LaserShowdown four distinct zones with complete spawns. Record coordinates, timers and scoring.
+4. Before each case record venue phases, roster, sessions, reservations and scores. Capture timestamps, positions, Tab, visibility and menu replies from logs, read-only probes and clients. When state is indirect, document restart, edit or queue attempts as evidence of release.
+5. Use authorized administrators for controls and player accounts for queues. Wait for complete restoration to `WAITING` between cases. For same-tick races, dispatch consecutive commands in one fixture or server scheduling cycle. Hand entry only tests ordering.
 
-1. **隔离基础设施。** 准备独立的 Paper 26.3、临时数据目录、独立 MariaDB 和独立 Redis，仅监听回环地址或隔离网络。使用独立的世界目录、玩家身份、实例标识、Redis 命名空间和计分日志目录，关闭外部榜单同步，确认配置里没有生产地址、正式凭据或真实选手数据。安装方法见 [快速开始](../../README.md#快速开始)。
-2. **准备五客户端和名册。** 接入 5 个真实协议客户端，账号设为 `Racer01` 至 `Racer05`。在隔离库的正式名册中，将 `Racer01` 和 `Racer02` 编入 `Red` 队并将 `Racer01` 标为替补，将 `Racer03` 和 `Racer04` 编入 `Blue` 队，`Racer05` 保持无队，不留其他队伍。记下五人的 UUID 和成员行，确认五端 Tab 列表都完整显示 5 人。验证正式积分时走普通账号与 `EVENT` 流程，不要和受管测试会话的 `testRun` 计分混淆。
-3. **准备测试地图。** 为王牌竞速、跑路战士和激光乱斗各发布一张名为 `trial` 的合规地图，避免其他地图干扰自动选图。王牌竞速与跑路战士各配 2 个副本，跑路战士路线要允许两人分别停在中途和终点。激光乱斗配 4 个可区分的有效分区并配齐出生点，记下各区坐标、计时和分值规则。
-4. **记录基线与取证。** 每个场景开始前，先记录场地阶段、名册、活跃会话、地图预留和数据库分数基线。结合服务端日志、只读测试观察点和客户端状态，记下操作时刻、坐标、Tab、显隐和菜单响应。没有直接观察点的内部状态，通过再次开局、尝试编辑和重新排队来确认释放，并在报告中写明观测方式。
-5. **控制操作节奏。** 管理员命令由授权操作者执行，自助排队命令由选手账号发出。每个场景结束后，等场地彻底回到 `WAITING` 再测下一组。涉及同一 tick 并发争用或重入的用例，必须在测试夹具或隔离服的同一调度周期内连续下发，手工逐条输入只能验证先后顺序。
+## Reservations on one map
 
-## 场景一：预留保护与同图副本隔离
-
-在正式赛倒计时阶段依次执行四条命令：
+Run during the official countdown.
 
 ```text
 /cc event start acerace trial Red --arena 2
@@ -26,15 +23,13 @@
 /cc game start acerace auto Blue
 ```
 
-逐项核对结果：
+Expect immediate reservation of Red, both members and copy 2. Reject Blue on reserved copy 2 and out-of-range copy 3. Keep Blue eligible for automatic copy 1. Require two competitors per copy, independent visibility, full Tab and an unaffected lobby client. Reject editing `trial`.
 
-1. 第一条受理后，立刻锁定 `Red` 队、其两名成员和副本 2。第二条明确报错副本 2 已被预留，第三条明确报错副本 3 超出 1 至 2 的合法范围。两次被拒后 `Blue` 队仍保持可用，第四条自动选中空闲的副本 1 启动蓝队。
-2. 两个副本准入后，各自持有 2 名选手，同图两场对局按各自显隐策略隔离，`Racer05` 留在大厅不受影响。五端 Tab 列表始终完整。此时尝试编辑 `trial` 地图必须被拒绝。
-3. 在红队进入正式赛 `PROGRESS` 前执行 `/cc event stop acerace`。副本 2 干净退场，副本 1 的计时、选手和局次不受干扰，蓝队正常完赛。正式赛启动时可能已生成计分登记，但两场都不应增加正式总分。随后对副本 2 再次开局，确认没有残留占用。
+Before Red reaches `PROGRESS`, run `/cc event stop acerace`. Release copy 2 while Blue keeps its clock, players and match and finishes normally. A score registration can exist but neither match adds official points. Restart copy 2 to prove release.
 
-## 场景二：名册保护、跨轮交接与断线重连
+## Roster protection and handoff
 
-先在没有活动比赛时创建临时队伍 `Reserve`，测试活动赛程对参战名册的写保护边界：
+Start idle. Wait for each response.
 
 ```text
 /cc team add Reserve green #55ff55
@@ -44,77 +39,69 @@
 /cc team member delete Reserve Racer05
 ```
 
-每次变更都等待服务端返回：删除受保护的 `Red` 队成员 `Racer01` 必须被拒，删除未参战的 `Reserve` 队成员 `Racer05` 必须成功。停掉这场竞速并确认 `Reserve` 已空后，执行 `/cc team delete Reserve`，使库里只剩红蓝两队，再进入三轮正式赛测试：
+Reject removal of `Racer01` and accept removal of `Racer05`. Stop the race. Once Reserve is empty, run `/cc team delete Reserve`. With only Red and Blue, send these commands in one tick.
 
 ```text
 /cc event start lasershowdown trial all --arena 2,4
 /cc game start acerace auto Red
 ```
 
-1. **同 tick 争用与跨轮节奏。** 在同一 tick 内先后发出上面两条命令：手动竞速必须被拒绝，三轮正式激光乱斗按原计划启动。三轮期间，4 名选手只在 2 号和 4 号分区活动，`Racer05` 留在大厅；三轮各自独立开局，共用同一赛程和同一次计分登记。默认时间线为首轮赛程倒计时 10 秒，后续轮次先展示上轮结果 10 秒再倒计时 5 秒，入场后准备 12 秒并展示最后 5 秒倒计时标题。轮间在大厅或留场区自由移动不能出现回拉，同世界正常高度的选手只在下一轮入场时收到一次传送。
-2. **赛中重连与替补保留。** 在允许回场的阶段断开 `Racer01`，其余四端 Tab 同步降至 4 人。重连后 `Racer01` 回到原席位，队伍和替补标记未丢失，五端 Tab 恢复为 5 人。需要核对确定性分数时，另跑一场全员在线且无击杀的对照局。
-3. **轮间空档保护。** 在上一轮场地已释放、下一轮尚未进场的空档期内，依次尝试手动抢占 `Red` 队开局、把 `Racer05` 加入 `Blue` 队、编辑计划内的 `trial` 地图。三项操作必须全部被拒，不能因为当前不在场内就解除赛程保护。
-4. **终局入账与重开洁净度。** 等第三轮结算、场地恢复和积分落盘完成后，对照赛程日志核对各轮准入与完赛记录，再执行下方 [核对数据库](#核对数据库) 中的只读 SQL。若测试规则设为 4 人每轮并列第一、每人每轮 60 分且无额外奖励，应新增 12 笔明细共计 720 分，其余配置按实际规则核算。紧接着重开新一轮正式赛，确认首轮准备时长恢复默认，不残留上一场的选枪偏好或计时状态。
+1. Reject manual AceRace. Run three LaserShowdown rounds in zones 2 and 4 with four players, one schedule and one score registration. Leave `Racer05` in the lobby. Expect 10 seconds before round one. Between rounds show results for 10 seconds then count down five. Allow 12 seconds after entry with titles in the final five.
+2. Move freely between rounds without correction. A same-world player at normal height gets one teleport at next entry. During a returnable phase disconnect `Racer01`. Tab falls to four. Reconnect and require the same seat, team, substitute flag and five Tab entries.
+3. After release but before the next entry, try starting Red manually, adding `Racer05` to Blue and editing `trial`. Reject all three.
+4. After the third settlement, recovery and persistence, compare admission and finish logs with [database evidence](#database-evidence). For a deterministic control, keep everyone online without kills. With four tied winners at 60 each per round and no bonuses expect 12 entries and 720 points. Otherwise apply configured rules.
+5. Restart immediately. Restore the default opening preparation without old weapon selection or timer state.
 
-## 场景三：自由游玩与正式赛并行
+## Daily and official games together
 
-1. 执行 `/cc switch daily` 切到自由游玩模式，让 `Racer02` 和 `Racer04` 用 `/cc play` 排队跑路战士。同时让 `Racer04` 点击过期菜单里的停用游戏，或在隔离测试中提交等价请求，确认请求被拒、保留原选择且不新增队列。
-2. 排队倒计时结束前，对红队执行 `/cc event start acerace trial Red --arena 2`。此时 `Racer01` 尝试排队必须被拒；`Racer02` 虽已排队，但属于正式赛名册，不得再被日常跑酷录取。再让 `Racer03` 和 `Racer05` 排队王牌竞速。在允许单人开局的测试配置下，三场对局同时并行且互不干扰：2 人在副本 2 跑正式王牌竞速，2 人在副本 1 跑日常王牌竞速，1 人跑日常跑路战士。逐场核对归属、显隐隔离和独立计时。
-3. 让 `Racer04` 跑完跑路战士全程，`Racer03` 和 `Racer05` 执行 `/cc play leave` 退出日常竞速，管理员在规则介绍阶段用 `/cc event stop acerace` 停掉正式竞速。两场竞速应各自干净释放；跑路战士完赛者写入 1 条日常明细，并刷新总榜、单图统计与对应纪录。无历史纪录时写入首条，已有纪录时只保留最佳值，正式积分表零增量。
-4. 另让 2 名独立排队者进入同一场日常跑路战士，1 人完整完赛后另 1 人在未完成状态主动退出。最后一名未完成者离开时立即触发结算，不能傻等倒计时结束；数据库只为完赛者记账，主动退出者不生成明细。验收时分开观察四个时点：开始结算、赛后展示、回到大厅、战绩可读。
-5. 执行 `/cc switch championship` 切回正式赛模式，确认排队队列已清空、临时队与日常会话已释放、原正式队伍与替补身份完好保留。补充验证在日常局进行中切换模式，确认已开赛的日常对局能正常打完。
+1. Run `/cc switch daily`. Queue `Racer02` and `Racer04` for ParkourWarrior with `/cc play`. With `Racer04` choose a disabled game from a stale menu or equivalent fixture. Reject it without losing the original choice or adding a queue.
+2. Before countdown ends, run `/cc event start acerace trial Red --arena 2`. Reject `Racer01` from daily queues and exclude `Racer02` from daily parkour. Queue `Racer03` and `Racer05` for AceRace. Allow solo play in this fixture. Require two official racers in copy 2, two daily racers in copy 1 and one parkour player. Inspect isolated membership, visibility and timers.
+3. Finish parkour with `Racer04`. Have both daily racers run `/cc play leave`. Stop the official introduction with `/cc event stop acerace`. Release both races. Expect one parkour detail, refreshed overall and map statistics and first or improved records only. Official totals stay unchanged.
+4. Queue two independent parkour players together. Finish with one and withdraw the unfinished player. Require immediate settlement and only the finisher's record. Distinguish settlement start, results display, lobby return and readable records.
+5. Run `/cc switch championship`. Require empty queues, released temporary teams and sessions and intact official teams and substitute flags. Repeat during active daily play and let that game finish normally.
 
-## 场景四：可控异常与迟到回调单测
+## Controlled failures
 
-涉及时钟乱序、部分异步失败和慢事务的并发分支，先用 [测试体系与验证层次](../04-development/02-testing.md) 中的定向 JUnit 套件在隔离环境注入验证：
+Use [targeted JUnit tests](../04-development/02-testing.md) for deterministic delays and failures.
 
-| 测试套件 | 注入的异常输入 | 核心断言 |
-| --- | --- | --- |
-| `RoundScheduleTest` | 10 秒倒计时与计分登记乱序完成、登记失败、停止后立即重开 | 两项均完成时只开场一次，旧回调不干扰新赛程 |
-| `PairedGameStartTest` | 批次内一个副本预热失败而另一个未完成，或回滚抛错 | 未放行的准备全部取消、保留原始错误，同批其余副本彻底清理 |
-| `EventRoundSettlementTest` | 名册回厅后延迟恢复、单个副本恢复失败、原场地已被复用 | 等全部副本恢复才推进下轮，失败即中止推进，旧清理不触碰替代新局 |
-| `ScheduleCleanupTest`、`EventUndoTest` | 停止、重开和撤销期间目标登记或释放状态变化 | 只释放原赛程；撤销严格校验目标登记并等释放确认 |
-| `DailyMatchWriterTest`、`DailyStatsManagerTest` | 多表事务末表拒写、部分明细重放、慢事务、快照加载失败 | 整批事务原子回滚、重复明细不双计、提交前读方见旧快照、后续刷新保留历史 |
-| `PlayerIdentityConcurrencyTest` | 同名异 UUID 冲突、并发登录、大小写变化、改名与转队 | 同名不能接管他人历史，并发请求幂等，成员行与替补标记保留 |
-
-## 场景五：动态分区缩放与会话回收
-
-本场景使用独立名册与计分基线，避免影响前几个五客户端场景的数据库差额。按 [动态分区与分席](01-game-start-validation.md#动态分区与分席) 将隔离名册扩至最多 64 席，为激光乱斗、霜冻决斗、烫手鳕鱼和 TNT飞跃准备 4 个有效分区的地图：
-
-1. 依次用 2、4、5、8、12、16 支四人队运行 `--arena auto`，启用的物理区数应依次为 1、1、2、2、3、4。逐队核查同队在各区人数差不超过 1，跨队汇总在 8 队时为 `16+16`、12 队时为 `16+16+16`，并对照 [场地、会话与动态分区回归](../04-development/02-testing.md#场地会话与动态分区回归) 的四项网格测试确认一致。
-2. 在同一 `ArenaSlot` 上依次启动 `--arena all`、`--arena 2,4` 和两队自动局。每次重开都核对 `SpectateMenu` 仅列当前活动区，实测传送落点、边界与玩法机制，确认旧菜单点击和旧区块预热不干扰新局。
-3. 连续走完正常结算、加载期中止、进行中重置和场地注销四条路径，对照 `ArenaSlotSessionLifecycleTest` 检查原 `GameRun`、`MatchSession` 和 `EventScope`。确认 `activeSession` 已清空、作用域已失效、定时任务已取消；槽位复用后新会话只处理一次移动，旧伤害、持鱼和重生回调全部无效；注销后管理器不再返回已释放副本。
-
-## 场景六：死亡、隐身与跨轮重连
-
-用 5 个协议客户端分别扮演目标选手、队友、对手、外部观众和裁判，按 [逐游戏重连表](../04-development/11-engineering-constraints-and-standards.md#逐游戏重连表) 从冷却类、淘汰类、连续玩法类和世界类中各选一项执行检查：
-
-1. 在 `PlayerDeathEvent` 返回前和返回后分别注入断线，核对击杀计分和冷却截止点唯一记账。断线跨越原冷却截止点后，重连不得重新等一整轮冷却。
-2. 在隐身、观战和规则介绍阶段分别断线，再分别在本轮内、下一轮中、整场结束后重连。确认原生复活始终先于传送执行，游戏模式和装备只在抵达目的地后应用。
-3. 人为延迟旧连接的退出回调、旧传送回调和原场地清理，确认替代新连接在新场地内移动、碰撞和交互正常，并按 [Blink-Cut 与原子复活探针](02-spectator-visibility-validation.md#blink-cut-与原子复活探针) 核对资料与显隐矩阵。
-4. 全程保留一名无任何受管状态的原版手动旁观账号作对照：赛后所有受管玩家回到干净大厅，原版旁观账号保持原样不被改写。
-
-## 速通猎人与双槽轮换
-
-按 [世界服架构](../01-getting-started/02-world-remote-architecture.md) 搭建隔离的 Folia 26.3 build 5 和 BungeeCord 代理。先在 Paper `LOCAL` 跑通速通猎人，再在 `REMOTE` 模式下让宾果飞速与速通猎人双槽并发。使用两组互不重叠的玩家身份及额外观众，逐场记录 Worker ID、槽位、场次、代次、三维度世界 UUID、到离场回执和预热耗时。
-
-| 验证维度 | 操作步骤与通过标准 |
+| Tests | Injection and expected result |
 | --- | --- |
-| 阵营偏好与分队 | 2 人排队打开偏好菜单后退出 1 人，留场者收到取消提示且无残留临时队。改用 5 人排队，其中包含 1 支 2 人小队，中途重开菜单改偏好并留 1 人不选；默认 15 秒倒计时后分出 2 名速通者和 3 名猎人，小队分入同阵营，旧菜单点击不篡改已锁定名册 |
-| 猎人机制与指南针 | 开赛后速通者立即行动，猎人在 30 秒冻结期内无法移动、挖掘、攻击或受伤。解冻后验证指南针只能在背包、快捷栏和副手间移动且不复制，右键轮换目标；丢弃、合成、数字键、换副手、快捷转移和鼠标拖动都不能把指南针塞进容器或合成格。确认末影箱局间隔离且保留个人原有进度 |
-| 三维度与不串场 | 两槽同时往返主世界、下界与末地，核实下界与末地落地平台、返程传送门、有效床和重生锚。速通者跨区后猎人指南针指向正确，跨维度时仅指向上一维度最后离开的传送门。已有要塞进度的玩家只触发一次本场坐标广播，另一槽不收到串场广播 |
-| 断线、淘汰与隔离 | 断线 60 秒宽限期内重连恢复原阵营和世界，超时按阵营判出局或弃权。速通者死亡转旁观，猎人多次重生始终保留 1 枚指南针；旁观者和等待区玩家不能干预战局。两槽共享同服 Tab，但队聊、公聊、实体和侧栏严格按槽隔离 |
-| 四类结局与计分 | 分别验证速通者全灭、猎人全弃权、击杀末影龙和管理中止四种结局，核对总胜场、阵营胜场、淘汰和击杀统计。仅击杀末影龙写入速通者最快时间，先快再慢与先慢再快两种顺序均保留较短耗时；重复投递结算不翻倍，且不写入正式积分表或同步网页榜单 |
-| 动态边界调参 | 分别对宾果飞速和速通猎人执行 [世界游戏执行与调参](../03-operations/01-configuration-reference.md#世界游戏执行与调参) 中的 `/cc admin world border` 命令。末地直径最小为 206，传入 205、半径越界或格式错误必须拒收且不落盘；合法修改保留未指定项，不影响进行中的对局，在下一场清单、三维度边界和新建代预热半径生效 |
-| 双槽热换代 | 保持一槽继续计时，让另一槽结赛回厅并交还：本槽三维度世界 UUID 全部换新，另一槽的世界 UUID、在线连接、实体、目标、计时和积分完全连续不受卡顿或断连影响；随后交换两槽角色复验一次。旧代三维度排空后异步清理，正常热换代全程不重启 JVM；异常重启恢复见 [监督进程与真实换图](07-bingo-regression.md#监督进程与真实换图) |
+| `RoundScheduleTest` | Reorder the 10-second countdown and score registration, fail registration or restart after stop. Start once after both successes. Ignore stale callbacks. |
+| `PairedGameStartTest` | Fail one warmup during another or throw during rollback. Cancel pending work, retain the first error and clean every copy. |
+| `EventRoundSettlementTest` | Delay recovery after return, fail a copy or reuse a venue. Wait for every recovery, halt on failure and protect replacement sessions. |
+| `ScheduleCleanupTest`, `EventUndoTest` | Change registration or release during stop, restart and undo. Release the original only. Recheck undo target and wait for release. |
+| `DailyMatchWriterTest`, `DailyStatsManagerTest` | Fail the final table, replay partial details, delay commit or fail snapshot load. Roll back atomically, deduplicate and preserve old reads until commit and history after refresh. |
+| `PlayerIdentityConcurrencyTest` | Exercise duplicate names across UUIDs, concurrent logins, case changes, renames and transfers. Preserve history ownership, membership and substitute flags. |
 
-## 核对数据库
+## Scaling and reconnect
 
-仅连接本次回归专用的隔离数据库。在每个关键场景开始前和后台写入完成后，执行以下只读 SQL 比对差额：
+Use a separate score baseline and roster. Follow [zones and seats](01-game-start-validation.md#zones-and-seats) and [grid tests](../04-development/02-testing.md#arena-and-session-tests) for all four games. With 2, 4, 5, 8, 12 and 16 four-person teams, `--arena auto` activates 1, 1, 2, 2, 3 and 4 zones respectively. Keep each team's seat spread within one and require 16 per zone at eight and twelve teams.
 
-- `runId` 在同一项目重开时可能沿用，核账以新增行数和唯一事务数为准。
-- `valid = 0` 的失效记录和 `testRun = 1` 的测试记录不计入正式总分。
-- `GameSettlement` 将本地 `player_points.round` 写入固定文本 `scc`，无法直接按该列拆分小轮；逐轮核对时结合服务端局次、轮号日志和每轮提交后的快照查询。
+Reuse one `ArenaSlot` for `--arena all`, `--arena 2,4` and two-team automatic selection. Inspect `SpectateMenu`, destinations, boundaries and mechanics. Reject old clicks and warmup effects. Exercise normal settlement, abort during loading, reset during play and deregistration. Compare `ArenaSlotSessionLifecycleTest`. Require closed `GameRun`, `MatchSession` and `EventScope`, empty `activeSession` and canceled timers. Process movement once on reuse. Ignore old damage, fish and respawn callbacks. Remove deregistered copies from the manager.
+
+Use target, teammate, opponent, external spectator and referee perspectives. Keep a vanilla manual spectator as an unmanaged control. Select one cooldown, elimination, continuous and world game from [reconnection by game](../04-development/11-engineering-constraints-and-standards.md#reconnection-by-game).
+
+1. Disconnect before and after `PlayerDeathEvent` returns. Record kill and cooldown once. Reconnect after the deadline without restarting cooldown.
+2. Leave while invisible, spectating and in introduction. Rejoin in the same round, next round and after finish. Require vanilla respawn before teleport and mode and equipment after arrival.
+3. Delay prior quit, teleport and cleanup callbacks. Inspect replacement movement, collisions, interaction and [Blink-Cut](02-spectator-visibility-validation.md#blink-cut-and-respawn). Restore managed clients to a clean lobby without changing the control.
+
+## MineHunt and slot rotation
+
+Run MineHunt on Paper in `LOCAL` first. Use [isolated Folia and BungeeCord](../01-getting-started/02-world-remote-architecture.md) for concurrent `REMOTE` Bingo and MineHunt. Keep player sets disjoint and add spectators. Record Worker, slot, match, generation, three world UUIDs, arrivals, departures and warmup times.
+
+| Case | Expected evidence |
+| --- | --- |
+| Preferences | Queue two and leave with one after menu opens. Notify the other and remove temporary teams. Queue five with a pair, reopen and change choices and leave one unset. At the default 15 seconds require two runners and three hunters. Keep the pair together. Ignore stale clicks. |
+| Freeze and compass | Runners move immediately. Hunters cannot move, mine, attack or take damage for 30 seconds. After thaw, right-click to cycle. Allow one compass among inventory, hotbar and offhand. Try drops, crafting, number keys, swaps, quick move and dragging. Prevent duplication and container or crafting insertion. Isolate ender chests and preserve personal progress. |
+| Dimensions | Visit Overworld, Nether and End in both slots. Inspect landing platforms, return portals, beds and anchors. Track runners across regions and target only the last exit portal across dimensions. Broadcast stronghold coordinates once per match even with prior progress and only to that slot. |
+| Reconnect | Within 60 seconds restore faction and world. Afterward apply faction elimination or surrender. Dead runners spectate. Repeated hunter respawns retain one compass. Viewers and waiting players cannot interfere. Share Tab but isolate chats, entities and sidebars. |
+| Outcomes | Test all runners eliminated, all hunters forfeiting, dragon kill and admin abort. Compare total and faction wins, eliminations and kills. Only dragon kills write fastest runner times. Keep the shorter in either order. Replay without doubling. Exclude official points and web sync. |
+| Borders | Use [world tuning](../03-operations/01-configuration-reference.md#world-game-tuning) and `/cc admin world border` for both games. Minimum End diameter is 206. Reject 205, invalid radii and bad syntax without saving. Preserve omitted fields and current play. Apply changes to next manifest, dimension borders and new generation warmup. |
+| Replacement | End and return one slot while the other runs. Replace all three UUIDs only there. Preserve other worlds, connections, entities, targets, clock and points without stalls. Reverse roles. Retire empty dimensions asynchronously without restarting the JVM. Test [abnormal restart](07-bingo-regression.md#supervisor-and-world-replacement) separately. |
+
+## Database evidence
+
+Use only the isolated regression database. Compare these reads before each case and after background writes. A replay can reuse `runId`. Count new rows and unique transactions. Exclude `valid = 0` and `testRun = 1` from official totals. `GameSettlement` stores `scc` in local `player_points.round`. Match logs and snapshots after each commit distinguish rounds.
 
 ```sql
 SELECT id, game, runId, `order` FROM game_status ORDER BY id;
@@ -137,10 +124,10 @@ SELECT uuid, map, recordType, primaryValue, durationMs, matchId
 FROM daily_pkw_records ORDER BY uuid, map, recordType;
 ```
 
-若正式积分明细与排行榜短时不一致，先查待写积分日志和计分登记状态。若自由游玩菜单、网页端或 PlaceholderAPI 展示未刷新，先区分事务回滚、后台快照尚未发布或地图简称冲突，排查依据见 [四方言数据库、积分 WAL 与交付准则](../04-development/08-data-and-delivery.md)。
+For score lag inspect pending journal writes and registration first. For daily menus, web and PlaceholderAPI, distinguish rollback, pending publication and map alias conflicts. See [data delivery](../04-development/08-data-and-delivery.md).
 
-## 收尾检查与留证
+## Close the run
 
-- 确认所有用过的场地回到 `WAITING`，没有遗留名册、轮间暂留、活动会话、临时队伍、编辑锁或计时条。5 个客户端回到干净大厅，逐端确认 Tab 与实体显隐正常，服务端无未处理异常、调度拒绝或重复结算日志。
-- 在临时目录留存脱敏报告，写明构建版本、服务端版本、是否经代理接入、数据隔离方式、客户端数量、地图与分值配置、事件顺序、各轮身份、数据库差额以及失败或跳过项。未经代理执行的本地测试不能作为跨服或生产验收结论。
-- 回归结束后关闭测试客户端、隔离服务端和临时存储实例，清理本次专用世界、测试凭据和临时日志。发布准入条件见 [发布、验收和回退](../04-development/08-data-and-delivery.md#发布验收和回退)。
+1. Require `WAITING` everywhere. Clear roster claims, holds, active sessions, temporary teams, edit locks and timers. Inspect all five lobby clients, Tab and visibility. Reject unhandled errors, scheduling refusals and duplicate settlement.
+2. Save a redacted temporary report with builds, proxy use, isolation, clients, maps, scoring, event order, round identities, database differences, failures and skips. Local evidence cannot establish cross-server or production readiness.
+3. Stop test clients, servers and stores. Remove dedicated worlds, credentials and temporary logs. Follow [release criteria](../04-development/08-data-and-delivery.md#deployment-and-rollback).

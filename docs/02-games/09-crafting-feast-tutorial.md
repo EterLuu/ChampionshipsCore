@@ -1,60 +1,50 @@
-# 合成盛宴新手教学
+# CraftingFeast tutorial
 
-正式赛首轮默认安排 180 秒不计分队内练习。每支队伍在各自的餐厅里按顺序体验接单上菜、接待贵宾、顾客超时和外卖抢单，全部完成后可以自由练手；具体原版配方由玩家打开配方书自行查看。
+The first tournament round normally opens with 180 seconds of unscored practice in each team's restaurant. Use the recipe book for vanilla recipes. You can prepare later dishes early, but only the current guest appears. Finish each step to unlock the next.
 
-## 入场、重连与生命周期
+| Step | Action | Completion |
+| --- | --- | --- |
+| 1 | Wait for `#1` to order. Right-click the seated guest with bread. | Deliver one bread. |
+| 2 | Serve VIP `★#2`. VIPs pay more and wait less. | Deliver one glass. |
+| 3 | Watch `#3` order uncraftable bedrock. | Wait 10 seconds from seating until the guest leaves. |
+| 4 | Once delivery opens, put a baked potato in the delivery barrel. | Fill the shelf and wait for courier pickup. |
 
-本队餐厅准备就绪后，插件先把在线选手传送到本队厨房，再切换为冒险模式并发放开局工具，避免离开大厅区域时被大厅规则覆盖模式。中途断线重连会先完成原版复活，再续接本队当前的教学进度。
+Guests order automatically. Right-click during ordering to accept early. Guests favor seats near the counter while respecting regular and VIP preferences. Patience starts at seating, so prepare food while guests walk. Regular practice guests wait 240 seconds. Stuck or missing guests get replacements without advancing the lesson.
 
-顾客、骑手和订单推进都严格隔离在当前教学会话里，旁观者不能触发任何交互。教学结束、跳过、取消或重置时，所有待执行的提示和刷新任务都会立刻撤销，临时实体同步清理，确保正式营业以全新状态独立开始计分。
+## Prompts
 
-## 四个教学目标与提示节奏
+The opening title, board and action bar wait for the first order at the counter. Only opening and completion use full-screen titles. The board on the kitchen side of the window follows orders, seating, service and delivery. It leaves recipes to players and never scans inventories or furnaces. Delivery, wrong-item and courier messages take priority for two seconds.
 
-教学按固定顺序推进四项任务，同一时间只刷新当前目标的教学顾客，必须完成当前一步才会解锁下一步。玩家可以提前做好后面的成品，但不会跳过步骤：
+Hints during waits explain rules even if players run out of time.
 
-| 顺序 | 目标 | 玩家操作 | 完成条件 |
-| --- | --- | --- | --- |
-| 1 | 接单与上菜 | 等 `#1` 自动点餐，手持面包右键已入座顾客 | 成功交付 1 个面包 |
-| 2 | 接待贵宾 | 按 `★#2` 订单交付玻璃，体会贵宾高分与短耐心 | 成功交付 1 个玻璃 |
-| 3 | 顾客超时 | 观察点基岩的 `#3` 入座，等他耐心耗尽 | 入座后完整经过 10 秒并超时离店 |
-| 4 | 外卖抢单 | 开抢后把烤马铃薯放进外卖木桶 | 货架放齐并由骑手取走 |
-
-顾客进店后会自动点餐并去落座（右键点餐中的顾客可以提前接单），在保留普通和贵宾座位偏好的前提下，优先坐到吧台附近。普通教学顾客的耐心为 240 秒，超时演示的基岩顾客耐心为 10 秒，都从入座后才开始倒计时。如果顾客意外消失或寻路卡住，不会误判完成，系统会自动补发。
-
-提示遵循“不打扰、不剧透”的节奏：
-
-- 首位顾客走到点餐台开口点餐后，才弹出开场标题、第一步任务板和动作栏提示，进店途中不剧透订单。全屏标题只出现在教学开场和全部完成两个时刻，不逐步弹窗，也不在聊天刷屏。
-- 点餐窗口后厨一侧的任务板会随点餐、入座、交付和外卖状态自动更新规则说明，不会扫描背包或熔炉去一步步教怎么合成。正常的交付、错物、骑手等原生提示享有优先权，教学提示会主动避让 2 秒。
-- 拿物品右键基岩顾客时，只提示“等他超时”，不弹普通错物警告。超时离店后会给出一条简短说明，告知本单无分、连单归零、口碑下降，但不扣已有积分。
-
-考虑到 180 秒内不少新手来不及打完四步，所有正式赛的核心规则都穿插在四个目标的等待空隙里说明：
-
-| 时机 | 讲解的核心机制 |
+| When | Rule |
 | --- | --- |
-| 首位顾客点餐、入座 | 右键可提前接单；配方书查配方，原料在资源墙与补给桶；入座才扣耐心，走位期间可先备菜 |
-| 贵宾目标 | 奖励更高、耐心更短；所有炉具自带燃料，不用添煤 |
-| 基岩顾客入座前 | 基岩无法制作，仅用于演示超时；订单板带 `?` 的猜物单交 1 件符合描述的成品即可 |
-| 基岩顾客入座后 | 带 `×N` 的多件订单要一次拿齐再交付 |
-| 外卖目标 | 全场同抢一张单，首名加成最高并按名次递减；第 7 名起只有基础分，超时不扣分、不断连单 |
-| 自由练习 | 每 6 秒轮换提示：教学不计分、`×N` 一次拿齐、中转箱与垃圾桶用法、`✦` 稀客加成 |
+| First order | Find ingredients at the resource wall and supply barrels. Use the recipe book and accept orders early. |
+| VIP | Furnaces refuel automatically in lessons and matches. Vanilla ignition and processing preserve smoker speed for food and blast furnace speed for ore. Use a regular furnace for glass. |
+| Before the bedrock guest sits | A `?` order accepts one finished item that matches the description. |
+| After seating | Deliver all `×N` items together. Right-clicking this guest with an item prompts you to wait. A timeout awards nothing, resets the streak and lowers reputation. Existing points remain. |
+| Delivery | In competition all teams race for one order. The bonus falls by rank. Seventh and later earn base points. Delivery timeout costs no points or streak. |
+| Open practice | Every six seconds hints rotate through unscored practice, quantities, transfer chests, trash and the `✦` rare guest bonus. |
 
-## 外卖练习与自由练习
+## Delivery and open practice
 
-外卖练习在基岩顾客超时离店 3 秒后才开抢，避免观察超时时白白浪费备货时间。每支队伍独立练习一张烤马铃薯单，限时 90 秒、不跨队抢名次。如果错过，隔 5 秒会自动重新开单并递增单号；交付成功后就停止派单，已取餐的骑手照常离场。外卖提示始终读取真实单号和格内物品，重开新单后不会指向旧格。
+Three seconds after the bedrock guest leaves, each team gets its own 90-second potato order without cross-team rankings. On expiry, a new order number appears five seconds later. Prompts follow the current number and shelf contents. Successful pickup ends dispatches and the courier leaves normally.
 
-四个目标全部完成后进入自由练习：每约 8 秒从地图完整菜单里随机刷出一桌顾客（最多同时两桌，恢复大堂随机选座，不再局限于教学菜品）。如果地图没有配置外卖出餐格，完成前三项就会直接进入自由练习。
+After all goals, a random party from the full map menu arrives about every eight seconds, up to two tables at once. Guests choose random dining room seats. Without a delivery slot, open practice starts after step three.
 
-## 配置与实现结构
+## Configuration and lifecycle
 
-- **时长与开关**：在 `config/games.yml` 的 `games.CraftingFeast.rules.tutorial-seconds` 修改默认教学时长；在 [地图工作室](03-map-editing.md) 的“地图参数覆盖”里调整单图的 `tutorial-enabled`（默认 `true`，设为 `false` 退回聊天规则播报），同步餐厅并发布新修订后生效。教学固定使用面包、玻璃和烤马铃薯各 1 份（沿用地图菜单里的名称、基础分和外观），地图必须具备对应原料与工位并通过校验，详见 [空岛、采集、制作与教学](../04-development/06-game-integration.md#空岛采集制作与教学)。
-- **炉具行为**：教学和正式赛共用自动补煤逻辑，由原版执行点燃、烧制和加速，完整保留烟熏炉烹食物、高炉炼矿石的加速效果（烧玻璃使用普通熔炉）。
-- **文案与样式**：文案配置在 `config/message.yml` 的 `games.CraftingFeast.tutorial`，任务板悬浮字样式在 `presentation.world-text.profiles.crafting-feast-tutorial`。
+Set `games.CraftingFeast.rules.tutorial-seconds` in `config/games.yml`. In [map overrides](03-map-editing.md#map-overrides), `tutorial-enabled` defaults to `true`. Set it to `false` for chat instructions. Sync restaurants and publish a new revision. Supply ingredients and stations for one each of bread, glass and baked potato. Practice uses the map menu's names, base points and appearance. See [crafting requirements](../04-development/06-game-integration.md#sky-islands-gathering-and-crafting).
 
-| 组件 | 职责 |
+Edit `games.CraftingFeast.tutorial` in `config/message.yml` for copy and `presentation.world-text.profiles.crafting-feast-tutorial` for board styling.
+
+| Component | Responsibility |
 | --- | --- |
-| `GamePreparation` | 控制教学总计时、取消流程与正式开赛回调 |
-| `FeastLesson` | 负责玩家入场传送与本队餐厅时钟推进 |
-| `FeastTutorial` | 维护四步顺序进度，防止跳步或重复完成 |
-| `FeastCoach` | 根据真实顾客与外卖架状态更新任务板和规则提示 |
+| `GamePreparation` | Lesson timer, cancellation and match start callback |
+| `FeastLesson` | Entry teleport and restaurant clock per team |
+| `FeastTutorial` | Ordered progress without skips or duplicates |
+| `FeastCoach` | Board and hints from actual guests and shelves |
 
-合成盛宴运行在 Core 上。修改教学逻辑后，请在真实 Paper 餐厅里验证顾客寻路、超时、外卖重开、骑手离场和提前结束后的回调清理，不要只用瞬移替代顾客行走。涉及共享玩家状态或协议改动时，请按 [提交与发布检查清单](../04-development/11-engineering-constraints-and-standards.md#八提交与发布检查清单) 同步验证 Worker。
+Teleport online players into the ready kitchen before applying Adventure mode and tools so lobby rules cannot override the mode. Finish native respawn before resuming team progress on reconnect. Guests, couriers and orders belong to this lesson alone. Spectators cannot interact. On finish, skip, cancellation or reset, cancel pending prompts and spawns and remove temporary entities before scoring starts.
+
+Test on Core with a real Paper restaurant. Let guests walk to test pathfinding. Cover timeouts, reopened orders, courier departures and callback cleanup after early exit. For shared state or protocol changes, include Worker in the [release checklist](../04-development/11-engineering-constraints-and-standards.md#release-checklist).

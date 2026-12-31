@@ -1,98 +1,92 @@
-# 激流勇进关卡与编排
+# RiptideRush course design
 
-地图作者在 [地图工作室](03-map-editing.md) 中维护激流勇进的关卡池 `course.pool`。每轮开赛前，赛道规划器（当前版本 `RiptideCoursePlanner.VERSION` 为 `31`）会按规则动态生成一整条完整赛道。所有点位和关卡改动都在编辑沙盒里完成，发布后由运行时按对应修订加载资源。
+Before each round, `RiptideCoursePlanner` builds a course from the published `course.pool`. Edit points and stages in a [Map Studio](03-map-editing.md) sandbox. Run `/cc map edit riptide <map>`, sneak and press F, then open the stage editor under spatial tools. Each entry stores an ID, name, type, variant, enabled state, weight and difficulty.
 
-## 关卡池与赛道布局
+## Layout
 
-执行 `/cc map edit riptide <地图>` 进入工作室，按 **潜行 + F** 从“空间与点位”打开关卡编辑器，即可在穿越、解题、停顿和节奏四类页面分别调整配额。停顿配额由 `course.stopped-allocation` 按权重分给踩色、躲避和侧向三种停船挑战。默认模板配置为 14 个穿越、5 个解题、8 个停顿和 5 个节奏，每张地图都可以按需修改。关卡池里的每条记录独立保存 ID、名称、类型、变体、启停、权重和难度。
+Set quotas for passage (14 by default), puzzles (5), stops (8) and rhythm gates (5). `course.stopped-allocation` weights the split between colors, dodges and sideways walls.
 
-在地图的 `map.yml` 中填写 `start-point`。用原场地的世界坐标 `x`、`y`、`z` 标出木筏起点，`pitch` 填 0，`yaw` 决定航向。朝 +Z 填 0，朝 −X 填 90，朝 −Z 填 180 或 −180，朝 +X 填 −90。每轮的终点从起点沿航向前进本轮选定的格数得出。
+Set `start-point` in `map.yml` to the original raft location (`x`, `y`, `z`). Use `pitch` 0. Set `yaw` to 0 for +Z, 90 for −X, ±180 for −Z or −90 for +X. The finish lies one course length ahead.
 
-`course.layout.minimum-length` 和 `course.layout.maximum-length` 都必须填写，取值为 16 到 4096 之间的整数，最短长度不能超过最长长度。两者相等时赛道长度固定。地图边界和区块预加载都按最长赛道计算。建图时还要为木筏前后沿、清理缓冲、两侧障碍和上方净空留出位置。
+Set both `course.layout.minimum-length` and `course.layout.maximum-length` to integers from 16 through 4096, with minimum no greater than maximum. Equal values fix the length. Bounds and chunk loading use the maximum. Leave clearance for the bow, stern, cleanup buffer, side obstacles and overhead space.
 
-规划器按从短到长的顺序尝试最多七个候选长度，包括最短和最长值，采用第一个满足条件的方案。每次尝试都根据分段船速、难度、建筑占地和停船甲板安排关卡，保留关卡配额、建筑唯一性和动作反应时间要求。固定长度也遵守以下三项限制。
+The planner tries up to seven lengths in ascending order, including both endpoints. It accepts the first plan that fits the quotas, speed curve, difficulty, footprints, stopping decks, unique structures and reaction times. Even a fixed course must meet these `course.layout` limits.
 
-| `course.layout` 参数 | 作用 |
+| Field | Limit |
 | --- | --- |
-| `transition-seconds` | 相邻独立关卡之间的最短航行时间，单位为秒 |
-| `clearance-blocks` | 独立关卡占用边缘之间的最小净距，单位为格 |
-| `time-reserve-seconds` | 从比赛限时中预留的秒数，预计总耗时包含停船等待 |
+| `transition-seconds` | Minimum travel time between independent stages |
+| `clearance-blocks` | Minimum gap between occupied edges |
+| `time-reserve-seconds` | Time to leave unused within the match limit. Estimates include stops. |
 
-若所有候选都无法容纳关卡，规划器会报告尝试范围和时间预算。可以在编辑器预览中核对长度、独立关卡数、展开挑战数、最短衔接时间和预计总耗时。配置、建筑快照和规划器版本相同时，填写相同的固定种子可以复现赛道。
+If planning fails, inspect the attempted range and time budget. The preview reports length, stages, expanded challenges, shortest transition and estimated duration. To reproduce a course, use the same seed, configuration, building snapshots and `RiptideCoursePlanner.VERSION`.
 
-### 终点平台与背景快照
+### Finish snapshots
 
-最短和最长赛道长度不同时，必须在 `course.finish-platform` 中同时提供 `building` 和 `background`。固定长度的地图可以把两项都留空，直接使用地图中的终点平台。
+For variable lengths, supply both snapshots under `course.finish-platform`. Fixed courses can omit both and keep the existing platform. Use Base64-encoded Sponge schematics with local +Z forward and +X across.
 
-两份快照都使用 Base64 编码的 Sponge v3 格式，局部 +Z 沿航向，+X 为横向。`building` 以本轮终点甲板为基准，包含木筏前沿之后的完整终点建筑。`background` 以起点甲板为基准，记录移走平台后的水面、空气和周围场景，范围要覆盖平台从最短到最长航程的全部落点。
+- `building` uses the finish deck as its origin. Include the full structure beyond the bow.
+- `background` uses the starting deck. Capture water, air and scenery without the platform across every possible finish position.
 
-使用快照时，正式生成、预览和试玩会先还原预留区，再搭建赛道和终点平台。验收时依次测试最长和最短赛道，检查平台衔接、容器、告示牌、方块朝向和上轮落点的清理情况。比赛结束后场地恢复到发布模板的状态。
+Generation, previews and trials restore the reserved area before placing the course and platform. Test the longest course first, then the shortest. Inspect joins, containers, signs, block orientation and cleanup at the previous finish. After play, the arena returns to the published state.
 
-穿越墙支持在工作室里现场搭建、保存、复制、停用和删除（新建的空白墙在保存前保持停用）。快照完全相同的副本共用每轮唯一额度，修改后的自建墙按自身保存的形状校验。完成施工或取消后再回检查器，改完记得重新校验并发布。
+Build, save, copy, disable or delete walls in Studio. Blank walls stay disabled until saved. Identical snapshots share a single use per round. Studio validates edited walls by their saved shape. Finish or cancel construction before returning to the inspector, then validate and publish again.
 
-## 木筏速度、外观与淘汰规则
+## Raft and elimination
 
-正式赛首轮默认附带 90 秒 [规则体验场地](08-riptide-introduction.md)。正赛木筏从 2.2 格/秒起步，在航程的 12%、26%、40%、55%、68% 和 80% 节点逐级加速到 5.2 格/秒。每名选手开局自带 1 次护盾，航程到达 30% 时未消耗的护盾统一破碎。
+The first event round normally includes a [90-second tutorial](08-riptide-introduction.md). The raft accelerates from 2.2 to 5.2 blocks per second at 12%, 26%, 40%, 55%, 68% and 80% of the course. Each player starts with one shield. Unused shields break at 30%.
 
-- **甲板站位**：每队最多 4 人按 UUID 顺序分到甲板前后两排、左右两列的四个出生位（默认距中心纵横各 2 格，小木筏自动收紧），不同队伍共用这四个落点。准备期重生或重连回到个人分配位，出生时清零速度与下落距离。
-- **隐身与静默视角**：教学入场、正赛落位和准备期重连都会给选手施加无粒子隐身并锁定穿戴队色靴子（不可脱下）。同队关闭碰撞和半透明队友显示，队友间只看得到一双靴子。选手同时启用 [静默视角](../04-development/03-spectator-visibility-contract.md#静默视角)，屏蔽其他玩家的脚步、落地、入水声和踩色关队友手里的方块（自己的脚步声与玩法提示音保留），淘汰转旁观后恢复完整视听。
-- **离筏与终点判定**：每 tick 检查脚底支撑和边界。脚底低于甲板超过 0.5 格，或无支撑且超出水平余量、掉进液体时开始累计，连续满 20 tick 才判定掉落淘汰；回到安全位或触发护盾救回会清零计时。木筏快到终点时，穿过终点入口或在木筏停靠时仍站在甲板上即算抵达，之后停止离筏检测并可在终点自由走动。
-- **多轮与计分**：正式赛打三轮独立计分，每轮开赛重新确认在线参赛者。同一检测周期内淘汰的选手归为同一批（同批不互得分，仍存活者每人每淘汰 1 人得 4 分）；轮末存活者或最后一批出局者并列第一，前三名奖励 100、70 和 30 分，并列按人数跳位。
+Up to four teammates take the four deck positions in UUID order. Two rows and two columns sit two blocks from center on each axis, closer on smaller rafts. Teams share these positions. During preparation, respawns and reconnects restore the assigned spot with zero velocity and fall distance.
 
-## 各类关卡机制
+Tutorial entry, match placement and preparation reconnects apply particle-free invisibility and locked team boots. Teammates see only boots. Collision and translucent teammates are off. [Silent view](../04-development/03-spectator-visibility-contract.md#silent-view) hides teammates' held color blocks and suppresses other players' footsteps, landing and splash sounds. Personal footsteps and game cues remain. Spectating restores normal sight and sound.
 
-| 类型 | 玩家要做什么 | 地图配置入口 |
-| --- | --- | --- |
-| 穿越 | 随木筏穿过迎面墙体的洞口，连续墙需要快速换位 | 建筑池、难度、权重与启停 |
-| 解题 | 看懂算术或观察题，走左红或右蓝正确门 | 数字范围、题型与数量 |
-| 踩色 | 停船后在每小轮倒数结束时站到目标材质上（允许跳跃） | 材料变体与停顿分配 |
-| 躲避 | 停船期间躲避逐只刷新的冲刺生物 | 生物变体与停顿分配 |
-| 侧向 | 停船后连续穿过横向扫过的墙体 | 与穿越共用建筑池 |
-| 节奏 | 跟着红绿顶灯和音符节拍穿过动态闸门（木筏不停） | 节奏变体、权重与数量 |
+Core tests support and bounds each tick. Feet more than 0.5 blocks below deck, unsupported movement beyond the horizontal margin or a fall into liquid starts a counter. Elimination takes 20 consecutive ticks. Safety or shield rescue resets the counter. Near the finish, crossing the entrance or standing on deck at docking ends fall detection and allows free movement.
 
-所有关卡在木筏前沿距离它 10 格前保持空白，不放占位墙；进入 10 格后整座建筑瞬间显现（连续墙和侧向墙逐面显现）。每批次先保存并隐藏本批建筑，赛末或取消时恢复仍隐藏的原方块，已显现的关卡由各自机制清理，不污染保存快照。
+Each of three event rounds admits online entrants and scores independently. Death, disconnect or missed entry means spectating until the next round. Movement, colors, puzzles, gates and falls all recheck eligibility. Spectators see everyone. Players eliminated together earn nothing from each other. Survivors earn 4 per elimination. Survivors at the end, or the last group out, tie for first. The top three places pay 100, 70 and 30. Ties skip places.
 
-- **穿越与侧向**：正向穿越在前 20% 航程用难度 1，20% 至 40% 用难度 2，之后用难度 2/3；侧向挑战从 40% 航程起出现，40% 至 60% 用难度 1/2，之后用难度 2/3。连续墙根据洞口元数据、来向与镜像检查换位距离和动作时间，未知洞口的自建墙只作为单面墙出现，详见 [激流勇进 HITW 建筑目录](07-riptide-hitw-catalog.md)。
-- **解题**：上行给算式或线索，下行给问题与左右选项。观察题包含数颜色、找第几项、找最大最小、数奇偶和找唯一项。末段解题可能转为三面侧向答题（左和中铺红、右铺淡蓝，逐面结算）。题目只会在通过前一关且不在停船期时预览，至少预留 4 秒航行距离（不算停船时长），并受 `math.preview-blocks` 与 4 秒上限约束。
-- **躲避**：停船 9 秒（前 1 秒准备），每关固定一个来向，逐只随机刷新冲刺生物。生物速度、刷新间隔和场上上限按航程分五档（满员跳过刷新，离筏或掉落立即回收），亡灵关闭日间燃烧，水平碰撞宽度 0.6 格，正式赛与试玩共用 [RiptideDodgeSchedule](../../core/core-games/src/main/java/ink/ziip/championshipscore/games/riptiderush/mechanics/RiptideDodgeSchedule.java)。
-- **踩色提示**会随每轮目标变化。正赛、教学和工作室试跑共用同一套颜色。倒计时和目标方块名取自 26.3 原版方块顶面纹理的平均 RGB，光照、光影和自定义资源包可能让地面的实际颜色略有不同。颜色相近时可核对方块名和手中物品。
-- **节奏与停船收尾**：节奏门用铁块、红绿顶灯和音符提示开合，不占停船时间也不支持自建施工；门闭合时处理重叠身体，船尾通过或取消后复原方块。踩色整关、侧向整组和末段侧向解题结束后统一停等 40 tick（2 秒）再启航，等待期间继续计时和判掉落。
+## Stages
 
-## 四拍节奏门变体
+Each batch saves and hides its structures. A stage appears in full when the bow comes within 10 blocks. Walls appear individually, without placeholders. On completion or cancellation, Core restores hidden blocks. Each revealed stage cleans up its own blocks without changing the saved snapshot.
 
-节奏门以四拍循环，每拍至少 16 tick（0.8 秒，低速时随周期拉长），全高开口可以直接站着通过。下表的左右以未镜像坐标为准，镜像时左右互换。默认池为每种变体准备一条独立配置（权重 10、难度 1、上限 64）；增加池条目不会提高地图的节奏关总配额。
+| Stage | Behavior |
+| --- | --- |
+| Passage | Move through openings. Use difficulty 1 before 20%, 2 through 40%, then 2 or 3. Set weight, difficulty and availability in the wall pool. |
+| Sideways | Stop and cross sweeping walls from the same pool. Use difficulty 1 or 2 from 40% to 60%, then 2 or 3. Chains account for direction, mirroring, distance and reaction time. Walls without known openings appear alone. See the [wall catalog](07-riptide-hitw-catalog.md). |
+| Puzzle | Set count, type and number range. Read the clue above the question. Choose left red or right blue. Observation tasks ask for color counts, positions, extremes, parity or a unique item. Late puzzles can use three separately scored sideways walls with red left and center and light blue right. |
+| Colors | At each countdown, stand on the target material. Jumping is allowed. Hints change each round. The countdown and name use the average RGB of the vanilla top texture across matches, lessons and trials. If lighting, shaders or packs differ, compare the name and held item. |
+| Dodge | Stop for 9 seconds including 1 second of preparation. Dodge random charging mobs from one direction per stage. Five progression bands set speed, interval and cap. Skip spawns at capacity and remove fallen or off-raft mobs immediately. Undead resist daylight burning. Horizontal collision width is 0.6 blocks. Trials use the same [schedule](../../core/core-games/src/main/java/ink/ziip/championshipscore/games/riptiderush/mechanics/RiptideDodgeSchedule.java). |
+| Rhythm | Follow red and green lamps and notes through moving iron gates. The raft keeps moving. Gates handle bodies caught at closing and restore blocks after the stern passes or on cancellation. Custom construction is unavailable. |
 
-| 变体键 | 名称 | 一周期开口序列 |
-| --- | --- | --- |
-| `TWIN_ORBIT` | 双星公转 | 双侧单格 → 内侧双单格 → 中央单格 → 内侧双单格 |
-| `CENTER_RELEASE` | 中心放流 | 中央三格 → 中右五格 → 全开 → 中左五格 |
-| `EDGE_RELAY` | 岸线接力 | 左岸两格 → 左中两格 → 右中两格 → 右岸两格 |
-| `THREE_LANES` | 三径轮转 | 左岸两格 → 中央单格 → 右岸两格 → 中央三格 |
-| `SPLIT_HOLD` | 双岸延音 | 双岸保持两拍 → 中央三格 → 全开 |
-| `TRAVEL_PAUSE` | 行进休止 | 左三格 → 中央三格 → 关闭 → 右三格 |
-| `NARROW_WIDE` | 窄宽应答 | 左内单格 → 左三格 → 右内单格 → 右三格 |
-| `CHECKER_PULSE` | 间列脉冲 | 偶数列 → 奇数列 → 中央三格 → 全开 |
-| `SIDE_LOCK` | 侧门切分 | 左三格 → 关闭 → 右三格 → 中央三格 |
-| `CENTER_ECHO` | 中庭回声 | 中央三格 → 左岸两格 → 中央三格 → 右岸两格 |
-| `LIGHTHOUSE_BEAM` | 灯塔巡航 | 左三格 → 左中两格 → 右中两格 → 右三格 |
-| `TIDE_FAN` | 潮汐开扇 | 中央单格 → 中央三格 → 中央五格 → 两端单格 |
-| `LOCK_CHAMBER` | 船闸蓄水 | 左半开 → 左半开 → 全开 → 右内两格 |
-| `PILOT_LIGHTS` | 领航双灯 | 两灯并行右移三拍 → 第四拍开放两灯之间 |
-| `FERRY_CROSSING` | 摆渡折返 | 左岸两格 → 中间五格 → 右岸两格 → 中央单格 |
-| `REEF_CHANNEL` | 穿礁水道 | 仅封左内一格 → 仅封右内一格 → 仅封中央 → 全开 |
-| `BUOY_TRIANGLE` | 三角浮标 | 三间隔航标 → 左半开 → 两侧单格 → 右半开 |
-| `FLOOD_TIDE` | 涨潮漫滩 | 左中两格 → 左侧五格 → 全开 → 右侧五格 |
-| `HARBOR_BELL` | 港钟长鸣 | 中间五格保持两拍 → 两侧双格 → 中央单格 |
-| `RIVER_BRAID` | 辫流水径 | 左右支流向内合拢 → 向两岸分开 |
+Reserve at least four seconds of travel for puzzle previews, excluding stops. Show the preview only after the previous stage and while moving. `math.preview-blocks` and a four-second cap limit display. After a full color stage, sideways group or late sideways puzzle, wait 40 ticks (2 seconds) before departure. Time and fall detection continue.
 
-## 续玩、验收与构建
+## Four-beat gates
 
-正赛按本轮是否已出场、是否淘汰判定资格：赛中死亡、掉线或错过本轮出场的选手，重连后只能旁观本轮，下一轮自动恢复参赛资格。移动、踩色、答题、节奏门碰撞和离筏检测都会实时核对资格；观众能看到所有选手，选手遵循隐身和同队显隐规则。
+Each beat lasts at least 16 ticks (0.8 seconds) and can stretch at low speed. Openings allow standing passage. Mirroring swaps left and right. Each default variant has weight 10, difficulty 1 and a limit of 64. Extra entries leave the overall rhythm quota unchanged.
 
-验收新地图时，先用工作室的单关试玩逐个核对启用的变体，再用固定种子在 Paper 服务端跑通整条赛道，确认显现时机、左右镜像、连续换位、侧向推进、护盾救回和赛后清理全部正常。躲避关建议重点核对四个来向、五档刷新速度、碰撞盒高度、亡灵日间禁燃、满员跳过和赛后清理；纯单元测试替代不了真实客户端里的延迟、惯性、跳跃和潜行手感。
+| Variant | Openings over four beats |
+| --- | --- |
+| `TWIN_ORBIT` | Outer singles → inner singles → center 1 → inner singles |
+| `CENTER_RELEASE` | Center 3 → center-right 5 → all → center-left 5 |
+| `EDGE_RELAY` | Left edge 2 → left center 2 → right center 2 → right edge 2 |
+| `THREE_LANES` | Left edge 2 → center 1 → right edge 2 → center 3 |
+| `SPLIT_HOLD` | Both edges for two beats → center 3 → all |
+| `TRAVEL_PAUSE` | Left 3 → center 3 → closed → right 3 |
+| `NARROW_WIDE` | Inner left 1 → left 3 → inner right 1 → right 3 |
+| `CHECKER_PULSE` | Even columns → odd columns → center 3 → all |
+| `SIDE_LOCK` | Left 3 → closed → right 3 → center 3 |
+| `CENTER_ECHO` | Center 3 → left edge 2 → center 3 → right edge 2 |
+| `LIGHTHOUSE_BEAM` | Left 3 → left center 2 → right center 2 → right 3 |
+| `TIDE_FAN` | Center 1 → center 3 → center 5 → outer singles |
+| `LOCK_CHAMBER` | Left half → left half → all → inner right 2 |
+| `PILOT_LIGHTS` | Two lights travel right for three beats, then the gap opens |
+| `FERRY_CROSSING` | Left edge 2 → center 5 → right edge 2 → center 1 |
+| `REEF_CHANNEL` | Block inner left 1 → block inner right 1 → block center → all open |
+| `BUOY_TRIANGLE` | Three spaced markers → left half → outer singles → right half |
+| `FLOOD_TIDE` | Left center 2 → left 5 → all → right 5 |
+| `HARBOR_BELL` | Center 5 for two beats → both edges 2 → center 1 |
+| `RIVER_BRAID` | Two channels converge, then split toward the banks |
 
-激流勇进只在 Core 上运行，World Worker 不包含此玩法。在仓库根目录执行以下命令完成编译与打包：
+## Test and build
 
-```bash
-mvn -B -ntp -pl core/core-plugin -am package
-```
+Try each enabled variant in Studio. On Paper, run the full course with a fixed seed. Test reveal distance, mirrors, chained movements, side progression, shield rescue and cleanup. For dodges, cover all four directions, five speed bands, hitbox height, undead daylight behavior and skipped spawns at capacity. Use real clients to assess latency, inertia, jumping and sneaking.
+
+RiptideRush runs on Core only. Build from the repository root with `mvn -B -ntp -pl core/core-plugin -am package`.
