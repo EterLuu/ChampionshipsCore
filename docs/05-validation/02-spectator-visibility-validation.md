@@ -10,7 +10,7 @@ Extend this table with every new `GameTypeEnum` entry.
 | --- | --- |
 | `Bingo` | Task scans, event signals, potions, fireworks, reconnect and read-only cards on both Core and Worker |
 | `MineHunt` | Stop compass tracking after runner elimination. Keep spectators in their selected slot and preserve Tab through reconnect and other-slot replacement. |
-| `IAmNotARobot` | Four seats, lane capacity, introduction, checkpoints, finish, warehouse collection and submission, rail partners, assembly and item cleanup |
+| `IAmNotARobot` | Four seats, lane capacity, introduction, checkpoints, finish, warehouse collection and submission, rail partners, assembly, park buttons and item cleanup |
 | `CraftingFeast` | Restaurant capacity, unscored tutorial, kitchen recovery, ingredients, customer delivery, stations, pickup shelves and cleanup |
 | `BuildMart` | Submission, collection, bucket filling, placement, launch pads and delayed supplies |
 | `BattleBox` | Damage, wool removal and placement, elimination, reconnect and round reset |

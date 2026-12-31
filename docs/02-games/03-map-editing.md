@@ -146,7 +146,7 @@ Import a built world or clone a map. Each draft or revision keeps `world/` with 
 
 Use `bounds` around all buildings and decorations of arena zero. Supply inclusive integer `min` and `max` corners with `x`, `y` and `z`. Positions include `yaw` and `pitch`, with Y at foot level. Set `spawns.spectator` per source. `replication.count` includes arena zero and accepts 1 through 16. Set integer displacement `replication.step` to prevent overlap.
 
-Join the five `course` sections along +Z. Enclose only moving glass in gate boxes. Enter four recovery points per stage in seat order.
+Join the six `course` sections along +Z. Enclose only moving glass in gate boxes. Enter four recovery points per stage in seat order.
 
 | Section | Required geometry |
 | --- | --- |
@@ -154,11 +154,12 @@ Join the five `course` sections along +Z. Enclose only moving glass in gate boxe
 | `warehouse` | Match four entrances to tracks. Align three exits and include the passage beyond. List `partitions-x` left to right, two chests by console and four barrels by submission number. Anchor eight shelves at the lower middle block. Each north and south face holds two rows of three. |
 | `slider.stations` | Order A through D. Set `screen` at the viewer's upper left backing block facing north or south, 16 blocks right and 8 down. `rail` faces east or west from the first grip across 23 blocks including the start. Place the froglight entrance one block behind. Set `outside` for exit. |
 | `joint` | Gray faces east, white west. Anchor both at the northernmost lower contact block with matching Y and Z. Each is 9 × 7 × 7 with six blocks of engagement. Center `button` on a 3 × 3 north or south face with indicator columns on both sides. Put `ejection` on a safe X row. Center title, status and progress separately. |
+| `park` | Set `area` from the first row behind the `joint` exit to the row before `exit`. Include the lowest and highest cells where players can stand. `exit` closes the way to the sprint. Leave out buttons, since the game places its own. The game searches the built park for places where a button can hang, players can reach it and its view is partly hidden. Publication needs 40 such places. Benches, planters, arches and beams with sturdy faces give good places. |
 | `sprint.area` | Follow the inner track edge from foot level. Set `finish-z` to the first crossing row and `finish-spawns` to recovery points beyond it. |
 
 Missing or out-of-range fields allow registration but need repairs before play. Follow paths in logs or Studio. Malformed coordinates or text lane counts cause the loader to log the field, skip this map and continue. Sync validates arena zero and rebuilds only other lanes. After interruption, `prepare.pending-lanes` marks cleanup ranges. Review count and sync again before publishing.
 
-Inspect floors and headroom, frames and glass, containers and shelves, rails and screens, joints and sprint paths in every lane. The slider hall entrance can remain open when warehouse exits close. Repair reported coordinates in arena zero, sync and retest.
+Inspect floors and headroom, frames and glass, containers and shelves, rails and screens, joints, park paths and sprint paths in every lane. The slider hall entrance can remain open when warehouse exits close. Repair reported coordinates in arena zero, sync and retest.
 
 ## Rule introductions
 

@@ -52,6 +52,8 @@ Give each `iamnotarobot` connection its own [VerificationPickaxe](verification-p
 
 For blocked or distant targets, use observed collision surfaces to reposition. The forklift's front stairs give access to higher blocks. With an active round on the display, a chisel, and permission to change blocks, select gray blocks that overlap the white pattern. Require the server to replace gray with air.
 
+In the park, walk a patrol until the client has received a colored button, then approach and right-click it. The map file does not contain button positions.
+
 Preserve continuous warehouse mining progress. Confirm material gains in inventory. For grouped deposits, compare the source slot and bucket total after each transfer. Return any excess to inventory.
 
 ### Frost Hunter

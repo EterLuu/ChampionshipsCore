@@ -61,7 +61,8 @@ Each team of one to four gets a separate lane with identical random puzzles and 
 | 0 | Cross skybridge obstacles, split rooftops, elevated rails and a blue ice or slime sprint. Falls reset the current section. The team must finish together. |
 | 1 | Split clue readers into side corridors and gatherers into the warehouse. Chat supplies missing clues. Use an unbreakable iron pick on eight shelves rotating 24 blocks. Samples enter inventory without breaking shelves. Fill barrels 1 to 4 in order and quantity. |
 | 2 | Guide a partner across rooms to align white pieces on four north/south 16 × 8 postcard screens. Right-click to submit three puzzles. The last two include decoy gaps. Errors reset position and lock movement for two seconds. A solo player gets direction and distance on the action bar. |
-| 3 | Match white shapes by mining 20 to 32, 24 to 40 and 32 to 48 gray blocks in three rounds. Watch the first demonstration. Right-click red to move the piston by gap and joint depth. Sprint across the final line together. |
+| 3 | Match white shapes by mining 20 to 32, 24 to 40 and 32 to 48 gray blocks in three rounds. Watch the first demonstration. Right-click red to move the piston by gap and joint depth. |
+| 4 | Find three hidden buttons in a small park. Chat, a title and hotbar samples show the three colors, drawn from six button types. The game hides them in random spots on floors, walls and ceilings within reach. All teams get the same colors and spots. Right-click a button to find it. After 90 seconds without a find, one remaining button chimes and sparkles every five seconds. The third find opens the gate. Sprint across the final line together. |
 
 Rank each stage by time. First earns 100, then subtract 10 per place down to 10. Double the scale for overall finish time. Same-tick finishes tie. Timeout preserves completed stages. Divide team points equally among entrants.
 
