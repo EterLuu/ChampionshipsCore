@@ -1662,6 +1662,13 @@ spectator:
         destination:
           title: "<primary><bold>%name%</bold>"
           lore: ["<muted>点击前往该分区的比赛出生点"]
+          roster:
+            summary: "<info>%teams% 队 <subtle>· <primary>%players% 人"
+            team: "%team% <subtle>· <muted>%count% 人"
+            players: "  <muted>%names%%more%"
+            more-players: " <subtle>… 另有 %count% 人"
+            more-teams: "<subtle>… 另有 %teams% 队，共 %players% 人"
+            empty: "<muted>暂无已分配的选手"
           states: { arena: { title: "<primary><bold>比赛分区 %number%</bold>" } }
         back: { use: back, slot: 45, title: "<primary>返回场地列表" }
         previous: { use: previous, slot: 48 }

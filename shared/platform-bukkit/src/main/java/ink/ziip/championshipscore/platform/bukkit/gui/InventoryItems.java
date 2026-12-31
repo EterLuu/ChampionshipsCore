@@ -16,22 +16,25 @@ import java.util.Map;
 public final class InventoryItems {
     private InventoryItems() {}
 
-    public static Component text(String template, Map<String, String> values) {
+    public static Component text(String template, Map<String, ?> values) {
         var args = new java.util.HashMap<String, Component>();
         values.forEach(
-                (key, value) ->
-                        args.put(
-                                key,
-                                switch (key) {
-                                    case "%prefix%", "%card-title%", "%win-hint%", "%click-hint%" ->
-                                            LegacyText.component(value);
-                                    case "%player%",
-                                            "%formatted-player%",
-                                            "%team-label%",
-                                            "%title%" ->
-                                            LegacyText.legacyComponent(value);
-                                    default -> Component.text(value);
-                                }));
+                (key, argument) -> {
+                    if (argument instanceof Component component) {
+                        args.put(key, component);
+                        return;
+                    }
+                    String value = argument.toString();
+                    args.put(
+                            key,
+                            switch (key) {
+                                case "%prefix%", "%card-title%", "%win-hint%", "%click-hint%" ->
+                                        LegacyText.component(value);
+                                case "%player%", "%formatted-player%", "%team-label%", "%title%" ->
+                                        LegacyText.legacyComponent(value);
+                                default -> Component.text(value);
+                            });
+                });
         return ComponentTemplates.render(template, args)
                 .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
@@ -47,7 +50,7 @@ public final class InventoryItems {
         return material;
     }
 
-    public static ItemStack render(InventoryItemTemplate template, Map<String, String> values) {
+    public static ItemStack render(InventoryItemTemplate template, Map<String, ?> values) {
         var item = new ItemStack(material(template));
         item.editMeta(
                 meta -> {

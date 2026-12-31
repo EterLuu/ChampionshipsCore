@@ -1,12 +1,19 @@
 package ink.ziip.championshipscore.platform.bukkit.gui;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
+
+import ink.ziip.championshipscore.platform.bukkit.scheduler.PlatformScheduler;
 import ink.ziip.championshipscore.shared.presentation.InventoryItemTemplate;
 import ink.ziip.championshipscore.shared.presentation.PlayerListPresentation;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.plugin.Plugin;
 
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +27,7 @@ import java.util.function.Supplier;
 public final class PlayerListMenu {
     private PlayerListMenu() {}
 
-    public record Target(UUID uuid, Map<String, String> values) {
+    public record Target(UUID uuid, Map<String, ?> values) {
         public Target {
             java.util.Objects.requireNonNull(uuid);
             values = Map.copyOf(values);
@@ -28,16 +35,18 @@ public final class PlayerListMenu {
     }
 
     public static void open(
+            Plugin plugin,
             Player viewer,
             Object owner,
             PlayerListPresentation presentation,
             BooleanSupplier admitted,
             Supplier<List<Target>> targets,
             Consumer<UUID> select) {
-        open(viewer, owner, presentation, Map.of(), admitted, targets, select);
+        open(plugin, viewer, owner, presentation, Map.of(), admitted, targets, select);
     }
 
     public static void open(
+            Plugin plugin,
             Player viewer,
             Object owner,
             PlayerListPresentation presentation,
@@ -46,7 +55,8 @@ public final class PlayerListMenu {
             Supplier<List<Target>> targets,
             Consumer<UUID> select) {
         if (!connected(viewer) || !admitted.getAsBoolean()) return;
-        var holder = new Holder(viewer, owner, presentation, values, admitted, targets, select);
+        var holder =
+                new Holder(plugin, viewer, owner, presentation, values, admitted, targets, select);
         holder.inventory =
                 Bukkit.createInventory(
                         holder,
@@ -102,6 +112,7 @@ public final class PlayerListMenu {
     }
 
     private static final class Holder implements InventoryHolder {
+        private final PlatformScheduler scheduler;
         private final Player viewer;
         private final Object owner;
         private final PlayerListPresentation presentation;
@@ -115,6 +126,7 @@ public final class PlayerListMenu {
         private int page;
 
         private Holder(
+                Plugin plugin,
                 Player viewer,
                 Object owner,
                 PlayerListPresentation presentation,
@@ -122,6 +134,7 @@ public final class PlayerListMenu {
                 BooleanSupplier admitted,
                 Supplier<List<Target>> targets,
                 Consumer<UUID> select) {
+            scheduler = new PlatformScheduler(plugin);
             this.viewer = viewer;
             this.owner = java.util.Objects.requireNonNull(owner);
             this.presentation = presentation;
@@ -134,6 +147,40 @@ public final class PlayerListMenu {
         @Override
         public Inventory getInventory() {
             return inventory;
+        }
+
+        private void applySkin(int slot, UUID id, ItemStack item) {
+            Player target = Bukkit.getPlayer(id);
+            if (target == null) return;
+            if (Bukkit.isOwnedByCurrentRegion(target)) {
+                setSkin(item, target.getPlayerProfile());
+                return;
+            }
+            // Capture on the target region. The viewer may close or page away in the meantime.
+            scheduler.runEntity(
+                    target,
+                    () -> {
+                        var profile = target.getPlayerProfile().clone();
+                        scheduler.runEntity(
+                                viewer,
+                                () -> {
+                                    if (!connected(viewer)
+                                            || viewer.getOpenInventory().getTopInventory()
+                                                    != inventory
+                                            || !id.equals(rendered.get(slot))
+                                            || Bukkit.getPlayer(id) != target
+                                            || !admitted.getAsBoolean()) return;
+                                    var current = inventory.getItem(slot);
+                                    if (current == null
+                                            || current.getType() != Material.PLAYER_HEAD) return;
+                                    setSkin(current, profile);
+                                    inventory.setItem(slot, current);
+                                });
+                    });
+        }
+
+        private static void setSkin(ItemStack item, PlayerProfile profile) {
+            item.editMeta(SkullMeta.class, skull -> skull.setPlayerProfile(profile));
         }
 
         private void refresh() {
@@ -162,12 +209,13 @@ public final class PlayerListMenu {
             }
             for (int i = 0; i < slots.size(); i++) {
                 var entry = entries.get(page * layout.content().size() + i);
-                var entryValues = new HashMap<>(this.values);
+                var entryValues = new HashMap<String, Object>(this.values);
                 entryValues.putAll(entry.values());
-                inventory.setItem(
-                        slots.get(i),
-                        InventoryItems.render(presentation.items().get("player"), entryValues));
-                rendered.put(slots.get(i), entry.uuid());
+                int slot = slots.get(i);
+                rendered.put(slot, entry.uuid());
+                var item = InventoryItems.render(presentation.items().get("player"), entryValues);
+                if (item.getType() == Material.PLAYER_HEAD) applySkin(slot, entry.uuid(), item);
+                inventory.setItem(slot, item);
             }
             for (String control : PlayerListPresentation.CONTROLS) {
                 if (control.equals("previous") && page == 0

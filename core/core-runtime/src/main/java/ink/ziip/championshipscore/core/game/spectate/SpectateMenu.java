@@ -6,6 +6,7 @@ import ink.ziip.championshipscore.core.config.message.GameMessages;
 import ink.ziip.championshipscore.core.config.message.GuiConfig;
 import ink.ziip.championshipscore.core.config.message.MapEditorMessages;
 import ink.ziip.championshipscore.core.game.manager.GameManager;
+import ink.ziip.championshipscore.core.game.session.MatchSession;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
 import ink.ziip.championshipscore.core.gui.GuiItemLore;
 import ink.ziip.championshipscore.core.gui.MenuId;
@@ -292,19 +293,32 @@ public final class SpectateMenu {
                         manager.getSpectatorDisplayName(holder.area));
         setConfigured(holder, "summary", summary, null, style.material());
 
+        var rosters = new HashMap<MatchSession<?>, SpectatorArenaRoster>();
         int from = holder.page * pageSize;
         int to = Math.min(destinations.size(), from + pageSize);
         for (int index = from; index < to; index++) {
             int slot = holder.layout.pageSlots(holder.page, to).get(index - from);
             SubArenaDestination destination = destinations.get(index);
-            inventory.setItem(
-                    slot,
-                    configuredItem(
-                            holder.screen(),
-                            "destination",
-                            Map.of("name", destination.label()),
+            var area = destination.court() == null ? holder.area : destination.court().area();
+            var match = area.activeSession();
+            var icon =
+                    GuiConfig.item(
+                            holder.menu.item("destination"),
                             null,
-                            destination.material()));
+                            Map.of("name", destination.label()),
+                            new GuiConfig.ItemSpec(
+                                    -1,
+                                    destination.material(),
+                                    Component.empty(),
+                                    List.of(),
+                                    false));
+            var lore = new ArrayList<Component>();
+            if (match != null && destination.arena() >= 0) {
+                var roster = rosters.computeIfAbsent(match, SpectatorArenaRoster::new);
+                lore.addAll(roster.lines(destination.arena()));
+            }
+            lore.addAll(icon.lore());
+            inventory.setItem(slot, item(icon.material(), icon.title(), lore, icon.glint()));
             holder.destinationsBySlot.put(slot, destination);
         }
 
@@ -326,6 +340,7 @@ public final class SpectateMenu {
                             label,
                             GuiConfig.spectatorStyle(area.getGameTypeEnum()).material(),
                             court.destination().location(),
+                            court.destination().arena(),
                             court));
         }
         return result;
@@ -334,20 +349,27 @@ public final class SpectateMenu {
     private static @NotNull List<SubArenaDestination> subArenaDestinations(
             @NotNull ArenaSlot<?> instance) {
         List<SubArenaDestination> destinations = new ArrayList<>();
-        instance.namedSpectatorLocations()
-                .forEach(
-                        (name, location) ->
-                                destinations.add(
-                                        new SubArenaDestination(
-                                                name,
-                                                GuiConfig.spectatorStyle(instance.getGameTypeEnum())
-                                                        .material(),
-                                                location)));
+        var named = instance.namedSpectatorLocations();
+        var match = instance.activeSession();
+        var focus =
+                match != null && match.focus().multi()
+                        ? match.focusLocations()
+                        : Map.<Integer, Location>of();
+        var material = GuiConfig.spectatorStyle(instance.getGameTypeEnum()).material();
+        named.forEach(
+                (name, location) -> {
+                    int arena =
+                            focus.entrySet().stream()
+                                    .filter(entry -> location.equals(entry.getValue()))
+                                    .mapToInt(Map.Entry::getKey)
+                                    .findFirst()
+                                    .orElse(-1);
+                    destinations.add(
+                            new SubArenaDestination(name, material, location, arena, null));
+                });
         var assigned =
-                instance.activeSession() != null
-                                && instance.activeSession().focus().multi()
-                                && instance.namedSpectatorLocations().isEmpty()
-                        ? instance.activeSession().focusLocations()
+                match != null && match.focus().multi() && named.isEmpty()
+                        ? focus
                         : instance.spectatorArenaLocations();
         assigned.forEach(
                 (index, location) ->
@@ -356,9 +378,10 @@ public final class SpectateMenu {
                                         GuiConfig.text(
                                                 "spectator.menus.sub-arena-selector.items.destination.states.arena.title",
                                                 Map.of("number", index + 1)),
-                                        GuiConfig.spectatorStyle(instance.getGameTypeEnum())
-                                                .material(),
-                                        location)));
+                                        material,
+                                        location,
+                                        index,
+                                        null)));
         return List.copyOf(destinations);
     }
 
@@ -844,11 +867,11 @@ public final class SpectateMenu {
     }
 
     private record SubArenaDestination(
-            String label, Material material, Location location, SpectatorManager.Court court) {
-        SubArenaDestination(String label, Material material, Location location) {
-            this(label, material, location, null);
-        }
-    }
+            String label,
+            Material material,
+            Location location,
+            int arena,
+            SpectatorManager.Court court) {}
 
     private final class SubArenaHolder extends SelectorHolder {
         final ArenaSlot<?> area;

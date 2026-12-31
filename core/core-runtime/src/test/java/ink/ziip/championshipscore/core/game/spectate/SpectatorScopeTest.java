@@ -36,6 +36,17 @@ import java.util.UUID;
 
 class SpectatorScopeTest {
     @Test
+    void followingAPlayerDoesNotOccupyTheActionBar() throws Exception {
+        var f = new Participant(true);
+        var target = UUID.randomUUID();
+        f.manager.showFocus(f.player, new SpectatorFocus(-1, null, target));
+        f.manager.showFocus(f.player, new SpectatorFocus(2, null, target));
+        verify(f.player, never()).sendActionBar(any(net.kyori.adventure.text.Component.class));
+        f.manager.showFocus(f.player, new SpectatorFocus(2, null, null));
+        verify(f.player).sendActionBar(any(net.kyori.adventure.text.Component.class));
+    }
+
+    @Test
     void lobbyReleaseClearsTemporaryProtectionAndFlight() {
         Player viewer = mock(Player.class);
         SpectatorManager.clearLobbyFlags(viewer);

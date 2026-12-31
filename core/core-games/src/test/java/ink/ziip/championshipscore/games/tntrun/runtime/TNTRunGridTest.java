@@ -99,7 +99,11 @@ class TNTRunGridTest {
             if (teamsCount == 16 && f.expected.size() == 4)
                 assertEquals(
                         64, session.getPlayerSpawnLocations().values().stream().distinct().count());
-            f.assertBalanced(id -> session.getPlayerSpawnLocations().get(id).getBlockX() / 128);
+            f.assertBalanced(session::focusArena);
+            session.getPlayerSpawnLocations()
+                    .forEach(
+                            (id, spawn) ->
+                                    assertEquals(spawn.getBlockX() / 128, session.focusArena(id)));
             assertEquals(f.expected, List.copyOf(session.spectatorArenaLocations().keySet()));
             assertEquals(
                     f.expected,

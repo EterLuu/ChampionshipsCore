@@ -18,6 +18,7 @@ import ink.ziip.championshipscore.platform.bukkit.gui.PlayerListMenu;
 import ink.ziip.championshipscore.platform.bukkit.player.PlayerStateService;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorControlAction;
 import ink.ziip.championshipscore.platform.bukkit.player.SpectatorStateService;
+import ink.ziip.championshipscore.platform.bukkit.scoreboard.TeamColors;
 import ink.ziip.championshipscore.platform.bukkit.text.ComponentTemplates;
 import ink.ziip.championshipscore.platform.bukkit.text.LegacyText;
 import ink.ziip.championshipscore.spi.game.GameTypeEnum;
@@ -1185,6 +1186,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
         ChampionshipTeam viewerTeam =
                 expected.external() ? null : plugin.getTeamManager().getTeamByPlayer(player);
         PlayerListMenu.open(
+                plugin,
                 player,
                 this,
                 PlayerListMenuConfig.spectatorPlayers(),
@@ -1210,17 +1212,23 @@ public final class SpectatorManager extends BaseManager implements Listener {
                                                             viewerTeam != null
                                                                     && viewerTeam.equals(
                                                                             targetTeam));
-                                            String coloredName =
-                                                    targetTeam != null
-                                                            ? targetTeam.getColorCode()
-                                                                    + target.getName()
-                                                            : target.getName();
                                             return new PlayerListMenu.Target(
                                                     target.getUniqueId(),
-                                                    Map.of("%player%", badge + coloredName));
+                                                    Map.of(
+                                                            "%player%",
+                                                            targetLabel(
+                                                                    badge,
+                                                                    target.getName(),
+                                                                    targetTeam)));
                                         })
                                 .toList(),
                 targetId -> selectPlayerTarget(player, expected, targetId));
+    }
+
+    static Component targetLabel(String badge, String name, ChampionshipTeam team) {
+        var label = Component.text(name);
+        if (team != null) label = label.color(TeamColors.parse(team.getColorCode()));
+        return Component.empty().append(LegacyText.component(badge)).append(label);
     }
 
     String targetBadge(UUID target, boolean teammate) {
@@ -1427,15 +1435,13 @@ public final class SpectatorManager extends BaseManager implements Listener {
         var session = sessions.get(player.getUniqueId());
         if (session == null) return;
         if (!session.external()) refreshTool(player, session);
-        if (!focus.equals(SpectatorFocus.OVERVIEW))
+        if (focus.player() == null && !focus.equals(SpectatorFocus.OVERVIEW))
             CoreMessages.spectatorStatus(player, focusStatus(focus));
     }
 
     private Component focusStatus(SpectatorFocus focus) {
         Component label;
-        if (focus.player() != null)
-            label = Component.text(plugin.getPlayerManager().getPlayerName(focus.player()));
-        else if (focus.team() != null) label = Component.text(focus.team().getName());
+        if (focus.team() != null) label = Component.text(focus.team().getName());
         else label = Component.text(MessageConfig.codeText("spectator.focus-overview"));
         if (focus.arena() >= 0) {
             var region =
@@ -1517,11 +1523,7 @@ public final class SpectatorManager extends BaseManager implements Listener {
                     if (!success || !match.current() || !match.isGameplayParticipant(target))
                         return;
                     match.focus().select(id, new SpectatorFocus(-1, null, target.getUniqueId()));
-                    switched(
-                            player,
-                            ComponentTemplates.render(
-                                    MessageConfig.codeText("spectator.focus-teammate"),
-                                    Map.of("%player%", Component.text(target.getName()))));
+                    switched(player);
                 });
     }
 
@@ -1573,8 +1575,12 @@ public final class SpectatorManager extends BaseManager implements Listener {
     }
 
     public void switched(Player player, Component text) {
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, .24f, 1.15f);
         CoreMessages.sendActionBar(player, text);
+        switched(player);
+    }
+
+    private void switched(Player player) {
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, .24f, 1.15f);
         if (plugin.getSidebarManager() != null) plugin.getSidebarManager().invalidate(player);
     }
 

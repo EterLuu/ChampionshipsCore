@@ -55,6 +55,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     private static final int TOP_FLOOR_DROP = 4;
 
     @Getter private final Map<UUID, Location> playerSpawnLocations = new ConcurrentHashMap<>();
+    private Map<UUID, Integer> playerArenas = Map.of();
     @Getter private final List<UUID> deathPlayer = new CopyOnWriteArrayList<>();
     private TNTRunFloorTracker floorTracker;
     private TNTRunRain rain;
@@ -103,6 +104,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     public void resetArena() {
         cancelTerrainTasks();
         playerSpawnLocations.clear();
+        playerArenas = Map.of();
         deathPlayer.clear();
         nonStarters.clear();
         endCheckScheduled = false;
@@ -766,6 +768,11 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
     }
 
     @Override
+    public int focusArena(UUID player) {
+        return playerArenas.getOrDefault(player, -1);
+    }
+
+    @Override
     public Map<Integer, Location> spectatorArenaLocations() {
         var spawns = config.getPlayerSpawnPoints();
         if (spawns == null) return Map.of();
@@ -791,6 +798,7 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
 
     void assignSpawns() {
         playerSpawnLocations.clear();
+        playerArenas = new HashMap<>();
         Map<Integer, List<UUID>> groups = new LinkedHashMap<>();
         for (int arena : activeSubArenas) groups.put(arena, new ArrayList<>());
         int offset = 0, total = 0;
@@ -800,7 +808,9 @@ public class TNTRunSession extends MultiTeamMatchSession<TNTRunConfig> {
             Collections.shuffle(members, ThreadLocalRandom.current());
             for (var id : members) {
                 if (!contains(id)) continue;
-                groups.get(activeSubArenas.get(offset++ % groups.size())).add(id);
+                int arena = activeSubArenas.get(offset++ % groups.size());
+                groups.get(arena).add(id);
+                playerArenas.put(id, arena);
                 total++;
             }
             if (total % groups.size() == 0) offset++;

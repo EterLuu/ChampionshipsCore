@@ -92,6 +92,7 @@ public final class BingoCompassListener extends BaseListener {
             return;
         }
         PlayerListMenu.open(
+                plugin,
                 player,
                 area,
                 PlayerListMenuConfig.teammates(),

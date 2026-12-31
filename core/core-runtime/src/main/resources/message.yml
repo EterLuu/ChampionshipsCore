@@ -1121,7 +1121,6 @@ spectator:
   target-gone: "<accent>该玩家已离场或无法传送"
   onboard-participant: "<primary>本局获得 <highlight>%points% <muted>积分 <subtle>· <muted>已进入观战"
   focus-status: "<muted>观战视角 <subtle>· <primary>%focus%"
-  focus-teammate: "<muted>正在观战队友 <subtle>· <primary>%player%"
   focus-score: "<muted>观战 <subtle>· %team% <highlight>+%points% <muted>积分"
   focus-overview: "全场总览"
   focus-area: "分区 %area%"

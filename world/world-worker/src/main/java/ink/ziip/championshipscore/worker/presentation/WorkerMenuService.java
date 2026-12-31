@@ -79,7 +79,7 @@ public final class WorkerMenuService {
     public static void openTeammates(
             Player player,
             MatchManifest manifest,
-            Object owner,
+            WorkerMatchSession owner,
             java.util.function.BooleanSupplier admitted,
             java.util.function.Supplier<List<PlayerSnapshot>> participants,
             java.util.function.Consumer<UUID> select) {
@@ -94,6 +94,7 @@ public final class WorkerMenuService {
             return;
         }
         PlayerListMenu.open(
+                owner.plugin(),
                 player,
                 owner,
                 PlayerListPresentation.teammates(presentation),
@@ -167,6 +168,7 @@ public final class WorkerMenuService {
         var presentation = WorkerTheme.templates(session.presentation());
         var teams = session.manifest().teamsById();
         PlayerListMenu.open(
+                session.plugin(),
                 player,
                 session,
                 PlayerListPresentation.spectator(presentation),
@@ -184,50 +186,44 @@ public final class WorkerMenuService {
                                                 PlayerSnapshot::username,
                                                 String.CASE_INSENSITIVE_ORDER))
                                 .map(
-                                        target -> {
-                                            TeamSnapshot team =
-                                                    target.teamId() == null
-                                                            ? null
-                                                            : teams.get(target.teamId());
-                                            Component label =
-                                                    team == null
-                                                            ? WorkerPresentationService.message(
-                                                                    presentation,
-                                                                    "spectator.teleport.player")
-                                                            : WorkerPresentationService.message(
-                                                                    presentation,
-                                                                    "spectator.teleport.team",
-                                                                    "{0}",
-                                                                    team.name());
-                                            var badge =
-                                                    targetBadge(
-                                                            presentation,
-                                                            target,
-                                                            session.seats().sideline(target));
-                                            return new PlayerListMenu.Target(
-                                                    target.uuid(),
-                                                    Map.of(
-                                                            "%player%",
-                                                            badge + target.username(),
-                                                            "%formatted-player%",
-                                                            badge
-                                                                    + LegacyText.serialize(
-                                                                            Component.text(
-                                                                                    target
-                                                                                            .username(),
-                                                                                    teamColor(
-                                                                                            team))),
-                                                            "%team-label%",
-                                                            LegacyText.serialize(label),
-                                                            "%click-hint%",
-                                                            LegacyText.serialize(
-                                                                    WorkerPresentationService
-                                                                            .message(
-                                                                                    presentation,
-                                                                                    "spectator.teleport.click"))));
-                                        })
+                                        target ->
+                                                spectatorEntry(
+                                                        session,
+                                                        presentation,
+                                                        target,
+                                                        target.teamId() == null
+                                                                ? null
+                                                                : teams.get(target.teamId())))
                                 .toList(),
                 select);
+    }
+
+    private static PlayerListMenu.Target spectatorEntry(
+            WorkerMatchSession session,
+            WorldMatchPresentation presentation,
+            PlayerSnapshot target,
+            TeamSnapshot team) {
+        var label =
+                team == null
+                        ? WorkerPresentationService.message(
+                                presentation, "spectator.teleport.player")
+                        : WorkerPresentationService.message(
+                                presentation, "spectator.teleport.team", "{0}", team.name());
+        var source = session.presentation();
+        var badge =
+                WorkerTheme.format(source)
+                        .parse(targetBadge(source, target, session.seats().sideline(target)));
+        var name = Component.text(target.username());
+        return new PlayerListMenu.Target(
+                target.uuid(),
+                Map.of(
+                        "%player%", Component.textOfChildren(badge, name),
+                        "%formatted-player%",
+                                Component.textOfChildren(badge, name.color(teamColor(team))),
+                        "%team-label%", label,
+                        "%click-hint%",
+                                WorkerPresentationService.message(
+                                        presentation, "spectator.teleport.click")));
     }
 
     static String targetBadge(

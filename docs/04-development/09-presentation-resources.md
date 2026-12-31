@@ -93,6 +93,10 @@ items:
 
 Core 与 Worker 共用 `PlayerListPresentation`、`PlayerListMenu` 和 `InventoryMenuLayout` 展示队友与观战名单。翻页时重新读取最新名单，点击时复核目标资格，关闭窗口后核对原连接、原会话、角色与窗口归属，防止旧局窗口把点击转交给新局。实际场地切换与传送统一交由 `SpectatorManager` 或 Worker 会话执行，见 [旁观、实体显隐与 Tab 契约](03-spectator-visibility-contract.md)。
 
+观战菜单会先按本局主题渲染身份前缀，再拼接纯文本玩家名。头颅使用在线玩家的皮肤资料。Folia 上跨区域查看时，先在目标玩家的实体线程读取资料，回到查看者的实体线程后再核对窗口和槽位。跟随玩家时，侧栏照常切换，动作栏不显示跟随对象的名字。
+
+分区选择菜单按本轮分配统计队伍和选手，同队分在不同区域时分别列出。每区最多展开 4 队，只有 1 到 2 队时每队最多显示两行名字，超过 2 队时每队显示一行。折叠部分标注剩余人数和队数。文案位于 `gui.yml` 的 `spectator.menus.sub-arena-selector.items.destination.roster`。
+
 ### 地图编辑与铁砧输入
 
 地图工作室入口在 `map-editor.menus.studio-hub`，四页检查器由 `step-list` 渲染，指南针和画笔外观由 `prepare-toolbar.items` 定义。编辑窗口绑定原草稿对象和配置快照，草稿一旦被替换，复制、删除和文本输入请求都必须重新发起。

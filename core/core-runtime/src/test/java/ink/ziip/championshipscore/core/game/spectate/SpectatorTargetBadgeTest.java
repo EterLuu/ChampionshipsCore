@@ -11,14 +11,26 @@ import ink.ziip.championshipscore.core.game.manager.GameManager;
 import ink.ziip.championshipscore.core.game.manager.ParticipantFixture;
 import ink.ziip.championshipscore.core.game.presence.SidelineReason;
 import ink.ziip.championshipscore.core.game.slot.ArenaSlot;
+import ink.ziip.championshipscore.platform.bukkit.gui.InventoryItems;
 import ink.ziip.championshipscore.support.TestPairedArena;
 import ink.ziip.championshipscore.support.TestPlugin;
 
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
 import java.util.UUID;
 
 class SpectatorTargetBadgeTest {
+    @Test
+    void renderedBadgeResolvesOnlyTheConfiguredPrefix() {
+        var label = SpectatorManager.targetLabel("<prefix:spectator>", "<red>%player%", null);
+        var title = InventoryItems.text("<primary>%player%", Map.of("%player%", label));
+        var plain = PlainTextComponentSerializer.plainText().serialize(title);
+        assertEquals("[观战] <red>%player%", plain);
+    }
+
     @Test
     void menuSeparatesSidelinedCompetitorsFromGuestsAndTeammates() throws Exception {
         var plugin = allocate(TestPlugin.class);
