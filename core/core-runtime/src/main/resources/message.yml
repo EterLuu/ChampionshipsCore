@@ -1140,6 +1140,14 @@ spectator:
   viewer-badge: "<prefix:spectator>"
 
 studio:
+  visit:
+    title: "<accent><bold>是否加入地图编辑？</bold>"
+    description: "当前地图为 <highlight>%map%</highlight>。加入后可以协作建造，配置与发布由发起人负责。仅参观时无法修改地图。使用 /cc map 重新选择，/cc map exit 返回大厅。"
+    join: "<success>加入编辑"
+    watch: "<info>仅参观"
+    joined: "已加入协作建造。使用 /cc map 可切换为仅参观，/cc map exit 返回大厅。"
+    watching: "当前仅参观。使用 /cc map 可加入编辑，/cc map exit 返回大厅。"
+    blocked: "当前无法修改地图。使用 /cc map 加入编辑，保存、生成或蓝图施工期间请稍候。"
   input:
     invalid-number: "请输入有效数字。"
     number-too-small: "份数必须至少为<highlight>1<primary>。"

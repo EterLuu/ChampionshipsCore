@@ -80,7 +80,11 @@ abstract class TemplateEditorFixture {
                                 flushed = null;
                                 return mounted.remove(((World) a[0]).getName()) != null;
                             }
-                            if (m.getName().equals("getPlayer")) return builder;
+                            if (m.getName().equals("getPlayer")) {
+                                for (var player : online)
+                                    if (a[0].equals(player.getUniqueId())) return player;
+                                return builder;
+                            }
                             if (m.getName().equals("getOnlinePlayers")) return online;
                             if (m.getName().equals("getWorlds"))
                                 return List.copyOf(mounted.values());

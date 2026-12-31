@@ -191,7 +191,7 @@ world:
 
 卸载前会检查玩家、准备任务、编辑会话、赛程预留和租约。主大厅永远不会自动卸载。
 
-`RuntimeWorldProtectionListener` 阻止非参赛者修改运行世界，也会拦截 WorldEdit 等编辑命令。`ArenaWorldListener` 控制刷怪、植物生长、树叶凋落和珊瑚死亡。编辑沙盒不使用这两类限制。
+`RuntimeWorldProtectionListener` 阻止非参赛者修改运行世界，也会拦截 WorldEdit 等编辑命令。`ArenaWorldListener` 控制刷怪、植物生长、树叶凋落和珊瑚死亡。编辑沙盒使用单独的 `StudioProtection` 检查访客的写权限。
 
 ## 生存世界与代次轮换
 
@@ -254,7 +254,7 @@ Folia 必须确认旧世界没有玩家、区块占用和活动区域，才能�
 
 ## 编辑沙盒与发布
 
-`PrepareSessionManager` 负责编辑权限、地图锁和会话。同一张地图同一时间只能由一人编辑，正式赛已经预留的地图不能打开编辑。
+`PrepareSessionManager` 负责编辑权限、地图锁和会话。同一张地图同时只有一个持锁的发起人，允许多名管理员协作建造。正式赛已经预留的地图不能打开编辑。
 
 进入编辑时，`TemplateEditorTarget` 优先复制草稿，没有草稿则复制当前发布版。沙盒世界命名为 `edit_<游戏>_<地图>`，配置和资产也使用独立工作目录。
 
@@ -265,6 +265,17 @@ Folia 必须确认旧世界没有玩家、区块占用和活动区域，才能�
 | 从世界导入 | 复制未加载且空闲的单个世界维度 |
 
 新建、克隆和导入得到的都是草稿，检查并发布后才能使用。命令语法见 [Map Studio](../03-reference/01-commands.md#map-studio)。
+
+### 协作与只读参观
+
+`PrepareListener` 在传送前核对目标世界实例与活动会话。成功跨世界后，`StudioVisits` 通过 `ActorPresenceRegistry.enterEditor` 为每名空闲管理员登记独立的 `StudioVisit`，下一 tick 展示确认框。访客和协作者共享侧栏数据，无法通过 `getSession` 获取发起人的 `PrepareSession`，也不会领取工作台、切换模式或写入背包快照。
+
+- 弹窗回调在主线程核对玩家连接、权限、世界实例、持锁会话和一次性选择标识。访客在确认前只读，重复打开时旧按钮失效。
+- `StudioProtection` 只处理编辑世界。参观时阻止建造、物品与实体交互，并仅放行传送、游戏模式、聊天等基础命令和 `/cc map`、`/cc map exit`。额外插件若直接改写世界、在后台提交操作或跳过 Bukkit 事件，应自行检查写入权限。
+- 协作者放置和破坏方块时沿用发起人的 `sourceChanged` 逻辑标记复制源失效。写入草稿、发布、蓝图施工及赛道生成期间暂停协作写入。
+- 离开世界或断线只解除本人的登记。发起人结束时撤销本会话的全部访问，沿用 `TemplateEditorTarget` 的撤离与沙盒回收流程。发布后即使保留同名世界，也不继承旧实例的授权。
+
+回归时用两名管理员和一名普通玩家分别验证拒绝传送、默认只读、确认建造、切回参观和单独退出。再验证重连、发布留场及发起人断线后，旧弹窗不能恢复建造权限。自动化用例见 `StudioVisitsTest` 和 `TemplateEditorTargetTest`。
 
 ### 保存与发布
 

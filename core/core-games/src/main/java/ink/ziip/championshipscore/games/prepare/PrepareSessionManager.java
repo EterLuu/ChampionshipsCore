@@ -62,6 +62,8 @@ public class PrepareSessionManager extends BaseManager
     private final Map<String, UUID> mapLocks = new ConcurrentHashMap<>();
 
     private final StudioRetirement retirement;
+    private final StudioVisits visits;
+    private final StudioProtection protection;
     private final PrepareWrites writes = new PrepareWrites();
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
     private final Path sessionsDir;
@@ -72,6 +74,8 @@ public class PrepareSessionManager extends BaseManager
         super(plugin);
         this.sessionsDir = plugin.paths().prepareSessionsDir();
         retirement = new StudioRetirement(plugin);
+        visits = new StudioVisits(plugin, this);
+        protection = new StudioProtection(plugin, this);
     }
 
     public RuntimePlugin getPlugin() {
@@ -89,6 +93,33 @@ public class PrepareSessionManager extends BaseManager
 
     public @Nullable PrepareSession getSession(Player player) {
         return sessionOf(player.getUniqueId());
+    }
+
+    StudioVisits visits() {
+        return visits;
+    }
+
+    @Nullable
+    PrepareSession ownerOf(org.bukkit.World world) {
+        for (var id : mapLocks.values()) {
+            var session = sessionOf(id);
+            if (session == null
+                    || !(session.getTarget() instanceof TemplateEditorTarget target)
+                    || !target.owns(world)) continue;
+            var owner = plugin.getServer().getPlayer(id);
+            if (owner != null
+                    && owner.hasPermission(ChampionshipPermissions.ADMIN)
+                    && currentConnection(owner, session)
+                    && target.canSaveMap()) return session;
+        }
+        return null;
+    }
+
+    boolean allowsBuilding(PrepareSession session) {
+        return !writes.busy(session.getTarget().config())
+                && session.getBlueprintWorkshop() == null
+                && !(session.getFlow() instanceof RiptideRushPrepareFlow flow
+                        && flow.generating(session));
     }
 
     public boolean isEditing(UUID id) {
@@ -167,6 +198,7 @@ public class PrepareSessionManager extends BaseManager
         flows.put(GameTypeEnum.LaserBox, new LaserBoxPrepareFlow());
         listener = new PrepareListener(plugin, this);
         listener.register();
+        protection.register();
         visualizer =
                 Bukkit.getScheduler()
                         .runTaskTimer(
@@ -213,6 +245,7 @@ public class PrepareSessionManager extends BaseManager
         snapshots.clear();
         AnvilInputGui.closeAll(this);
         if (listener != null) listener.unRegister();
+        protection.unRegister();
     }
 
     // ── entry points ──────────────────────────────────────────────────────────────────────────
@@ -232,7 +265,7 @@ public class PrepareSessionManager extends BaseManager
 
     @Override
     public void openStudio(Player player) {
-        if (!player.hasPermission("cc.admin")) return;
+        if (!player.hasPermission("cc.admin") || visits.open(player)) return;
         var session = getSession(player);
         if (session == null) GameStudioHubGui.open(this, player);
         else handleActionClick(player, session, "steps");
@@ -684,7 +717,7 @@ public class PrepareSessionManager extends BaseManager
     }
 
     public void exitSession(@NotNull Player player) {
-
+        if (visits.exit(player)) return;
         UUID id = player.getUniqueId();
         PrepareSession session = sessionOf(id);
         if (session == null) {
@@ -696,6 +729,9 @@ public class PrepareSessionManager extends BaseManager
     }
 
     void disconnect(Player player) {
+        var connected = plugin.getServer().getPlayer(player.getUniqueId());
+        if (connected != null && connected != player) return;
+        visits.remove(player);
         var session = getSession(player);
         if (session != null) finishSession(player, session, true, true);
     }
@@ -768,6 +804,7 @@ public class PrepareSessionManager extends BaseManager
             plugin.getLogger()
                     .log(java.util.logging.Level.SEVERE, "Cannot restore editor snapshot", failure);
         }
+        visits.end(session);
         plugin.getGameManager().presence().exitEditor(id, session);
         mapLocks.remove(key, id);
         snapshots.remove(id);

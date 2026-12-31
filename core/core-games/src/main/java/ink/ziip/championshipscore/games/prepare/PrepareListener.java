@@ -3,6 +3,7 @@ package ink.ziip.championshipscore.games.prepare;
 import ink.ziip.championshipscore.core.BaseListener;
 import ink.ziip.championshipscore.core.RuntimePlugin;
 import ink.ziip.championshipscore.core.gui.MenuInventory;
+import ink.ziip.championshipscore.core.world.EphemeralWorldClone;
 import ink.ziip.championshipscore.games.prepare.gui.AceRaceEquipmentGui;
 import ink.ziip.championshipscore.games.prepare.gui.AceRaceRespawnPointBindingGui;
 import ink.ziip.championshipscore.games.prepare.gui.AnvilInputGui;
@@ -64,6 +65,8 @@ public class PrepareListener extends BaseListener {
 
     private void sourceChanged(Player player, org.bukkit.block.Block block) {
         var session = manager.getSession(player);
+        if (session == null && EphemeralWorldClone.edit(block.getWorld().getName()))
+            session = manager.visits().builder(player);
         if (session != null
                 && session.getTarget() instanceof TemplateEditorTarget target
                 && target.owns(block.getWorld()))
@@ -331,16 +334,16 @@ public class PrepareListener extends BaseListener {
         var destination = event.getTo();
         if (destination == null || destination.getWorld() == null) return;
         String name = destination.getWorld().getName();
-        var session = manager.getSession(event.getPlayer());
-        if (ink.ziip.championshipscore.core.world.EphemeralWorldClone.edit(name)) {
-            if (session == null
-                    || !(session.getTarget() instanceof TemplateEditorTarget target)
-                    || !target.owns(destination.getWorld())
-                    || !manager.currentConnection(event.getPlayer(), session))
+        if (EphemeralWorldClone.edit(name)) {
+            if (!manager.visits().mayEnter(event.getPlayer(), destination.getWorld()))
                 event.setCancelled(true);
-        } else if (session != null
-                && ink.ziip.championshipscore.core.world.EphemeralWorldClone.runtime(name))
-            event.setCancelled(true);
+        } else if (EphemeralWorldClone.runtime(name)
+                && manager.isEditing(event.getPlayer().getUniqueId())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        manager.visits().arrived(event.getPlayer());
     }
 
     @EventHandler
@@ -352,11 +355,12 @@ public class PrepareListener extends BaseListener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         manager.restorePendingSnapshot(event.getPlayer());
+        manager.visits().reconnect(event.getPlayer());
     }
 
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
-        if (manager.getSession(event.getEntity()) != null) {
+        if (manager.isEditing(event.getEntity().getUniqueId())) {
             event.setKeepInventory(true);
             event.getDrops().clear();
         }
