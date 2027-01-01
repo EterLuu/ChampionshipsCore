@@ -39,7 +39,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <paper.version>26.3.build.171-beta</paper.version>
         <bungeecord.version>26.1-R0.1-SNAPSHOT</bungeecord.version>
-        <packetevents.version>2.14.0</packetevents.version>
+        <packetevents.version>2.15.1</packetevents.version>
         <placeholderapi.version>2.12.3</placeholderapi.version>
         <lombok.version>1.18.48</lombok.version>
         <fawe.version>2.16.3</fawe.version>
